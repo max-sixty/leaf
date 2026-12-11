@@ -6,7 +6,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { watchArrivalsIn } from "/runtime/dom/arrivals.js";
-import { reachScrollers, reachSurface } from "/runtime/dom/reach.js";
+import {
+  reachReadingScroller,
+  reachScrollers,
+  reachSurface,
+} from "/runtime/dom/reach.js";
 import { registry } from "/runtime/state/registry.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
@@ -160,5 +164,36 @@ test("a widget's layout signal reads the scroller it is slotted into", async () 
   } finally {
     document.body.replaceChildren();
     delete registry[tag];
+  }
+});
+
+test("a body two regions hold keeps its cues while either holds it", async () => {
+  // A bound and a named region on one box, or a region handing its box to another,
+  // each hold the body; the first to let go leaves the other's cues standing.
+  const body = document.createElement("div");
+  body.style.overflowY = "auto";
+  for (const [name, value] of /** @type {const} */ ([
+    ["scrollHeight", 600],
+    ["clientHeight", 200],
+    ["scrollTop", 0],
+  ]))
+    Object.defineProperty(body, name, { configurable: true, get: () => value });
+  document.body.append(body);
+  try {
+    const first = reachReadingScroller(body);
+    const second = reachReadingScroller(body);
+    await delivered();
+    assert.ok(body.hasAttribute("data-lf-more-below"));
+    first();
+    await delivered();
+    assert.ok(
+      body.hasAttribute("data-lf-more-below"),
+      "the other region keeps its cue",
+    );
+    second();
+    await delivered();
+    assert.equal(body.hasAttribute("data-lf-more-below"), false);
+  } finally {
+    body.remove();
   }
 });

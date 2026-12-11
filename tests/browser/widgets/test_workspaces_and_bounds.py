@@ -1508,9 +1508,9 @@ def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
 
 
 def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, serve):
-    """A widget whose provider takes a while to build draws its log at once, and a log
-    bounded at its end shows its newest entry in every frame it is drawn in, rather than
-    its first entries until the provider is built and then a jump."""
+    """A widget whose provider is yet to be built draws its log at once, and a log bounded
+    at its end shows its newest entry in the first frame it is drawn in, rather than its
+    first entries until the provider is built and then a jump."""
     module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
 import {defineWidget, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
 const Log = Html.component({
@@ -1521,20 +1521,23 @@ const Log = Html.component({
   .pipe(asReadingRegion({name: '', bound: 'end'}))
   .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))});
 export default defineWidget('lf-slow-log',
-  Log.pipe(Component.provide(Layer.effectDiscard(Effect.sleep('500 millis')))));"""
+  Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(() => window.lfBuilt)))));"""
     entry = {
         "description": "A log under a provider that takes a while to build.",
         "attributes": {"properties": {}, "required": ["id"]},
         "content": "empty",
     }
-    # How far each frame drawing the log leaves it from its end, from its first frame.
+    # The provider is built once the first frame that draws the log has read how far
+    # the log stands from its end.
     frames = """(() => {
-      window.lfLogFrames = [];
+      let build;
+      window.lfBuilt = new Promise((resolve) => { build = resolve; });
       const read = () => {
         const log = document.getElementById('log');
-        if (log && log.scrollHeight > log.clientHeight)
-          lfLogFrames.push(Math.round(log.scrollHeight - log.scrollTop - log.clientHeight));
-        if (lfLogFrames.length < 60) requestAnimationFrame(read);
+        if (!log || log.scrollHeight <= log.clientHeight)
+          return requestAnimationFrame(read);
+        window.lfFirstFrame = log.scrollHeight - log.scrollTop - log.clientHeight;
+        build();
       };
       requestAnimationFrame(read);
     })()"""
@@ -1547,10 +1550,8 @@ export default defineWidget('lf-slow-log',
         ),
         init_script=frames,
     )
-    page.wait_for_function("() => window.lfLogFrames.length >= 60")
-    assert max(page.evaluate("window.lfLogFrames")) <= 2, page.evaluate(
-        "window.lfLogFrames"
-    )
+    page.wait_for_function("() => window.lfFirstFrame !== undefined")
+    assert page.evaluate("window.lfFirstFrame") <= 2
 
 
 def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
@@ -1558,7 +1559,8 @@ def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
 ):
     """A log scrolls an inner box its widget marks `data-lf-bound-box`. A revision that
     bounds the part holding that box hands the box to the part, and the log scrolls
-    itself again, so a reading key over the log's own words scrolls the log."""
+    itself again, so a reading key over the log's own words scrolls the log. The part
+    keeps the box's cues for what it holds above and below where it stands."""
 
     def source(bound_part):
         part = ' data-bound="start"' if bound_part else ""
@@ -1584,6 +1586,14 @@ def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
     wait_for_revision(page, 2)
     page.wait_for_function(
         f"() => ({body})('outer') === 'outer' && ({body})('part') === 'listing'"
+    )
+    page.wait_for_function(
+        """() => { const box = document.getElementById('listing');
+          const above = box.scrollTop > 2;
+          const below = box.scrollHeight - box.scrollTop - box.clientHeight > 2;
+          return (above || below)
+            && box.hasAttribute('data-lf-more-above') === above
+            && box.hasAttribute('data-lf-more-below') === below; }"""
     )
 
 

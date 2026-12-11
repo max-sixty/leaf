@@ -362,8 +362,7 @@ change no module in common.
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
     holds its header from a Mount, after item 15; and the `watchOwner` callers no other
     item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
-    `host/sample.ts`'s frame). `reachScrollers` retires with the command reference's
-    call to it (item 2). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
+    `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
     marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
     Leaf didn't draw (the ideal's edges). `makeSeatLayer`'s `let bound` and the
     callers in `packages/` and `widget-api.ts` go with item 15. _Test first:_ words

@@ -108,8 +108,10 @@ const sideways = new Map<Element, string>();
 // the reading after the user reaches the end. The body carries `data-lf-more-above`
 // while some of it is scrolled away above, and `data-lf-more-below` while some stands
 // below, for its owner's rules to read, as the rules showing a thread's jumps to its
-// ends do (annotation-chrome.css, floating-panel.css).
-const downwards = new Set<Element>();
+// ends do (annotation-chrome.css, floating-panel.css). Each body is held with how many
+// regions hold it, since two may share one, as a bound and a named region do, or a
+// region handing its box to another, and one letting go leaves the other its cues.
+const downwards = new Map<Element, number>();
 watchScrolls((box) => {
   if (!box) return;
   if (downwards.has(box)) paintReadingReach(box);
@@ -117,7 +119,7 @@ watchScrolls((box) => {
 });
 export function reachReadingScroller(el: Element) {
   const letGo = reachSurface(el);
-  downwards.add(el);
+  downwards.set(el, (downwards.get(el) ?? 0) + 1);
   paintReach(sweep([el]));
   watchReach(el);
   paintReadingReach(el);
@@ -126,6 +128,11 @@ export function reachReadingScroller(el: Element) {
   // by then loses it.
   return () => {
     letGo();
+    const left = (downwards.get(el) ?? 1) - 1;
+    if (left) {
+      downwards.set(el, left);
+      return;
+    }
     downwards.delete(el);
     if (!watched(el)) unwatchReach(el);
     afterScript(() => {
@@ -146,7 +153,7 @@ export function holdReach(owner: Element) {
   changing.add(owner);
   return () => {
     changing.delete(owner);
-    for (const el of downwards) if (under(el, owner)) paintReadingReach(el);
+    for (const el of downwards.keys()) if (under(el, owner)) paintReadingReach(el);
   };
 }
 
@@ -210,9 +217,8 @@ export function reachSurface(el: Element) {
   };
 }
 
-// Read every surface held at or under `root` again, and those around it. Reach hears a
-// change to what a surface holds, its size or its style as it comes, so this reads
-// nothing those miss.
+// Read every surface held at or under `root` again, and those around it, for an owner
+// that changed what they hold without a size or layout signal.
 export function reachScrollers(root: Scope) {
   paintReach([root, ...sweep([root])]);
 }
@@ -397,8 +403,8 @@ function paintSidewaysReach(el: Element, readStyle: boolean = false) {
     if (prior === undefined || unpainted(el)) return;
     const direction = readStyle ? getComputedStyle(el).direction : prior;
     if (readStyle) sideways.set(el, direction);
-    const scrolling = el.scrollWidth > el.clientWidth + 1;
     const maximum = Math.max(0, el.scrollWidth - el.clientWidth);
+    const scrolling = maximum > 1;
     const raw = Math.abs(el.scrollLeft);
     const position = Math.min(maximum, Math.max(0, raw));
     keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, scrolling ? direction : null);

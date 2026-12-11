@@ -140,10 +140,7 @@ export function holdBound(
   const contents = new MutationObserver((records) => {
     if (
       records.some(
-        (record) =>
-          record.type !== "attributes" ||
-          record.target === bounded ||
-          record.attributeName !== "hidden",
+        (record) => record.target === bounded || record.attributeName !== "hidden",
       )
     )
       sync(false);

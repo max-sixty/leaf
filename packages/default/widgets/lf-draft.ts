@@ -355,12 +355,12 @@ class DraftEditing {
       if (this.#waitsForSave()) return;
       this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
     };
-    // Desktop ⌘-click (Ctrl-click off a Mac) opens on `mousedown` rather than waiting
-    // for release, eliminating ~60–100 ms of click dwell before the editor border paints.
-    // `mousedown` never ends a drag selection, so `aim === null` (an older selection in
-    // the draft) still opens at the pressed caret; links and controls stay `aim !== host`.
-    // While editing, clicking the draft's own frame/padding (including through a hidden
-    // typing toolbar on the top border) keeps focus in the open editor.
+    // Desktop ⌘-click (Ctrl-click off a Mac) opens on `mousedown` so the editor border
+    // paints on press rather than waiting for release. `mousedown` never ends a drag
+    // selection, so `aim === null` (an older selection in the draft) still opens at the
+    // pressed caret; links and controls stay `aim !== host`. While editing, clicking the
+    // draft's own frame/padding (including through a hidden typing toolbar on the top
+    // border) keeps focus in the open editor.
     host.addEventListener(
       "mousedown",
       (event) => {

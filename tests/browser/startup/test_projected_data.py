@@ -84,7 +84,6 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     api = page.locator('[data-lf-datum="api"]')
     seen = source_revision(serve.page_dir, "deployments")
     origin = {
-        "input": "rows",
         "source": "deployments",
         "contract": "deployment-rows",
         "revision": seen,
@@ -639,7 +638,6 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("lf-text-document figcaption")).to_have_text(long_label)
     origin = {
-        "input": "document",
         "source": "leaf-skill",
         "contract": "text-document",
         "revision": source_revision(serve.page_dir, "leaf-skill"),

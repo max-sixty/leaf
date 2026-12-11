@@ -521,8 +521,8 @@ export const MarkHost = Component.define({
   update: {},
 });
 
-/** Mount on any element of a widget's view that draws data: Leaf makes the items the
- *  widget marks as data (`data-lf-datum`) ones a comment, a link or `ComposeThread`
+/** Mount once on any element of a widget's view that draws data: Leaf makes the items
+ *  the widget marks as data (`data-lf-datum`) ones a comment, a link or `ComposeThread`
  *  can stand on, naming where the value they show came from. `origin` is that value's
  *  origin as the widget received it beside the value (`h.props.origins[property]`),
  *  kept with the value where the widget draws it later, or null for items no bound

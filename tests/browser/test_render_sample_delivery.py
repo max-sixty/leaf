@@ -1,14 +1,13 @@
 """Opaque samples use ordinary native delivery and reconnect after a reload."""
 
-import contextlib
 import json
 
 import pytest
 from journeys.test_render_sample_delivery import sample_records
-from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -234,19 +233,14 @@ def test_samples_taken_out_of_the_page_give_up_their_loading_slots(browser, serv
     )
     url = serve(leaf_page("Samples", samples))
     context = browser.new_context(viewport={"width": 1200, "height": 900})
-    held = []
-    context.route("**/api/samples", lambda route: held.append(route))
-    page = open_page(browser, url, context=context, upgraded=False)
-    holding(page, held, 3, "three sample allocations")
-    taken = sorted(json.loads(route.request.post_data)["template"] for route in held)
-    waiting = ({"t1", "t2", "t3", "t4"} - set(taken)).pop()
-    page.evaluate(
-        "ids => ids.forEach(id => document.getElementById(id).remove())",
-        [f"s{template[1:]}" for template in taken],
-    )
-    context.unroute("**/api/samples")
-    for route in held:
-        # A request the ended sample cancelled is already answered.
-        with contextlib.suppress(PlaywrightError):
-            route.continue_()
-    _expect_sample_ready(page.locator(f"#s{waiting[1:]}"))
+    with hold_routes(context, "**/api/samples") as held:
+        page = open_page(browser, url, context=context, upgraded=False)
+        holding(page, held, 3, "three sample allocations")
+        page.evaluate(
+            """templates => templates.forEach(template =>
+              document.getElementById(template).closest('lf-sample').remove())""",
+            [json.loads(route.request.post_data)["template"] for route in held],
+        )
+    remaining = page.locator("lf-sample")
+    expect(remaining).to_have_count(1)
+    _expect_sample_ready(remaining)

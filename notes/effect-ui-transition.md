@@ -186,7 +186,9 @@ exempts a boundary only where the census would otherwise count it.
 - **A page script moving a widget's element** (`dom/arrivals.ts`'s
   `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
   when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
-  watch a page script take their element out and put it back, and pause and resume.
+  watch a page script take their element out and put it back: `lf-sample` destroys its
+  child as the element leaves and makes a fresh one as it returns, and `lf-playground`
+  pauses as it returns.
   _Ends:_ the maintainer withdrawing support for a page script moving a widget's
   element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
@@ -365,10 +367,10 @@ change no module in common.
     callers `records/native-content.ts` (links and folds a widget draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
     holds its header from a Mount, after item 15. `dom/scrolling.ts`'s `watchLayout`
-    keeps its `watchOwner` release at the boundary of facts that expire during dispatch:
-    it follows any box the reader scrolls, which no view need hold, and the release
-    makes a box that leaves and returns a fresh one, so the reader's first scroll in it
-    is theirs and the reading place they hold stays where they scrolled. Reach's one
+    keeps its `watchOwner` release, which hears a box leave the document between
+    scrolls: it follows any box the reader scrolls, which no view need hold, and the
+    release makes a box that leaves and returns a fresh one, so the reader's first
+    scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
     watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
     in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
     Item 15 says when `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor`

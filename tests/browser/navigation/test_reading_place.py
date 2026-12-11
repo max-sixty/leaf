@@ -3222,29 +3222,30 @@ def test_a_box_put_back_keeps_the_reader_s_first_scroll(browser, serve):
           const { holdUserPlace } = await import('/runtime/readings/user-place.js');
           const { registerReadingRegion } =
             await import('/runtime/readings/reading-regions.js');
-          const settled = () => new Promise(resolve => requestAnimationFrame(() =>
-            requestAnimationFrame(() => setTimeout(resolve, 180))));
           const box = document.createElement('div');
           box.style.cssText = 'height: 90px; width: 150px; overflow: auto';
           box.innerHTML =
             '<p style="height: 1000px; margin: 0"><button>Reader</button></p>';
           document.querySelector('section').append(box);
-          box.scrollTop = 200;
-          await settled();
+          const scrolled = (top) => {
+            const ended = new Promise(resolve =>
+              box.addEventListener('scrollend', resolve, { once: true }));
+            box.scrollTop = top;
+            return ended;
+          };
+          await scrolled(200);
           box.remove();
-          await settled();
+          await Promise.resolve();
           box.firstChild.style.height = '1500px';
           document.querySelector('aside').append(box);
-          await settled();
           box.querySelector('button').focus({ preventScroll: true });
           const stop = registerReadingRegion({ id: 'returned-box', body: box, host: box });
           const release = holdUserPlace();
-          box.scrollTop = 260;
-          await settled();
+          await scrolled(260);
           release();
-          await settled();
+          const top = box.scrollTop;
           stop();
-          return box.scrollTop;
+          return top;
         }"""
     )
     assert after == 260

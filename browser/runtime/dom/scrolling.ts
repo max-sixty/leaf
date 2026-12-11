@@ -172,11 +172,13 @@ function watchLayout(box: Element) {
   });
   mutation.observe(root, { childList: true });
   if (box === pageScroller) return;
-  watchOwner(box, {
+  // Each watch ends as its box leaves, so a box put back is watched afresh by one watch.
+  const stop = watchOwner(box, {
     disconnect() {
       observer.disconnect();
       mutation.disconnect();
       extents.delete(box);
+      stop();
     },
   });
 }

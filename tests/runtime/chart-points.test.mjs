@@ -220,35 +220,46 @@ test("each point stands where Plot draws it, in its facet, at its frame anchor a
     );
 });
 
-test("each mark reads along the axis its author's tip names, or its points stand at", () => {
-  const marks = [
-    Plot.barY(HOURS, { x: "week", y: "hours" }),
-    Plot.barX(HOURS, { x: "hours", y: "week" }),
-    Plot.dot(HOURS, { x: "hours", y: "hours" }),
-    Plot.lineY(HOURS, { x: "week", y: "hours", tip: "y" }),
-    Plot.dot(HOURS, { x: "hours", y: "hours", tip: { maxRadius: 80 } }),
-  ];
-  const points = reading(marks.slice(0, 3));
-  Plot.plot({ marks: points.marks });
+test("each mark reads along the axis its author's tip names, or the axis the chart's points stand at", () => {
+  const DAYS = ["2026-10-05", "2026-10-06", "2026-10-07"].map((day, n) => ({
+    day: new Date(day),
+    run: n + 1,
+    seconds: [271, 288, 260][n],
+  }));
+  /** @param {any} mark */
+  const weighs = (mark) =>
+    read({ marks: [mark] }).frames.map(({ kx, ky, reach }) => [kx, ky, reach]);
+  const along = { x: [[1, 0.01, 1600]], y: [[0.01, 1, 1600]], both: [[1, 1, 1600]] };
+  // Without a tip: the axis a band or a time places the points at, x where neither
+  // does, and both for a mark that draws each datum alone.
+  assert.deepEqual(weighs(Plot.barY(HOURS, { x: "week", y: "hours" })), along.x);
+  assert.deepEqual(weighs(Plot.barX(HOURS, { x: "hours", y: "week" })), along.y);
+  assert.deepEqual(weighs(Plot.lineY(DAYS, { x: "run", y: "seconds" })), along.x);
+  assert.deepEqual(weighs(Plot.lineX(DAYS, { x: "seconds", y: "day" })), along.y);
+  assert.deepEqual(weighs(Plot.areaX(DAYS, { x: "seconds", y: "day" })), along.y);
+  assert.deepEqual(weighs(Plot.dot(HOURS, { x: "hours", y: "hours" })), along.both);
+  // A tip names its own.
   assert.deepEqual(
-    points.points.done().frames.map(({ kx, ky, reach }) => [kx, ky, reach]),
-    [
-      [1, 0.01, 1600],
-      [0.01, 1, 1600],
-      [1, 1, 1600],
-    ],
+    weighs(Plot.lineY(HOURS, { x: "week", y: "hours", tip: "y" })),
+    along.y,
   );
-  const named = reading(marks.slice(3));
-  Plot.plot({ marks: named.marks });
   assert.deepEqual(
-    named.points.done().frames.map(({ kx, ky, reach }) => [kx, ky, reach]),
-    [
-      [0.01, 1, 1600],
-      [1, 1, 6400],
-    ],
+    weighs(Plot.dot(HOURS, { x: "hours", y: "hours", tip: { maxRadius: 80 } })),
+    [[1, 1, 6400]],
   );
   // Plot draws no tip of its own for them.
-  assert.ok(marks.every((mark) => !mark.tip));
+  const tipped = Plot.dot(HOURS, { x: "hours", y: "hours", tip: true });
+  read({ marks: [tipped] });
+  assert.ok(!tipped.tip);
+});
+
+test("a line down a time axis picks the datum at the aim's height", () => {
+  const rows = [10, 50, 12, 48].map((v, n) => ({ day: new Date(2026, 0, n + 1), v }));
+  const drawing = read({ marks: [Plot.lineX(rows, { x: "v", y: "day" })] });
+  const [first, , third] = drawing.points;
+  assert.ok(first && third);
+  // Nearer the first datum across, at the third's height.
+  assert.equal(nearest(drawing, first.x + 3, third.y), third);
 });
 
 test("each mark picks by its own tip, and a pick of a point another stands on is the first's", () => {

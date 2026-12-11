@@ -16,13 +16,15 @@
  * draws it, moved by its `dx` and `dy`, which Plot's pointer leaves out.
  *
  * The pointer and a finger pick by Plot's pointer's rule (`pointerK`), each mark by its
- * own tip: the nearest of its points within 40px (the tip's `maxRadius`), along the
- * axis the tip names, or the axis its points stand at where it names none (a bar along
- * x, a horizontal bar along y, a dot in both), the other axis counting a hundredth
- * inside a facet's frame and whole outside it, each point measured from the tip's `px`
- * and `py` where it names them; then the marks' and facets' nearest compared whole, the
- * first of equals winning. Each move reads every point of the chart under the pointer,
- * as Plot's pointer does, and of no other.
+ * own tip: the nearest of its points within 40px (the tip's `maxRadius`), measured
+ * along one axis, the other counting a hundredth inside a facet's frame and whole
+ * outside it, or along both alike. The axis is the one the tip names. Without a tip, a
+ * mark that draws each datum alone, as a dot does, reads both, and any other mark reads
+ * along the axis the chart's points stand at, which the keys step along too: x for a
+ * bar or a line over time, y for a horizontal bar or a line down a time axis. Each
+ * point is measured from the tip's `px` and `py` where it names them. Then the marks'
+ * and facets' nearest are compared whole, the first of equals winning. Each move reads
+ * every point of the chart under the pointer, as Plot's pointer does, and of no other.
  *
  * Plot's own pointer could do the picking. It would run against a stand-in for the svg
  * it listens on (`context.ownerSVGElement`) that hears only the pointer's moves, so it
@@ -185,31 +187,18 @@ type Drawable = Mark & {
 const placed = (scale: Scale | undefined) =>
   Boolean(scale?.type && PLACES.has(scale.type));
 
+// The axis a chart's points stand at: y where only y places them, and x otherwise.
+const standsAlong = ({ x, y }: Scales) => (placed(y) && !placed(x) ? "y" : "x");
+
 function* marksIn(Plot: PlotModule, marks: unknown): Generator<Drawable> {
   if (Array.isArray(marks)) for (const mark of marks) yield* marksIn(Plot, mark);
   else if (marks instanceof Plot.Mark) yield marks as Drawable;
 }
 
-// How much each axis counts in the distance to a mark's points: the axis its author's
-// tip names (`pointerX`, `pointerY`, or both for `true`), or the axis its points stand
-// at where it names none.
-function weights(Plot: PlotModule, mark: Drawable, tip: unknown): [number, number] {
-  const pointer =
-    typeof tip === "string"
-      ? tip
-      : tip
-        ? (tip as { pointer?: string }).pointer
-        : mark instanceof Plot.BarX
-          ? "y"
-          : mark instanceof Plot.Dot
-            ? "xy"
-            : "x";
-  return /^x$/i.test(pointer ?? "")
-    ? [1, SQUASH]
-    : /^y$/i.test(pointer ?? "")
-      ? [SQUASH, 1]
-      : [1, 1];
-}
+// How much each axis counts in the distance to a mark's points, by Plot's names for
+// its pointers: along x, along y, or both alike.
+const weights = (pointer = ""): [number, number] =>
+  /^x$/i.test(pointer) ? [1, SQUASH] : /^y$/i.test(pointer) ? [SQUASH, 1] : [1, 1];
 
 // Where a mark stands a datum on an axis it has no channel for: Plot's frame anchor
 // (`applyFrameAnchor`), which its marks and its pointer read too.
@@ -266,7 +255,10 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   // be without it, names no drawing there.
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
   const rendered: Map<number | undefined, Rendered>[] = tipped.map(() => new Map());
-  tipped.forEach((mark, order) => {
+  // Each mark's tip as Plot builds it from the mark's `tip` option (`inferTips`): the
+  // mark's data and, through an initializer, its channels; Plot's pointer's `px` and
+  // `py` channels, without the pointer itself; and in place of its drawing, a reading.
+  const readers = tipped.map((mark, order) => {
     const kind: Kind = boxes.some((box) => mark instanceof box)
       ? "box"
       : mark instanceof Plot.Line
@@ -282,14 +274,8 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
       drawings?.set(facet, { node: drawings.has(facet) ? null : node, kind });
       return node;
     };
-  });
-  // Each mark's tip as Plot builds it from the mark's `tip` option (`inferTips`): the
-  // mark's data and, through an initializer, its channels; Plot's pointer's `px` and
-  // `py` channels, without the pointer itself; and in place of its drawing, a reading.
-  const readers = tipped.map((mark, order) => {
     const given = mark.tip;
     mark.tip = null;
-    const [kx, ky] = weights(Plot, mark, given);
     const options: { [key: string]: unknown } =
       typeof given === "string"
         ? { pointer: given }
@@ -356,6 +342,15 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
       const py = along(values.y1, values.y2, values.y, cy);
       const [dx, dy] = [Number(mark.dx) || 0, Number(mark.dy) || 0];
       const { px: PX, py: PY } = values;
+      // The axis its author's tip names (`pointerX`, `pointerY`, or both where it names
+      // none), or without a tip, both for a dot and the chart's axis for any other mark.
+      const [kx, ky] = weights(
+        given
+          ? (options.pointer as string | undefined)
+          : kind === "other"
+            ? "xy"
+            : standsAlong(scales),
+      );
       const frame: Frame = { tx, ty, kx, ky, reach, frame: dimensions, points: [] };
       frames.push(frame);
       const { channels } = values;
@@ -378,7 +373,7 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
         authored,
         rows: tipRows,
       };
-      const kind = seriesOf(values, scales);
+      const drawnIn = seriesOf(values, scales);
       for (const i of index) {
         const local = { px: px(i), py: py(i) };
         const at = { x: local.px + tx + dx, y: local.py + ty + dy };
@@ -413,7 +408,7 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
           here.said.set(saying(point), point);
         }
         points.push(point);
-        const run = `${String(index.fi ?? "")}|${kind ? `series ${String(kind[i])}` : order}`;
+        const run = `${String(index.fi ?? "")}|${drawnIn ? `series ${String(drawnIn[i])}` : order}`;
         if (!series.has(run)) series.set(run, []);
         series.get(run)?.push(point);
       }
@@ -423,7 +418,7 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   return {
     marks: readers,
     done(): Reading {
-      const axis = placed(chart?.y) && !placed(chart?.x) ? "y" : "x";
+      const axis = standsAlong(chart ?? {});
       const local = axis === "x" ? "px" : "py";
       const order = (a: Point, b: Point) => a[local] - b[local];
       const runs = [...series.values()].filter((run) => run.length);

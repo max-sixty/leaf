@@ -61,6 +61,7 @@ import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
+import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote } from "/runtime/base/ui-marks.js";
@@ -988,7 +989,13 @@ const Jotting = Html.component({
     ),
 });
 
-test("input errors fail the consumer widget without throwing in the updater, keep its drawn view and what the user did in it beside .lf-error through a revision, draw no root while failing on connect, and recover when inputs succeed", async () => {
+// The errors the user is told of that `pattern` matches.
+const told = (/** @type {RegExp} */ pattern) =>
+  readAtom(errorsAtom)
+    .map(({ message }) => message)
+    .filter((message) => pattern.test(message));
+
+test("a failed input withdraws its value from the consumer, which stays drawn with what the user did in it through a revision, is said once, and draws its value again once the input recovers", async () => {
   produced.value = "first";
   const producerTag = registerWidget(
     `lf-effect-${++tags}`,
@@ -1018,43 +1025,44 @@ test("input errors fail the consumer widget without throwing in the updater, kee
     jot.dispatchEvent(new Event("input", { bubbles: true }));
     await settled();
 
-    // An uncloneable value fails the consumer widget (not the code updating the
-    // producer) beside the view it drew, which keeps the user's words and the value
-    // its input last delivered.
+    // An uncloneable value fails the consumer's input (not the code updating the
+    // producer): the consumer stays drawn, with the user's words, and shows no value
+    // as current, and the user is told why once, with no box in the widget.
     await produce(mountedTree.host, pid, { bad: () => {} });
     assert.equal(consumer().hasAttribute("data-lf-failed"), true);
-    assert.match(consumer().querySelector(".lf-error")?.textContent ?? "", /copied/);
-    assert.equal(errors.length, 1);
-    assert.match(String(errors[0]), /cannot be copied/);
+    assert.equal(consumer().querySelector(".lf-error"), null);
+    assert.equal(told(/cannot be copied/).length, 1);
+    assert.equal(errors.length, 0, "no widget failure event");
     assert.equal(consumer().querySelector("p")?.textContent, "authored");
-    assert.equal(consumer().querySelector(".note")?.textContent, "first");
+    assert.equal(consumer().querySelector(".note")?.textContent, "");
     assert.equal(consumer().querySelector(".jot"), jot);
     assert.equal(jot.value, "half a thought");
 
-    // A revision that changes only the widget's own attributes keeps both while the
-    // input stays failed.
+    // A revision that changes only the widget's own attributes keeps the view and the
+    // words while the input stays failed.
     mountedTree.revise(markup("Renamed notes"));
     await whenApplicationPresented();
     await settled();
     assert.equal(consumer().getAttribute("title"), "Renamed notes");
-    assert.equal(consumer().querySelector(".note")?.textContent, "first");
+    assert.equal(consumer().querySelector(".note")?.textContent, "");
     assert.equal(consumer().querySelector(".jot"), jot);
     assert.equal(jot.value, "half a thought");
 
-    // The recovered value draws in the same view, which is rendered again.
+    // The recovered value draws in the same view, which is rendered again, and the
+    // error clears.
     await produce(mountedTree.host, pid, "recovered");
-    assert.equal(consumer().querySelector(".lf-error"), null);
     assert.equal(consumer().hasAttribute("data-lf-failed"), false);
     assert.equal(consumer().hasAttribute("data-lf-rendered"), true);
     assert.equal(consumer().querySelector(".note")?.textContent, "recovered");
     assert.equal(consumer().querySelector(".jot"), jot);
     assert.equal(jot.value, "half a thought");
+    assert.deepEqual(told(/cannot be copied/), []);
   } finally {
     mountedTree.close();
   }
 
-  // Starting with an uncloneable input on connect draws no inner root until it recovers,
-  // and a Mount that updates a read atom on first draw still reaches the view after recovery.
+  // A widget whose input fails on connect draws with no value, and its input's
+  // recovery draws in the same view.
   produced.value = { bad: () => {} };
   const dropped = createStateAtom(false);
   const Drop = Mount.make("DropAfterRecover", {}, () =>
@@ -1097,21 +1105,21 @@ test("input errors fail the consumer widget without throwing in the updater, kee
     await whenApplicationPresented();
     await settled();
     const consumer = mounted2.host.querySelector(recTag);
-    assert.ok(consumer.querySelector(".lf-error"));
-    assert.equal(shown(consumer), undefined);
-    assert.equal(consumer.querySelector("p")?.textContent, "authored");
-    assert.equal(connectErrors.length, 1);
+    const output = consumer.querySelector("output");
+    assert.equal(consumer.querySelector(".lf-error"), null);
+    assert.equal(shown(consumer), "none");
+    assert.equal(consumer.hasAttribute("data-lf-failed"), true);
+    assert.equal(connectErrors.length, 0);
 
     await produce(mounted2.host, pid2, "good");
-    assert.equal(consumer.querySelector(".lf-error"), null);
-    assert.equal(consumer.querySelectorAll("output").length, 1);
-    assert.equal(shown(consumer), "none");
+    assert.equal(consumer.hasAttribute("data-lf-failed"), false);
+    assert.equal(consumer.querySelector("output"), output);
   } finally {
     mounted2.close();
   }
 });
 
-test("a widget whose module is still loading when its input fails draws no view from the value it was given before", async () => {
+test("a widget whose module loads after its input failed draws no value it was given before", async () => {
   produced.value = "early";
   const producerTag = registerWidget(
     `lf-effect-${++tags}`,
@@ -1145,7 +1153,7 @@ test("a widget whose module is still loading when its input fails draws no view 
     await settled();
     const widget = mountedTree.host.querySelector(heldTag);
     assert.equal(widget.hasAttribute("data-lf-failed"), true);
-    assert.equal(widget.querySelector(".jot"), null);
+    assert.equal(widget.querySelector(".note")?.textContent, "");
     assert.equal(widget.querySelector("p")?.textContent, "authored");
   } finally {
     mountedTree.close();

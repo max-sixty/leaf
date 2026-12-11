@@ -1022,8 +1022,9 @@ def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
     """Page and thread consumers keep their declarations as a source is rebound.
 
     A changed contract must reach the browser even with identical value bytes and fail
-    the incompatible consumer, which keeps the view it last drew beside Leaf's failure
-    rather than reading as empty, and recovers once the contract is its own again.
+    the incompatible consumer, which shows no value as current and stays drawn, while
+    the page says once why its source failed, and recovers once the contract is its own
+    again.
     """
 
     def entry(tag, contract):
@@ -1125,23 +1126,20 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
     page = open_page(browser, url)
     open_panel_thread(page, "question")
 
-    def shows(feed, drawn, failure=None):
-        """`feed` draws `drawn` (None: nothing yet), beside a failure naming `failure`."""
-        view = page.locator(f"#{feed} > span")
-        if drawn is None:
-            expect(view).to_have_count(0)
+    def shows(feed, drawn, failed=False):
+        """`feed` draws `drawn`, and is marked failed where `failed`, with no box of its
+        own."""
+        expect(page.locator(f"#{feed} > span")).to_have_text(drawn)
+        expect(page.locator(f"#{feed} .lf-error")).to_have_count(0)
+        if failed:
+            expect(page.locator(f"#{feed}")).to_have_attribute("data-lf-failed", "")
         else:
-            expect(view).to_have_text(drawn)
-        alert = page.locator(f"#{feed} .lf-error")
-        if failure is None:
-            expect(alert).to_have_count(0)
-        else:
-            expect(alert).to_contain_text(failure)
+            expect(page.locator(f"#{feed}")).not_to_have_attribute("data-lf-failed", "")
 
     to_rows = "data source shared carries contract other-rows, not rows"
     to_other = "data source shared carries contract rows, not other-rows"
     shows("page-feed", '["same bytes"]')
-    shows("thread-feed", None, to_other)
+    shows("thread-feed", "null", failed=True)
     consume_browser_errors(page, to_other)
 
     def read():
@@ -1162,7 +1160,7 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
 
     original = page.evaluate(wire)
     rebound = rebind("other-rows", ["same bytes"])
-    shows("page-feed", '["same bytes"]', to_rows)
+    shows("page-feed", "null", failed=True)
     shows("thread-feed", '["same bytes"]')
     assert (
         original["sources"]["shared"]["revision"]
@@ -1179,11 +1177,11 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
 
     rebind("rows", ["same bytes"])
     shows("page-feed", '["same bytes"]')
-    shows("thread-feed", '["same bytes"]', to_other)
+    shows("thread-feed", "null", failed=True)
     consume_browser_errors(page, to_other)
 
     rebind("other-rows", {"new": "object meaning"})
-    shows("page-feed", '["same bytes"]', to_rows)
+    shows("page-feed", "null", failed=True)
     shows("thread-feed", '{"new":"object meaning"}')
     consume_browser_errors(page, to_rows)
 

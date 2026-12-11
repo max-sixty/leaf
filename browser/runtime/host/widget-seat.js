@@ -14,9 +14,9 @@
    - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy`, showing the
      authored children in an `inert` `<tag>` while waiting for the module or initial page
      data, and Leaf's failure box beside authored children on a load or render failure.
-     A failed input fails a widget that has not drawn the same way, and stands beside
-     the view of one that has, which keeps drawing the value that input's binding last
-     delivered (`host/data.ts`).
+     A failed input gives the widget no value, so it stays drawn, with what the user did
+     in it, and shows no old value as current, and the page says once why the input
+     failed (`standInputFailure`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -35,7 +35,6 @@ import {
   Html,
   Layer,
   Mount,
-  Option,
   Queue,
   Schema,
   Stream,
@@ -60,7 +59,10 @@ import {
   reportFailure,
   showFailure,
 } from "../lib/failure.js";
+import { describeFailure } from "../lib/exception.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
+import { holdingError } from "../transport/errors.js";
+import { reportPageError } from "../transport/layer-client.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawSource,
@@ -111,7 +113,9 @@ import { readKeptMembers } from "../state/tab-store.js";
 import {
   mountOutputProducer,
   scopeKeyOf,
+  selectedPath,
   widgetMetaAtom,
+
 
 } from "../state/widget-output.js";
 import {
@@ -167,6 +171,7 @@ export function replaySeat(host         )                       {
 
 // An input the component reads under `property`, and the reading markup binds it to,
 // or null where markup binds it to nothing.
+
 
 
 
@@ -277,21 +282,20 @@ const recordedAttrsFor = (
   return attrs;
 };
 
+// The inputs the component reads, each at the place its module selects (`select`),
+// which is the whole value until the module has registered.
 const boundInputsFor = (
   node               ,
   outputScope             ,
+  meta                        ,
 )                             =>
   Object.entries                  (registry[node.tag]?.inputs ?? {}).flatMap(
-    ([input, decl]) =>
-      decl.property
-        ? [
-            {
-              input,
-              property: decl.property,
-              atom: seatInput(node.tag, input, decl, node.attrs, outputScope),
-            },
-          ]
-        : [],
+    ([input, decl]) => {
+      if (!decl.property) return [];
+      const path = selectedPath(meta, input, node.attrs);
+      const atom = seatInput(node.tag, input, decl, node.attrs, outputScope, path);
+      return [{ input, property: decl.property, path, atom }];
+    },
   );
 
 
@@ -318,12 +322,12 @@ const seatExternalAtom = Atom.family(
     const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
     const decl = registry[tag];
     const scopeKey = scopeKeyOf(scope);
-    const boundInputs = boundInputsFor(node, outputScope);
     const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
 
     // Structural equality keeps the reference `Seat` holds as its current snapshot when a
     // recomputation changes nothing, so `externalChanged()` reports only a real change.
     return Atom.make((get)                  => {
+      const boundInputs = boundInputsFor(node, outputScope, get(widgetMetaAtom(tag)));
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
       const state                          =
         rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
@@ -343,12 +347,11 @@ const seatExternalAtom = Atom.family(
       let inputError          = null;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
-        // A failed reading keeps the binding's last success (`AsyncResult`'s
-        // `previousSuccess`), so a widget already drawing keeps drawing that value
-        // beside the failure while its other inputs keep coming.
+        // A failed reading passes no value, so the widget keeps drawing, with what
+        // the user did in it, and shows no old value as current.
         const read = get(entry.atom);
         if (AsyncResult.isFailure(read)) inputError ??= Cause.squash(read.cause);
-        const reading = Option.getOrNull(AsyncResult.value(read));
+        const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
         const snapshot = reading ? reading.snapshot : null;
         if (value !== null && typeof value === "object" && snapshot)
@@ -527,22 +530,63 @@ function projectDrawn(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
+  // The origin names the place the input read, which each datum's own path extends.
+  const at = snapshot && snapshot.path.length > 0 ? { path: snapshot.path } : {};
   getService(WidgetProjection, host.ownerDocument).projectMarked(
     host,
-    snapshot === null || "derived" in snapshot
-      ? snapshot && { origin: snapshot }
-      : {
-          source: snapshot.source,
-          revision: snapshot.revision,
-          origin: {
-            input,
+    snapshot === null
+      ? null
+      : "derived" in snapshot
+        ? { origin: { derived: snapshot.derived, ...at } }
+        : {
             source: snapshot.source,
-            contract: snapshot.contract,
             revision: snapshot.revision,
+            origin: {
+              input,
+              source: snapshot.source,
+              contract: snapshot.contract,
+              revision: snapshot.revision,
+              ...at,
+            },
           },
-        },
   );
 }
+
+// ---------- Failed inputs ----------
+
+// One error for each reason inputs fail for, as a source that fails or holds another
+// contract, however many widgets read it: the user's Errors list holds it while any
+// seat does (`holdingError`), and the agent hears it once.
+
+const NO_INPUT_FAILURE                   = { reason: null, release: () => {} };
+const inputFailures = new Map
+
+
+ ();
+const standInputFailure = (reason         )                   => {
+  if (reason === null) return NO_INPUT_FAILURE;
+  const words = describeFailure(reason);
+  let held = inputFailures.get(words);
+  if (!held) {
+    held = { seats: 0, hold: holdingError() };
+    held.hold(words);
+    reportPageError(reason);
+    inputFailures.set(words, held);
+  }
+  const standing = held;
+  standing.seats++;
+  let released = false;
+  return {
+    reason,
+    release: () => {
+      if (released) return;
+      released = true;
+      if (--standing.seats > 0) return;
+      standing.hold(null);
+      inputFailures.delete(words);
+    },
+  };
+};
 
 // ---------- Per-seat service, host mount, and components ----------
 
@@ -838,8 +882,9 @@ const SeatHostMount = Mount.makeStream(
           release?.(activeHost.isConnected ? "settle" : "cancel");
         };
 
-        // Report each failure once until the seat next draws: an input error is heard
-        // again with each reading that still carries it, and a retried draw can fail
+        // The failure this seat's inputs stand in, held for the page while they do.
+        let heldInput = NO_INPUT_FAILURE;
+        // Report each failure once until the seat next draws: a retried draw can fail
         // with the reason it failed with before.
         const reportOnce = (cause         ) => {
           const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
@@ -888,6 +933,8 @@ const SeatHostMount = Mount.makeStream(
           });
         };
 
+        // What the widget last reported drawing, by the property it named.
+        let drew                                    = null;
         const handleDrawn = (
           detail                         ,
           sent                                       ,
@@ -898,6 +945,8 @@ const SeatHostMount = Mount.makeStream(
           recordPrimitives(sentPrimitives, sent);
           try {
             projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
+            const [property] = Object.keys(detail);
+            drew = property === undefined ? null : [property, detail[property]];
           } catch (error) {
             if (!disposed) {
               emit(SeatMsg.SoftFailed(failureDetails(activeHost, error)));
@@ -985,6 +1034,7 @@ const SeatHostMount = Mount.makeStream(
               arrivalHold?.resolve();
               arrivalHold = null;
               leaveData?.();
+              heldInput.release();
               producer?.release();
               producer = null;
               stopOwner();
@@ -1021,10 +1071,18 @@ const SeatHostMount = Mount.makeStream(
                   emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               }
               recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
+              // A value equal to the one the widget drew, from another snapshot, as a
+              // revision that selects an equal record gives, draws nothing new, so the
+              // widget reports no draw: the seat stamps what stands with its snapshot.
+              const now = drew && ext.primitiveSnapshots.find(([p]) => p === drew [0]);
+              if (drew && now && now[1] !== drew[1] && Equal.equals(now[1], drew[1]))
+                handleDrawn({ [now[0]]: now[1] }, ext.primitiveSnapshots);
               if (status === "rendered") reportedError = null;
-              if (ext.inputError !== null) reportOnce(ext.inputError);
-              else if (box === "failed" && failureCause !== null)
-                reportOnce(failureCause);
+              if (ext.inputError !== heldInput.reason) {
+                heldInput.release();
+                heldInput = standInputFailure(ext.inputError);
+              }
+              if (box === "failed" && failureCause !== null) reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.
               if (prevStatus !== "rendered" && status === "rendered") {
@@ -1259,21 +1317,12 @@ const SeatRoot = Html.component({
         ? { message: failureMessage(node.tag, hostError), source: "" }
         : null);
     const status = hostError !== null ? "failed" : seatStatus(model, ext);
-    // A failed input beside the view the widget keeps drawing (`SeatInner`).
-    const failure =
-      softFailure ??
-      (ext.inputError !== null && mounted
-        ? { message: failureMessage(node.tag, ext.inputError), source: "" }
-        : null);
-    // A failed input fails a widget that has drawn nothing yet. One whose view stands
-    // keeps drawing, with what the user did in it, and the failure stands beside it.
-    const inputFailureView = ext.inputError !== null && !mounted;
     // While the loading view stands, nothing in it takes focus or typing, which the
     // draw would replace. A failure view shown in its place stays readable and usable,
     // and takes no typing where the page around it is editable
     // (`renderFailureWithAuthored`).
     const loading = reports.includes("loading") && status !== "failed";
-    const failureView = model.failed || inputFailureView;
+    const failureView = model.failed;
     const seatMarks                                     = {
       ...(loading ? { inert: "" } : {}),
       ...(failureView ? { contenteditable: "false" } : {}),
@@ -1309,16 +1358,16 @@ const SeatRoot = Html.component({
       failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
-    const inner = inputFailureView
-      ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
-      : SeatInner(h, {
-          key: "inner",
-          props: { ext },
-          onEmit: {
-            Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-          },
-        });
-    const softFailureBox = failure ? renderFailureBox(h, failure).key("failure") : null;
+    const inner = SeatInner(h, {
+      key: "inner",
+      props: { ext },
+      onEmit: {
+        Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
+      },
+    });
+    const softFailureBox = softFailure
+      ? renderFailureBox(h, softFailure).key("failure")
+      : null;
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.

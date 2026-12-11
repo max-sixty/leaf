@@ -6,13 +6,14 @@
    delivers, not the accepted data in `applicationState`, and hold
    `data-lf-data-version` until subscribed `Seat` regions commit (`joinDataDelivery`).
 
-   A `source=` input reads one place in its source's value, a member of a family that
-   every input naming the place shares: the record its element names by the
-   declaration's `key`, or the whole value. A poll that leaves a place's value as it was
-   leaves its reading, so only the widgets whose reading changed draw again.
-   Cross-widget `reference=` inputs read the producer's `Output(scopedId)` atoms
-   (`state/widget-output.ts`), message-local first and page-level second. Readers share
-   each value, frozen, rather than copy it for each. */
+   An input reads one place in its value, which the widget's `select` names from the
+   element's attributes (`state/widget-output.ts`, `selectedPath`), or the whole value.
+   A `source=` input reads a member of a family that every input naming the place
+   shares, so a poll that leaves a place's value as it was leaves its reading, and only
+   the widgets whose reading changed draw again. Cross-widget `reference=` inputs read
+   the producer's `Output(scopedId)` atoms (`state/widget-output.ts`), message-local
+   first and page-level second. Readers share each value, frozen, rather than copy it
+   for each. */
 import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
@@ -66,8 +67,8 @@ const deliveredDataRead = Atom.make(
   (get) => get(pageOffline.atom) || get(deliveredData.atom).version !== null,
 );
 
-/** Why a reading has no value: its source fails, holds another contract or keeps no
- *  records by name, or a widget binds an input two ways. */
+/** Why a reading has no value: its source fails or holds another contract, a widget's
+ *  output can't be copied, or a widget binds an input two ways. */
 class ReadingFailed extends Schema.TaggedError<
   ReadingFailed,
   { readonly brand: unique symbol }
@@ -102,10 +103,13 @@ type ReadingKey = {
 };
 
 /** Where an input's value came from: a source's revision and the place in its value, or
- *  the widgets whose output it is. */
+ *  the widgets whose output it is and the place in that. */
 export type InputSnapshot =
   | (ReadingKey & { readonly revision: string })
-  | { readonly derived: readonly { readonly widget: string }[] };
+  | {
+      readonly derived: readonly { readonly widget: string }[];
+      readonly path: DataPath;
+    };
 
 /** What an input reads: the value, `null` where there is none, and where it came from,
  *  `null` where no source or output supplied it. */
@@ -166,7 +170,7 @@ const readingAtom = Atom.family(({ source, contract, path }: ReadingKey) =>
     return Effect.succeed(
       immutable({
         value: valueAt(reading.value, path),
-        snapshot: { source, contract, path: [...path], revision: reading.revision },
+        snapshot: { source, contract, path, revision: reading.revision },
       }),
     );
   }).pipe(Atom.withEquality(sameReading)),
@@ -176,13 +180,14 @@ type OutputKey = {
   readonly scope: OutputScope;
   readonly widget: string;
   readonly contract: string;
+  readonly path: DataPath;
 };
 
-// The output of `contract` a producer widget publishes, read from `Output(scopedId)`
-// atoms (message-first, page-second), skipping settled producers. The consumers of the
-// output in one scope share one frozen copy of each value the producer publishes,
-// which keeps the producer's own value out of their hands.
-const outputAtom = Atom.family(({ scope, widget, contract }: OutputKey) => {
+// One place in the output of `contract` a producer widget publishes, read from
+// `Output(scopedId)` atoms (message-first, page-second), skipping settled producers.
+// The consumers of the place in one scope share one frozen copy of each value the
+// producer publishes, which keeps the producer's own value out of their hands.
+const outputAtom = Atom.family(({ scope, widget, contract, path }: OutputKey) => {
   let read: unknown;
   let copied: InputReading = NO_READING;
   return Atom.make((get): Effect.Effect<InputReading, ReadingFailed> => {
@@ -213,23 +218,25 @@ const outputAtom = Atom.family(({ scope, widget, contract }: OutputKey) => {
         );
       }
       read = value;
-      copied = immutable({ value: copy, snapshot: { derived: [{ widget }] } });
+      copied = immutable({
+        value: valueAt(copy, path),
+        snapshot: { derived: [{ widget }], path },
+      });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
 });
 
-/** The reading the declared `input` of `tag` reads, from its authored `attrs` and
- *  `scope` rather than live DOM attributes, or null where markup binds it to nothing.
- *  An input bound to a source reads one place in the source's value: the record the
- *  attribute its declaration's `key` names picks from the contract's `records`, or,
- *  where the element names none, the whole value. */
+/** The reading the declared `input` of `tag` reads at `path`, from its authored `attrs`
+ *  and `scope` rather than live DOM attributes, or null where markup binds it to
+ *  nothing. */
 export function seatInput(
   tag: string,
   input: string,
   declaration: InputDeclaration,
   attrs: Readonly<Record<string, string>>,
   scope: OutputScope,
+  path: DataPath,
 ): Atom.Atom<ReadingResult> | null {
   const { contract } = declaration;
   const source = declaration.source ? attrs[declaration.source] : undefined;
@@ -238,16 +245,7 @@ export function seatInput(
     return Atom.make(
       failed(`<${tag}> input ${input} binds both an external source and widget output`),
     );
-  if (widget) return outputAtom({ scope, widget, contract });
-  if (!source) return null;
-  const key = declaration.key ? attrs[declaration.key] : undefined;
-  if (!key) return readingAtom({ source, contract, path: [] });
-  const records = registry.$data?.contracts?.[contract]?.records;
-  if (!records || records.key !== undefined)
-    return Atom.make(
-      failed(
-        `contract ${contract} keeps no records by name for <${tag}> to read by key`,
-      ),
-    );
-  return readingAtom({ source, contract, path: [records.items, key] });
+  if (source) return readingAtom({ source, contract, path });
+  if (widget) return outputAtom({ scope, widget, contract, path });
+  return null;
 }

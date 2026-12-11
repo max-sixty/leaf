@@ -369,8 +369,8 @@ change no module in common.
     a widget whose code throws or whose bound input fails keeps its unsent draft in state
     outside its nodes, since Effect UI's failure fallback replaces them. Each widget
     that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
-    `lf-text-document`, `lf-trace`) reads item 16's `DataReading` once it is ported, and
-    draws a datum's provenance with its value. `Seat`'s value history retires with the
+    `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (item 16) once it
+    is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
     last of them, and so does the scan that stamps provenance after paint
     (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
     invalidation and item 14's reach takes its rescan of scrollers. _Test first:_
@@ -380,14 +380,17 @@ change no module in common.
 16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
     widget input to receive the one reading it names, from an atom per source key, in
     place of its own copy of the whole value: `host/data.ts` clones the whole store for
-    each bound input whenever the store changes. `DataReading`, a `UiAtom.family` keyed
-    by source, contract and path and derived from the delivered data, gives each member
-    the value with the snapshot it came from, and a member whose value is unchanged
-    keeps its reading. A poll then redraws only the elements whose reading changed, and
-    the package interface gains the per-key reading (the maintainer approved that
-    growth). Its PR moves `lf-metric` onto it and has `Seat`'s inputs read it, which
-    retires the per-input clones. _Test first:_ a poll that changes one key redraws only
-    the elements bound to that key.
+    each bound input whenever the store changes. A family of per-key readings in
+    `host/data.ts`, keyed by source, contract and path and derived from the delivered
+    data, gives each member the value with the snapshot it came from, and a member whose
+    value is unchanged keeps its reading. `Seat` gives each input the member its binding
+    names, at the place the widget's module selects from the element's attributes
+    (`defineWidget`'s `select`). Focus, the failure report and `drawn` stay in `Seat`, so
+    the family stays internal and a widget gets bound data one way. A poll then redraws only
+    the elements whose reading changed, and inputs gain the per-key form (the maintainer
+    approved that growth of the package interface). Its PR moves `lf-metric` onto it,
+    which retires the per-input clones. _Test first:_ a poll that changes one key redraws
+    only the elements bound to that key.
 17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,

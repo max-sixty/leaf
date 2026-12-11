@@ -303,8 +303,7 @@ def payload_error(producer: str, contract: str, value, registry: dict) -> str | 
         items = (
             value.get(records["items"]) if records and isinstance(value, dict) else None
         )
-        # Records kept by property name are unique by construction.
-        if items is not None and "key" in records:
+        if items is not None:
             if not isinstance(items, list):
                 return (
                     f"{producer} contract {contract!r} record field "

@@ -42,9 +42,6 @@
           },
           "required": ["at", "metrics"],
           "additionalProperties": false
-        },
-        "records": {
-          "items": "metrics"
         }
       }
     }
@@ -112,7 +109,6 @@
       "metrics": {
         "contract": "metrics",
         "source": "source",
-        "key": "key",
         "property": "reading"
       }
     },

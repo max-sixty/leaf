@@ -192,13 +192,13 @@ Declare scalar attribute state with `record: { attr }` (defaults to `kind: "valu
 Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`.
 
-A widget that draws one record of a source, such as one reading on a dashboard, names
-the attribute that picks it with the input's `key`, over the records its contract
-keeps by name (`records` with `items` alone), and receives that record as its prop; an
-element that names no record receives the whole value. A poll that leaves a widget's
-record as it was redraws nothing, and a source that fails leaves the widget its last
-value beside Leaf's failure alert. Every widget bound to a value shares it, so Leaf
-freezes it: derive from it rather than change it.
+A widget that draws one place in an input's value, such as one reading on a dashboard,
+names it in `defineWidget`'s `select`: for each input, a function from the element's
+attributes to the field names that lead there, as `lf-metric` gives
+`(attrs) => ["metrics", attrs.key]`. The input's prop is then the value at that place,
+and a poll that leaves it as it was redraws nothing. An input whose source fails gives
+the widget `null`, and Leaf tells the user once why the source failed. Every widget
+bound to a value shares it, so Leaf freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and
 `data-lf-identity`. The rows become data that a thread, a link or

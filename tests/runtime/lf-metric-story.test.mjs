@@ -326,3 +326,60 @@ test("a poll that rewrites the same readings at a later time starts their age ag
     host.remove();
   }
 });
+
+// A source that fails reaches every metric bound to it: each reads `no data`, since an
+// old figure would read as current, and stays drawn, and the user is told why once.
+test("a failed source empties every metric bound to it, says why once, and draws them again once it recovers", async () => {
+  const { errorsAtom } = await import("/runtime/transport/errors.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  const metrics = { a: { value: 1 }, b: { value: 2 } };
+  await setSource({ at: "2026-12-10T19:50:42Z", metrics });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<lf-metric id="a" source="ferry" key="a"></lf-metric>' +
+    '<lf-metric id="b" source="ferry" key="b"></lf-metric>' +
+    '<lf-metric source="ferry" view="age"></lf-metric>';
+  const tree = mountTree(host, walkSource(template.content));
+  const shown = () =>
+    [...host.querySelectorAll("lf-metric > *")].map((node) =>
+      node.localName === "lf-age" ? "age" : node.textContent,
+    );
+  const told = () =>
+    readAtom(errorsAtom)
+      .map(({ message }) => message)
+      .filter((message) => message.includes("ferry"));
+  const fail = async (error) => {
+    acceptData(
+      {
+        version: `metric-${++polls}`,
+        sources: { ferry: { contract: "metrics", revision: `rev-${polls}`, error } },
+      },
+      polls,
+    );
+    await notifyDataSubscribers();
+    await afterDraw(() => {});
+  };
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+    assert.deepEqual(shown(), [whole(1), whole(2), "age"]);
+    const figure = host.querySelector("#a > *");
+
+    await fail("feed offline");
+    assert.deepEqual(shown(), ["no data", "no data", "no data"]);
+    assert.equal(host.querySelectorAll(".lf-error").length, 0);
+    assert.deepEqual(told(), ["data source ferry: feed offline"]);
+    assert.equal(host.querySelector("#a > *"), figure, "the metric stays drawn");
+
+    await setSource({ at: "2026-12-10T19:50:52Z", metrics });
+    assert.deepEqual(shown(), [whole(1), whole(2), "age"]);
+    assert.deepEqual(told(), []);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

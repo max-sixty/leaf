@@ -490,3 +490,98 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   await whenArrived();
   document.body.replaceChildren();
 });
+
+// A widget that reads one record of a source (`select`) and draws its label as a datum
+// with a path within the record, and the whole record as a datum with none.
+test("a selected record's datums name its place in the source, and a revision that selects another record stamps its revision", async () => {
+  const { reviseSource } = await import("/runtime/records/source-revision.js");
+  adoptRegistry({
+    $layer: { generation: "project-data-selected" },
+    $modules: { "lf-record": true },
+    "lf-record": {
+      inputs: {
+        records: { contract: "records", source: "source", property: "record" },
+      },
+    },
+  });
+  const poll = (revision, beta) => ({
+    version: revision,
+    sources: {
+      feed: {
+        contract: "records",
+        revision,
+        value: { records: { alpha: { label: "Same" }, beta: { label: beta } } },
+      },
+    },
+  });
+  acceptData(poll("r1", "Old"), 1);
+  await notifyDataSubscribers();
+  const ReportDrawn = Mount.make(
+    "ReportRecordDrawn",
+    { args: { record: Schema.Any } },
+    (node, _initial, changes) =>
+      Stream.runForEach(changes, ({ record }) =>
+        Effect.sync(() =>
+          node
+            .closest("lf-record")
+            ?.dispatchEvent(new CustomEvent("drawn", { detail: { record } })),
+        ),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  defineTestWidget(
+    "lf-record",
+    Html.component({
+      name: "Record",
+      props: Schema.Struct({ ...widgetProps, record: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div
+          .onMount(ReportDrawn({ record: h.props.record ?? null }))
+          .children(
+            h.p
+              .attrs({ "data-lf-datum": "label", "data-lf-origin-path": '["label"]' })
+              .children(h.props.record?.label ?? ""),
+            h.p.attr("data-lf-datum", "whole").children("whole"),
+          ),
+    }),
+    { select: { records: (attrs) => ["records", attrs.key ?? ""] } },
+  );
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const markup = (key) => `<lf-record id="rec" source="feed" key="${key}"></lf-record>`;
+  const before = parse(markup("alpha"));
+  const tree = mountTree(main, before);
+  const origins = () =>
+    [...main.querySelectorAll("[data-lf-datum]")].map((datum) => {
+      const { revision, path } = JSON.parse(datum.dataset.lfOrigin ?? "{}");
+      return [revision, path];
+    });
+  try {
+    await settle();
+    assert.deepEqual(origins(), [
+      ["r1", ["records", "alpha", "label"]],
+      ["r1", ["records", "alpha"]],
+    ]);
+    // A poll that leaves the selected record as it was leaves its datums' revision.
+    acceptData(poll("r2", "Same"), 2);
+    await notifyDataSubscribers();
+    await settle();
+    assert.deepEqual(origins()[0], ["r1", ["records", "alpha", "label"]]);
+    // A revision selecting an equal record draws it from the revision it came from.
+    tree.revise(
+      reviseSource(before, parse(markup("beta")), { held: "", arriving: "" }),
+    );
+    await settle();
+    assert.deepEqual(origins(), [
+      ["r2", ["records", "beta", "label"]],
+      ["r2", ["records", "beta"]],
+    ]);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});

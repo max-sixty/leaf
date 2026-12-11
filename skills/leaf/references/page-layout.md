@@ -5,11 +5,11 @@
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
 Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
 
-| Class              | The page                                                            |
-| ------------------ | ------------------------------------------------------------------- |
-| `layout-column`    | the reading column, with wide blocks breaking out of it             |
-| `layout-sidebar`   | a body beside its `aside`, with a `header` and `footer` across both |
-| `layout-workspace` | a screen filling the window: `header`, one body, `footer`           |
+| Class              | The page                                                      |
+| ------------------ | ------------------------------------------------------------- |
+| `layout-column`    | the reading column, with wide blocks breaking out of it       |
+| `layout-sidebar`   | a body beside its sticky `aside`, with a `header` across both |
+| `layout-workspace` | a screen filling the window: `header`, one body, `footer`     |
 
 One arranges a block's children:
 
@@ -122,13 +122,13 @@ margin") so comment markers sit on their passages instead.
 ## A sidebar page
 
 Use `<main class="layout-sidebar">` when the reader works through one region while
-keeping another in view. The sidebar `<aside>` and body are authored siblings;
-`<div class="layout-track">` inside `<aside>` holds what sticks and scrolls together:
+keeping another in view. The sidebar `<aside>` and body are authored siblings; `<aside>`
+sticks and scrolls directly beside the body on wide screens:
 
 ```html
 <main class="layout-sidebar">
   <aside id="route">
-    <div class="layout-track"><lf-toc id="contents"></lf-toc></div>
+    <lf-toc id="contents"></lf-toc>
   </aside>
   <article id="evidence" class="layout-column">
     <h1>…</h1>
@@ -141,14 +141,15 @@ keeping another in view. The sidebar `<aside>` and body are authored siblings;
 Use a `layout-column` body for a reading document with wider exhibits beside an
 always-open sidebar column; for a margin contents spine instead, omit the sidebar
 (`page-authoring.md`, "Contents navigation"). For a board or dashboard, the body can be
-an ordinary `div` with the page's own layout; a `header` and `footer` on the outer Layout
-span both regions.
+an ordinary `div` with the page's own layout; a `header` on the outer Layout spans both
+regions, and a direct `footer` sits under the body beside `<aside>`.
 
-The browser wraps regions in source order when they no longer fit: place `<aside>` before
-the body when it should read first on narrow screens, and after it otherwise. The body
-takes two thirds of the row and the sidebar one third unless page CSS sizes them. Beside
-the body, `.layout-track` sticks within its `<aside>` and scrolls when tall; stacked, it
-flows whole with the page.
+The regions stack in source order on narrow windows: place `<aside>` before the body when
+it should read first on narrow screens, and after it otherwise. Beside a board or dashboard
+body, `<aside>` stays compact (`19rem` to `22rem`) and the body fills the rest; beside a
+`layout-column`, the prose stands where a column page's would when the window has room,
+with `<aside>` at the edge. Beside the body, `<aside>` sticks and scrolls when tall;
+stacked, it flows whole with the page.
 
 ## A workspace
 

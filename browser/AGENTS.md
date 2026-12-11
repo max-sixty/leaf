@@ -590,10 +590,12 @@ the maintainer:
 - **A widget draws its own view directly inside `<tag>`** (no wrapper element from
   `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
   `Source` children as "Authored markup stays intact" describes. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
-  onto `<tag>`; widgets keep all other state on their drawn elements (and style host
-  selectors with `:has()` when needed). A shadow root stays only where a third-party
-  library draws into one of its own inside a `Mount` (`shadowStage`).
+  `data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record attributes, and
+  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties reported
+  through `MarkHost` (`runtime/effect-widget.js`) onto `<tag>`; widgets keep all other
+  state on their drawn elements (and style host selectors with `:has()` when needed). A
+  shadow root stays only where a third-party library draws into one of its own inside a
+  `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer

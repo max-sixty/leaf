@@ -956,7 +956,7 @@ def test_the_render_gate_reads_one_light_page_at_the_desktop_window(browser, ser
     page laid out by Leaf's native arrangements passes it."""
     source = leaf_page(
         "native layout in the gate",
-        '<aside><div class="layout-track"><nav aria-label="Route"><a href="#move">Move</a></nav></div></aside>'
+        '<aside><nav aria-label="Route"><a href="#move">Move</a></nav></aside>'
         '<div class="layout-column"><h1>Migration plan</h1><h2 id="move">Move</h2>'
         "<p>Shift one cohort at a time while keeping the old readers available.</p></div>",
         layout="sidebar",

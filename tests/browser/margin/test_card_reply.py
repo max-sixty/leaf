@@ -1795,7 +1795,7 @@ def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser,
     widens and the card stands beside it: a new line grows the card down from it."""
     sidebar_page = OBLIGATION_PAGE.replace(
         '<main class="layout-column">',
-        '<main class="layout-sidebar"><aside><div class="layout-track">Page reference</div></aside>'
+        '<main class="layout-sidebar"><aside>Page reference</aside>'
         '<div class="layout-column">',
         1,
     ).replace("</main>", "</div></main>", 1)

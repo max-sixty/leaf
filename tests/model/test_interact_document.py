@@ -2027,42 +2027,28 @@ def test_pane_grammar_advises_on_misplaced_slots_and_split_content(page_dir):
     ]
 
 
-def test_sidebar_layout_advises_on_missing_aside_and_misplaced_track(page_dir):
-    """`.layout-sidebar` sizes its sidebar from a direct `<aside>` child, and
-    `.layout-track` sticks only as a direct child of that `<aside>`."""
+def test_sidebar_layout_advises_on_missing_aside(page_dir):
+    """`.layout-sidebar` sizes and sticks a direct `<aside>` child beside its body."""
     shell = '<!doctype html><html lang="en"><head><title>t</title></head><body>{body}</body></html>'
     good = (
         '<main class="layout-sidebar">'
-        '<aside id="side"><div class="layout-track"><p>Nav</p></div></aside>'
+        '<aside id="side"><p>Nav</p></aside>'
         '<article class="layout-column"><p>Body</p></article></main>'
     )
     (page_dir / "index.html").write_text(shell.format(body=good))
     status, findings = check_findings(page_dir)
     assert status == 0
     assert not found(findings, "sidebar-without-aside")
-    assert not found(findings, "misplaced-layout-track")
 
     bad_no_aside = (
         '<main class="layout-sidebar">'
-        '<div id="side" class="layout-track"><p>Nav</p></div>'
+        '<div id="side"><p>Nav</p></div>'
         '<article class="layout-column"><p>Body</p></article></main>'
     )
     (page_dir / "index.html").write_text(shell.format(body=bad_no_aside))
     status, findings = check_findings(page_dir)
     assert status == 0
     assert found(findings, "sidebar-without-aside", "<main>")
-    assert found(findings, "misplaced-layout-track", "<div id=side>")
-
-    bad_on_aside = (
-        '<main class="layout-sidebar">'
-        '<aside id="side" class="layout-track"><p>Nav</p></aside>'
-        '<article class="layout-column"><p>Body</p></article></main>'
-    )
-    (page_dir / "index.html").write_text(shell.format(body=bad_on_aside))
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "sidebar-without-aside")
-    assert found(findings, "misplaced-layout-track", "<aside id=side>")
 
 
 def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizing(

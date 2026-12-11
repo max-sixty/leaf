@@ -368,8 +368,7 @@ def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str]:
         case "sidebar":
             return (
                 "layout-sidebar",
-                '<aside id="route"><div class="layout-track">'
-                '<lf-toc id="contents"></lf-toc></div></aside>\n'
+                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>\n'
                 f'<article id="document" class="layout-column">{title}{blocks}</article>',
             )
         case "workspace":

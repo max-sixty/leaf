@@ -420,7 +420,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert trace.read_bytes() == before_housekeeping
     status, raw = fetch(child + "/api/state")
     assert status == 200, raw
-    assert json.loads(raw)["events"] == []
+    assert json.loads(fetch(child + "/api/events")[1]) == []
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
@@ -445,8 +445,8 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         ).encode(),
     )
     assert status == 200, answer
-    _, raw = fetch(child + "/api/state")
-    assert len(json.loads(raw)["events"]) == 1
+    _, raw = fetch(child + "/api/events")
+    assert len(json.loads(raw)) == 1
     assert event_model.read_events(page_dir) == parent_before
     if generated:
         # Invalid new output cannot replace an already working child, and receives
@@ -549,8 +549,8 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             children.append(server + json.loads(raw)["url"])
     assert children[0] != children[1]
     for child in children:
-        state = json.loads(fetch(child + "api/state")[1])
-        assert [event["text"] for event in state["events"]] == ["Before allocation"]
+        log = json.loads(fetch(child + "api/events")[1])
+        assert [event["text"] for event in log] == ["Before allocation"]
 
 
 def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
@@ -571,8 +571,8 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
             f"{server}/api/samples", data=b'{"template":"' + template + b'"}'
         )
         assert status == 200, raw
-        state = fetch(server + json.loads(raw)["url"] + "api/state")[1]
-        assert json.loads(state)["events"] == []
+        log = fetch(server + json.loads(raw)["url"] + "api/events")[1]
+        assert json.loads(log) == []
     for identity, text in (
         ("aabb0011", "Selected thread"),
         ("aabb0022", "Outside thread"),
@@ -606,9 +606,9 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
         assert status == 200, raw
         child = server + json.loads(raw)["url"].rstrip("/")
         children.append(child)
-        status, raw = fetch(child + "/api/state")
+        status, raw = fetch(child + "/api/events")
         assert status == 200, raw
-        assert [event["text"] for event in json.loads(raw)["events"]] == [
+        assert [event["text"] for event in json.loads(raw)] == [
             "Selected thread",
             'Seeded reply\n\n<lf-code id="seed-code">\n<pre><code class="language-python">print("seed")</code></pre></lf-code>',
         ]
@@ -670,8 +670,8 @@ def test_a_message_sample_starts_from_its_message_html(server, page_dir):
         assert status == 200, body
         child = server + body["url"]
         assert heading in fetch(child)[1]
-        state = json.loads(fetch(child + "api/state")[1])
-        assert [event["text"] for event in state["events"]] == texts
+        log = json.loads(fetch(child + "api/events")[1])
+        assert [event["text"] for event in log] == texts
     status, body = allocate({"template": "fixture-practice"})
     assert status == 400 and "unknown sample template" in body["error"]
     status, body = allocate({"template": "fixture-practice", "message": "aabb0011"})
@@ -773,7 +773,8 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
             == snapshot.context.stored_data()["sources"]["builds"]
         )
         assert state["data"]["sources"]["builds"]["value"] == ["checked"]
-        assert [event["text"] for event in state["events"]] == ["Frozen seed"]
+        log = json.loads(fetch(child + "api/events")[1])
+        assert [event["text"] for event in log] == ["Frozen seed"]
         for path in ("/api/event", "/api/media"):
             assert fetch(preview.origin + path, data=b"{}")[0] == 403
         assert (
@@ -1532,7 +1533,7 @@ def test_state_validation_follows_css_edits_and_recovers_cached_readings(
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(comment).encode())
     assert status == 200, body
-    assert json.loads(body)["state"]["events"][-1]["text"] == comment["text"]
+    assert json.loads(body)["event"]["text"] == comment["text"]
     assert len(parsed) == parsed_count, "a new event reparsed unchanged CSS"
 
     path.write_text(source.replace("--probe-width: 700px", "--probe-width: 700px ]"))
@@ -1981,14 +1982,14 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
     command = {**base, "attempt": "attempt-generated-good"}
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
-    accepted = json.loads(body)["state"]["events"][-1]
+    accepted = json.loads(body)["event"]
     # The created option is the action's own unit, and the stamp names its tag.
     assert accepted["meaning"]["unit"] == "delivery-user"
     assert accepted["meaning"]["creates"] == "lf-option"
     # The server's enrichment does not alter retry identity.
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
-    assert json.loads(body)["state"]["events"][-1]["id"] == accepted["id"]
+    assert json.loads(body)["event"]["id"] == accepted["id"]
     forged = {
         **base,
         "meaning": accepted["meaning"],
@@ -2102,7 +2103,7 @@ def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
         assert status == 200, body
 
     latest, prior = json.loads(body)["state"]["browser"]["views"]["1"]["undo"][:2]
-    assert latest["event"]["id"] == json.loads(body)["state"]["events"][-1]["id"]
+    assert latest["event"]["id"] == json.loads(body)["event"]["id"]
     assert latest["event"]["detail"] == {"value": ["delivery-later"]}
     assert latest["gesture"] == {"form": "choice", "chosen": ["Later"]}
     assert prior["event"]["detail"] == {"value": ["delivery-now"]}
@@ -2377,7 +2378,7 @@ def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):
             ).encode(),
         )
         assert status == 200, body
-        return json.loads(body)["state"]["events"][-1]
+        return json.loads(body)["event"]
 
     first = choose("delivery-now", "attempt-comparison-first")
     choose("delivery-later", "attempt-comparison-later")
@@ -5143,7 +5144,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
         # Each fresh practice page stamps its omitted fixture times at setup.
         return [
             {key: value for key, value in event.items() if key != "ts"}
-            for event in json.loads(fetch(child + "api/state")[1])["events"]
+            for event in json.loads(fetch(child + "api/events")[1])
         ]
 
     first = allocate("first")
@@ -5201,12 +5202,12 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
 
     outer = allocate(server + "/", "outer")
     inner = allocate(outer, "inner")
-    assert [
-        event["text"] for event in json.loads(fetch(outer + "api/state")[1])["events"]
-    ] == ["Outer fixture"]
-    assert [
-        event["text"] for event in json.loads(fetch(inner + "api/state")[1])["events"]
-    ] == ["Nested fixture"]
+    assert [event["text"] for event in json.loads(fetch(outer + "api/events")[1])] == [
+        "Outer fixture"
+    ]
+    assert [event["text"] for event in json.loads(fetch(inner + "api/events")[1])] == [
+        "Nested fixture"
+    ]
     assert event_model.read_events(page_dir) == parent_before
 
 

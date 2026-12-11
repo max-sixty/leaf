@@ -245,6 +245,7 @@ const previewCommands = {
 
 const previewThread = (id, attempt = id) => ({
   id,
+  key: attempt,
   root: { id, attempt, about: null, text: id, author: "user" },
   anchor: null,
   title: null,
@@ -617,7 +618,7 @@ test("pressing a slotted notice press or row chrome leaves the reply session clo
   beginReplyAt(first.view.input);
   assert.equal(replyIsEditing(readAtom, key), true);
 
-  const hold = holdReplyCompositions([{ id: key, root: {} }], async () => null);
+  const hold = holdReplyCompositions([{ id: key, msgs: [] }], async () => null);
   t.after(() => hold.clearHold());
   first.teardown();
   await drawn();

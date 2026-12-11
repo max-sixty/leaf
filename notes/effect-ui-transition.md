@@ -67,8 +67,8 @@ The move is finished when:
 - **The maintainer decides** trade-offs a user would see, on the watch's page.
 - **This file changes** when an item finishes (delete it), the order changes or a
   decision is made. The watch lands each maintainer decision here the day it is made, in
-  a PR of its own ahead of its other work, so both implementers build from it. It holds
-  no inventories, since the census does. Before the destination is declared, a fresh
+  a PR of its own ahead of its other work, so every session building from it does. It
+  holds no inventories, since the census does. Before the destination is declared, a fresh
   read-only session audits what ships, following the entry points through
   `browser/runtime/`, `browser/widgets/`, `packages/` and `build/vendor.mjs` and the
   `Works around Effect:` ledger, given only the Goal and Destination.
@@ -114,8 +114,13 @@ otherwise count it.
 ## Order
 
 Each item moves the interactions named and retires the census entries in the modules
-named. Items marked _parallel_ depend on nothing before them, and run in the second
-implementer's session.
+named. Item 1 finishes in a session of its own; one implementer session builds the rest.
+It hands items to subagents wherever the work can fan out, each in a worktree and draft
+PR of its own, and stays the session the watch talks to: it briefs each subagent with its
+item, reviews the result before telling the watch the head, passes the watch's findings
+back and merges. Items marked _parallel_ depend on nothing before them; the others run
+in order, since each sets patterns the next copies. Two items run at once only if they
+change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
    three buses. Every owner the runtime still builds at import or runs by hand becomes
@@ -221,10 +226,12 @@ implementer's session.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. _Waits on_ the decision on who draws a widget's
-    `<tag>` for the host-behavior part. _Test first:_ `lf-page-interface` fires at startup,
-    on a page with no widget too; a comment on a datum whose key a revision reuses or
-    makes ambiguous stays detached.
+    that copy functions onto hosts. The maintainer chose (10 Dec) for `Seat` to keep
+    `<tag>` and collect host attributes and `--<tag>-*` custom properties via `MarkHost`
+    (`HostMarks`); widgets without a generated sibling (`lf-options`, `lf-board`,
+    `lf-suggestion`) flatten once their host mounts retire here. _Test first:_
+    `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
+    datum whose key a revision reuses or makes ambiguous stays detached.
 16. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
     to stop wrapping page scripts' scroll calls in `dom/arrivals.ts`; when a script
     scrolls inside an animation frame, the edge cue shows a frame late. First PageUp
@@ -239,10 +246,6 @@ implementer's session.
 
 ## Open maintainer decisions
 
-- **Who draws a widget's `<tag>`** (blocks the host-behavior part of bundled widgets):
-  `Seat` draws it, so packages climb with `.closest("lf-…")` and attach host listeners.
-  `Seat` could relay host events and take host attributes as reports, or the component
-  could draw its own root; both change the package interface.
 - **Previews only on declared triggers** (blocks previews): the kit's `Tooltip` would
   own hover, focus, dismissal and placement; touch-hold and range previews would go, and
   an authored `title` would show the browser's tooltip.

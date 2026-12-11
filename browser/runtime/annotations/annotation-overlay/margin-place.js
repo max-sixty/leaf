@@ -34,7 +34,6 @@
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
 import { threadReading } from "../../features/margin-model.js";
-import { threadKey } from "../../state/thread/model.js";
 
 
 
@@ -104,7 +103,7 @@ import { threadKey } from "../../state/thread/model.js";
 /** Matches an inventory thread item by its logged id, stable root key, or item id. */
 const matchesThread = (candidate      , idOrKey        ) =>
   candidate.thread.id === idOrKey ||
-  threadKey(candidate.thread) === idOrKey ||
+  candidate.thread.key === idOrKey ||
   candidate.id === idOrKey;
 
 /** Finds the inventory row, thread choice, item, and index holding `idOrKey`. */
@@ -169,7 +168,7 @@ export function resolveCard(
     item: found.item,
     index: found.index,
     threadId: found.item.thread.id,
-    threadKey: threadKey(found.item.thread),
+    threadKey: found.item.thread.key,
     moved: found.entry.key !== intent.entryKey,
   };
 }
@@ -189,7 +188,7 @@ export function advanceCardIntent(
     const nextIndex = Math.min(Math.max(0, prev.index), sameChoice.items.length - 1);
     const nextItem = sameChoice.items[nextIndex] ?? sameChoice.items[0];
     return {
-      threadKey: threadKey(nextItem.thread),
+      threadKey: nextItem.thread.key,
       entryKey: sameRow.key,
       index: nextIndex,
       accompanies: prev.accompanies,
@@ -205,7 +204,7 @@ export function advanceCardIntent(
   if (!nextEntry || !nextChoice) return null;
   const nextItem = nextChoice.items[0];
   return {
-    threadKey: threadKey(nextItem.thread),
+    threadKey: nextItem.thread.key,
     entryKey: nextEntry.key,
     index: 0,
     accompanies: true,

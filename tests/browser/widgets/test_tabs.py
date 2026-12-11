@@ -2005,7 +2005,7 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
     and face."""
     source = leaf_page(
         "Authored tab flow",
-        '<aside><div class="layout-track"><p>Reading route</p></div></aside>'
+        "<aside><p>Reading route</p></aside>"
         '<div class="layout-column"><p id="reading">The document prose track.</p>'
         '<section><lf-tabs id="flow" flow="page">'
         '<lf-tab id="flow-first" label="First">'

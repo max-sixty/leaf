@@ -248,14 +248,15 @@ export const Metric = Html.component({
         );
     }
 
-    // The unit stands in a span of its own, so a page can set it apart from the figure.
+    // The unit stands in a span of its own, with the space before it, so a page can set
+    // it apart from the figure and every figure ends on its own last digit.
     const [shownFigure, gap, shownUnit] = parts(value, unit, digits);
     return h.span
       .class("lf-metric-value")
       .attrs({ "data-lf-tone": tone, "data-lf-none": none })
       .children(
-        shownFigure + gap,
-        shownUnit ? h.span.class("lf-metric-unit").children(shownUnit) : null,
+        shownFigure,
+        shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
       );
   },
 });

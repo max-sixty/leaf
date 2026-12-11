@@ -32,9 +32,11 @@ To hand a `backlog` or `etc` issue to Tend later, comment `@leaf-agent` (or
 remove the label, then close and reopen it): editing labels alone does not start
 triage or notify the bot.
 
-An issue's title is an outcome, not an implementation plan; linked notes hold the
-evidence and detailed briefs. Completed work lives in closed issues and git history,
-and rejected ideas in a closed issue or the relevant research note.
+An issue's title is an outcome, not an implementation plan. While its design is under
+way, a linked note can hold the evidence and detailed brief; closing the issue as
+`postponed` moves that note's content into the issue and deletes the note. Completed
+work lives in closed issues and git history, and rejected ideas in a closed issue or
+the relevant research note.
 An item marked **Unconfirmed** rests on a reading nobody has run or a design nobody
 has tried; settle that before building it.
 

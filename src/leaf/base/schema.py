@@ -343,7 +343,6 @@ FACTS: dict[str, dict] = {
             },
         ]
     },
-    "draws-preview": {"const": True},
     "views": {
         "type": "object",
         "properties": {

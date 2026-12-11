@@ -73,10 +73,12 @@ Usage: leaf page claim [OPTIONS] PAGE
   Delivery is ready before ownership moves; renewing an older page protocol
   still restarts a running server under this Leaf. Also activates saved source
   and reports `on_user`, `on_agent`, and `source_error`. A watch another session
-  runs on PAGE stops watching it.
+  runs on PAGE stops watching it. Refuses while this session already holds
+  another page unless `--alongside` is passed.
 
 Options:
-  --help  Show this message and exit.
+  --alongside  claim PAGE while this session holds other pages
+  --help       Show this message and exit.
 
 ## leaf page release --help
 Usage: leaf page release [OPTIONS] PAGE
@@ -102,9 +104,11 @@ Usage: leaf server start [OPTIONS] PAGE
   A page already served reconnects delivery and prints that server's URL,
   restarting it in place where another Leaf started it or `--host` or
   `--lifetime persistent` changes how it serves. A persistent server claims no
-  page and prepares no agent delivery. Beside the URL it prints the server's
-  lifetime and the Leaf serving it; a session server also activates saved source
-  and prints `on_user`, `on_agent`, and `source_error`.
+  page and prepares no agent delivery. Refuses a session claim while this
+  session already holds another page unless `--alongside` is passed. Beside the
+  URL it prints the server's lifetime and the Leaf serving it; a session server
+  also activates saved source and prints `on_user`, `on_agent`, and
+  `source_error`.
 
 Options:
   --lifetime [session|persistent]
@@ -119,6 +123,8 @@ Options:
                                   recorded in service.json. A page with no
                                   service.json takes NAME from `host` in
                                   ~/.config/leaf/config.toml where that is set
+  --alongside                     claim PAGE while this session holds other
+                                  pages
   --help                          Show this message and exit.
 
 ## leaf thread summarize --help

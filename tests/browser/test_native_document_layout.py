@@ -14,9 +14,9 @@ from render_harness import (
 from browser.margin import _comment_on
 
 DOCUMENT = """
-<aside id="route"><div class="layout-track">
+<aside id="route">
   <p>Read the evidence before deciding.</p><nav><a href="#evidence">Evidence</a></nav>
-</div></aside>
+</aside>
 <div class="layout-column" id="body">
   <h1>Review</h1>
   <section id="evidence">
@@ -54,12 +54,13 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
           .map(id => {
             const box = document.getElementById(id).getBoundingClientRect();
             return [id, {left: box.left, width: box.width,
-              ...(id === 'after' ? {} : {top: box.top})}];
+              ...(id === 'after' ? {} : {top: box.top}),
+              ...(id === 'route' ? {bottom: box.bottom} : {})}];
           }))"""
         before = page.evaluate(read)
         assert page.locator("#tree > p").count() == 1, "the worktree drew early"
         assert before["prose"]["width"] == min(720, width - 48)
-        assert (before["route"]["top"] < before["body"]["top"]) == (width == 720)
+        assert (before["route"]["bottom"] <= before["body"]["top"]) == (width == 720)
         for route in held:
             route.continue_()
         page.unroute(modules)
@@ -151,8 +152,8 @@ def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, dire
     )
     source = leaf_page(
         "Flows written the other way",
-        '<div class="layout-sidebar"><aside><div class="layout-track">'
-        '<lf-toc id="contents"></lf-toc></div></aside><div class="layout-column">'
+        '<div class="layout-sidebar"><aside>'
+        '<lf-toc id="contents"></lf-toc></aside><div class="layout-column">'
         '<h1>Flows written the other way</h1><p id="prose">Prose sets the column.</p>'
         '<div id="room" data-width="available">Room.</div>'
         + question.format(id="reaches", width="available")
@@ -312,7 +313,7 @@ def test_growth_above_the_window_moves_nothing_read_in_a_sidebar_body(browser, s
     )
     source = leaf_page(
         "sidebar anchoring",
-        '<aside id="route"><div class="layout-track"><p>The route.</p></div></aside>'
+        '<aside id="route"><p>The route.</p></aside>'
         f'<div class="layout-column" id="body">{paragraphs}</div>',
         layout="sidebar",
     )
@@ -348,8 +349,8 @@ def test_growth_above_the_window_moves_nothing_read_in_a_sidebar_track(
     body = "".join(f"<p>Body paragraph {n} of the review.</p>" for n in range(200))
     source = leaf_page(
         "sidebar track anchoring",
-        f'<aside id="route"><div class="layout-track" id="track"><div id="grown"></div>'
-        f'{follow_ups}</div></aside><div id="body">{body}</div>',
+        f'<aside id="track"><div id="grown"></div>'
+        f'{follow_ups}</aside><div id="body">{body}</div>',
         layout="sidebar",
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
@@ -377,17 +378,14 @@ def test_growth_above_the_window_moves_nothing_read_in_a_sidebar_track(
 def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
     request, serve, engine, shell
 ):
-    """A sidebar page's stuck track stays where it sticks to the document's end, even
+    """A sidebar page's stuck aside stays where it sticks to the document's end, even
     one reaching the window's foot, as the contents map does, so its start stays in
     view through the last of the scroll. That holds for a sidebar that is `main` and
-    for one inside a page view. A footer, the sidebar's or one the page writes after
-    the sidebar, stops the track, so it never stands over the footer."""
+    for one inside a page view. A footer after the sidebar stops the aside above it,
+    and a direct footer inside the sidebar stands in the body column beside it."""
     follow_ups = "".join(f"<p>Follow-up {n} to check.</p>" for n in range(80))
     body = "".join(f"<p>Body paragraph {n} of the review.</p>" for n in range(200))
-    regions = (
-        f'<aside id="route"><div class="layout-track" id="track">{follow_ups}</div>'
-        f'</aside><div id="body">{body}</div>'
-    )
+    regions = f'<aside id="track">{follow_ups}</aside><div id="body">{body}</div>'
     source = (
         leaf_page("sidebar track end", regions, layout="sidebar")
         if shell == "body"
@@ -414,11 +412,17 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
         const footer = document.createElement('footer');
         footer.textContent = 'Reviewed in March.';
         place(footer);
-        const {bottom} = await atEnd();
-        // Firefox lays the two edges out a rounding error apart.
-        const stopped = bottom <= footer.getBoundingClientRect().top + 0.5;
+        const box = await atEnd();
+        const foot = footer.getBoundingClientRect();
+        // Firefox lays edges out a rounding error apart. A footer after the sidebar
+        // stops the aside above it; a direct footer inside the sidebar stands in the
+        // body column beside it without overlapping.
+        const clear =
+          box.bottom <= foot.top + 0.5 ||
+          box.right <= foot.left + 0.5 ||
+          box.left >= foot.right - 0.5;
         footer.remove();
-        return stopped;
+        return clear;
       };
       scrollTo(0, 1500);
       await frame();
@@ -464,8 +468,8 @@ def test_a_sidebar_among_a_column_s_blocks_keeps_its_track_off_what_follows(
     after = "".join(f"<p>Column paragraph {n}.</p>" for n in range(60))
     source = leaf_page(
         "sidebar among a column's blocks",
-        f'<div class="layout-sidebar"><aside><div class="layout-track" id="track">'
-        f'{track}</div></aside>{body}</div><div id="after">{after}</div>',
+        f'<div class="layout-sidebar"><aside id="track">'
+        f'{track}</aside>{body}</div><div id="after">{after}</div>',
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1400, 600)

@@ -303,7 +303,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * they never clip behind a breakout mid-fade. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
   @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) {
-    @container (width >= 55rem) and style(--lf-track-beside: 0) {
+    @container (width >= 55rem) and (not style(--lf-track-beside: 1)) {
       lf-toc {
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;

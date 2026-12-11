@@ -903,8 +903,7 @@ lf-trace-compare {
   );
   font: var(--lf-font-ui);
 }
-lf-trace-compare > [data-lf-view],
-.lf-trace-compare-views > [data-lf-view] {
+lf-trace-compare > [data-lf-view] {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
       var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default))
@@ -928,7 +927,6 @@ lf-trace-compare .lf-trace-heading {
     --lf-trace-chooser-padding: var(--lf-sp-1);
   }
   lf-trace-compare > [data-lf-view],
-  .lf-trace-compare-views > [data-lf-view],
   html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
     --lf-trace-chooser-padding: var(--lf-sp-1);
     --lf-trace-compare-head-default: calc(
@@ -937,7 +935,6 @@ lf-trace-compare .lf-trace-heading {
   }
 }
 lf-trace-compare > :not([data-lf-gen]),
-.lf-trace-compare-views > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
 }

@@ -145,6 +145,10 @@ interface Element {
   /** What pointing at this element adds, asked once as its preview shows on a route
    * (`annotations/preview.js`): null adds nothing, false shows nothing here or around it. */
   lfPreview?: import("../runtime/base/preview-declaration.js").Read;
+  /** True on a rendered container whose controls draw their previews themselves
+   * (`annotations/preview.js`), so Leaf waits for the pointer to settle and keeps its
+   * own preview face unseen without calling `lfPreview` while the pointer crosses. */
+  lfDrawsPreview?: boolean;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;

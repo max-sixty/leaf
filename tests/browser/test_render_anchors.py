@@ -2384,16 +2384,13 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             token["style"] == "var(--lf-syn-string)" and "page" in token["text"]
             for token in tokens
         )
-        # Plain code blocks paint through CSS Custom Highlights, which carry colour
-        # without layout-affecting font-style (browser/browser-support.md); lf-code and
-        # diffs paint spans and keep italic comments.
-        want_italic = surface != "plain"
+        # Comments stand upright across every code surface (plain blocks, lf-code, and diffs).
         assert (
             "".join(
                 token["text"]
                 for token in tokens
                 if token["style"] == "var(--lf-syn-comment)"
-                and (not want_italic or token["fontStyle"] == "italic")
+                and token["fontStyle"] == "normal"
             ).strip()
             == "# inspect"
         ), (surface, tokens)
@@ -2670,14 +2667,14 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         "var(--lf-syn-name)",
     }
 
-    # Docstrings keep the theme's comment color and italic style on both sides.
+    # Docstrings keep the theme's comment color and stand upright on both sides.
     doc = [line for line in py if "Called on logout" in line["text"]]
     assert len(doc) == 2, [line["text"] for line in py]
     for line in doc:
         assert {color for color, _, _ in line["colors"]} == {"var(--lf-syn-comment)"}, (
             line
         )
-        assert {style for _, _, style in line["colors"]} == {"italic"}, line
+        assert {style for _, _, style in line["colors"]} == {"normal"}, line
         assert "".join(text for _, text, _ in line["colors"]) == line["text"], line
 
     # The yaml key keeps its theme color rather than tokenizing the deleted line as a list
@@ -5435,7 +5432,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # they do on a fast machine, and the margin places the marker by the card it measures.
     # So read the marker once the card has landed and a margin pass has measured it there.
     page.wait_for_function(
-        "() => !document.querySelector('lf-deck .lf-deck-drawing[data-lf-deck-flying]')"
+        "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
     )
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()

@@ -132,8 +132,7 @@ def test_a_sidebar_page_track_beside_the_body_stands_its_outline_open(browser, s
     source = leaf_page(
         "sidebar contents",
         '<header><h1>Review</h1></header><aside id="rail">'
-        '<div class="layout-track"><section>'
-        '<lf-toc id="contents"></lf-toc></section></div></aside>'
+        '<section><lf-toc id="contents"></lf-toc></section></aside>'
         f'<div id="body">{sections}</div>',
         layout="sidebar",
     )
@@ -168,8 +167,7 @@ def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
     source = leaf_page(
         "kept contents",
         '<header><h1>Review</h1></header><aside id="rail">'
-        '<div class="layout-track"><section>'
-        '<lf-toc id="contents"></lf-toc></section></div></aside>'
+        '<section><lf-toc id="contents"></lf-toc></section></aside>'
         f'<div id="body">{sections}</div>',
         layout="sidebar",
     )
@@ -239,12 +237,12 @@ SECTIONS = "".join(
     f'<section><h2 id="s{n}">Section {n}</h2><p>{"Words. " * 60}</p></section>'
     for n in range(1, 4)
 )
-MAP_TRACK = '<div class="layout-track"><lf-toc id="contents"></lf-toc></div>'
+MAP_TRACK = '<lf-toc id="contents"></lf-toc>'
 
 
 # A bar the body fixes across the window, over the sidebar.
 FIXED_BAR = (
-    '<div id="bar" style="position: fixed; inset: 200px 0 auto; height: 40px;'
+    '<div id="bar" style="position: fixed; inset: 80px 0 auto; height: 40px;'
     ' z-index: 5; background: canvas"></div>'
 )
 
@@ -689,8 +687,7 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
         '<h2 id="h-hidden">Hidden single heading</h2>'
         '<div style="height: 1200px"></div></details></div></lf-tab>'
         '<lf-tab id="outline-part" label="Outline part"><div class="layout-sidebar">'
-        '<aside><div class="layout-track">'
-        '<lf-toc id="toc-outline"></lf-toc></div></aside>'
+        '<aside><lf-toc id="toc-outline"></lf-toc></aside>'
         '<article class="layout-column"><h2 id="h-outline">Only outline heading</h2>'
         f"<p>{'Paragraph. ' * 250}</p></article></div></lf-tab></lf-tabs>",
         layout=None,

@@ -228,10 +228,14 @@ change no module in common.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. _Waits on_ the decision on who draws a widget's
-    `<tag>` for the host-behavior part. _Test first:_ `lf-page-interface` fires at startup,
-    on a page with no widget too; a comment on a datum whose key a revision reuses or
-    makes ambiguous stays detached.
+    that copy functions onto hosts. The maintainer chose (10 Dec) for `Seat` to keep
+    `<tag>` and collect host attributes and `--<tag>-*` custom properties via `MarkHost`
+    (`HostMarks`); widgets without a generated sibling (`lf-options`, `lf-board`,
+    `lf-suggestion`) flatten once their host mounts retire here. _Waits on_ the
+    decision on how a widget hears events on `<tag>` for the listeners widgets attach
+    there. _Test first:_
+    `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
+    datum whose key a revision reuses or makes ambiguous stays detached.
 16. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
     to stop wrapping page scripts' scroll calls in `dom/arrivals.ts`; when a script
     scrolls inside an animation frame, the edge cue shows a frame late. First PageUp
@@ -246,10 +250,12 @@ change no module in common.
 
 ## Open maintainer decisions
 
-- **Who draws a widget's `<tag>`** (blocks the host-behavior part of bundled widgets):
-  `Seat` draws it, so packages climb with `.closest("lf-…")` and attach host listeners.
-  `Seat` could relay host events and take host attributes as reports, or the component
-  could draw its own root; both change the package interface.
+- **How a widget hears events on its `<tag>`** (blocks the host listeners in bundled
+  widgets): nine widgets climb from a Mount with `.closest("lf-…")` and listen on
+  `<tag>`, the only element a `command` sent with `commandfor` reaches. `Seat` could relay
+  them as a subscription each widget declares (`HostEvent.on`, a new interface kind),
+  or each widget could draw its own `<tag>` with `Seat`'s work as a headless part,
+  which would retire `MarkHost`.
 - **Previews only on declared triggers** (blocks previews): the kit's `Tooltip` would
   own hover, focus, dismissal and placement; touch-hold and range previews would go, and
   an authored `title` would show the browser's tooltip.

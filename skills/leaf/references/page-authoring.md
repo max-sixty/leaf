@@ -102,15 +102,18 @@ controls a visible label naming what it changes (such as a `<fieldset>` with a
 the preview apart from the choice the user sends, and style states, view switches, and
 actions differently so they do not read as one set of options.
 
-Choose the Layout after the content, as a class on `main`: `layout-column` for a sequence
-of views (including wide figures and comparisons), `layout-sidebar` for persistent context
-beside a working region, and `layout-workspace` for single-screen work (`page-layout.md`
-owns geometry, widths, bounds, tiles, tabs, and parts).
+Choose the Layout after the content, as a class on `main`, by what should scroll.
+`layout-column` (a document read as a sequence of views, including wide figures and
+comparisons) and `layout-sidebar` (a working region with persistent context beside it)
+scroll as a page. `layout-workspace` fills the window and keeps its header and footer in
+view while the regions between them scroll on their own. A page that scrolls as a whole
+but isn't a document takes no Layout and lays out `main` with its own CSS, as in plain
+HTML; comments, decisions, and the panel work as on any page (`page-layout.md` owns
+geometry, widths, bounds, tiles, tabs, and parts).
 
 A glanceable dashboard keeps its working state, evidence, and next action in the first
-viewport with a brief title and premise (typically `--package ui` with the working surface
-first, using `layout-workspace` for a full-viewport tool or `layout-sidebar` when detail
-continues below).
+viewport with a brief title and premise, typically on `--package ui` with the working
+surface first.
 
 Comment markers appear in the margin or over their targets; the reader toggles them with
 `g H` (or Leaf menu → Annotations → Hide annotations).
@@ -130,7 +133,7 @@ at a glance. Place `<lf-toc>` right after the title inside a reading column:
 
 On desktop with gutter room, it floats in the start margin and expands on hover; on narrow
 or touch screens it renders in flow as a disclosure. For an always-open outline column,
-place it in a sidebar's `layout-track` (`page-layout.md`, "A sidebar page"). Put verdicts
+place it in a sidebar's `<aside>` (`page-layout.md`, "A sidebar page"). Put verdicts
 or status at the top of the body, with detailed evidence below or collapsed. Workspaces,
 root tabs, and pages of parts supply their own navigation (column parts take their own
 `<lf-toc>` after their title).
@@ -158,11 +161,11 @@ for fonts, `--lf-r` for corners, `--lf-col` for column width, and `color-scheme:
 `--lf-sp-5`).
 
 Put page content (including the title) in one direct `<main>` under `body` carrying the
-Layout; site-wide headers, navigation, or footers can stand beside `main` (`page-layout.md`,
-"Layouts"). Leaf pads `html` for the phone status bar, paints the canvas from
-`--lf-paper`, and overlays its panel at the foot without taking layout room. An unthemed
-page sets `--lf-paper` and `--lf-ink` on `:root` so both canvas and Leaf's chrome match;
-only a custom scrolling shell that overrides `html` padding keeps
+page's Layout, if it has one; site-wide headers, navigation, or footers can stand beside
+`main` (`page-layout.md`, "Layouts"). Leaf pads `html` for the phone status bar, paints
+the canvas from `--lf-paper`, and overlays its panel at the foot without taking layout
+room. An unthemed page sets `--lf-paper` and `--lf-ink` on `:root` so both canvas and
+Leaf's chrome match; only a custom scrolling shell that overrides `html` padding keeps
 `padding-top: env(safe-area-inset-top)`. Opaque page chrome such as a sticky bar uses
 `background: var(--lf-ground)` to match its surface (cards and playground previews set it
 for their descendants). See `page-layout.md`, "Page CSS and Leaf's controls", and

@@ -492,16 +492,13 @@ def _takes_room(element) -> bool:
 
 
 def sidebar_advice(document: SourceDocument) -> list[Finding]:
-    """Each `.layout-sidebar` with no direct `<aside>` child (`sidebar-without-aside`)
-    and each `.layout-track` outside `.layout-sidebar > aside` (`misplaced-layout-track`).
+    """Each `.layout-sidebar` with no direct `<aside>` child (`sidebar-without-aside`).
 
-    Leaf's sidebar CSS (`browser/layouts.css`) sizes the sidebar track from
-    `.layout-sidebar > aside` and computes sticky/beside state for
-    `.layout-sidebar > aside > .layout-track`; placing a track directly on `<aside>`
-    or outside a sidebar's `<aside>` silently leaves it unstyled."""
+    Leaf's sidebar CSS (`browser/layouts.css`) lays out and sticks a direct `<aside>`
+    beside the body."""
     findings: list[Finding] = []
 
-    def walk(node, parent=None, grandparent=None):
+    def walk(node):
         if isinstance(node, turbohtml.Element):
             if node.tag == "template":
                 return
@@ -519,30 +516,11 @@ def sidebar_advice(document: SourceDocument) -> list[Finding]:
                             {"line": SourceDocument._position(node)[0]},
                         )
                     )
-            if "layout-track" in classes:
-                gp_classes = (
-                    (element_attrs(grandparent).get("class") or "").split()
-                    if isinstance(grandparent, turbohtml.Element)
-                    else []
-                )
-                in_sidebar_aside = (
-                    isinstance(parent, turbohtml.Element)
-                    and parent.tag == "aside"
-                    and "layout-sidebar" in gp_classes
-                )
-                if not in_sidebar_aside:
-                    findings.append(
-                        Finding(
-                            "misplaced-layout-track",
-                            element_at(node.tag, element_attrs(node).get("id", "")),
-                            {"line": SourceDocument._position(node)[0]},
-                        )
-                    )
             for child in node.children:
-                walk(child, node, parent)
+                walk(child)
         elif hasattr(node, "children"):
             for child in node.children:
-                walk(child, parent, grandparent)
+                walk(child)
 
     walk(document.tree)
     return findings

@@ -45,8 +45,8 @@
    preview that quotes a block of the page, as a link's place does, takes the face's
    excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider. A
    widget that draws its previews itself, as the dial hangs each depth's page under its
-   button, says so in its tag's declaration (`draws-preview`), and every preview read
-   inside its own drawing, outside the authored children it holds, wears the face unseen
+   button, marks that control container with `lfDrawsPreview`, and every preview read
+   inside it, outside any authored children it holds, wears the face unseen
    (`data-lf-face="unseen"`): the face stands and ends
    as any other, Escape's first step and a screen reader's words on focus, and nobody
    sees it. A declaration may also name an authored `[popover]` element as its
@@ -101,7 +101,7 @@
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
      target it reaches next waits its own `DWELL`, a neighbour in a row of controls
-     included. Inside a widget that draws its previews itself (`draws-preview`), a
+     included. Inside a container that draws its previews itself (`lfDrawsPreview`), a
      preview shows once the pointer has rested `SETTLE` since its last move, so a
      pointer still crossing the widget shows nothing. A target inside the element the
      standing preview declares it stands by (`at`), as each of the dial's depths stands
@@ -206,8 +206,8 @@
    between its depths: a second wait for it, to the end of `DWELL`, kept a deadline of
    its own and read the widget again where its reading had nowhere to stand, and ending
    every route's search at the widget took an enclosing element's words from focus inside
-   it. The widget declares it on its tag, which this module reads without running the
-   widget.
+   it. The widget marks that container with `lfDrawsPreview`, which this module reads
+   without calling `lfPreview`.
    Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a tap, which
    presses: Android's, as the user set it, and 500 ms where WebKit says nothing, UIKit's

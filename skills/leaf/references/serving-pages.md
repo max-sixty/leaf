@@ -85,8 +85,10 @@ persistent page accumulates enough history that loads or state reads become noti
 slow, roll over to a fresh page directory at a clean boundary: act on or settle pending
 user choices first, carry any still-needed outcomes and open work into the new page's
 initial markup, and link the old page for history, since a fresh directory starts with an
-empty log and does not carry over recorded widget state or open threads. Hand the user
-the new URL, then close and stop the old page (`leaf page close` and `leaf server stop`).
+empty log and does not carry over recorded widget state or open threads. Serve the new
+page (`--lifetime persistent`, or `--alongside` if claiming it while this session still
+holds the old page), hand the user its URL, then close and stop the old page
+(`leaf page close` and `leaf server stop`).
 
 ## Resuming a persistent or foreign page
 
@@ -96,5 +98,6 @@ Resume a page from one session only:
    before claiming it.
 2. Read `leaf page state <page>`, `active.file`, open obligations, threads, and
    `measurement_lag` (`authoring-revisions.md`, "Read before editing").
-3. Run `leaf page claim <page>` to transfer ownership and prepare delivery without
-   starting or stopping the server.
+3. Run `leaf page claim <page>` (add `--alongside` if this session already holds another
+   page) to transfer ownership and prepare delivery without starting or stopping the
+   server.

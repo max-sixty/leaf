@@ -146,9 +146,6 @@ const ownMarks = (
   ) {
     painted[KERNEL_MARKS.flow.attribute] = "";
   }
-  if (surface === "page" && layoutNames(attrs.class).includes("track")) {
-    painted[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
-  }
   return painted;
 };
 
@@ -202,6 +199,14 @@ export function computeDeclaredMarks(
       if (panes.length > 0)
         painted[PAGE_PAINT_ATTRIBUTE.panes] =
           panes.length === relevant.length ? "only" : "some";
+      // Sidebar asides as Layout reading regions.
+      if (layoutNames(node.attrs.class).includes("sidebar")) {
+        for (const child of childElements) {
+          if (child.tag === "aside") {
+            result.get(child)![PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
+          }
+        }
+      }
     }
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);

@@ -153,10 +153,10 @@
    * after a resize (browser/browser-support.md).
    *
    * The column resolves every length in its room on itself, in registered `<length>`
-   * properties that don't inherit, so each unit resolves there: the shell's `cqi`, and
-   * a page's `--lf-col` or `--lf-col-pad` stated in `ch` or `em`, in the column's font.
-   * `--lf-room-length` is the column's slot for that length: the shell less the
-   * column's gutters for a centred column, and the room the row leaves a body beside a
+   * properties that don't inherit, so each unit resolves there: the shell's `cqi`, and,
+   * for a standalone column, a page's `--lf-col` or `--lf-col-pad` stated in `ch` or
+   * `em`, in the column's font. `--lf-room-length` is the column's slot for that length:
+   * the shell less the column's gutters for a centred column, and the room beside a
    * sidebar (below), of which `--lf-room-before` stands before the prose. The column
    * states each side's room from them in `--lf-free-*`,
    * registered `*`, as an expression of lengths and a percentage that each reader
@@ -411,9 +411,13 @@
       --lf-breakout: 0;
     }
   }
-  /* A sidebar and its body are authored siblings. Their inner track is authored
-   * too, so startup, revisions and exports use the browser's same containing block
-   * without moving children into a runtime-owned wrapper. */
+  /* A sidebar and its body are authored siblings laid out on a CSS Grid once the
+   * sidebar's own content box fits both, stacking full-width in source order below that
+   * width. Beside the body, `<aside>` sticks and scrolls directly, matching
+   * `lf-tabs[list="side"]` (tabs.css). A board or dashboard sidebar gives `<aside>` a
+   * bounded track; a document sidebar holding a `.layout-column` uses a three-track grid
+   * so `<aside>` holds its `--lf-aside` width at the edge while the prose centres when
+   * space permits. */
   .layout-sidebar {
     box-sizing: border-box;
     inline-size: 100%;
@@ -423,17 +427,45 @@
     --lf-allocates-space: 1;
     --lf-wide-page: 1;
     --lf-holds-edge: 1;
-    --lf-aside: auto;
-    max-width: var(--lf-wide-page-max);
+    --lf-aside: clamp(19rem, 25%, 22rem);
+    --lf-sidebar-column: 0;
+    max-inline-size: var(--lf-wide-page-max);
     margin-inline: auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, var(--lf-aside)) minmax(0, 1fr);
     gap: var(--lf-sp-4);
     container-type: inline-size;
   }
+  .layout-sidebar:has(
+    > :not(header, footer, aside, style, script, template, [hidden]) ~ aside
+  ) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--lf-aside));
+  }
+  /* A document beside its route spans the window on a three-track grid whose outer
+   * `1fr` tracks equalize whenever `(100cqi - --lf-col) / 2` exceeds the aside plus its
+   * gap, keeping the reading column centred in the window and leaving the opposite
+   * margin free for thread cards and breakouts. Column gap is zero because the outer
+   * tracks absorb the breathing room, including the gap beside `<aside>`. */
+  .layout-sidebar:has(> .layout-column) {
+    padding-inline: var(--lf-col-pad);
+    max-inline-size: none;
+    --lf-aside: calc(var(--lf-sidebar) - var(--lf-sp-4));
+    --lf-sidebar-column: 1;
+    gap: var(--lf-sp-4) 0;
+    grid-template-columns:
+      minmax(min(100%, var(--lf-aside) + var(--lf-sp-4)), 1fr)
+      minmax(0, var(--lf-col))
+      minmax(0, 1fr);
+  }
+  .layout-sidebar:has(> .layout-column ~ aside) {
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, var(--lf-col))
+      minmax(min(100%, var(--lf-aside) + var(--lf-sp-4)), 1fr);
+  }
   .layout-sidebar > * {
     margin-block: 0;
+    grid-column: 1 / -1;
   }
   .layout-sidebar > :not(footer) {
     --lf-frame-start: 1;
@@ -441,162 +473,111 @@
   .layout-sidebar > :not(header) {
     --lf-frame-end: 1;
   }
-  .layout-sidebar > :is(header, footer) {
-    flex: 1 0 100%;
-  }
-  /* The row sizes its body, as it does the aside (a container, below), so a wide
-   * table in the body scrolls inside it rather than widening the row past a phone's
-   * window. The body is contained rather than given `min-inline-size: 0`, which in
-   * this tier would reset a minimum the body declares, such as a board's. */
-  .layout-sidebar > :not(header, footer) {
-    flex: 2 1 30rem;
-    contain: inline-size;
-  }
   .layout-sidebar > aside {
-    flex: 1 1 18rem;
-    container-type: inline-size;
-    --lf-track-parent-width: 100cqi;
-  }
-  /* Scroll anchoring passes over an aside that comes before the body, so growth the
-   * user has scrolled past in the body leaves what they read still. The browser
-   * anchors on the first box in tree order that the window shows whole, or on one it
-   * shows in part when nothing inside that box qualifies: a stuck track never does.
-   * Beside the body, such an aside stretches along it, and growth in the body never
-   * moves its top. An aside after the body keeps anchoring: stacked under it, the
-   * aside's top moves with what grows above, and beside it, the body comes first. */
-  .layout-sidebar
-    > aside:where(.layout-sidebar > *):has(~ :not(header, footer, aside)) {
-    overflow-anchor: none;
-  }
-  @container not style(--lf-aside: auto) {
-    .layout-sidebar > :not(header, footer) {
-      flex: 1000000 1 30rem;
-    }
-    .layout-sidebar > aside {
-      flex: 1 1 var(--lf-aside);
-    }
-  }
-  /* A document beside its route spans the window, and its body places the prose
-   * (below). */
-  .layout-sidebar:has(> .layout-column) {
-    padding-inline: var(--lf-col-pad);
-    max-inline-size: none;
-    --lf-aside: calc(var(--lf-sidebar) - var(--lf-sp-4));
-  }
-  /* The body's prose stands where a column page's would, centred in the Layout, and
-   * moves toward the end only as far as a sidebar before it needs, so a page's prose
-   * stands in one place whether or not it has a sidebar. Its padding on each side
-   * holds the rest of the body's width, the room a breakout grows into. The body is the
-   * whole flex item rather than a centred box, so its room is a length. The body's width
-   * is what the flex row leaves it: the sidebar's, less the aside and the gap while the
-   * aside stands beside it (the Layout's `--lf-aside` is a length here), and the whole of
-   * it once the aside wraps. */
-  .layout-sidebar > .layout-column {
-    flex: 1000000 1 var(--lf-col);
-    min-inline-size: min(100%, var(--lf-col));
-    max-inline-size: none;
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    --lf-wide-page: 0;
-    /* Lengths throughout, resolved in the column's slots for them (above). */
-    --lf-room-length: max(
-      0px,
-      100cqi - var(--lf-col) - (var(--lf-aside) + var(--lf-sp-4)) *
-        clamp(0, sign(100cqi - var(--lf-col) - var(--lf-aside) - var(--lf-sp-4)) + 1, 1)
-    );
-    --lf-room-before: clamp(
-      0px,
-      var(--lf-room-length) - (100cqi - var(--lf-col)) / 2,
-      var(--lf-room-length)
-    );
-    --lf-free-start: var(--lf-room-before);
-    --lf-free-end: calc(var(--lf-room-length) - var(--lf-room-before));
-    padding-inline: var(--lf-room-before)
-      calc(var(--lf-room-length) - var(--lf-room-before));
-  }
-  /* An aside after the body stands past the prose's end, so the prose centres in the
-   * whole Layout, short of the aside. */
-  .layout-sidebar:has(> .layout-column ~ aside) > .layout-column {
-    --lf-room-before: clamp(0px, (100cqi - var(--lf-col)) / 2, var(--lf-room-length));
-  }
-  @property --lf-track-parent-width {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --lf-track-beside {
-    syntax: "<number>";
-    inherits: true;
-    initial-value: 0;
-  }
-  .layout-track {
     container-type: inline-size;
     --lf-block-frame: trim;
-    /* 1 while the track's aside sits beside the body, narrower than `.layout-sidebar`
-     * by at least the gap, and 0 once it wraps to the full width. Wrapped, Chromium
-     * computes the two widths a float rounding error apart at some window sizes (960px
-     * among them), so the comparison rounds to whole pixels. */
-    --lf-track-beside: clamp(
-      0,
-      sign(round(var(--lf-track-parent-width) - 100cqi, 1px)),
-      1
-    );
+    box-sizing: border-box;
+    scroll-padding: var(--lf-focus-region-room);
+  }
+  /* Scroll anchoring passes over a sticky aside automatically; when an aside before
+   * the body does not stick (short window or outer scroller), keep document scroll
+   * anchoring off it so growth above the window leaves the body still. Sticky rules
+   * restore `auto` so the aside's own scroller keeps anchoring. */
+  .layout-sidebar
+    > aside:where(.layout-sidebar > *):has(~ :where(:not(header, footer, aside))) {
+    overflow-anchor: none;
+  }
+  .layout-sidebar > .layout-column {
+    inline-size: 100%;
+    padding: 0;
+    --lf-wide-page: 0;
+    --lf-room-length: 100cqi;
+    --lf-free-start: max(0px, (var(--lf-room-length) - 100%) / 2);
+    --lf-free-end: var(--lf-free-start);
+  }
+  /* Board/dashboard sidebar: open the two-column grid once `.layout-sidebar`'s content
+   * box fits both tracks (50rem = 19rem min aside + 1.5rem gap + 29.5rem body). Keep
+   * `--lf-track-beside` on `<aside>` alone so descendants in the body or header do not
+   * read it. */
+  @container (width >= 50rem) and (not style(--lf-sidebar-column: 1)) {
+    .layout-sidebar > :not(header, footer) {
+      grid-column: auto;
+    }
+    .layout-sidebar > aside {
+      --lf-track-beside: 1;
+    }
+    .layout-sidebar:has(> footer) > aside {
+      grid-row: span 2;
+    }
+    .layout-sidebar:has(> footer) > footer {
+      grid-column: auto;
+    }
+  }
+  /* Column sidebar: open the three-track grid once `.layout-sidebar`'s content box fits
+   * the default aside, gap and reading column (61.5rem = 240px + 24px + 720px; container
+   * queries cannot read custom properties, so this threshold holds for the default
+   * `--lf-sidebar` and `--lf-col` tokens). `<aside>` keeps its `--lf-aside` width at its
+   * edge so extra room opens between it and the centred prose for breakouts. */
+  @container (width >= 61.5rem) {
+    .layout-sidebar:has(> .layout-column) > aside {
+      grid-column: 1;
+      justify-self: start;
+      inline-size: min(100%, var(--lf-aside));
+      --lf-track-beside: 1;
+    }
+    .layout-sidebar:has(> .layout-column ~ aside) > aside {
+      grid-column: 3;
+      justify-self: end;
+    }
+    .layout-sidebar:has(> .layout-column):has(> footer) > aside {
+      grid-row: span 2;
+    }
+    .layout-sidebar:has(> .layout-column):has(> footer) > footer {
+      grid-column: 2;
+    }
+    .layout-sidebar:has(> .layout-column) > .layout-column {
+      grid-column: 2;
+      --lf-room-length: max(
+        0px,
+        100cqi - var(--lf-col) - var(--lf-aside) - var(--lf-sp-4)
+      );
+      --lf-room-before: max(
+        0px,
+        (100cqi - var(--lf-col)) / 2 - var(--lf-aside) - var(--lf-sp-4)
+      );
+      --lf-free-start: var(--lf-room-before);
+      --lf-free-end: calc(var(--lf-room-length) - var(--lf-room-before));
+    }
+    .layout-sidebar:has(> .layout-column ~ aside) > .layout-column {
+      --lf-free-start: calc(var(--lf-room-length) - var(--lf-room-before));
+      --lf-free-end: var(--lf-room-before);
+    }
   }
   @media screen and (height >= 30rem) {
     .layout-sidebar {
       --lf-top-outer: var(--lf-top);
     }
-    /* The room below a sidebar's aside that holds nothing of the page's, which its
-     * stuck track hangs through (below), so the track stands where it sticks to the
-     * sidebar's end: the sidebar's own end padding. A footer in the sidebar leaves no
-     * room. */
-    :where(.layout-sidebar) {
-      --lf-track-end-room: var(--lf-page-pad-end);
-    }
-    .layout-sidebar:has(> footer) {
-      --lf-track-end-room: 0px;
-    }
-    @container not style(--lf-track-scroll-behavior: flow) {
-      .layout-track {
+    @container ((width >= 61.5rem) or ((width >= 50rem) and (not style(--lf-sidebar-column: 1)))) and (not style(--lf-track-scroll-behavior: flow)) {
+      .layout-sidebar > aside {
         position: sticky;
+        align-self: start;
         top: calc(var(--lf-top-outer) + var(--lf-sp-4));
         --lf-top: 0px;
         --lf-top-covered: 0px;
         --lf-landing-room: 0px;
         --lf-head-inset: initial;
         --lf-track-scroll-behavior: flow;
-        /* Its own scroll anchoring holds the line read in it while a block above
-         * grows; the aside before the body keeps the page's anchoring off it. */
         overflow-y: auto;
+        overflow-anchor: auto;
         --lf-holds-height: 1;
-        /* A wrapped track fills its flex line: division by zero makes this bound
-         * infinite, so it flows whole. Beside the body, the same box scrolls within
-         * the window below the sticky headers, less the gap at each end. The browser
-         * computes both widths, including authored shares. */
-        max-block-size: calc(
-          max(0px, 100dvh - var(--lf-top-outer) - 2 * var(--lf-sp-4)) /
-            var(--lf-track-beside)
-        );
-        box-sizing: border-box;
+        max-block-size: max(0px, 100dvh - var(--lf-top-outer) - 2 * var(--lf-sp-4));
         padding: var(--lf-focus-region-room);
-        /* Sticking keeps the track's margin box inside its aside, and the track's
-         * focus room hangs past the aside's edges. Beside the body, its end hangs as
-         * far as the room past the aside there (`--lf-track-end-room`) where that is
-         * more, so the track stands where it sticks rather than the padding carrying
-         * it. The hang comes off the height the aside asks of the row, so a track
-         * taller than the body stretches the row less, and hangs into that same room.
-         * Stacked above the body, the track keeps its whole box in the aside, which
-         * the body follows. */
+        /* Sticking keeps the aside's margin box inside its grid container, and its
+         * focus room hangs past its edges. Its end hangs through the sidebar's end
+         * padding so the aside stays put to the page end rather than rising with
+         * that padding. */
         margin-block: calc(-1 * var(--lf-focus-region-room))
-          calc(
-            -1 *
-              max(
-                var(--lf-focus-region-room),
-                var(--lf-track-end-room, 0px) * var(--lf-track-beside)
-              )
-          );
-        scroll-padding: var(--lf-focus-region-room);
+          calc(-1 * max(var(--lf-focus-region-room), var(--lf-page-pad-end)));
       }
     }
   }

@@ -1541,14 +1541,8 @@ _TEXT = {
     ),
     "sidebar-without-aside": lambda at, v: (
         f"{_line(at, v)}: carries `layout-sidebar` with no direct `<aside>` child;"
-        " `.layout-sidebar` sizes the sidebar column from a direct `<aside>` (holding"
-        ' `<div class="layout-track">`) beside the body (page-layout.md, "A sidebar'
-        ' page")'
-    ),
-    "misplaced-layout-track": lambda at, v: (
-        f"{_line(at, v)}: `.layout-track` sticks and scrolls only as a direct child"
-        " of `<aside>` inside `.layout-sidebar`, not on `<aside>` itself or outside"
-        ' a sidebar (page-layout.md, "A sidebar page")'
+        " `.layout-sidebar` lays out and sticks a direct `<aside>` beside the body"
+        ' (page-layout.md, "A sidebar page")'
     ),
     "unnamed-group": lambda at, v: (
         f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"

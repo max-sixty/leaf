@@ -4622,7 +4622,7 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
 ):
     """The syntax probe checks native token paint on each background, a diff's included.
 
-    A theme may use surrounding ink for an italic comment; contrast still catches
+    A theme may use surrounding ink for a comment; contrast still catches
     faint keywords, strings on tinted code lines, and numbers in dark diff lines.
     Identically styled names on the same background have different inherited inks,
     so a readable earlier name must not hide the later faint palette override.
@@ -4672,7 +4672,7 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
         "var(--lf-syn-string)",
     } <= set(population["document"]), population
     assert "var(--lf-syn-number)" in population["diff"], population
-    assert population["comment"] == "italic", population
+    assert population["comment"] == "normal", population
     readable, faint = population["names"]
     assert readable["style"] == faint["style"], population
     assert readable["background"] == faint["background"], population

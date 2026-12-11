@@ -15,6 +15,7 @@ from render_harness import (
     holding,
     leaf_page,
     open_page,
+    rendered,
     stamp_page,
     wait_for_revision,
     watched,
@@ -877,6 +878,88 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
     stamp_page(serve.page_dir, source("column"), "make the page a column again")
     wait_for_revision(page, 3)
     assert page.evaluate(reading) == {"region": None, "layout": False}
+
+
+def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
+    """A page holding one layer widget `tag` whose component draws `view`."""
+    module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';
+import {{defineWidget, widgetProps, ReadingRegion}} from '/runtime/effect-widget.js';
+const Message = UiSchema.TaggedEnum({{Next: {{}}}});
+export default defineWidget('{tag}', Html.component({{
+  name: 'Probe', props: Schema.Struct(widgetProps), model: {model}, message: Message,
+}}).make({{init: () => {"0" if model == "Schema.Int" else "null"}, update: {update},
+  view: {view}}}));"""
+    entry = {
+        "description": "A reader the test draws.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+    }
+    return serve(
+        leaf_page("Probe", f'<{tag} id="probe"></{tag}>'),
+        layer_widgets={f"{tag}.js": module},
+        layer_registry={tag: entry},
+    )
+
+
+def test_a_region_inside_another_of_its_name_keeps_its_own_identity(browser, serve):
+    """A widget's region nested in another of the same name stands on its own box,
+    and the outer one is the host's region, so `d` from the widget's heading scrolls
+    the outer reader."""
+    region = "el => el.onMount(ReadingRegion({name: 'reader'}))"
+    view = f"""(h) => {{
+    const reader = {region};
+    return h.section.attr('id', 'host').attr('data-lf-scroll-host', 'reader').children(
+      h.header.children(h.button.children('Heading')),
+      reader(h.div.attr('id', 'outer').style({{height: '160px', overflow: 'auto'}}))
+        .children(
+          reader(h.div.attr('id', 'inner').style({{height: '80px', overflow: 'auto'}}))
+            .children(h.p.style({{height: '1200px'}}).children('Inner reading')),
+          h.p.style({{height: '1000px'}}).children('Outer reading')));
+  }}"""
+    page = open_page(browser, widget_page(serve, "lf-nested", view))
+    regions = page.evaluate(
+        """async () => (await window.__lfCheckApi()).readingRegions()
+          .filter(({body}) => ['outer', 'inner'].includes(body.id))
+          .map(({id, host, body}) => [body.id, host.id, id])"""
+    )
+    assert sorted(regions) == [
+        ["inner", "inner", "lf-region:inner:reader"],
+        ["outer", "host", "lf-region:host:reader"],
+    ]
+    page.get_by_role("button", name="Heading").click()
+    page.keyboard.press("d")
+    scrolled = "['outer', 'inner'].filter(id => document.getElementById(id).scrollTop)"
+    page.wait_for_function(f"{scrolled}.length")
+    assert page.evaluate(scrolled) == ["outer"]
+
+
+def test_a_region_whose_view_stops_naming_a_subject_shows_none(browser, serve):
+    """A region's view that leaves `subject` out shows no subject, as `null` does, so
+    a reader returning to the earlier subject is returned to their place in it."""
+    view = """(h, shown) => h.section.children(
+    h.button.on('click', Message.Next()).children('Switch'),
+    h.div.attr('id', 'reader')
+      .onMount(ReadingRegion(shown % 2 ? {name: 'reader'} : {name: 'reader', subject: 'a'}))
+      .children(shown % 2 ? 'No subject' : 'Subject A'))"""
+    page = open_page(
+        browser,
+        widget_page(
+            serve,
+            "lf-subjects",
+            view,
+            model="Schema.Int",
+            update="{Next: ($) => $.set($.model + 1)}",
+        ),
+    )
+    subject = """async () => (await window.__lfCheckApi()).readingRegions()
+      .find(({body}) => body.id === 'reader').subject"""
+    shown = []
+    for text in ["Subject A", "No subject", "Subject A"]:
+        expect(page.locator("#reader")).to_have_text(text)
+        rendered(page)
+        shown.append(page.evaluate(subject))
+        page.get_by_role("button", name="Switch").click()
+    assert shown == ["a", None, "a"]
 
 
 def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):

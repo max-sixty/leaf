@@ -30,6 +30,57 @@ The move is finished when:
   is the one exception.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in a
   module of its own.
+- Each decision a user sees has one owner, and each edge adapter and vendor patch left
+  names its consumer and reason. The census is the inventory, not this test: its DOM
+  and module-state classes read only widget modules, and run over the runtime they find
+  1,292 DOM reads, 1,026 DOM writes and 658 module-state sites (11 Dec).
+
+## The ideal
+
+Leaf as the guides alone would build it. Each item moves toward it, and none builds a
+form it would have to take apart. Two fresh reviewers reached it independently on 11
+December, one from the guides down and one from the code up.
+
+- **The server's reading** is one `Query.StreamService` folding what the server sends.
+  Components list it in `queries`, and no Model holds a copy.
+- **A gesture** is a `Command.Service` whose `optimistic` patch is live from issue, with a
+  version overlay that keeps the result until the reading includes it
+  (`04_data/30_stream-writes.ts`). Gestures run from a provider hosted on the root, since
+  a run dies with the instance that issued it, and one document-owned ordered Command
+  keeps writes from different widgets in order.
+- **The authored page** is data one view draws; each widget tag is a `Component.lazy`
+  child that draws its own `<tag>`.
+- **App-wide state** lives in providers hosted on the root. Components read it with
+  `reads`, change it with `$.send`, and report to it with `collects`, such as the key
+  rows in force and which surfaces are open.
+- **Threads**: one owner binds every thread with `Component.childMany` and places each in
+  the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
+  Model.
+- **Keys, focus and layers**: each scope's `keySequences` lists only the keys it wins,
+  gated on its Model; components take `focusin` and `focusout` payloads and move focus
+  with `HtmlCommand.focus`; the kit's `Dialog`, `Tooltip`, `PreviewCard` and `Dismissal`
+  run layers.
+- **Browser APIs** run in Mounts on the component's own nodes, and history uses the
+  Router's `restore`.
+- **Props, Models and messages are Schema data**, never callbacks or elements, so the
+  message log replays, `Story.fromLog` works and history restores Models.
+- **At the edges** stay the failed-entry path, facts that expire during dispatch, the
+  passage and highlight Mounts, the reader's place hold, enhancement of markup Leaf
+  didn't draw, `::part` repair, and the vendor patches.
+
+Where the plan still stops short of it:
+
+- **Application state.** No item replaces Leaf's own store (`state/semantic-state.ts`,
+  `state/semantic-application.ts`, `base/snapshot.ts`, `host/state-feed.ts`,
+  `records/pending/`); item 1 moves its owners into Layers. A prototype is testing
+  whether a gesture's two signals, the POST's answer and then a reading holding its
+  receipt, map onto an optimistic patch and overlay. Root `AGENTS.md` ("The document
+  starts state; the log changes it") describes today's store, so that text changes with
+  the maintainer.
+- **Moving a thread.** The maintainer's 8 Dec pick (item 6) draws a moving box fresh on
+  each surface and restores it. A probe in Chromium and Firefox is testing focus, undo and
+  input-method composition across a bound child's move before that pick goes back to
+  the maintainer.
 
 ## How the work proceeds
 
@@ -174,7 +225,12 @@ change no module in common.
    Retires `CommandReference`'s root and props and commit path, and moves the layer
    stack (`dom/layer-stack.ts`, `dom/focus-layers.ts`) and keyboard scopes
    (`dom/keyboard/scopes.ts`, `register.ts`, `control-keys.ts`) into state the
-   reference reads; each of their old paths retires with its last caller. Chrome,
+   reference reads; each of their old paths retires with its last caller. Fall-through
+   lives in which keys each scope's `keySequences` lists, gated on its Model, with the
+   rows in force collected by a provider, and `dom/keyboard/dispatch.ts` retires: an
+   element's `keydown` handler takes a key even when it declines it
+   (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
+   state would keep the old register. Chrome,
    widgets and the shared controls of the UI kit that follows this item declare their
    keys through the same scopes. Fan out to other dialogs only once this works.
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
@@ -215,7 +271,9 @@ change no module in common.
    newer input and still stand where it started; held news isn't released by a focus
    Leaf merely restores. Retires `held-news.ts`'s release race, `keepAcross`, `holdFocus`,
    `SeatFlush` and `dom/focus.ts`'s reader sets and suppression counters.
-   `retainUserIntent` returns a predicate a completion checks (`dom/user-intent.ts:55`).
+   A completion compares an input count a root-hosted provider keeps, in place of the
+   closure `retainUserIntent` returns (`dom/user-intent.ts:55`), and the news a card
+   holds back lives in its Model (`HeldNews#shown` goes).
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
@@ -248,8 +306,10 @@ change no module in common.
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`, and
     `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
-    and no widget holds its presentation open, look again a frame later, and say a
-    finding may describe an unfinished draw when anything changed. The frame and resize
+    and no widget is `aria-busy`, look again a frame later, and say a finding may describe
+    an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
+    browser `Root` gives no settled signal (`effect/src/ui/Renderer.ts:822-841`), so only
+    the check waits on it. The frame and resize
     counting and `holdRendering` go. A
     whole-page wait whose removal would change what the user sees goes to the maintainer
     with a before and after. _Test first:_ startup's landing waits for late geometry.
@@ -259,8 +319,11 @@ change no module in common.
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
     per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
-    reload keeps the exact place through the handoff a page already writes for Leaf's own
-    reloads. _Test first:_ views in holders without an `id`, and each part of the place a
+    reload keeps the exact place. The handoff a page writes for Leaf's own reloads keeps
+    the line, typed words and focus, but the selection and a draft's reopened box come
+    back today from the per-entry record (`records/history.ts`, header), so they move into
+    a checkpoint only a reload reads. _Test first:_ views in holders without an `id`,
+    and each part of the place a
     reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
     that no test covers yet.
 14. _Parallel:_ **Registrations from Mounts and scroll reach**: the `watchArrivals`,
@@ -284,7 +347,10 @@ change no module in common.
     place of its own copy of the whole value: `host/data.ts` clones the whole store for
     each bound input whenever the store changes. A poll then redraws only the elements
     whose reading changed, and the package interface gains the per-key reading (the
-    maintainer approved that growth). Its PR moves `lf-metric` onto it. _Test first:_ a
+    maintainer approved that growth). The reading carries the snapshot it came from, so a
+    view draws a datum's provenance with its value, and the per-input clones, `Seat`'s
+    value history and the scan that stamps provenance after paint
+    (`records/projection/data.ts`) retire. Its PR moves `lf-metric` onto it. _Test first:_ a
     poll that changes one key redraws only the elements bound to that key.
 17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and

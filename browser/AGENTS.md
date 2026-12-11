@@ -453,12 +453,14 @@ trees.
 Keep authored elements in place wherever CSS or a browser API can achieve the same
 result:
 
-- **Place authored children directly inside `<tag>`.** In a widget `view()`, render
+- **Place authored elements directly inside `<tag>`.** In a widget `view()`, render
   `drawSource(h, ...)` inside `contents(h, [...])` (`runtime/lib/effect-helpers.js`) so
-  authored children stay direct children of `<tag>` without an intermediate element
-  (including a `display: contents` wrapper), as `lf-tabs` and `lf-worktree-diffs` do.
-  Use `drawAuthored` only to re-enter the reading face inside a generated box that the
-  widget's layout requires.
+  authored elements stay direct children of `<tag>` without a widget-added wrapper
+  (including a `display: contents` container), as `lf-tabs` and `lf-worktree-diffs` do.
+  (`drawSource` still wraps non-whitespace bare text in
+  `<span data-lf-authored="text" style="display: contents">` to keep authored text
+  distinct from generated siblings.) Use `drawAuthored` only to re-enter the reading
+  face inside a generated box that the widget's layout requires.
 - **Decorate in place rather than inserting or splitting nodes.** Add attributes or state
   to authored elements through `drawSource(h, node, overrides)`. Use `CSS.highlights` to
   style text ranges without splitting text nodes into generated elements, and place

@@ -56,8 +56,8 @@
      the box holds; a box that starts its slot elsewhere says so in `--lf-top-start`.
      Its landing band starts there too (`--lf-top-covered`, base.css), with no room
      below it. A box that sticks is not marked, since it reads the slot for its own
-     `top`; one that scrolls what it holds restarts all three itself (a column's
-     sidebar, layouts.css).
+     `top`; one that scrolls what it holds restarts all three itself (a side tab list,
+     tabs.css).
      A box the user scrolls only sideways (`across`, dom/reach.js) lands nothing down, so
      what it holds stays under the headers standing over the box: the slot less what is
      covered, which a landing's margin reads (surfaces.css), has to count them there. It

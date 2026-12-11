@@ -1,7 +1,5 @@
 """The document's shared, semantic margin map."""
 
-import re
-
 import pytest
 from browser.margin import (
     ACTION_ON_OBLIGATION,
@@ -11,11 +9,9 @@ from browser.margin import (
     LONG_THREAD_ROOT,
     MARGIN_ACTIONS_PAGE,
     MARGIN_EDITOR_ROOTS,
-    WORDS_RIGHT,
     _focused_editor_caret,
     drafting_in_a_short_card,
     open_long_thread,
-    resized_shell,
     send_anchored_comment,
 )
 from click.testing import CliRunner
@@ -330,15 +326,9 @@ def test_an_inline_thread_keeps_one_readable_card_across_page_claims(
 ):
     """An accepted comment preserves its editor frame, wrapping and reply, using
     the marker strip where clearing it would narrow the message."""
-    sidebar_page = OBLIGATION_PAGE.replace(
-        '<main class="layout-column">',
-        '<main class="layout-sidebar"><aside>Page reference</aside>'
-        '<div class="layout-column">',
-        1,
-    ).replace("</main>", "</div></main>", 1)
     page = open_page(
         browser,
-        serve(sidebar_page, events=[COMMENT_ON_OBLIGATION]),
+        serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
         init_script=MARGIN_EDITOR_ROOTS,
     )
     resized(page, 1200, 900)
@@ -625,9 +615,8 @@ def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
     expect(editor).to_be_focused()
 
 
-def test_the_thread_card_survives_the_on_view_and_authored_sidebars(browser, serve):
-    """The On view or an authored sidebar does not turn the contextual card into a
-    thread view in the panel."""
+def test_the_thread_card_survives_the_on_view(browser, serve):
+    """The On view does not turn the contextual card into a thread view in the panel."""
     page = open_page(
         browser,
         serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
@@ -648,56 +637,6 @@ def test_the_thread_card_survives_the_on_view_and_authored_sidebars(browser, ser
     marker.click()
     expect(page.locator(".lf-margin-thread")).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_visible()
-
-    page.close()
-
-    sidebar_page = OBLIGATION_PAGE.replace(
-        '<main class="layout-column">',
-        '<main class="layout-sidebar"><aside>Page reference</aside>'
-        '<div class="layout-column">',
-        1,
-    ).replace("</main>", "</div></main>", 1)
-    page = open_page(
-        browser,
-        serve(sidebar_page, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
-    )
-    resized(page, 1440, 900)
-    marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
-    marker.click()
-    expect(page.locator(".lf-margin-preview")).to_be_visible()
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
-    marker.click()
-    expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    resized_shell(page, 1472, 900)
-    marker.click()
-    expect(page.locator(".lf-margin-thread")).to_have_count(1)
-    expect(page.locator(".lf-margin-preview")).to_be_visible()
-    # Reading the card's box needs the placement, which the reopened card takes a frame
-    # to measure. Reopening clears the placement attribute but keeps the inline left and
-    # top of the previous open, so visibility alone would read the card at the position
-    # it held before the shell widened.
-    expect(page.locator(".lf-margin-preview")).to_have_attribute(
-        "data-lf-thread-placement", re.compile(r".+")
-    )
-    composition = page.evaluate(
-        """() => {
-          const main = document.querySelector('main').getBoundingClientRect();
-          const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
-          const controls = document.querySelector('[aria-expanded="true"]')
-            .closest('[data-lf-margin-for]').getBoundingClientRect();
-          return {mainWidth: main.width - 48, mainLeft: main.left,
-                  mainRight: main.right, controlsRight: controls.right,
-                  controlsTop: controls.top,
-                  controlsBottom: controls.bottom, cardLeft: card.left,
-                  cardRight: card.right, cardTop: card.top,
-                  cardBottom: card.bottom, cardWidth: card.width,
-                  shellWidth: document.body.getBoundingClientRect().width};
-        }"""
-    )
-    assert composition["mainWidth"] >= 639.5, composition
-    assert composition["cardLeft"] >= page.evaluate(WORDS_RIGHT) + 7.5, composition
-    assert composition["cardRight"] <= composition["shellWidth"] + 0.5, composition
-    assert composition["cardWidth"] >= 319, composition
 
 
 # A paste grows the draft past its room at once, typing line by line; each room the

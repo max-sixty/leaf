@@ -4376,8 +4376,8 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
 
 COMPOSER_ATTACHMENT_PAGE = leaf_page(
     "An open comment keeps its writer",
-    """<aside id="bg-sidebar"><lf-toc id="bg-contents" max-level="2"></lf-toc></aside>
-<div class="layout-column"><h1 id="title">Resize an active comment</h1>
+    """<lf-toc id="bg-contents" max-level="2"></lf-toc>
+<h1 id="title">Resize an active comment</h1>
 <h2 id="first">First section</h2><p id="ordinary" tabindex="0">An ordinary paragraph remains visible at both widths.</p>
 <h2 id="second">Second section</h2><p>Another section gives the contents outline destinations.</p>
 <details id="disclosure" open><summary>Disclosure</summary><p id="detail-word" tabindex="0">A comment target inside a disclosure.</p></details>
@@ -4389,11 +4389,10 @@ COMPOSER_ATTACHMENT_PAGE = leaf_page(
  More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.<br>
  More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.<br>
  More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.</p>
-<section id="reading-space" style="min-height:1400px"><h2 id="reading-title">Reading space</h2><p>Scroll downward while a comment remains open, then return.</p></section></div>
+<section id="reading-space" style="min-height:1400px"><h2 id="reading-title">Reading space</h2><p>Scroll downward while a comment remains open, then return.</p></section>
 """,
-    layout="sidebar",
     head="""<style>
-@media (max-width: 800px) { #bg-sidebar {display:none} }
+@media (max-width: 800px) { #bg-contents {display:none} }
 </style>""",
 )
 

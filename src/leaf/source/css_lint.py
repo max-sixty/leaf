@@ -783,8 +783,8 @@ def lint_css(
         # re-evaluated on writes below it whatever the subject (`root-has`).
         #
         # An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
-        # container query that a page without a sidebar never meets, can make each style
-        # recalc in a Tab restyle the whole page. A root names its element by a class, id
+        # container query few pages meet, can make each style recalc in a Tab restyle the
+        # whole page. A root names its element by a class, id
         # or attribute, not by a type alone: Chromium tests the root's `:has()` on every
         # element of that type, so with `@scope (div:has(> lf-toc))` adding or removing a
         # node inside any `div` can restyle the page. A root reaches only its subtree,
@@ -881,7 +881,7 @@ def lint_css(
         # A `:has()` that reads its element's later siblings, as `:has(~ b)` does, names
         # that element by a class, id or attribute, a custom element's tag, `html` or
         # `body`, or reaches it through a `:where()` whose ancestor does, as
-        # `aside:where(.layout-sidebar > *)` does. Chromium flags every later sibling of
+        # `aside:where(.panel > *)` does. Chromium flags every later sibling of
         # each element it asks such a `:has()` of, and on each write to an attribute some
         # `:has()` reads walks back from a flagged element through every earlier sibling
         # and restyles each one some `:has()` names as its subject. Asked of every child

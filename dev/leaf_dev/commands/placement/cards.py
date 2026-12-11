@@ -24,12 +24,12 @@ isn't there yet. A quote is the first run of its words in its block's text
 A page matters to placement only through its Layout, which sets the room around the
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
 wrapper. `bare` is a `main` with no Layout, whose words run the window's width and
-leave no room beside them. `sidebar` and `workspace` are the
-other two page Layouts (`skills/leaf/references/page-layout.md`): a body beside an
-`aside`, and a screen filling the window whose body is an `lf-pane` that scrolls on its
-own. `layout-tiles` arranges one block's children, not the page, and is left out. Each
-non-column layout repeats the `LAYOUT_SHAPES`, the shapes whose placement depends most
-on room, in the wide and narrow windows.
+leave no room beside them. `grid` is a `main` with no Layout that the page's own CSS
+lays out as a body beside a sticky `aside` (`skills/leaf/references/page-layout.md`, "A
+region kept in view"). `workspace` is the other page Layout: a screen filling the window
+whose body is an `lf-pane` that scrolls on its own. Each non-column layout repeats the
+`LAYOUT_SHAPES`, the shapes whose placement depends most on room, in the wide and
+narrow windows.
 
 Each case is visited in each window on each arm through `leaf_dev.visits`, the loop
 `leaf-dev probe` runs, so a case reads what Leaf draws on its own: it sets only the
@@ -98,6 +98,7 @@ from leaf_dev.browser import (
     scroll_settled,
     settle,
 )
+from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import OPEN_THREAD, State, open_card
 from leaf_dev.visits import said, visits
@@ -168,7 +169,7 @@ ROUTE_WORDS = {
 LAYOUTS = {
     "column": "the reading column",
     "bare": "no Layout",
-    "sidebar": "a sidebar beside the body",
+    "grid": "a body beside a sticky aside",
     "workspace": "a workspace pane",
 }
 # The cases each non-column layout repeats.
@@ -357,25 +358,28 @@ CASES += tuple(
 )
 
 
-def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str]:
-    """The classes of the page's `main`, and its body, holding `title` and `blocks`
-    as `layout` arranges them."""
+def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str, str]:
+    """The classes of the page's `main`, its body, holding `title` and `blocks` as
+    `layout` arranges them, and what its head adds."""
     match layout:
         case "column":
-            return "layout-column", title + blocks
+            return "layout-column", title + blocks, ""
         case "bare":
-            return "", title + blocks
-        case "sidebar":
+            return "", title + blocks, ""
+        case "grid":
             return (
-                "layout-sidebar",
-                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>\n'
-                f'<article id="document" class="layout-column">{title}{blocks}</article>',
+                "",
+                f'<article id="document">{title}{blocks}</article>\n'
+                '<aside id="checks"><h2>Checks</h2><ul data-bound="start">'
+                "<li>Reads match</li><li>Error budget held</li></ul></aside>",
+                KEPT_IN_VIEW,
             )
         case "workspace":
             return (
                 "layout-workspace",
                 f'<header>{title}</header>\n<lf-pane id="notes" label="Notes">'
                 f"<div>{blocks}</div></lf-pane>",
+                "",
             )
     raise ValueError(layout)
 
@@ -417,7 +421,7 @@ def fixture(layout: str = "column") -> str:
         f"<td>{n * 3}% of traffic, with an error budget of {n % 5 + 1} minutes a week.</td></tr>\n"
         for n in range(1, 41)
     )
-    classes, body = wrapped(
+    classes, body, head = wrapped(
         layout,
         '<h1 id="title">Moving to the new cluster</h1>\n',
         f"""{before}<p id="p-short">The rollout starts on Monday.</p>
@@ -470,6 +474,7 @@ cost.</lf-option>
         "Placement fixture",
         "The page leaf-dev placement cards opens thread cards on.",
         body,
+        head=head,
         layout=classes,
     )
 
@@ -1022,7 +1027,12 @@ def tile(case: Case, window: Window, arms: dict[str, dict], stage: str) -> str:
 # The gallery's tiles, wide enough to show a card's shape in a whole-window capture.
 STYLE = """<style>
   .placements {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+    gap: var(--lf-sp-4);
+  }
+  .placements > * {
+    margin: 0;
   }
 </style>"""
 
@@ -1033,7 +1043,7 @@ def window_sections(tiles: dict[Window, list[str]]) -> str:
         f'<section id="window-{window.size[0]}x{window.size[1]}">\n'
         f"<h2>{window.size[0]}×{window.size[1]} window"
         f"{', under a finger' if window.touch else ''}</h2>\n"
-        f'<div class="layout-tiles placements" data-width="available">\n'
+        f'<div class="placements" data-width="available">\n'
         + "\n".join(figures)
         + "\n</div>\n</section>"
         for window, figures in tiles.items()

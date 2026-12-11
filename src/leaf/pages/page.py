@@ -44,7 +44,7 @@ def instruction_selection(
             raise Refused(
                 f"unknown instructions vocabulary entry {name!r}: the page's registry"
                 " declares no element or idiom by that name (its keys list the"
-                " vocabulary); Layout classes such as `layout-tiles` aren't entries,"
+                " vocabulary); Layout classes such as `layout-column` aren't entries,"
                 " and page-layout.md describes them"
             )
         if name in selected_entries:

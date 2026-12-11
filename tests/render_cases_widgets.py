@@ -4,6 +4,7 @@ import html
 import json
 
 from browser_sources import browser_source
+from model_folds import CELLS
 from render_harness import (
     SHELL_BOX,
     leaf_page,
@@ -1043,7 +1044,7 @@ graph LR
   </lf-card></lf-column>
   <lf-column id="e2" label="Done"></lf-column>
 </lf-board>
-<div class="layout-tiles" id="nums">
+<div class="cells" id="nums">
   <section id="me1">
     <dl><dt>p95, with the path it measures</dt><dd><strong>410ms</strong></dd></dl>
     <lf-diagram id="in-metric"><pre>
@@ -1086,6 +1087,7 @@ graph LR
 </pre></lf-diagram>
 </div>
 """,
+    head=CELLS,
 ).replace(
     "</head>",
     "<style>.nested-frame > .nested-frame { --lf-block-frame: 1; "

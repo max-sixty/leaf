@@ -75,9 +75,9 @@ vars:
        narrower strip rows. Recommended.
     3. Document: authors hand-write a sticky sidebar that runs past the bottom of a
        900x600 window, so its last links can't be reached; every HTML page shared this
-       (`document-z029x2il/p3-short-0.png`). Cause: `layout-sidebar` lacks the column
-       sidebar's bounded scroll. Proposal: bound the sticky aside in the Layout and
-       delete the instruction. Clear-cut.
+       (`document-z029x2il/p3-short-0.png`). Cause: the sticky aside in the layout
+       guidance's example has no height bound. Proposal: bound it to the window in the
+       example and delete the separate warning. Clear-cut.
     4. Document: a question set its option cards in a narrow track beside a table, leaving
        about 800px of empty space beside long options
        (`document-z029x2il/p3-laptop-2.png`). Cause: the options track turns on whenever

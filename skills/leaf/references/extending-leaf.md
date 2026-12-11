@@ -271,9 +271,20 @@ close.
 
 ### Reading regions, sticky headers, motion, and notices
 
-Declare `reading-role: pane` or mark scroll boxes `data-lf-scroll="NAME"` (unique per
-`id`'d host) so Leaf restores reading position and resets `--lf-top: 0px; --lf-top-covered:
-0px`. Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
+Declare `reading-role: pane`, or make a box the widget scrolls a reading region, so
+Leaf keeps the reading position across revisions and resets `--lf-top: 0px;
+--lf-top-covered: 0px`. On a box the widget draws, apply `asReadingRegion` from
+`/runtime/effect-widget.js` (`h.div.pipe(asReadingRegion({ name }))`); on one that
+carries a mount of its own, apply the `region` part of `ReadingRegions` instead
+(`ReadingRegions(h, { view: (regions) => regions.region(h.div, { name }) … })`). The
+name is unique within the nearest element with an `id`, and
+`data-lf-scroll-host="NAME"` on a box around the scroller makes that box the region's
+host. A region that shows one subject of several in turn, as a tree showing one
+checkpoint at a time, names it as `subject`. An authored child the widget scrolls takes
+the region's mark from `drawSource`'s overrides:
+`drawSource(h, child, { attrs: { "data-lf-scroll": "NAME" } })`.
+
+Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
 var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),
 clip cards with `overflow: clip`, and give scrolled author content passing under sticky
 headers `isolation: isolate` so its z-indexes stay below the header. Animate with CSS

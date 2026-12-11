@@ -88,6 +88,8 @@ import {
   HoldPresentation,
   Contribute,
   Kept,
+  asReadingRegion,
+  ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
@@ -511,7 +513,7 @@ const GuardDivider = Mount.make(
 const SyncPanes = Mount.make(
   "SyncShotPanes",
   { args: { before: Renderer.Ref, after: Renderer.Ref } },
-  (_viewport                , { before, after }) =>
+  (_frame                , { before, after }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const left = Option.getOrNull(yield* refs.lookup(before));
@@ -910,40 +912,46 @@ export const Shot = Html.component({
         }),
       )
       .children(
-        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
         toolbar(h, model, shown, optionsId, geometry, h.props),
-        h.div
-          .class("lf-shotstage")
-          .attrs({
-            ...generated,
-            tabindex: "0",
-            role: "region",
-            "data-lf-scroll": "capture",
-            "aria-label": `Screenshot comparison — ${alt}`,
-            "aria-description": shown.reading?.description,
-          })
-          .onMount(ShotSurface())
-          .children(
-            h.div
-              .class("lf-shotcanvas")
-              .attrs(generated)
-              // The scope describes the slider's native bindings.
-              .onMount(
-                Contribute({
-                  keys: model.view === "slider" ? dividerKeys : undefined,
-                }),
-              )
+        // The stage's own mount measures it, so it scrolls the capture's reading region
+        // from a part's layer beside that mount.
+        ReadingRegions(h, {
+          view: (regions) =>
+            regions
+              .region(h.div, { name: "capture" })
+              .class("lf-shotstage")
+              .attrs({
+                ...generated,
+                tabindex: "0",
+                role: "region",
+                "aria-label": `Screenshot comparison — ${alt}`,
+                "aria-description": shown.reading?.description,
+              })
+              .onMount(ShotSurface())
               .children(
-                captures,
-                model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+                h.div
+                  .class("lf-shotcanvas")
+                  .attrs(generated)
+                  // The scope describes the slider's native bindings.
+                  .onMount(
+                    Contribute({
+                      keys: model.view === "slider" ? dividerKeys : undefined,
+                    }),
+                  )
+                  .children(
+                    captures,
+                    model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+                  ),
               ),
-          ),
+        }),
         error
           ? h.div
               .class("lf-error")
               .attrs(generated)
               .children(`<lf-shot> failed: ${error}`)
           : undefined,
+        // Last, so the hold coming and going leaves every other child where it stands.
+        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
       );
   },
 });
@@ -1002,7 +1010,12 @@ function shotFrame(
             ? Message.SliderClicked()
             : undefined,
         )
-      : frame
+      : // A pair at actual size scrolls its two viewports together.
+        side === "before" && model.view === "pair" && model.scale === "actual"
+        ? frame.onMount(
+            SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
+          )
+        : frame
   ).children(
     h.div
       .class("lf-shot-frame-label")
@@ -1039,47 +1052,41 @@ function shotViewport(
             }),
           ),
       );
-  const viewport = h.div
+  return h.div
+    .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
     .ref(Viewport.at(side))
     .attrs({
       ...generated,
       role: "region",
       "aria-label": `${labels[side]} — ${alt}`,
-      "data-lf-scroll": side,
-    });
-  const paired =
-    side === "before" && pair && model.scale === "actual"
-      ? viewport.onMount(
-          SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
-        )
-      : viewport;
-  return paired.children(
-    h.a
-      .class("lf-shotimage lf-shot-open")
-      .attrs({
-        ...generated,
-        "data-lf-shot-open": side,
-        "data-lf-media-caption": `${side}: ${alt}`,
-        "aria-label": `Open ${side} image — ${alt}`,
-        href: pair ? source : undefined,
-        tabindex: pair ? undefined : "-1",
-      })
-      .prop("lfPreview", () => (pair ? { name: `Open ${side} image` } : null))
-      .children(
-        h.div
-          .class("lf-shotplane")
-          .attrs(generated)
-          .children(
-            h.img.attrs({
-              crossorigin: "anonymous",
-              alt: `${side}: ${alt}`,
-              src: source,
-            }),
-            marks ?? undefined,
-          ),
-      ),
-  );
+    })
+    .children(
+      h.a
+        .class("lf-shotimage lf-shot-open")
+        .attrs({
+          ...generated,
+          "data-lf-shot-open": side,
+          "data-lf-media-caption": `${side}: ${alt}`,
+          "aria-label": `Open ${side} image — ${alt}`,
+          href: pair ? source : undefined,
+          tabindex: pair ? undefined : "-1",
+        })
+        .prop("lfPreview", () => (pair ? { name: `Open ${side} image` } : null))
+        .children(
+          h.div
+            .class("lf-shotplane")
+            .attrs(generated)
+            .children(
+              h.img.attrs({
+                crossorigin: "anonymous",
+                alt: `${side}: ${alt}`,
+                src: source,
+              }),
+              marks ?? undefined,
+            ),
+        ),
+    );
 }
 
 function toolbar(

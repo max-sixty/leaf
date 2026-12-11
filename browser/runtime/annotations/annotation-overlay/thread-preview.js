@@ -929,6 +929,7 @@ export function createThreadPreview({
         },
       },
       scroller: (transcript) => transcript,
+      region: "margin-thread",
       endNewsMoves: () => endNewsMoves(active),
       standsAtEnd: () => Boolean(active.end?.standsAtEnd()),
       // Resolve is placed once by MarginPlace + HtmlCommand; keep the landing callback
@@ -1112,7 +1113,6 @@ export function createThreadPreview({
     if (transcript === active.transcript) return;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
-    keeps(transcript, "data-lf-scroll", "margin-thread");
     active.end?.stop();
     active.end = followEnd(
       transcript,
@@ -1170,7 +1170,6 @@ export function createThreadPreview({
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
     placementDriver.supersede();
-    if (active.transcript) keeps(active.transcript, "data-lf-scroll", null);
     active.end?.stop();
     active.held?.dispose();
     if (disposeView) {

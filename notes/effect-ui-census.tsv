@@ -308,7 +308,6 @@ dom-read	packages/playwright/widgets/lf-trace-compare.ts	comparison	1
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	6
 dom-read	packages/playwright/widgets/lf-trace.ts	ReviewGestures	1
-dom-read	packages/playwright/widgets/lf-trace.ts	ShowSubject	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ViewPicture	2
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	inTimeline	2
@@ -783,7 +782,6 @@ named	browser/runtime/readings/presentation.ts	startNearWork	1
 named	browser/runtime/readings/presentation.ts	whenArrived	1
 named	browser/runtime/readings/reading-regions.ts	byBody	1
 named	browser/runtime/readings/reading-regions.ts	byHost	1
-named	browser/runtime/readings/reading-regions.ts	readMarks	1
 named	browser/runtime/readings/reading-regions.ts	regions	1
 named	browser/runtime/readings/seat.ts	SeatFlush	1
 named	browser/runtime/readings/widget-primitives.ts	DispatchWidgetEvent	1

@@ -521,11 +521,6 @@ def focus_tree_row(tab: Tab) -> Goals:
     return {}
 
 
-def row_step(tab: Tab) -> None:
-    way = WAYS[tab.sample % len(WAYS)]
-    tab.page.keyboard.press("ArrowDown" if way > 0 else "ArrowUp")
-
-
 def focus_chart(tab: Tab) -> Goals:
     charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
     charts.nth(charts.count() // 2).focus()
@@ -579,9 +574,10 @@ def scrub_step(tab: Tab) -> None:
     tab.page.mouse.up()
 
 
-def arrow_step(tab: Tab) -> None:
+def arrow_step(tab: Tab, keys: tuple[str, str] = ("ArrowRight", "ArrowLeft")) -> None:
+    """Press the first key, or on the way back the second."""
     way = WAYS[tab.sample % len(WAYS)]
-    tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
+    tab.page.keyboard.press(keys[0] if way > 0 else keys[1])
 
 
 def hold_alt(tab: Tab) -> None:
@@ -1273,7 +1269,12 @@ INPUTS: dict[str, Input] = {
         arrow_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
     ),
     "tree-step": Input(
-        row_step, 16, focus_tree_row, each=False, after=80, needs="lf-file-tree"
+        partial(arrow_step, keys=("ArrowDown", "ArrowUp")),
+        16,
+        focus_tree_row,
+        each=False,
+        after=80,
+        needs="lf-file-tree",
     ),
     "tree-fold": Input(
         press,

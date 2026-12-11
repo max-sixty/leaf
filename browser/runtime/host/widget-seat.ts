@@ -150,13 +150,17 @@ type HoldMap = Map<
   PromiseLike<unknown> | number,
   ReturnType<typeof holdRendering> | null
 >;
-// The values a seat passed under each property and the snapshot each came from: its
+// Where a value a seat passed came from: the binding it was read through and its
+// snapshot there.
+type Delivery = Readonly<{ binding: InputBinding; snapshot: InputSnapshot }>;
+// The values a seat passed under each property and the delivery each came in: its
 // primitive values in the order it passed them, and its object values, kept only while
 // the objects live. A drawn value is matched under the property the report names, so
-// a value another input supplied is one Leaf did not set there.
+// a value another input supplied is one Leaf did not set there, and a value that came
+// through an earlier binding names that binding.
 type SentHistory = Map<
   string,
-  { primitives: Map<unknown, InputSnapshot>; objects: WeakMap<object, InputSnapshot> }
+  { primitives: Map<unknown, Delivery>; objects: WeakMap<object, Delivery> }
 >;
 type LiveSeat = {
   readonly holdPendingTask: (complete: PromiseLike<unknown>) => void;
@@ -230,7 +234,7 @@ type DerivedExternal = Readonly<{
   activeView: string | null | undefined;
   inputProps: Readonly<Record<string, unknown>>;
   boundInputs: readonly BoundInputEntry[];
-  sentReadings: readonly (readonly [string, unknown, InputSnapshot | null])[];
+  sentReadings: readonly (readonly [string, unknown, Delivery | null])[];
   inputFailed: boolean;
   waitingData: boolean;
   quietWords: string;
@@ -363,7 +367,7 @@ const seatExternalAtom = Atom.family(
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps: Record<string, unknown> = {};
-      const sentReadings: (readonly [string, unknown, InputSnapshot | null])[] = [];
+      const sentReadings: (readonly [string, unknown, Delivery | null])[] = [];
       let inputFailed = false;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
@@ -376,9 +380,14 @@ const seatExternalAtom = Atom.family(
         }
         const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
-        const snapshot = reading ? reading.snapshot : null;
         inputProps[entry.property] = value;
-        sentReadings.push([entry.property, value, snapshot]);
+        sentReadings.push([
+          entry.property,
+          value,
+          reading?.snapshot && entry.binding
+            ? { binding: entry.binding, snapshot: reading.snapshot }
+            : null,
+        ]);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
@@ -501,17 +510,17 @@ function createSeatFocusHook(): SeatFlushHook {
 
 function recordSent(
   history: SentHistory,
-  entries: readonly (readonly [string, unknown, InputSnapshot | null])[],
+  entries: readonly (readonly [string, unknown, Delivery | null])[],
 ) {
-  for (const [property, value, snapshot] of entries) {
-    if (value === null || !snapshot) continue;
+  for (const [property, value, delivery] of entries) {
+    if (value === null || !delivery) continue;
     let sent = history.get(property);
     if (!sent)
       history.set(property, (sent = { primitives: new Map(), objects: new WeakMap() }));
-    if (typeof value === "object") sent.objects.set(value, snapshot);
+    if (typeof value === "object") sent.objects.set(value, delivery);
     else {
       sent.primitives.delete(value);
-      sent.primitives.set(value, snapshot);
+      sent.primitives.set(value, delivery);
     }
   }
 }
@@ -531,48 +540,50 @@ function projectDrawn(
         .join(", ")}) with the value it drew`,
     );
   }
-  const { input, property, binding } = entry;
+  const { input, property } = entry;
   const value = detail[property];
-  let snapshot: InputSnapshot | null | undefined;
   const sent = history.get(property);
-  if (!binding || value === null) snapshot = null;
-  else if (typeof value === "object") snapshot = sent?.objects.get(value);
-  else {
-    const primitives = sent?.primitives;
-    if (primitives?.has(value)) {
-      for (const candidate of primitives.keys()) {
-        if (candidate === value) break;
-        primitives.delete(candidate);
-      }
-      snapshot = primitives.get(value);
+  let delivery: Delivery | null | undefined;
+  if (value === null) delivery = null;
+  else if (typeof value === "object") delivery = sent?.objects.get(value);
+  else if (sent?.primitives.has(value)) {
+    for (const candidate of sent.primitives.keys()) {
+      if (candidate === value) break;
+      sent.primitives.delete(candidate);
     }
+    delivery = sent.primitives.get(value);
   }
-  if (snapshot === undefined) {
+  // An input markup binds to nothing passes the widget no value, and what it draws
+  // there comes from no source.
+  if (delivery === undefined && !entry.binding) delivery = null;
+  if (delivery === undefined) {
     throw new Error(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
-  // The binding the drawn value came through, fixed for the seat's life since a
-  // rebinding draws the element anew, names the place it read, which each datum's own
-  // path extends.
-  const at = binding && binding.path.length > 0 ? { path: binding.path } : {};
+  if (delivery === null) {
+    getService(WidgetProjection, host.ownerDocument).projectMarked(host, null);
+    return;
+  }
+  // The binding the drawn value came through names the place it read, which each
+  // datum's own path extends.
+  const { binding, snapshot } = delivery;
+  const at = binding.path.length > 0 ? { path: binding.path } : {};
   getService(WidgetProjection, host.ownerDocument).projectMarked(
     host,
-    snapshot === null || binding === null
-      ? null
-      : "derived" in snapshot
-        ? { origin: { derived: snapshot.derived, ...at } }
-        : {
+    "derived" in snapshot
+      ? { origin: { derived: snapshot.derived, ...at } }
+      : {
+          source: binding.source!,
+          revision: snapshot.revision,
+          origin: {
+            input,
             source: binding.source!,
+            contract: binding.contract,
             revision: snapshot.revision,
-            origin: {
-              input,
-              source: binding.source!,
-              contract: binding.contract,
-              revision: snapshot.revision,
-              ...at,
-            },
+            ...at,
           },
+        },
   );
 }
 

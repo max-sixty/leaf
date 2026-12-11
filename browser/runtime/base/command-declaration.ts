@@ -28,7 +28,6 @@ export type WidgetCommandFields = {
   bindingBadge?: Cell<Element | null | undefined> | undefined;
   ready?: ((get: AtomRead) => boolean) | undefined;
   when?: ((get: AtomRead) => boolean) | undefined;
-  keep?: () => unknown;
   decision?: boolean;
   commits?: boolean;
   recommended?: boolean;

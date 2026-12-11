@@ -239,7 +239,6 @@ const widgetRowFields = {
   bindingBadge: Schema.optional(ElementTargetSchema),
   ready: Schema.optional(FnSchema),
   when: Schema.optional(WhenSchema),
-  keep: Schema.optional(FnSchema),
   decision: Schema.optional(Schema.Boolean),
   commits: Schema.optional(Schema.Boolean),
   recommended: Schema.optional(Schema.Boolean),

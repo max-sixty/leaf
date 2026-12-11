@@ -2200,20 +2200,15 @@ export const Playground = Html.component({
     const ctx              = { playgroundId: id, detailIndex: 0, detailIds: [] };
     const railAsideItems = toolbar ? asides : [...lenses, ...asides];
     const presetsLabelId = `${id}-presets-label`;
-    const presetsHolder = !presets.length
+    // With no asides, the presets scroll the controls' region.
+    const presetsBar = !presets.length
       ? null
-      : railAsideItems.length
-        ? h.header
-        : // With no asides, the presets scroll the controls' region.
-          h.div.onMount(ReadingRegion({ name: "controls" }));
-    const presetsBar = !presetsHolder
-      ? null
-      : presetsHolder
+      : (railAsideItems.length
+          ? h.header
+          : h.div.onMount(ReadingRegion({ name: "controls" }))
+        )
           .class("lf-playground-presets")
-          .attrs({
-            role: "group",
-            "aria-labelledby": presetsLabelId,
-          })
+          .attrs({ role: "group", "aria-labelledby": presetsLabelId })
           .children(
             h.p
               .class("lf-playground-presets-label lf-label")

@@ -411,6 +411,11 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
     source_revision: "0123456789abcdef",
     identity: "first",
   });
+  // An empty identity names no subject, so rows sharing a key stay told apart by
+  // nothing, and a comment on one stands detached.
+  mark(first, datumMarks("same", origin, { identity: "" }));
+  mark(second, datumMarks("same", origin, { identity: "second" }));
+  assert.equal(datumAimTarget(first)?.anchor.detached, true);
   // An empty key is no coordinate, so a comment on its row keeps its words alone.
   mark(third, datumMarks("", origin));
   assert.deepEqual(datumAimTarget(third)?.anchor, {
@@ -569,6 +574,85 @@ test("rows drawn beside unrelated shadow stages look in none of them", () => {
   };
   const [few, many] = [checks(8), checks(32)];
   assert.ok(many <= 4 * few + 8, `${few} checks for 8, ${many} for 32`);
+  document.body.replaceChildren();
+});
+
+// A row moved out of its widget leaves the widget's data, so the page is presented
+// again for it, though what the page hears last is the row arriving elsewhere.
+test("a row moved out of its widget in one step presents the widget again", async () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  let presented = 0;
+  createDataProjection({
+    invalidateDom() {
+      presented += 1;
+    },
+  });
+  document.body.innerHTML =
+    '<main><lf-marked id="left"></lf-marked><div id="plain"></div></main>';
+  const widget = document.querySelector("#left");
+  const row = document.createElement("p");
+  row.textContent = "Row a";
+  mark(row, datumMarks("a", null));
+  widget.append(row);
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  await tick();
+  document.body.setAttribute("data-lf-presented", "");
+  presented = 0;
+  document.querySelector("#plain").append(row);
+  await tick();
+  assert.equal(projectedDatum(widget, "a"), null);
+  assert.equal(presented, 1);
+  document.body.removeAttribute("data-lf-presented");
+  document.body.replaceChildren();
+});
+
+// Stages put one inside another in one task are looked in from the outermost, across
+// the stages' own boundaries, so hearing them costs what they hold.
+test("stages put one inside another in one task are looked in once", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+    "lf-stage": { shadow: true },
+  });
+  // Where `of`'s `querySelectorAll` is defined.
+  const holder = (/** @type {object} */ of) => {
+    let proto = Object.getPrototypeOf(of);
+    while (proto && !Object.hasOwn(proto, "querySelectorAll"))
+      proto = Object.getPrototypeOf(proto);
+    return proto;
+  };
+  /** How many elements hearing `n` nested stages arrive lists. @param {number} n */
+  const listed = (n) => {
+    document.body.innerHTML = '<main><lf-marked id="nest"></lf-marked></main>';
+    const widget = document.querySelector("#nest");
+    projectedDatum(widget, "a");
+    const hosts = Array.from({ length: n }, () => document.createElement("lf-stage"));
+    hosts.forEach((host, at) => {
+      const words = document.createElement("p");
+      words.textContent = `Stage ${at}`;
+      shadowStage(host, at + 1 < n ? [words, hosts[at + 1]] : [words]);
+    });
+    const protos = [...new Set([holder(widget), holder(hosts[0].shadowRoot)])];
+    const natives = protos.map((proto) => proto.querySelectorAll);
+    let count = 0;
+    protos.forEach((proto, at) => {
+      proto.querySelectorAll = function (selector) {
+        const found = natives[at].call(this, selector);
+        count += found.length;
+        return found;
+      };
+    });
+    try {
+      widget.append(hosts[0]);
+      projectedDatum(widget, "a");
+    } finally {
+      protos.forEach((proto, at) => (proto.querySelectorAll = natives[at]));
+    }
+    return count;
+  };
+  const [few, many] = [listed(8), listed(32)];
+  assert.ok(many <= 5 * few, `${few} listed for 8 nested stages, ${many} for 32`);
   document.body.replaceChildren();
 });
 

@@ -542,7 +542,8 @@ const anchorForDatum = (
     return null;
   const sourceRevision = datum.getAttribute("data-lf-source-revision");
   const source = datum.getAttribute("data-lf-source");
-  const identity = datum.getAttribute("data-lf-identity");
+  // An empty identity names no subject, so the row is told apart by its key alone.
+  const identity = datum.getAttribute("data-lf-identity") || null;
   const anchor = {
     section,
     datum: key,

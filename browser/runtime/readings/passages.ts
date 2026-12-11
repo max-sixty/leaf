@@ -163,7 +163,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import { registry, tagsDeclaring, upgrades } from "../state/registry.js";
+import { registry, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -1982,19 +1982,28 @@ const pageVersion = version(catchUpReading);
 // there included (`dataUnder`).
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
 // Where `node`, come or gone, changed a widget's data: the widgets under it, itself
-// included, whose tags declare bound data, found in its tree and the declared stages
-// under it; null where it holds no item at all.
-function dataUnder(node: Element, hosts: string) {
-  const trees = treesUnder(node, stageOf);
-  if (!node.matches(DATUM) && !trees.some((tree) => tree.querySelector(DATUM)))
-    return null;
-  return hosts
-    ? trees.flatMap((tree) => [
-        ...(isElement(tree) && tree.matches(hosts) ? [tree] : []),
-        ...tree.querySelectorAll(hosts),
-      ])
-    : [];
+// included, whose tags declare bound data, found in one visit of its tree and the
+// declared stages under it; null where it holds no item at all.
+function dataUnder(node: Element) {
+  let holds = false;
+  const owners: Element[] = [];
+  treesUnder(node, (element) => {
+    holds ||=
+      element.hasAttribute("data-lf-datum") &&
+      element.hasAttribute("data-lf-projection");
+    if (registry[element.localName]?.inputs) owners.push(element);
+    return stageOf(element);
+  });
+  return holds ? owners : null;
 }
+// What holds `node` in the trees the data walk enters: its parent, or the host of the
+// declared stage it tops.
+const dataParent = (node: Node) =>
+  isShadowRoot(node)
+    ? stageOf(node.host) === node
+      ? node.host
+      : null
+    : node.parentNode;
 // Which reading of the page's data items stands, moved as the watcher hears one change
 // (`hear`), in the light tree or a declared shadow stage.
 const dataVersion = version(drainReading);
@@ -2042,10 +2051,10 @@ function hear(records: readonly MutationRecord[]) {
   let renaming = false;
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
-  // Where a widget's data items changed, and the elements that came or went with
-  // where they did, which may hold some (`holdsDatum`).
+  // Where a widget's data items changed, and the elements that came or went with each
+  // place they came or went, a move both, which may hold some (`dataUnder`).
   const data = new Set<Node>();
-  const cameOrWent = new Map<Element, Node>();
+  const cameOrWent = new Map<Element, Node[]>();
   for (const record of records) {
     const { target } = record;
     const at = isShadowRoot(target) ? target.host : target;
@@ -2056,7 +2065,8 @@ function hear(records: readonly MutationRecord[]) {
       data.add(at);
     if (record.type === "childList")
       for (const node of [...record.addedNodes, ...record.removedNodes])
-        if (isElement(node)) cameOrWent.set(node, at);
+        if (isElement(node))
+          cameOrWent.set(node, [...(cameOrWent.get(node) ?? []), at]);
     if (renames(record) && !leafSurface(target)) renaming = true;
     if (
       renames(record) &&
@@ -2119,18 +2129,14 @@ function hear(records: readonly MutationRecord[]) {
         walk(declaredRoot(node) ?? node, (text) => written.add(text));
   }
   markSlots(arrived);
-  // Looked under from the highest of them, so a batch of nodes put one inside another
-  // costs what it holds rather than its square. The widgets under the highest, whose
-  // own changes it covers, changed too.
-  const within = overOneOf(new Set(cameOrWent.keys()), (node) => node.parentNode);
-  const hosts = cameOrWent.size
-    ? tagsDeclaring((entry) => entry.inputs).join(", ")
-    : "";
-  for (const [node, at] of cameOrWent) {
-    const owners = within(node) ? null : dataUnder(node, hosts);
+  // Looked under from the highest of them, across the stages the walk enters, so a
+  // batch of nodes put one inside another costs what it holds rather than its square.
+  // The widgets under the highest, whose own changes it covers, changed too.
+  const within = overOneOf(new Set(cameOrWent.keys()), dataParent);
+  for (const [node, ats] of cameOrWent) {
+    const owners = within(node) ? null : dataUnder(node);
     if (!owners) continue;
-    data.add(at);
-    for (const owner of owners) data.add(owner);
+    for (const at of [...ats, ...owners]) data.add(at);
   }
   for (const batch of [addedIds, removedIds]) {
     if (!batch.size) continue;

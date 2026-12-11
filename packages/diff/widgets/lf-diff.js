@@ -897,7 +897,6 @@ export function expansionForLine(
 
 
 
-
 /** Where a file's rows were drawn from: the texts' origins, and the file's place among
  *  a manifest's files, which the rows' datums name with them. */
 
@@ -3145,35 +3144,23 @@ function view(h   , props           , model           ) {
 const sameFrom = (was                       , now           ) =>
   was?.before === now.before && was.after === now.after && was.place === now.place;
 
-// The rows of a file's current parse, which now stand under another reading or
-// manifest place than they recorded, completing again with the one they show, which
-// they keep once a later parse of the file replaces theirs and they stand while it
-// draws. They show the current reading from the props until then.
-const reshown = (path        , rendering           , drawnFrom           ) =>
-  Subscription.make(
-    `shown:${path}:${JSON.stringify(drawnFrom)}`,
-    Stream.succeed(
-      DiffMessage.RenderedFile({ path, rendering: { ...rendering, drawnFrom } }),
-    ),
-  );
-
-// A file's rows, drawn by Pierre while the file is wanted and its rows of its current
-// parse and expansion state are missing. The Subscription is named by that parse and
-// expansion, so a revision or expansion closes an older drawing before it lands.
+// A file's rows completing under the reading `drawnFrom`, which they keep once a later
+// parse of the file replaces theirs and they stand while it draws: drawn by Pierre
+// while the file is wanted and its rows of its current parse and expansion state are
+// missing, in a Subscription named by that parse and expansion, so a revision or
+// expansion closes an older drawing before it lands; or the rows it has, where they
+// stand for its current parse under another reading or manifest place than they
+// recorded, in one named by that reading, which they show from the props until then.
 const renderOne = (
+  key        ,
   source              ,
-  overflow          ,
-  expanded               ,
-  expKey        ,
+  rows                                                      ,
   drawnFrom           ,
 ) =>
   Subscription.make(
-    `render:${source.path}:${overflow}:${source.serial}:${expKey}`,
+    key,
     Stream.fromEffect(
-      Effect.tryPromise({
-        try: () => renderFile(source, overflow, expanded),
-        catch: (error) => error,
-      }).pipe(
+      rows.pipe(
         Effect.match({
           onSuccess: (rendering) =>
             DiffMessage.RenderedFile({
@@ -3342,10 +3329,28 @@ export const Diff = Html.component({
         const { source, index, overflow, expanded, expandedKey, rendering } = entry;
         if (!("file" in source)) return [];
         const from = { ...derived.origins, place: manifest ? index : null };
+        const { path, serial } = source;
         return entry.wanted && !entry.current
-          ? [renderOne(source, overflow, expanded, expandedKey, from)]
+          ? [
+              renderOne(
+                `render:${path}:${overflow}:${serial}:${expandedKey}`,
+                source,
+                Effect.tryPromise({
+                  try: () => renderFile(source, overflow, expanded),
+                  catch: (error) => error,
+                }),
+                from,
+              ),
+            ]
           : entry.current && rendering && !sameFrom(rendering.drawnFrom, from)
-            ? [reshown(source.path, rendering, from)]
+            ? [
+                renderOne(
+                  `shown:${path}:${JSON.stringify(from)}`,
+                  source,
+                  Effect.succeed(rendering),
+                  from,
+                ),
+              ]
             : [];
       }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),

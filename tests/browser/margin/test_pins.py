@@ -1078,7 +1078,7 @@ def test_each_pin_case_seats_its_pins_by_their_targets_clear_of_what_they_hide(
     browser, serve, viewport
 ):
     """Every case of `leaf-dev placement pins`, ordinary and pathological, seats each pin by its
-    target over no words, control or media, inside the window and clear of the other
+    target over no words, control or drawing, inside the window and clear of the other
     pins, except where the case accepts a fault and says why. A placement the gallery
     shows wrong becomes a case there, and so a failure here."""
     window = WINDOWS[viewport]

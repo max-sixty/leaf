@@ -311,7 +311,7 @@ export function seatsBy(
 // where one is not offered, `home` the nonnull one inside its target's corner, and
 // `floor` the lowest bottom the pin searches down to (capped at half the scroller's
 // height by pin-seating.js), `cover` what it keeps
-// off (words, controls, media), `controls` the controls among them, `folds` the same pin
+// off (words, controls, drawings), `controls` the controls among them, `folds` the same pin
 // folded, `{ seats, open }` with `open` its width opened, where it can fold, and `folded`
 // whether it stands folded now, which a held pin keeps. `occupied` holds the final
 // footprints already placed, which every pin keeps off as it does a pin seated before it.

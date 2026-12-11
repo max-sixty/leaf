@@ -5,7 +5,7 @@
    draws moves that content. A row stands in one of two postures (`margin-placement.js`):
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
-   media, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
+   drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it
    (annotation-theme.css, at .lf-margin-cluster): its posture as `data-lf-place`, and

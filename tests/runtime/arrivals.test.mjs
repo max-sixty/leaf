@@ -827,6 +827,26 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   scrolled(diagonal.box);
   assert.equal(readerScrolls(diagonal.box), false);
   diagonal.box.remove();
+  // A reader panned across a rolling log, then a wheel straight up as the log drops its
+  // widest row: the browser carries the box up and back across with the row, keeping its
+  // end where it stood, and the page has yet to hear of either move. The wheel explains
+  // the move up but not the one across, so it found the box at the heard offset from the
+  // top and where it stands across, and the prune's own `scrollend` ends nothing of the
+  // reader's; the wheel's own scroll does.
+  const pruned = scroller(600);
+  pruned.box.scrollTop = 300;
+  pruned.box.scrollLeft = 50;
+  scrolled(pruned.box);
+  pruned.extent.height = 560;
+  pruned.box.scrollTop = 260;
+  pruned.box.scrollLeft = 30;
+  startReaderScroll(pruned.box, { deltaY: -100, deltaX: 0 });
+  scrolled(pruned.box);
+  assert.equal(readerScrolls(pruned.box), true);
+  pruned.box.scrollTop = 160;
+  scrolled(pruned.box);
+  assert.equal(readerScrolls(pruned.box), false);
+  pruned.box.remove();
 });
 
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {

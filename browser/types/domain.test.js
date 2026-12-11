@@ -225,3 +225,14 @@ function widgetRequirementsBoundary(
   defineWidget("lf-missing", usesUnknown);
 }
 void widgetRequirementsBoundary;
+
+/** A view's `Contribute` checks the keys it declares, though a Mount can also run it.
+ * @param {typeof import("../runtime/effect-widget.js").Contribute} Contribute */
+function contributeBoundary(Contribute) {
+  // @ts-expect-error A widget's keys are a scope of rows, not any value.
+  Contribute({ keys: 7 });
+  // @ts-expect-error A group of shortcuts is titled in words.
+  Contribute({ keys: { title: 7, rows: [] } });
+  return Contribute({ keys: { title: "In files", rows: [] } });
+}
+void contributeBoundary;

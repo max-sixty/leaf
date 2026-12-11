@@ -726,6 +726,12 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     expect(folder).to_have_attribute("aria-expanded", "false")
     page.keyboard.press("ArrowRight")
     expect(folder).to_have_attribute("aria-expanded", "true")
+    # Space and Enter press a folder's row as a click does, which folds and opens it.
+    page.keyboard.press(" ")
+    expect(folder).to_have_attribute("aria-expanded", "false")
+    page.keyboard.press("Enter")
+    expect(folder).to_have_attribute("aria-expanded", "true")
+    expect(folder).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(row).to_be_focused()
     page.keyboard.press("ArrowDown")

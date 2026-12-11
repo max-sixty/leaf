@@ -309,7 +309,6 @@ dom-read	packages/playwright/widgets/lf-trace-compare.ts	comparison	1
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	6
 dom-read	packages/playwright/widgets/lf-trace.ts	ReviewGestures	1
-dom-read	packages/playwright/widgets/lf-trace.ts	ShowSubject	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ViewPicture	2
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	inTimeline	2

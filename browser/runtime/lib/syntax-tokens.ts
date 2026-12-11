@@ -151,7 +151,7 @@ type SyntaxToken = Tokenized["tokens"][number];
 // `lf-token-<var>`. Painted by `browser/runtime/marks.css` inside `[data-lf-syntax]`
 // and by `packages/default/styles/text-document.css` on text-document rows. A highlight
 // carries only layout-free properties (css-highlight-api-1), so tokens keep their theme
-// colour without font style (notes/browser-support.md, "Font style in syntax
+// colour without font style (browser/browser-support.md, "Font style in syntax
 // highlights"). A token whose colour is no `--lf-*` variable, or that has none, returns
 // null. Priority -1 ranks under comment, pending and search marks (`anchor-paint.js`,
 // `target-picker.js`), and above background-only washes (`lf-mark-hover`, `lf-mark-here`,

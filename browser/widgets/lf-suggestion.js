@@ -136,7 +136,7 @@ function highlights() {
   if (painted) return painted;
   // Under comment marks (0) and syntax token highlights (-1): a passage the user pointed
   // at outranks the widget's emphasis, and WebKit keeps syntax ink on top of this
-  // background-only highlight (notes/browser-support.md, "A highlight that sets no
+  // background-only highlight (browser/browser-support.md, "A highlight that sets no
   // colour in WebKit").
   const make = () => Object.assign(new Highlight(), { priority: -2 });
   painted = { del: make(), ins: make() };

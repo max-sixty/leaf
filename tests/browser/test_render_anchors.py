@@ -2385,7 +2385,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             for token in tokens
         )
         # Plain code blocks paint through CSS Custom Highlights, which carry colour
-        # without layout-affecting font-style (notes/browser-support.md); lf-code and
+        # without layout-affecting font-style (browser/browser-support.md); lf-code and
         # diffs paint spans and keep italic comments.
         want_italic = surface != "plain"
         assert (

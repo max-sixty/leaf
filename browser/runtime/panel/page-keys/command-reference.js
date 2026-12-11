@@ -1201,9 +1201,7 @@ export const CommandReference = Html.component({
                   .on("input", ({ value: query }) =>
                     CommandReferenceMessage.Searched({ query }),
                   )
-                  .onMount(
-                    WireSearch({ selected: shown.selectedCommandId, anyShown }),
-                  ),
+                  .onMount(WireSearch({ selected: shown.selectedCommandId, anyShown })),
               onClear: CommandReferenceMessage.ClearedSearch(),
             }),
             h.div

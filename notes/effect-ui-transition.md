@@ -42,12 +42,19 @@ form it would have to take apart. Two fresh reviewers reached it independently o
 December, one from the guides down and one from the code up.
 
 - **The server's reading** is one `Query.StreamService` folding what the server sends.
-  Components list it in `queries`, and no Model holds a copy.
-- **A gesture** is a `Command.Service` whose `optimistic` patch is live from issue, with a
-  version overlay that keeps the result until the reading includes it
-  (`04_data/30_stream-writes.ts`). Gestures run from a provider hosted on the root, since
-  a run dies with the instance that issued it, and one document-owned ordered Command
-  keeps writes from different widgets in order.
+  Components list it in `queries`, and no Model or atom holds a copy: an atom can't
+  read a query, so what a reader derives from the reading, such as threads or
+  obligations, is a fold of the reading's value.
+- **A gesture** is a `Command.Service` whose `optimistic` patch is live from issue
+  (`04_data/30_stream-writes.ts`). Its run ends at the POST's answer or at a reading that
+  holds its receipt, whichever comes first, and a refusal is a declared failure, so the
+  patch drops as the refusal arrives. The patch leaves a reading that already holds its
+  receipt alone, so an appended reply draws once. Leaf's readings are whole snapshots in
+  one order, so the stream keeps the newest and drops an older one that arrives late,
+  which takes the place of the guide's version overlay. Gestures run from a provider
+  hosted on the root, since a run dies with the instance that issued it, and one
+  document-owned Command in `mode: "queue"` keeps writes from different widgets in
+  order.
 - **The authored page** is data one view draws; each widget tag is a `Component.lazy`
   child that draws its own `<tag>`.
 - **App-wide state** lives in providers hosted on the root. Components read it with
@@ -67,16 +74,6 @@ December, one from the guides down and one from the code up.
 - **At the edges** stay the failed-entry path, facts that expire during dispatch, the
   passage and highlight Mounts, the reader's place hold, enhancement of markup Leaf
   didn't draw, `::part` repair, and the vendor patches.
-
-Where the plan still stops short of it:
-
-- **Application state.** No item replaces Leaf's own store (`state/semantic-state.ts`,
-  `state/semantic-application.ts`, `base/snapshot.ts`, `host/state-feed.ts`,
-  `records/pending/`); item 1 moves its owners into Layers. A prototype is testing
-  whether a gesture's two signals, the POST's answer and then a reading holding its
-  receipt, map onto an optimistic patch and overlay. Root `AGENTS.md` ("The document
-  starts state; the log changes it") describes today's store, so that text changes with
-  the maintainer.
 
 ## How the work proceeds
 
@@ -200,8 +197,9 @@ named. The implementer sessions finish the PRs they have open, item 1 and the dr
 items 14 and 15, and then stop. The watch session builds every later item through
 subagents, each in a worktree and draft PR of its own and briefed with its item. A fresh
 reviewer in another harness reviews each head before the watch clears it, since the
-watch also briefs the builder; the watch passes findings back and merges. Items marked _parallel_ depend on nothing before them; the others run
-in order, since each sets patterns the next copies. Two items run at once only if they
+watch also briefs the builder; the watch passes findings back and merges. Items marked
+_parallel_ depend on nothing before them, and an item marked _after_ waits for the items
+it names; the others run in order, since each sets patterns the next copies. Two items run at once only if they
 change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
@@ -213,7 +211,8 @@ change no module in common.
    boot scripts (see "Kept outside Effect UI"). `FetchHttpClient` passes a
    provided `RequestInit` such as `keepalive: true` to `fetch`
    (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a `pagehide`
-   draft that way in Chromium and Firefox, so delivery moves too. _Test first:_ a
+   draft that way in Chromium and Firefox, so delivery moves too. The state feed and
+   delivery become services the root provides, which item 18 replaces. _Test first:_ a
    gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
@@ -247,7 +246,9 @@ change no module in common.
 4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
-   changed.
+   changed. A reading derived from the server's state is a fold of the reading's value,
+   which item 18's query readers call unchanged, never a new atom over
+   `applicationState`.
 5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
    news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
    where the user chose or Leaf forces, and which outlet draws it is state one owner
@@ -372,6 +373,26 @@ change no module in common.
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an
     endless animation never holds inspection open.
+18. _After items 11 and 15:_ **Application state as a stream query, gestures as
+    Commands**, once every surface that issues a gesture or draws its result is in the
+    one root: a send fails with no provider above its sender, and the queue orders only
+    the runs of one instance. `ServerReading`, a `Query.StreamService`, follows the
+    state feed's readings, and `RecordGesture`, a `Command.Service`, sends each gesture
+    from the `Gestures` provider on the root, as the ideal above describes. Every
+    gesture moves in one PR, since gestures in the old ledger and in the Command lose
+    their order relative to each other. Retires the ledger half of
+    `state/semantic-application.ts` (`LIFECYCLE`, `settled`, `markDrawn`,
+    `accept`/`refuse` and the refusal cascade), `records/pending/`, `host/delivery.ts`,
+    `base/snapshot.ts`, `host/state-application.ts`'s `accountPending`, `inHand` and its
+    `afterOwedFrame` wait, and `host/state-feed.ts`'s read slot. The folds, tail
+    completion, revision install, the drafts store and ⌘Z history stay. Root `AGENTS.md`
+    ("The document starts state; the log changes it") and `browser/runtime/AGENTS.md`
+    ("One writer for each fact") change with it. Branch `agent-a7d882d5fd25a19c4`
+    (`browser/runtime/host/gesture-reading.ts`) moves `lf-options`' picks onto this form
+    and probes eleven cases in Chromium and Firefox. _Test first:_ an appended reply
+    draws once when a reading holding it arrives before the POST's answer; words typed
+    into an option's "Another option" field come back after a refusal, and a `pagehide`
+    still delivers them.
 
 ## Open maintainer decisions
 

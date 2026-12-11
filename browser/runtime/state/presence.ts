@@ -123,6 +123,9 @@ const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const ts = key.slice(key.indexOf(" ") + 1);
   return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
 });
+/** The words of each moment's age as `ago` reads them, for a view that draws one, keyed
+ *  `ago <moment>` (age.js). */
+export const AgeWords = UiAtom.family(ageAtoms, { name: "AgeWords" });
 const ageWith = (get: AtomRead, ts: string | null | undefined, compact: boolean) =>
   ts
     ? wordsWith(get, ageAtoms(`${compact ? "short" : "ago"} ${ts}`), (now) =>

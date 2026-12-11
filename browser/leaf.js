@@ -82,9 +82,7 @@ import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel
 import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
-// Defined before any widget's module loads, so a template that draws an age needs no
-// import.
-import "./runtime/age.js";
+import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
@@ -167,9 +165,12 @@ async function boot() {
   if (validationEntry && annotationRenderer)
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
+  // The document's Layers: `Seat`, and `<lf-age>`, defined before any widget's module
+  // loads so a template that draws an age needs no import.
+  const documentLayers = Layer.merge(seatLayer, AgeElement);
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
-  // preview-served `@effect/ui-devtools` layer and compose it once with `seatLayer`
-  // before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
+  // preview-served `@effect/ui-devtools` layer and compose it once with the document's
+  // Layers before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
   // tag and carry no DevTools library.
   const devToolsMeta = document.querySelector                 (
     'meta[name="effect-ui-devtools"]',
@@ -180,13 +181,13 @@ async function boot() {
       const { devToolsLayer } = (await import(
         JSON.parse(devToolsMeta.content).client
       ))                                         ;
-      await attachDevTools(document, Layer.merge(seatLayer, devToolsLayer));
+      await attachDevTools(document, Layer.mergeAll(documentLayers, devToolsLayer));
       attached = true;
     } catch (error) {
       reportPageError(error, "Effect UI DevTools failed to start");
     }
   }
-  if (!attached) provideDocumentLayer(document, seatLayer);
+  if (!attached) provideDocumentLayer(document, documentLayers);
 
   const app = mountApplication({ initialDocument, annotationRenderer });
   provideDocumentLayer(document, app.layer);

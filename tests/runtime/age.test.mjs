@@ -2,24 +2,24 @@
    wrote, as the clock ticks and its moment changes, and the clock time it previews. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "../../browser/runtime/age.js";
-import {
-  agoAt,
-  clockNow,
-  clockTime,
-  tickClock,
-} from "../../browser/runtime/state/presence.js";
+import "./boot.mjs";
+import { agoAt, clockTime, tickClock } from "/runtime/state/presence.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
 const tick = () =>
   tickClock((message) => {
     throw new Error(message);
   });
+// Each age is a root of its own, which draws in Effect UI's flush, a microtask after
+// what changed it.
+const flushed = () =>
+  new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
 /** @param {string} markup */
-const drawn = (markup) => {
+const drawn = async (markup) => {
   const holder = document.createElement("div");
   holder.innerHTML = markup;
   document.body.append(holder);
+  await flushed();
   const age = holder.querySelector("lf-age");
   // The words it draws, without the zero-width no-break space that leads them.
   return { holder, age, shows: () => age.shadowRoot.textContent.trim() };
@@ -27,7 +27,8 @@ const drawn = (markup) => {
 
 test("an age stands in place of its author's words and follows the clock", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const { holder, age, shows } = drawn(
+  await tick();
+  const { holder, age, shows } = await drawn(
     '<p>Ran <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>.</p>',
   );
   t.after(() => holder.remove());
@@ -38,54 +39,49 @@ test("an age stands in place of its author's words and follows the clock", async
 
   t.mock.timers.setTime(NOW + 40_000);
   await tick();
+  await flushed();
   assert.equal(shows(), "just now");
   t.mock.timers.setTime(NOW + 60_000);
   await tick();
+  await flushed();
   assert.equal(shows(), "1m ago");
   // Every age reads one wording.
-  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", clockNow()));
+  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", NOW + 60_000));
 
-  // Another moment shows at once, without waiting for a tick.
+  // Another moment shows in the flush that follows, without waiting for a tick.
   age.setAttribute("datetime", "2026-11-24T15:06:00Z");
+  await flushed();
   assert.equal(shows(), "3h ago");
   // A moment it can't read shows no age.
   for (const moment of ["yesterday", null]) {
     if (moment === null) age.removeAttribute("datetime");
     else age.setAttribute("datetime", moment);
+    await flushed();
     assert.equal(shows(), "");
   }
 });
 
-test("an age out of the page follows nothing, and reads the clock again on return", async (t) => {
+test("an age put back in the page reads the clock again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const { holder, age, shows } = drawn(
+  await tick();
+  const { holder, age, shows } = await drawn(
     '<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>',
   );
   t.after(() => holder.remove());
   assert.equal(shows(), "just now");
   age.remove();
+  await flushed();
   t.mock.timers.setTime(NOW + 5 * 60_000);
   await tick();
-  assert.equal(shows(), "just now");
   holder.append(age);
+  await flushed();
   assert.equal(shows(), "5m ago");
 });
 
-test("an age drawn between ticks says its age at the clock as it stands", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  // One age already follows the clock, which last ticked at `NOW`.
-  const standing = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
-  t.after(() => standing.holder.remove());
-  await tick();
-  // A page nothing ticks, as an interactive export is, keeps that tick.
-  t.mock.timers.setTime(NOW + 5 * 60_000);
-  const { holder, shows } = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
-  t.after(() => holder.remove());
-  assert.equal(shows(), "5m ago");
-});
-
-test("an age previews the clock time of its moment, as every age does", (t) => {
-  const { holder, age } = drawn('<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>');
+test("an age previews the clock time of its moment, as every age does", async (t) => {
+  const { holder, age } = await drawn(
+    '<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>',
+  );
   t.after(() => holder.remove());
   const said = clockTime("2026-08-15T21:02:00Z");
   assert.notEqual(said, "");

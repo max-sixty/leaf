@@ -1,7 +1,7 @@
 /* A metric's view as Scenes (`HtmlScene`, effect/ui/html/testing): the figure each
    reading draws in its unit, the tone its thresholds give it, and its bar and
-   sparkline, with no page behind them; and on an element, that a new value set on its
-   source redraws every metric bound to it, the readings' age among them. */
+   sparkline, with no page behind them; and on elements, that a poll redraws only the
+   metrics whose reading it changed, the readings' age among them. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlScene } from "effect/ui/html/testing";
@@ -18,14 +18,13 @@ import { mountTree } from "./mount-tree.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
 
-/** @param {Record<string, object>} metrics */
-const poll = (metrics) => ({ at: "2026-12-10T19:50:42Z", metrics });
-/** @param {Record<string, string>} attrs @param {object | null} metrics */
-const props = (attrs, metrics) => ({ attrs: { source: "ferry", ...attrs }, metrics });
-/** @param {(s: any) => void} body @param {Record<string, string>} attrs @param {object | null} metrics */
-const scene = (attrs, metrics, body) =>
+/** A metric's props: its attributes, and the reading under its key that Leaf passes it.
+ *  @param {Record<string, string>} attrs @param {object | null} reading */
+const props = (attrs, reading) => ({ attrs: { source: "ferry", ...attrs }, reading });
+/** @param {Record<string, string>} attrs @param {object | null} reading @param {(s: any) => void} body */
+const scene = (attrs, reading, body) =>
   Effect.gen(function* () {
-    body(yield* HtmlScene.make(Metric, props(attrs, metrics)));
+    body(yield* HtmlScene.make(Metric, props(attrs, reading)));
   }).pipe(Effect.scoped, Effect.runSync);
 const figure = Locator.className("lf-metric-value");
 const unitOf = Locator.className("lf-metric-unit");
@@ -39,41 +38,42 @@ test(
   "a reading draws its figure in its unit, and a new value its new figure",
   platform,
   () => {
-    /** @param {object} reading @param {Record<string, string>} [attrs] */
-    const at = (reading, attrs = {}) =>
-      props({ key: "p95", ...attrs }, poll({ p95: reading }));
-    scene({ key: "p95" }, poll({ p95: { value: 0.452, unit: "s" } }), (s) => {
+    scene({ key: "p95" }, { value: 0.452, unit: "s" }, (s) => {
+      /** @param {object | null} reading @param {Record<string, string>} [attrs] */
+      const at = (reading, attrs = {}) =>
+        s.props(props({ key: "p95", ...attrs }, reading));
       s.expect(figure).toHaveText("452 ms");
       // The unit stands in an element of its own, so a page can set units in a column.
       s.expect(unitOf).toHaveText("ms");
       // Seconds take the largest unit that leaves a whole number in front.
-      s.props(at({ value: 3.414, unit: "s" }));
+      at({ value: 3.414, unit: "s" });
       s.expect(figure).toHaveText("3.41 s");
-      s.props(at({ value: 61.4, unit: "s" }));
+      at({ value: 61.4, unit: "s" });
       s.expect(figure).toHaveText("1.02 min");
       // The unit follows the figure as rounded, never "60 s" or "1,000 ms".
-      s.props(at({ value: 59.98, unit: "s" }));
+      at({ value: 59.98, unit: "s" });
       s.expect(figure).toHaveText("1 min");
-      s.props(at({ value: 0.9996, unit: "s" }));
+      at({ value: 0.9996, unit: "s" });
       s.expect(figure).toHaveText("1 s");
-      s.props(at({ value: 449280, unit: "s" }));
+      at({ value: 449280, unit: "s" });
       s.expect(figure).toHaveText("5.2 d");
-      s.props(at({ value: 9.52, unit: "%" }));
+      at({ value: 9.52, unit: "%" });
       s.expect(figure).toHaveText("9.52%");
       // Three significant figures, whole numbers from 100 up, and `digits` fixes them.
-      s.props(at({ value: 585130.4, unit: "tokens/min" }));
+      at({ value: 585130.4, unit: "tokens/min" });
       s.expect(figure).toHaveText("585,130 tokens/min");
-      s.props(at({ value: 126.5, unit: "/min" }));
+      at({ value: 126.5, unit: "/min" });
       s.expect(figure).toHaveText("127/min");
-      s.props(at({ value: 99.97, unit: "%" }));
+      at({ value: 99.97, unit: "%" });
       s.expect(figure).toHaveText("100%");
-      s.props(at({ value: 2.5, unit: "%" }, { digits: "2" }));
+      at({ value: 2.5, unit: "%" }, { digits: "2" });
       s.expect(figure).toHaveText("2.50%");
       // No reading reads as none, never as the last figure or as zero.
-      s.props(at({ value: null, unit: "s" }));
+      at({ value: null, unit: "s" });
       s.expect(figure).toHaveText("no data");
       s.expect(figure).toHaveAttribute("data-lf-none");
-      s.props(props({ key: "p95" }, poll({})));
+      // Nor does a key the source lacks.
+      at(null);
       s.expect(figure).toHaveText("no data");
     });
   },
@@ -83,7 +83,7 @@ test("thresholds colour a reading from where they stand, downward where danger s
   /** @param {number | null} value @param {Record<string, string>} limits */
   const tone = (value, limits) => {
     let said;
-    scene({ key: "k", ...limits }, poll({ k: { value } }), (s) => {
+    scene({ key: "k", ...limits }, { value }, (s) => {
       said = s.get(figure).attrs["data-lf-tone"];
     });
     return said;
@@ -108,26 +108,26 @@ const whole = (value) => new Intl.NumberFormat().format(value);
 test("a bar fills to its max and a sparkline draws the series, each in the reading's tone", () => {
   const bar = Locator.className("lf-metric-bar");
   const limits = { key: "busy", view: "bar", max: "16", warn: "12" };
-  scene(limits, poll({ busy: { value: 12 } }), (s) => {
+  scene(limits, { value: 12 }, (s) => {
     s.expect(bar).toHaveAttributes({
       "aria-label": `busy: ${whole(12)} of ${whole(16)}`,
       "data-lf-tone": "warn",
       style: /--lf-metric-fill:\s*0\.75/,
     });
     // Past its full scale the bar stays full, and says how far past.
-    s.props(props(limits, poll({ busy: { value: 20 } })));
+    s.props(props(limits, { value: 20 }));
     s.expect(bar).toHaveAttributes({
       "aria-label": `busy: ${whole(20)} of ${whole(16)}`,
       style: /--lf-metric-fill:\s*1\b/,
     });
     // Without a value it is no empty bar, which would read as zero.
-    s.props(props(limits, poll({ busy: { value: null } })));
+    s.props(props(limits, { value: null }));
     s.expect(bar).toHaveAttributes({
       "aria-label": "busy: no data",
       "data-lf-none": "",
     });
   });
-  const series = poll({ busy: { value: 12, series: [4, 8, null, 12, null, 6] } });
+  const series = { value: 12, series: [4, 8, null, 12, null, 6] };
   scene({ key: "busy", view: "spark", warn: "12" }, series, (s) => {
     s.expect(Locator.className("lf-metric-spark")).toHaveAttributes({
       "aria-label": `busy: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
@@ -162,7 +162,92 @@ const tick = () =>
     throw new Error(String(message));
   });
 
-test("a value set on the source redraws every metric bound to it, and its age reddens as no other arrives", async (t) => {
+// A dashboard binds dozens of metrics to one source, and each poll replaces the whole
+// value. Only the metrics whose reading changed draw again: here, the one figure each
+// draw formats is the sign of it. A healthy poller of a steady system writes the same
+// readings at each poll, at a new time, which starts the age again and draws no figure;
+// readings rewritten with their old `at` are as old as it says, so their age climbs on.
+test("a poll redraws only the metrics whose reading it changed, and a steady poll at a new time starts their age again", async (t) => {
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  const taken = Date.parse("2026-12-10T19:50:42Z");
+  t.mock.timers.enable({ apis: ["Date"], now: taken });
+  await tick();
+  const at = (seconds) => new Date(taken + seconds * 1000).toISOString();
+  const metrics = { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } };
+  await setSource({ at: at(0), metrics });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    ["a", "b", "c"]
+      .map((key) => `<lf-metric source="ferry" key="${key}"></lf-metric>`)
+      .join("") +
+    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>';
+  const tree = mountTree(host, walkSource(template.content));
+  const shown = () =>
+    [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
+      (node) => node.textContent,
+    );
+  const age = () => {
+    const node = host.querySelector("lf-metric > lf-age");
+    return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
+  };
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+    assert.deepEqual(shown(), [whole(1), whole(2), whole(3)]);
+    const expected = [whole(10), whole(2), whole(3)];
+    const formatted = [];
+    const NumberFormat = Intl.NumberFormat;
+    t.mock.method(Intl, "NumberFormat", function (locale, options) {
+      const format = new NumberFormat(locale, options);
+      return {
+        format: (value) => (formatted.push(value), format.format(value)),
+      };
+    });
+    // The poll's time moves, as a poller's does, and only `a`'s reading changes. No
+    // write reaches the metrics bound to `b` and `c`.
+    const writes = [];
+    const watch = new MutationObserver((records) => writes.push(...records));
+    for (const metric of [...host.querySelectorAll("lf-metric")].slice(1, 3))
+      watch.observe(metric, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    const changed = { ...metrics, a: { value: 10 } };
+    await setSource({ at: at(15), metrics: changed });
+    writes.push(...watch.takeRecords());
+    watch.disconnect();
+    assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
+    assert.deepEqual(
+      writes.map(({ type, target, attributeName }) => [
+        type,
+        target.nodeName,
+        attributeName,
+      ]),
+      [],
+    );
+    assert.deepEqual(shown(), expected);
+
+    t.mock.timers.setTime(taken + 330_000);
+    await tick();
+    await afterDraw(() => {});
+    assert.deepEqual(age(), [at(15), "danger"]);
+    await setSource({ at: at(15), metrics: changed });
+    assert.deepEqual(age(), [at(15), "danger"]);
+    await setSource({ at: at(330), metrics: changed });
+    assert.deepEqual(age(), [at(330), null]);
+    assert.deepEqual(formatted, [10], "a steady poll draws no figure again");
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("a value set on the source redraws each metric bound to a key it changes, and its age reddens as no other arrives", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
   const taken = Date.parse("2026-12-10T19:50:42Z");
   t.mock.timers.enable({ apis: ["Date"], now: taken });
@@ -226,5 +311,99 @@ test("a value set on the source redraws every metric bound to it, and its age re
   } finally {
     tree.close();
     host.remove();
+  }
+});
+
+// A source that fails reaches every metric bound to it: each reads `no data`, since an
+// old figure would read as current, and stays drawn, and the user is told why once.
+test("a failed source empties every metric bound to it, says why once, and draws them again once it recovers", async () => {
+  const { errorsAtom } = await import("/runtime/transport/errors.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  const metrics = { a: { value: 1 }, b: { value: 2 } };
+  await setSource({ at: "2026-12-10T19:50:42Z", metrics });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<lf-metric id="a" source="ferry" key="a"></lf-metric>' +
+    '<lf-metric id="b" source="ferry" key="b"></lf-metric>' +
+    '<lf-metric source="ferry" view="age"></lf-metric>';
+  const tree = mountTree(host, walkSource(template.content));
+  const shown = () =>
+    [...host.querySelectorAll("lf-metric > *")].map((node) =>
+      node.localName === "lf-age" ? "age" : node.textContent,
+    );
+  const told = () =>
+    readAtom(errorsAtom)
+      .map(({ message }) => message)
+      .filter((message) => message.includes("ferry"));
+  const fail = async (error) => {
+    acceptData(
+      {
+        version: `metric-${++polls}`,
+        sources: { ferry: { contract: "metrics", revision: `rev-${polls}`, error } },
+      },
+      polls,
+    );
+    await notifyDataSubscribers();
+    await afterDraw(() => {});
+  };
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+    assert.deepEqual(shown(), [whole(1), whole(2), "age"]);
+    const figure = host.querySelector("#a > *");
+
+    await fail("feed offline");
+    assert.deepEqual(shown(), ["no data", "no data", "no data"]);
+    assert.equal(host.querySelectorAll(".lf-error").length, 0);
+    assert.deepEqual(told(), ["data source ferry: feed offline"]);
+    assert.equal(host.querySelector("#a > *"), figure, "the metric stays drawn");
+
+    await setSource({ at: "2026-12-10T19:50:52Z", metrics });
+    assert.deepEqual(shown(), [whole(1), whole(2), "age"]);
+    // The error clears once the registry lets go of the reason no input reads.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(told(), []);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// Version comparison keys a widget by its binding, the place its module selects
+// included, so an element moved to another reading of the same source has changed.
+test("comparing versions marks a metric whose key changed, as it marks one whose source did", async () => {
+  const { paintedSource, changedSince } =
+    await import("/runtime/features/version-comparison.js");
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true }, $decisions: {} });
+  const painted = (attrs) => {
+    const template = document.createElement("template");
+    template.innerHTML = `<p>Signature check <lf-metric id="m" ${attrs}></lf-metric></p>`;
+    return paintedSource(walkSource(template.content), new Map());
+  };
+  // The live element each compared block stands for, found by its id.
+  const live = document.createElement("span");
+  live.id = "m";
+  document.body.replaceChildren(live);
+  const changes = (before, after) =>
+    changedSince(painted(before), painted(after), new Map()).changed.size;
+  try {
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p95"'),
+      0,
+    );
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p50"'),
+      1,
+    );
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ship" key="verify_p95"'),
+      1,
+    );
+  } finally {
+    live.remove();
   }
 });

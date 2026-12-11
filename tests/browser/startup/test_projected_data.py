@@ -958,8 +958,8 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     expect(timestamp).to_have_text("4h")
 
 
-def test_a_data_widget_draws_each_publication_and_recovers(browser, serve):
-    """A same-value rerun reaches a package as a new value at the same revision.
+def test_a_data_widget_draws_each_new_value_and_recovers(browser, serve):
+    """A same-value rerun draws nothing again, and its data keeps the revision it shows.
 
     Repeated reads stay quiet; corruption and clearing remove the reading, and a
     later valid publication draws again in the same widget.
@@ -990,39 +990,41 @@ def test_a_data_widget_draws_each_publication_and_recovers(browser, serve):
 
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
-    assert deliveries == [first, original["value"]], deliveries
+    assert deliveries == [first], deliveries
     assert json.loads(publication_file.read_text())["run"] != original["run"]
     expect(datum).to_have_attribute("data-lf-source-revision", revision)
-    assert len(read()) == 2
+    assert len(read()) == 1
 
     publication_file.write_text("{}")
     deliveries = read()
-    assert len(deliveries) == 3 and deliveries[-1] is None, deliveries
-    assert len(read()) == 3
+    assert len(deliveries) == 2 and deliveries[-1] is None, deliveries
+    assert len(read()) == 2
 
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
-    assert len(deliveries) == 4 and deliveries[-1] == first, deliveries
+    assert len(deliveries) == 3 and deliveries[-1] == first, deliveries
     expect(datum).to_have_attribute("data-lf-source-revision", revision)
 
     page_data_model.cmd_data_clear(serve.page_dir, "deployments")
     deliveries = read()
-    assert len(deliveries) == 5 and deliveries[-1] is None, deliveries
-    assert len(read()) == 5
+    assert len(deliveries) == 4 and deliveries[-1] is None, deliveries
+    assert len(read()) == 4
 
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
-    assert len(deliveries) == 6 and deliveries[-1] == first, deliveries
+    assert len(deliveries) == 5 and deliveries[-1] == first, deliveries
     expect(datum).to_have_attribute("data-lf-source-revision", revision)
 
 
-def test_data_consumers_clear_and_recover_across_contract_only_rebindings(
+def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
     browser, serve
 ):
     """Page and thread consumers keep their declarations as a source is rebound.
 
-    A changed contract must reach the browser even with identical value bytes, clear
-    the incompatible consumer, and leave it able to recover.
+    A changed contract must reach the browser even with identical value bytes and fail
+    the incompatible consumer, which shows no value as current and stays drawn, while
+    the page says once why its source failed, and recovers once the contract is its own
+    again.
     """
 
     def entry(tag, contract):
@@ -1123,9 +1125,22 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
     page_data_model.cmd_data_set(serve.page_dir, "shared", ["same bytes"])
     page = open_page(browser, url)
     open_panel_thread(page, "question")
-    expect(page.locator("#page-feed")).to_have_text('["same bytes"]')
-    expect(page.locator("#thread-feed")).to_have_text("null")
-    consume_browser_errors(page, "<lf-object-feed> input data requires other-rows")
+
+    def shows(feed, drawn, failed=False):
+        """`feed` draws `drawn`, and is marked failed where `failed`, with no box of its
+        own."""
+        expect(page.locator(f"#{feed} > span")).to_have_text(drawn)
+        expect(page.locator(f"#{feed} .lf-error")).to_have_count(0)
+        if failed:
+            expect(page.locator(f"#{feed}")).to_have_attribute("data-lf-failed", "")
+        else:
+            expect(page.locator(f"#{feed}")).not_to_have_attribute("data-lf-failed", "")
+
+    to_rows = "data source shared carries contract other-rows, not rows"
+    to_other = "data source shared carries contract rows, not other-rows"
+    shows("page-feed", '["same bytes"]')
+    shows("thread-feed", "null", failed=True)
+    consume_browser_errors(page, to_other)
 
     def read():
         nudge(serve.page_dir)
@@ -1145,14 +1160,14 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
 
     original = page.evaluate(wire)
     rebound = rebind("other-rows", ["same bytes"])
-    expect(page.locator("#page-feed")).to_have_text("null")
-    expect(page.locator("#thread-feed")).to_have_text('["same bytes"]')
+    shows("page-feed", "null", failed=True)
+    shows("thread-feed", '["same bytes"]')
     assert (
         original["sources"]["shared"]["revision"]
         == rebound["sources"]["shared"]["revision"]
     )
     assert original["version"] != rebound["version"]
-    consume_browser_errors(page, "<lf-array-feed> input data requires rows")
+    consume_browser_errors(page, to_rows)
 
     calls = page.evaluate("window.dataDeliveries.length")
     read()
@@ -1161,14 +1176,14 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
     assert page.lf_errors == []
 
     rebind("rows", ["same bytes"])
-    expect(page.locator("#page-feed")).to_have_text('["same bytes"]')
-    expect(page.locator("#thread-feed")).to_have_text("null")
-    consume_browser_errors(page, "<lf-object-feed> input data requires other-rows")
+    shows("page-feed", '["same bytes"]')
+    shows("thread-feed", "null", failed=True)
+    consume_browser_errors(page, to_other)
 
     rebind("other-rows", {"new": "object meaning"})
-    expect(page.locator("#page-feed")).to_have_text("null")
-    expect(page.locator("#thread-feed")).to_have_text('{"new":"object meaning"}')
-    consume_browser_errors(page, "<lf-array-feed> input data requires rows")
+    shows("page-feed", "null", failed=True)
+    shows("thread-feed", '{"new":"object meaning"}')
+    consume_browser_errors(page, to_rows)
 
 
 def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(

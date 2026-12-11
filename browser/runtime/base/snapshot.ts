@@ -41,7 +41,8 @@ type SnapshotReading<T> = {
 // Publications take ownership of mutable producer values; previously secured
 // subtrees retain identity and need no further traversal.
 const secured: WeakSet<object> = new WeakSet();
-function immutable<T>(value: T): Immutable<T> {
+/** `value`, frozen with everything it holds, as a publication freezes its candidate. */
+export function immutable<T>(value: T): Immutable<T> {
   if (value !== null && typeof value === "object" && !secured.has(value)) {
     if (value instanceof Map) {
       for (const [key, child] of value) {

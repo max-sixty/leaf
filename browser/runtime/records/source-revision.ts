@@ -7,9 +7,12 @@
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
 import { freshKey } from "../readings/authored-tree.js";
+import { Equal } from "/vendor/effect-ui.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
+import { widgetMetaAtom } from "../state/widget-output.js";
 import {
-  bindingAttributes,
+  inputBinding,
   registry,
   upgrades,
   type InputDeclaration,
@@ -158,7 +161,14 @@ export function sameSource(
   return true;
 }
 
-export const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
+/** Whether `after` is drawn as a fresh element rather than as `before` revised, reading
+ *  the widget's module (`select`), which says the place each delivered input reads,
+ *  through `get`. */
+export const drawnAnew = (
+  before: SourceElement,
+  after: SourceElement,
+  get: AtomRead = readAtom,
+): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
@@ -166,10 +176,17 @@ export const drawnAnew = (before: SourceElement, after: SourceElement): boolean 
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
   if (!upgrades(after.tag)) return false;
-  const inputs = Object.values<InputDeclaration>(registry[after.tag]?.inputs ?? {});
-  return inputs
-    .flatMap(bindingAttributes)
-    .some((name) => before.attrs[name] !== after.attrs[name]);
+  // An input bound to other data (`inputBinding`) gives the widget another value, whose
+  // provenance a fresh element reports. An unbound input reads nothing, so the place
+  // it would select changes no binding.
+  const meta = get(widgetMetaAtom(after.tag));
+  return Object.entries<InputDeclaration>(registry[after.tag]?.inputs ?? {}).some(
+    ([input, declaration]) =>
+      !Equal.equals(
+        inputBinding(declaration, input, before.attrs, meta),
+        inputBinding(declaration, input, after.attrs, meta),
+      ),
+  );
 };
 
 const signatureOf = (
@@ -392,39 +409,47 @@ export function matchSourceElements(
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
  *  unchanged subtrees, guessing which sibling is which unless `guess` is false
- *  (`matchSourceElements`). */
+ *  (`matchSourceElements`). An element rebound to other data is drawn anew
+ *  (`drawnAnew`, reading the modules' selections through `get` once per revision). */
 export function reviseSource(
   held: readonly SourceNode[],
   incoming: readonly SourceNode[],
   roots: Roots,
   guess = true,
+  get: AtomRead = readAtom,
 ): readonly SourceNode[] {
-  const matches = matchSourceElements(held, incoming, roots, guess);
-  return sealed(
-    incoming.map((node) => {
-      if (typeof node === "string") return node;
-      const prior = matches.get(node);
-      if (!prior) return node;
-      if (sameSource(prior, node, roots)) return prior;
-      if (drawnAnew(prior, node)) return sealed({ ...node, key: freshKey() });
-      // Keep prior attribute spelling when only the revision's delivery root changed
-      // so untouched images/media never reload.
-      const attrs: Record<string, string> = {};
-      for (const [name, value] of Object.entries(node.attrs)) {
-        const kept = prior.attrs[name];
-        attrs[name] =
-          kept !== undefined && sameValue(kept, value, roots) ? kept : value;
-      }
-      const children =
-        node.markup !== undefined || node.opaque
-          ? node.children
-          : reviseSource(prior.children, node.children, roots, guess);
-      return sealed({
-        ...node,
-        key: prior.key,
-        attrs: Object.freeze(attrs),
-        children,
-      });
-    }),
-  );
+  const revise = (
+    held: readonly SourceNode[],
+    incoming: readonly SourceNode[],
+  ): readonly SourceNode[] => {
+    const matches = matchSourceElements(held, incoming, roots, guess);
+    return sealed(
+      incoming.map((node) => {
+        if (typeof node === "string") return node;
+        const prior = matches.get(node);
+        if (!prior) return node;
+        if (sameSource(prior, node, roots)) return prior;
+        if (drawnAnew(prior, node, get)) return sealed({ ...node, key: freshKey() });
+        // Keep prior attribute spelling when only the revision's delivery root changed
+        // so untouched images/media never reload.
+        const attrs: Record<string, string> = {};
+        for (const [name, value] of Object.entries(node.attrs)) {
+          const kept = prior.attrs[name];
+          attrs[name] =
+            kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+        }
+        const children =
+          node.markup !== undefined || node.opaque
+            ? node.children
+            : revise(prior.children, node.children);
+        return sealed({
+          ...node,
+          key: prior.key,
+          attrs: Object.freeze(attrs),
+          children,
+        });
+      }),
+    );
+  };
+  return revise(held, incoming);
 }

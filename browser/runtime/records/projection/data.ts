@@ -17,7 +17,8 @@
      observed revision;
    - `data-lf-datum-label`, optional: the human coordinate thread chrome reads;
    - `data-lf-origin-path`, optional: a JSON array naming the exact place in the value
-     the datum shows, such as `["files", 0, "patch"]`, which only its producer knows.
+     the widget received that the datum shows, such as `["files", 0, "patch"]`, which
+     only its producer knows; the stamp puts the place the input selected before it.
      No reader infers a source path from a key or displayed words.
 
    A mark belongs to the nearest element up the composed tree whose tag declares
@@ -146,12 +147,14 @@ const originPath = (who: string, key: string, text: string) => {
 
 /** Where a drawn value came from, which a stamp writes as `data-lf-origin`: the input,
  * source, contract and revision a source's value came through, or the widgets whose
- * output it is (host/data.js builds it). */
-export type DataOrigin =
+ * output it is, and the place in that value the input read, where not the whole of it
+ * (host/widget-seat.js, `projectDrawn`, builds it). */
+export type DataOrigin = (
   | { input: string; source: string; contract: string; revision: string }
-  | { derived: readonly { widget: string }[] };
+  | { derived: readonly { widget: string }[] }
+) & { path?: readonly (string | number)[] };
 /** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
- * `DataSnapshot`): the source and revision it came from, and its origin. */
+ * `InputSnapshot`): the source and revision it came from, and its origin. */
 type DrawnSnapshot = { source?: string; revision?: string; origin: DataOrigin };
 
 export function createDataProjection({ invalidateDom }: { invalidateDom: () => void }) {
@@ -245,7 +248,14 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
       const origin = snapshot?.origin
         ? {
             ...snapshot.origin,
-            ...(path === undefined ? {} : { path: originPath(who, key, path) }),
+            ...(path === undefined
+              ? {}
+              : {
+                  path: [
+                    ...(snapshot.origin.path ?? []),
+                    ...originPath(who, key, path),
+                  ],
+                }),
           }
         : null;
       keeps(node, "data-lf-origin", origin === null ? null : JSON.stringify(origin));

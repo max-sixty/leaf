@@ -354,11 +354,14 @@ function adopt(
     const held = bothWords(record.held, mine.held);
     if (text !== record.text || held !== (record.held ?? "")) {
       draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
-      saveDraft(
+      stageDraft(
         ctx,
-        text,
-        mine.payload ?? (retiredOpening ? undefined : record.payload),
-        held || null,
+        createDraftRecord(
+          ctx,
+          text,
+          mine.payload ?? (retiredOpening ? undefined : record.payload),
+          held || null,
+        ),
       );
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
@@ -695,8 +698,15 @@ function heardWrite(
   const takesNewReply =
     held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
   if (!own || (settled && held && (copy.record === sent || takesNewReply))) {
-    if (adopt(ctx, held, store, record?.version ?? version, settled ? sent : undefined))
-      tellRecord(ctx);
+    const changed = adopt(
+      ctx,
+      held,
+      store,
+      record?.version ?? version,
+      settled ? sent : undefined,
+    );
+    flushWrites();
+    if (changed) tellRecord(ctx);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
@@ -860,7 +870,7 @@ export const readActiveDraft = (get          , ctx        ) => {
 // not end its editor's lifetime: refusal still owes those words that same editor.
 export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
-const keepDraft = (ctx        , record             ) => {
+const stageDraft = (ctx        , record             ) => {
   const copy = draftCache.get(ctx);
   draftCache.set(ctx, {
     record,
@@ -870,6 +880,9 @@ const keepDraft = (ctx        , record             ) => {
     durable: false,
     ours: copy?.ours ?? new Set(),
   });
+};
+const keepDraft = (ctx        , record             ) => {
+  stageDraft(ctx, record);
   getService(Drafts).writeDraft(ctx);
 };
 // Every settlement is an ownership claim, whether it follows Send, Cancel or a widget
@@ -887,21 +900,27 @@ export const settleDraft = (ctx        , attempt        ) => {
   keepDraft(ctx, record);
   return record;
 };
+const createDraftRecord = (
+  ctx        ,
+  text        ,
+  payload               ,
+  held                            = carriedHeld(ctx),
+)              => {
+  const previous = rawDraftRecord(ctx);
+  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
+  return {
+    attempt: randomId(),
+    text,
+    ...(payload === undefined ? {} : { payload }),
+    ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
+  };
+};
 export const saveDraft = (
   ctx        ,
   text        ,
   payload               ,
   held                            = carriedHeld(ctx),
-) => {
-  const previous = rawDraftRecord(ctx);
-  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
-  return keepDraft(ctx, {
-    attempt: randomId(),
-    text,
-    ...(payload === undefined ? {} : { payload }),
-    ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
-  });
-};
+) => keepDraft(ctx, createDraftRecord(ctx, text, payload, held));
 // A reply a refusal handed back to the draft whose message opened its thread
 // (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and
 // whatever moves the draft moves the reply with it (`moveDraft`). A generation in

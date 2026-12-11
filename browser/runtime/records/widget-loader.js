@@ -22,7 +22,7 @@ import {
 } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
 import { getService } from "../base/document-context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { LayerClient,                         } from "../transport/layer-client.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
@@ -89,12 +89,15 @@ export function warmWidgetModules(scope       ) {
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source, and prepare Markdown/shadow dependencies before mount. */
-export async function prepareDocument(captured               ) {
+export async function prepareDocument(
+  captured               ,
+  layerClient                     = getService(LayerClient),
+) {
   const response = await fetch(registryUrl());
   if (!response.ok)
     throw new Error(`leaf: registry failed to load (${response.status})`);
   adoptRegistry(await response.json());
-  if (!getService(LayerClient).sameLayer(registry.$layer.generation)) return false;
+  if (!layerClient.sameLayer(registry.$layer.generation)) return false;
   const scope = captured.source;
   if (!scope) throw new Error("The initial document has no authored root");
   await loadWidgetDependencies(scope);

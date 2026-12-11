@@ -18,7 +18,6 @@ import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 
 
 
-
 // One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
 // Layers) context per document for unported imperative callers (`getService`) and
 // standalone `mountChrome` roots.
@@ -54,13 +53,12 @@ const createEntry = (
   context                 ,
   memoMap               ,
 )                => {
-  const entry                = { scope, memoMap, built: new Map(), context };
+  const entry                = { scope, memoMap, context };
   documentEntries.set(doc, entry);
   Effect.runSync(
     Scope.addFinalizer(
       scope,
       Effect.sync(() => {
-        entry.built.clear();
         if (documentEntries.get(doc) === entry) documentEntries.delete(doc);
       }),
     ),
@@ -135,22 +133,42 @@ export function openDocumentLayer              (
   return { entry, scope: entry.scope, context: next };
 }
 
-/** Build and cache a lazily loaded Layer under a captured `DocumentEntry` without
- *  creating an orphan scope or touching a later root if the captured entry closed. */
+/** Run `effect` inside a fiber owned by `scope`, returning its `Exit` so closing the
+ *  scope interrupts any pending work instead of running continuations against it. */
+export function runScopedExit              (
+  scope             ,
+  effect                     ,
+)                           {
+  const fiber = Effect.runSync(Effect.forkIn(effect, scope));
+  return new Promise((resolve) => fiber.addObserver(resolve));
+}
+
+/** Synchronously run `effect` inside a fiber owned by `entry.scope`, returning its
+ *  `Exit` or `undefined` if `entry` is absent or closing. */
+export function runInDocumentEntry              (
+  entry                                  ,
+  effect                     ,
+)                              {
+  if (!entry) return undefined;
+  return Effect.runSync(
+    Effect.forkIn(effect, entry.scope, { startImmediately: true }),
+  ).pollUnsafe();
+}
+
+/** Build a lazily loaded Layer under a captured `DocumentEntry` without creating an
+ *  orphan scope or touching a later root if the captured entry closed or is closing. */
 export function buildInDocumentEntry              (
   entry                                  ,
   layer                                                      ,
 )                            {
-  if (!isEntryOpen(entry)) return null;
-  const cached = entry.built.get(layer);
-  if (cached) return cached                      ;
-  const built = Effect.runSync(
+  if (!entry) return null;
+  const exit = runInDocumentEntry(
+    entry,
     Layer.buildWithMemoMap(layer, entry.memoMap, entry.scope).pipe(
       Effect.provide(entry.context                                                  ),
     ),
   );
-  entry.built.set(layer, built);
-  return built;
+  return exit && Exit.isSuccess(exit) ? exit.value : null;
 }
 
 /** Merge a Layer into `doc`'s shared context for tests and inspection harnesses. */
@@ -173,16 +191,10 @@ export function provideDocumentLayer              (
       scope,
     ),
   )                   ;
-  const entry                = {
-    scope,
-    memoMap,
-    built: new Map(),
-    context: next,
-  };
+  const entry                = { scope, memoMap, context: next };
   documentEntries.set(doc, entry);
   return () => {
     Effect.runFork(Scope.close(scope, Exit.void));
-    entry.built.clear();
     if (documentEntries.get(doc) === entry) {
       if (isEntryOpen(existing)) documentEntries.set(doc, existing);
       else documentEntries.delete(doc);

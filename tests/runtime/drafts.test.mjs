@@ -717,11 +717,14 @@ test("stalled draft read and write response bodies abort on supersession or clos
   const stalledJson = (started, signal, aborted) => {
     signal?.addEventListener("abort", () => aborted.resolve(), { once: true });
     return new Response(
-      new globalThis.ReadableStream({
-        pull() {
-          started.resolve();
+      new globalThis.ReadableStream(
+        {
+          pull() {
+            started.resolve();
+          },
         },
-      }),
+        { highWaterMark: 0 },
+      ),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
   };

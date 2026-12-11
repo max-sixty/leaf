@@ -21,11 +21,15 @@
    follows only what the reading read. Code that reads once, outside a reactive query (as
    a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
    form without `get` is the runtime's own. */
-import { Context, Option } from "/vendor/effect-ui.js";
+import { Cause, Context, Effect, Exit, Option } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { MarginLayout } from "./host/app-services.js";
-import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
+import {
+  captureDocumentEntry,
+  documentContextFor,
+  runScopedExit,
+} from "./base/document-context.js";
 import type { SampleHost, SampleMountOptions } from "./host/sample.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -140,13 +144,23 @@ export async function mountSample(
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
   try {
     // The page counts the sample's arrival from here; the host counts it once it starts.
-    const { ensureSampleRuntime } = await deferredArrival(import("./host/sample.js"));
-    options.signal?.throwIfAborted();
-    return ensureSampleRuntime(entry).mountSample(
-      frame,
-      options,
-      landing && landing.resolve,
+    const exit = await runScopedExit(
+      entry.scope,
+      Effect.gen(function* () {
+        const { ensureSampleRuntime } = yield* Effect.promise(() =>
+          deferredArrival(import("./host/sample.js")),
+        );
+        options.signal?.throwIfAborted();
+        return ensureSampleRuntime(entry);
+      }),
     );
+    options.signal?.throwIfAborted();
+    if (Exit.isFailure(exit)) {
+      throw Cause.hasInterruptsOnly(exit.cause)
+        ? new Error("Cannot mount sample on a closed document")
+        : Cause.squash(exit.cause);
+    }
+    return exit.value.mountSample(frame, options, landing && landing.resolve);
   } catch (error) {
     landing?.resolve();
     throw error;

@@ -36,10 +36,9 @@ import {
 } from "./runtime/base/stylesheets.js";
 import { LayerClient } from "./runtime/transport/layer-client.js";
 import {
-  buildInDocumentEntry,
-  captureDocumentEntry,
+  buildDocumentBaseLayer,
   getService,
-  openDocumentLayer,
+  runScopedExit,
 } from "./runtime/base/document-context.js";
 import {
   prepareDocument,
@@ -76,6 +75,7 @@ import { aimLayer } from "./runtime/readings/target-paint.js";
 import {
   Atom,
   AtomRegistry,
+  Cause,
   Context,
   Effect,
   Exit,
@@ -130,24 +130,31 @@ import { holdSelection } from "./runtime/dom/native-selection.js";
 // (dom/dom-move.js), installed before the boot draws anything.
 installMoveSelection(holdSelection);
 
+let startupLayerClient
+
+         = null;
+
 // The boot runs in a function, since a compiled module awaits nothing at its top
 // level (`topLevelAwaitRule` in eslint.config.mjs says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
-  const {
-    entry: docEntry,
-    scope: entryScope,
-    context: coreContext,
-  } = openDocumentLayer(document, coreServicesLayer);
+  const entryScope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
+  const coreContext = buildDocumentBaseLayer(
+    document,
+    coreServicesLayer,
+    entryScope,
+    memoMap,
+  );
   const layerClient = Context.get(coreContext, LayerClient);
-  const initialStateRead = beginRead();
+  startupLayerClient = layerClient;
+  const initialStateRead = beginRead(coreContext);
   const initialDocument = takeInitialDocument();
-  if (!(await prepareDocument(initialDocument))) {
-    await Effect.runPromise(Scope.close(entryScope, Exit.void)).catch(() => {});
-    return;
-  }
+  // Keep `entryScope` open if the registry names another generation: `sameLayer`
+  // starts `LayerClient`'s source probe to decide and run `location.reload()`.
+  if (!(await prepareDocument(initialDocument, layerClient))) return;
   holdArrivingBounds();
 
   // A published shell may bundle the entry without publishing its source modules beside
@@ -181,45 +188,51 @@ async function boot() {
   // includes it in executable identity, so selecting another presentation retires this
   // module graph through the ordinary document replacement and draft carry owners.
   const overlaySelected = annotationMode === "overlay";
-  const annotationRenderer = overlaySelected
-    ? await import("./runtime/annotations/annotation-overlay/index.js")
-    : null;
+  let annotationRenderer
+
+           = null;
+  if (overlaySelected) {
+    const overlayExit = await runScopedExit(
+      entryScope,
+      Effect.promise(() => import("./runtime/annotations/annotation-overlay/index.js")),
+    );
+    if (Exit.isFailure(overlayExit)) {
+      if (Cause.hasInterruptsOnly(overlayExit.cause)) return;
+      throw Cause.squash(overlayExit.cause);
+    }
+    annotationRenderer = overlayExit.value;
+  }
   if (validationEntry && annotationRenderer)
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
-  // acquire the preview-served `@effect/ui-devtools` layer before building the document
-  // entry once and constructing the app, elements, and roots inside it. Shipped pages
-  // emit no `effect-ui-devtools` meta tag and carry no DevTools library.
+  // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
+  // publishing the complete document root Layer once. Shipped pages emit no
+  // `effect-ui-devtools` meta tag and carry no DevTools library.
   const devToolsMeta = document.querySelector                 (
     'meta[name="effect-ui-devtools"]',
   );
-  let envContext = Context.empty()                          ;
-  if (devToolsMeta) {
-    try {
-      const loaded = (await import(JSON.parse(devToolsMeta.content).client))
-
-       ;
-      if (entryScope.state._tag === "Closed") return;
-      envContext = await acquireEnvironment(
-        {
-          layer: withDevToolsFrame(document, loaded.devToolsLayer),
-          onError: (error) =>
-            layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
-        },
-        coreContext,
+  const envContext = devToolsMeta
+    ? await acquireEnvironment(
         entryScope,
-        docEntry.memoMap,
-      );
-    } catch (error) {
-      layerClient.reportPageError(error, "Effect UI DevTools failed to start");
-    }
-  }
-  if (captureDocumentEntry(document) !== docEntry) return;
+        memoMap,
+        coreContext,
+        Effect.gen(function* () {
+          const clientUrl = yield* Effect.sync(
+            () => JSON.parse(devToolsMeta.content).client          ,
+          );
+          const loaded = (yield* Effect.promise(() => import(clientUrl)))
+
+           ;
+          return withDevToolsFrame(document, loaded.devToolsLayer);
+        }),
+        (error) =>
+          layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
+      )
+    : (Context.empty()                          );
+  if (!envContext) return;
 
   const baseAndEnv = Context.merge(coreContext, envContext);
-  docEntry.context = baseAndEnv;
-
   const app = mountApplication({ initialDocument, annotationRenderer });
   const appWithSeats = Layer.mergeAll(
     app.layer,
@@ -230,24 +243,15 @@ async function boot() {
   );
   const {
     version,
-    floatingPanel,
-    responseSurface,
-    reactions,
-    targets,
-    drawing,
     aim,
     anchorPaint,
     anchorControls,
     pageGeometry,
-    pageMapDialog,
-    items,
-    commandHints,
     designMode,
     drawingPaint,
     anchorTravel,
-    writingResume,
-    goToSequence,
   } = app;
+  let chrome                                     ;
 
   // Where a landing in the document goes, which is version continuity's reading of what is
   // on screen. Declared beside the let-go that uses it, for the same reason: the owner
@@ -275,8 +279,10 @@ async function boot() {
       return afterPresentation(async () => {
         if (!intent()) return false;
         if (surface === "panel") {
-          let shown                                                        = null;
-          const show = () => (shown = floatingPanel.showForSample({ thread: id }));
+          let shown                                                               =
+            null;
+          const show = () =>
+            (shown = chrome.floatingPanel.showForSample({ thread: id }));
           if (!intent.handoff(show)) return false;
           return Boolean(await shown) && intent.available();
         }
@@ -326,7 +332,20 @@ async function boot() {
       chromeForeground,
     );
     // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    await mountDocument(rootLayer, undefined, entryScope, docEntry.memoMap);
+    await mountDocument(rootLayer, entryScope, memoMap);
+    chrome = app.mountChrome();
+    const {
+      floatingPanel,
+      responseSurface,
+      reactions,
+      targets,
+      drawing,
+      pageMapDialog,
+      items,
+      commandHints,
+      goToSequence,
+      liveRepaintPainters,
+    } = chrome;
     version.mount();
     mountPageStatus();
     floatingPanel.mount(chromeForeground);
@@ -359,16 +378,25 @@ async function boot() {
         reactions.setReact(false);
       },
     });
-    mountRepaint(app.liveRepaintPainters);
+    mountRepaint(liveRepaintPainters);
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
-    await mountDocument(rootLayer, undefined, entryScope, docEntry.memoMap);
+    await mountDocument(rootLayer, entryScope, memoMap);
+    chrome = app.mountChrome();
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
-    mountRepaint(app.offlineRepaintPainters);
+    mountRepaint(chrome.offlineRepaintPainters);
   }
+  const {
+    floatingPanel,
+    responseSurface,
+    reactions,
+    items,
+    writingResume,
+    goToSequence,
+  } = chrome;
   // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
   mountPreviews(chromeRoot);
 
@@ -489,12 +517,18 @@ async function boot() {
     // checks nor takes geometry on the path that gives the reader the page.
     if (!offlineInteractive)
       nextFrame(() => {
-        if (docEntry.scope.state._tag === "Closed") return;
-        void import("./runtime/panel/user-view.js").then(
-          ({ userViewLayer }) => {
-            buildInDocumentEntry(docEntry, userViewLayer);
-          },
-          () => {},
+        Effect.runFork(
+          Effect.forkIn(
+            Effect.gen(function* () {
+              const { userViewLayer } = yield* Effect.promise(
+                () => import("./runtime/panel/user-view.js"),
+              );
+              yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
+                Effect.provide(baseAndEnv),
+              );
+            }).pipe(Effect.ignore),
+            entryScope,
+          ),
         );
       });
     void arriving(() => whenArrived().then(landFragment));
@@ -598,7 +632,10 @@ boot().catch((error) => {
       new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
     );
     try {
-      getService(LayerClient).reportPageError(error, "page failed to start");
+      (startupLayerClient ?? getService(LayerClient)).reportPageError(
+        error,
+        "page failed to start",
+      );
     } catch {
       if (typeof reportError === "function") reportError(error);
     }

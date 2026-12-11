@@ -51,7 +51,7 @@ import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
-import { buildDocumentBaseLayer, openDocumentLayer } from "./base/document-context.js";
+import { openDocumentLayer, runScopedExit } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
@@ -224,59 +224,45 @@ const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLaye
  *  compose above this core at the document root or test boot layer. */
 export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
 
-
-
-
-
-
-/** Acquire an optional mounting environment layer under `scope` without tearing
- *  down core document startup when it fails. */
+/** Load and acquire an optional mounting environment inside `scope` (shared across
+ *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
+ *  layer errors report via `onError` without tearing down core startup. */
 export async function acquireEnvironment                        (
-  mountEnv                          ,
-  baseContext                                            ,
   scope                 ,
   memoMap               ,
-)                                {
-  try {
-    return await Effect.runPromise(
-      Layer.buildWithMemoMap(mountEnv.layer, memoMap, scope).pipe(
-        Effect.provide(baseContext),
-      ),
-    );
-  } catch (error) {
-    mountEnv.onError(error);
-    return Context.empty()                        ;
-  }
+  coreContext                                            ,
+  loadLayer                                                                        ,
+  onError                          ,
+)                                       {
+  const exit = await runScopedExit(
+    scope,
+    Effect.gen(function* () {
+      const layer = yield* loadLayer;
+      return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
+        Effect.provide(coreContext),
+      );
+    }),
+  );
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (Cause.hasInterruptsOnly(exit.cause)) return null;
+  onError(Cause.squash(exit.cause));
+  return Context.empty()                        ;
 }
 
-/** Mounts the document's root over `<html>` inside one composition Scope, acquiring any
- *  optional mounting environment before publishing the entry and removing the body the
- *  document parsed, and reloading if the root fails. */
-export async function mountDocument                           (
+/** Mounts the document's root over `<html>` inside one composition Scope, publishing the
+ *  complete context once before removing the body the document parsed, and reloading if
+ *  the root fails. */
+export async function mountDocument   (
   rootLayer                                                           ,
-  mountEnv                           ,
   scope                  = Scope.makeUnsafe(),
   memoMap                = Layer.makeMemoMapUnsafe(),
 )                               {
   const parsed = document.body;
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
-    let envContext = Context.empty()                        ;
-    if (mountEnv) {
-      const baseContext = buildDocumentBaseLayer(document, Layer.empty, scope, memoMap);
-      envContext = await acquireEnvironment(mountEnv, baseContext, scope, memoMap);
-      if (scope.state._tag === "Closed") {
-        await close().catch(() => {});
-        return close;
-      }
-    }
     const { context: docContext } = openDocumentLayer(
       document,
-      reportAboutErrorLayer.pipe(
-        Layer.provideMerge(
-          rootLayer.pipe(Layer.provideMerge(Layer.succeedContext(envContext))),
-        ),
-      ),
+      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );

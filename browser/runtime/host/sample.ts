@@ -92,6 +92,7 @@
  * user's clipboard on a press. A failed allocation or admission retires the
  * allocation before `ready` rejects. */
 import {
+  AtomRegistry,
   Cause,
   Context,
   Effect,
@@ -103,7 +104,8 @@ import {
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import { buildInDocumentEntry, type DocumentEntry } from "../base/document-context.js";
+import { runInDocumentEntry, type DocumentEntry } from "../base/document-context.js";
+import type { Traffic } from "../transport/traffic.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";
@@ -1082,11 +1084,37 @@ export class SampleRuntime extends Context.Service<
   );
 }
 
+const sampleByEntry = new WeakMap<DocumentEntry, Effect.Effect<SampleRuntimeService>>();
+
 /** Provide `SampleRuntime` under `entry`'s root on first lazy sample mount. */
 export function ensureSampleRuntime(
   entry: DocumentEntry | null | undefined,
 ): SampleRuntimeService {
-  const built = buildInDocumentEntry(entry, SampleRuntime.layer);
-  if (!built) throw new Error("Cannot mount sample on a closed document");
-  return Context.get(built, SampleRuntime);
+  if (!entry) throw new Error("Cannot mount sample on a closed document");
+  let cached = sampleByEntry.get(entry);
+  if (!cached) {
+    cached = Effect.runSync(
+      Effect.cached(
+        Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
+          Effect.provide(
+            entry.context as Context.Context<
+              | AtomRegistry.AtomRegistry
+              | DocumentConfig
+              | HttpClient.HttpClient
+              | InteractionLog
+              | LayerClient
+              | Scheduler.Scheduler
+              | Traffic
+            >,
+          ),
+          Effect.map((ctx) => Context.get(ctx, SampleRuntime)),
+        ),
+      ),
+    );
+    sampleByEntry.set(entry, cached);
+  }
+  const exit = runInDocumentEntry(entry, cached);
+  if (!exit || Exit.isFailure(exit))
+    throw new Error("Cannot mount sample on a closed document");
+  return exit.value;
 }

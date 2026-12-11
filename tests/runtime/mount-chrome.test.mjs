@@ -41,7 +41,11 @@ import {
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
 import { aboutOpening } from "/runtime/panel/page-about.js";
-import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
+import {
+  acquireEnvironment,
+  coreServicesLayer,
+  mountDocument,
+} from "/runtime/document-root.js";
 import {
   pageBodyAttributesAtom,
   pageSourceAtom,
@@ -889,17 +893,30 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   );
 
   class BootState extends Context.Service()("leaf/TestBootState") {}
-  const rootLayer = Layer.mergeAll(
-    Layer.succeed(BootState, { ready: true }),
+  const scope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
+  const coreContext = buildDocumentBaseLayer(
+    document,
     coreServicesLayer,
+    scope,
+    memoMap,
   );
-
-  pendingMount = mountDocument(rootLayer, {
-    layer: asyncDevToolsLayer,
-    onError: (error) => {
-      throw error;
-    },
-  });
+  pendingMount = (async () => {
+    const envContext = await acquireEnvironment(
+      scope,
+      memoMap,
+      coreContext,
+      Effect.succeed(asyncDevToolsLayer),
+      (error) => {
+        throw error;
+      },
+    );
+    if (!envContext) return () => Promise.resolve();
+    const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
+      Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
+    );
+    return mountDocument(rootLayer, scope, memoMap);
+  })();
   await Promise.resolve();
   // While DevTools iframe load is pending, the parsed body stays connected so the iframe stays live.
   assert.equal(staleBody.isConnected, true);
@@ -1231,15 +1248,19 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   const layerClient = Context.get(coreContext, LayerClient);
 
   const seenErrors = [];
-  closeDocument = await mountDocument(
-    Layer.succeedContext(coreContext),
-    {
-      layer: Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
-      onError(error) {
-        seenErrors.push(error);
-        layerClient.reportPageError(error, "Effect UI DevTools failed to start");
-      },
+  const envContext = await acquireEnvironment(
+    entryScope,
+    memoMap,
+    coreContext,
+    Effect.succeed(Layer.effectDiscard(Effect.fail(new Error("devtools init failed")))),
+    (error) => {
+      seenErrors.push(error);
+      layerClient.reportPageError(error, "Effect UI DevTools failed to start");
     },
+  );
+  assert.ok(envContext);
+  closeDocument = await mountDocument(
+    Layer.succeedContext(Context.merge(coreContext, envContext)),
     entryScope,
     memoMap,
   );
@@ -1256,7 +1277,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   );
 });
 
-test("defineElement inside rootLayer receives DevTools MessageLog when mountEnv is acquired before building rootLayer", async (t) => {
+test("defineElement inside rootLayer receives DevTools MessageLog when acquireEnvironment precedes mountDocument", async (t) => {
   let closeDocument = () => Promise.resolve();
   t.after(async () => {
     await closeDocument();
@@ -1279,21 +1300,16 @@ test("defineElement inside rootLayer receives DevTools MessageLog when mountEnv 
   t.after(() => canonical.remove());
 
   const devTags = [];
-  const devEnv = {
-    layer: Layer.succeedContext(
-      Context.make(MessageLog, {
-        enabled: true,
-        record: (entry) => devTags.push(entry._tag),
-      }).pipe(
-        Context.add(BrowserHost.Controllables, {
-          register: () => () => {},
-        }),
-      ),
+  const devEnvLayer = Layer.succeedContext(
+    Context.make(MessageLog, {
+      enabled: true,
+      record: (entry) => devTags.push(entry._tag),
+    }).pipe(
+      Context.add(BrowserHost.Controllables, {
+        register: () => () => {},
+      }),
     ),
-    onError: (error) => {
-      throw error;
-    },
-  };
+  );
   const TestElementComponent = Html.component({
     name: "leaf/TestEnvElement",
     props: Schema.Struct({ label: Schema.String }),
@@ -1310,9 +1326,30 @@ test("defineElement inside rootLayer receives DevTools MessageLog when mountEnv 
     { props: { label: "ok" } },
   );
 
+  const scope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
+  const coreContext = buildDocumentBaseLayer(
+    document,
+    coreServicesLayer,
+    scope,
+    memoMap,
+  );
+  const envContext = await acquireEnvironment(
+    scope,
+    memoMap,
+    coreContext,
+    Effect.succeed(devEnvLayer),
+    (error) => {
+      throw error;
+    },
+  );
+  assert.ok(envContext);
   closeDocument = await mountDocument(
-    Layer.mergeAll(TestElementLayer, coreServicesLayer),
-    devEnv,
+    TestElementLayer.pipe(
+      Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
+    ),
+    scope,
+    memoMap,
   );
   const beforeConnect = devTags.filter((tag) => tag === "Mounted").length;
   const el = document.createElement("lf-test-env-element");
@@ -1357,29 +1394,40 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   class ServiceB extends Context.Service()("leaf/TestRaceServiceB") {}
   const acquiredStarted = Promise.withResolvers();
   const gateA = Promise.withResolvers();
-  const devEnvA = {
-    layer: Layer.effectContext(
+  let builtAfterImport = 0;
+
+  resetBody();
+  const memoA = Layer.makeMemoMapUnsafe();
+  const coreA = buildDocumentBaseLayer(document, coreServicesLayer, scopeA, memoA);
+  const pendingA = (async () => {
+    const envA = await acquireEnvironment(
+      scopeA,
+      memoA,
+      coreA,
       Effect.gen(function* () {
         acquiredStarted.resolve();
         yield* Effect.promise(() => gateA.promise);
-        return Context.make(MessageLog, {
-          enabled: true,
-          record: () => {},
-        });
+        return Layer.effectContext(
+          Effect.sync(() => {
+            builtAfterImport += 1;
+            return Context.make(MessageLog, { enabled: true, record: () => {} });
+          }),
+        );
       }),
-    ),
-    onError: () => {},
-  };
-
-  resetBody();
-  const pendingA = mountDocument(
-    Layer.mergeAll(Layer.succeed(ServiceA, { id: "A" }), coreServicesLayer),
-    devEnvA,
-    scopeA,
-  );
+      () => {},
+    );
+    if (!envA) return () => Promise.resolve();
+    return mountDocument(
+      Layer.succeed(ServiceA, { id: "A" }).pipe(
+        Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
+      ),
+      scopeA,
+      memoA,
+    );
+  })();
   await acquiredStarted.promise;
 
-  // Close A while A's mountEnv acquisition is still awaiting, then mount B.
+  // Close A while A's environment acquisition is still awaiting, then mount B.
   await Effect.runPromise(Scope.close(scopeA, Exit.void));
   resetBody();
   closeB = await mountDocument(
@@ -1387,9 +1435,11 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   );
   assert.equal(getService(ServiceB).id, "B");
 
-  // Releasing A's suspended acquisition must never overwrite B in documentEntries.
+  // Releasing A's import gate must interrupt the scope-owned fiber before building
+  // its Layer or overwriting B in documentEntries.
   gateA.resolve();
-  await pendingA.catch(() => {});
+  await pendingA;
+  assert.equal(builtAfterImport, 0);
   assert.equal(getService(ServiceB).id, "B");
 });
 

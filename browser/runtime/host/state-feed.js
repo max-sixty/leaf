@@ -182,7 +182,13 @@ function readStateEffectWith({
 // that has captured the upgraded authored state. A malformed answer therefore remains a
 // startup fault; buffering changes when the network work runs, not what its answer
 // means. Initial presentation waits for this answer, or its bounded offline result.
-export function beginRead()                        {
+export function beginRead(
+  ctx
+
+    = documentContextFor
+
+   (document),
+)                        {
   return Effect.runPromise(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
@@ -196,11 +202,7 @@ export function beginRead()                        {
         traffic,
       });
     }).pipe(
-      Effect.provide(
-        documentContextFor
-
-         (document),
-      ),
+      Effect.provide(ctx),
       Effect.catch((error)                              => Effect.succeed({ error })),
     ),
   );

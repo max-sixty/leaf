@@ -7,7 +7,9 @@
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
 import { freshKey } from "../readings/authored-tree.js";
+
 import { sealed,                                     } from "../state/page-source.js";
+import { selectedPath, widgetMetaAtom } from "../state/widget-output.js";
 import {
   bindingAttributes,
   registry,
@@ -158,7 +160,14 @@ export function sameSource(
   return true;
 }
 
-export const drawnAnew = (before               , after               )          => {
+/** Whether `after` is drawn as a fresh element rather than as `before` revised. `get`
+ *  reads the widget modules' `select`, so an input that comes to read another place in
+ *  its value is a new binding too. */
+export const drawnAnew = (
+  before               ,
+  after               ,
+  get           ,
+)          => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
@@ -166,10 +175,17 @@ export const drawnAnew = (before               , after               )          
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
   if (!upgrades(after.tag)) return false;
-  const inputs = Object.values                  (registry[after.tag]?.inputs ?? {});
-  return inputs
-    .flatMap(bindingAttributes)
-    .some((name) => before.attrs[name] !== after.attrs[name]);
+  // An input bound to another source or widget, or reading another place in its value,
+  // gives the widget another value, whose provenance a fresh element reports.
+  const meta = get?.(widgetMetaAtom(after.tag));
+  return Object.entries                  (registry[after.tag]?.inputs ?? {}).some(
+    ([input, declaration]) =>
+      bindingAttributes(declaration).some(
+        (name) => before.attrs[name] !== after.attrs[name],
+      ) ||
+      JSON.stringify(selectedPath(meta, input, before.attrs)) !==
+        JSON.stringify(selectedPath(meta, input, after.attrs)),
+  );
 };
 
 const signatureOf = (
@@ -392,12 +408,14 @@ export function matchSourceElements(
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
  *  unchanged subtrees, guessing which sibling is which unless `guess` is false
- *  (`matchSourceElements`). */
+ *  (`matchSourceElements`). An element rebound to other data is drawn anew
+ *  (`drawnAnew`, which reads the modules' selections through `get`). */
 export function reviseSource(
   held                       ,
   incoming                       ,
   roots       ,
   guess = true,
+  get           ,
 )                        {
   const matches = matchSourceElements(held, incoming, roots, guess);
   return sealed(
@@ -406,7 +424,7 @@ export function reviseSource(
       const prior = matches.get(node);
       if (!prior) return node;
       if (sameSource(prior, node, roots)) return prior;
-      if (drawnAnew(prior, node)) return sealed({ ...node, key: freshKey() });
+      if (drawnAnew(prior, node, get)) return sealed({ ...node, key: freshKey() });
       // Keep prior attribute spelling when only the revision's delivery root changed
       // so untouched images/media never reload.
       const attrs                         = {};
@@ -418,7 +436,7 @@ export function reviseSource(
       const children =
         node.markup !== undefined || node.opaque
           ? node.children
-          : reviseSource(prior.children, node.children, roots, guess);
+          : reviseSource(prior.children, node.children, roots, guess, get);
       return sealed({
         ...node,
         key: prior.key,

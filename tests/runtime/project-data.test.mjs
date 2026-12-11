@@ -572,14 +572,164 @@ test("a selected record's datums name its place in the source, and a revision th
     await settle();
     assert.deepEqual(origins()[0], ["r1", ["records", "alpha", "label"]]);
     // A revision selecting an equal record draws it from the revision it came from.
-    tree.revise(
-      reviseSource(before, parse(markup("beta")), { held: "", arriving: "" }),
-    );
+    // As a page revision does, the match reads the modules' selections.
+    const roots = { held: "", arriving: "" };
+    tree.revise(reviseSource(before, parse(markup("beta")), roots, true, readAtom));
     await settle();
     assert.deepEqual(origins(), [
       ["r2", ["records", "beta", "label"]],
       ["r2", ["records", "beta"]],
     ]);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+// A widget that draws its first value and holds that view, as a paused viewer does,
+// reporting only that draw.
+test("a datum keeps the revision its widget drew while later values arrive, even one equal to it", async () => {
+  adoptRegistry({
+    $layer: { generation: "project-data-held" },
+    $modules: { "lf-held-view": true },
+    "lf-held-view": {
+      inputs: { count: { contract: "count", source: "source", property: "count" } },
+    },
+  });
+  const poll = (revision, num) => ({
+    version: revision,
+    sources: { counts: { contract: "count", revision, value: { num } } },
+  });
+  let polls = 10;
+  const deliver = async (revision, num) => {
+    acceptData(poll(revision, num), ++polls);
+    await notifyDataSubscribers();
+    await settle();
+  };
+  acceptData(poll("r1", 1), ++polls);
+  await notifyDataSubscribers();
+  const DrawOnce = Mount.make(
+    "DrawHeldOnce",
+    { args: { count: Schema.Any } },
+    (node, initial) =>
+      Effect.sync(() => {
+        const p = node.appendChild(document.createElement("p"));
+        p.dataset.lfDatum = "count";
+        p.textContent = String(initial.count?.num);
+        node
+          .closest("lf-held-view")
+          ?.dispatchEvent(
+            new CustomEvent("drawn", { detail: { count: initial.count } }),
+          );
+        return Component.noop;
+      }),
+  );
+  defineTestWidget(
+    "lf-held-view",
+    Html.component({
+      name: "HeldView",
+      props: Schema.Struct({ ...widgetProps, count: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.onMount(DrawOnce({ count: h.props.count ?? null })),
+    }),
+  );
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse('<lf-held-view id="held" source="counts"></lf-held-view>'),
+  );
+  const stamp = () => main.querySelector("p")?.dataset.lfSourceRevision;
+  try {
+    await settle();
+    assert.equal(stamp(), "r1");
+    await deliver("r2", 2);
+    await deliver("r3", 1);
+    assert.deepEqual([main.querySelector("p").textContent, stamp()], ["1", "r1"]);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+// A widget that reads one place in another widget's output (`select`) and draws it as
+// a datum.
+test("a revision that selects another place in a widget's output draws the element anew, naming that place", async () => {
+  const { reviseSource } = await import("/runtime/records/source-revision.js");
+  const { WidgetOutput } = await import("/runtime/effect-widget.js");
+  adoptRegistry({
+    $layer: { generation: "project-data-output-place" },
+    $modules: { "lf-labels": true, "lf-label": true },
+    "lf-labels": { outputs: { labels: { contract: "labels" } } },
+    "lf-label": {
+      inputs: { labels: { contract: "labels", reference: "for", property: "label" } },
+    },
+  });
+  defineTestWidget(
+    "lf-labels",
+    Html.component({
+      name: "Labels",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: {
+        output: {
+          provider: WidgetOutput,
+          optional: true,
+          report: () => ({ labels: { a: "Same", b: "Same" } }),
+        },
+      },
+    }).make({ init: () => null, update: {}, view: (h) => h.span.children("labels") }),
+  );
+  const ReportDrawn = Mount.make(
+    "ReportLabelDrawn",
+    { args: { label: Schema.Any } },
+    (node, _initial, changes) =>
+      Stream.runForEach(changes, ({ label }) =>
+        Effect.sync(() =>
+          node
+            .closest("lf-label")
+            ?.dispatchEvent(new CustomEvent("drawn", { detail: { label } })),
+        ),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  defineTestWidget(
+    "lf-label",
+    Html.component({
+      name: "Label",
+      props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.p
+          .attr("data-lf-datum", "label")
+          .onMount(ReportDrawn({ label: h.props.label ?? null }))
+          .children(String(h.props.label ?? "")),
+    }),
+    { select: { labels: (attrs) => [attrs.key ?? ""] } },
+  );
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const markup = (key) =>
+    `<lf-labels id="labels"></lf-labels><lf-label id="label" for="labels" key="${key}"></lf-label>`;
+  const before = parse(markup("a"));
+  const tree = mountTree(main, before);
+  const origin = () =>
+    JSON.parse(main.querySelector("#label p")?.dataset.lfOrigin ?? "{}").path;
+  try {
+    await settle();
+    assert.deepEqual(origin(), ["a"]);
+    const roots = { held: "", arriving: "" };
+    tree.revise(reviseSource(before, parse(markup("b")), roots, true, readAtom));
+    await settle();
+    assert.deepEqual(origin(), ["b"]);
   } finally {
     tree.close();
     main.remove();

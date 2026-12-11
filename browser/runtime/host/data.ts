@@ -180,14 +180,13 @@ type OutputKey = {
   readonly scope: OutputScope;
   readonly widget: string;
   readonly contract: string;
-  readonly path: DataPath;
 };
 
-// One place in the output of `contract` a producer widget publishes, read from
-// `Output(scopedId)` atoms (message-first, page-second), skipping settled producers.
-// The consumers of the place in one scope share one frozen copy of each value the
-// producer publishes, which keeps the producer's own value out of their hands.
-const outputAtom = Atom.family(({ scope, widget, contract, path }: OutputKey) => {
+// The output of `contract` a producer widget publishes, read from `Output(scopedId)`
+// atoms (message-first, page-second), skipping settled producers. Its consumers in one
+// scope share one frozen copy of each value the producer publishes, which keeps the
+// producer's own value out of their hands.
+const outputAtom = Atom.family(({ scope, widget, contract }: OutputKey) => {
   let read: unknown;
   let copied: InputReading = NO_READING;
   return Atom.make((get): Effect.Effect<InputReading, ReadingFailed> => {
@@ -219,13 +218,26 @@ const outputAtom = Atom.family(({ scope, widget, contract, path }: OutputKey) =>
       }
       read = value;
       copied = immutable({
-        value: valueAt(copy, path),
-        snapshot: { derived: [{ widget }], path },
+        value: copy,
+        snapshot: { derived: [{ widget }], path: [] },
       });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
 });
+
+// One place in a producer's output, selected from the copy its consumers share.
+const outputPlaceAtom = Atom.family(
+  ({ path, ...output }: OutputKey & { readonly path: DataPath }) =>
+    Atom.map(outputAtom(output), (result) =>
+      AsyncResult.map(result, ({ value, snapshot }) =>
+        immutable({
+          value: valueAt(value, path),
+          snapshot: snapshot && { ...snapshot, path },
+        }),
+      ),
+    ).pipe(Atom.withEquality(Equal.equals)),
+);
 
 /** The reading the declared `input` of `tag` reads at `path`, from its authored `attrs`
  *  and `scope` rather than live DOM attributes, or null where markup binds it to
@@ -246,6 +258,9 @@ export function seatInput(
       failed(`<${tag}> input ${input} binds both an external source and widget output`),
     );
   if (source) return readingAtom({ source, contract, path });
-  if (widget) return outputAtom({ scope, widget, contract, path });
+  if (widget)
+    return path.length === 0
+      ? outputAtom({ scope, widget, contract })
+      : outputPlaceAtom({ scope, widget, contract, path });
   return null;
 }

@@ -16,7 +16,7 @@
      data, and Leaf's failure box beside authored children on a load or render failure.
      A failed input gives the widget no value, so it stays drawn, with what the user did
      in it, and shows no old value as current, and the page says once why the input
-     failed (`standInputFailure`).
+     failed (`inputFailure`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -316,6 +316,20 @@ const seatIdentity = (node               , drawing               )              
   });
 };
 
+// One error the user is told for each reason an input fails, as a source that fails or
+// holds another contract, however many inputs fail for it: each failed input reads its
+// reason's member, which the Errors list holds (`holdingError`) and the agent hears
+// once, and the member's last reader letting go clears it.
+const inputFailure = Atom.family((words        ) =>
+  Atom.make((get) => {
+    const say = holdingError();
+    say(words);
+    reportPageError(words);
+    get.addFinalizer(() => say(null));
+    return words;
+  }),
+);
+
 const seatExternalAtom = Atom.family(
   ({ node, drawing, replay }                 )                             => {
     const scope              = node.scope ?? PAGE_OUTPUT_SCOPE;
@@ -350,7 +364,11 @@ const seatExternalAtom = Atom.family(
         // A failed reading passes no value, so the widget keeps drawing, with what
         // the user did in it, and shows no old value as current.
         const read = get(entry.atom);
-        if (AsyncResult.isFailure(read)) inputError ??= Cause.squash(read.cause);
+        if (AsyncResult.isFailure(read)) {
+          const reason = Cause.squash(read.cause);
+          inputError ??= reason;
+          get(inputFailure(describeFailure(reason)));
+        }
         const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
         const snapshot = reading ? reading.snapshot : null;
@@ -551,42 +569,6 @@ function projectDrawn(
           },
   );
 }
-
-// ---------- Failed inputs ----------
-
-// One error for each reason inputs fail for, as a source that fails or holds another
-// contract, however many widgets read it: the user's Errors list holds it while any
-// seat does (`holdingError`), and the agent hears it once.
-
-const NO_INPUT_FAILURE                   = { reason: null, release: () => {} };
-const inputFailures = new Map
-
-
- ();
-const standInputFailure = (reason         )                   => {
-  if (reason === null) return NO_INPUT_FAILURE;
-  const words = describeFailure(reason);
-  let held = inputFailures.get(words);
-  if (!held) {
-    held = { seats: 0, hold: holdingError() };
-    held.hold(words);
-    reportPageError(reason);
-    inputFailures.set(words, held);
-  }
-  const standing = held;
-  standing.seats++;
-  let released = false;
-  return {
-    reason,
-    release: () => {
-      if (released) return;
-      released = true;
-      if (--standing.seats > 0) return;
-      standing.hold(null);
-      inputFailures.delete(words);
-    },
-  };
-};
 
 // ---------- Per-seat service, host mount, and components ----------
 
@@ -882,8 +864,6 @@ const SeatHostMount = Mount.makeStream(
           release?.(activeHost.isConnected ? "settle" : "cancel");
         };
 
-        // The failure this seat's inputs stand in, held for the page while they do.
-        let heldInput = NO_INPUT_FAILURE;
         // Report each failure once until the seat next draws: a retried draw can fail
         // with the reason it failed with before.
         const reportOnce = (cause         ) => {
@@ -933,8 +913,6 @@ const SeatHostMount = Mount.makeStream(
           });
         };
 
-        // What the widget last reported drawing, by the property it named.
-        let drew                                    = null;
         const handleDrawn = (
           detail                         ,
           sent                                       ,
@@ -945,8 +923,6 @@ const SeatHostMount = Mount.makeStream(
           recordPrimitives(sentPrimitives, sent);
           try {
             projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
-            const [property] = Object.keys(detail);
-            drew = property === undefined ? null : [property, detail[property]];
           } catch (error) {
             if (!disposed) {
               emit(SeatMsg.SoftFailed(failureDetails(activeHost, error)));
@@ -1034,7 +1010,6 @@ const SeatHostMount = Mount.makeStream(
               arrivalHold?.resolve();
               arrivalHold = null;
               leaveData?.();
-              heldInput.release();
               producer?.release();
               producer = null;
               stopOwner();
@@ -1071,17 +1046,7 @@ const SeatHostMount = Mount.makeStream(
                   emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               }
               recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
-              // A value equal to the one the widget drew, from another snapshot, as a
-              // revision that selects an equal record gives, draws nothing new, so the
-              // widget reports no draw: the seat stamps what stands with its snapshot.
-              const now = drew && ext.primitiveSnapshots.find(([p]) => p === drew [0]);
-              if (drew && now && now[1] !== drew[1] && Equal.equals(now[1], drew[1]))
-                handleDrawn({ [now[0]]: now[1] }, ext.primitiveSnapshots);
               if (status === "rendered") reportedError = null;
-              if (ext.inputError !== heldInput.reason) {
-                heldInput.release();
-                heldInput = standInputFailure(ext.inputError);
-              }
               if (box === "failed" && failureCause !== null) reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.

@@ -628,3 +628,83 @@ test("an uncloneable producer output withdraws its consumer's value, says why on
     host.remove();
   }
 });
+
+test("each failed input of a widget says its own reason, which clears as its source recovers", async () => {
+  const { errorsAtom } = await import("/runtime/transport/errors.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const tag = `lf-pair-${++seq}`;
+  adopt({
+    [tag]: {
+      inputs: {
+        before: { source: "before", contract: "rows", property: "before" },
+        after: { source: "after", contract: "rows", property: "after" },
+      },
+    },
+  });
+  defineTestWidget(
+    tag,
+    Html.component({
+      name: `Pair-${seq}`,
+      props: Schema.Struct({
+        ...widgetProps,
+        before: Schema.optional(Schema.Any),
+        after: Schema.optional(Schema.Any),
+      }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.span.children(
+          JSON.stringify([h.props.before ?? null, h.props.after ?? null]),
+        ),
+    }),
+  );
+  const good = (revision) => ({
+    contract: "rows",
+    revision,
+    value: [{ key: revision }],
+  });
+  const bad = (revision, error) => ({ contract: "rows", revision, error });
+  let version = 0;
+  const deliver = async (sources) => {
+    acceptData({ version: `pair-${++version}-${seq}`, sources }, 100 + version);
+    await notifyDataSubscribers();
+    await settle();
+    // The registry lets go of a reason no input reads after the draw.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const told = () =>
+    readAtom(errorsAtom)
+      .map(({ message }) => message)
+      .filter((message) => /data source (before|after)/.test(message))
+      .sort();
+  await deliver({ before: good("b1"), after: good("a1") });
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="pair" before="before" after="after"></${tag}>`),
+  );
+  try {
+    await settle();
+    await deliver({ before: bad("b2", "unreadable"), after: bad("a2", "offline") });
+    assert.deepEqual(told(), [
+      "data source after: offline",
+      "data source before: unreadable",
+    ]);
+    // The second input recovers first; the first's reason stands until it does too.
+    await deliver({ before: bad("b2", "unreadable"), after: good("a3") });
+    assert.deepEqual(told(), ["data source before: unreadable"]);
+    await deliver({ before: good("b3"), after: good("a3") });
+    assert.deepEqual(told(), []);
+    assert.equal(
+      host.querySelector(tag)?.textContent,
+      JSON.stringify([[{ key: "b3" }], [{ key: "a3" }]]),
+    );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

@@ -377,6 +377,8 @@ test("a failed source empties every metric bound to it, says why once, and draws
 
     await setSource({ at: "2026-12-10T19:50:52Z", metrics });
     assert.deepEqual(shown(), [whole(1), whole(2), "age"]);
+    // The error clears once the registry lets go of the reason no input reads.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(told(), []);
   } finally {
     tree.close();

@@ -443,9 +443,9 @@ export default defineWidget('lf-note-view', NoteView);
     wait_until_ready(page)
     expect(view.locator(".lf-error")).to_have_count(0)
     expect(view.locator("output")).to_have_text("")
-    expect(page.locator(".lf-fp-field leaf-text[data-lf-says='error']")).to_contain_text(
-        "cannot be copied"
-    )
+    expect(
+        page.locator(".lf-fp-field leaf-text[data-lf-says='error']")
+    ).to_contain_text("cannot be copied")
     consume_browser_errors(page, "cannot be copied")
     return page, view
 

@@ -106,7 +106,7 @@ export function retains(
     }
     if (!next) return false;
     if (sameSource(step, next, roots)) return true;
-    if (drawnAnew(step, next)) return false;
+    if (drawnAnew(step, next, readAtom)) return false;
     prevChildren = step.children;
     nextChildren = next.children;
   }
@@ -118,7 +118,13 @@ export function retains(
  *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
  *  only beneath kept ancestors. */
 export function planRevision(nextNodes                       , roots       ) {
-  const nodes = reviseSource(readPageSource(readAtom), nextNodes, roots);
+  const nodes = reviseSource(
+    readPageSource(readAtom),
+    nextNodes,
+    roots,
+    true,
+    readAtom,
+  );
   const kept = new Set               ();
   const keys = new Set         ();
   const visit = (list                       ) => {

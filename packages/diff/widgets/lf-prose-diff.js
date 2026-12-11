@@ -6,7 +6,7 @@
  * same bindings `lf-diff` accepts), so a prose diff can compare two snapshots or follow
  * a live editor (`lf-file-editor` / `lf-draft`) with no new data contract.
  *
- * Markdown rendering (`markdownFileFragment`) is async and lazy; `RenderDiff` runs it
+ * Markdown rendering (`markdownFileFragment`) is async; `RenderDiff` runs it
  * inside an Effect UI Mount, holds initial presentation via `HoldPresentation`, diffs
  * the sanitized fragments with `diffProseFragments`, folds long unchanged stretches
  * into native `<details>` elements (`buildFoldedProseTree`), and dresses whole code
@@ -34,7 +34,7 @@ import {
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
+import { markdownFileFragment } from "/runtime/lib/markdown.js";
 
 import { buildFoldedProseTree, diffProseFragments } from "./prose-diff.js";
 
@@ -173,8 +173,6 @@ const RenderDiff = Mount.makeStream(
               }
               void (async () => {
                 try {
-                  await loadMarkdown();
-                  if (seq !== renderSeq) return;
                   const [beforeFrag, afterFrag] = await Promise.all([
                     markdownFileFragment(textOf(beforeText), pageLinks),
                     markdownFileFragment(textOf(afterText), pageLinks),

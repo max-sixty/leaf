@@ -13,10 +13,11 @@
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
    - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
-   - `<template>` (non-shadow), `<pre>`, `<code class="language-math">`, and rendered
-     Markdown bodies (`node.markup !== undefined`): populate `.prop("innerHTML",
-     node.markup)`; all except `<template>` attach `CodeBlock` to dress lines, syntax
-     highlighting, and formulas on mount and whenever `markup` changes.
+   - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
+     (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
+     except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
+     formulas on mount and whenever `markup` changes. A Markdown body is the elements
+     its words render to (records/page-markdown.ts, `markdownSource`), drawn as any.
    - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
      `node.shadow` and attached directly to the host element via `DeclaredShadow`.
    - `<lf-age>`: ordinary element (self-contained shadow formatting element).
@@ -257,7 +258,7 @@ export function walkSource(
           tag: transformed.tag,
           key: transformed.key,
           attrs: transformed.attrs,
-          children: [],
+          children: transformed.children                             ,
           markup: transformed.markup,
         };
       }
@@ -443,9 +444,8 @@ export const seatFocusSubscription = (
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
-/** Dresses an atomic code, math, or rendered Markdown block (line boxing, syntax
- *  highlighting, formula typesetting) on mount and whenever a live revision changes its
- *  markup. */
+/** Dresses an atomic code or math block (line boxing, syntax highlighting, formula
+ *  typesetting) on mount and whenever a live revision changes its markup. */
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
@@ -585,9 +585,12 @@ const drawPlainElement = (
   node               ,
   overrides                ,
 ) => {
+  // An element holding markup and one whose children the tree draws are different
+  // elements, so a node that changes between the two, as a formula edited into plain
+  // code does, is drawn anew rather than patched under the markup a Mount dressed.
   let element = h
     .el(node.tag)
-    .key(node.key)
+    .key(node.markup === undefined ? node.key : `${node.key}/markup`)
     .attrs(mergeSourceAttrs(node, overrides?.attrs))
     .prop("lfSourceNode"         , node         );
   if (node.shadow)

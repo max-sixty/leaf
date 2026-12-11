@@ -296,9 +296,9 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
 
 
 def test_pr_review_observed_age_refreshes_without_a_data_change(browser, serve):
-    """The observation time is rendered after Markdown loading, but still follows the
-    shared clock when the source revision remains unchanged, including after the brief
-    leaves the page and returns with its painting kept."""
+    """The observation time follows the shared clock when the source revision remains
+    unchanged, including after the brief leaves the page and returns with its painting
+    kept."""
     authored = leaf_page(
         "pull request clock",
         '<lf-pr-brief id="reviewed-pr" source="pr-1842"></lf-pr-brief>',
@@ -354,85 +354,6 @@ def test_pr_review_observed_age_refreshes_without_a_data_change(browser, serve):
     page.clock.set_fixed_time(datetime.now().astimezone() + timedelta(hours=6))
     ticked(page)
     expect(observed).to_have_text("Observed 6h ago")
-
-
-def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
-    """A delayed paint stays with its brief's seat, which the page's tree keeps
-    whatever a page's script does to the element: one brief is taken out of the page
-    and another moved within it while the Markdown module they wait on is held, and
-    the moved one draws its brief once the module arrives, with no error from the
-    one taken out."""
-    authored = leaf_page(
-        "pull request disconnect",
-        '<lf-pr-brief id="reviewed-pr" source="pr-1842"></lf-pr-brief>'
-        '<lf-pr-brief id="moved-pr" source="pr-1842"></lf-pr-brief>',
-    )
-    url = serve(
-        authored,
-        packages=(ROOT / "examples/pr-walkthrough.page",),
-    )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "pr-1842",
-        {
-            "repository": "acme/leaf",
-            "number": 1842,
-            "title": "Keep delayed rendering safe",
-            "author": "mara",
-            "base": "main",
-            "head": "disconnect-safe",
-            "revision": "8f3b2cd",
-            "status": "open",
-            "description": "The description waits for Markdown.",
-            "observedAt": cleanup_model.now_iso(),
-            "diff": {"files": 1, "additions": 1, "deletions": 0, "commits": 1},
-            "checks": {"Unit suite": "passed"},
-        },
-    )
-    page = browser.new_page(
-        viewport={"width": 1200, "height": 900}, color_scheme="light"
-    )
-    page.add_init_script("""
-        document.addEventListener('pending-task', event => {
-          const brief = event.target;
-          if (brief.id === 'moved-pr')
-            window.prDrawing = event.complete.then(() =>
-              !!brief.querySelector('[data-lf-projection="moved-pr"]'));
-        });
-    """)
-    held = []
-    page.route("**/vendor/markdown-it.esm.js", lambda route: held.append(route))
-    try:
-        with page.expect_request("**/vendor/markdown-it.esm.js"):
-            page.goto(url, wait_until="load")
-        page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-        assert held, "the positive control did not hold the lazy Markdown import"
-        expect(page.locator("#reviewed-pr .pr-brief")).to_have_count(0)
-        page.evaluate(
-            """() => lfUnwatched(() => {
-              window.heldPrDrawing = window.prDrawing;
-              document.getElementById('reviewed-pr').remove();
-              const moved = document.getElementById('moved-pr');
-              const parent = moved.parentElement;
-              moved.remove();
-              parent.append(moved);
-            })"""
-        )
-        held.pop(0).continue_()
-        page.evaluate(
-            """async () => {
-              const {loadMarkdown} = await import("/runtime/lib/markdown.js");
-              await loadMarkdown();
-            }"""
-        )
-        wait_until_ready(page)
-        expect(page.locator("#moved-pr .pr-brief h3")).to_have_text(
-            "Keep delayed rendering safe"
-        )
-        assert page.evaluate("() => window.heldPrDrawing") is True
-    finally:
-        while held:
-            held.pop(0).continue_()
 
 
 def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(

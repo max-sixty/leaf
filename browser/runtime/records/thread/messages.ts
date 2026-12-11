@@ -16,14 +16,11 @@
 import type { Html } from "/vendor/effect-ui.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import {
-  loadMarkdown,
-  markdownReady,
   renderAuthoredMarkdown,
   renderMarkdown,
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { reportPageError } from "../../transport/layer-client.js";
 import {
   deleted,
   editable,
@@ -117,9 +114,6 @@ export function drawWords(element: Element, markup: string) {
   setRenderedChildren(element, parsed.content.childNodes, { bounded: true });
 }
 
-export const loadMessageMarkdown = () =>
-  loadMarkdown((error) => reportPageError(error, `markdown renderer failed to load`));
-
 export type MessageReading = ReturnType<typeof messageReading>;
 type MessageRecord = Immutable<
   ReturnType<typeof readThreadRecords>[number]["msgs"][number]
@@ -128,28 +122,25 @@ type ProseReading = {
   id: string | undefined;
   edited: string | null;
   text: string;
-  markdown: boolean;
   html: string;
   mediaHtml: string;
   plainText: string;
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
-// with admission, edits, or the lazy Markdown renderer becoming ready;
-// clock and receipt paint reuse the same HTML without retaining generated DOM.
+// with admission or edits; clock and receipt paint reuse the same HTML without
+// retaining generated DOM.
 const renderedProse = new Map<string | undefined, ProseReading>();
 function proseReading(message: Parameters<typeof messageText>[0]): ProseReading {
   const key = message.attempt ?? message.id;
   const edited = message.edited?.id ?? null;
   const text = message.text ?? "";
-  const markdown = markdownReady();
   let reading = renderedProse.get(key);
   if (
     !reading ||
     reading.id !== message.id ||
     reading.edited !== edited ||
-    reading.text !== text ||
-    reading.markdown !== markdown
+    reading.text !== text
   ) {
     const pasted = readAttachedMedia(text);
     const html = renderMarkdown(pasted.text, pageLinks);
@@ -158,7 +149,6 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       id: message.id,
       edited,
       text,
-      markdown,
       html,
       mediaHtml,
       // An image counts as the thread names it, its alt text (`renderedWords`).
@@ -501,8 +491,6 @@ export async function prepareAuthoredMessage(
   if (!wordings) authoredMessages.set(key, (wordings = new Map()));
   let prepared = wordings.get(source);
   if (!prepared) {
-    if (!markdownReady())
-      throw new Error("leaf: an authored message needs its loaded Markdown renderer");
     const markup = renderAuthoredMarkdown(source, pageLinks);
     // Parse via `<template>` so `<noscript>` stays text, declarative shadow templates
     // (including `shadowrootmode="closed"`) stay readable as `<template>` children, and

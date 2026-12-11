@@ -1,14 +1,13 @@
 /* Compiled from page-markdown.ts by build/typescript.mjs; edit that file. */ /* Markdown on a Leaf page: how the page writes the links and pictures the library's
-   dialect renders (lib/markdown.js), and the passes that render the words the composed
-   registry declares Markdown. The dialect itself reads nothing of the page's. */
+   dialect renders (lib/markdown.js), and a Markdown body (`content: markdown`) as the
+   page's own Source data (`markdownSource`), which the authored tree draws as it draws
+   what the author wrote. The dialect itself reads nothing of the page's. */
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
-import { describeFailure } from "../lib/exception.js";
-import { loadMarkdown, markdownReady, paintMarkdown } from "../lib/markdown.js";
+import { renderMarkdown } from "../lib/markdown.js";
+import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
-import { declaredElements } from "../state/registry.js";
-import { dataBody } from "../lib/data-body.js";
 
 
 
@@ -53,42 +52,16 @@ export const pageLinks                = {
   },
 };
 
-// A declaration whose data body is Markdown words (`content: markdown`).
-const wordsAreMarkdown = (entry                   ) => entry.content === "markdown";
-
-// A Markdown body (`content: markdown`) is the layer's to render, so a package
-// declaration cannot make file-side passages read words the browser leaves as raw
-// Markdown.
-export async function loadDeclaredMarkdown(
-  scope                                       ,
-) {
-  if (!declaredElements(scope, wordsAreMarkdown).length) return;
-  let failure         ;
-  if (!(await loadMarkdown((error) => (failure = error))))
-    throw new Error(
-      `leaf: Markdown renderer failed to load: ${describeFailure(failure)}`,
-    );
-}
-
-// Each element declaring `content: markdown` shows its data body's rendering in place
-// of its `<pre>`. Only presentation nodes are formatted. Source documents stay intact
-// for typed state, revision patching and provenance; arrivals call this after capture,
-// before connection. Their import preparation has already made the parser ready, so
-// this step is synchronous.
-export function formatDeclaredMarkdown(scope                                       ) {
-  const elements = declaredElements(scope, wordsAreMarkdown);
-  if (!elements.length) return;
-  if (!markdownReady())
-    throw new Error("leaf: Markdown formatting requires its loaded renderer");
-  for (const element of elements) {
-    const pre = element.querySelector(":scope > pre");
-    if (!pre) continue;
-    const body =
-      element.querySelector(":scope > .lf-markdown-body") ??
-      document.createElement("div");
-    if (body.className !== "lf-markdown-body") body.className = "lf-markdown-body";
-    paintMarkdown(body, dataBody(element), pageLinks);
-    body.removeAttribute("data-lf-gen");
-    pre.replaceWith(body);
-  }
+/** A Markdown body's words as the page's Source: the elements the dialect's reading of
+ * a file writes (`renderMarkdown`), walked as the author's markup is (`walkSource`), so
+ * the authored tree draws them, dressing their code as it dresses the author's. Python
+ * reads the same markup for passages (`leaf.source.passages.markdown_markup`), so the
+ * words drawn are the words it reads. Each element is keyed by its place after `key`,
+ * so the same words drawn again keep every element, and edited words keep those before
+ * the edit. */
+export function markdownSource(words        , key        )                        {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = renderMarkdown(words, pageLinks, false);
+  let at = 0;
+  return walkSource(parsed.content, { keyOf: () => `${key}/${at++}` });
 }

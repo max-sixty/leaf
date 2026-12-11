@@ -72,6 +72,7 @@ export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export { sourceDataBody, sourceText };

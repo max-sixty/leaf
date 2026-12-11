@@ -74,7 +74,11 @@ The move is finished when:
   Tend pushes no fixes to another author's PR. A PR from
   any session that edits the census's `KEPT` or `named` lists, or whose inventory diff
   retires entries, says for each whether the code was deleted or only reclassified.
-- **The maintainer decides** trade-offs a user would see, on the watch's page.
+- **The maintainer decides** trade-offs a user would see, on the watch's page. Each
+  choice put to the maintainer starts from the most idiomatic Effect UI form and says
+  what stands between Leaf and it, telling Effect UI's own limits (cited at the source
+  line, or probed) apart from Leaf's choices (an earlier pick, a rule, a guarantee),
+  with what dropping each would cost a user.
 - **This file changes** when an item finishes (delete it), the order changes or a
   decision is made. The watch lands each maintainer decision here the day it is made, in
   a PR of its own ahead of its other work, so every session building from it does. It
@@ -296,14 +300,18 @@ change no module in common.
 
 - **How a widget hears events on its `<tag>`** (blocks the host listeners in bundled
   widgets): ten widgets climb from a Mount with `.closest("lf-…")` and listen on
-  `<tag>`, the only element a `command` sent with `commandfor` reaches. A widget's code
-  arrives after `Seat` draws its `<tag>`, and Effect UI can't give a node it has drawn a
-  new owner, so a widget drawing its own `<tag>`, or adding a part to `Seat`'s, failed.
-  The choices left: a widget's Mount may act on its own `<tag>`, found through
-  `drawingWidget` (`base/widget-roots.ts`) rather than each widget's selector; `Seat`
-  relays the events as a subscription (`HostEvent.on`, a new interface kind); each
-  widget's host code loads before first draw; or a widget draws nothing until its code
-  arrives.
+  `<tag>`, the only element a `command` sent with `commandfor` reaches. The most
+  idiomatic form is each widget drawing its own `<tag>` as the `Component.lazy` child
+  `drawElement` places (`readings/authored-tree.ts`), with `.on` for ordinary events and a
+  Mount on that root for `command`, capture and the raw event. Nothing in Effect UI
+  blocks it. Leaf's own choices do: `Seat` draws `<tag>` before the widget's code arrives
+  (the 10 Dec pick), and a lazy child's fallback is replaced when the code arrives, so it
+  must be read-only (no focus or typing in a widget until then), and a widget whose
+  own code throws must keep its unsent draft, which Effect UI's failure fallback
+  replaces. The smaller alternative keeps `Seat` and lets a widget's Mount act on its
+  `<tag>`, found through `drawingWidget` (`base/widget-roots.ts`). A `Seat` relay (a new
+  interface kind) and loading each widget's host code before first draw remain on the
+  page.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

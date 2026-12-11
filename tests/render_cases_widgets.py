@@ -629,6 +629,9 @@ BAD_CHARTS = {
     "bad-offset": (
         '{ariaLabel: "merged", marks: [Plot.text([{n: 1}], {y: "n", text: "n", dy: (d) => d.n})]}'
     ),
+    "bad-inset": (
+        '{ariaLabel: "merged", marks: [Plot.barY([{n: 1}], {y: "n", inset: (d) => d.n})]}'
+    ),
 }
 # A chart an agent sent in a reply, which upgrades inside a panel nobody has opened yet.
 MESSAGE_CHART = """{

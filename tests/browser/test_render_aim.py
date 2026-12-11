@@ -2779,18 +2779,20 @@ CONTROL_SHAPES = {
         "#region-faces > div",
         [("Scroller", "Own prose"), ("Fruit", None)],
     ),
-    # A picture has a name and no words to quote. An unnamed one takes its owner's anchor,
-    # and one inside a button takes the button's name.
+    # A picture, any drawing HTML embeds, has a name and no words to quote. A figure
+    # around a drawing leaves the drawing the picture, an unnamed one takes its owner's
+    # anchor, and one inside a button takes the button's name.
     "pictures": (
         '<section id="pictures">'
         '<svg aria-label="Revenue chart" width="80" height="40"><rect width="80" height="40" fill="teal"/></svg>'
-        '<figure aria-label="Cost chart"><svg width="80" height="40"><rect width="80" height="40" fill="tomato"/></svg></figure>'
+        '<figure><svg aria-label="Cost chart" width="80" height="40"><rect width="80" height="40" fill="tomato"/></svg></figure>'
         '<svg width="80" height="40"><rect width="80" height="40" fill="gold"/></svg>'
         '<button aria-label="Open chart"><svg width="80" height="40"><rect width="80" height="40" fill="green"/></svg></button>'
         '<div tabindex="0" aria-label="Chart region"><svg aria-label="Region chart" width="80" height="40"><rect width="80" height="40" fill="blue"/></svg></div>'
         '<img alt="Margin chart" width="80" height="40" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2240%22%3E%3Crect width=%2280%22 height=%2240%22 fill=%22teal%22/%3E%3C/svg%3E">'
+        '<canvas aria-label="Load chart" width="80" height="40"></canvas>'
         "</section>",
-        "#pictures svg, #pictures img",
+        "#pictures svg, #pictures img, #pictures canvas",
         [
             ("Revenue chart", None),
             ("Cost chart", None),
@@ -2798,6 +2800,7 @@ CONTROL_SHAPES = {
             ("Open chart", None),
             ("Region chart", None),
             ("Margin chart", None),
+            ("Load chart", None),
         ],
     ),
 }
@@ -3343,11 +3346,9 @@ def test_the_legend_reads_no_style_in_a_closed_tab(browser, serve):
 def test_a_design_part_s_spoken_name_says_the_words_beside_it(browser, serve):
     """The name the picker speaks for a part in Design mode says its block's words on
     each side of it, so a control far into a long paragraph is told apart by the words
-    beside it, and a control's own words after its name, said once. A picture says none
-    of its own words, since its name describes it: over a text document Design mode
-    aims at its view, a picture of the whole document, whose name would otherwise read
-    all of it twice at each move of the pointer (readings/anchor-resolution.js,
-    `controlContext`)."""
+    beside it, and a control's own words after its name, said once. Over a text
+    document Design mode names the document by its label, and reads none of its lines
+    at each move of the pointer."""
     filler = " ".join(f"word{n}" for n in range(400))
     lines = "".join(f"line {n} of the document\n" for n in range(3000))
     page = open_page(

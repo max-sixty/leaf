@@ -16,7 +16,7 @@ import { DIRECT_PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { focusBox } from "../../dom/focus-paint.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
-import { contentsRects, eachShownPart } from "../../lib/shown-box.js";
+import { DRAWING, contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {
   clippedContents,
   clippedRect,
@@ -99,14 +99,15 @@ function partsOf(target: Element) {
 
 // What a pin keeps off across a band of the page (`cover`): every run of words, as far
 // as the boxes holding it show it (a word clipped to nothing for a screen reader alone,
-// as `.lf-quiet` is, covers nothing), each box that paints what no text node says (an
-// image, a drawing, a widget's shadow tree), and every control, which `controls` also
-// lists, since a pin with no clear seat may stand over words but not over a control a
-// press would then miss. A box's fill, rule or shadow is not cover: a pin over the empty
-// part of a card hides nothing. The target, and a box that holds it, are not ones to
-// avoid, since the pin stands on them. The walk leaves any subtree whose box misses the
-// band, and finds the children that meet it in an index the pass shares (`childIndex`),
-// so a long page costs each pin what lies near its target.
+// as `.lf-quiet` is, covers nothing), each box that paints what no text node says (a
+// drawing, lib/shown-box.js `DRAWING`, or a widget's shadow tree, read whole, while the
+// walk reaches the drawings and words a light widget draws), and every control, which
+// `controls` also lists, since a pin with no clear seat may stand over words but not
+// over a control a press would then miss. A box's fill, rule or shadow is not cover: a
+// pin over the empty part of a card hides nothing. The target, and a box that holds it,
+// are not ones to avoid, since the pin stands on them. The walk leaves any subtree whose
+// box misses the band, and finds the children that meet it in an index the pass shares
+// (`childIndex`), so a long page costs each pin what lies near its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
@@ -127,7 +128,6 @@ function partsOf(target: Element) {
 // neighbour's box reads as the neighbour's even over its empty padding, as a card's pin
 // in the gap between board columns reads as the next column's card (`seatsBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
-const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
 // Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
 // frame wears the child's focus ring (surfaces.css); they are regions, not presses.
@@ -322,7 +322,7 @@ function coverIn(
       if (
         !boxless &&
         !holds &&
-        (sealed || node.matches(OPAQUE) || control) &&
+        (sealed || node.matches(DRAWING) || control) &&
         node.checkVisibility()
       ) {
         const shown = clippedRect(box, node, bands, stop);

@@ -187,7 +187,6 @@ dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	3
 dom-read	packages/default/widgets/lf-tabs.ts	HideDrawer	1
 dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	2
 dom-read	packages/default/widgets/lf-tabs.ts	TrackStrip	1
-dom-read	packages/default/widgets/lf-tabs.ts	childOf	2
 dom-read	packages/default/widgets/lf-tabs.ts	createPanelSearchIndex	5
 dom-read	packages/default/widgets/lf-tabs.ts	showTab	2
 dom-read	packages/default/widgets/lf-text-document.ts	Readings	28

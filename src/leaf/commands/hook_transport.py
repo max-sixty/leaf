@@ -206,19 +206,22 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     return lines
 
 
-def restart(obligations: list[dict], turn: str) -> str:
+def restart(obligations: list[dict], state: dict) -> str:
     """What to do about owed updates a start covers that no longer holds them, which
     hold the turn until it answers them or starts them again
     (`activity.turn_obligations`, `activity.start_holds`): named only for such updates,
     so an update nobody is at work on is never offered a start in place of its
-    answer. A start the running `turn` wrote is left out: Stop holds the turn over
-    one only where no work goes on to carry it, so the turn owes the answer."""
+    answer. Only the claimant's own starts are named, since another session's work
+    is that session's to restart, and one its running turn wrote is left out: Stop
+    holds the turn over one only where no work goes on to carry it, so the turn owes
+    the answer."""
     items = list(
         dict.fromkeys(
             start["item"]
             for obligation in obligations
             for start in obligation["started_by"]
-            if start.get("turn") not in (None, turn)
+            if start.get("session") == state["claim_session"]
+            and start.get("turn") != state["turn"]
         )
     )
     if not items:
@@ -444,7 +447,7 @@ def remedies(
         if owed:
             reasons.append(
                 (
-                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}{restart(owed, plan.state['turn'])}.",
+                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}{restart(owed, plan.state)}.",
                     ANSWER_INSTRUCTION,
                 )
             )

@@ -651,12 +651,13 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         watch.release()
 
 
-def left_owed(page: PageTransaction) -> list[dict]:
+def left_owed(page: PageTransaction, work: "WorkState | None" = None) -> list[dict]:
     """The updates and stalled to-dos the claimant's closed turn left owed and no
-    prompt has named since their newest progress (`wake.left_owed_page`). The Stop
-    hook lets such a turn end on its answer, and the watch wakes a turn of its own
-    for them, whose prompt hook names them."""
-    updates, todos = left_owed_page(page)
+    prompt has named since their newest progress (`wake.left_owed_page`), read
+    from `work` where the caller has read it. The Stop hook lets such a turn end
+    on its answer, and the watch wakes a turn of its own for them, whose prompt
+    hook names them."""
+    updates, todos = left_owed_page(page, work)
     return [*updates, *todos]
 
 
@@ -796,25 +797,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         settled_monotonic=settled,
     )
 
-    # What `left_owed` found on each page, by the log, the turn and the harness's
-    # word on the session it read, so a pass that finds nothing changed folds no
-    # page. The session's background work ending lapses the starts it carried
-    # without a log write (`activity.start_holds`).
-    owed: dict[Path, tuple[tuple, list[dict]]] = {}
-
-    def reminders(page: PageTransaction) -> list[dict]:
-        claim = page.active_claim
-        live = harness.live_turn() or {}
-        key = (
-            len(page.events),
-            claim and claim["turn"],
-            claim and claim["turn_closed"],
-            tuple(sorted(live.items())),
-        )
-        if (kept := owed.get(page.page_dir)) is None or kept[0] != key:
-            owed[page.page_dir] = kept = (key, left_owed(page))
-        return kept[1]
-
     def wakes_for(reading: PageTick) -> tuple[Wake, list[dict]] | None:
         """What the session would wake for on this page, with the events behind
         it: new input; or, unless Escape ended the turn, an answer the closed turn
@@ -828,7 +810,10 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             return "input", inputs
         if interrupted:
             return None
-        if left := reminders(page):
+        # The pass's own reading of the page's work, which each pass takes afresh,
+        # so a start that lapses with no write, as when the session's background
+        # work ends or another session's start goes quiet, is read at the next.
+        if left := left_owed(page, reading.work):
             return "owed", left
         return None
 

@@ -5700,8 +5700,8 @@ def test_a_mark_a_clip_would_cut_stands_inside_its_box(browser, serve, subtests)
     width, and the ring's start on a link opening a line. There the mark stands one
     band inside its box, whatever the box's kind, wholly inside the clip, at every
     scroll of it. A box the clip leaves room round keeps its kind's place, as a
-    paragraph opening a bounded block does, since the block keeps a region mark's room
-    inside its edges (prose-face.css)."""
+    paragraph opening a bounded block does, since every bounded block keeps a region
+    mark's room inside its edges, whatever its tag (prose-face.css)."""
     page = open_page(
         browser,
         serve(
@@ -5719,6 +5719,8 @@ def test_a_mark_a_clip_would_cut_stands_inside_its_box(browser, serve, subtests)
 <div style="overflow-x: auto"><p><a id="link" href="#flush">A link that opens a
   line</a> in a scroll area.</p></div>
 <div data-bound="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
+<figure data-bound="start"><p id="bounded-figure">A paragraph opening a bounded
+  figure.</p></figure>
 """,
             )
         ),
@@ -5738,7 +5740,7 @@ def test_a_mark_a_clip_would_cut_stands_inside_its_box(browser, serve, subtests)
               const offset = parseFloat(s.outlineOffset);
               const grow = offset + parseFloat(s.outlineWidth);
               const r = box.getBoundingClientRect();
-              const c = box.closest("div").getBoundingClientRect();
+              const c = box.closest("div, [data-bound]").getBoundingClientRect();
               return {
                 offset,
                 whole: r.left - grow >= c.left - 0.5 && r.right + grow <= c.right + 0.5
@@ -5753,6 +5755,7 @@ def test_a_mark_a_clip_would_cut_stands_inside_its_box(browser, serve, subtests)
         ("wide", True),
         ("wide-roomy", False),
         ("bounded", False),
+        ("bounded-figure", False),
     )
     for target, inside in cases:
         with subtests.test(aim=target):

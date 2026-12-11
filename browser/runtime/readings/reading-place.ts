@@ -12,10 +12,11 @@
  * quote (anchor-resolution.js, `anchorForPassage`), and that line's distance below the
  * edge. A projected passage retains that anchor's datum identity and source, so repeated
  * words on another row cannot take its place. The lines above it in its paragraph can
- * rewrap or be rewritten without moving the line the reader sees. A heading is read as
- * any block is. A run of fewer than `QUOTABLE` characters, a nav's label
- * or a list of names, is apparatus beside the reading and names no place, nor do words
- * in a stuck box, which ride with every scroll, or in a box scrolling on its own. Where
+ * rewrap or be rewritten without moving the line the reader sees. A heading or a short
+ * line names a place as a long line does, and its quote's prefix and suffix tell it
+ * apart from other copies of its words. Words in navigation (`nav`, or ARIA's
+ * `navigation` role) are routes beside the reading and name no place, nor do words in
+ * a stuck box, which ride with every scroll, or in a box scrolling on its own. Where
  * blocks stand side by side at that line, as columns do, the line is taken from the one
  * across the reader's column: where their pointer last named their place, or failing
  * that where focus stands. Failing a line, the place is the first block's section;
@@ -101,7 +102,6 @@ import {
   pageDocument,
   readsDocument,
   pageRuns,
-  quoteFrom,
   readingFrom,
   readingParts,
 } from "./passages.js";
@@ -212,8 +212,9 @@ const drawnPlace = (reading: ReadingPlace | null | undefined) => {
   return { node, top };
 };
 const LANDMARK_CAP = 160;
-// The shortest run of words that names a reading place (`capturePlace`).
-const QUOTABLE = 24;
+// Navigation as HTML and ARIA declare it, whose words name no reading place
+// (`capturePlace`).
+const NAVIGATION = "nav, [role='navigation']";
 
 // Whether a part of the page's reading (passages.js, `pageRuns`) may show words: rendered
 // (`checkVisibility`), or with a rendered child, as an element whose display is
@@ -1136,10 +1137,8 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   // where in the box the reader is (dom/geometry.js, `stuckBox`).
   const range = document.createRange();
   const lineOf = (block: Element, rect: DOMRect, runs: Segment[][]) => {
+    if (closestAcross(block, NAVIGATION)) return null;
     for (const run of runs) {
-      // A run shorter than a quotable line, a nav's label or a list of names, is
-      // apparatus beside the reading rather than a place in it.
-      if (quoteFrom(run).length < QUOTABLE) continue;
       const segments = lineAt(run, boxTop, range);
       if (!segments) continue;
       const landmark = lineAnchor(segments);

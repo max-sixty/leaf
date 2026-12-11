@@ -725,19 +725,15 @@ export function holdScroll(box         )                             {
 // sequence, and in Firefox, which applies the key's scroll a frame or more later, a
 // keeper's write of a log's end meanwhile cancelled PageUp.
 //
-// Chromium can apply a wheel's scroll before it dispatches the wheel. So where the box
-// has moved the wheel's way, along the axis the wheel moves on (`wheelAxis`), since the
-// page last heard it stand (`heardAt`), the wheel found the box at that heard offset,
-// on both axes: read from where the box stands, the wheel's own `scrollend` would end
-// nothing, leaving the box the browser's for the quiet spell after its scroll ended.
-// Otherwise the wheel found the box where it stands, as a key does. A move the other
-// way is a script's or layout's, as a wheel up can't carry a box down: read from the
-// heard offset, in Firefox a log a script had jumped to its end lost the wheel up to
-// its keeper. No move along that axis says nothing of the wheel either: read from the
-// heard offset, a box that grew under a reader at its end kept its old distance from
-// the end, and the wheel's scroll to the new end ran on past its `scrollend`. A clamp
-// carries the box a wheel up's way and keeps its end where the page last heard it, so
-// its `scrollend` ends nothing of a wheel up.
+// Chromium can apply a wheel's scroll before it dispatches the wheel, so on an axis
+// where the box has moved the wheel's way since the page last heard it stand
+// (`heardAt`), the wheel found it at the heard offset: read from where it stands, the
+// wheel's own `scrollend` would end nothing, leaving the box the browser's for the quiet
+// spell. The distance from the end goes with the offset from the top. On an axis the box
+// hasn't moved along, or has moved along against the wheel, the wheel found it where it
+// stands, as a key does, and on both axes where that move against it is along the axis
+// the wheel moves on (`wheelAxis`): a wheel up can't carry a box down, so that move is a
+// script's or layout's, as a log's jump to its end is.
 // It returns where the input found the box.
 export function startReaderScroll(
   box         ,
@@ -748,14 +744,18 @@ export function startReaderScroll(
 
   {
   placed.delete(box);
-  let found = standing(box);
+  const found = standing(box);
   const heard = wheel && heardAt.get(box);
   if (wheel && heard) {
-    const [moved, by] =
-      wheelAxis(wheel) === "top"
-        ? [found.top - heard.top, wheel.deltaY]
-        : [found.left - heard.left, wheel.deltaX];
-    if (moved * by > 0) found = heard;
+    const horizontal = (found.left - heard.left) * wheel.deltaX;
+    const vertical = (found.top - heard.top) * wheel.deltaY;
+    if ((wheelAxis(wheel) === "top" ? vertical : horizontal) >= 0) {
+      if (horizontal > 0) found.left = heard.left;
+      if (vertical > 0) {
+        found.top = heard.top;
+        found.fromEnd = heard.fromEnd;
+      }
+    }
   }
   sequenceIn(box).reader = found;
   inSequence(box);

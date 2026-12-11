@@ -2335,30 +2335,24 @@ SLOTTED_PANE = leaf_page(
     )
     + "</div>",
 )
-SHADOW_PANE = """() => { document.getElementById('strip').attachShadow({mode: 'open'})
+# Give the element `host` names an open shadow root whose box scrolls what is slotted
+# into it.
+SHADOW_PANE = """(host) => { document.getElementById(host).attachShadow({mode: 'open'})
   .innerHTML = '<div id="box" style="block-size: 120px; overflow: auto">'
     + '<slot></slot></div>'; }"""
 
 
-def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
-    browser, serve
-):
-    """With the target picker open over a component whose shadow tree shows only prose,
-    the page's own script scrolls the component's box to three of the rows slotted into
-    it. Once that scroll ends, the picker's walk reaches those rows and not the prose the
-    box carried out of view. The box's scroll events stay inside the shadow tree, so a
-    picker that heard only the document's scrolls kept the targets it had read."""
-    page = open_page(browser, serve(SLOTTED_PANE))
-    page.evaluate(SHADOW_PANE)
-    rendered(page)
-    page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+def picker_heard_after_scrolling(page, host, top):
+    """Scroll the box in `host`'s shadow tree (`SHADOW_PANE`) to `top`, as the page's own
+    script does, wait for that scroll's end and the repaints it queued, then Tab through
+    the open target picker and return what it says of each target, once each."""
     page.evaluate(
-        """() => new Promise((ended) => {
-          const box = document.getElementById('strip').shadowRoot.getElementById('box');
+        """([host, top]) => new Promise((ended) => {
+          const box = document.getElementById(host).shadowRoot.getElementById('box');
           box.addEventListener('scrollend', ended, {once: true});
-          box.scrollTop = 120 + 6 * 40;
-        })"""
+          box.scrollTop = top;
+        })""",
+        [host, top],
     )
     rendered(page)
     said = page.locator(".lf-live")
@@ -2372,6 +2366,23 @@ def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
         if words in heard:
             break
         heard.append(words)
+    return heard
+
+
+def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
+    browser, serve
+):
+    """With the target picker open over a component whose shadow tree shows only prose,
+    the page's own script scrolls the component's box to three of the rows slotted into
+    it. Once that scroll ends, the picker's walk reaches those rows and not the prose the
+    box carried out of view. The box's scroll events stay inside the shadow tree, so a
+    picker that heard only the document's scrolls kept the targets it had read."""
+    page = open_page(browser, serve(SLOTTED_PANE))
+    page.evaluate(SHADOW_PANE, "strip")
+    rendered(page)
+    page.keyboard.press("s")
+    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    heard = picker_heard_after_scrolling(page, "strip", 120 + 6 * 40)
     paragraphs = [re.search(r"paragraph: ([^.]*)", words) for words in heard]
     reached = {found.group(1) for found in paragraphs if found}
     assert reached == {f"Row {n} of the pane" for n in (6, 7, 8)}, heard
@@ -2401,32 +2412,13 @@ def test_the_target_picker_offers_a_control_whose_label_scrolls_into_view(
     faces are drawn in, the label's included, not only the checkbox's."""
     page = open_page(browser, serve(LABELLED_PANES))
     for host in ("controls", "labels"):
-        page.evaluate(SHADOW_PANE.replace("'strip'", f"'{host}'"))
+        page.evaluate(SHADOW_PANE, host)
     rendered(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
-    page.evaluate(
-        """() => new Promise((ended) => {
-          const box = document.getElementById('labels').shadowRoot
-            .getElementById('box');
-          box.addEventListener('scrollend', ended, {once: true});
-          box.scrollTop = 120;
-        })"""
-    )
-    rendered(page)
-    said = page.locator(".lf-live")
-    heard = []
-    for _ in range(12):
-        previous = said.text_content()
-        page.keyboard.press("Tab")
-        expect(said).not_to_have_text(previous)
-        expect(said).to_have_text(re.compile(r"^Hint .*Enter choose target$"))
-        words = said.text_content()
-        if words in heard:
-            break
-        heard.append(words)
+    heard = picker_heard_after_scrolling(page, "labels", 120)
     assert any("control: Receive updates." in words for words in heard), heard
 
 

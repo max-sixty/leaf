@@ -1067,13 +1067,15 @@ STREAMED_LOG = (
 )
 STREAMED_LOG_PAGE = leaf_page("A log a stream feeds", STREAMED_LOG)
 
-# A page that follows its own log until the reader's input (`followUntilInput`). At
-# each of the log's `scroll` events it first puts the log at 20 px, where Leaf then
-# hears it stand, and then jumps it to its end, which the browser tells the page of
-# only at the next rendering update: so whenever the reader's key or wheel arrives, the
-# log stands at its end in a jump the page has yet to hear of. The input stops the
-# following, and at the jump's `scrollend` the page appends one line and records where
-# the log stood before and after it (`firstUpdate`).
+# A page that follows its own log until the reader's input (`followUntilInput`). It
+# starts by putting the log at its top, since the log opens at its end and a write of
+# that end may move nothing. At each of the log's `scroll` events it first puts the log
+# at 20 px, where Leaf then hears it stand, and then jumps it to its end, which the
+# browser tells the page of only at the next rendering update: so whenever the reader's
+# key or wheel arrives, the log stands at its end in a jump the page has yet to hear of.
+# The input stops the following, and at the jump's `scrollend` the page appends one
+# line and records where the log stood before it and, once Leaf has heard the line,
+# after it (`firstUpdate`).
 FOLLOWED_LOG_PAGE = leaf_page(
     "A log its page follows",
     STREAMED_LOG,
@@ -1094,18 +1096,14 @@ window.followUntilInput = (log) => new Promise((ready) => {
     window.firstUpdate = new Promise((observed) => {
       log.addEventListener("scrollend", () => {
         const before = log.scrollTop;
-        const observer = new MutationObserver(() => {
-          observer.disconnect();
-          queueMicrotask(() => observed({ before, after: log.scrollTop }));
-        });
-        observer.observe(log, { childList: true });
         log.append(Object.assign(document.createElement("p"), { textContent: "New entry" }));
+        queueMicrotask(() => observed({ before, after: log.scrollTop }));
       }, { once: true });
     });
   };
   for (const type of ["keydown", "wheel"])
     window.addEventListener(type, reader, { ...options, passive: true, capture: true });
-  requestAnimationFrame(latest);
+  requestAnimationFrame(() => { log.scrollTop = 0; });
 });
 </script>""",
 )

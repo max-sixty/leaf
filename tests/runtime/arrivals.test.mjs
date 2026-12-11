@@ -666,6 +666,12 @@ test("a scroll a script holds ends once, after its release, and stays the script
   }
 });
 
+// The `scroll` and `scrollend` the browser sends for a move of `box` it has made.
+const scrolled = (/** @type {Element} */ box) => {
+  box.dispatchEvent(new window.Event("scroll"));
+  box.dispatchEvent(new window.Event("scrollend"));
+};
+
 test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {
   /** @param {number} low @param {number} high @param {number} at */
   const scroller = (low, high, at) => {
@@ -733,8 +739,7 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   // Where the browser may have applied a wheel's scroll before the wheel was heard, as
   // Chromium can, a wheel the box moved the way of found it where the page last heard
   // it, so the end of that scroll ends the reader's sequence.
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   moving.box.scrollTo({ top: 200 });
   startReaderScroll(moving.box, { deltaY: 100, deltaX: 0 });
   assert.equal(browserScrolls(moving.box), true);
@@ -743,28 +748,23 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   // A wheel up can't have carried the box down, so a move down the page has yet to hear
   // of was a script's, and the wheel found the box where it stands: that move's
   // `scrollend` ends nothing of the reader's.
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   moving.box.scrollTo({ top: 260 });
   startReaderScroll(moving.box, { deltaY: -100, deltaX: 0 });
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), true);
   moving.box.scrollTo({ top: 160 });
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), false);
   // A key's scroll comes after the key, so the key found the box where it stands, even
   // where a script's write put it there unheard: that write's own `scroll` and
   // `scrollend` end nothing of the reader's, and the end of the key's scroll does.
   moving.box.scrollTo({ top: 100 });
   startReaderScroll(moving.box);
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), true);
   moving.box.scrollTo({ top: 40 });
-  moving.box.dispatchEvent(new window.Event("scroll"));
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), false);
   moving.box.remove();
   // A script's pan across, unheard, then Chromium's move up before a wheel up: the box
@@ -773,13 +773,11 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   const wide = document.createElement("div");
   document.body.append(wide);
   wide.scrollTop = 300;
-  wide.dispatchEvent(new window.Event("scroll"));
-  wide.dispatchEvent(new window.Event("scrollend"));
+  scrolled(wide);
   wide.scrollLeft = 200;
   wide.scrollTop = 240;
   startReaderScroll(wide, { deltaY: -60, deltaX: 0 });
-  wide.dispatchEvent(new window.Event("scroll"));
-  wide.dispatchEvent(new window.Event("scrollend"));
+  scrolled(wide);
   assert.equal(readerScrolls(wide), false);
   wide.remove();
 });
@@ -796,10 +794,6 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
     });
     return { box, extent };
   };
-  const scrolled = (/** @type {Element} */ box) => {
-    box.dispatchEvent(new window.Event("scroll"));
-    box.dispatchEvent(new window.Event("scrollend"));
-  };
   // A box that grew under a reader at its end, with no scroll to say so: a wheel down
   // heard before it moves the box found it as far from its end as it now stands, so the
   // wheel's own scroll, which takes the box to its new end, ends at its `scrollend`.
@@ -815,18 +809,19 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   // A script's jump down and across, unheard, then a wheel up with a little drift across:
   // the wheel can't have carried the box down, so it found the box where it stands on
   // both axes, and the jump's own `scrollend` ends nothing of the reader's.
-  const diagonal = scroller(500);
-  diagonal.box.scrollTop = 300;
-  scrolled(diagonal.box);
-  diagonal.box.scrollTop = 400;
-  diagonal.box.scrollLeft = 100;
-  startReaderScroll(diagonal.box, { deltaY: -100, deltaX: 5 });
-  scrolled(diagonal.box);
-  assert.equal(readerScrolls(diagonal.box), true);
-  diagonal.box.scrollTop = 200;
-  scrolled(diagonal.box);
-  assert.equal(readerScrolls(diagonal.box), false);
-  diagonal.box.remove();
+  const diagonal = document.createElement("div");
+  document.body.append(diagonal);
+  diagonal.scrollTop = 300;
+  scrolled(diagonal);
+  diagonal.scrollTop = 400;
+  diagonal.scrollLeft = 100;
+  startReaderScroll(diagonal, { deltaY: -100, deltaX: 5 });
+  scrolled(diagonal);
+  assert.equal(readerScrolls(diagonal), true);
+  diagonal.scrollTop = 200;
+  scrolled(diagonal);
+  assert.equal(readerScrolls(diagonal), false);
+  diagonal.remove();
   // A reader panned across a rolling log, then a wheel straight up as the log drops its
   // widest row: the browser carries the box up and back across with the row, keeping its
   // end where it stood, and the page has yet to hear of either move. The wheel explains

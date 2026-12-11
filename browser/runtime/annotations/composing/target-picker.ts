@@ -261,8 +261,7 @@ export function createTargetPicker({
     // too, through a label scrolled apart from its control as well (dom/arrivals.js,
     // `hearScrollsAround`).
     for (const target of page)
-      for (const face of [hintElement(target), ...facesOf(target)])
-        hearScrollsAround(face);
+      for (const face of facesOf(target)) hearScrollsAround(face);
     const targets = page
       .filter(targetShown)
       .map((target) => ({

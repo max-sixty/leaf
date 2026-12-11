@@ -116,7 +116,7 @@ from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
 from leaf_dev.browser import PANEL, WINDOWS
-from leaf_dev.page_fixtures import record_run_context
+from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.review_scenario import (
     COMMENTS,
     REQUEST,
@@ -1149,9 +1149,7 @@ def isolated(
                 + "\n".join(f"  {command}" for command in left),
                 err=True,
             )
-        for name in ("events.jsonl", "observations.jsonl"):
-            if (place.page / name).exists():
-                shutil.copy(place.page / name, evidence / name)
+        copy_page_logs(place.page, evidence)
         os.environ.clear()
         os.environ.update(inherited)
         if passed:

@@ -4,8 +4,9 @@ line fork, what came of it, and whether a pages follower ran."""
 from click.testing import CliRunner
 
 from leaf.log.event_log import append_event
-from leaf.log.interaction_log import append_interactions
+from leaf.log.interaction_log import append_interactions, read_interactions
 from leaf_dev.cli import cli
+from leaf_dev.page_fixtures import copy_page_logs
 
 DROPPED = "the agent spoke in the thread, or a turn joined its round, first"
 
@@ -113,3 +114,36 @@ def test_timeline_names_what_came_of_each_line_fork(tmp_path):
     assert "c0 comment  no fork · first words —" in out
     assert "c1 comment  fork posted 1.5s · first words 2.0s (progress)" in out
     assert "c2 comment  fork dropped 2.5s (the agent spoke in the thread" in out
+
+
+def test_a_run_s_evidence_keeps_diagnostics_its_page_rotated(tmp_path, monkeypatch):
+    """A journey or eval copies its page's logs out before deleting the page, and
+    `leaf-dev logs timeline` reads that copy, so diagnostics rotated into
+    `observations/` reach the copy too."""
+    page = tmp_path / "page"
+    page.mkdir()
+    monkeypatch.setattr("leaf.log.interaction_log.MAX_OBSERVATIONS_BYTES", 200)
+    for n in range(3):
+        append_interactions(
+            page,
+            [
+                {
+                    "source": "cli",
+                    "type": "leaf_command",
+                    "command": f"c{n}",
+                    "pad": "x" * 180,
+                }
+            ],
+        )
+    append_event(
+        page,
+        {"kind": "comment", "id": "c0", "ts": at(0), "author": "user", "text": "Hi"},
+    )
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+
+    copy_page_logs(page, evidence)
+
+    commands = [row.get("command") for row in read_interactions(evidence)]
+    assert sorted(c for c in commands if c) == ["c0", "c1", "c2"]
+    assert read_interactions(evidence) == read_interactions(page)

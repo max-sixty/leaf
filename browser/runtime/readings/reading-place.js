@@ -1036,7 +1036,7 @@ const namesOneCopy = (anchor                                                    
 // The next line's middle stands below that foot.
 function* linesDown(runs             , edge        , foot        , range       ) {
   for (const run of runs) {
-    for (let from = edge; ; ) {
+    for (let from = edge; ;) {
       const segments = lineAt(run, from, range);
       const landmark = segments && lineAnchor(segments);
       if (!landmark) break;

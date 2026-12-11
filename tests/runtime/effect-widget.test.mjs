@@ -4805,7 +4805,7 @@ test("Seat shows soft failures from PendingTaskEvent rejections and drawn projec
 // A widget that starts a task the page waits for (`pending-task`) as it draws "slow",
 // which the test settles.
 /** @type {PromiseWithResolvers<void>} */
-let slowTask = Promise.withResolvers();
+let slowTask;
 const SlowTask = Html.component({
   name: "SlowTask",
   props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
@@ -4851,7 +4851,6 @@ test("a widget's task that fails after a newer reading drew it leaves that drawi
     await settled();
     slowTask.reject(new Error("task failed late"));
     await settled();
-    await settled();
     assert.equal(el()?.hasAttribute("data-lf-failed"), false);
     assert.equal(el()?.querySelector(".lf-error"), null);
     assert.equal(el()?.querySelector("output")?.textContent, "ok");
@@ -4862,7 +4861,6 @@ test("a widget's task that fails after a newer reading drew it leaves that drawi
     void pushData({ [src]: "slow" });
     await settled();
     slowTask.reject(new Error("task failed on time"));
-    await settled();
     await settled();
     assert.equal(el()?.hasAttribute("data-lf-failed"), true);
     assert.match(
@@ -4896,7 +4894,6 @@ test("a widget's task that fails on the reading an agent's revision drew fails t
     await settled();
     assert.equal(el()?.querySelector("output")?.textContent, "slow");
     slowTask.reject(new Error("task failed after the revision"));
-    await settled();
     await settled();
     assert.equal(el()?.hasAttribute("data-lf-failed"), true);
     assert.match(
@@ -4956,12 +4953,85 @@ test("a widget's task that fails on the reading a replay drew fails the widget",
     slowTask.reject(new Error("task failed after the replay"));
     await replayed;
     await settled();
-    await settled();
     assert.equal(el()?.hasAttribute("data-lf-failed"), true);
     assert.match(
       el()?.querySelector(".lf-error")?.textContent ?? "",
       /task failed after the replay/,
     );
+  } finally {
+    page.reportDefect = reportDefect;
+    mountedTree.close();
+  }
+});
+
+test("a task begun on the reading on screen that fails after a reading delivered in the same turn leaves the new drawing standing", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const src = `same-turn-${tags}`;
+  const page = documentRuntime;
+  const reportDefect = page.reportDefect;
+  page.reportDefect = () => {};
+  await pushData({ [src]: "first" });
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(el()?.querySelector("output")?.textContent, "first");
+    const task = Promise.withResolvers();
+    el()?.querySelector("output")?.dispatchEvent(new PendingTaskEvent(task.promise));
+    void pushData({ [src]: "second" });
+    await settled();
+    assert.equal(el()?.querySelector("output")?.textContent, "second");
+    task.reject(new Error("task on the first reading failed"));
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
+    assert.equal(el()?.querySelector(".lf-error"), null);
+  } finally {
+    page.reportDefect = reportDefect;
+    mountedTree.close();
+  }
+});
+
+test("the seat asks a widget's task for its outcome once", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const src = `lazy-task-${tags}`;
+  const page = documentRuntime;
+  /** @type {unknown[]} */
+  const defects = [];
+  const reportDefect = page.reportDefect;
+  page.reportDefect = (reason) => void defects.push(reason);
+  // A thenable that starts its work each time it is asked, as a lazy one does: its
+  // first run lands and any later run fails.
+  let runs = 0;
+  const lazy = {
+    then(
+      /** @type {(value: unknown) => unknown} */ onLanded,
+      /** @type {(reason: unknown) => unknown} */ onFailed,
+    ) {
+      runs += 1;
+      return (
+        runs === 1 ? Promise.resolve() : Promise.reject(new Error("ran again"))
+      ).then(onLanded, onFailed);
+    },
+  };
+  await pushData({ [src]: "ok" });
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    el()?.querySelector("output")?.dispatchEvent(new PendingTaskEvent(lazy));
+    await settled();
+    assert.equal(runs, 1);
+    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
+    assert.equal(el()?.hasAttribute("data-lf-rendered"), true);
+    assert.deepEqual(defects, []);
   } finally {
     page.reportDefect = reportDefect;
     mountedTree.close();

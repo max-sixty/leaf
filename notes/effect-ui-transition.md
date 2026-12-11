@@ -77,10 +77,6 @@ Where the plan still stops short of it:
   receipt, map onto an optimistic patch and overlay. Root `AGENTS.md` ("The document
   starts state; the log changes it") describes today's store, so that text changes with
   the maintainer.
-- **Moving a thread.** The maintainer's 8 Dec pick (item 6) draws a moving box fresh on
-  each surface and restores it. A probe in Chromium and Firefox is testing focus, undo and
-  input-method composition across a bound child's move before that pick goes back to
-  the maintainer.
 
 ## How the work proceeds
 
@@ -252,25 +248,31 @@ change no module in common.
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
    changed.
-5. **Where a thread is drawn.** The maintainer chose the thread order: this item, then
-   editing, then held news and focus, then the card, each landing alone. A thread opens
+5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
+   news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
    where the user chose or Leaf forces, and which outlet draws it is state one owner
    holds. Retires `records/thread/surfaces.ts`' claims, `threads.ts` `primaryHosts`,
    `destination.ts`'s one-shot reads, and the panel's nomination round trip. A widget
    declares which outlet offers a thread (the maintainer approved that package change);
    the reference design is branch `proof-diff-direct-thread-cards`. _Guides:_
    `05_state/40_shared-state.ts`.
-6. **Editing session.** The comment box, like replies, draws fresh on each surface and
-   is restored from the last (the maintainer's pick); words, caret, undo and the next
-   keystroke survive a move. Retires `annotations/composing/input.ts`, `selection.ts`'s
-   import-time composer, `surface.ts`'s hand moves, `drafts.ts`' listener tables and
-   `message-edit.ts`'s copies of editor state. Tests that assert the same element or zero
-   blurs across a surface move change to words, caret and undo; the same assertions
-   during an ordinary poll, where nothing moves, stay. _Test first:_ a move during an
-   input-method conversion leaves the composed text in the new field exactly once; a
-   failed save that outlives its editor keeps retrying and keeps the unload prompt and
-   the `pagehide` resend; a refused Send returns its words without displacing the next
-   draft; Tab into an empty reply is told from Tab within it.
+6. **Editing session.** The comment box moves as one box (the maintainer's pick): the
+   owner that binds threads (item 8) draws it as one keyed child, so a move between its
+   floating place and a widget's outlet keeps its node. Where the browser has
+   `moveBefore`, words, caret, undo, the next keystroke and an input-method conversion
+   survive with no focus events; the field already re-places its selection on
+   `connectedMoveCallback` and restores its caret in `focus()`, which Effect UI's
+   `insertBefore` fallback calls (a probe of Leaf's editor in Chromium and Firefox). On
+   Chrome 132, which lacks `moveBefore`, a conversion under way during a move comes out
+   doubled. Retires `annotations/composing/input.ts`, `selection.ts`'s import-time
+   composer, `surface.ts`'s hand moves (`composition.seat` and `restore`, the
+   seat-unmount rescue), `markTransferring`, `drafts.ts`' listener tables and
+   `message-edit.ts`'s copies of editor state. The same-element and zero-blur tests stay.
+   _Test first:_ a move during an input-method conversion leaves the composed text in the
+   field exactly once where `moveBefore` exists; a failed save that outlives its editor
+   keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
+   returns its words without displacing the next draft; Tab into an empty reply is told
+   from Tab within it.
 7. **Held news and focus handoff.** A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
    Leaf merely restores. Retires `held-news.ts`'s release race, `keepAcross`, `holdFocus`,
@@ -283,8 +285,10 @@ change no module in common.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
    moves one child within the root. Retires `inline.ts`' splices and rescue,
    `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. _Test first:_ a seat's Resolved disclosure opens
-   for a resolved thread. _Guides:_ `02_composition/50_bound-children.ts`.
+   and the thread's document-pass stage. A reply box that a revision no longer redraws
+   needs no restore from the box before it (`LeafText.restore`), which retires once
+   nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
+   thread. _Guides:_ `02_composition/50_bound-children.ts`.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,

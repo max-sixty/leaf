@@ -439,7 +439,12 @@ test("a heading inside a Markdown body is the widget's data, not a row of the co
         '<h2 id="after">After</h2></main></body>',
       "text/html",
     ).body;
-    const { sections } = readSourceOutline(readAtom, buildPageSource(page), "contents", 6);
+    const { sections } = readSourceOutline(
+      readAtom,
+      buildPageSource(page),
+      "contents",
+      6,
+    );
     assert.deepEqual(
       sections.map(({ label, href }) => [label, href]),
       [

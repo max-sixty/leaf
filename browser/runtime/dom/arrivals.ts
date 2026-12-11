@@ -725,18 +725,19 @@ export function holdScroll(box: Element): (landed?: boolean) => void {
 // sequence, and in Firefox, which applies the key's scroll a frame or more later, a
 // keeper's write of a log's end meanwhile cancelled PageUp.
 //
-// Chromium can apply a wheel's scroll before it dispatches the wheel, so on each axis
-// where the move from where the page last heard the box stand (`heardAt`) to where it
-// stands goes the wheel's way, the wheel found the box at the heard offset. Read from
-// where the box stands, that wheel's own `scrollend` would end nothing, leaving the box
-// the browser's for the quiet spell after its scroll ended. A move the wheel can't
-// explain on an axis, as a wheel up can't explain a box carried down or across, is a
-// script's or layout's, and on that axis the wheel found the box where it stands, as a
-// key does: in Firefox a log a script had jumped to its end otherwise lost the wheel up
-// to its keeper, and in Chromium a wide log a script had panned across did. How far the
-// box stood from its end goes with the offset it found from the top. A clamp that
-// carries the box up keeps its end where the page last heard it, so its `scrollend`
-// ends nothing of a wheel up either.
+// Chromium can apply a wheel's scroll before it dispatches the wheel. So where the box
+// has moved the wheel's way, along the axis the wheel moves on (`wheelAxis`), since the
+// page last heard it stand (`heardAt`), the wheel found the box at that heard offset,
+// on both axes: read from where the box stands, the wheel's own `scrollend` would end
+// nothing, leaving the box the browser's for the quiet spell after its scroll ended.
+// Otherwise the wheel found the box where it stands, as a key does. A move the other
+// way is a script's or layout's, as a wheel up can't carry a box down: read from the
+// heard offset, in Firefox a log a script had jumped to its end lost the wheel up to
+// its keeper. No move along that axis says nothing of the wheel either: read from the
+// heard offset, a box that grew under a reader at its end kept its old distance from
+// the end, and the wheel's scroll to the new end ran on past its `scrollend`. A clamp
+// carries the box a wheel up's way and keeps its end where the page last heard it, so
+// its `scrollend` ends nothing of a wheel up.
 // It returns where the input found the box.
 export function startReaderScroll(
   box: Element,
@@ -747,20 +748,24 @@ export function startReaderScroll(
   fromEnd: number;
 } {
   placed.delete(box);
-  const now = standing(box);
-  const heard = (wheel && heardAt.get(box)) || now;
-  const along = (moved: number, by: number = 0) =>
-    !moved || Math.sign(moved) === Math.sign(by);
-  const upright = along(now.top - heard.top, wheel?.deltaY) ? heard : now;
-  const found = {
-    top: upright.top,
-    left: along(now.left - heard.left, wheel?.deltaX) ? heard.left : now.left,
-    fromEnd: upright.fromEnd,
-  };
+  let found = standing(box);
+  const heard = wheel && heardAt.get(box);
+  if (wheel && heard) {
+    const [moved, by] =
+      wheelAxis(wheel) === "top"
+        ? [found.top - heard.top, wheel.deltaY]
+        : [found.left - heard.left, wheel.deltaX];
+    if (moved * by > 0) found = heard;
+  }
   sequenceIn(box).reader = found;
   inSequence(box);
   return found;
 }
+// The axis a wheel moves a box along: down or up where it moves that way more than
+// across, as a trackpad's scroll down does though it drifts across a little, and
+// across otherwise.
+export const wheelAxis = ({ deltaX, deltaY }: Pick<WheelEvent, "deltaX" | "deltaY">) =>
+  Math.abs(deltaY) > Math.abs(deltaX) ? "top" : "left";
 const standing = (box: Element) => ({
   top: box.scrollTop,
   left: box.scrollLeft,

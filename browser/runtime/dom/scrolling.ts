@@ -43,6 +43,7 @@ import {
   stopWhereItStands,
   watchOwner,
   watchScrollEnds,
+  wheelAxis,
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { inputs } from "../base/inputs.js";
@@ -321,15 +322,13 @@ export function aimScroll(box: Element, event: Event) {
     box,
     event instanceof WheelEvent ? event : undefined,
   );
-  // A wheel heads down or up where it moves that way more than across, as a trackpad's
-  // scroll down does though it drifts across a little. The keeper's write of the end
-  // then costs the reader that drift, and holding the end for it would leave a log
-  // entries stream into unfollowed through every such scroll.
+  // A wheel heads down or up where it moves along that axis (arrivals.js, `wheelAxis`),
+  // as a trackpad's scroll down does though it drifts across a little. The keeper's write
+  // of the end then costs the reader that drift, and holding the end for it would leave
+  // a log entries stream into unfollowed through every such scroll.
   let heads: ReaderScroll["heads"] = "across";
   if (event instanceof WheelEvent) {
-    const across = Math.abs(event.deltaX);
-    if (event.deltaY > across) heads = "down";
-    else if (-event.deltaY > across) heads = "up";
+    if (wheelAxis(event) === "top") heads = event.deltaY > 0 ? "down" : "up";
   } else if (event instanceof KeyboardEvent) {
     const shifted = event.key === " " && event.shiftKey;
     heads = UP_KEYS.has(event.key) || shifted ? "up" : "down";

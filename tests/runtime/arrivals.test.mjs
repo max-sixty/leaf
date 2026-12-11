@@ -767,33 +767,16 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(readerScrolls(moving.box), false);
   moving.box.remove();
-  // A wheel's way is read on each axis. A script's pan across, unheard, leaves a wheel up
-  // the box's offset across as it stands, and Chromium's move up before the wheel stays
-  // the wheel's own, so that scroll's end ends the reader's sequence.
+  // A script's pan across, unheard, then Chromium's move up before a wheel up: the box
+  // moved the wheel's way along the axis it moves on, so that move stays the wheel's own,
+  // and that scroll's end ends the reader's sequence.
   const wide = document.createElement("div");
   document.body.append(wide);
-  let top = 300;
-  let left = 0;
-  Object.defineProperties(wide, {
-    clientHeight: { value: 100 },
-    scrollHeight: { value: 400 },
-    clientWidth: { value: 100 },
-    scrollWidth: { value: 400 },
-    scrollTop: { get: () => top },
-    scrollLeft: { get: () => left },
-    scrollTo: {
-      value: (
-        /** @type {ScrollToOptions} */ { top: down = top, left: across = left },
-      ) => {
-        top = down;
-        left = across;
-      },
-    },
-  });
+  wide.scrollTop = 300;
   wide.dispatchEvent(new window.Event("scroll"));
   wide.dispatchEvent(new window.Event("scrollend"));
-  wide.scrollTo({ left: 200 });
-  wide.scrollTo({ top: 240 });
+  wide.scrollLeft = 200;
+  wide.scrollTop = 240;
   startReaderScroll(wide, { deltaY: -60, deltaX: 0 });
   wide.dispatchEvent(new window.Event("scroll"));
   wide.dispatchEvent(new window.Event("scrollend"));

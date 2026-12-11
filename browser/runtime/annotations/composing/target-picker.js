@@ -215,9 +215,12 @@ export function createTargetPicker({
   // visibility before geometry so those descendants cost no box reads. A display: contents
   // addressable has no box of its own and stays eligible through a visible child.
   const hintElement = (target              ) => target.controlElement ?? target.element;
+  // The elements a target shows through, as a control shows through its labels too.
+  const facesOf = (target              ) =>
+    target.controlFaces ?? [hintElement(target)];
   const targetBounds = (target              , reading                  ) =>
     union(
-      (target.controlFaces ?? [hintElement(target)])
+      facesOf(target)
         .map((face) => ({ face, rect: reading.visibleBounds(face) }))
         .flatMap(({ face, rect }) =>
           rect && reading.exposes(face, rect) ? [rect] : [],
@@ -254,9 +257,12 @@ export function createTargetPicker({
   function visibleTargets() {
     const reading = room();
     const page = readTargets().filter((target) => !inChrome(hintElement(target)));
-    // Before the test of view, so a target out of view is heard too (dom/arrivals.js,
+    // Every element the test of view reads, before it, so a target out of view is heard
+    // too, through a label scrolled apart from its control as well (dom/arrivals.js,
     // `hearScrollsAround`).
-    for (const target of page) hearScrollsAround(hintElement(target));
+    for (const target of page)
+      for (const face of [hintElement(target), ...facesOf(target)])
+        hearScrollsAround(face);
     const targets = page
       .filter(targetShown)
       .map((target) => ({

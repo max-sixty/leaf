@@ -22,28 +22,28 @@ resetting module memory).
 
 ## A page script
 
-Because Leaf's Effect UI tree owns the page's authored DOM, page scripts outside an
-undeclared custom element may read the DOM, measure geometry, listen to events, and
-perform user-level acts (focus, click, fullscreen, media playback), without adding,
-removing, moving, restyling, or rewriting authored or drawn nodes (`page check --render`
-reports DOM mutations on authored plain elements).
+A part that a script draws, such as a filtered log, an animation or a readout, goes in an
+element of its own. There are two kinds:
 
-When page code needs to draw interactive UI, animations, or derived readouts, choose one
-of two routes:
-
-- **A declared page widget (`page/widgets/<tag>.js`):** declare the tag in
+- **A custom element you define (`customElements.define`)** is ordinary web code. Use any
+  hyphenated tag absent from the composed registry (for example `<spring-demo>`). Leaf
+  renders the host, sets the markup you wrote inside it once, and never changes it
+  again, so `connectedCallback` can draw there with `innerHTML`, SVG, a canvas or a
+  library. The user can comment on the words and rows it draws. Give each row an `id`, so
+  that a comment on the row stays with it through redraws. When drawing runs
+  asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and static
+  export wait for it.
+- **A page widget (`page/widgets/<tag>.js`)** is a component in Leaf's framework. It suits
+  a part that records the user's answer or follows a `data/` source. Declare the tag in
   `page/registry.json` and export `defineWidget(tag, Component, options)` as `default`
-  from `page/widgets/<tag>.js` (`extending-leaf.md`, "Widget components and lifecycle").
-  Leaf loads it through `Seat` and composes it with Effect UI shares (importing share
-  keys from `/widgets/<tag>.js`), declared `inputs`/`outputs`, passages, and live
-  revisions.
-- **An undeclared custom element (`customElements.define`):** use any hyphenated tag
-  absent from the composed registry (for example `<spring-demo>`). Leaf renders the empty
-  host element, runs `element.setHTMLUnsafe(innerMarkup)` once, and never diffs inside it,
-  so `connectedCallback` owns everything inside that subtree (canvas, SVG, DOM controls,
-  animation frames). When drawing runs asynchronously, dispatch a `PendingTaskEvent`
-  (`pending-task`) so readiness and static export wait for it. Passage anchors inside an
-  undeclared custom element resolve only by visible words and do not survive replacement.
+  (`extending-leaf.md`, "Widget components and lifecycle"). Leaf loads it through `Seat`
+  and composes it with Effect UI shares (importing share keys from `/widgets/<tag>.js`),
+  declared `inputs`/`outputs`, passages, and live revisions.
+
+Leaf draws the rest of the page's markup itself, so a script outside those elements may
+read the DOM, measure geometry, listen to events, and perform user-level acts (focus,
+click, fullscreen, media playback), without adding, removing, moving, restyling, or
+rewriting nodes (`page check --render` reports DOM mutations on authored plain elements).
 
 Leaf asks four things of page code:
 

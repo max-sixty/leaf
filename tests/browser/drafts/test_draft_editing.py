@@ -672,7 +672,7 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
 # delimiters, HTML entities, and media-only or empty external links.
 GLYPH_PARITY_DRAFT = """Opening anchor line.
 
-External links: [first](https://example.com), [sparkjoy](https://github.com/max-sixty/sparkjoy), which continues, and https://example.com/way, end.
+External links: [P](https://example.com)., [sparkjoy](https://github.com/max-sixty/sparkjoy), which continues, and https://example.com/T. end.
 
 Kerning: T[o](#sec) [replay](#sec), ~~stray~~, V\\., and y\\, end.
 

@@ -153,6 +153,31 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   }
 });
 
+test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
+  const { loadMarkdown, markdownFileFragment, renderMarkdown } =
+    await import("/runtime/lib/markdown.js");
+  const { pageLinks } = await import("/runtime/records/page-markdown.js");
+  await loadMarkdown();
+  const body = document.createElement("div");
+  body.innerHTML = renderMarkdown(
+    "[text](https://example.com) [](https://example.com) [![alt](/p.png)](https://example.com) [![alt](/p.png) label](https://example.com) [local](/x)",
+    pageLinks,
+    false,
+  );
+  const marked = [...body.querySelectorAll("a")].map((a) =>
+    a.hasAttribute("data-lf-external"),
+  );
+  assert.deepEqual(marked, [true, false, false, true, false]);
+  const frag = await markdownFileFragment(
+    '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
+    pageLinks,
+  );
+  assert.deepEqual(
+    [...frag.querySelectorAll("a")].map((a) => a.hasAttribute("data-lf-external")),
+    [true, false, false],
+  );
+});
+
 test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds its source", async () => {
   const { loadMarkdown, makeMarkdown, markdownSourceOffset } =
     await import("/runtime/lib/markdown.js");

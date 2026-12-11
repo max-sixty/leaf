@@ -23,13 +23,17 @@ import { alignText } from "./text-alignment.js";
 
 
 
-/** How a host writes the links and pictures a reading admits. `link(href)` gives
- * attributes for a link's opening tag, an `href` among them taking the written one's
+/** How a host writes the links and pictures a reading admits. `link(href, children)` gives
+ * attributes for a link's opening tag, receiving the link's text and child tag names so a
+ * host can classify media-only or empty links; an `href` among them takes the written one's
  * place. `picture(image)` gives the node to write for an image the reading built: the
  * image, changed or not, or an element holding it. The image stands in an inert
  * document, where the browser fetches nothing, so `picture` makes any element it adds
  * in `image.ownerDocument`: one from the live `document` would adopt the image there and
  * fetch its source. Only the markup of what `picture` returns is kept. */
+
+
+
 
 
 
@@ -121,11 +125,18 @@ export async function markdownFileFragment(
 )                            {
   const parsed = document.createElement("template");
   parsed.innerHTML = await renderFile(text);
-  for (const link of parsed.content.querySelectorAll("a[href]"))
+  for (const link of parsed.content.querySelectorAll("a[href]")) {
+    const children                                        = [];
+    for (const node of link.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) children.push(node.textContent ?? "");
+      else if (node.nodeType === Node.ELEMENT_NODE)
+        children.push({ tag: (node           ).localName });
+    }
     for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href")          ) ?? {},
+      links.link?.(link.getAttribute("href")          , children) ?? {},
     ))
       link.setAttribute(name, value);
+  }
   // An image of an HTML `<picture>` stays its own, since its sources choose among
   // themselves only while it stands in the `<picture>`.
   const picture = links.picture;
@@ -1077,12 +1088,34 @@ export function makeMarkdown(
   // pass. Entities and escapes are text there, just as they are in document prose.
   markdown.renderer.rules.text_special = (tokens, at) =>
     markdown.utils.escapeHtml(parserItem(tokens, at).content);
+  const linkChildren = (tokens                        , openAt        ) => {
+    const children                                        = [];
+    let depth = 1;
+    for (let i = openAt + 1; i < tokens.length && depth > 0; i++) {
+      const inner = parserItem(tokens, i);
+      if (inner.type === "link_open") depth++;
+      else if (inner.type === "link_close") depth--;
+      else if (inner.type === "image")
+        children.push(
+          admittedUrl(inner.attrGet("src")) !== null ? { tag: "img" } : inner.content,
+        );
+      else if (inner.type === "text" || inner.type === "text_special")
+        children.push(inner.content);
+      else if (inner.type === "code_inline") children.push({ tag: "code" });
+      else if (inner.type === "hardbreak") children.push({ tag: "br" });
+      else if (inner.type === "html_inline") {
+        const tag = /^<([a-z][\w-]*)/i.exec(inner.content)?.[1]?.toLowerCase();
+        if (tag) children.push({ tag });
+      } else if (inner.nesting === 1 && inner.tag) children.push({ tag: inner.tag });
+    }
+    return children;
+  };
   markdown.renderer.rules.link_open = (tokens, at, options, env, renderer) => {
     const token = parserItem(tokens, at);
     const href = token.lfSource?.url;
     if (href === null || href === undefined) return "";
-    for (const [name, value] of Object.entries(linksOf(env)?.link?.(href) ?? {}))
-      token.attrSet(name, value);
+    const attrs = linksOf(env)?.link?.(href, linkChildren(tokens, at));
+    for (const [name, value] of Object.entries(attrs ?? {})) token.attrSet(name, value);
     return renderer.renderToken(tokens, at, options);
   };
   markdown.renderer.rules.link_close = (tokens, at, options, _env, renderer) => {

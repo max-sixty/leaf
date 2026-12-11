@@ -1646,7 +1646,6 @@ export function createMarginProjection({
         touch: false,
         keys: ["Escape"],
         title: "dismiss thread",
-        commandReferenceWhen: () => Boolean(pageMapRung(readAtom, false)),
         when: (get) => Boolean(pageMapRung(get)),
         run: () => pageMapRung(readAtom)?.out(),
       },

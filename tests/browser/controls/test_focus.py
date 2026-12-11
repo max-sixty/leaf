@@ -819,7 +819,6 @@ def test_a_reference_command_finishes_its_gesture_before_a_newer_control(
     search.fill("comment on the control")
     command = page.get_by_role("option", name=re.compile(r"^Comment on the control\b"))
     expect(command).to_be_visible()
-    expect(command).to_have_attribute("data-lf-available", "true")
     with held_frames(page):
         box = command.bounding_box()
         assert box is not None

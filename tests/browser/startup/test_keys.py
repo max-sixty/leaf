@@ -263,7 +263,8 @@ def test_the_help_overlay_answers_to_one_owner(browser, serve):
                   title: 'a project widget using the same heading' }] });
         }"""
     )
-    page.keyboard.press("?")
+    # On a draft, where both declarations stand.
+    page.locator("lf-draft").first.get_by_role("button", name="Edit").focus()
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
     expect(

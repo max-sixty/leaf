@@ -104,10 +104,7 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 // owner contributes its own as it is constructed in `mountApplication`.
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import {
-  commandReferenceDialog,
-  mountCommandReference,
-} from "./runtime/panel/page-keys/command-reference.js";
+import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
@@ -331,13 +328,7 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(
-        aimLayer,
-        liveEl,
-        mediaViewer,
-        commandReferenceDialog,
-        inspectEl,
-      );
+      chromeForeground.append(aimLayer, liveEl, mediaViewer, inspectEl);
       chromeRoot.append(
         legendRoot,
         marginBarLayer,
@@ -386,7 +377,7 @@ async function boot() {
       );
       app.mountRead();
       goToSequence.mountGoToSequence();
-      mountCommandReference({
+      declareCommandReference({
         beforeOpening: () => {
           goToSequence.setGoToSequence(false);
           reactions.setReact(false);

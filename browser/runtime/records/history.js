@@ -1001,15 +1001,21 @@ export function mountHistory({
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
       const record = event.destination.getState()                           ;
-      const restoration = beginRestoration(
-        record ?? null,
-        retainUserIntent({ count: entryInputCount }),
-        event.signal,
-      );
-      const mayReturn = restoration.intent;
-      const claim = entryView?.(url, mayReturn) ?? null;
       const applied = traversalApplied(event.signal);
-      const traverse = async () => {
+      // The return reads the user's intent once the step has committed, from where
+      // that leaves them: a layer that belongs to the place the step leaves closes as
+      // it commits, returning them to where they stood as it opened, as the command
+      // reference does (panel/page-keys/command-reference.js, `KeepPlace`).
+      const start = () => {
+        const restoration = beginRestoration(
+          record ?? null,
+          retainUserIntent({ count: entryInputCount }),
+          event.signal,
+        );
+        return restoration.run(traverse(restoration.intent));
+      };
+      const traverse = (mayReturn                       ) => async () => {
+        const claim = entryView?.(url, mayReturn) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
@@ -1078,11 +1084,7 @@ export function mountHistory({
             }),
           );
       };
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: () => restoration.run(traverse),
-      });
+      event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash

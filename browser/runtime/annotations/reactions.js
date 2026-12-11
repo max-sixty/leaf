@@ -571,9 +571,6 @@ export function createReactionController({
     title: "With reactions open",
     ready: savedReadingSettled,
     escape: "inner",
-    // Opening the modal reference dismisses this transient mode. Its section still reads
-    // the liveness captured at that boundary rather than listing every conditional choice.
-    liveInCommandReference: true,
     at: (get) => get(reactArmed.atom),
     // The open list is where the mode stands. The margin's list has no node of its own
     // and stands wherever its entry does.

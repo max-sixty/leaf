@@ -4,7 +4,12 @@ widgets' initial state and replay, undo, refusals and the Done press."""
 import pytest
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
-from render_cases_interaction import MARKDOWN_REPLY, THREAD_OBLIGATIONS, live_url
+from render_cases_interaction import (
+    MARKDOWN_REPLY,
+    THREAD_OBLIGATIONS,
+    live_url,
+    panel_comment,
+)
 from render_cases_navigation import actions
 from render_harness import (
     RELEASE_FOCUS,
@@ -21,6 +26,7 @@ from render_harness import (
     post_event,
     press_draft_control,
     refuse,
+    rendered,
     round_trip,
     stamp_page,
     told,
@@ -122,6 +128,30 @@ def test_a_reply_renders_its_markdown_and_a_suggestion_shows_its_characters(
         body = open_panel_thread(page, "s1").locator(".lf-msg-body.lf-suggest-body")
         expect(body).to_have_text("Retry up to *five* times.")
         expect(body.locator("em")).to_have_count(0)
+    with subtests.test("edited"):
+        # An edit keeps the link's node and redraws the words beside it, so the mark that
+        # says the link leaves the page stays with it.
+        asked = panel_comment(d, "Read [the log](https://example.com/log) first.")
+        told(page)
+        view = open_panel_thread(page, asked)
+        body = view.locator(".lf-msg-body")
+        link = body.locator("a")
+        expect(link).to_have_attribute("data-lf-external", "")
+        post_event(
+            page,
+            url.rsplit("/versions/", 1)[0] + "/api/event",
+            data={
+                "kind": "edit",
+                "message": asked,
+                "base": asked,
+                "text": "Read [the log](https://example.com/log) last.",
+            },
+        )
+        told(page)
+        page.locator(".lf-fp-head .lf-thread-news").click()
+        expect(body).to_have_text("Read the log last.")
+        rendered(page)
+        expect(link).to_have_attribute("data-lf-external", "")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["draft", "async-body"])

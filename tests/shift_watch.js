@@ -2809,7 +2809,13 @@
       );
     }
   };
+  // Which controls take text is the runtime's, read through its check API once the
+  // page presents. Until that import lands, a caret key an editor handles itself
+  // reads as a scroll that carried its aim, so the harness hands a page over only
+  // once the watch is connected (`render_harness.py`, `navigate`).
   let checkTypesText = null;
+  let connected = Promise.resolve();
+  window.lfShiftsConnected = () => connected;
   const connectContinuity = () => {
     if (
       continuityAttached ||
@@ -2823,7 +2829,7 @@
     // A navigation can cut this import off. The harness reports an import the browser
     // could not complete from its failed load (`render_harness.py`,
     // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    void window.__lfCheckApi().then(
+    connected = window.__lfCheckApi().then(
       ({ typesText, watchReadingContinuity, readingIsContinuous }) => {
         checkTypesText = typesText;
         if (!readingIsContinuous()) onContinuity(false);

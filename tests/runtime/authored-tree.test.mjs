@@ -513,6 +513,32 @@ test("duplicate PendingTaskEvent with the same promise does not leak a rendering
   }
 });
 
+test("a task dispatched outside a seat is asked for its outcome once", async () => {
+  const unseated = document.createElement("div");
+  document.body.append(unseated);
+  // A thenable that starts its work each time it is asked, as a lazy one does.
+  let runs = 0;
+  const { promise, resolve } = Promise.withResolvers();
+  const lazy = {
+    then(
+      /** @type {(value: unknown) => unknown} */ onLanded,
+      /** @type {(reason: unknown) => unknown} */ onFailed,
+    ) {
+      runs += 1;
+      return promise.then(onLanded, onFailed);
+    },
+  };
+  try {
+    unseated.dispatchEvent(new PendingTaskEvent(lazy));
+    resolve();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(runs, 1);
+  } finally {
+    unseated.remove();
+  }
+});
+
 test("widget A statically importing B that calls defineWidget and throws fails B's Seat", async () => {
   adoptRegistry({
     "lf-parent-a": {},

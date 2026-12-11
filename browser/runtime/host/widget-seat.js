@@ -160,7 +160,7 @@ import { leafServicesLayer } from "./leaf-services.js";
 
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
-// Keyed by a DOM `PendingTaskEvent`'s promise.
+// Keyed by the one native promise each `PendingTaskEvent`'s task settles through.
 
 // Where a value a seat passed came from: the binding it was read through and its
 // snapshot there.
@@ -1779,13 +1779,16 @@ function handlePendingTask(event                  ) {
       },
     });
   }
-  if (entry.holds.has(event.complete)) return;
-  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
+  // Each later `Promise.all` over the holds asks this promise, not the task, so a lazy
+  // thenable, which starts its work each time it is asked, runs once.
+  const complete = Promise.resolve(event.complete);
+  if (entry.holds.has(complete)) return;
+  entry.holds.set(complete, owner.isConnected ? holdRendering() : null);
   const done = () => {
-    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
-    entry.holds.delete(event.complete);
+    entry.holds.get(complete)?.(owner.isConnected ? "settle" : "cancel");
+    entry.holds.delete(complete);
   };
-  Promise.resolve(event.complete).then(done, done);
+  complete.then(done, done);
   if (owner.isConnected) {
     entry.handle ??= attachApplicationPresentation(entry.regionName);
     entry.handle

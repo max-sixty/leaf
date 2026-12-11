@@ -4,14 +4,11 @@
    Every runtime surface and widget root in a document shares its `AtomRegistry`
    (readings/effect-root.ts), so `UiAtom` readers and writers operate on the same
    reactive graph while isolated documents (iframes, tests) stay apart. Background
-   loops (state-feed, live-leaves, interaction-log, drafts, delivery, user-view) run
-   through `documentRuntime.fork(...)` or `documentRuntime.makeHandle(...)` instead of
-   wiring per-module `Effect.runCallback` defect handlers or manual cancel slots:
-   unexpected non-interrupt failures route to one central reporter (wired to
-   `reportCarried` when the application mounts), and `close()` closes the document's
-   `Scope` to cancel every active fiber synchronously. `makeHandle` is a transitional
-   seam for module-level singletons until the composition-root transition moves each
-   transport loop into a scoped Layer service that owns its own `FiberHandle`.
+   fibers running outside a root Layer use `documentRuntime.fork(...)` or
+   `documentRuntime.makeHandle(...)` instead of wiring per-module `Effect.runCallback`
+   defect handlers or manual cancel slots: unexpected non-interrupt failures route to one
+   central reporter (`setDefectReporter`, wired to `LayerClient.reportCarried`), and
+   `close()` closes the document's `Scope` to cancel every active fiber synchronously.
 
    Effect UI fails an instance whose view, update, Command, Subscription or Mount
    throws, as a seat whose subscription calls something that isn't there, draws it
@@ -175,22 +172,6 @@ export const syncScheduler = Layer.succeed(
   Scheduler.Scheduler,
   new Scheduler.MixedScheduler("sync"),
 );
-
-export const defectLoggerLayer = (reportDefect                ) =>
-  Logger.layer(
-    [
-      Logger.make(({ logLevel, message, cause }) => {
-        if (logLevel !== "Error" && logLevel !== "Fatal") return;
-        if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
-        const label = (Array.isArray(message) ? message : [message])
-          .map(String)
-          .join(" ");
-        const reason = cause.reasons.length ? Cause.squash(cause) : label;
-        setTimeout(() => reportedFailure(reason) || reportDefect(reason, label));
-      }),
-    ],
-    { mergeWithExisting: true },
-  );
 
 /** The current page document's shared Effect runtime. */
 export const documentRuntime                  = documentRuntimeFor(document);

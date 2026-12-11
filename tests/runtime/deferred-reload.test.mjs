@@ -38,9 +38,10 @@ prefocused.type = "text";
 document.body.append(prefocused);
 prefocused.focus();
 
-const { provideCoreServices } = await import("./core-services.mjs");
-provideCoreServices();
-const { getService } = await import("/runtime/base/document-context.js");
+const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+provideDocumentLayer(document, makeCoreServicesLayer(document));
 const { isTyping, onCurrentLocation, whenNotTyping } =
   await import("/runtime/dom/focus.js");
 const { LayerClient } = await import("/runtime/transport/layer-client.js");

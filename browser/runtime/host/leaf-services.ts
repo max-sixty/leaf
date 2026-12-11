@@ -8,7 +8,7 @@
    Each service runs in the task of the input that asked. */
 import { Command, type Context, Effect, Layer, Schema } from "/vendor/effect-ui.js";
 import { CommandDispatch, PageNavigation, ThreadActions } from "./app-services.js";
-import { getService } from "../base/document-context.js";
+import { documentContextFor, getService } from "../base/document-context.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
@@ -212,9 +212,13 @@ const requested = <A>(asked: () => Promise<A>) =>
 
 // Shared command services that depend on no host element.
 const sharedServicesLayer = Layer.mergeAll(
-  Announce.toLayer(({ words }) =>
-    Effect.sync(() => {
-      getService(Notifications).announce(words);
+  Announce.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      return ({ words }) =>
+        Effect.sync(() => {
+          notifications.announce(words);
+        });
     }),
   ),
   OpenThread.toLayer(({ thread, part, message }) =>
@@ -252,7 +256,7 @@ const sharedServicesLayer = Layer.mergeAll(
 export const leafServicesLayer = (
   identity: WidgetIdentity,
   host?: () => Element | null,
-): Layer.Layer<LeafServices> => {
+): Layer.Layer<LeafServices, never, Notifications> => {
   const liveHost = (): Element | null => host?.() ?? null;
   const scopedFrom = (): Element | null =>
     identity.scope.kind === "page" ? null : liveHost();
@@ -372,15 +376,22 @@ export const leafServicesLayer = (
 export const leafServices =
   (element: Element) =>
   <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
-    Effect.provide(
-      effect,
-      leafServicesLayer(
-        Object.freeze({
-          id: element.id,
-          tag: element.localName,
-          scope: PAGE_OUTPUT_SCOPE,
-        }),
-        () => element,
+    effect.pipe(
+      Effect.provide(
+        leafServicesLayer(
+          Object.freeze({
+            id: element.id,
+            tag: element.localName,
+            scope: PAGE_OUTPUT_SCOPE,
+          }),
+          () => element,
+        ).pipe(
+          Layer.provide(
+            Layer.succeedContext(
+              documentContextFor<Notifications>(element.ownerDocument),
+            ),
+          ),
+        ),
       ),
     );
 

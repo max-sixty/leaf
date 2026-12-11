@@ -138,7 +138,7 @@ NAMED = (
     ),
     ("dom/widget-elements.ts", "responseAction"),
     ("records/thread/replies.ts", "replyStateAtom rowSurfaces sendSurfaces"),
-    ("records/drafts.ts", "draftListeners listenToDraft tellDraft draftCache writing"),
+    ("records/drafts.ts", "draftListeners listenToDraft tellDraft draftCache"),
     (
         "records/draft-editors.ts",
         "editorsByContext editorsByField prefixHosts watchDraft",

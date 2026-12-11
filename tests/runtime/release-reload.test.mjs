@@ -30,10 +30,11 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 };
 // The previous release's assets are gone once the edge has moved on.
 globalThis.fetch = async () => new Response("gone", { status: 404 });
-const { provideCoreServices } = await import("./core-services.mjs");
-const { getService } = await import("/runtime/base/document-context.js");
+const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 const { LayerClient } = await import("/runtime/transport/layer-client.js");
-provideCoreServices();
+provideDocumentLayer(document, makeCoreServicesLayer(document));
 const layerClient = getService(LayerClient);
 
 // The registry's path is named by its bytes, so after a deploy that leaves them alone

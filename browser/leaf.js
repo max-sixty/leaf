@@ -11,7 +11,6 @@ import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-chi
 import "./runtime/stage-integration.js";
 import "./runtime/host/widget-seat.js";
 import {
-  DocumentConfig,
   offlineInteractive,
   runtime,
   annotationMode,
@@ -20,7 +19,7 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
-import { mountDocument } from "./runtime/document-root.js";
+import { makeCoreServicesLayer, mountDocument } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
@@ -32,14 +31,6 @@ import {
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
 import { LayerClient } from "./runtime/transport/layer-client.js";
-import { leafHttpLayer } from "./runtime/transport/http.js";
-import { Traffic } from "./runtime/transport/traffic.js";
-import { InteractionLog } from "./runtime/transport/interaction-log.js";
-import { Errors } from "./runtime/transport/errors.js";
-import { Presence } from "./runtime/state/presence.js";
-import { Drafts } from "./runtime/records/drafts.js";
-import { LiveLeaves } from "./runtime/host/live-leaves.js";
-import { SampleRuntime } from "./runtime/host/sample.js";
 import {
   bindDocumentContext,
   documentContextFor,
@@ -78,10 +69,9 @@ import { targetPickerHintLayer } from "./runtime/annotations/composing/target-pi
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Layer } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
-import { seatLayer } from "./runtime/host/widget-seat.js";
-import { defectLoggerLayer, documentRuntime } from "./runtime/base/effect-runtime.js";
+import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
@@ -134,33 +124,7 @@ installMoveSelection(holdSelection);
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
-  const foundationLayer = Layer.mergeAll(
-    DocumentConfig.layer(document),
-    leafHttpLayer,
-    Presence.layer,
-    Traffic.layer(),
-    seatLayer,
-    AgeElement,
-  );
-  const telemetryLayer = Layer.mergeAll(
-    InteractionLog.layer,
-    Notifications.layer,
-    LiveLeaves.layer,
-  ).pipe(Layer.provideMerge(foundationLayer));
-  const errorsLayer = Errors.layer.pipe(Layer.provideMerge(telemetryLayer));
-  const clientLayer = LayerClient.layer.pipe(Layer.provideMerge(errorsLayer));
-  const documentServicesLayer = Layer.mergeAll(Drafts.layer, SampleRuntime.layer).pipe(
-    Layer.provideMerge(clientLayer),
-  );
-  const defectLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const layerClient = yield* LayerClient;
-      return defectLoggerLayer((error, label) =>
-        layerClient.reportCarried(error, label || "runtime fiber failed"),
-      );
-    }),
-  );
-  const coreLayer = defectLayer.pipe(Layer.provideMerge(documentServicesLayer));
+  const coreLayer = makeCoreServicesLayer(document);
   provideDocumentLayer(document, coreLayer);
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();
@@ -230,9 +194,11 @@ async function boot() {
   const coreContext = documentContextFor                                 (document);
   const rootLayer = bindDocumentContext(document).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(app.layer, ...(devToolsLayer ? [devToolsLayer] : [])).pipe(
-        Layer.provideMerge(Layer.succeedContext(coreContext)),
-      ),
+      Layer.mergeAll(
+        app.layer,
+        AgeElement,
+        ...(devToolsLayer ? [devToolsLayer] : []),
+      ).pipe(Layer.provideMerge(Layer.succeedContext(coreContext))),
     ),
   );
   const {
@@ -497,7 +463,7 @@ async function boot() {
     if (!offlineInteractive)
       nextFrame(() => {
         void import("./runtime/panel/user-view.js").then(
-          ({ UserView }) => provideDocumentLayer(document, UserView.layer),
+          ({ userViewLayer }) => provideDocumentLayer(document, userViewLayer),
           () => {},
         );
       });

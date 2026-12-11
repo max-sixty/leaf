@@ -29,6 +29,7 @@ import {
   Context,
   Effect,
   FiberHandle,
+  FiberSet,
   HttpClient,
   Layer,
   Schedule,
@@ -176,7 +177,7 @@ export function beginRead(doc: Document = document): Promise<BufferedRead> {
   const ctx = documentContextFor<
     DocumentConfig | HttpClient.HttpClient | LayerClient | Traffic
   >(doc);
-  return Effect.runPromiseWith(ctx)(
+  return Effect.runPromise(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
@@ -189,6 +190,7 @@ export function beginRead(doc: Document = document): Promise<BufferedRead> {
         traffic,
       });
     }).pipe(
+      Effect.provide(ctx),
       Effect.catch((error): Effect.Effect<BufferedRead> => Effect.succeed({ error })),
     ),
   );
@@ -306,9 +308,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         const runEar = yield* FiberHandle.runtime(earHandle)<never>();
         const clockHandle = yield* FiberHandle.make<void>();
         const runClock = yield* FiberHandle.runtime(clockHandle)<never>();
-        const runHttpPromise = Effect.runPromiseWith(
-          Context.make(HttpClient.HttpClient, httpClient),
-        );
+        const runHttpPromise = yield* FiberSet.makeRuntimePromise();
 
         const stateApplying =
           options.stateApplying ?? (() => stateApplication.isApplying());

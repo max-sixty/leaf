@@ -149,7 +149,7 @@ draw-wait	browser/runtime/features/inline-contributions.ts	createInlineContribut
 draw-wait	browser/runtime/features/version.ts	createVersionController	1
 draw-wait	browser/runtime/features/version.ts	showComparison	1
 draw-wait	browser/runtime/host/data.ts	notifyDataSubscribers	1
-draw-wait	browser/runtime/host/since-seen.ts	SinceSeen	1
+draw-wait	browser/runtime/host/since-seen.ts	sinceSeenLayer	1
 draw-wait	browser/runtime/host/state-application.ts	buildStateApplication	2
 draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	5
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
@@ -182,6 +182,7 @@ hand-runtime	browser/runtime/base/document-context.ts	provideDocumentLayer	3
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
 hand-runtime	browser/runtime/document-root.ts	mountDocument	2
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
+hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
 hand-runtime	browser/runtime/records/media.ts	open	1
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
@@ -439,7 +440,6 @@ named	browser/runtime/records/drafts.ts	draftCache	1
 named	browser/runtime/records/drafts.ts	draftListeners	1
 named	browser/runtime/records/drafts.ts	listenToDraft	1
 named	browser/runtime/records/drafts.ts	tellDraft	1
-named	browser/runtime/records/drafts.ts	writing	1
 named	browser/runtime/records/history.ts	leaving	1
 named	browser/runtime/records/history.ts	pushEntry	1
 named	browser/runtime/records/history.ts	reloadAt	1
@@ -526,8 +526,9 @@ service-bridge	browser/runtime/host/data.ts	seatInputReader	1
 service-bridge	browser/runtime/host/file-api.ts	request	1
 service-bridge	browser/runtime/host/http-api.ts	fetchConnection	1
 service-bridge	browser/runtime/host/leaf-services.ts	leafServicesLayer	5
-service-bridge	browser/runtime/host/leaf-services.ts	sharedServicesLayer	2
+service-bridge	browser/runtime/host/leaf-services.ts	sharedServicesLayer	1
 service-bridge	browser/runtime/host/llm-api.ts	generate	1
+service-bridge	browser/runtime/host/sample.ts	ensureSampleRuntime	1
 service-bridge	browser/runtime/host/widget-seat.ts	projectDrawn	1
 service-bridge	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 service-bridge	browser/runtime/panel/field-controller.ts	createFieldController	3
@@ -572,7 +573,6 @@ service-bridge	browser/runtime/threads.ts	PrimaryReaderMount	1
 service-bridge	browser/runtime/threads.ts	ThreadSeat	1
 service-bridge	browser/runtime/threads.ts	readThreads	1
 service-bridge	browser/runtime/transport/copy-control.ts	wireCopy	2
-service-bridge	browser/runtime/widget-api.ts	mountSample	1
 setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
 setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1

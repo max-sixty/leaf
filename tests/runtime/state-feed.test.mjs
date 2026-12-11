@@ -15,12 +15,11 @@ canonical.rel = "canonical";
 canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
-const { provideCoreServices, makeCoreServicesLayer } =
-  await import("./core-services.mjs");
-provideCoreServices();
+const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
 const { Layer } = await import("/vendor/effect-ui.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
+provideDocumentLayer(document, makeCoreServicesLayer(document));
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const {
   StateFeed,

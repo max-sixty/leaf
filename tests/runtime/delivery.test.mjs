@@ -12,7 +12,7 @@ import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { makeCoreServicesLayer } from "./core-services.mjs";
+import { makeCoreServicesLayer } from "/runtime/document-root.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";

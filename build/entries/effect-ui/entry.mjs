@@ -8,6 +8,8 @@ export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";
 export * as Exit from "effect/Exit";
 export * as FiberHandle from "effect/FiberHandle";
+export * as FiberMap from "effect/FiberMap";
+export * as FiberSet from "effect/FiberSet";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";

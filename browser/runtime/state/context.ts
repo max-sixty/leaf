@@ -16,6 +16,7 @@ export type DocumentDelivery = Readonly<{
 }>;
 
 export type DocumentConfigShape = Readonly<{
+  document: Document;
   liveRoot: boolean;
   pageRoot: string | null;
   delivery: DocumentDelivery;
@@ -121,6 +122,7 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
     return resource + located.hash;
   };
   return Object.freeze({
+    document: doc,
     liveRoot,
     pageRoot,
     delivery,

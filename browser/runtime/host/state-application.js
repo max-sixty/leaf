@@ -12,7 +12,7 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
-import { Context, Effect, Layer, Semaphore } from "/vendor/effect-ui.js";
+import { Context, Effect, FiberSet, Layer, Semaphore } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
@@ -334,7 +334,7 @@ export class StateApplication extends Context.Service
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
         const layerClient = yield* LayerClient;
-        const runPromise = Effect.runPromiseWith(Context.empty());
+        const runPromise = yield* FiberSet.makeRuntimePromise();
         return buildStateApplication({
           ...options,
           presence,

@@ -40,7 +40,7 @@ import { getService } from "./base/document-context.js";
 import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
-import { SinceSeen } from "./host/since-seen.js";
+import { sinceSeenLayer } from "./host/since-seen.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -427,7 +427,7 @@ function createApplication({
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
   // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
-  const sinceSeenLayer = SinceSeen.layer({
+  const appSinceSeenLayer = sinceSeenLayer({
     markSeen: (revision) =>
       getService(Delivery).deliverBookkeeping({ kind: "seen", revision }, receiveState),
   });
@@ -1077,7 +1077,7 @@ function createApplication({
     trafficWatchLayer,
     stateFeedLayer,
     deliveryLayer,
-    sinceSeenLayer,
+    appSinceSeenLayer,
     Layer.succeed(ThreadActions, {
       readThreads: readThreadsWithComposing,
       composeThread,

@@ -12,6 +12,7 @@ import {
   BrowserHost,
   Command,
   Component,
+  Context,
   Effect,
   Exit,
   Html,
@@ -39,20 +40,14 @@ import {
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
 import { aboutOpening } from "/runtime/panel/page-about.js";
-import { mountDocument } from "/runtime/document-root.js";
+import { makeCoreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import {
   pageBodyAttributesAtom,
   pageSourceAtom,
   sealed,
 } from "/runtime/state/page-source.js";
-import { DocumentConfig } from "/runtime/state/context.js";
-import { Presence } from "/runtime/state/presence.js";
-import { leafHttpLayer } from "/runtime/transport/http.js";
-import { Traffic } from "/runtime/transport/traffic.js";
-import { InteractionLog } from "/runtime/transport/interaction-log.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { Notifications } from "/runtime/transport/notifications.js";
 import {
   Adopt,
   mountChrome,
@@ -765,6 +760,8 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
 });
 
 test("mountDocument replaces parsed body, binds document context, and wires ReportAboutError to Errors", async (t) => {
+  let closeDocument = () => Promise.resolve();
+  t.after(() => closeDocument());
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
   const staleBody = document.body;
@@ -774,20 +771,22 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Rendered body"] }),
   ]);
 
-  const foundation = Layer.mergeAll(
-    DocumentConfig.layer(document),
-    leafHttpLayer,
-    Presence.layer,
-    Traffic.layer(),
-    seatLayer,
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const rootLayer = Layer.unwrap(
+    Effect.gen(function* () {
+      const core = yield* Layer.build(makeCoreServicesLayer(document));
+      return bindDocumentContext(document).pipe(
+        Layer.provideMerge(Layer.succeedContext(Context.omit(LayerClient)(core))),
+      );
+    }),
   );
-  const telemetry = Layer.mergeAll(InteractionLog.layer, Notifications.layer).pipe(
-    Layer.provideMerge(foundation),
-  );
-  const rootLayer = bindDocumentContext(document).pipe(
-    Layer.provideMerge(Errors.layer.pipe(Layer.provideMerge(telemetry))),
-  );
-  mountDocument(rootLayer);
+  closeDocument = mountDocument(rootLayer);
 
   assert.equal(staleBody.isConnected, false);
   assert.equal(document.body.getAttribute("data-page-body"), "live");
@@ -805,19 +804,21 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   raised.clear();
 
   // Opening About without LayerClient fails inside AboutView and routes through ReportAboutError -> Errors.
+  let unsubscribe = () => {};
+  const aboutFailed = new Promise((resolve) => {
+    unsubscribe = documentRuntime.registry.subscribe(errorsAtom, (entries) => {
+      if (entries.some((entry) => entry.message.startsWith("About this page could not open:"))) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+  t.after(() => unsubscribe());
   documentRuntime.registry.set(aboutOpening, {
     key: 1,
     intent: () => ({ active: true }),
   });
-  for (let i = 0; i < 8; i++) {
-    if (
-      documentRuntime.registry
-        .get(errorsAtom)
-        .some((entry) => entry.message.startsWith("About this page could not open:"))
-    )
-      break;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await aboutFailed;
   assert.equal(
     documentRuntime.registry
       .get(errorsAtom)

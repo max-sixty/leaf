@@ -14,9 +14,11 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
-import { makeCoreServicesLayer } from "./core-services.mjs";
+import { makeCoreServicesLayer } from "/runtime/document-root.js";
 const { failSoft } = await import("/runtime/lib/failure.js");
 
 let flushReports;
@@ -58,6 +60,24 @@ test("a carried fault no producer saw is reported by its consumer", () => {
   assert.deepEqual(
     reported(() => layerClient.reportCarried(fault, "read failed")),
     ["leaf: read failed: Unexpected token"],
+  );
+});
+
+test("documentRuntime defect labels reach LayerClient without double reporting", () => {
+  const presentation = new Error("paint failed");
+  const versioned = new Error("bad baseline");
+  const unnamed = new Error("fiber crashed");
+  assert.deepEqual(
+    reported(() => {
+      documentRuntime.reportDefect(presentation, "Presentation failed");
+      documentRuntime.fork(Effect.die(versioned), "version comparison");
+      documentRuntime.reportDefect(unnamed);
+    }),
+    [
+      "leaf: Presentation failed: paint failed",
+      "leaf: version comparison: bad baseline",
+      "leaf: runtime fiber failed: fiber crashed",
+    ],
   );
 });
 

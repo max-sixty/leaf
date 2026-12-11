@@ -57,7 +57,6 @@
 import {
   Atom,
   AtomRegistry,
-  Context,
   Effect,
   FiberHandle,
   Layer,
@@ -101,13 +100,9 @@ const seenContextAtom = Atom.make((get) => ({
 
 
 
-export class SinceSeen extends Context.Service                         ()(
-  "leaf/SinceSeen",
-) {
-  static          layer = ({ markSeen }                  ) =>
-    Layer.effect(
-      SinceSeen,
-      Effect.gen(function* () {
+export const sinceSeenLayer = ({ markSeen }                  ) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
         const config = yield* DocumentConfig;
         const registry = yield* AtomRegistry.AtomRegistry;
         const layerClient = yield* LayerClient;
@@ -265,7 +260,5 @@ export class SinceSeen extends Context.Service                         ()(
             arrival.dispose();
           }),
         );
-        return {};
       }),
     );
-}

@@ -32,7 +32,7 @@
    every state received applied. A gesture's state is received before its attempt leaves
    `pending`, and a bookkeeping post's in the task that counts its `acked`, so no paint
    between them satisfies all three. */
-import { Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 
@@ -47,7 +47,7 @@ import { setRuntimeRootAttribute } from "../state/root-state.js";
 
 
 
-function createTraffic(doc           = document)                 {
+function createTraffic()                 {
   const ledger
 
 
@@ -68,7 +68,7 @@ function createTraffic(doc           = document)                 {
 
   function paint() {
     setRuntimeRootAttribute(
-      doc.documentElement,
+      document.documentElement,
       PAGE_PAINT_ATTRIBUTE.traffic,
       JSON.stringify(ledger),
     );
@@ -95,14 +95,5 @@ function createTraffic(doc           = document)                 {
 export class Traffic extends Context.Service                         ()(
   "leaf/Traffic",
 ) {
-  static          layer = (sending                 ) =>
-    Layer.effect(
-      Traffic,
-      Effect.gen(function* () {
-        const traffic = createTraffic();
-        const stop = sending ? traffic.watchPending(sending) : undefined;
-        if (stop) yield* Effect.addFinalizer(() => Effect.sync(stop));
-        return traffic;
-      }),
-    );
+  static          layer = Layer.sync(Traffic, createTraffic);
 }

@@ -57,7 +57,6 @@
 import {
   Atom,
   AtomRegistry,
-  Context,
   Effect,
   FiberHandle,
   Layer,
@@ -101,13 +100,9 @@ export type SinceSeenOptions = Readonly<{
   markSeen: (revision: number) => unknown;
 }>;
 
-export class SinceSeen extends Context.Service<SinceSeen, Readonly<{}>>()(
-  "leaf/SinceSeen",
-) {
-  static readonly layer = ({ markSeen }: SinceSeenOptions) =>
-    Layer.effect(
-      SinceSeen,
-      Effect.gen(function* () {
+export const sinceSeenLayer = ({ markSeen }: SinceSeenOptions) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
         const config = yield* DocumentConfig;
         const registry = yield* AtomRegistry.AtomRegistry;
         const layerClient = yield* LayerClient;
@@ -265,7 +260,5 @@ export class SinceSeen extends Context.Service<SinceSeen, Readonly<{}>>()(
             arrival.dispose();
           }),
         );
-        return {};
       }),
     );
-}

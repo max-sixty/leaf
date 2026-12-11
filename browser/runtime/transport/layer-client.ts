@@ -53,10 +53,12 @@ import {
   Effect,
   Exit,
   FiberHandle,
+  FiberSet,
   HttpClient,
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
@@ -219,6 +221,13 @@ export class LayerRefused extends Schema.TaggedError<
   LayerRefused,
   { readonly brand: unique symbol }
 >()("LayerRefused", {
+  message: Schema.String,
+}) {}
+
+class EventPostError extends Schema.TaggedError<
+  EventPostError,
+  { readonly brand: unique symbol }
+>()("EventPostError", {
   message: Schema.String,
 }) {}
 
@@ -578,11 +587,8 @@ function createLayerClient({
   > =>
     Effect.gen(function* () {
       if (config.offlineInteractive)
-        return yield* Effect.try({
-          try: () => {
-            throw new Error("no agent or server is available in an interactive export");
-          },
-          catch: (error) => error,
+        return yield* new EventPostError({
+          message: "no agent or server is available in an interactive export",
         });
       if (layerReloading) return null;
       if (!layerKnown) yield* Effect.promise(() => layerReady);
@@ -629,11 +635,8 @@ function createLayerClient({
         // send failed the way a lost connection fails and is retried as one. The page
         // status names the link that ends it.
         if (response.status === KEY_REFUSED)
-          return yield* Effect.try({
-            try: () => {
-              throw new Error("the server refused this page's key");
-            },
-            catch: (error) => error,
+          return yield* new EventPostError({
+            message: "the server refused this page's key",
           });
         const decoded: { answer: any } | { error: unknown } =
           response.status === 503
@@ -766,7 +769,7 @@ export class LayerClient extends Context.Service<LayerClient, LayerClientService
 
       const probeHandle = yield* FiberHandle.make<void>();
       const runProbe = yield* FiberHandle.runtime(probeHandle)<never>();
-      const runPromise = Effect.runPromiseWith(Context.empty());
+      const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
       const channel =
@@ -829,9 +832,13 @@ export class LayerClient extends Context.Service<LayerClient, LayerClientService
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
+      const stopDefectReporter = documentRuntimeFor(config.document).setDefectReporter(
+        (error, label) => service.reportCarried(error, label || "runtime fiber failed"),
+      );
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
+          stopDefectReporter();
           window.removeEventListener("error", onError);
           window.removeEventListener("unhandledrejection", onRejection);
           channel?.removeEventListener("message", onMessage);

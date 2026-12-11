@@ -1,7 +1,7 @@
 // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Context, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { Preview } from "../base/preview-declaration.js";
@@ -19,7 +19,7 @@ export type PresenceService = Readonly<{
   clockNow: () => number;
   saidNow: () => string;
   atClock: <T>(at: number, read: () => T) => T;
-  tickClock: (reportError?: (reason: unknown, context: string) => unknown) => void;
+  tickClock: (reportError: (reason: unknown, context: string) => unknown) => void;
   observeServerNow: (
     now: string | null | undefined,
     reportError?: (reason: unknown, context: string) => unknown,
@@ -28,9 +28,7 @@ export type PresenceService = Readonly<{
   activityTransitionDue: (state: ServedState | null) => boolean;
 }>;
 
-function createPresenceState(
-  setClock: (next: number) => void = (next) => clock.set(next),
-): PresenceService {
+function createPresenceState(): PresenceService {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
@@ -40,10 +38,19 @@ function createPresenceState(
   let heldAt: number | null = null;
   const wallNow = () => Date.now() + skew;
   const currentNow = () => heldAt ?? wallNow();
-  setClock(wallNow());
+  clock.set(wallNow());
   return {
     clockNow: currentNow,
+    // When a gesture was made, on the clock every other reading of a message uses. A
+    // message this page paints before the log names it still has to say when it was said,
+    // and the browser's own clock is the one reading that can disagree with the rest.
     saidNow: () => new Date(currentNow()).toISOString(),
+    // `read` again at the moment `at`, as a standing preview reads its target again with the
+    // clock it first read (annotations/preview.js), so a presentation whose only change is the clock
+    // changes nothing it says: every clock reading inside answers for `at`, a reader's that
+    // takes `get` included, which reads the words for `at` and follows the clock as a reading
+    // made now does (`ago`). Every atom samples the clock unpinned, so an atom
+    // built inside follows the clock once the pin is gone.
     atClock<T>(at: number, read: () => T): T {
       const was = heldAt;
       heldAt = at;
@@ -55,10 +62,9 @@ function createPresenceState(
     },
     tickClock(reportError) {
       try {
-        setClock(wallNow());
+        clock.set(wallNow());
       } catch (error) {
-        if (reportError) reportError(error, "clock paint failed");
-        else throw error;
+        reportError(error, "clock paint failed");
       }
     },
     observeServerNow(now, reportError) {
@@ -76,7 +82,7 @@ function createPresenceState(
       if (first || Math.abs(next - notifiedSkew) >= 1000) {
         notifiedSkew = next;
         try {
-          setClock(wallNow());
+          clock.set(wallNow());
         } catch (error) {
           if (reportError) reportError(error, "clock calibration failed");
           else throw error;
@@ -91,14 +97,7 @@ function createPresenceState(
 export class Presence extends Context.Service<Presence, PresenceService>()(
   "leaf/Presence",
 ) {
-  static readonly layer = Layer.effect(
-    Presence,
-    Effect.sync(() =>
-      createPresenceState((next) => {
-        clock.set(next);
-      }),
-    ),
-  );
+  static readonly layer = Layer.sync(Presence, createPresenceState);
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
@@ -107,6 +106,15 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
   name: "Clock",
 });
+// How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
+// sentence (and for `lf-age`, age.js), switching to its calendar date (`dayWords`) once
+// it reaches 30 days so old timestamps stay readable instead of counting days
+// indefinitely. `shortAgo` keeps the compact elapsed figure (`45d`) where a seat has
+// room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
+// same way under 30 days so two seats never give one moment two different ages. A
+// timestamp that names no moment has no age. A reader that follows the clock reads each
+// through `get`; one that reads an age once, as a preview does, says at which moment
+// (`agoAt`, with `clockNow()`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");

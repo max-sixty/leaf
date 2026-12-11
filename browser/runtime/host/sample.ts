@@ -96,13 +96,18 @@ import {
   Context,
   Effect,
   Exit,
-  Fiber,
+  FiberSet,
   HttpClient,
   Layer,
   Scheduler,
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
+import {
+  documentContextFor,
+  getService,
+  provideDocumentLayer,
+} from "../base/document-context.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";
@@ -255,24 +260,15 @@ export class SampleRuntime extends Context.Service<
     SampleRuntime,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
       const layerClient = yield* LayerClient;
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const asyncScheduler = new Scheduler.MixedScheduler("async");
-      const runFork = Effect.runForkWith(
-        Context.make(Scheduler.Scheduler, asyncScheduler),
+      const fiberSet = yield* FiberSet.make();
+      const runFork = yield* FiberSet.runtime(fiberSet)<Scheduler.Scheduler>().pipe(
+        Effect.provideService(Scheduler.Scheduler, asyncScheduler),
       );
-      const runHttpPromise = Effect.runPromiseWith(
-        Context.make(HttpClient.HttpClient, httpClient),
-      );
-      const activeFibers = new Set<Fiber.Fiber<unknown, unknown>>();
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const fiber of activeFibers) fiber.interruptUnsafe();
-          activeFibers.clear();
-        }),
-      );
+      const runHttpPromise = yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
       let nextHost = 0;
 
       function loadWithinLimit<T>(
@@ -301,7 +297,6 @@ export class SampleRuntime extends Context.Service<
             }).pipe(
               Effect.onExit((exit) =>
                 Effect.sync(() => {
-                  activeFibers.delete(fiber);
                   signal.removeEventListener("abort", onAbort);
                   if (Exit.isSuccess(exit)) resolve(exit.value);
                   else if (Cause.hasInterruptsOnly(exit.cause)) reject(signal.reason);
@@ -310,7 +305,6 @@ export class SampleRuntime extends Context.Service<
               ),
             ),
           );
-          if (!fiber.pollUnsafe()) activeFibers.add(fiber);
           // Destruction cancels pending queue waits; once a slot is handed over, the load
           // finishes so its returned capability can be released (header).
           const onAbort = () => {
@@ -543,7 +537,7 @@ export class SampleRuntime extends Context.Service<
             sizing = undefined;
             overdue = false;
           } else if (!sizing) {
-            const sizingFiber: Fiber.Fiber<void, never> = runFork(
+            const sizingFiber = runFork(
               Effect.sleep(SIZING_MS).pipe(
                 Effect.andThen(
                   Effect.sync(() => {
@@ -551,10 +545,8 @@ export class SampleRuntime extends Context.Service<
                     arrive();
                   }),
                 ),
-                Effect.ensuring(Effect.sync(() => activeFibers.delete(sizingFiber))),
               ),
             );
-            if (!sizingFiber.pollUnsafe()) activeFibers.add(sizingFiber);
             sizing = () => {
               sizingFiber.interruptUnsafe();
             };
@@ -1085,4 +1077,12 @@ export class SampleRuntime extends Context.Service<
       return { mountSample };
     }),
   );
+}
+
+/** Provide `SampleRuntime` to `doc`'s document context on first lazy sample mount. */
+export function ensureSampleRuntime(doc: Document = document): SampleRuntimeService {
+  const existing = Context.getOrUndefined(documentContextFor(doc), SampleRuntime);
+  if (existing) return existing;
+  provideDocumentLayer(doc, SampleRuntime.layer);
+  return getService(SampleRuntime, doc);
 }

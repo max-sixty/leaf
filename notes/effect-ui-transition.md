@@ -123,18 +123,23 @@ in order, since each sets patterns the next copies. Two items run at once only i
 change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
-   three buses, and the subsequent services PR moved `Presence`, `transport/` (`Errors`,
-   `Notifications`, `InteractionLog`, `Traffic`, `LayerClient`, `FetchHttpClient` with
-   `keepalive`), background owners in `host/` (`Delivery`, `StateFeed`,
-   `StateApplication`, `SinceSeen`, `LiveLeaves`, `SampleRuntime`), `Drafts`, `UserView`,
-   `ReportAboutError`, `CaptureOpening` and `InspectSource` into root Layers (`base/document-context.ts` holds
-   the remaining `documentContexts` / `getService` imperative bridge until callers port).
-   Still to move in this item: `base/effect-runtime.ts`, `state/context.ts`,
-   `state/registry.ts`, remaining module configuration/state (`anchoringReady`,
-   `host/sample-child.ts` `commands`, `base/reading-continuity.ts`, `dom/page-modes.ts`,
-   `base/page-controls.ts`, `panel/page-keys/touch-controls.ts`, `state/tab-store.ts`,
-   `state/widget-reading.ts`), remaining raw `fetch` callers, and the running app's code
-   in the boot scripts (see "Kept outside Effect UI"). _Guides:_
+   three buses; `Presence`, `transport/` (`Errors`, `Notifications`, `InteractionLog`,
+   `Traffic`, `LayerClient`, `FetchHttpClient` with `keepalive`), background owners in
+   `host/` (`Delivery`, `StateFeed`, `StateApplication`, `sinceSeenLayer`, `LiveLeaves`,
+   lazy `SampleRuntime`), `Drafts`, `userViewLayer`, `ReportAboutError`, `CaptureOpening`
+   and `InspectSource` now run in scoped Effect `Layer`s (`makeCoreServicesLayer` builds
+   the pre-mount core stack and provides it to `documentContextFor` via
+   `provideDocumentLayer`, while `userViewLayer` builds post-presentation;
+   `base/document-context.ts` holds `documentContexts` / `getService` until callers
+   port).
+   Still to move in this item: composing the pre-mount core services, lazily built
+   services, and `userViewLayer` directly inside the `LeafDocument` root (`rootLayer`),
+   `base/effect-runtime.ts`, `state/context.ts`, `state/registry.ts`, remaining module
+   configuration/state (`anchoringReady`, `host/sample-child.ts` `commands`,
+   `base/reading-continuity.ts`, `dom/page-modes.ts`, `base/page-controls.ts`,
+   `panel/page-keys/touch-controls.ts`, `state/tab-store.ts`, `state/widget-reading.ts`),
+   remaining raw `fetch` callers, and the running app's code in the boot scripts (see
+   "Kept outside Effect UI"). _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was

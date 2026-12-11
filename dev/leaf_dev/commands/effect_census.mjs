@@ -51,7 +51,7 @@ const STAGES = new Set([
   "attachApplicationPresentation",
   "attachWidgetPresentation",
 ]);
-const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?$/;
+const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
 // The document runtime's atom registry, as a callee or receiver reads after imports.
 const REGISTRY = /^(documentRuntime|documentRuntimeFor\(.*\))\.registry$/s;
 const SELECTIONS = /^(applicationState\.select|selectPart)$/;

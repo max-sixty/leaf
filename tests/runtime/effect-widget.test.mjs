@@ -44,7 +44,10 @@ import {
   PageNavigation,
   ThreadActions,
 } from "/runtime/host/app-services.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  documentContextFor,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
@@ -3055,6 +3058,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       ),
     ),
   );
+  const serviceLayer = leafServicesLayer(identity).pipe(
+    Layer.provide(Layer.succeedContext(documentContextFor(document))),
+  );
   try {
     assert.equal(
       await Effect.runPromise(
@@ -3062,7 +3068,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
           Effect.flatMap(RecordAction, (invoke) =>
             invoke({ verb: "choose", detail: { value: "a" } }),
           ),
-          leafServicesLayer(identity),
+          serviceLayer,
         ),
       ),
       "admitted",
@@ -3071,7 +3077,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       await Effect.runPromise(
         Effect.provide(
           Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" })),
-          leafServicesLayer(identity),
+          serviceLayer,
         ),
       ),
       "admitted",
@@ -3084,7 +3090,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
               action: { kind: "reply", thread: "t1", text: "ok" },
             }),
           ),
-          leafServicesLayer(identity),
+          serviceLayer,
         ),
       ),
       "admitted",
@@ -3092,13 +3098,13 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
     await Effect.runPromise(
       Effect.provide(
         Effect.flatMap(Navigate, (invoke) => invoke({ to: { obligation: "ob-1" } })),
-        leafServicesLayer(identity),
+        serviceLayer,
       ),
     );
     await Effect.runPromise(
       Effect.provide(
         Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
-        leafServicesLayer(identity),
+        serviceLayer,
       ),
     );
     await Effect.runPromise(
@@ -3113,7 +3119,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
             },
           }),
         ),
-        leafServicesLayer(identity),
+        serviceLayer,
       ),
     );
 

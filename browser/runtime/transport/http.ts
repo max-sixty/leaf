@@ -54,16 +54,8 @@ function buildHttpRequest(
     headers: Headers.fromRecordUnsafe(record),
     body,
   });
-  const fetchInit: RequestInit = {
-    ...(init.cache !== undefined && { cache: init.cache }),
-    ...(init.credentials !== undefined && { credentials: init.credentials }),
-    ...(init.integrity !== undefined && { integrity: init.integrity }),
-    ...(init.keepalive !== undefined && { keepalive: init.keepalive }),
-    ...(init.mode !== undefined && { mode: init.mode }),
-    ...(init.redirect !== undefined && { redirect: init.redirect }),
-    ...(init.referrer !== undefined && { referrer: init.referrer }),
-    ...(init.referrerPolicy !== undefined && { referrerPolicy: init.referrerPolicy }),
-  };
+  const { method: _method, headers: _headers, body: _body, signal: _signal, ...fetchInit } =
+    init;
   return { request, fetchInit };
 }
 

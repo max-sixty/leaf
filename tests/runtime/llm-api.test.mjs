@@ -10,8 +10,9 @@ canonical.href = "https://leaf.test/pages/feed/";
 document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested request.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { provideCoreServices } = await import("./core-services.mjs");
-provideCoreServices();
+const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+provideDocumentLayer(document, makeCoreServicesLayer(document));
 const { generate } = await import("/runtime/host/llm-api.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 

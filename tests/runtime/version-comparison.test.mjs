@@ -16,8 +16,9 @@ document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested requests.
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-const { provideCoreServices } = await import("./core-services.mjs");
-const restoreServices = provideCoreServices();
+const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const restoreServices = provideDocumentLayer(document, makeCoreServicesLayer(document));
 
 const { Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");

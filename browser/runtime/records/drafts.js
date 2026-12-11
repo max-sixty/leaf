@@ -98,6 +98,8 @@ import {
   Context,
   Effect,
   FiberHandle,
+  FiberMap,
+  FiberSet,
   HttpClient,
   Layer,
   Schema,
@@ -448,7 +450,6 @@ function hearReading(
 // out wait behind it, the latest in place of any that waited before them, so a
 // keystroke costs this document a map write and the server a request for each answer
 // it gives. An exported page has no server, so its drafts last as long as its tab.
-const writing = new Set        ();
 const writeWaiting = () => {
   const { writeDraft } = getService(Drafts);
   for (const ctx of draftCache.keys()) writeDraft(ctx);
@@ -460,19 +461,18 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
     Drafts,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
       const layerClient = yield* LayerClient;
       const readHandle = yield* FiberHandle.make      ();
-      const runRead = yield* FiberHandle.runtime(readHandle)       ();
-      const writeScope = yield* Effect.scope;
-      const runFork = Effect.runForkWith(
-        Context.make(HttpClient.HttpClient, httpClient),
-      );
+      const runRead = yield* FiberHandle.runtime(readHandle)                       ();
+      const writeMap = yield* FiberMap.make        ();
+      const runWrite = yield* FiberMap.runtime(writeMap)                       ();
+      const runPageHide = yield* FiberSet.makeRuntime                       ();
 
-      const readDraftsOnce                      = Effect.gen(function* () {
-        const response = yield* executeHttp(config.pageUrl("api/drafts"), {
-          headers: layerClient.layerHeaders(),
-        }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+      const readDraftsOnce                                                    = Effect.gen(
+        function* () {
+          const response = yield* executeHttp(config.pageUrl("api/drafts"), {
+            headers: layerClient.layerHeaders(),
+          });
         if (!layerClient.admitResponse(response))
           return yield* new DraftTransferError({
             message: "drafts belong to another delivery",
@@ -524,17 +524,17 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         if (
           !initial ||
           initial.durable ||
-          writing.has(ctx) ||
+          FiberMap.hasUnsafe(writeMap, ctx) ||
           config.offlineInteractive
         )
           return;
-        runFork(
+        runWrite(
+          ctx,
           Effect.gen(function* () {
             for (;;) {
               const copy = draftCache.get(ctx);
               if (!copy || copy.durable || config.offlineInteractive) return;
               const sent = copy.record;
-              writing.add(ctx);
               draftCache.set(ctx, {
                 ...copy,
                 ours: new Set([...copy.ours, sent.attempt]),
@@ -545,14 +545,8 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               if (!answer) return;
               heardWrite(ctx, sent, answer, readDraftsFresh, flushWaiting);
             }
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                writing.delete(ctx);
-              }),
-            ),
-            Effect.forkIn(writeScope),
-          ),
+          }),
+          { onlyIfMissing: true },
         );
       };
 
@@ -576,7 +570,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         if (layerClient.takeLeafUnload()) return;
         const stranded = [...draftCache].some(
           ([ctx, { durable }]) =>
-            !durable && !writing.has(ctx) && holdsWork(unsettledDraftRecord(ctx)),
+            !durable &&
+            !FiberMap.hasUnsafe(writeMap, ctx) &&
+            holdsWork(unsettledDraftRecord(ctx)),
         );
         if (stranded) event.preventDefault();
       };
@@ -605,7 +601,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             ours: new Set([...copy.ours, record.attempt]),
           });
           const unanswered = [...copy.ours, ...earlier];
-          runFork(
+          runPageHide(
             postDraft(ctx, [stored, ...unanswered], record, true).pipe(Effect.ignore),
           );
           waiting.push([
@@ -635,7 +631,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.sync(() => {
           window.removeEventListener("beforeunload", onBeforeUnload);
           window.removeEventListener("pagehide", onPageHide);
-          writing.clear();
         }),
       );
 

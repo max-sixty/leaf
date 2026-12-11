@@ -22,6 +22,7 @@ import {
   Command,
   Component,
   Effect,
+  Exit,
   Html,
   Layer,
   Mount,
@@ -40,12 +41,21 @@ import { describeFailure } from "./lib/exception.js";
 import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
+import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
-import { runtime } from "./state/context.js";
+import { DocumentConfig, runtime } from "./state/context.js";
+import { Presence } from "./state/presence.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
+import { seatLayer } from "./host/widget-seat.js";
+import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
+import { leafHttpLayer } from "./transport/http.js";
+import { InteractionLog } from "./transport/interaction-log.js";
+import { LayerClient } from "./transport/layer-client.js";
+import { Notifications } from "./transport/notifications.js";
+import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
@@ -194,12 +204,35 @@ const LeafDocument = Html.component({
     ]),
 });
 
+/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
+ *  Sample hosting and `<lf-age>` stay out so `host/sample.ts` loads lazily and custom
+ *  elements compose at the document root alongside any `DevTools.layer()`. */
+export function makeCoreServicesLayer(doc           = document) {
+  const foundation = Layer.mergeAll(
+    DocumentConfig.layer(doc),
+    leafHttpLayer,
+    Presence.layer,
+    Traffic.layer,
+  );
+  const telemetry = Layer.mergeAll(
+    InteractionLog.layer,
+    Notifications.layer,
+    LiveLeaves.layer,
+  ).pipe(Layer.provideMerge(foundation));
+  const errorsAndSeat = Layer.mergeAll(Errors.layer, seatLayer).pipe(
+    Layer.provideMerge(telemetry),
+  );
+  const client = LayerClient.layer.pipe(Layer.provideMerge(errorsAndSeat));
+  return Drafts.layer.pipe(Layer.provideMerge(client));
+}
+
 /** Mounts the document's root over `<html>`, providing `rootLayer` at the one root,
  *  removing the body the document parsed, and reloading if the root itself fails. */
 export function mountDocument   (
   rootLayer                                                           ,
-) {
+)                      {
   const parsed = document.body;
+  const scope = Scope.makeUnsafe();
   Effect.runSync(
     mountRoot(
       Component.provide(
@@ -215,7 +248,8 @@ export function mountDocument   (
           return h.span;
         },
       },
-    ).pipe(Scope.provide(Scope.makeUnsafe())),
+    ).pipe(Scope.provide(scope)),
   );
   parsed?.remove();
+  return () => Effect.runPromise(Scope.close(scope, Exit.void));
 }

@@ -5,9 +5,9 @@
    its viewport has room. A document id is deliberately not stored: duplicated tabs
    must never share a lease. */
 import {
-  Context,
   Effect,
   FiberHandle,
+  FiberSet,
   HttpClient,
   Layer,
   Schedule,
@@ -145,26 +145,19 @@ export async function readCurrentUserView() {
   };
 }
 
-export class UserView extends Context.Service<UserView, Readonly<{}>>()(
-  "leaf/UserView",
-) {
-  static readonly layer = Layer.effect(
-    UserView,
-    Effect.gen(function* () {
-      const config = yield* DocumentConfig;
-      if (config.offlineInteractive) return {};
-      const httpClient = yield* HttpClient.HttpClient;
-      const layerClient = yield* LayerClient;
-      const pendingHandle = yield* FiberHandle.make<void>();
-      const runPending = yield* FiberHandle.runtime(pendingHandle)<never>();
-      const heartbeatHandle = yield* FiberHandle.make<void>();
-      const runHeartbeatLoop = yield* FiberHandle.runtime(heartbeatHandle)<never>();
-      const runHttpFork = Effect.runForkWith(
-        Context.make(HttpClient.HttpClient, httpClient),
-      );
-      let checks: ReturnType<typeof readChecks> | null = null;
-      let checkedBasis: string | null = null;
-      let lastSent: string | null = null;
+export const userViewLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const config = yield* DocumentConfig;
+    if (config.offlineInteractive) return;
+    const layerClient = yield* LayerClient;
+    const pendingHandle = yield* FiberHandle.make<void>();
+    const runPending = yield* FiberHandle.runtime(pendingHandle)<never>();
+    const heartbeatHandle = yield* FiberHandle.make<void>();
+    const runHeartbeatLoop = yield* FiberHandle.runtime(heartbeatHandle)<never>();
+    const runHttpFork = yield* FiberSet.makeRuntime<HttpClient.HttpClient>();
+    let checks: ReturnType<typeof readChecks> | null = null;
+    let checkedBasis: string | null = null;
+    let lastSent: string | null = null;
 
       function send(view: ViewContext, keepalive = false) {
         // Optional context has no delivery obligation. A failed report expires at the
@@ -279,7 +272,5 @@ export class UserView extends Context.Service<UserView, Readonly<{}>>()(
       );
       // Let the presented frame paint before importing or measuring checks.
       schedule();
-      return {};
     }),
   );
-}

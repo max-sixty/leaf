@@ -9,7 +9,7 @@ import { ThreadActions, WidgetProjection } from "/runtime/host/app-services.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
-import { makeCoreServicesLayer } from "./core-services.mjs";
+import { makeCoreServicesLayer } from "/runtime/document-root.js";
 
 const { projectMarked } = createDataProjection({ invalidateDom: () => {} });
 

@@ -944,7 +944,9 @@ def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(
     ).to_be_visible()
     expect(page.locator('[name="who"]')).to_have_value("Grace")
     expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator("[contenteditable] p")).to_have_text(["Notes for Monday", "Two"])
+    expect(page.locator("[contenteditable] p")).to_have_text(
+        ["Notes for Monday", "Two"]
+    )
     page.close()
     take_browser_errors(page)
 

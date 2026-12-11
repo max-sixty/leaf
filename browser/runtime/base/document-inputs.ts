@@ -154,7 +154,11 @@
     const text = container instanceof Text;
     // The node the point stands just before, or none at the box's end.
     let before: Node | null = text ? container : (container.childNodes[offset] ?? null);
-    for (let at: Node | null = container; !before && at && at !== box; at = at.parentNode)
+    for (
+      let at: Node | null = container;
+      !before && at && at !== box;
+      at = at.parentNode
+    )
       before = at.nextSibling;
     // Each element started before the point counts its start, and its end too unless the
     // point stands inside it.
@@ -162,7 +166,11 @@
     const walk = box.ownerDocument?.createTreeWalker(box);
     for (let node = walk?.nextNode(); node && node !== before; node = walk?.nextNode())
       count += node instanceof Text ? node.length : node instanceof Element ? 2 : 0;
-    for (let at = text ? container.parentNode : container; at && at !== box; at = at.parentNode)
+    for (
+      let at = text ? container.parentNode : container;
+      at && at !== box;
+      at = at.parentNode
+    )
       count -= 1;
     return text ? count + offset : count;
   };
@@ -239,7 +247,9 @@
       while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
       const name = node.getAttribute("name");
       const like =
-        name === null ? node.localName : `${node.localName}[name="${CSS.escape(name)}"]`;
+        name === null
+          ? node.localName
+          : `${node.localName}[name="${CSS.escape(name)}"]`;
       const kinds = groups.get(owner) ?? groups.set(owner, new Map()).get(owner)!;
       const peers = kinds.get(like) ?? kinds.set(like, []).get(like)!;
       keys.set(

@@ -354,7 +354,10 @@
     const markup = (record: CarriedControl) =>
       Boolean(record.state && "markup" in record.state);
     let controls = inputs.controlsIn(document);
-    for (const record of [...incoming.filter(markup), ...incoming.filter((r) => !markup(r))]) {
+    for (const record of [
+      ...incoming.filter(markup),
+      ...incoming.filter((r) => !markup(r)),
+    ]) {
       const node = controls.find(record, byId);
       if (!node || !record.state) continue;
       inputs.putControlState(node, record.state);

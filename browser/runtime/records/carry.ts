@@ -316,7 +316,8 @@ export function captureForReload(root: Element, authored: ParentNode): CarryReco
       const source = wrote.find(key, byId);
       const state = controlState(node);
       const changed =
-        state && JSON.stringify(state) !== JSON.stringify(source && controlState(source));
+        state &&
+        JSON.stringify(state) !== JSON.stringify(source && controlState(source));
       const caret = node === focus && readCaret(node);
       return changed || node === focus
         ? [

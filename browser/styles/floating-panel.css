@@ -1297,11 +1297,14 @@
      cutting a line in half. The top fade lies over the view's padding; the lower fade
      appears only while turns continue past the view's foot (`data-lf-more-below`), so
      at the end of a thread the last message's half-gap band meets the bottom row flush
-     with no faded strip. New reply's foot stands at the lower edge on a ground of its
-     own, which fades what passes under it. */
+     with no faded strip. A landing stops above the lower fade (`scroll-padding`), so
+     what it brings in, such as a rewrite growing under the user's keys, reads whole.
+     New reply's foot stands at the lower edge on a ground of its own, which fades what
+     passes under it. */
   .lf-fp-view[data-lf-route="thread"] {
     --lf-fp-fade-end: 0px;
     padding-block: 10px 0;
+    scroll-padding-bottom: var(--lf-fp-fade-end);
     mask-image: linear-gradient(
       to bottom,
       transparent 0,

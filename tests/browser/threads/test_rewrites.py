@@ -1263,6 +1263,106 @@ def test_a_long_rewrite_keeps_its_caret_in_view(browser, serve, subtests):
         assert last[2] <= last[0] and last[1] <= last[3] + 1, last
 
 
+def _open_panel_rewrite(browser, serve):
+    """The user's last turn in a panel thread opened for a rewrite by ↑ from the empty
+    reply, its caret after its last word: the page, the thread's view (its scroller),
+    the thread's id, and the rewrite's field."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Opening turn. " + LANDING_WORDS * 3)
+    for author, text in (
+        ("agent", "An answer. " + LANDING_WORDS * 4),
+        ("user", "Then we need to never do things like that. " + LANDING_WORDS),
+    ):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                **({"agent": "Indexer"} if author == "agent" else {}),
+                "parent": root,
+                "text": text,
+            },
+        )
+    page = open_page(browser, url)
+    resized(page, 1200, 700)
+    view = open_panel_thread(page, root)
+    page.locator(PANEL_REPLY).focus()
+    page.keyboard.press("ArrowUp")
+    field = view.locator(".lf-msg-editor .lf-compose-field")
+    expect(field.locator("leaf-text")).to_be_focused()
+    return page, view, root, field
+
+
+def test_a_rewrite_growing_at_its_end_in_the_panel_keeps_its_frame_in_view(
+    browser, serve
+):
+    """Lines typed after the last word of a rewrite in the panel's thread view grow its
+    field past the view's foot. The view follows the whole message while it fits, from
+    the line break on, so the field's frame stays in sight with no fade or jump to the
+    end over it (`data-lf-more-below`). Following only the caret left the frame's foot
+    below the view, under its fade. A key that adds no line leaves the view where the
+    user scrolled it."""
+    page, view, _, field = _open_panel_rewrite(browser, serve)
+
+    def shows_its_frame():
+        rendered(page)
+        stands = field.evaluate(
+            """field => {
+              const view = field.closest('.lf-fp-view');
+              return {
+                frame: field.getBoundingClientRect().bottom,
+                foot: view.getBoundingClientRect().bottom,
+                more: view.hasAttribute('data-lf-more-below'),
+              };
+            }"""
+        )
+        assert stands["frame"] <= stands["foot"] and not stands["more"], stands
+
+    for line in range(4):
+        page.keyboard.press("Shift+Enter")
+        shows_its_frame()
+        page.keyboard.type(f"Line {line} of the words added at the end.")
+        shows_its_frame()
+
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    view.evaluate("view => { view.scrollTop -= 40; }")
+    rendered(page)
+    scrolled = view.evaluate("view => view.scrollTop")
+    page.keyboard.type("x")
+    rendered(page)
+    assert view.evaluate("view => view.scrollTop") == scrolled
+
+
+def test_a_rewrite_growing_over_new_reply_stands_clear_of_it(browser, serve):
+    """While an answer waits past the view's foot, New reply sticks there and covers
+    what passes under it. A rewrite growing at the foot keeps its frame above New reply,
+    as above a pinned reply row."""
+    page, view, root, field = _open_panel_rewrite(browser, serve)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Indexer",
+            "parent": root,
+            "text": "A long answer. " + LANDING_WORDS * 12,
+        },
+    )
+    told(page)
+    new_reply = view.locator(".lf-awaited")
+    expect(new_reply).to_be_visible()
+    for line in range(4):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type(f"Line {line} of the words added at the end.")
+        rendered(page)
+        frame = field.evaluate("field => field.getBoundingClientRect().bottom")
+        assert frame <= new_reply.evaluate(
+            "foot => foot.getBoundingClientRect().top"
+        ), line
+    expect(field.locator("leaf-text")).to_be_focused()
+
+
 def test_opening_a_rewrite_after_a_shortened_message_leaves_no_gap(browser, serve):
     """When an edit shortens an earlier message in the thread the user is in, the reply
     box stays where it stood with no empty band above it, and opening and closing a

@@ -884,6 +884,84 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
     assert page.evaluate(reading) == {"region": None, "layout": False}
 
 
+def test_a_scroller_a_revision_adds_renames_or_removes_marks_its_edges(browser, serve):
+    """A box that scrolls sideways marks each edge it holds more beyond: a box a widget
+    draws, with a region's name or without one, and a box the page writes `lf-scroll`
+    on. A revision that adds one marks it as it stands, one that names or unnames a
+    widget's box keeps its marks, and one that takes the page's class away takes them
+    with it."""
+    wide = '<span style="display:inline-block;width:900px">Wide</span>'
+    view = """(h) => h.props.attrs?.mode
+    ? h.div.attr('id', 'box')
+        .attr('style', 'width:200px;overflow-x:auto;white-space:nowrap')
+        .pipe(asReadingRegion({name: h.props.attrs.mode === 'named' ? 'reader' : ''}))
+        .children(h.span.attr('style', 'display:inline-block;width:900px')
+          .children('Wide'))
+    : h.p.children('No box')"""
+
+    def source(mode, authored):
+        probe = f' mode="{mode}"' if mode else ""
+        cls = ' class="lf-scroll"' if authored else ""
+        return leaf_page(
+            "Scrollers",
+            f'<lf-reach-probe id="probe"{probe}></lf-reach-probe>'
+            f'<div id="authored"{cls} style="width:200px;white-space:nowrap">{wide}</div>',
+        )
+
+    module = f"""import {{Html, Schema}} from '/vendor/effect-ui.js';
+import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
+export default defineWidget('lf-reach-probe', Html.component({{
+  name: 'ReachProbe', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}}).make({{init: () => null, update: {{}}, view: {view}}}));"""
+    entry = {
+        "description": "A scroller the test draws.",
+        "attributes": {
+            "properties": {"mode": {"enum": ["named", "unnamed"]}},
+            "required": ["id"],
+        },
+        "content": "empty",
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                source(None, False),
+                layer_widgets={"lf-reach-probe.js": module},
+                layer_registry={"lf-reach-probe": entry},
+            )
+        ),
+    )
+    box, authored = page.locator("#box"), page.locator("#authored")
+    region = """async () => (await window.__lfCheckApi()).readingRegions()
+      .find(({body}) => body.id === 'box')?.id ?? null"""
+    expect(box).to_have_count(0)
+    expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+    stamp_page(serve.page_dir, source("unnamed", True), "add both scrollers")
+    wait_for_revision(page, 2)
+    for scroller in (box, authored):
+        expect(scroller).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+        expect(scroller).to_have_attribute("data-lf-more-after", "")
+    box.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+    expect(box).to_have_attribute("data-lf-more-before", "")
+    expect(box).not_to_have_attribute("data-lf-more-after", "")
+
+    stamp_page(serve.page_dir, source("named", False), "name one, unmark the other")
+    wait_for_revision(page, 3)
+    assert page.evaluate(region) == "lf-region:box:reader"
+    expect(box).to_have_attribute("data-lf-more-before", "")
+    expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    expect(authored).not_to_have_attribute("data-lf-more-after", "")
+
+    stamp_page(serve.page_dir, source("unnamed", False), "unname the widget's box")
+    wait_for_revision(page, 4)
+    assert page.evaluate(region) is None
+    box.evaluate("el => { el.scrollLeft = 0; }")
+    expect(box).to_have_attribute("data-lf-more-after", "")
+    expect(box).not_to_have_attribute("data-lf-more-before", "")
+
+
 def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
     """A page holding one layer widget `tag` whose component draws `view`."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';

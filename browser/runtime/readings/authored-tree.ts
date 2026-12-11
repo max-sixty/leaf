@@ -38,9 +38,10 @@ import {
   Stream,
   Subscription,
 } from "/vendor/effect-ui.js";
-import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
+import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -334,9 +335,9 @@ export function walkSource(
       ...(declaredMarks.get(node as MarkableElement) ?? {}),
     };
     // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark,
-    // and empty or pure media links stay unmarked.
+    // and one that shows no words takes none (`showsWords`).
     if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
-      if (opensElsewhere(node.attrs.href!) && hasExternalMarkContent(node.children))
+      if (opensElsewhere(node.attrs.href!) && showsWords(node))
         marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
@@ -408,6 +409,16 @@ export function sourceText(node: SourceNode): string {
   }
   return node.children.map(sourceText).join("");
 }
+
+/** Whether a `SourceNode` shows words outside its drawings, as a link's external mark
+ *  asks (base/links.ts). */
+const showsWords = (node: SourceNode): boolean =>
+  typeof node === "string"
+    ? /\S/.test(node)
+    : !DRAWING_TAGS.includes(node.tag) &&
+      (node.markup === undefined
+        ? node.children.some(showsWords)
+        : /\S/.test(sourceText(node)));
 
 // ---------- Seat delegation & flush focus hook ----------
 

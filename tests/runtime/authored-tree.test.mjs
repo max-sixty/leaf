@@ -199,26 +199,42 @@ test("walker preserves declared widgets inside <pre> and keeps MathML annotation
   assert.equal(indexSourceById(mathNodes).has("inside-math"), true);
 });
 
-test("walkSource stamps data-lf-external on external links except empty and pure media links", () => {
-  const nodes = parseNodes(
-    `<a id="text" href="https://example.com/">Docs</a>` +
-      `<a id="empty" href="https://example.com/"></a>` +
-      `<a id="spaces" href="https://example.com/">   </a>` +
-      `<a id="img" href="https://example.com/"> <img alt="Logo" src="logo.png"> </a>` +
-      `<a id="svg" href="https://example.com/"><svg><circle r="4"></circle></svg></a>` +
-      `<a id="pic" href="https://example.com/"><picture><img alt="Hero" src="hero.png"></picture></a>` +
-      `<a id="icon-text" href="https://example.com/"><svg><circle r="4"></circle></svg> Docs</a>` +
-      `<a id="same" href="https://leaf.test/guide">Local</a>`,
-  );
-  const byId = indexSourceById(nodes);
-  assert.equal(byId.get("text")?.marks?.["data-lf-external"], "");
-  assert.equal(byId.get("icon-text")?.marks?.["data-lf-external"], "");
-  assert.equal(byId.get("empty")?.marks?.["data-lf-external"], undefined);
-  assert.equal(byId.get("spaces")?.marks?.["data-lf-external"], undefined);
-  assert.equal(byId.get("img")?.marks?.["data-lf-external"], undefined);
-  assert.equal(byId.get("svg")?.marks?.["data-lf-external"], undefined);
-  assert.equal(byId.get("pic")?.marks?.["data-lf-external"], undefined);
-  assert.equal(byId.get("same")?.marks?.["data-lf-external"], undefined);
+test("an external link takes its mark where it shows words outside its drawings, in Source as in the DOM", async () => {
+  const { markExternalLink } = await import("/runtime/base/links.js");
+  const external = (id, inside) =>
+    `<a id="${id}" href="https://example.com/">${inside}</a>`;
+  const markup = [
+    external("text", "Docs"),
+    external("icon-text", `<svg><circle r="4"></circle></svg> Docs`),
+    external("nested-text", `<span><img alt="" src="logo.png"> Docs</span>`),
+    external("formula", `<code class="language-math">x^2</code>`),
+    external("empty", ""),
+    external("spaces", "   "),
+    external("img", ` <img alt="Logo" src="logo.png"> `),
+    external("nested-img", `<span><img alt="Logo" src="logo.png"></span>`),
+    external("picture", `<picture><img alt="Hero" src="hero.png"></picture>`),
+    external("titled-svg", `<svg><title>GitHub</title><circle r="4"></circle></svg>`),
+    external("canvas", "<canvas>A chart of requests</canvas>"),
+    `<a id="same" href="https://leaf.test/guide">Local</a>`,
+  ].join("");
+  const shown = new Set(["text", "icon-text", "nested-text", "formula"]);
+  const source = indexSourceById(parseNodes(markup));
+  const dom = document.createElement("div");
+  dom.innerHTML = markup;
+  for (const link of dom.querySelectorAll("a")) {
+    markExternalLink(link);
+    const marked = shown.has(link.id);
+    assert.equal(
+      link.hasAttribute("data-lf-external"),
+      marked,
+      `${link.id} in the DOM`,
+    );
+    assert.equal(
+      source.get(link.id)?.marks?.["data-lf-external"] === "",
+      marked,
+      `${link.id} in Source`,
+    );
+  }
 });
 
 test("walkSource lets SVG href win over xlink:href regardless of attribute order", () => {

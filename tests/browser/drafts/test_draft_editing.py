@@ -1415,8 +1415,10 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     """Plain mouse clicks, double-clicks, and drag selections keep a draft in reading
     mode so selecting prose for comments works unobstructed. Holding the edit modifier
     (⌘ on macOS, Ctrl elsewhere) over hovered prose arms the frame and Edit mark,
-    modifier-clicking prose jumps straight to that word's caret while modifier-clicking
-    a link leaves the link alone, and hovering Edit previews the modifier-click route."""
+    modifier-pressing prose opens on mousedown with the caret on that word (even when an
+    older selection stands in the draft, or when leaving an edited draft whose press-away
+    save completes on release), modifier-clicking a link leaves the link alone, and
+    hovering Edit previews the modifier-click route."""
     page = open_page(
         browser,
         serve(
@@ -1424,7 +1426,8 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
                 "Draft entry",
                 '<h1>Draft entry</h1><lf-draft id="draft-ops"><pre>'
                 "Run the migration and read [the guide](https://example.com) first."
-                "</pre></lf-draft>",
+                "</pre></lf-draft>"
+                '<lf-draft id="draft-next"><pre>Follow-up notes.</pre></lf-draft>',
             )
         ),
     )
@@ -1486,7 +1489,9 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     link.click(modifiers=["ControlOrMeta"])
     expect(editor).to_have_count(0)
 
-    # Modifier-clicking prose opens the editor with the caret on the clicked word.
+    # Modifier-pressing prose opens on mousedown (before release) with the focus ring
+    # painted and the caret on the pressed word, even if another word in the draft was
+    # still selected from an earlier gesture.
     at = page.evaluate(
         """(word) => {
             const node = document.createTreeWalker(
@@ -1500,9 +1505,27 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         }""",
         "migration",
     )
-    _mod_click(page, at[0], at[1])
+    read_word = word_point(body, "read")
+    page.mouse.dblclick(read_word["x"], read_word["y"])
+    assert page.evaluate("() => getSelection().toString().trim()") == "read"
+    page.keyboard.down("ControlOrMeta")
+    try:
+        page.mouse.move(at[0], at[1])
+        page.mouse.down()
+        expect(editor).to_be_focused()
+        expect(draft).to_have_attribute("data-lf-control-focus-visible", "")
+        expect(face).not_to_have_attribute("data-lf-armed", "")
+        page.mouse.up()
+    finally:
+        page.keyboard.up("ControlOrMeta")
     expect(editor).to_be_focused()
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    assert (
+        page.evaluate(
+            "() => getSelection().rangeCount > 0 && "
+            "getSelection().containsNode(document.querySelector('#draft-ops .lf-draft-body'), true)"
+        )
+        is False
+    ), "modifier-mousedown left the older reading selection active under the editor"
     caret = page.evaluate(
         "() => { const t = document.querySelector('#draft-ops leaf-text');"
         "        return [t.selectionStart, t.selectionEnd]; }"
@@ -1531,6 +1554,26 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     expect(pencil).to_be_focused()
     pencil.click()
     expect(editor).to_be_visible()
+
+    # Modifier-pressing a second draft while the first holds unsaved edits opens and
+    # focuses the second on mousedown, while releasing completes the first draft's
+    # press-away save without pulling focus back.
+    write(editor, "Updated migration notes.")
+    next_draft = page.locator("#draft-next")
+    next_editor = next_draft.locator("leaf-text")
+    next_spot = word_point(next_draft.locator(".lf-draft-body"), "Follow-up")
+    page.keyboard.down("ControlOrMeta")
+    try:
+        page.mouse.move(next_spot["x"], next_spot["y"])
+        page.mouse.down()
+        expect(next_editor).to_be_focused()
+        page.mouse.up()
+    finally:
+        page.keyboard.up("ControlOrMeta")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    expect(body).to_have_text("Updated migration notes.")
+    expect(next_editor).to_be_focused()
 
 
 def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(

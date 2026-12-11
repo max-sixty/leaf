@@ -67,8 +67,9 @@ control.
 A `layout-column` is ordinary block flow at the reading measure, centered, with both
 margins available to wide blocks; column blocks' margins collapse normally and floats
 stand beside the prose. `section`, `article`, and `details` pass that breakout space to
-descendants at any depth unless they carry a Layout of their own. Other
-wrappers (`div`, lists, callouts, custom grids) contain their children:
+descendants at any depth unless they carry a Layout of their own, even when the page
+styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
+so put a grid of your own on a `div`:
 
 ```html
 <main class="layout-column">
@@ -127,7 +128,8 @@ Layout:
   <aside id="checks">
     <h2>Checks</h2>
     <ul data-bound="start">
-      <li>…</li>
+      <li id="check-backup">…</li>
+      <li id="check-canary">…</li>
     </ul>
   </aside>
 </main>
@@ -154,16 +156,17 @@ main {
     flex-direction: column;
     max-block-size: calc(100dvh - var(--lf-top) - 2rem);
   }
-  #checks ul {
-    min-block-size: 0;
+  #checks > :not(ul) {
+    flex-shrink: 0;
   }
 }
 ```
 
 `--lf-top` is the height of the headers stuck at the window's top, so the aside stops
-below them and ends within the window. The checklist shrinks to the room its heading
-leaves and scrolls there, and its `data-bound` lets Leaf keep the reader's place in it
-("Bounds and widths"); `--lf-bound: none` sets no height of its own, so below 50rem and
+below them and ends within the window. The checklist alone gives way: it shrinks to the
+room the rest of the aside leaves and scrolls there. Because it carries `data-bound` and
+each row an id, Leaf keeps the reader's place in it when a revision adds rows above
+("Bounds and widths"). `--lf-bound: none` sets no height of its own, so below 50rem and
 on paper, where the grid keeps one column and the regions stack in source order, the
 checklist runs its full length. To put the aside on the left, write it before the body
 and list the track widths in the same order (`18rem minmax(0, 1fr)`); a phone reader

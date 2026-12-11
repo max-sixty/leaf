@@ -156,7 +156,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             + "<p id='note'>Keep this line.<lf-suggestion id='sug'><lf-old>"
             "Drop this one.</lf-old></lf-suggestion></p>"
             + "</div><aside id='checks'><p>Checks beside the body.</p></aside>",
-            head=f"{KEPT_IN_VIEW}{CELLS}<style>main > header {{ grid-column: 1 / -1; }}</style>",
+            head=KEPT_IN_VIEW + CELLS,
             layout=None,
         )
     )

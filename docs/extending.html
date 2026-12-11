@@ -1313,7 +1313,10 @@ flowchart TD
   &lt;article&gt;…&lt;/article&gt;   &lt;!-- the log --&gt;
   &lt;aside&gt;
     &lt;h2&gt;Checks&lt;/h2&gt;
-    &lt;ul data-bound="start"&gt;…&lt;/ul&gt;   &lt;!-- the checklist --&gt;
+    &lt;ul data-bound="start"&gt;   &lt;!-- the checklist --&gt;
+      &lt;li id="check-backup"&gt;…&lt;/li&gt;
+      &lt;li id="check-canary"&gt;…&lt;/li&gt;
+    &lt;/ul&gt;
   &lt;/aside&gt;
 &lt;/main&gt;
 
@@ -1327,7 +1330,7 @@ flowchart TD
     main &gt; aside { position: sticky; top: calc(var(--lf-top) + 1rem);
                    display: flex; flex-direction: column;
                    max-block-size: calc(100dvh - var(--lf-top) - 2rem); }
-    main &gt; aside ul { min-block-size: 0; }
+    main &gt; aside &gt; :not(ul) { flex-shrink: 0; }
   }
 &lt;/style&gt;</code></pre>
             <p id="region-in-view-geometry">
@@ -1336,10 +1339,11 @@ flowchart TD
               sets <code>--lf-measure</code>, as the sample does. The sample’s
               <code>top</code> adds 1rem to <code>--lf-top</code>, the height of the
               headers stuck at the window’s top (such as this page’s tab strip), so the
-              aside stops 1rem below them and ends within the window. Its checklist
-              shrinks to the room left and scrolls there, and its
-              <code>data-bound</code> lets Leaf keep the reader’s place in it; on a
-              narrow window or on paper it runs its full length with the page.
+              aside stops 1rem below them and ends within the window. The checklist
+              alone gives way: it shrinks to the room left and scrolls there. Because it
+              carries <code>data-bound</code> and each row an id, Leaf keeps the
+              reader’s place in it when a revision adds rows above; on a narrow window
+              or on paper it runs its full length with the page.
             </p>
             <p id="region-in-view-examples">
               Examples:

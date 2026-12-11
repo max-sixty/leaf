@@ -19,13 +19,23 @@
       main > header {
         grid-column: 1 / -1;
       }
-      @media (width >= 50rem) {
+      #hub-record {
+        margin-inline: calc(-1 * var(--lf-focus-region-room));
+        --lf-bound: none;
+      }
+      @media screen and (width >= 50rem) {
         main {
           grid-template-columns: 20rem minmax(0, 1fr);
         }
         #hub-rail {
           position: sticky;
           top: calc(var(--lf-top) + var(--lf-sp-4));
+          display: flex;
+          flex-direction: column;
+          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+        }
+        #hub-rail > :not(#hub-record) {
+          flex-shrink: 0;
         }
       }
     </style>
@@ -55,7 +65,7 @@
           <p class="atlas-progress">6 of 18 tasks complete; 3 of 5 workers running.</p>
           <button type="button" class="atlas-refresh" disabled>Show latest</button>
         </section>
-        <section id="hub-record">
+        <section id="hub-record" data-bound="start">
           <h2>Record</h2>
           <p>Recent actions, newest first. Each row links to the affected item.</p>
           <lf-activity id="atlas-record"></lf-activity>

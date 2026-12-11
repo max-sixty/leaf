@@ -963,12 +963,6 @@ def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
     assert reached[0] == reached[1]
 
 
-# A page that keeps an aside in view beside its body, as page-layout.md writes one,
-# under a header spanning both tracks, so the aside stands below the line it sticks at
-# until the page scrolls it there.
-TRACK_HEAD = KEPT_IN_VIEW + "<style>main > header { grid-column: 1 / -1; }</style>"
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it_lands_alone(
     request, serve, engine
@@ -991,7 +985,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
         "<p>Notes beside the ask.</p></aside>",
-        head=TRACK_HEAD,
+        head=KEPT_IN_VIEW,
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
@@ -1048,7 +1042,7 @@ def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_do
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
         "</aside>",
-        head=TRACK_HEAD,
+        head=KEPT_IN_VIEW,
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))

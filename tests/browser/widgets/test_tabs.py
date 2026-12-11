@@ -41,7 +41,6 @@ from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
 ROOT_PARTS_PAGE = named_source("root-parts")
-VIEWS_GRID_PAGE = named_source("views-grid")
 
 
 def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, serve):
@@ -596,22 +595,6 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
     assert boxes["panel"] == boxes["content"], boxes
     assert boxes["strip"]["left"] == boxes["content"]["left"], boxes
     assert boxes["title"]["left"] == boxes["content"]["left"], boxes
-
-
-def test_a_view_the_page_lays_out_starts_under_the_page_title_and_its_tabs(
-    browser, serve
-):
-    """Under a page's header and its top strip, a view laid out by the page's own grid
-    starts where the title and the first tab do, in a wide window and a narrow one."""
-    page = open_page(browser, serve(VIEWS_GRID_PAGE))
-    lefts = """() => Object.fromEntries(
-      [['title', 'main > header h1'], ['tab', '#migration-views [role=tab]'],
-       ['block', '#migration-counts']].map(([name, selector]) =>
-        [name, Math.round(document.querySelector(selector).getBoundingClientRect().left)]))"""
-    for width, height in ((1728, 999), (900, 700)):
-        resized(page, width, height)
-        edges = page.evaluate(lefts)
-        assert edges["title"] == edges["tab"] == edges["block"], (width, edges)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2344,7 +2327,9 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
     """A Layout-less `main` holding horizontal `<lf-tabs>` with mixed per-view Layouts
     pins its header on desktop (`>= 44rem` and height `>= 30rem`) so the tab strip
     sticks beneath it on scrolled column views and workspace views fill the exact
-    remaining viewport height; below `44rem` the header scrolls off."""
+    remaining viewport height; below `44rem` the header scrolls off. A bare view's words
+    start where the title's and the first tab's do, in the operational theme as well,
+    whose spacing tokens differ from the header's inset."""
     body = "".join(f"<p>Essay paragraph {n}.</p>" for n in range(60))
     source = leaf_page(
         "Mixed page views",
@@ -2358,7 +2343,7 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
         "</lf-tabs>",
         layout=None,
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source, packages=("ui",), reading=False))
     resized(page, 1280, 800)
 
     # Opening workspace view fills the viewport beneath the header + strip without scrolling.
@@ -2402,11 +2387,22 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
         scrolled
     )
 
-    # A bare view without a Layout child keeps inline padding instead of touching the edge.
+    # A bare view without a Layout child starts its words where the title's start, and
+    # the first tab's label stands within its own padding of that edge.
     page.get_by_role("tab", name="Notes").click()
     expect(page.locator("#bare-note")).to_be_visible()
-    bare_left = page.locator("#bare-note").bounding_box()["x"]
-    assert bare_left >= 16, bare_left
+    words = """() => ['#page-head h1', '#views [role=tab]', '#bare-note'].map((s) => {
+      const walk = document.createTreeWalker(document.querySelector(s), NodeFilter.SHOW_TEXT,
+        {acceptNode: (text) => text.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP});
+      const range = document.createRange();
+      range.selectNodeContents(walk.nextNode());
+      return Math.round(range.getBoundingClientRect().left);
+    })"""
+    for width in (1280, 540):
+        resized(page, width, 800)
+        title, tab, bare = page.evaluate(words)
+        assert bare == title, (width, title, tab, bare)
+        assert abs(tab - title) <= 2, (width, title, tab, bare)
 
     # Below 44rem the header scrolls off and only the tab strip sticks at the top.
     page.get_by_role("tab", name="Essay").click()

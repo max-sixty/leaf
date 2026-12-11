@@ -1404,6 +1404,92 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
   }
 });
 
+// A widget that throws what its input asks it to: the input value itself where it names
+// a `cause`, `null` for "null", a new `Error` with one message for any other string but
+// "good", and draws "good". `drawn` counts its views.
+let drawn = 0;
+const Thrower = Html.component({
+  name: "Thrower",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Unknown) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    drawn += 1;
+    const value = h.props.value;
+    if (value && typeof value === "object") throw value;
+    if (value === "null") throw null;
+    if (value !== "good") throw new Error("cannot draw that");
+    return h.output.children("good");
+  },
+});
+
+/** Mount one `Thrower` bound to its own source, recording the failures it reports. */
+async function mountThrower(first) {
+  const tag = registerWidget(`lf-effect-${++tags}`, Thrower, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const id = `thrower-${tags}`;
+  await pushData({ [id]: first });
+  /** @type {unknown[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  await whenApplicationPresented();
+  await settled();
+  const deliver = async (/** @type {unknown} */ value) => {
+    void pushData({ [id]: value });
+    await settled();
+  };
+  return { errors, deliver, el: mountedTree.host.querySelector(tag), mountedTree };
+}
+
+test("a widget that throws its own input draws and reports it once while polls deliver the same value", async () => {
+  drawn = 0;
+  const { errors, deliver, el, mountedTree } = await mountThrower({ cause: "same" });
+  try {
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    await deliver({ cause: "same" });
+    await deliver({ cause: "same" });
+    assert.equal(drawn, 1);
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a widget whose first draw throws null reports one failure", async () => {
+  const { errors, el, mountedTree } = await mountThrower("null");
+  try {
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
+  const { errors, deliver, el, mountedTree } = await mountThrower("bad");
+  try {
+    assert.equal(errors.length, 1);
+    // New props try the widget again, and it throws another Error with the same words.
+    await deliver("worse");
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 2);
+    assert.notEqual(errors[0], errors[1]);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 // A box that keeps the words of its widget's `say` verb in Leaf's draft for it, as a
 // verb recording typed words does (extending-leaf.md, "Verbs, `state`, obligations,
 // and bound data").

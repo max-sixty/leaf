@@ -70,9 +70,7 @@ export const lazyWidgetFor = (tag: string): LazyWidget => {
 /** Begin downloading declared widget modules for `scope` without awaiting them. */
 export function warmWidgetModules(scope: Scope) {
   for (const tag of widgetImports(scope, registry).modules)
-    void lazyWidgetFor(tag)
-      .preload()
-      .catch(() => {});
+    void lazyWidgetFor(tag).preload();
 }
 
 export type InitialSource = {

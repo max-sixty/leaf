@@ -1,13 +1,6 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
-import {
-  Cause,
-  Command as UiCommand,
-  Equal,
-  Html,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage, type FailureDetails } from "../lib/failure.js";
 import { drawSource, SourceNodes } from "./authored-tree.js";
@@ -61,30 +54,17 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-/** The value a widget's code threw, compared by reference. Effect's `Equal` compares two
- *  `Error`s by their fields and finds two with the same message equal, so without the
- *  mark `failureReason` sets, a retried draw's new failure would read as the one before
- *  it. */
-export const FailureReason = strictRef<unknown>((_value): _value is unknown => true);
-
-/** The reason a `Cause` carries, marked so `Equal` compares it by reference. */
-export const failureReason = (cause: unknown): unknown => {
-  const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-  return typeof reason === "object" && reason !== null
-    ? Equal.byReferenceUnsafe(reason)
-    : reason;
-};
-
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,
- *  the failure view's `failed` reason while it stands there, `"arrived"` and each
+ *  the failure view while it stands there (`failed`, the try of the widget it stands
+ *  for, and the `reason` the widget's code or module threw), `"arrived"` and each
  *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
  *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
  *  one producer's landing is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
-  Schema.Struct({ failed: FailureReason }),
+  Schema.Struct({ failed: Schema.Number, reason: Schema.Any }),
 ]);
 export type PresentationReport = typeof PresentationReport.Type;
 
@@ -94,13 +74,12 @@ export const presentedHolds = (reports: readonly PresentationReport[]) =>
     typeof report === "object" && "presented" in report ? [report.presented] : [],
   );
 
-/** The reason the failure view standing in the widget's place shows, if one stands. */
-export const failureIn = (reports: readonly PresentationReport[]) => {
-  for (const report of reports)
-    if (typeof report === "object" && "failed" in report)
-      return { reason: report.failed };
-  return null;
-};
+/** The failure view's report, where one stands in the widget's place. */
+export const failureIn = (reports: readonly PresentationReport[]) =>
+  reports.find(
+    (report): report is Extract<PresentationReport, { failed: number }> =>
+      typeof report === "object" && "failed" in report,
+  );
 
 /** Share provider mounted by `Seat` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
@@ -297,7 +276,8 @@ export const SeatFailure = Html.component({
   name: "leaf/SeatFailure",
   props: Schema.Struct({
     tag: Schema.String,
-    reason: FailureReason,
+    attempt: Schema.Number,
+    reason: Schema.Any,
     children: SourceNodes,
   }),
   model: Schema.Null,
@@ -305,7 +285,7 @@ export const SeatFailure = Html.component({
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      report: (_model, props) => ({ failed: props.reason }),
+      report: (_model, props) => ({ failed: props.attempt, reason: props.reason }),
     },
   },
 }).make({

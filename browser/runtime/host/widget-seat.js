@@ -88,8 +88,6 @@ import {
   DrawingScope,
   EmittedEventRef,
   failureIn,
-  FailureReason,
-  failureReason,
   HostMarks,
   PresentationReport,
   renderFailureBox,
@@ -807,8 +805,8 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
-  // The failure the seat last told the page of, until it next draws.
-  reported: FailureReason,
+  // The failure standing that the seat has told the page of (`failureStanding`).
+  told: Schema.NullOr(Schema.String),
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
 });
@@ -844,29 +842,18 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// The seat's next Model, and the failure to tell the page of, if any. The seat tells the
-// page of each failure once until the widget next draws: a module that failed to load
-// stays failed across readings and is told once, and a widget that draws and then fails
-// again with the same thrown value is told again. A failure is the reason the failure
-// view shows, or the error of a mark on `<tag>` that Leaf refuses (`MarkHost`).
-const telling = (
-  next           ,
-  ext                 ,
+// The failure standing in the seat, which it tells the page of once: the failure view
+// standing for one try of the widget (`SeatInner`'s attempt), or a mark on `<tag>` that
+// Leaf refuses (`MarkHost`). Each lasts while its view or error stands, so a failure
+// that stands across readings is told once, and each try that fails is told, whatever
+// it threw.
+const failureStanding = (
   reports                               ,
   hostError               ,
-
-
-
-) => {
-  if (seatStatus(next, ext, reports, hostError) === "rendered")
-    return {
-      model: next.reported === null ? next : { ...next, reported: null },
-      tell: null,
-    };
-  const failure =
-    failureIn(reports) ?? (hostError === null ? null : { reason: hostError });
-  if (!failure || failure.reason === next.reported) return { model: next, tell: null };
-  return { model: { ...next, reported: failure.reason }, tell: failure };
+)                                                            => {
+  const view = failureIn(reports);
+  if (view) return { key: `try ${view.failed}`, reason: view.reason };
+  return hostError === null ? null : { key: `mark ${hostError}`, reason: hostError };
 };
 
 // The `<tag>` `SeatRoot` draws, which its own Commands act on.
@@ -877,7 +864,7 @@ const SeatElement = Renderer.ref             ("leaf/Seat.element");
 // (`releaseThreadSeats`), which rescues a reply being written in one.
 const ReportFailure = Command.make(
   "leaf/SeatReportFailure",
-  { args: { reason: FailureReason } },
+  { args: { reason: Schema.Any } },
   ({ reason }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
@@ -1263,7 +1250,7 @@ const SeatInner = Html.component({
     const Widget = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
-        void Widget.preload().catch(() => {});
+        void Widget.preload();
         return drawLoadingAuthored(h, node, authoredChildren, ext.activeView);
       }
       const props = widgetPropsOf(ext, h.reads.kept);
@@ -1277,7 +1264,8 @@ const SeatInner = Html.component({
             ? SeatFailure(h, {
                 props: {
                   tag: node.tag,
-                  reason: failureReason(result.cause),
+                  attempt: model.attempt,
+                  reason: Cause.squash(result.cause),
                   children: authoredChildren,
                 },
               })
@@ -1325,36 +1313,32 @@ const SeatRoot = Html.component({
 }).make({
   init: () => ({
     rendered: false,
-    reported: null,
+    told: null,
     softFailure: null,
     replay: 0,
   }),
   update: {
     PresentationChanged: ($) => {
       const reports = $.reads.presentation;
-      const failed = failureIn(reports) !== null;
-      const canRender = !failed && canRenderNow($.reads.external, reports);
-      const { model, tell } = telling(
-        { ...$.model, rendered: !failed && ($.model.rendered || canRender) },
-        $.reads.external,
-        reports,
-        $.reads.host.error,
-      );
-      return tell ? $.set(model).run(ReportFailure.make(tell)) : $.set(model);
+      const failure = failureStanding(reports, $.reads.host.error);
+      const next = $.evolve({
+        rendered: (was) =>
+          !failureIn(reports) && (was || canRenderNow($.reads.external, reports)),
+        told: () => failure?.key ?? null,
+      });
+      return failure && failure.key !== $.model.told
+        ? next.run(ReportFailure.make({ reason: failure.reason }))
+        : next;
     },
     ExternalChanged: ($, { waitingData }) => {
       const reports = $.reads.presentation;
       const rendered =
         !waitingData &&
-        failureIn(reports) === null &&
+        !failureIn(reports) &&
         ($.model.rendered || canRenderNow($.reads.external, reports));
-      const { model, tell } = telling(
-        { ...$.model, rendered, softFailure: null },
-        $.reads.external,
-        reports,
-        $.reads.host.error,
-      );
-      return tell ? $.set(model).run(ReportFailure.make(tell)) : $.set(model);
+      return rendered !== $.model.rendered || $.model.softFailure
+        ? $.evolve({ rendered: () => rendered, softFailure: () => null })
+        : $;
     },
     Drawn: ($, { detail }) =>
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),
@@ -1368,7 +1352,7 @@ const SeatRoot = Html.component({
     const reports = h.reads.presentation;
     const host = h.reads.host;
     const hostError = host.error;
-    const failureView = failureIn(reports) !== null;
+    const failureView = failureIn(reports) !== undefined;
     const drawn = widgetDrawn(reports);
     const box               =
       failureView || hostError !== null

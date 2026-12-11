@@ -2372,9 +2372,9 @@ def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
         if words in heard:
             break
         heard.append(words)
-    reached = " ".join(heard)
-    assert all(f"Row {n} of the pane" in reached for n in (6, 7, 8)), heard
-    assert "Before the rows" not in reached, heard
+    paragraphs = [re.search(r"paragraph: ([^.]*)", words) for words in heard]
+    reached = {found.group(1) for found in paragraphs if found}
+    assert reached == {f"Row {n} of the pane" for n in (6, 7, 8)}, heard
 
 
 # Each route once, with each role taking at least one of them.

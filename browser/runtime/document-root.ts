@@ -22,6 +22,7 @@ import {
   Component,
   Effect,
   Html,
+  Layer,
   Mount,
   Schema,
   Scope,
@@ -44,6 +45,7 @@ import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { raiseError } from "./transport/errors.js";
+import { Gestures, RecordGesture, ServerReading } from "./host/gesture-reading.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
@@ -177,7 +179,12 @@ const LeafDocument = Html.component({
       h.el("body").attrs(h.reads.body).children(drawNodes(h, h.reads.nodes)),
       ChromeRoot(h, {}),
     ]),
-});
+}).pipe(
+  // PROTOTYPE: the provider every widget's gesture goes through, hosted on the root so
+  // a run outlives the widget that asked, over the server's reading as a stream query.
+  Component.provide([Gestures]),
+  Component.provide(Layer.mergeAll(ServerReading.layer, RecordGesture.layer)),
+);
 
 /** Mounts the document's root over `<html>`, removing the body the document parsed and
  *  reloading if the root itself fails. */

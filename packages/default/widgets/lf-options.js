@@ -47,8 +47,6 @@ import {
   defineWidget,
   drawSource,
   Kept,
-  RecordAction,
-  TakeBack,
   WidgetOutput,
   widgetProps,
 
@@ -72,6 +70,8 @@ import {
 
 } from "./option-face.js";
 import { SettledRow } from "./lf-options-settled.js";
+// PROTOTYPE: gestures go to the root-hosted provider (host/gesture-reading.ts).
+import { GestureMessage, Gestures } from "/runtime/effect-widget.js";
 
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
@@ -408,10 +408,8 @@ const groupKeys = (
   };
 };
 
-const choose = (next          , says        ) =>
-  RecordAction.make({ verb: "choose", detail: { value: next }, says }).pipe(
-    Command.asNoop,
-  );
+const choose = (widget        , next          , says        ) =>
+  GestureMessage.Recorded({ widget, verb: "choose", detail: { value: next }, says });
 
 
 
@@ -529,7 +527,7 @@ export const Options = Html.component({
         : dropped
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
-      return $.evolve({ chose: next }).run(choose(next, says));
+      return $.send(Gestures, choose(config.id, next, says)).evolve({ chose: next });
     },
     Asked: ($, { value, words }) => {
       const config = groupConfig($.props);
@@ -537,19 +535,22 @@ export const Options = Html.component({
       const ids = allOptions($.props)
         .filter((option) => option.value === value)
         .map((option) => option.id);
-      return $.run(choose(ids, words));
+      return $.send(Gestures, choose(config.id, ids, words));
     },
     PressedDone: ($) => {
       const state = $.props.state;
       if (!doneAvailable(state)) return $.model;
+      const widget = groupConfig($.props).id;
       return isAnswered(state)
-        ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
-        : $.run(
-            RecordAction.make({
+        ? $.send(Gestures, GestureMessage.TookBack({ widget, verb: "answer" }))
+        : $.send(
+            Gestures,
+            GestureMessage.Recorded({
+              widget,
               verb: "answer",
               detail: {},
               says: "Marked answered",
-            }).pipe(Command.asNoop),
+            }),
           );
     },
     ToggledSettled: ($) => {

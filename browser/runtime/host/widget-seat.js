@@ -131,6 +131,7 @@ import {
 
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
+import { PROTO_TAGS, readingWidgetState, ServerReading } from "./gesture-reading.js";
 
 const SeatBoxPhaseSchema = Schema.Literals(["loading", "settled", "failed"]);
 
@@ -1114,6 +1115,14 @@ const SeatInner = Html.component({
       }),
     },
   },
+  // PROTOTYPE: a widget in `PROTO_TAGS` draws its state from the server's reading and
+  // its gestures (host/gesture-reading.ts) rather than from `applicationState`.
+  queries: {
+    reading: {
+      query: ServerReading,
+      args: ({ props }) => (PROTO_TAGS.has(props.ext.node.tag) ? {} : undefined),
+    },
+  },
 }).make({
   init: () => null,
   update: {
@@ -1132,6 +1141,9 @@ const SeatInner = Html.component({
         return drawInertAuthored(h, node, authoredChildren, ext.activeView);
       }
       const kept = h.reads.kept;
+      const state = PROTO_TAGS.has(node.tag)
+        ? (readingWidgetState(h.queries.reading, node.attrs.id ?? "") ?? ext.state)
+        : ext.state;
       return Target(h, {
         key: node.tag,
         props: {
@@ -1142,7 +1154,7 @@ const SeatInner = Html.component({
             exhibit: Boolean(node.inExhibit),
             surface: ext.scope.kind,
             scope: ext.scopeKey,
-            ...(ext.state !== undefined && { state: ext.state }),
+            ...(state !== undefined && { state }),
             ...(kept !== undefined && { kept }),
             ...(ext.activeView !== undefined && { activeView: ext.activeView }),
             ...ext.inputProps,
@@ -1381,7 +1393,8 @@ const Seat = Html.component({
 export const seatLayer = Layer.merge(
   SeatFeature.toLayer(Seat),
   Layer.succeed(SeatFlush, createSeatFocusHook),
-);
+  // PROTOTYPE: a Seat in `PROTO_TAGS` reads the server's reading as a stream query.
+).pipe(Layer.provideMerge(ServerReading.layer));
 
 // Document-level adapter for the Web Components `pending-task` protocol: routes events
 // bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`

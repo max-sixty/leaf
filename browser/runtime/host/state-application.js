@@ -33,6 +33,7 @@ import {
   messageText,
 } from "../records/thread/messages.js";
 import { acceptData, notifyDataSubscribers } from "./data.js";
+import { offerReading } from "./gesture-reading.js";
 import {
   combineSemanticNews,
   currentSemanticNews,
@@ -113,6 +114,8 @@ export function createStateApplication({
 
   async function applyState(state                ) {
     if (!sameLayer(state.layer.generation)) return;
+    // PROTOTYPE bridge: the stream query's reading hears every answer the feed hands in.
+    offerReading(state);
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
     const notifyChangedData = () => (dataChanged ? notifyDataSubscribers() : undefined);

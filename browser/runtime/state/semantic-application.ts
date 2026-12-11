@@ -726,6 +726,411 @@ function widgetReading(
 export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor) =>
   widgetReading(widgetParts(root), descriptor);
 
+// The parts of the root `derive` folds into `effective`.
+export type FoldInputs = {
+  document: SemanticDocument;
+  authoritative: AuthoritativeState | null;
+  unresolved: LedgerEntry[];
+  // Entries that left the ledger via logging or refusal. Each stays until the next
+  // folding publication after `markDrawn` records that a document pass drew it, so its
+  // thread stays gestured through that pass (and any retry of a logged reading).
+  settled: LedgerEntry[];
+  // Content versions this tab has marked read and the log has not yet answered for.
+  // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
+  // `unresolved` ledger; each leaves once the answer carrying it is applied.
+  markingRead: ContentVersion[];
+  phase: string;
+  hostAvailable: boolean;
+};
+
+// The effective reading the fold inputs give, folded synchronously from authored
+// values, the server's reading and the ledger.
+export function derive({
+  document,
+  authoritative: state,
+  unresolved,
+  settled,
+  markingRead,
+  phase,
+  hostAvailable,
+}: FoldInputs) {
+  const events = state?.events ?? [];
+  const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
+  // The shown revision's server view, resolved here once for every reader of this
+  // document's page state. Its basis is transport identity, which the adoption
+  // boundary has already matched to the log reading; left in, a read that only moved
+  // the log's sequence would publish a changed effective reading.
+  const served = state?.browser.views[String(document.revision)];
+  const view = shownView(served);
+  const pageProjection = view?.document.projection;
+  const threadProjection = view?.thread.projection;
+  const admitted = normalizedProjection([pageProjection, threadProjection]);
+  const coverage = logCoverage(pageProjection, threadProjection, events);
+  const classifiedIds = new Set(admitted.entries.map(({ e }) => e.id));
+  // A revision may reuse a widget/verb with a different operation. Keep its pending
+  // delivery, but stop drawing it against that new declaration. This tab wrote a
+  // pending action's definition itself, so it draws while the shown declaration
+  // still defines the same one; the server validates the durable payload. An undo
+  // draws while its target draws: in the server's reading of this document, under
+  // the id the log gave it, or as a pending action by the rule above, and withdraws
+  // it under the id it draws under, so a target the log has answered but no reading
+  // holds yet goes by its pending id.
+  const drawsAction = (e: ProjectionEntry["e"]) => {
+    const descriptor = document.descriptors.get(e.widget);
+    const state = descriptor && stampedState(document.registry, descriptor.tag, e);
+    return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
+  };
+  const localProjections = local.flatMap((entry): PendingProjection[] => {
+    const projection = entry.projection;
+    if (!projection) return [];
+    if (projection.kind !== "undo")
+      return drawsAction(projection.e) ? [projection] : [];
+    const { target } = projection;
+    const logged = admittedId(entry.undoTarget, unresolved, events);
+    const targetId = logged !== null && classifiedIds.has(logged) ? logged : null;
+    const pending = !Number.isInteger(target.e.seq);
+    const draws =
+      classifiedIds.has(targetId ?? target.e.id) ||
+      (pending && drawsAction(target.e));
+    return draws ? [pendingUndo(projection, targetId)] : [];
+  });
+  const projection = foldProjection({
+    ...admitted,
+    coverage,
+    pendingEntries: localProjections,
+  });
+  // A local comment belongs to the shown document even before saved history arrives.
+  // Fold it through the same ledger and receipt path in every phase; collection.phase
+  // still says whether this is a complete reading. The obligations need the log to say which
+  // of them the page still holds, so their inventory waits for that reading.
+  const ready = phase === "ready";
+  // The ledger's thread gestures, in the order the user made them.
+  const gestures = local.flatMap(
+    ({ event, thread, namedParent, localId, timestamp }): ThreadGesture[] =>
+      thread
+        ? [thread]
+        : event.kind === "resolve" || event.kind === "unresolve"
+          ? [
+              {
+                ...event,
+                id: localId,
+                ts: timestamp,
+                ...(namedParent ? { localParent: namedParent } : {}),
+              },
+            ]
+          : event.kind === "undo"
+            ? [event]
+            : [],
+  );
+  const folded = foldThreads(view?.thread.threads ?? [], gestures);
+  const widgets = foldWidgetStates(document.authored, projection);
+  const { memberships } = currentWidgetRelations(
+    document.descriptors,
+    widgets,
+    projection.desired,
+  );
+  const servedItems = obligationIndex(
+    ready
+      ? normalizedObligations(
+          view?.obligations,
+          widgets,
+          document.descriptors,
+          projection.pendingWithdrawals,
+          gestureAnswers(local),
+        )
+      : [],
+  );
+  // The thread a gesture stands in. A message stands in the thread that draws it,
+  // under its pending id or, once the log has it, its attempt. Until one does, a
+  // comment opens the thread its own id names, and a reply joins the thread holding
+  // its parent, or, where no thread holds it, the thread its parent names: a comment
+  // of this tab's that the log refused, whose pending id named its thread. A rewrite
+  // stands in its message's thread, a settlement in the thread it settles, and an
+  // action in the thread whose markup froze its widget; a page widget's action stands
+  // in none.
+  const named = threadNames(folded);
+  const threadOfEntry = ({ event, thread: drawn, namedParent }: LedgerEntry) => {
+    const drawnIn = drawn && named.get(drawn.id)?.id;
+    if (drawnIn) return drawnIn;
+    switch (event.kind) {
+      case "comment":
+        return drawn?.id ?? null;
+      case "reply":
+        return named.get(event.parent)?.id ?? event.parent;
+      case "edit":
+        return named.get(event.message)?.id ?? null;
+      case "resolve":
+      case "unresolve":
+        return (
+          named.get(event.parent)?.id ??
+          (namedParent ? named.get(namedParent)?.id : null) ??
+          null
+        );
+      case "action": {
+        const held = document.descriptors.get(event.widget)?.document;
+        return held?.kind === "thread" ? (held.thread ?? null) : null;
+      }
+      default:
+        return null;
+    }
+  };
+  // Every thread a gesture concerns. Once a reading logs it, that is the log's own
+  // filing (the browser state's `thread_memberships`): every thread whose history it
+  // changes, the one an answer closes and the one an earlier answer it replaces or
+  // takes back had closed among them. Until then it is only what the page draws from
+  // the gesture itself: the thread it stands in, or, for an undo, the threads of the
+  // gesture it takes back, this tab's own entry or the log's. A thread an answer
+  // closes changes in the reading that logs the answer, and the gesture concerns it
+  // from that reading on.
+  const logged = state?.browser.thread_memberships ?? {};
+  const trackedEntries = [...unresolved, ...settled];
+  const threadsOfEntry = (entry: LedgerEntry): readonly string[] => {
+    const filed = entry.admitted ? logged[entry.admitted.id] : undefined;
+    if (filed) return filed;
+    const { event } = entry;
+    if (event.kind === "undo") {
+      const target = trackedEntries.find(
+        (each) => each.localId === event.undoes || each.admitted?.id === event.undoes,
+      );
+      return target ? threadsOfEntry(target) : (logged[event.undoes] ?? []);
+    }
+    const thread = threadOfEntry(entry);
+    return thread ? [thread] : [];
+  };
+  // A send this tab has not delivered, in the served workflow's shape, naming the
+  // record it serves once `localUpdates` publishes it.
+  const localWorkflow = (entry: LedgerEntry): Workflow | null => {
+    const turn = isTurnEvent(entry.event) ? entry.thread : null;
+    const thread = threadOfEntry(entry);
+    if (!turn || thread === null) return null;
+    return {
+      id: `pending:${entry.event.attempt}`,
+      seq: entry.order,
+      input: turn.id,
+      message: turnMessage(turn),
+      thread,
+      local: true,
+      coordinate: ["thread", thread],
+      obligation: null,
+      state: "waiting",
+      reason: null,
+      seen: false,
+      ts: turn.ts ?? null,
+      detail: null,
+      detail_seq: null,
+      agent: null,
+      session: null,
+      delivery_seq: null,
+      delivery_session: null,
+      delivery_turn: null,
+      response: null,
+      started_by: [],
+      launching: entry.launching,
+      subject: { kind: "thread", id: thread },
+      revision: entry.event.revision ?? document.revision,
+    };
+  };
+  const sends = localUpdates([
+    ...(state ? state.workflows : []),
+    ...local.flatMap((entry) => localWorkflow(entry) ?? []),
+  ]);
+  const workflows = sends.workflows;
+  // Thread attention is the server's reading, except that a thread this tab opened
+  // before the server has read it stands by the record its newest send in flight
+  // publishes.
+  const sendingIn = new Map(
+    sends.records.flatMap((item) =>
+      item.next_actor === "agent" && item.thread !== null
+        ? [[item.thread, item.id] as const]
+        : [],
+    ),
+  );
+  const obligated = folded.map((thread): Thread => {
+    const served =
+      thread.attention === null ? undefined : servedItems.get(thread.attention);
+    const sent = sendingIn.get(thread.id);
+    return sent && thread.attention !== null && thread.attention !== sent && !served
+      ? { ...thread, attention: sent }
+      : thread;
+  });
+  // The records this tab's sends publish join the served inventory once it is read.
+  const localRecords = ready ? sends.records : [];
+  const items = collection([...servedItems.values(), ...localRecords]);
+  const obligationsById = obligationIndex(items.all);
+  const threads = readThreadRecords(
+    obligated,
+    document,
+    widgets,
+    workflows,
+    items.all,
+    markingRead,
+    ready,
+  );
+  const threadsNamed = threadIndex(threads);
+  const queues = {
+    phase,
+    ...localQueues(
+      ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
+      localRecords,
+      obligationsById,
+      sendingIn,
+      servingIndex(workflows),
+    ),
+  };
+  return {
+    hostAvailable,
+    projection,
+    widgets,
+    obligations: {
+      phase,
+      ...items,
+      byId: obligationsById,
+      placeNames: obligationPlaceNames(items.all),
+      contexts: obligationContexts(items.all),
+    },
+    workflows,
+    asking: askingWidgets(document.descriptors),
+    thread: {
+      named: threadsNamed,
+      collection: { phase, threads },
+      // The threads the gestures this tab's ledger still holds concern, and those
+      // settled by an adopted reading or a refusal until a pass draws that reading
+      // (held-news.js, `gesturedOn`).
+      gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
+    },
+    // The agent's plan in force, as the server read it (`plans.plan_reading`).
+    plan: ready ? (state?.browser.plan ?? null) : null,
+    // On Me (on the user), On <agent> (on the agent), and done: the served rows and
+    // this tab's sends, each on its record's list (`localQueues`).
+    queues,
+    // Part of the effective reading, so a read that changes only the view's
+    // reports, publication time, or undo list moves the reading and reaches its readers.
+    view,
+    coverage,
+    memberships,
+    // The attempts still waiting for their POST's answer, in ledger order.
+    sending: unresolved
+      .filter((entry) => SENDING.has(entry.state))
+      .map((entry) => entry.event.attempt),
+    activity: state?.activity ?? null,
+  };
+}
+
+/** The ledger entry a gesture `event` makes against `before`, the root it is made on:
+ * what it draws in a thread, the projection entry an action or an undo draws, and
+ * the widget whose question it speaks for, with that widget's kind. Pure: `enqueue`
+ * publishes it, and a reading that folds gestures it holds elsewhere builds it the
+ * same way. */
+export function ledgerEntryFor(
+  root: Immutable<
+    Pick<FoldInputs, "document" | "authoritative" | "unresolved"> & {
+      effective: ReturnType<typeof derive>;
+    }
+  >,
+  event: Command,
+  timestamp: string,
+  localOrder: number,
+  {
+    plainText = event.text ?? event.emoji ?? "",
+    launching = false,
+  }: { plainText?: string | undefined; launching?: boolean } = {},
+): { added: LedgerEntry; kind: string | null } {
+  // The root as the fold wrote it; it is read here and never written.
+  const before = root as Pick<FoldInputs, "document" | "authoritative" | "unresolved"> & {
+    effective: ReturnType<typeof derive>;
+  };
+  const localId = PENDING + event.attempt;
+  const thread = isThreadEvent(event)
+    ? { ...threadForAttempt(event, timestamp), plainText }
+    : event.kind === "edit"
+      ? { ...editForAttempt(event, timestamp), plainText }
+      : null;
+  const undoTarget =
+    event.kind === "undo"
+      ? before.unresolved.find((item) => item.localId === event.undoes)
+      : null;
+  const localTarget = undoTarget?.projection;
+  const target =
+    event.kind === "undo"
+      ? ((localTarget?.kind !== "undo" ? localTarget : null) ??
+        before.effective.projection.classified.get(event.undoes))
+      : null;
+  const widget =
+    event.kind === "action" ? before.document.authored.get(event.widget) : null;
+  // The widget's own captured declaration, as its reading (`widgetReading`) and the
+  // projection's meaning check read it.
+  const declaration =
+    event.kind === "action"
+      ? before.document.descriptors.get(event.widget)?.declaration
+      : null;
+  const spec =
+    event.kind === "action" && widget ? declaration?.verbs?.[event.action] : null;
+  const unit =
+    event.kind === "action" && spec
+      ? spec.unit === "widget"
+        ? event.widget
+        : event.detail[spec.unit]
+      : null;
+  const projection: PendingProjection | null =
+    event.kind === "undo" &&
+    target &&
+    isProjectionEntry(target) &&
+    target.e.kind === "action"
+      ? {
+          kind: "undo",
+          target,
+          coordinate: target.coordinate,
+          localOrder,
+        }
+      : event.kind === "action" && widget && spec && typeof unit === "string"
+        ? {
+            unit,
+            spec,
+            coordinate: stateCoordinate(event.widget, unit, event.action),
+            localOrder,
+            e: {
+              ...event,
+              id: localId,
+              meaning: {
+                state:
+                  before.document.registry.$states[widget.tag]?.[event.action]
+                    ?.definition,
+              },
+            },
+            value: spec.record ? foldedValue(event, spec.record) : event.action,
+          }
+        : null;
+  // The action whose widget's question the gesture speaks for: the action itself,
+  // or the one an undo takes back, drawn, still sending or in the log, whose
+  // `origin` names the widget's kind where no captured descriptor does.
+  const acted =
+    event.kind === "undo"
+      ? (target?.e ??
+        undoTarget?.event ??
+        before.authoritative?.events.find(({ id }) => id === event.undoes))
+      : event;
+  const concerned = acted?.kind === "action" ? acted.widget : null;
+  const kind = concerned
+    ? (before.document.descriptors.get(concerned)?.tag ??
+      (acted && "meaning" in acted ? acted.meaning.state?.origin : null) ??
+      null)
+    : null;
+  const added: LedgerEntry = {
+    event: structuredClone(event),
+    localId,
+    timestamp,
+    order: localOrder,
+    projection,
+    thread,
+    undoTarget: undoTarget?.event.attempt ?? null,
+    state: "sending",
+    admitted: null,
+    launching,
+    widget: concerned,
+  };
+  return { added, kind };
+}
+
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
   onBegin,
@@ -734,22 +1139,6 @@ export function createSemanticApplication({
   // Invoked synchronously when a publication moves the root, before subscribers hear it.
   onBegin?: () => void;
 } = {}) {
-  // The parts of the root `derive` folds into `effective`.
-  type FoldInputs = {
-    document: SemanticDocument;
-    authoritative: AuthoritativeState | null;
-    unresolved: LedgerEntry[];
-    // Entries that left the ledger via logging or refusal. Each stays until the next
-    // folding publication after `markDrawn` records that a document pass drew it, so its
-    // thread stays gestured through that pass (and any retry of a logged reading).
-    settled: LedgerEntry[];
-    // Content versions this tab has marked read and the log has not yet answered for.
-    // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
-    // `unresolved` ledger; each leaves once the answer carrying it is applied.
-    markingRead: ContentVersion[];
-    phase: string;
-    hostAvailable: boolean;
-  };
   const inputs: FoldInputs = {
     document: {
       revision: null,
@@ -787,276 +1176,6 @@ export function createSemanticApplication({
   // Attempts marked drawn by `markDrawn`, pruned from `settled` on the next fold.
   const drawn: Set<string> = new Set();
 
-  function derive({
-    document,
-    authoritative: state,
-    unresolved,
-    settled,
-    markingRead,
-    phase,
-    hostAvailable,
-  }: FoldInputs) {
-    const events = state?.events ?? [];
-    const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
-    // The shown revision's server view, resolved here once for every reader of this
-    // document's page state. Its basis is transport identity, which the adoption
-    // boundary has already matched to the log reading; left in, a read that only moved
-    // the log's sequence would publish a changed effective reading.
-    const served = state?.browser.views[String(document.revision)];
-    const view = shownView(served);
-    const pageProjection = view?.document.projection;
-    const threadProjection = view?.thread.projection;
-    const admitted = normalizedProjection([pageProjection, threadProjection]);
-    const coverage = logCoverage(pageProjection, threadProjection, events);
-    const classifiedIds = new Set(admitted.entries.map(({ e }) => e.id));
-    // A revision may reuse a widget/verb with a different operation. Keep its pending
-    // delivery, but stop drawing it against that new declaration. This tab wrote a
-    // pending action's definition itself, so it draws while the shown declaration
-    // still defines the same one; the server validates the durable payload. An undo
-    // draws while its target draws: in the server's reading of this document, under
-    // the id the log gave it, or as a pending action by the rule above, and withdraws
-    // it under the id it draws under, so a target the log has answered but no reading
-    // holds yet goes by its pending id.
-    const drawsAction = (e: ProjectionEntry["e"]) => {
-      const descriptor = document.descriptors.get(e.widget);
-      const state = descriptor && stampedState(document.registry, descriptor.tag, e);
-      return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
-    };
-    const localProjections = local.flatMap((entry): PendingProjection[] => {
-      const projection = entry.projection;
-      if (!projection) return [];
-      if (projection.kind !== "undo")
-        return drawsAction(projection.e) ? [projection] : [];
-      const { target } = projection;
-      const logged = admittedId(entry.undoTarget, unresolved, events);
-      const targetId = logged !== null && classifiedIds.has(logged) ? logged : null;
-      const pending = !Number.isInteger(target.e.seq);
-      const draws =
-        classifiedIds.has(targetId ?? target.e.id) ||
-        (pending && drawsAction(target.e));
-      return draws ? [pendingUndo(projection, targetId)] : [];
-    });
-    const projection = foldProjection({
-      ...admitted,
-      coverage,
-      pendingEntries: localProjections,
-    });
-    // A local comment belongs to the shown document even before saved history arrives.
-    // Fold it through the same ledger and receipt path in every phase; collection.phase
-    // still says whether this is a complete reading. The obligations need the log to say which
-    // of them the page still holds, so their inventory waits for that reading.
-    const ready = phase === "ready";
-    // The ledger's thread gestures, in the order the user made them.
-    const gestures = local.flatMap(
-      ({ event, thread, namedParent, localId, timestamp }): ThreadGesture[] =>
-        thread
-          ? [thread]
-          : event.kind === "resolve" || event.kind === "unresolve"
-            ? [
-                {
-                  ...event,
-                  id: localId,
-                  ts: timestamp,
-                  ...(namedParent ? { localParent: namedParent } : {}),
-                },
-              ]
-            : event.kind === "undo"
-              ? [event]
-              : [],
-    );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures);
-    const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(
-      document.descriptors,
-      widgets,
-      projection.desired,
-    );
-    const servedItems = obligationIndex(
-      ready
-        ? normalizedObligations(
-            view?.obligations,
-            widgets,
-            document.descriptors,
-            projection.pendingWithdrawals,
-            gestureAnswers(local),
-          )
-        : [],
-    );
-    // The thread a gesture stands in. A message stands in the thread that draws it,
-    // under its pending id or, once the log has it, its attempt. Until one does, a
-    // comment opens the thread its own id names, and a reply joins the thread holding
-    // its parent, or, where no thread holds it, the thread its parent names: a comment
-    // of this tab's that the log refused, whose pending id named its thread. A rewrite
-    // stands in its message's thread, a settlement in the thread it settles, and an
-    // action in the thread whose markup froze its widget; a page widget's action stands
-    // in none.
-    const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, namedParent }: LedgerEntry) => {
-      const drawnIn = drawn && named.get(drawn.id)?.id;
-      if (drawnIn) return drawnIn;
-      switch (event.kind) {
-        case "comment":
-          return drawn?.id ?? null;
-        case "reply":
-          return named.get(event.parent)?.id ?? event.parent;
-        case "edit":
-          return named.get(event.message)?.id ?? null;
-        case "resolve":
-        case "unresolve":
-          return (
-            named.get(event.parent)?.id ??
-            (namedParent ? named.get(namedParent)?.id : null) ??
-            null
-          );
-        case "action": {
-          const held = document.descriptors.get(event.widget)?.document;
-          return held?.kind === "thread" ? (held.thread ?? null) : null;
-        }
-        default:
-          return null;
-      }
-    };
-    // Every thread a gesture concerns. Once a reading logs it, that is the log's own
-    // filing (the browser state's `thread_memberships`): every thread whose history it
-    // changes, the one an answer closes and the one an earlier answer it replaces or
-    // takes back had closed among them. Until then it is only what the page draws from
-    // the gesture itself: the thread it stands in, or, for an undo, the threads of the
-    // gesture it takes back, this tab's own entry or the log's. A thread an answer
-    // closes changes in the reading that logs the answer, and the gesture concerns it
-    // from that reading on.
-    const logged = state?.browser.thread_memberships ?? {};
-    const trackedEntries = [...unresolved, ...settled];
-    const threadsOfEntry = (entry: LedgerEntry): readonly string[] => {
-      const filed = entry.admitted ? logged[entry.admitted.id] : undefined;
-      if (filed) return filed;
-      const { event } = entry;
-      if (event.kind === "undo") {
-        const target = trackedEntries.find(
-          (each) => each.localId === event.undoes || each.admitted?.id === event.undoes,
-        );
-        return target ? threadsOfEntry(target) : (logged[event.undoes] ?? []);
-      }
-      const thread = threadOfEntry(entry);
-      return thread ? [thread] : [];
-    };
-    // A send this tab has not delivered, in the served workflow's shape, naming the
-    // record it serves once `localUpdates` publishes it.
-    const localWorkflow = (entry: LedgerEntry): Workflow | null => {
-      const turn = isTurnEvent(entry.event) ? entry.thread : null;
-      const thread = threadOfEntry(entry);
-      if (!turn || thread === null) return null;
-      return {
-        id: `pending:${entry.event.attempt}`,
-        seq: entry.order,
-        input: turn.id,
-        message: turnMessage(turn),
-        thread,
-        local: true,
-        coordinate: ["thread", thread],
-        obligation: null,
-        state: "waiting",
-        reason: null,
-        seen: false,
-        ts: turn.ts ?? null,
-        detail: null,
-        detail_seq: null,
-        agent: null,
-        session: null,
-        delivery_seq: null,
-        delivery_session: null,
-        delivery_turn: null,
-        response: null,
-        started_by: [],
-        launching: entry.launching,
-        subject: { kind: "thread", id: thread },
-        revision: entry.event.revision ?? document.revision,
-      };
-    };
-    const sends = localUpdates([
-      ...(state ? state.workflows : []),
-      ...local.flatMap((entry) => localWorkflow(entry) ?? []),
-    ]);
-    const workflows = sends.workflows;
-    // Thread attention is the server's reading, except that a thread this tab opened
-    // before the server has read it stands by the record its newest send in flight
-    // publishes.
-    const sendingIn = new Map(
-      sends.records.flatMap((item) =>
-        item.next_actor === "agent" && item.thread !== null
-          ? [[item.thread, item.id] as const]
-          : [],
-      ),
-    );
-    const obligated = folded.map((thread): Thread => {
-      const served =
-        thread.attention === null ? undefined : servedItems.get(thread.attention);
-      const sent = sendingIn.get(thread.id);
-      return sent && thread.attention !== null && thread.attention !== sent && !served
-        ? { ...thread, attention: sent }
-        : thread;
-    });
-    // The records this tab's sends publish join the served inventory once it is read.
-    const localRecords = ready ? sends.records : [];
-    const items = collection([...servedItems.values(), ...localRecords]);
-    const obligationsById = obligationIndex(items.all);
-    const threads = readThreadRecords(
-      obligated,
-      document,
-      widgets,
-      workflows,
-      items.all,
-      markingRead,
-      ready,
-    );
-    const threadsNamed = threadIndex(threads);
-    const queues = {
-      phase,
-      ...localQueues(
-        ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
-        localRecords,
-        obligationsById,
-        sendingIn,
-        servingIndex(workflows),
-      ),
-    };
-    return {
-      hostAvailable,
-      projection,
-      widgets,
-      obligations: {
-        phase,
-        ...items,
-        byId: obligationsById,
-        placeNames: obligationPlaceNames(items.all),
-        contexts: obligationContexts(items.all),
-      },
-      workflows,
-      asking: askingWidgets(document.descriptors),
-      thread: {
-        named: threadsNamed,
-        collection: { phase, threads },
-        // The threads the gestures this tab's ledger still holds concern, and those
-        // settled by an adopted reading or a refusal until a pass draws that reading
-        // (held-news.js, `gesturedOn`).
-        gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
-      },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
-      // On Me (on the user), On <agent> (on the agent), and done: the served rows and
-      // this tab's sends, each on its record's list (`localQueues`).
-      queues,
-      // Part of the effective reading, so a read that changes only the view's
-      // reports, publication time, or undo list moves the reading and reaches its readers.
-      view,
-      coverage,
-      memberships,
-      // The attempts still waiting for their POST's answer, in ledger order.
-      sending: unresolved
-        .filter((entry) => SENDING.has(entry.state))
-        .map((entry) => entry.event.attempt),
-      activity: state?.activity ?? null,
-    };
-  }
 
   // Publish non-fold root fields (`reach`, `data`) without running `derive`.
   function publishMeta(changes: Pick<Partial<typeof initial>, "reach" | "data">) {
@@ -1287,96 +1406,11 @@ export function createSemanticApplication({
     ) {
       if (entry(event.attempt)) return null;
       const before = publisher.peek();
-      const localId = PENDING + event.attempt;
-      const thread = isThreadEvent(event)
-        ? { ...threadForAttempt(event, timestamp), plainText }
-        : event.kind === "edit"
-          ? { ...editForAttempt(event, timestamp), plainText }
-          : null;
-      const undoTarget =
-        event.kind === "undo"
-          ? before.unresolved.find((item) => item.localId === event.undoes)
-          : null;
-      const localTarget = undoTarget?.projection;
-      const target =
-        event.kind === "undo"
-          ? ((localTarget?.kind !== "undo" ? localTarget : null) ??
-            before.effective.projection.classified.get(event.undoes))
-          : null;
-      const widget =
-        event.kind === "action" ? before.document.authored.get(event.widget) : null;
-      // The widget's own captured declaration, as its reading (`widgetReading`) and the
-      // projection's meaning check read it.
-      const declaration =
-        event.kind === "action"
-          ? before.document.descriptors.get(event.widget)?.declaration
-          : null;
-      const spec =
-        event.kind === "action" && widget ? declaration?.verbs?.[event.action] : null;
-      const unit =
-        event.kind === "action" && spec
-          ? spec.unit === "widget"
-            ? event.widget
-            : event.detail[spec.unit]
-          : null;
-      const localOrder = ++order;
-      const projection: PendingProjection | null =
-        event.kind === "undo" &&
-        target &&
-        isProjectionEntry(target) &&
-        target.e.kind === "action"
-          ? {
-              kind: "undo",
-              target,
-              coordinate: target.coordinate,
-              localOrder,
-            }
-          : event.kind === "action" && widget && spec && typeof unit === "string"
-            ? {
-                unit,
-                spec,
-                coordinate: stateCoordinate(event.widget, unit, event.action),
-                localOrder,
-                e: {
-                  ...event,
-                  id: localId,
-                  meaning: {
-                    state:
-                      before.document.registry.$states[widget.tag]?.[event.action]
-                        ?.definition,
-                  },
-                },
-                value: spec.record ? foldedValue(event, spec.record) : event.action,
-              }
-            : null;
-      // The action whose widget's question the gesture speaks for: the action itself,
-      // or the one an undo takes back, drawn, still sending or in the log, whose
-      // `origin` names the widget's kind where no captured descriptor does.
-      const acted =
-        event.kind === "undo"
-          ? (target?.e ??
-            undoTarget?.event ??
-            before.authoritative?.events.find(({ id }) => id === event.undoes))
-          : event;
-      const concerned = acted?.kind === "action" ? acted.widget : null;
-      const kind = concerned
-        ? (before.document.descriptors.get(concerned)?.tag ??
-          (acted && "meaning" in acted ? acted.meaning.state?.origin : null) ??
-          null)
-        : null;
-      const added: LedgerEntry = {
-        event: structuredClone(event),
-        localId,
-        timestamp,
-        order: localOrder,
-        projection,
-        thread,
-        undoTarget: undoTarget?.event.attempt ?? null,
-        state: "sending",
-        admitted: null,
+      const { added, kind } = ledgerEntryFor(before, event, timestamp, ++order, {
+        plainText,
         launching,
-        widget: concerned,
-      };
+      });
+      const concerned = added.widget;
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

@@ -72,6 +72,8 @@ export {
 
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
+// PROTOTYPE: the root-hosted provider widgets send gestures to.
+export { GestureMessage, Gestures } from "./host/gesture-reading.js";
 export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";

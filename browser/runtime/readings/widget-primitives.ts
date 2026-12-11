@@ -304,8 +304,10 @@ const fixedElement = (node: SourceElement): SourceElement => {
 
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. The authored children
- *  stay readable and their links usable, by pointer, keyboard and screen reader, and
- *  none takes input that the widget's recovery would replace. */
+ *  stay readable, and their links usable by pointer, keyboard and screen reader, except
+ *  inside an element drawn inert (a custom element or frame, `fixFor`), which stays
+ *  drawn but takes nothing; none takes input that the widget's recovery would
+ *  replace. */
 export const renderFailureWithAuthored = <
   Msg,
   MountMsg extends Msg | Component.Noop = Component.Noop,

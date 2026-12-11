@@ -1045,12 +1045,7 @@ const SeatHostMount = Mount.makeStream(
                 reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.
-              if (
-                prevStatus !== "rendered" &&
-                status === "rendered" &&
-                !ext.waitingData &&
-                ext.inputError === null
-              ) {
+              if (prevStatus !== "rendered" && status === "rendered") {
                 void presentDocument();
                 if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
               } else if (seenFirst && ext !== prevExt) {
@@ -1064,17 +1059,18 @@ const SeatHostMount = Mount.makeStream(
     ),
 );
 
-// Stands in the loading view, so `SeatRoot` keeps the `<tag>` inert for exactly as long
-// as the view stands: while the widget's code or first data is on its way. A widget
-// whose code has arrived mounts at once and never draws it.
-const SeatLoading = Component.define({
+// The loading view, which says it stands, so `SeatRoot` keeps the `<tag>` inert for
+// exactly as long as it does: while the widget's code or first data is on its way. A
+// widget whose code has arrived mounts at once and never draws it.
+const SeatLoading = Html.component({
   name: "leaf/SeatLoading",
   model: Schema.Null,
   message: Schema.Never,
+  slots: ["children"],
   reads: {
     presentation: { provider: WidgetPresentation, report: () => "loading"          },
   },
-}).logic({ init: () => null, update: {} });
+}).make({ init: () => null, update: {}, view: (h) => h.slots.children });
 
 // While a widget loads, its authored children show as written, with every view but the
 // open one hidden as the loaded widget will hide them, inside the inert `<tag>`
@@ -1086,9 +1082,9 @@ const drawLoadingAuthored =      (
   activeView                           ,
 ) => {
   const memberSelector = registry[node.tag]?.views?.members;
-  return contents(h, [
-    SeatLoading(h, {}),
-    ...authoredChildren.map((child) => {
+  const children = contents(
+    h,
+    authoredChildren.map((child) => {
       if (
         typeof child === "string" ||
         !memberSelector ||
@@ -1101,7 +1097,8 @@ const drawLoadingAuthored =      (
         attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
       });
     }),
-  ]);
+  );
+  return SeatLoading(h, { slots: { children } });
 };
 
 const SeatInner = Html.component({

@@ -409,11 +409,17 @@ export default defineWidget('lf-note-view', NoteView);
 """,
         },
     )
-    page = open_page(browser, url)
+    page = browser.new_page()
     view = page.locator("#view")
-    expect(view).to_have_attribute("data-lf-failed", "")
+    # The widget's module arrives only once its input has failed, so it has never drawn.
+    with hold_routes(page, "**/widgets/lf-note-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(view).to_have_attribute("data-lf-failed", "")
+    wait_until_ready(page)
     expect(view.locator(".lf-error")).to_contain_text("cannot be copied")
     expect(view.locator("p")).to_have_text("authored")
+    expect(view.locator("output")).to_have_count(0)
     consume_browser_errors(page, "cannot be copied")
 
     # Every write the page makes from here (tests/write_watch.js).

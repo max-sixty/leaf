@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from leaf.base.claims import CLAIM, claim_path, remove_claim
 from leaf.base.detached import Handshake, StartRefused, starting_detached
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
@@ -62,11 +63,13 @@ from leaf.base.server import (
 from leaf.base.service import (
     claim_is_active,
     claimant_matches,
+    held_elsewhere,
     page_claim,
     prepare_claim,
     refuse_held,
     same_claim,
 )
+from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
@@ -649,6 +652,47 @@ def cmd_claim(page_dir: Path) -> dict:
         raise Refused("only an agent session can claim a page")
     claim_for_harness(page_dir, harness)
     return {"session": harness.session}
+
+
+def cmd_release(page_dir: Path) -> dict:
+    """Remove `page_dir`'s claim unless another session holds the page, without
+    requiring its log to be readable, so a page this Leaf can't read can be
+    released. When the log is readable, notes any unread input, owed answers, or
+    open to-dos left behind (`page-released-with-work`). Holds the serving lock
+    and the log's lock, under which a wake rewrites the claim
+    (`PageTransaction.update_wake`)."""
+    from leaf.agents.presence import read_work
+    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.log.event_log import read_events
+    from leaf.records.activity import blocking_obligations
+    from leaf.records.event_contracts import write_refusal
+    from leaf.records.transaction import acknowledged, unacknowledged
+
+    left_behind = None
+    with serving_locked(page_dir), flocked(page_dir / EVENTS_FILE):
+        if (holder := held_elsewhere(page_dir, session_harness())) is not None:
+            raise Refused(
+                f"{page_dir} is held by {holder}; only that session can release it"
+            )
+        claim = CLAIM.read(path := claim_path(page_dir))
+        if claim is not None and write_refusal(page_dir) is None:
+            with contextlib.suppress(PageUnreadable), reading_page(page_dir):
+                events = read_events(page_dir)
+                pending = len(unacknowledged(events, acknowledged(events)))
+                work = read_work(page_dir, events)
+                owed = len(blocking_obligations(work.activity_state()))
+                todos = len(work.durable.log.owed)
+                if pending or owed or todos:
+                    left_behind = {
+                        "page": str(page_dir),
+                        "pending": pending,
+                        "owed": owed,
+                        "todos": todos,
+                    }
+        remove_claim(path)
+    if left_behind is not None:
+        note(Finding("page-released-with-work", values=left_behind))
+    return {"session": claim["id"] if claim else None}
 
 
 def cmd_serve(

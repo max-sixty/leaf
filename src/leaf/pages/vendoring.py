@@ -468,7 +468,7 @@ def _init_page(
     # page also has its ordinary transaction, which gives the record one order
     # against every browser append. No path takes the page transaction and then
     # the page lock, so this order cannot invert.
-    with reading_page(), PageTransaction(page_dir) as page:
+    with reading_page(page_dir), PageTransaction(page_dir) as page:
         if not still():
             return [], None
         plan = _plan_page(page_dir, selected, fresh=False)
@@ -483,7 +483,8 @@ def _init_page(
         ):
             raise PageUnreadable(
                 f"its log holds events of types this Leaf doesn't know: "
-                f"{', '.join(sorted(unknown))}"
+                f"{', '.join(sorted(unknown))}",
+                page_dir,
             )
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)

@@ -66,8 +66,7 @@ protocol), keeping its log and source. A page held by another live session, or
 initialized by a newer Leaf, is refused with its recovery command. Run `leaf page check`
 (with `--render` for page widgets) to catch schema or API changes after an update.
 `page init` restarts a running server at the same URL when packages or protocol change
-(a stopped server or dead holder stays stopped). If `page init` cannot read an older
-log, write the current page into a new directory and hand over its URL.
+(a stopped server or dead holder stays stopped).
 
 ## Page lifetime
 

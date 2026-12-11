@@ -250,13 +250,19 @@ lf-orders-ask {
 #dashboard lf-metric {
   --lf-metric-mark: var(--series);
 }
+/* The unit's column stands empty beside a figure that has none, so that figure keeps the
+   others' right edge. */
+.reading .lf-metric-value {
+  display: inline-grid;
+  grid-template-columns: auto 2.25rem;
+  align-items: baseline;
+}
 .reading .lf-metric-unit {
-  display: inline-block;
-  inline-size: 2.25rem;
-  padding-inline-start: 5px;
+  padding-inline-start: 2px;
   color: var(--ink-3);
   font-size: 12.5px;
   font-weight: 400;
+  white-space: nowrap;
 }
 .svc {
   display: flex;

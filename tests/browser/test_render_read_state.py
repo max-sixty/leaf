@@ -260,7 +260,9 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
 
 
 def test_modal_blocks_exposure_until_user_returns_to_threads(browser, serve):
-    # The modal blocks exposure whatever the panel covers.
+    # The modal blocks exposure whatever the panel covers. A modal of the page's own
+    # stands over the thread a script opens behind it; Leaf's command reference would
+    # end as that opening moves the user to another place.
     width = 1200
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")
@@ -271,8 +273,16 @@ def test_modal_blocks_exposure_until_user_returns_to_threads(browser, serve):
     resized(page, width, 900)
     open_threads(page)
     panel_tab(page, "Threads").focus()
-    page.keyboard.press("?")
-    reference = page.locator(".lf-command-reference")
+    page.evaluate(
+        """() => {
+          const dialog = document.createElement('dialog');
+          dialog.className = 'authored-modal';
+          dialog.innerHTML = '<button>Inside</button>';
+          document.querySelector('main').append(dialog);
+          dialog.showModal();
+        }"""
+    )
+    reference = page.locator(".authored-modal")
     expect(reference).to_be_visible()
     assert reference.evaluate("element => element.matches(':modal')")
     page.locator(f'.lf-fp-thread[data-lf-key="{root}"]').evaluate(

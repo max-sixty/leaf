@@ -108,9 +108,7 @@
      the key (panel/page-keys/controller.js).
 
    `live` answers the declared liveness once for every projection. Do not repeat a guard
-   inside `run` if the guard changes whether the key should be shown. When the command reference
-   needs to describe a page capability while a hint needs to promise an immediate press,
-   keep `pageHas` and `userIn` separate.
+   inside `run` if the guard changes whether the key should be shown.
 
    `checked` validates declarations when they enter the register. `activeRows` also
    refuses two live meanings for one binding in the same scope; rows may reuse a binding
@@ -143,7 +141,7 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { userStore } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -353,6 +351,10 @@ const quickShortcutsWritable = Atom.writable(
   },
 ).pipe(Atom.keepAlive);
 export const quickShortcutsAtom: Atom.Atom<boolean> = quickShortcutsWritable;
+/** The preference as a component reads and sets it, as the command reference's box does. */
+export const QuickShortcuts = UiAtom.share(quickShortcutsWritable, {
+  name: "QuickShortcuts",
+});
 export const setQuickShortcuts = (on: boolean) => {
   documentRuntime.registry.set(quickShortcutsWritable, on);
 };

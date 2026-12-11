@@ -166,11 +166,10 @@ exempts a boundary only where the census would otherwise count it.
   wrappers also tell a script-given source from a declarative invoker, which
   `beforetoggle` doesn't, since Leaf returns focus differently for the two. Inside a
   closed shadow tree, markup openings (`command="show-modal"`, `popovertarget`) and
-  `togglePopover(true)` escape detection, and a scripted manual popover with focus
-  inside registers a layer without a mode; the `?` reference item, which moves the rest
-  of the layer stack, fixes the last (`entry.root.matches(':focus-within')` finds focus
-  in three engines). Finding foreign layers from the key event's path instead fails in
-  three engines: once focus moves into a foreign layer, Leaf's own close watcher takes
+  `togglePopover(true)` escape detection; a scripted manual popover with focus inside
+  is a mode, which `entry.root.matches(':focus-within')` finds in three engines.
+  Finding foreign layers from the key event's path instead fails in three engines:
+  once focus moves into a foreign layer, Leaf's own close watcher takes
   Escape, and a viewer Leaf seats in a component's popover leaves the page inert after
   the popover closes. A version that passes adds a second route from focus to key
   dispatch, and more code than the wrappers. _Ends:_ the browser reporting foreign
@@ -184,14 +183,6 @@ exempts a boundary only where the census would otherwise count it.
   observes mutations outside its subtree and stops on scope close (three engines).
   _Ends:_ those producers drawing their own control and words, or the maintainer
   withdrawing automatic enhancement of their output.
-- **A page script moving a widget's element** (`dom/arrivals.ts`'s
-  `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
-  when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
-  watch a page script take their element out and put it back: `lf-sample` destroys its
-  child as the element leaves and makes a fresh one as it returns, and `lf-playground`
-  pauses as it returns.
-  _Ends:_ the maintainer withdrawing support for a page script moving a widget's
-  element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
   awaits one `dressCode` pass before presentation, for code and math present when the
   head scripts finish; it moves with the document scheduler's `afterScript`. _Ends:_
@@ -248,21 +239,24 @@ change no module in common.
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was
-   pressed (the maintainer's pick): help opened outside a scope omits its commands, and
-   opened inside it lists them. Tests that assert the old listing, such as a closed
-   palette's shortcuts (`tests/browser/navigation/test_command_reference.py`) or Resolve
-   listed before focus enters a thread (`test_threads.py`), change to that outcome.
-   Retires `CommandReference`'s root and props and commit path, and moves the layer
-   stack (`dom/layer-stack.ts`, `dom/focus-layers.ts`) and keyboard scopes
-   (`dom/keyboard/scopes.ts`, `register.ts`, `control-keys.ts`) into state the
-   reference reads; each of their old paths retires with its last caller. Fall-through
-   lives in which keys each scope's `keySequences` lists, gated on its Model, with the
-   rows in force collected by a provider, and `dom/keyboard/dispatch.ts` retires: an
-   element's `keydown` handler takes a key even when it declines it
+   pressed (the maintainer's pick): each key shown is one whose press there runs its
+   row. The document root draws one keyed reference per opening. Item 2 remains open
+   until a provider collects the reference and preview's active rows, the catalog and
+   input handling agree on the winning bindings at the opening location, and keyboard
+   and platform dismissal use the same layer state. Move the remaining declarations
+   through their shared entry points (`pageScope`, `keys`, `setContributedCommands`)
+   and retire `dom/keyboard/dispatch.ts` and the old focus and layer paths
+   (`dom/layer-stack.ts`, `dom/focus-layers.ts`, `dom/keyboard/scopes.ts`,
+   `register.ts`, `control-keys.ts`) with their last consumers. Fall-through lives in
+   which keys each scope's `keySequences` lists, gated on its Model: an element's
+   `keydown` handler takes a key even when it declines it
    (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
-   state would keep the old register. Chrome,
-   widgets and the shared controls of the UI kit that follows this item declare their
-   keys through the same scopes. Fan out to other dialogs only once this works.
+   state would keep the old register. Chrome, widgets and the shared controls of the UI
+   kit that follows this item declare their keys through the same scopes. The command
+   reference belongs to the place it opened on: a committed move elsewhere ends the
+   opening and the destination owns focus; until the opening scope's commands are
+   state, the reference hears that move itself. Establish this pattern before copying it
+   to other dialogs.
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
 3. **Page Map, media viewer and previews**, on the `?` reference's form
    (`panel/page-map-dialog.ts`, `records/media.ts`, `annotations/preview.ts`,
@@ -369,7 +363,15 @@ change no module in common.
     and only a reload reads: the line, the open thread, typed words, a reply at its caret,
     focus, the selection and open disclosures, which the per-entry record and the handoff
     for Leaf's own reloads each keep part of today. Prepaint's carrier of typed values
-    holds the checkpoint's values, since only it works before the root starts. The rest
+    holds the checkpoint's values, since only it works before the root starts. The
+    maintainer chose (11 Dec) how far typed words carry. A failed page is readable but
+    takes no typing until it recovers by reloading; links, disclosures and the
+    selection still work. After a reload or a revision, typed words go back in place only
+    into a field with an `id` or into Leaf's own editors, and other words move once to
+    the page's draft, recorded with their line breaks as the reader types. A revision
+    that would overwrite active writing waits, through `records/leaf-root.ts`'s
+    `retains` check; other revisions apply at once. Leaf names no field by `name` across
+    documents, replays no rich markup and keeps no caret encoding of its own. The rest
     of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
     what only it keeps: an inner scroller's or bounded region's place, an open popover,
@@ -410,9 +412,12 @@ change no module in common.
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) and `lf-options-addition`'s `whileConnected` go as those widgets
-    measure and watch from their views' Mounts. `lf-playground` and `lf-sample` keep
-    theirs, which hear a page script move their element (an edge above). The seat holds readiness in its own lifecycle and places the module's own component as
+    `shot-component`) go as those widgets measure from their views' Mounts. The
+    maintainer chose (11 Dec) that a widget lives exactly as long as Leaf's view draws
+    it: `whileConnected` leaves the widget interface, and `lf-playground`, `lf-sample`
+    and `lf-options-addition` stop watching their host's connection, so a widget a page
+    script takes out of the page keeps running while it is out, as the scripting guide
+    implies. The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
@@ -444,12 +449,13 @@ change no module in common.
       read today through `PublishedOutput.host`. A widget's own async work holds a claim
       in the seat's scope, and the `pending-task` adapter stays for foreign custom
       elements, nested ones included; item 12 says which waits the claims hold. A
-      seat's claims pause while a page script holds its element out of the page until
-      the maintainer withdraws that support (the edge above). Cases: a foreign task
+      seat's claims last as long as its scope, with no pause while a page script holds
+      its element out of the page, which Leaf no longer supports. Cases: a foreign task
       nested in a widget, a stale task's rejection, one message drawn twice, and
       deliveries to unrelated widgets. Retires `lfReading`, `earlyPendingTasks`, output
       publication bound to the element, the render check's lookup of a seat by element,
-      and a claim's read of `bound.host.isConnected` as it settles.
+      the seat's `watchOwner` of its element, and a claim's read of
+      `bound.host.isConnected` as it settles.
     - **B. Drawn data and physical targets.** Each widget that reports what it drew
       (`lf-diff`, `lf-call-diff`, `lf-prose-diff`, `lf-text-document`, `lf-trace`)
       reads its inputs' per-key readings (`host/data.ts`) once it is ported, and draws a

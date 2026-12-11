@@ -72,7 +72,6 @@ export type DeclaredScope = {
   at?: (get: AtomRead) => boolean;
   claims?: ((binding: string, get: AtomRead) => boolean) | null | undefined;
   escape?: "inner" | "outer" | undefined;
-  liveInCommandReference?: boolean | undefined;
   validated?: boolean;
 };
 export type ScopeOptions = {

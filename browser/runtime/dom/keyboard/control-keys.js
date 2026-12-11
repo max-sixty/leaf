@@ -93,7 +93,7 @@ function doors() {
 }
 /** The presses that open a scope, each spelled as a key chip spells it: the steps of
  * the command whose press enters it (`opens`), or null where no command opens it. */
-export function doorSteps(scope       )                  {
+function doorSteps(scope       )                  {
   const entry = doors().find(({ opened }) => opened === scope);
   return entry ? commandSteps(entry.door.id) : null;
 }
@@ -128,7 +128,12 @@ export function commandSteps(id        )           {
  * is a letter typed. */
 function pressNow(get          , id        )                  {
   const own = activeCommandBinding(get, [id]);
-  if (own !== null) return [own];
+  return own !== null ? [own] : pressThroughDoors(get, id);
+}
+/** The bindings that make a command's press through a door (`pressNow`), or null: what
+ * the command reference shows for a command no key of its own reaches, wherever keys
+ * show or not. */
+export function pressThroughDoors(get          , id        )                  {
   for (const { door, opened } of doors()) {
     if (opened.at?.(get)) continue;
     const row = opened.rows.find(

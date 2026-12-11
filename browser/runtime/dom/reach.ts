@@ -218,12 +218,6 @@ export function reachSurface(el: Element) {
   };
 }
 
-// Read every surface held at or under `root` again, and those around it, for an owner
-// that changed what they hold without a size or layout signal.
-export function reachScrollers(root: Scope) {
-  paintReach([root, ...sweep([root])]);
-}
-
 const wait = (el: Element) => {
   waiting.add(el);
   reachSizes.observe(el);

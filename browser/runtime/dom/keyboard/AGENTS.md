@@ -28,11 +28,16 @@ register only while it exists (`scopes.js` says how each declares one). A new sc
 page command or Escape step takes its place in `register.js`'s `STACK`,
 `PAGE_COMMANDS` or `RUNG_LADDER`.
 
-Every key in Leaf's runtime and its packages' widgets is declared
-(`test_the_register_is_the_only_way_a_key_enters_the_runtime`). A page's own code may
-answer a key itself, with a listener on its own element that prevents it. That key
-works while focus is in the element, but gets none of what a declared row gets, and the
-command reference still lists Leaf's own command for it there.
+Declare every key whose action Leaf lists, offers through another control, or orders
+against another scope. A focused control may handle its own editing and navigation
+locally. A page's own code may answer a key itself, with a listener on its own element
+that prevents it. That key works while focus is in the element, but gets
+none of what a declared row gets, and the command reference still lists Leaf's own
+command for it there.
+
+The command reference lists only what works where `?` was pressed: each key it shows
+beside a command is one whose press there runs it, so a scope's commands appear once
+the user is in it (`panel/page-keys/command-reference.js`).
 
 ## Scope resolution
 

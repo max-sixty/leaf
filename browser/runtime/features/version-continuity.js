@@ -1107,7 +1107,7 @@ export function createVersionContinuity({
       aimedAt ??= arrival.aimsFragment && (address?.element ?? null);
       if (!intent()) return;
       // The browser aimed its target (`:target`) at the element as it parsed, which
-      // the root has since drawn anew (records/leaf-root.js, `mountPage`).
+      // the root has since drawn anew (document-root.ts).
       if (first && aimedAt && location.hash === arrivedAt) retarget();
       // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
       // A reload or a traversal keeps the views the user left (prepaint.js,

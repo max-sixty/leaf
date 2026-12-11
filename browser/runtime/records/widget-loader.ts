@@ -1,12 +1,10 @@
-/* Registry loading, dynamic widget imports, and initial single-tree page mount +
-   presentation. */
+/* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
 import { Component } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import { dressCode } from "../readings/code-dressing.js";
-import { afterDraw } from "../readings/effect-root.js";
 import {
   wrapSeatedBox,
   type SeatedBoxComponent,
@@ -27,7 +25,7 @@ import { revealLayer, sameLayer } from "../transport/layer-client.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
-import { buildPageSource, mountPage, runHeadScripts } from "./leaf-root.js";
+import { runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent, watchQuietWords } from "./native-content.js";
 import { loadDeclaredMarkdown } from "./page-markdown.js";
 import { stageAuthoredStates } from "./projection/authored.js";
@@ -89,7 +87,6 @@ export function warmWidgetModules(scope: Scope) {
 export type InitialSource = {
   readonly source: HTMLElement;
   readonly fragment: DocumentFragment;
-  readonly template: HTMLTemplateElement | null;
   readonly scripts: readonly ExtractedScript[];
 };
 
@@ -115,15 +112,6 @@ export async function prepareDocument(captured: InitialSource) {
   });
   drawDescriptors(descriptors);
   return true;
-}
-
-/** Remove `<template id="lf-source">`, warm declared widget modules in parallel, and
- *  publish the page's initial source to `LeafDocument` (`document-root.js`). */
-export async function mountInitialDocument(captured: InitialSource) {
-  warmWidgetModules(captured.fragment);
-  captured.template?.remove();
-  mountPage(buildPageSource(captured.fragment));
-  await afterDraw(() => {});
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in

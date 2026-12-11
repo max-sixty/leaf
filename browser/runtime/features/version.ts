@@ -144,6 +144,14 @@ function authoredAttributes(root: Element) {
   return attributes;
 }
 
+export function sourceAttributes(root: Element): Readonly<Record<string, string>> {
+  const attributes: [string, string][] = [];
+  for (const { name, value } of root.attributes) {
+    if (!name.startsWith("data-lf-")) attributes.push([name, value]);
+  }
+  return Object.freeze(Object.fromEntries(attributes));
+}
+
 const versionedHeadNode = (node: Element) =>
   !node.hasAttribute("data-lf-runtime") &&
   (node.localName === "title" ||
@@ -160,7 +168,7 @@ function captureInitialDocument() {
   const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source");
   const inert = document.implementation.createHTMLDocument("");
   const source: HTMLElement = inert.createElement("body");
-  for (const [name, value] of authoredAttributes(body))
+  for (const [name, value] of Object.entries(sourceAttributes(body)))
     source.setAttribute(name, value);
   const scripts = tpl
     ? extractExecutableScripts(tpl.content)
@@ -192,18 +200,11 @@ function captureInitialDocument() {
     }
     source.append(inert.importNode(fragment, true));
   }
-  // The body the document's root draws wears what the author wrote on this one
-  // (document-root.js).
-  documentRuntime.registry.set(
-    pageBodyAttributesAtom,
-    Object.freeze(Object.fromEntries(authoredAttributes(source))),
-  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
     source,
     fragment,
-    template: tpl,
     scripts,
   };
 }
@@ -876,7 +877,7 @@ export function createVersionController({
           const ticket = region.present();
           documentRuntime.registry.set(
             pageBodyAttributesAtom,
-            Object.freeze(Object.fromEntries(authoredAttributes(source))),
+            sourceAttributes(source),
           );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});

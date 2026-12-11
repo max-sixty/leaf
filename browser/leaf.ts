@@ -21,6 +21,8 @@ import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
 import { mountDocument } from "./runtime/document-root.js";
+import { buildPageSource } from "./runtime/records/leaf-root.js";
+import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
@@ -31,9 +33,9 @@ import {
 } from "./runtime/base/stylesheets.js";
 import { reportPageError } from "./runtime/transport/layer-client.js";
 import {
-  mountInitialDocument,
   prepareDocument,
   upgradeWidgets,
+  warmWidgetModules,
 } from "./runtime/records/widget-loader.js";
 import {
   markPagePresented,
@@ -77,7 +79,7 @@ import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
 import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
-import { takeInitialDocument } from "./runtime/features/version.js";
+import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 // Defined before any widget's module loads, so a template that draws an age needs no
@@ -251,6 +253,18 @@ async function boot() {
     });
   }
 
+  // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
+  // and form controls stand on first draw) and start preloading its widget modules.
+  warmWidgetModules(initialDocument.fragment);
+  documentRuntime.registry.set(
+    pageBodyAttributesAtom,
+    sourceAttributes(initialDocument.source),
+  );
+  documentRuntime.registry.set(
+    pageSourceAtom,
+    buildPageSource(initialDocument.fragment),
+  );
+
   if (!offlineInteractive) {
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
@@ -389,9 +403,6 @@ async function boot() {
           }),
     controls: version.captureControls,
   });
-  // Draw the authored `<body>` contents before arrival
-  // restoration runs so `#fragment` targets and carried/reloaded form controls exist.
-  await mountInitialDocument(initialDocument);
   // The document's one arrival (records/document-arrival.js; records/history.js,
   // `beginArrival`), whose intent every route it starts runs under, and which the handoff
   // of a reload Leaf asked for joins (features/version.js, `installArrival`).

@@ -297,7 +297,7 @@ export const documentState = (
 // upgrade: their focus joins scroll in the returned post-layout correction, which
 // runs while the install still owns navigation, on the element standing for each
 // record by then: Leaf's root may have drawn the body anew in between
-// (records/leaf-root.js, `mountPage`).
+// (document-root.ts).
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(

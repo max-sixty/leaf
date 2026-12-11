@@ -22,20 +22,28 @@ import {
   Component,
   Effect,
   Html,
+  Mount,
   Schema,
   Scope,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
-import { documentRuntime } from "./base/effect-runtime.js";
-import { contents } from "./lib/effect-helpers.js";
+import { focusDestination } from "./dom/focus.js";
+import { scrollBehavior } from "./dom/motion.js";
+import { retainUserIntent } from "./dom/user-intent.js";
+import { reveal } from "./dom/widget-elements.js";
+import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
+import { describeFailure } from "./lib/exception.js";
 import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { scrollIntoView } from "./readings/landing-scroll.js";
 import { reloadAt } from "./records/history.js";
+import { runtime } from "./state/context.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { raiseError } from "./transport/errors.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
@@ -44,24 +52,60 @@ const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
-const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
+export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 
-const ChromeMessage = UiSchema.TaggedEnum({
+const ElementRefSchema = elementRef();
+const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
+
+export const ChromeMessage = UiSchema.TaggedEnum({
+  ClosedAbout: {},
+  ShowRequested: {
+    target: ElementRefSchema,
+    revision: Schema.NullOr(Schema.Number),
+    intent: IntentSchema,
+  },
+  AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
 });
 
-const ReportAboutFailure = Command.make(
-  "Chrome.aboutFailed",
-  { args: { error: Schema.Unknown } },
-  ({ error }) =>
+export const ReportAboutError = Command.make(
+  "Chrome.aboutError",
+  { args: { error: Schema.Unknown, report: Schema.Boolean } },
+  ({ error, report }) =>
     Effect.sync(() => {
-      documentRuntime.registry.set(aboutOpening, null);
-      reportError(error);
+      raiseError(
+        `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
+      );
+      if (report) reportError(error);
       return Component.noop;
     }),
 );
 
-const ChromeRoot = Html.component({
+export const ShowOnPage = Command.make(
+  "Chrome.showOnPage",
+  {
+    args: {
+      target: ElementRefSchema,
+      revision: Schema.NullOr(Schema.Number),
+      intent: IntentSchema,
+    },
+  },
+  ({ target, revision, intent }) =>
+    Effect.promise(async () => {
+      const stands = () => target.isConnected && runtime.currentRevision === revision;
+      if (!intent() || !stands()) return Component.noop;
+      const exposure = reveal(target, intent);
+      await exposure.ready;
+      if (!intent() || !stands()) return Component.noop;
+      focusDestination(target, "move");
+      scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
+      return Component.noop;
+    }),
+);
+
+const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
+
+export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
   message: ChromeMessage,
@@ -72,11 +116,18 @@ const ChromeRoot = Html.component({
 }).make({
   init: () => null,
   update: {
-    AboutFailed: ($, { error }) => $.run(ReportAboutFailure.make({ error })),
+    ClosedAbout: ($) => $.run(AboutOpening.set(null)),
+    ShowRequested: ($, { target, revision, intent }) =>
+      $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
+    AboutLoadFailed: ($, { error }) =>
+      $.run(AboutOpening.set(null)).run(
+        ReportAboutError.make({ error, report: false }),
+      ),
+    AboutFailed: ($, { error }) =>
+      $.run(AboutOpening.set(null)).run(ReportAboutError.make({ error, report: true })),
   },
   view: (h) =>
     h.div
-      .key("chrome")
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
       .onMount(Adopt({ nodes: [chromeRoot] }))
@@ -84,9 +135,26 @@ const ChromeRoot = Html.component({
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),
-              props: h.reads.about.props,
+              props: { intent: h.reads.about.intent },
+              onEmit: {
+                RequestedClose: () => ChromeMessage.ClosedAbout(),
+                RequestedShow: ({ target, revision, intent }) =>
+                  ChromeMessage.ShowRequested({ target, revision, intent }),
+              },
               onFailure: (failure) =>
                 ChromeMessage.AboutFailed({ error: Cause.squash(failure.cause) }),
+              fallback: (result) =>
+                result._tag === "Failure"
+                  ? h.span.style({ display: "none" }).onMount(
+                      AboutLoadFailed({}).pipe(
+                        Mount.map(() =>
+                          ChromeMessage.AboutLoadFailed({
+                            error: Cause.squash(result.cause),
+                          }),
+                        ),
+                      ),
+                    )
+                  : contents(h, []),
             })
           : null,
       ),
@@ -106,11 +174,7 @@ const LeafDocument = Html.component({
   subscriptions: () => [seatFocusSubscription(pageSourceAtom)],
   view: (h) =>
     contents(h, [
-      h
-        .el("body")
-        .key("body")
-        .attrs(h.reads.body)
-        .children(drawNodes(h, h.reads.nodes)),
+      h.el("body").attrs(h.reads.body).children(drawNodes(h, h.reads.nodes)),
       ChromeRoot(h, {}),
     ]),
 });

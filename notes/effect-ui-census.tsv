@@ -65,7 +65,6 @@ atom-read	browser/runtime/panel/floating-panel.ts	createFloatingPanel	11
 atom-read	browser/runtime/panel/menu-controller.ts	createMenuController	2
 atom-read	browser/runtime/panel/navigation.ts	stepThread	1
 atom-read	browser/runtime/panel/navigation.ts	walkStops	3
-atom-read	browser/runtime/panel/page-inspection.ts	showOnPage	1
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	showCommandReference	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	1
 atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	14
@@ -179,7 +178,6 @@ draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
 draw-wait	browser/runtime/records/thread/thread-card.ts	ThreadView	5
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
 draw-wait	browser/runtime/records/views.ts	show	1
-draw-wait	browser/runtime/records/widget-loader.ts	mountInitialDocument	1
 draw-wait	browser/runtime/records/widget-loader.ts	upgradeWidgets	2
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresented	1

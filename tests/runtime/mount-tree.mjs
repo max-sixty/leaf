@@ -3,27 +3,9 @@
    production `pageSourceAtom` free of per-tree families and test helpers. */
 import { Atom, Effect, Exit, Html, Schema, Scope, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Contents } from "/runtime/lib/effect-helpers.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes, seatFocusSubscription } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { EMPTY_SOURCE } from "/runtime/state/page-source.js";
-
-/** @type {(tree: string) => any} */
-const treeSourceAtom = Atom.family(() => Atom.make(EMPTY_SOURCE));
-const TreeSource = UiAtom.family(treeSourceAtom, { name: "TreeSource" });
-
-const AuthoredTree = Html.component({
-  name: "leaf/AuthoredTree",
-  props: Schema.Struct({ tree: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { nodes: { provider: TreeSource, select: (_model, props) => props.tree } },
-}).make({
-  init: () => null,
-  update: {},
-  subscriptions: ({ props }) => [seatFocusSubscription(treeSourceAtom(props.tree))],
-  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.reads.nodes) } }),
-});
 
 let trees = 0;
 
@@ -32,13 +14,23 @@ let trees = 0;
  *  @param {readonly any[]} nodes
  */
 export function mountTree(container, nodes) {
-  const tree = `tree-${++trees}`;
-  const sourceAtom = treeSourceAtom(tree);
-  documentRuntime.registry.set(sourceAtom, nodes);
+  const sourceAtom = Atom.make(nodes);
+  const TreeSource = UiAtom.share(sourceAtom, { name: "TreeSource" });
+  const AuthoredTree = Html.component({
+    name: "leaf/AuthoredTree",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { nodes: TreeSource },
+  }).make({
+    init: () => null,
+    update: {},
+    subscriptions: () => [seatFocusSubscription(sourceAtom)],
+    view: (h) => contents(h, drawNodes(h, h.reads.nodes)),
+  });
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    mountRoot(AuthoredTree, { tree }, container, { key: tree }).pipe(
+    mountRoot(AuthoredTree, {}, container, { key: `tree-${++trees}` }).pipe(
       Scope.provide(scope),
     ),
   );
@@ -49,7 +41,6 @@ export function mountTree(container, nodes) {
     },
     close: () => {
       void Effect.runFork(Scope.close(scope, Exit.void));
-      documentRuntime.registry.set(sourceAtom, EMPTY_SOURCE);
     },
   };
 }

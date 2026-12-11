@@ -8,23 +8,27 @@ import { Atom, Component } from "/vendor/effect-ui.js";
 import { pageIdentity } from "../state/page-identity.js";
 import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
-import { raiseError } from "../transport/errors.js";
 
 
 
-/** About this page's opening while About stands open, null while it doesn't: what the
- *  opening captured, keyed so each opening draws afresh. The document's root draws
- *  `AboutView` from it (document-root.js). */
-export const aboutOpening = Atom.make
 
 
-         (null).pipe(Atom.keepAlive);
+
+
+let openings = 0;
+
+/** About this page's opening while About stands open, null while it doesn't: each
+ *  opening increments `key` and retains the click's intent until `PageInspection`
+ *  finishes measuring. The document's root draws `AboutView` from it
+ *  (document-root.js). */
+export const aboutOpening = Atom.make                     (null).pipe(Atom.keepAlive);
 
 /** About's view, from its own chunk, which loads as About first opens. */
 export const AboutView = Component.lazy("About", () =>
-  import("./page-inspection.js").then((module) => module.About),
+  import("./page-inspection.js").then((module) => module.PageInspection),
 );
 
 registerPageControl({
@@ -33,14 +37,10 @@ registerPageControl({
   label: "About this page",
   group: "page",
   press: () => {
-    const intent = retainUserIntent();
-    void import("./page-inspection.js")
-      .then(({ openPageInspection }) => openPageInspection(intent))
-      .catch((error) =>
-        raiseError(
-          `About this page could not open: ${error.message}. Open the menu to retry.`,
-        ),
-      );
+    documentRuntime.registry.set(aboutOpening, {
+      key: ++openings,
+      intent: retainUserIntent(),
+    });
   },
 });
 

@@ -5,27 +5,25 @@
 
    Delivery emits `<template id="lf-source">` as `<body>`'s single child, holding all
    authored body markup plus executable `<head>` scripts. Boot walks that template into
-   immutable `SourceNode[]`, removes the template, sets `pageSourceAtom` +
-   `pageBodyAttributesAtom` before `mountDocument` draws `<body>` and `.lf-chrome`,
-   waits for rendered widget modules, and runs extracted authored scripts in `<head>` with
-   `async = false` while holding `pageReadiness`.
+   immutable `SourceNode[]`, sets `pageSourceAtom` + `pageBodyAttributesAtom` before
+   `mountDocument` draws `<body>` and `.lf-chrome` (removing the parsed body with its
+   template), waits for rendered widget modules, and runs extracted authored scripts in
+   `<head>` with `async = false` while holding `pageReadiness`.
 
    Revisions match incoming `SourceNode[]` directly against the live `SourceNode[]`
    (`reviseSource`), preserving unchanged subtree references (`Equal.byReferenceUnsafe`)
    and logical resource URLs (stripping `assetRoot` / `pageRoot` + unquoting) so untouched
    images never reload. Compare and `retains` locate live elements via `.lfSourceNode`
    rather than maintaining `SourcePairs` or `bind` walks. */
-import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
 import {
   freshKey,
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
+import { readAtom } from "../base/state-atom.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  pageSourceAtom,
   readPageSource,
   sealed,
   type SourceElement,
@@ -533,13 +531,6 @@ export function retains(
     nextChildren = next.children;
   }
   return node !== at;
-}
-
-// ---------- the page root ----------
-
-/** Give the document's root (document-root.ts) the page's first `nodes` to draw. */
-export function mountPage(nodes: readonly SourceNode[]) {
-  documentRuntime.registry.set(pageSourceAtom, nodes);
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the

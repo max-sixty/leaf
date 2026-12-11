@@ -454,6 +454,7 @@ function parseFormFromSource(props: Props): ParsedForm {
 
   const controls = new Map<string, SourceElement[]>();
   let submitButton: SourceElement | null = null;
+  let submitPlain = true;
   let resetButton: SourceElement | null = null;
   const slotNames: string[] = [];
 
@@ -475,8 +476,10 @@ function parseFormFromSource(props: Props): ParsedForm {
           }
         } else if (child.tag === "button") {
           const type = (child.attrs.type ?? "").toLowerCase();
-          if (type === "submit" && !submitButton) submitButton = child;
-          else if (type === "reset" && !resetButton) resetButton = child;
+          if (type === "submit" && !submitButton) {
+            submitButton = child;
+            submitPlain = child.children.every((node) => typeof node === "string");
+          } else if (type === "reset" && !resetButton) resetButton = child;
         } else if (child.tag === "output" && Object.hasOwn(child.attrs, "for")) {
           slotNames.push((child.attrs.for ?? "").trim());
         }
@@ -544,9 +547,7 @@ function parseFormFromSource(props: Props): ParsedForm {
     stage,
     output: output ?? null,
     pageSubmit: submitButton !== null,
-    submitPlain:
-      !submitButton ||
-      submitButton.children.every((child) => typeof child === "string"),
+    submitPlain,
     pageReset: resetButton !== null,
     initialSubmitLabel: submitWords || attrs["submit-label"] || "Use these settings",
     initialInstruction: output ? sourceText(output).replace(/\s+/g, " ").trim() : "",

@@ -26,8 +26,8 @@ The move is finished when:
   internal event buses, setter-wired services, listener sets, lookups into the document
   context, module state and stateful classes, and the owners named in the generator's
   `named` list, and the same in the bundled widgets in `packages/`.
-- One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
-  siblings under `<html>`, and opening a surface adds no root. Each `<lf-age>`'s small root
+- One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
+  with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in a
   module of its own.
@@ -182,6 +182,12 @@ exempts a boundary only where the census would otherwise count it.
   observes mutations outside its subtree and stops on scope close (three engines).
   _Ends:_ those producers drawing their own control and words, or the maintainer
   withdrawing automatic enhancement of their output.
+- **A page script moving a widget's element** (`dom/arrivals.ts`'s
+  `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
+  when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
+  watch a page script take their element out and put it back, and pause and resume.
+  _Ends:_ the maintainer withdrawing support for a page script moving a widget's
+  element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
   awaits one `dressCode` pass before presentation, for code and math present when the
   head scripts finish; it moves with the document scheduler's `afterScript`. _Ends:_
@@ -226,7 +232,14 @@ change no module in common.
    `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
    `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
    `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces.
+   feed and delivery become services the root provides, which item 18 replaces. The
+   maintainer chose (11 Dec) to mount the root on the parsed `<body>`, with Leaf's chrome
+   as its last child, rather than on `<html>`: Leaf stops drawing its own `<body>` in
+   place of the parsed one, a revision updates `<body>`'s attributes as it does
+   `<html>`'s, Effect UI DevTools' Pause works, and Backspace works in Firefox in an
+   editable field inside Leaf's chrome. An element a page script adds to the body after
+   startup at the top z-index then paints over Leaf's panel, and a script that sets
+   `document.body.innerHTML` deletes Leaf's chrome until a reload.
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
@@ -326,8 +339,9 @@ change no module in common.
     badge and legend work stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer:
     `base/presentation.ts`, `state/semantic-state.ts`'s stages and whole-page waits,
-    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`, and
-    `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
+    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
+    `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
+    for a paint), and `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
@@ -342,10 +356,17 @@ change no module in common.
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
     per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
-    reload keeps the exact place. The handoff a page writes for Leaf's own reloads keeps
-    the line, typed words and focus, but the selection and a draft's reopened box come
-    back today from the per-entry record (`records/history.ts`, header), so they move into
-    a checkpoint only a reload reads. _Test first:_ views in holders without an `id`,
+    reload, the reader's own or one Leaf forces (a Leaf update, a revision it can't patch
+    in place, startup recovery), lands from one checkpoint the page writes as it leaves
+    and only a reload reads: the line, the open thread, typed words, a reply at its caret,
+    focus, the selection and open disclosures, which the per-entry record and the handoff
+    for Leaf's own reloads each keep part of today. Prepaint's carrier of typed values
+    holds the checkpoint's values, since only it works before the root starts. The rest
+    of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
+    what only it keeps: an inner scroller's or bounded region's place, an open popover,
+    the version comparison, the pointer's place and a resolved thread's reply session, which a
+    reload Leaf forces then loses as the reader's own does. _Test first:_ views in holders without an `id`,
     and each part of the place a
     reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
     that no test covers yet.
@@ -360,8 +381,8 @@ change no module in common.
     item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
     `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
     marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
-    Leaf didn't draw (the ideal's edges). `makeSeatLayer`'s `let bound` and the
-    callers in `packages/` and `widget-api.ts` go with item 15. _Test first:_ words
+    Leaf didn't draw (the ideal's edges). Item 15 says when `makeSeatLayer`'s
+    `let bound` and the `whileConnected`/`frameFor` callers in `packages/` go. _Test first:_ words
     drawn from data name the snapshot they show across a keyed revision. _Guides:_
     `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
@@ -375,32 +396,39 @@ change no module in common.
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
     included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
-    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Drawing `<tag>` is what
-    binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
-    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it. The
-    seat holds readiness in its own lifecycle and places the module's own component as
-    the lazy child. Where the module fails to load or the widget's code throws, a failure
-    view stands in the child's place and reports the failure to the seat; `SeatRoot`
-    tells the page once, from its own update, and the child's `onFailure` tells
-    `SeatInner` when to try the widget again. A widget keeps unsent words in
-    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback replaces,
-    though the failure view doesn't show them yet, and one whose bound input fails stays
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. `makeSeatLayer`'s
+    `let bound` stays when a widget draws `<tag>`, because it serves the element's
+    consumers rather than whoever draws it: the services that act on the widget's host
+    (composing on a datum, opening an obligation from it), output publication, `drawn`
+    reports, the widget events page scripts hear, and the readiness claim's check that
+    a page script took the element out. It goes once each has another owner (items 5,
+    8 and 12, and the provenance below). `frameFor`'s callers (`lf-diagram`,
+    `shot-component`) and `lf-options-addition`'s `whileConnected` go as those widgets
+    measure and watch from their views' Mounts. `lf-playground` and `lf-sample` keep
+    theirs, which hear a page script move their element (an edge above). The seat holds readiness in its own lifecycle and places the module's own component as
+    the lazy child. Where the module fails to load or the widget's code throws, a
+    failure view stands in the child's place and reports the failure to the seat;
+    `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
+    tells `SeatInner` when to try the widget again. A widget keeps unsent words in
+    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback
+    replaces. The failure view shows its drafts, but not words in `Kept`, since nothing
+    tells Leaf which kept value holds words. A widget whose bound input fails stays
     drawn with no value for it. What remains before a widget draws its own `<tag>` is
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
     rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
-    themselves. Each widget
-    that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
-    `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (`host/data.ts`)
-    once it is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
-    last of them, and so does the scan that stamps provenance after paint
-    (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
-    invalidation. A comment on a datum
-    is outdated only when the value at its place changed, not when its source moved on,
-    which keeps a comment exact across polls of other keys and across a reload. The
-    mechanism is open: a digest per place that the server also computes, or placement
-    that compares the value at the path; this item's builder chooses, with the cost of
-    each. _Test first:_
+    themselves. Effect UI lets nothing the seat places reach the widget's root, so that
+    work goes on through one Leaf root part each widget applies, or waits for its
+    consumers to move; the maintainer is choosing between the two. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
+    `lf-prose-diff`, `lf-text-document`, `lf-trace`) reads its inputs' per-key readings
+    (`host/data.ts`) once it is ported, and draws a datum's provenance with its value.
+    `Seat`'s value history retires with the last of them, and so does the scan that
+    stamps provenance after paint (`records/projection/data.ts`), once item 4's readings
+    take its anchor index and DOM invalidation. A comment on a datum is outdated only
+    when the value at its place changed, not when its source moved on, which keeps a
+    comment exact across polls of other keys and across a reload. The mechanism is open:
+    a digest per place that the server also computes, or placement that compares the
+    value at the path; this item's builder chooses, with the cost of each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached.
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the

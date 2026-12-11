@@ -453,16 +453,17 @@ const changes = (reference) =>
   reference.isWrite() ? !reference.init : changesThrough(reference.identifier);
 
 // The fields a class changes after it's made, by name: each one changed on `this` by a
-// method, or by a function the constructor makes, such as a handler it registers, but
-// not by the constructor's own statements or a class nested inside.
+// method, or by an arrow function the constructor makes for later, such as a handler it
+// registers. The constructor's own statements and the callbacks it runs at once (an
+// array iteration's, or a function it calls where it makes it) initialize, and a
+// non-arrow function or a nested class has a `this` of its own.
 function changedFields(node) {
   const fields = new Set();
   const step = (inner, later) => {
-    if (inner.type === "ClassDeclaration" || inner.type === "ClassExpression") return;
     if (
-      later &&
       inner.type === "MemberExpression" &&
       inner.object.type === "ThisExpression" &&
+      later &&
       changesThrough(inner)
     )
       fields.add(
@@ -470,11 +471,19 @@ function changedFields(node) {
           ? "[]"
           : `${inner.property.type === "PrivateIdentifier" ? "#" : ""}${inner.property.name}`,
       );
-    for (const child of children(inner))
-      step(child, later || FUNCTIONS.has(child.type));
+    for (const child of children(inner)) {
+      if (/^(Class|Function)/.test(child.type)) continue;
+      const runsNow =
+        inner.type === "CallExpression" &&
+        (inner.callee === child ||
+          (RUNS_NOW.has(inner.callee.property?.name) &&
+            inner.arguments.includes(child)));
+      step(child, later || (child.type === "ArrowFunctionExpression" && !runsNow));
+    }
   };
   for (const member of node.body.body)
-    if (member.value) step(member.value, member.kind !== "constructor");
+    if (member.value && member.value.type !== "ClassExpression")
+      step(member.value, member.kind !== "constructor");
   return fields;
 }
 
@@ -499,34 +508,24 @@ for (const file of modules) {
     ),
   );
   const referenceOf = (identifier) => references.get(identifier);
-  // The module's top-level scopes: the module's, a classic script's body, and the
-  // blocks in them.
   const moduleScope = scopeManager.acquire(program, true);
 
-  // The name each import of the module has where it is declared, so a call under an
-  // alias reads as the call it is, and the name a callee or receiver stands for. A name
-  // a function binds for itself that shadows an import, as a parameter can, is marked
-  // local, so it never reads as the import.
-  const imported = new Map();
-  for (const statement of program.body)
-    if (statement.type === "ImportDeclaration")
-      for (const specifier of statement.specifiers)
-        if (specifier.type === "ImportSpecifier")
-          imported.set(
-            specifier.local.name,
-            specifier.imported.type === "Identifier"
-              ? specifier.imported.name
-              : specifier.imported.value,
-          );
-  const local = (identifier) => {
-    const variable = referenceOf(identifier)?.resolved;
-    return imported.has(identifier.name) && variable && variable.scope !== moduleScope;
+  // The name an identifier stands for: an import's name where it is declared, so a call
+  // under an alias reads as the call it is, or its own name. A name a function binds for
+  // itself that shadows an import, as a parameter can, is marked local, so it never
+  // reads as the import.
+  const nameOf = (identifier) => {
+    const resolved = referenceOf(identifier)?.resolved;
+    const { imported } = resolved?.defs[0]?.node ?? {};
+    if (imported) return imported.name ?? imported.value;
+    const outer = moduleScope.set.get(identifier.name);
+    return resolved && resolved !== outer && outer?.defs[0]?.type === "ImportBinding"
+      ? `local ${identifier.name}`
+      : identifier.name;
   };
   const canonical = (node) =>
     node.type === "Identifier"
-      ? local(node)
-        ? `local ${node.name}`
-        : (imported.get(node.name) ?? node.name)
+      ? nameOf(node)
       : node.type === "MemberExpression" &&
           !node.computed &&
           node.property.type === "Identifier"
@@ -536,6 +535,8 @@ for (const file of modules) {
           : text(node);
   const isEffectOwner = (node) =>
     node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
+  // The module's top-level scopes: the module's, a classic script's body, and the
+  // blocks in them.
   const topScopes = new Set([
     moduleScope,
     ...bodyFunctions(program).map((fn) => scopeManager.acquire(fn, true)),
@@ -698,6 +699,7 @@ for (const file of modules) {
     const reference = node.type === "Identifier" ? referenceOf(node) : null;
     if (
       reference?.isRead() &&
+      reference.resolved?.scope === moduleScope &&
       canonical(node) === "readAtom" &&
       node.parent.type !== "TSTypeQuery"
     ) {

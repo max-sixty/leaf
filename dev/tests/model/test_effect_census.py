@@ -114,6 +114,7 @@ export const boot = () => focused(readAtom);
 STATE_ATOM = """\
 import { documentRuntime } from "./effect-runtime.js";
 export const readAtom = (atom) => documentRuntime.registry.get(atom);
+export const parse = (readAtom = JSON.parse) => readAtom("1");
 """
 READER = """\
 import { Layer, Mount, UiAtom } from "/vendor/effect-ui.js";
@@ -157,9 +158,14 @@ export class Held {
   #watched = new Set();
   #record = { current: 0 };
   #clicked = false;
+  #seeded = false;
   constructor(node) {
     this.node = node;
     node.addEventListener("click", () => (this.#clicked = true));
+    node.addEventListener("focus", function () {
+      this.hidden = true;
+    });
+    [node].forEach(() => (this.#seeded = true));
   }
   show(reading) {
     this.#shown = reading;

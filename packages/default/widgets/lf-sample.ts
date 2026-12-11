@@ -190,8 +190,7 @@ const LivePage = Mount.makeStream(
       Effect.gen(function* () {
         const host = sampleOf(frame);
         const notices = yield* Queue.unbounded<"loading" | "departed">();
-        const lifetime = new AbortController();
-        const { signal } = lifetime;
+        const signal = yield* Effect.abortSignal;
         let args = initial;
         let child: Child | undefined;
         let source: Child["ready"] | undefined;
@@ -285,10 +284,8 @@ const LivePage = Mount.makeStream(
           }, failed);
         };
         let stopNear: (() => void) | undefined;
-        // The sample ends with the frame its view drew, giving up its loading slot.
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            lifetime.abort();
             selection?.abort();
             stopNear?.();
           }),

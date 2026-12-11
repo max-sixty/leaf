@@ -39,7 +39,7 @@ class OptionAddition {
   draft                          ;
   input                                    ;
   sync                              ;
-  #stop            ;
+           close            ;
 
   constructor(
     host             ,
@@ -79,7 +79,7 @@ class OptionAddition {
     }));
     form.append(box);
     sync();
-    this.#stop = this.draft.watch((value) => sync.load(value ?? ""), {
+    this.close = this.draft.watch((value) => sync.load(value ?? ""), {
       input,
       box: () => sync.composition().frame,
     });
@@ -91,10 +91,6 @@ class OptionAddition {
     this.args = args;
     if (chose && args.chose !== null) this.remember(args.chose);
     this.sync();
-  }
-
-  close() {
-    this.#stop();
   }
 
   // The words being written keep the pick they were written beside, so a resend after

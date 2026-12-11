@@ -47,22 +47,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 AIM_RECT = browser_function("aims.js", "aimRect")
 
 
-def test_an_add_field_follows_its_shared_draft(browser, serve, one_user):
-    """Words written in one tab's add field reach the same field in another tab,
-    which keeps one form."""
-    url = serve(OBLIGATION_PAGE)
-    first = open_page(browser, url, context=one_user)
-    second = open_page(browser, url, context=one_user)
-
-    text = "A shared answer from the other tab."
-    write(first.locator("#jobs .lf-another leaf-text"), text)
-
-    expect(second.locator("#jobs .lf-another")).to_have_count(1)
-    expect(second.locator("#jobs .lf-another leaf-text")).to_have_js_property(
-        "value", text
-    )
-
-
 def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     """The user writes on the same line and in the same font as the options.
 

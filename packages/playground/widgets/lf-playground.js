@@ -590,7 +590,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   Blanked: { name: Schema.String },
   Ended: {},
-  Paused: {},
   Left: {},
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
@@ -719,7 +718,7 @@ const Model = Schema.Struct({
 
 
 export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
-  Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
+  Effect.as(Effect.sleep(PAUSE_MS), Message.Ended()),
 );
 
 const SplitRef = Html.ref("Playground.split", "div");
@@ -1933,10 +1932,6 @@ export const Playground = Html.component({
     },
     Blanked: ($, { name }) => $.evolve({ blank: adding($.model.blank, name) }),
     Ended: ($) => {
-      const { unsent, commands } = commit($.props, $.model);
-      return $.evolve({ unsent }).run(...commands);
-    },
-    Paused: ($) => {
       const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
     },

@@ -889,36 +889,34 @@ export const Shot = Html.component({
       `--lf-shot-${name}`,
       layoutPx(value),
     ]);
-    // The stage's own mount measures it, so it scrolls the capture's reading region from
-    // a part's layer beside that mount.
-    return ReadingRegions(h, {
-      view: (regions) =>
-        h.div
-          .ref(ShotView)
-          .class("lf-shotview")
-          .attrs({
-            ...generated,
-            "data-lf-scroll-host": "capture",
-            "data-lf-shot-mode": model.view,
-            "data-lf-shot-scale": model.scale,
-            "data-lf-shot-outlines": String(model.outlines),
-            "data-lf-shot-layout": geometry?.layout,
-            "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
-            "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
-          })
-          .style(Object.fromEntries(lengths))
-          .onMount(
-            WatchLayout({
-              source,
-              view: model.view,
-              scale: model.scale,
-              full: model.full,
-            }),
-          )
-          .children(
-            (queries.capture.waiting || queries.mask.waiting) &&
-              HoldPresentation(h, {}),
-            toolbar(h, model, shown, optionsId, geometry, h.props),
+    return h.div
+      .ref(ShotView)
+      .class("lf-shotview")
+      .attrs({
+        ...generated,
+        "data-lf-scroll-host": "capture",
+        "data-lf-shot-mode": model.view,
+        "data-lf-shot-scale": model.scale,
+        "data-lf-shot-outlines": String(model.outlines),
+        "data-lf-shot-layout": geometry?.layout,
+        "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
+        "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
+      })
+      .style(Object.fromEntries(lengths))
+      .onMount(
+        WatchLayout({
+          source,
+          view: model.view,
+          scale: model.scale,
+          full: model.full,
+        }),
+      )
+      .children(
+        toolbar(h, model, shown, optionsId, geometry, h.props),
+        // The stage's own mount measures it, so it scrolls the capture's reading region
+        // from a part's layer beside that mount.
+        ReadingRegions(h, {
+          view: (regions) =>
             regions
               .region(h.div, { name: "capture" })
               .class("lf-shotstage")
@@ -945,14 +943,16 @@ export const Shot = Html.component({
                     model.pixelsVisited ? pixels(h, shown, alt) : undefined,
                   ),
               ),
-            error
-              ? h.div
-                  .class("lf-error")
-                  .attrs(generated)
-                  .children(`<lf-shot> failed: ${error}`)
-              : undefined,
-          ),
-    });
+        }),
+        error
+          ? h.div
+              .class("lf-error")
+              .attrs(generated)
+              .children(`<lf-shot> failed: ${error}`)
+          : undefined,
+        // Last, so the hold coming and going leaves every other child where it stands.
+        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
+      );
   },
 });
 

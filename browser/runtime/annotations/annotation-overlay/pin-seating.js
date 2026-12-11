@@ -158,11 +158,10 @@ const paints = (node         , style                     ) =>
     return !["none", "normal"].includes(drawn.content) && draws(drawn);
   });
 
-// What a shadow host draws where it meets the band (`meets`): the rendered tree beneath
-// it, through its shadow trees and whatever their slots are assigned, forwarded slots
-// included. Each control, and each run of words outside a drawing, whose words are the
-// picture's.
-function drawnIn(host         , meets                       ) {
+// What a shadow host draws: the rendered tree beneath it, through its shadow trees and
+// whatever their slots are assigned, forwarded slots included. Each control, and each
+// run of words outside a drawing, whose words are the picture's.
+function drawnIn(host         ) {
   const controls            = [];
   const texts         = [];
   const visit = (node      , picture         ) =>
@@ -172,8 +171,6 @@ function drawnIn(host         , meets                       ) {
         return;
       }
       if (!(child instanceof Element)) return;
-      const box = child.getBoundingClientRect();
-      if ((box.width || box.height) && !meets(box)) return;
       if (child.matches(CONTROL)) controls.push(child);
       visit(child, picture || child.matches(DRAWING));
     });
@@ -350,26 +347,25 @@ function coverIn(
     }
     visit(node, () => drawnChildren(node));
   };
-  // The parts of `lines`, the line boxes of a run of words `holder` holds, that the band
-  // holds and their clips show, each read into `words`.
-  const readWords = (lines                    , holder         ) => {
-    const read        = [];
+  // Reads into `words`, and into `cover` where it is given, the parts of `lines`, the
+  // line boxes of a run of words `holder` holds, that the band holds and their clips
+  // show.
+  const readWords = (lines                    , holder         , into        ) => {
     let drawn                     ;
     for (const line of lines) {
       if (line.bottom <= band.top || line.top >= band.bottom) continue;
       const shown = clippedContents(line, holder, bands, stop);
       if (!shown || shown.right - shown.left <= 1 || shown.bottom - shown.top <= 1)
         continue;
-      read.push(shown);
+      into?.push(shown);
       words.push(shown);
       if ((drawn ??= drawsText(holder))) drawnWords += 1;
     }
-    return read;
   };
   const visit = (parent         , held                      ) => {
     for (const child of children(parent, held, band)) {
       if (child.lines) {
-        cover.push(...readWords(child.lines, parent));
+        readWords(child.lines, parent, cover);
         continue;
       }
       const { node, box } = child;
@@ -421,14 +417,17 @@ function coverIn(
         // it, out of the walk's reach. Its words are words, as a formula's are, though
         // the host's box already covers them.
         if (node.shadowRoot) {
-          const inside = drawnIn(node, meets);
+          const inside = drawnIn(node);
           for (const inner of inside.controls) {
             if (!inner.checkVisibility()) continue;
             const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
             if (part) controls.push(part);
           }
-          for (const text of inside.texts)
-            readWords(contentsRects(text), text.parentElement ?? node);
+          // Words in skipped content have no boxes to read without laying it out.
+          for (const text of inside.texts) {
+            const holder = text.parentElement ?? node;
+            if (!skipped(holder)) readWords(contentsRects(text), holder);
+          }
         }
         continue;
       }

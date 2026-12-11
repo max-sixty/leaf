@@ -54,7 +54,9 @@ import {
   applicationState,
   readApplicationPresentation,
   whenApplicationPresented,
+  whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
+import { observePreparations } from "/runtime/base/rendering.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
@@ -855,12 +857,13 @@ test("a seated widget waiting on initial data shows its authored children inert 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, the widget shows its authored words and
-    // stands inert, so nothing in it takes focus or typing that its first draw would
-    // replace.
+    // While waiting for initial page data, the widget shows its authored words, stands
+    // inert, so nothing in it takes focus or typing that its first draw would replace,
+    // and says it is busy.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.equal(el.hasAttribute("inert"), true);
+    assert.equal(el.getAttribute("aria-busy"), "true");
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     // A second widget that starts waiting and receives data in the same task must settle
@@ -880,6 +883,7 @@ test("a seated widget waiting on initial data shows its authored children inert 
       assert.equal(el.querySelector("p")?.textContent, "authored");
       assert.equal(el.hasAttribute("data-lf-rendered"), true);
       assert.equal(el.hasAttribute("inert"), false);
+      assert.equal(el.hasAttribute("aria-busy"), false);
     } finally {
       sameTask.close();
     }
@@ -906,6 +910,7 @@ test("a widget whose module is still loading shows its authored words inert, and
   try {
     await settled();
     assert.equal(widget().hasAttribute("inert"), true);
+    assert.equal(widget().getAttribute("aria-busy"), "true");
     assert.equal(widget().hasAttribute("data-lf-rendered"), false);
     assert.match(widget().textContent ?? "", /loose words/);
     assert.equal(widget().querySelector("p")?.textContent, "authored");
@@ -914,6 +919,7 @@ test("a widget whose module is still loading shows its authored words inert, and
     await whenApplicationPresented();
     await settled();
     assert.equal(widget().hasAttribute("inert"), false);
+    assert.equal(widget().hasAttribute("aria-busy"), false);
     assert.equal(widget().hasAttribute("data-lf-rendered"), true);
     assert.equal(widget().querySelector("p")?.textContent, "authored");
   } finally {
@@ -4028,6 +4034,135 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     await whenApplicationPresented();
     await settled();
     assert.equal(live()?.querySelector(".probe")?.textContent, "live");
+  } finally {
+    mountedTree.close();
+  }
+});
+
+// A widget that shows its `value` input and holds its first presentation while the
+// atom `holding` says it is still drawing.
+const heldReader = (/** @type {string} */ name, holding) =>
+  Html.component({
+    name,
+    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { holding: shared(holding, `${name}-holding`) },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      h.div.children(
+        h.output.children(h.props.value ?? ""),
+        h.reads.holding ? HoldPresentation(h, {}) : null,
+      ),
+  });
+
+test("a seat whose element a script takes out of the document holds nothing and gives its work up, and holds again in the task that returns it", async () => {
+  const holding = createStateAtom(true);
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    heldReader("DetachedReader", holding),
+  );
+  const id = `detached-${tags}`;
+  const region = `widget:${id}:render`;
+  /** @type {string[]} */
+  const phases = [];
+  const stop = observePreparations((phase) => phases.push(phase));
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await settled();
+    assert.ok(readApplicationPresentation().pending.includes(region));
+    const el = /** @type {Element} */ (mountedTree.host.querySelector(tag));
+    const parent = /** @type {Element} */ (el.parentElement);
+
+    phases.length = 0;
+    el.remove();
+    await settled();
+    assert.equal(readApplicationPresentation().pending.includes(region), false);
+    assert.ok(phases.includes("cancel"));
+    assert.equal(phases.includes("settle"), false);
+
+    // A reader asking for the region in the task that returns the element waits on it.
+    parent.append(el);
+    let ready = false;
+    void whenApplicationRegionsPresented([region]).then(() => (ready = true));
+    await settled();
+    assert.equal(ready, false);
+    assert.ok(readApplicationPresentation().pending.includes(region));
+
+    holding.set(false);
+    await whenApplicationRegionsPresented([region]);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+  } finally {
+    stop();
+    mountedTree.close();
+  }
+});
+
+test("a pending task that lands in the turn a script takes its widget away reports its work given up", async () => {
+  const deferred = Promise.withResolvers();
+  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
+  /** @type {string[]} */
+  const phases = [];
+  const stop = observePreparations((phase) => phases.push(phase));
+  const mountedTree = mountMarkup(`<${tag} id="tasked-${tags}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {Element} */ (mountedTree.host.querySelector(tag));
+    phases.length = 0;
+    el.querySelector("button")?.dispatchEvent(new PendingTaskEvent(deferred.promise));
+    assert.deepEqual(phases, ["begin"]);
+
+    deferred.resolve(undefined);
+    el.remove();
+    await settled();
+    assert.deepEqual(phases, ["begin", "cancel"]);
+  } finally {
+    stop();
+    mountedTree.close();
+  }
+});
+
+test("a revision that redraws a data-bound widget as another tag at its id holds the data version until the new widget has drawn", async () => {
+  const holding = createStateAtom(false);
+  const inputs = {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  };
+  const firstTag = registerWidget(
+    `lf-effect-${++tags}`,
+    heldReader("FirstReader", holding),
+    inputs,
+  );
+  const secondTag = registerWidget(
+    `lf-effect-${++tags}`,
+    heldReader("SecondReader", holding),
+    inputs,
+  );
+  const id = `reader-${tags}`;
+  await pushData({ [id]: "v1" });
+  const mountedTree = mountMarkup(
+    `<${firstTag} id="${id}" source="${id}"></${firstTag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const before = document.body.getAttribute("data-lf-data-version");
+
+    holding.set(true);
+    mountedTree.revise(`<${secondTag} id="${id}" source="${id}"></${secondTag}>`);
+    await settled();
+    const delivered = pushData({ [id]: "v2" });
+    await settled();
+    assert.equal(mountedTree.host.querySelector("output")?.textContent, "v2");
+    assert.equal(document.body.getAttribute("data-lf-data-version"), before);
+
+    holding.set(false);
+    await delivered;
+    assert.notEqual(document.body.getAttribute("data-lf-data-version"), before);
   } finally {
     mountedTree.close();
   }

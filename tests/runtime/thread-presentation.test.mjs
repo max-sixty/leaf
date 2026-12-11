@@ -6,9 +6,10 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
-  attachWidgetPresentation,
+  attachApplicationPresentation,
   documentStage,
   whenApplicationPresented,
+  widgetRegion,
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
@@ -218,7 +219,7 @@ test("held news a page seat shows waits for no widget the primary reader holds",
     yielded: () => null,
   });
   // The widget is prepared, then prepared again later.
-  const preparing = attachWidgetPresentation(SLOW);
+  const preparing = attachApplicationPresentation(widgetRegion(SLOW));
   preparing.present().resolve();
   t.after(() => {
     preparing.disconnect();

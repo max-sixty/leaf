@@ -132,8 +132,8 @@ import {
   awaitsDataAttrs,
   bindsInputAttrs,
   joinDataDelivery,
-  seatInputReader,
-  suppliedSnapshot,
+  seatInput,
+
 
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
@@ -171,6 +171,7 @@ export function replaySeat(host         )                       {
 }
 
 // ---------- Derived external + kept atom families ----------
+
 
 
 
@@ -282,28 +283,6 @@ const recordedAttrsFor = (
   return attrs;
 };
 
-// Per-(scope, seatKey, tag, input, binding) reader atoms so revisions preserving binding
-// attributes keep their `structuredClone` cache while distinct seats stay isolated and
-// departed seats are reclaimed by `Atom.family`'s `WeakRef` table.
-
-
-
-
-
-
-
-
-// A failed reading keeps the binding's last success (`AsyncResult`'s
-// `previousSuccess`), so a widget already drawing keeps drawing that value beside the
-// failure while its other inputs keep coming.
-const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) => {
-  const reader = seatInputReader(tag, scope, attrs, input);
-  return Atom.make((get) => {
-    const read = reader(get);
-    return read.ok ? Effect.succeed(read.snapshot) : Effect.fail(read.error);
-  });
-});
-
 const boundInputsFor = (
   node               ,
   outputScope             ,
@@ -322,17 +301,10 @@ const boundInputsFor = (
       }
     }
     entries.push({
+      input,
       property: decl.property,
       bound,
-      atom: bound
-        ? seatInputAtom({
-            scope: outputScope,
-            seatKey: node.key,
-            tag: node.tag,
-            input,
-            attrs,
-          })
-        : null,
+      atom: bound ? seatInput(node.tag, outputScope, attrs, input) : null,
     });
   }
   return entries;
@@ -382,16 +354,23 @@ const seatExternalAtom = Atom.family(
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps                          = {};
-      const primitiveSnapshots                                                      =
+      const primitiveSnapshots                                                       =
         [];
       let inputError          = null;
       for (const entry of boundInputs) {
         if (!entry.bound || !entry.atom) continue;
+        // A failed reading keeps the binding's last success (`AsyncResult`'s
+        // `previousSuccess`), so a widget already drawing keeps drawing that value
+        // beside the failure while its other inputs keep coming.
         const read = get(entry.atom);
         if (AsyncResult.isFailure(read)) inputError ??= Cause.squash(read.cause);
-        const snapshot = Option.getOrNull(AsyncResult.value(read));
-        const value = snapshot ? snapshot.value : null;
-        if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
+        const reading = Option.getOrNull(AsyncResult.value(read));
+        const value = reading ? reading.value : null;
+        const snapshot = reading ? reading.snapshot : null;
+        if (value !== null && typeof value === "object") {
+          Equal.byReferenceUnsafe(value);
+          if (snapshot) supplied.set(value, snapshot);
+        }
         inputProps[entry.property] = value;
         primitiveSnapshots.push([entry.property, value, snapshot]);
       }
@@ -514,9 +493,13 @@ function createSeatFocusHook()                {
 
 // ---------- Drawn provenance projection ----------
 
+// The snapshot each object value a seat passed came from. Inputs bound to one source
+// share its value, so the input a stamp names comes from the seat (`projectDrawn`).
+const supplied = new WeakMap                       ();
+
 function recordPrimitives(
   history                  ,
-  entries                                                              ,
+  entries                                                               ,
 ) {
   for (const [property, value, snapshot] of entries) {
     const primitives = history.get(property)?.primitives ?? new Map();
@@ -543,11 +526,11 @@ function projectDrawn(
         .join(", ")}) with the value it drew`,
     );
   }
-  const { property, bound } = entry;
+  const { input, property, bound } = entry;
   const value = detail[property];
-  let snapshot                                 ;
+  let snapshot                                  ;
   if (!bound || value === null) snapshot = null;
-  else if (typeof value === "object") snapshot = suppliedSnapshot(value);
+  else if (typeof value === "object") snapshot = supplied.get(value);
   else {
     const primitives = history.get(property)?.primitives;
     if (primitives?.has(value)) {
@@ -563,7 +546,21 @@ function projectDrawn(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
-  getService(WidgetProjection, host.ownerDocument).projectMarked(host, snapshot);
+  getService(WidgetProjection, host.ownerDocument).projectMarked(
+    host,
+    snapshot === null || "derived" in snapshot
+      ? snapshot && { origin: snapshot }
+      : {
+          source: snapshot.source,
+          revision: snapshot.revision,
+          origin: {
+            input,
+            source: snapshot.source,
+            contract: snapshot.contract,
+            revision: snapshot.revision,
+          },
+        },
+  );
 }
 
 // ---------- Per-seat service, host mount, and components ----------

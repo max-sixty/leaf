@@ -183,16 +183,32 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
 | Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`)                                                 |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`), or one place in a source through `DataReading` |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                            |
 
 ### Verbs, `state`, obligations, and bound data
 
 Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
 Declare child-member id sets on `"markup"` or `"members"` containers with
-`record: { kind: "attribute", attr }`. For bound structured data, key projected rows
-with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
-automatically.
+`record: { kind: "attribute", attr }`.
+
+A widget that draws one place in a source's value, such as one reading on a dashboard,
+lists `DataReading` in `reads` with a `select` naming `{ source, contract, path }` from
+its props, where `path` holds the field names and indices from the value's root (`[]`
+for the whole value), and declares the input without `property`, which binds the source
+for Leaf's wait for the page's first data and passes no prop. The reading is an
+`AsyncResult` of `{ value, snapshot }`, `Initial` until the page has read its data. A
+delivery that leaves the value at `path` as it was redraws none of its readers, and a
+source that fails gives a `Failure` whose previous success is the last reading. Every
+widget that reads a value shares it, through `DataReading` or an input's prop, so Leaf
+freezes it: derive from it rather than change it.
+
+For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and
+`data-lf-identity`. The rows become data that a thread, a link or
+`ComposeThread({ datum })` finds only once the widget reports each draw: dispatch
+`new CustomEvent("drawn", { detail: { [property]: value } })` on `<tag>`, naming one input
+that has a `property` and the value the view drew, or `null` for rows no bound value
+supplied.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

@@ -146,12 +146,12 @@ const originPath = (who        , key        , text        ) => {
 
 /** Where a drawn value came from, which a stamp writes as `data-lf-origin`: the input,
  * source, contract and revision a source's value came through, or the widgets whose
- * output it is (host/data.js builds it). */
+ * output it is (host/widget-seat.js, `projectDrawn`, builds it). */
 
 
 
 /** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
- * `DataSnapshot`): the source and revision it came from, and its origin. */
+ * `InputSnapshot`): the source and revision it came from, and its origin. */
 
 
 export function createDataProjection({ invalidateDom }                               ) {

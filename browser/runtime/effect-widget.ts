@@ -1,6 +1,6 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   `Kept`, `Clock`, `DataReading`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
   type AtomRegistry,
@@ -75,6 +75,7 @@ export { WidgetOutput } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
+export { DataReading, type Reading } from "./host/data.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";

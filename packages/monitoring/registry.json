@@ -108,8 +108,7 @@
     "inputs": {
       "metrics": {
         "contract": "metrics",
-        "source": "source",
-        "property": "metrics"
+        "source": "source"
       }
     },
     "instructions": "Bind `source` to a `metrics` source and name the reading with `key`; the element draws its number in the unit the value gives, so write what it measures in the words around it; the unit stands in an element of class `lf-metric-unit`, which a page can style or align apart from the figure. `warn` and `danger` are the values, in the reading's unit, from which it turns amber and red; where lower is worse, set `danger` below `warn`. They colour a bar or sparkline as they colour a figure. A figure shows three significant figures, and whole numbers from 100 up, unless `digits` fixes how many digits follow the decimal point.\n\n`view=\"bar\"` draws the value as a bar filling up to `max`, `view=\"spark\"` the reading's `series` as a line across the width it is given, and `view=\"age\"`, with no `key`, how long ago the source's readings were taken. Show an age on every page with live readings, with `warn` and `danger` in seconds, as `warn=\"60\" danger=\"300\"`, so a stopped poller turns it amber, then red; an age under 45 seconds reads `just now`. A reading the source lacks, or one whose value is `null`, draws `no data`.",

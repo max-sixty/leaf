@@ -1,12 +1,13 @@
 /* A metric's view as Scenes (`HtmlScene`, effect/ui/html/testing): the figure each
    reading draws in its unit, the tone its thresholds give it, and its bar and
-   sparkline, with no page behind them; and on an element, that a new value set on its
-   source redraws every metric bound to it, the readings' age among them. */
+   sparkline, with no page behind them; and on elements, that a poll redraws only the
+   metrics whose reading it changed, the readings' age among them. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { AsyncResult, Effect, Option } from "/vendor/effect-ui.js";
+import { DataReading } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -17,14 +18,17 @@ import { mountTree } from "./mount-tree.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
 
-/** @param {Record<string, object>} metrics */
-const poll = (metrics) => ({ at: "2026-12-10T19:50:42Z", metrics });
-/** @param {Record<string, string>} attrs @param {object | null} metrics */
-const props = (attrs, metrics) => ({ attrs: { source: "ferry", ...attrs }, metrics });
-/** @param {(s: any) => void} body @param {Record<string, string>} attrs @param {object | null} metrics */
-const scene = (attrs, metrics, body) =>
+/** @param {Record<string, string>} attrs */
+const props = (attrs) => ({ attrs: { source: "ferry", ...attrs } });
+/** The reading of a metric's key, as Leaf reads it from the source.
+ *  @param {object | null} value */
+const reading = (value) => AsyncResult.success({ value, snapshot: null });
+/** @param {Record<string, string>} attrs @param {object | null} value @param {(s: any) => void} body */
+const scene = (attrs, value, body) =>
   Effect.gen(function* () {
-    body(yield* HtmlScene.make(Metric, props(attrs, metrics)));
+    const s = yield* HtmlScene.make(Metric, props(attrs));
+    s.shared(DataReading, reading(value));
+    body(s);
   }).pipe(Effect.scoped, Effect.runSync);
 const figure = Locator.className("lf-metric-value");
 const unitOf = Locator.className("lf-metric-unit");
@@ -38,41 +42,49 @@ test(
   "a reading draws its figure in its unit, and a new value its new figure",
   platform,
   () => {
-    /** @param {object} reading @param {Record<string, string>} [attrs] */
-    const at = (reading, attrs = {}) =>
-      props({ key: "p95", ...attrs }, poll({ p95: reading }));
-    scene({ key: "p95" }, poll({ p95: { value: 0.452, unit: "s" } }), (s) => {
+    scene({ key: "p95" }, { value: 0.452, unit: "s" }, (s) => {
+      /** @param {object} value @param {Record<string, string>} [attrs] */
+      const at = (value, attrs = {}) => {
+        s.props(props({ key: "p95", ...attrs }));
+        s.shared(DataReading, reading(value));
+      };
       s.expect(figure).toHaveText("452 ms");
       // The unit stands in an element of its own, so a page can set units in a column.
       s.expect(unitOf).toHaveText("ms");
       // Seconds take the largest unit that leaves a whole number in front.
-      s.props(at({ value: 3.414, unit: "s" }));
+      at({ value: 3.414, unit: "s" });
       s.expect(figure).toHaveText("3.41 s");
-      s.props(at({ value: 61.4, unit: "s" }));
+      at({ value: 61.4, unit: "s" });
       s.expect(figure).toHaveText("1.02 min");
       // The unit follows the figure as rounded, never "60 s" or "1,000 ms".
-      s.props(at({ value: 59.98, unit: "s" }));
+      at({ value: 59.98, unit: "s" });
       s.expect(figure).toHaveText("1 min");
-      s.props(at({ value: 0.9996, unit: "s" }));
+      at({ value: 0.9996, unit: "s" });
       s.expect(figure).toHaveText("1 s");
-      s.props(at({ value: 449280, unit: "s" }));
+      at({ value: 449280, unit: "s" });
       s.expect(figure).toHaveText("5.2 d");
-      s.props(at({ value: 9.52, unit: "%" }));
+      at({ value: 9.52, unit: "%" });
       s.expect(figure).toHaveText("9.52%");
       // Three significant figures, whole numbers from 100 up, and `digits` fixes them.
-      s.props(at({ value: 585130.4, unit: "tokens/min" }));
+      at({ value: 585130.4, unit: "tokens/min" });
       s.expect(figure).toHaveText("585,130 tokens/min");
-      s.props(at({ value: 126.5, unit: "/min" }));
+      at({ value: 126.5, unit: "/min" });
       s.expect(figure).toHaveText("127/min");
-      s.props(at({ value: 99.97, unit: "%" }));
+      at({ value: 99.97, unit: "%" });
       s.expect(figure).toHaveText("100%");
-      s.props(at({ value: 2.5, unit: "%" }, { digits: "2" }));
+      at({ value: 2.5, unit: "%" }, { digits: "2" });
       s.expect(figure).toHaveText("2.50%");
       // No reading reads as none, never as the last figure or as zero.
-      s.props(at({ value: null, unit: "s" }));
+      at({ value: null, unit: "s" });
       s.expect(figure).toHaveText("no data");
       s.expect(figure).toHaveAttribute("data-lf-none");
-      s.props(props({ key: "p95" }, poll({})));
+      // Nor does a key the source lacks, or a source that fails after a reading.
+      at(null);
+      s.expect(figure).toHaveText("no data");
+      const failed = AsyncResult.fail(new Error("the poll failed"), {
+        previousSuccess: Option.some(reading({ value: 4, unit: "s" })),
+      });
+      s.shared(DataReading, failed);
       s.expect(figure).toHaveText("no data");
     });
   },
@@ -82,7 +94,7 @@ test("thresholds colour a reading from where they stand, downward where danger s
   /** @param {number | null} value @param {Record<string, string>} limits */
   const tone = (value, limits) => {
     let said;
-    scene({ key: "k", ...limits }, poll({ k: { value } }), (s) => {
+    scene({ key: "k", ...limits }, { value }, (s) => {
       said = s.get(figure).attrs["data-lf-tone"];
     });
     return said;
@@ -107,26 +119,26 @@ const whole = (value) => new Intl.NumberFormat().format(value);
 test("a bar fills to its max and a sparkline draws the series, each in the reading's tone", () => {
   const bar = Locator.className("lf-metric-bar");
   const limits = { key: "busy", view: "bar", max: "16", warn: "12" };
-  scene(limits, poll({ busy: { value: 12 } }), (s) => {
+  scene(limits, { value: 12 }, (s) => {
     s.expect(bar).toHaveAttributes({
       "aria-label": `busy: ${whole(12)} of ${whole(16)}`,
       "data-lf-tone": "warn",
       style: /--lf-metric-fill:\s*0\.75/,
     });
     // Past its full scale the bar stays full, and says how far past.
-    s.props(props(limits, poll({ busy: { value: 20 } })));
+    s.shared(DataReading, reading({ value: 20 }));
     s.expect(bar).toHaveAttributes({
       "aria-label": `busy: ${whole(20)} of ${whole(16)}`,
       style: /--lf-metric-fill:\s*1\b/,
     });
     // Without a value it is no empty bar, which would read as zero.
-    s.props(props(limits, poll({ busy: { value: null } })));
+    s.shared(DataReading, reading({ value: null }));
     s.expect(bar).toHaveAttributes({
       "aria-label": "busy: no data",
       "data-lf-none": "",
     });
   });
-  const series = poll({ busy: { value: 12, series: [4, 8, null, 12, null, 6] } });
+  const series = { value: 12, series: [4, 8, null, 12, null, 6] };
   scene({ key: "busy", view: "spark", warn: "12" }, series, (s) => {
     s.expect(Locator.className("lf-metric-spark")).toHaveAttributes({
       "aria-label": `busy: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
@@ -166,7 +178,8 @@ const tick = () =>
 // draw formats is the sign of it.
 test("a poll that changes one key redraws only the metrics bound to that key", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  const at = (seconds) => new Date(Date.UTC(2026, 11, 10, 19, 50, seconds)).toISOString();
+  const at = (seconds) =>
+    new Date(Date.UTC(2026, 11, 10, 19, 50, seconds)).toISOString();
   await setSource({
     at: at(0),
     metrics: { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } },
@@ -209,7 +222,7 @@ test("a poll that changes one key redraws only the metrics bound to that key", a
   }
 });
 
-test("a value set on the source redraws every metric bound to it, and its age reddens as no other arrives", async (t) => {
+test("a value set on the source redraws each metric bound to a key it changes, and its age reddens as no other arrives", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
   const taken = Date.parse("2026-12-10T19:50:42Z");
   t.mock.timers.enable({ apis: ["Date"], now: taken });
@@ -270,6 +283,56 @@ test("a value set on the source redraws every metric bound to it, and its age re
       ["age", "danger"],
       ["age", null],
     ]);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// A healthy poller of a steady system writes the same readings at each poll, at a new
+// time: the age starts again, and no figure draws again. Readings rewritten with their
+// old `at` are as old as it says, so their age keeps climbing.
+test("a poll that rewrites the same readings at a later time starts their age again and redraws no figure", async (t) => {
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  const taken = Date.parse("2026-12-10T19:50:42Z");
+  t.mock.timers.enable({ apis: ["Date"], now: taken });
+  await tick();
+  const metrics = { p95: { value: 2, unit: "s" } };
+  await setSource({ at: new Date(taken).toISOString(), metrics });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<lf-metric source="ferry" key="p95"></lf-metric>' +
+    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>';
+  const tree = mountTree(host, walkSource(template.content));
+  const age = () => {
+    const node = host.querySelector("lf-metric > lf-age");
+    return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
+  };
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+    t.mock.timers.setTime(taken + 310_000);
+    await tick();
+    await afterDraw(() => {});
+    assert.deepEqual(age(), [new Date(taken).toISOString(), "danger"]);
+    await setSource({ at: new Date(taken).toISOString(), metrics });
+    assert.deepEqual(age(), [new Date(taken).toISOString(), "danger"]);
+
+    const formatted = [];
+    const NumberFormat = Intl.NumberFormat;
+    t.mock.method(Intl, "NumberFormat", function (locale, options) {
+      const format = new NumberFormat(locale, options);
+      return {
+        format: (value) => (formatted.push(value), format.format(value)),
+      };
+    });
+    const polled = new Date(taken + 310_000).toISOString();
+    await setSource({ at: polled, metrics });
+    assert.deepEqual(age(), [polled, null]);
+    assert.deepEqual(formatted, [], "the figure stands as it was drawn");
   } finally {
     tree.close();
     host.remove();

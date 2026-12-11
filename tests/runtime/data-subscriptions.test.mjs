@@ -449,7 +449,7 @@ function makeOutputPair(drawConsumer) {
 import { Queue } from "/vendor/effect-ui.js";
 const offerToQueue = (queue, msg) => Queue.offerUnsafe(queue, msg);
 
-test("cross-widget Output atoms isolate page vs message scopes, clone values, and handle arrival/departure", async () => {
+test("cross-widget Output atoms isolate page vs message scopes, keep values from consumers' writes, and handle arrival/departure", async () => {
   const readings = new Map();
   const { producerTag, consumerTag } = makeOutputPair((el, value) => {
     const id = el?.id ?? "";
@@ -487,9 +487,13 @@ test("cross-widget Output atoms isolate page vs message scopes, clone values, an
     assert.deepEqual(readings.get("page").at(-1), { rows: ["page"] });
     assert.deepEqual(readings.get("message").at(-1), { rows: ["message"] });
 
-    // Consumer mutation does not affect the producer's published value.
+    // Every consumer of an output reads one copy of its value, which no consumer can
+    // change under the producer or the others.
     const prevCount = readings.get("page").length;
-    readings.get("page").at(-1).rows[0] = "consumer mutation";
+    assert.throws(() => {
+      readings.get("page").at(-1).rows[0] = "consumer mutation";
+    }, TypeError);
+    assert.deepEqual(readings.get("page").at(-1), { rows: ["page"] });
     // Re-reporting an equal value does not repaint the consumer.
     pageProd.__setRows({ rows: ["page"] });
     await settle();

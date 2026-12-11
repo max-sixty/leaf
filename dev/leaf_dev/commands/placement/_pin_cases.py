@@ -328,6 +328,29 @@ CASES = (
         " than the figure beside it, which it would misread.",
     ),
     Case(
+        "formula-or-bar",
+        "Rows across the window, each a label, a tall bar filling the room to a formula,"
+        " and Ask at its right; the comment is on the middle row, where every place by it"
+        " covers the bar, the label, the formula or Ask.",
+        "<div>"
+        + "".join(
+            f'<div id="formula-or-bar-{i}" style="display:grid;align-items:center;'
+            'column-gap:8px;grid-template-columns:auto 1fr auto 24px;min-height:40px">'
+            f"<strong>s{i + 2}</strong>"
+            '<span data-drawn style="height:24px;border-radius:4px;'
+            'background:linear-gradient(to right,#e8a33d 81%,#dde1e6 81%)"></span>'
+            '<code class="language-math">0.13\\,\\mathrm{s}</code>'
+            f'<button aria-label="Ask about s{i + 2}" style="padding:0;height:24px">?'
+            "</button></div>"
+            for i in range(3)
+        )
+        + "</div>",
+        ({"section": "formula-or-bar-1"},),
+        allow={"drawings": ("desktop", "phone")},
+        why="No place by the row is clear, so the pin covers the end of the bar rather"
+        " than the formula beside it, whose figures it would hide.",
+    ),
+    Case(
         "board",
         "A board's columns side by side, a narrow gap between them; the comment is on"
         " the first column's first card, whose corner faces the next column's card.",
@@ -499,14 +522,21 @@ READING = """async (anchors) => {
     first - innerHeight / 2,
   );
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  // Every run of words the case draws, a formula's in its shadow root included.
   const words = [];
-  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!node.data.trim() || !node.parentElement.checkVisibility()) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    words.push(...boxes(node.parentElement, range.getClientRects()));
-  }
+  const read = (root) => {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      if (node.shadowRoot) read(node.shadowRoot);
+      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      const holder = node.parentElement ?? node.getRootNode().host;
+      if (!holder.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      words.push(...boxes(holder, range.getClientRects()));
+    }
+  };
+  read(box);
   const all = (selector) => [...box.querySelectorAll(selector)]
     .filter((el) => el.checkVisibility())
     .flatMap((el) => boxes(el, el.getClientRects()));

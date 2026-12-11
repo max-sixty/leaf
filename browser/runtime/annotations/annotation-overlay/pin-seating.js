@@ -29,7 +29,6 @@ import {
 } from "../../dom/geometry.js";
 import {
   eachRenderedChild,
-  eachRenderedElement,
   isText,
   renderedParent,
   renderedUnder,
@@ -105,14 +104,14 @@ function partsOf(target         ) {
 // every control, which `controls` also lists, since a pin with no clear seat may stand
 // over words but not over a control a press would then miss. A box paints what no text
 // node says where it is a drawing (lib/shown-box.js `DRAWING`), a widget's shadow tree,
-// read whole, or a box that draws (`paints`) round no words the browser draws and no
-// controls the walk reads in it (`words`), as a meter's track does; the walk reaches
-// the drawings and words a light widget draws. A box drawn round words or controls is
-// not cover, since a pin over the empty part of a card hides nothing. The target, and
-// a box that holds it, are not ones to avoid, since the pin stands on them. The walk
-// leaves any subtree whose box misses the band, and finds the children that meet it in
-// an index the pass shares (`childIndex`), so a long page costs each pin what lies near
-// its target.
+// read whole while the words in it still count as words (`words`), as a formula's do,
+// or a box that draws (`paints`) round no words the browser draws and no controls the
+// walk reads in it, as a meter's track does; the walk reaches the drawings and words a
+// light widget draws. A box drawn round words or controls is not cover, since a pin
+// over the empty part of a card hides nothing. The target, and a box that holds it, are
+// not ones to avoid, since the pin stands on them. The walk leaves any subtree whose box
+// misses the band, and finds the children that meet it in an index the pass shares
+// (`childIndex`), so a long page costs each pin what lies near its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
@@ -159,17 +158,27 @@ const paints = (node         , style                     ) =>
     return !["none", "normal"].includes(drawn.content) && draws(drawn);
   });
 
-// Every control that paints inside a shadow host: the rendered tree beneath it, through
-// its shadow trees and whatever their slots are assigned, forwarded slots included.
-function controlsIn(host         ) {
-  const found            = [];
-  const visit = (el         ) =>
-    eachRenderedElement(el, (node) => {
-      if (node.matches(CONTROL)) found.push(node);
-      visit(node);
+// What a shadow host draws where it meets the band (`meets`): the rendered tree beneath
+// it, through its shadow trees and whatever their slots are assigned, forwarded slots
+// included. Each control, and each run of words outside a drawing, whose words are the
+// picture's.
+function drawnIn(host         , meets                       ) {
+  const controls            = [];
+  const texts         = [];
+  const visit = (node      , picture         ) =>
+    eachRenderedChild(node, (child) => {
+      if (isText(child)) {
+        if (!picture && child.data.trim()) texts.push(child);
+        return;
+      }
+      if (!(child instanceof Element)) return;
+      const box = child.getBoundingClientRect();
+      if ((box.width || box.height) && !meets(box)) return;
+      if (child.matches(CONTROL)) controls.push(child);
+      visit(child, picture || child.matches(DRAWING));
     });
-  visit(host);
-  return found;
+  visit(host, false);
+  return { controls, texts };
 }
 
 // The nodes `node` draws as its children (`eachRenderedChild`), which `childIndex` reads
@@ -341,19 +350,26 @@ function coverIn(
     }
     visit(node, () => drawnChildren(node));
   };
-  const visit = (parent         , held                      ) => {
+  // The parts of `lines`, the line boxes of a run of words `holder` holds, that the band
+  // holds and their clips show, each read into `words`.
+  const readWords = (lines                    , holder         ) => {
+    const read        = [];
     let drawn                     ;
+    for (const line of lines) {
+      if (line.bottom <= band.top || line.top >= band.bottom) continue;
+      const shown = clippedContents(line, holder, bands, stop);
+      if (!shown || shown.right - shown.left <= 1 || shown.bottom - shown.top <= 1)
+        continue;
+      read.push(shown);
+      words.push(shown);
+      if ((drawn ??= drawsText(holder))) drawnWords += 1;
+    }
+    return read;
+  };
+  const visit = (parent         , held                      ) => {
     for (const child of children(parent, held, band)) {
       if (child.lines) {
-        for (const line of child.lines) {
-          if (line.bottom <= band.top || line.top >= band.bottom) continue;
-          const shown = clippedContents(line, parent, bands, stop);
-          if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1) {
-            cover.push(shown);
-            words.push(shown);
-            if ((drawn ??= drawsText(parent))) drawnWords += 1;
-          }
-        }
+        cover.push(...readWords(child.lines, parent));
         continue;
       }
       const { node, box } = child;
@@ -401,12 +417,18 @@ function coverIn(
             }
           }
         }
-        // A widget's own buttons stand in its shadow tree, or are slotted into it, out
-        // of the walk's reach.
-        for (const inner of node.shadowRoot ? controlsIn(node) : []) {
-          if (!inner.checkVisibility()) continue;
-          const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
-          if (part) controls.push(part);
+        // A widget's own buttons and words stand in its shadow tree, or are slotted into
+        // it, out of the walk's reach. Its words are words, as a formula's are, though
+        // the host's box already covers them.
+        if (node.shadowRoot) {
+          const inside = drawnIn(node, meets);
+          for (const inner of inside.controls) {
+            if (!inner.checkVisibility()) continue;
+            const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
+            if (part) controls.push(part);
+          }
+          for (const text of inside.texts)
+            readWords(contentsRects(text), text.parentElement ?? node);
         }
         continue;
       }

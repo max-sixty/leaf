@@ -39,45 +39,46 @@
   cursor: pointer;
 }
 /* Syntax colour painted through the highlight registry (lib/syntax-tokens.js,
-   `tokenHighlight`) over untouched text nodes in code blocks (readings/syntax.js): one
-   highlight per colour of the token theme (build/entries/syntax/entry.mjs, `leafTheme`),
-   named by its variable. A test holds this list to the theme's (`lf-text-document` keeps
-   matching row rules in `packages/default/styles/text-document.css` so off-screen runs
-   stay skipped). The rules name `[data-lf-syntax]` and its descendants (such as boxed
-   code lines and authored inline annotations) so Firefox and Safari paint every run and
-   Chromium resolves `light-dark()` and local `--lf-syn-*` overrides on the element
-   holding the words (below). Declared ahead of passage and search highlights so static
-   export's span rewrite matches live priority order. */
-[data-lf-syntax]::highlight(lf-token-syn-comment),
-[data-lf-syntax] *::highlight(lf-token-syn-comment) {
+   `tokenHighlight(..., "lf-syntax-")`) over untouched text nodes in code blocks
+   (readings/syntax.js): one highlight per colour of the token theme
+   (build/entries/syntax/entry.mjs, `leafTheme`), named by its variable and kept
+   separate from `lf-text-document`'s windowed `lf-token-*` highlights so scrolling a
+   document never touches plain code blocks. A test holds both lists to the theme's. The
+   rules name `[data-lf-syntax]` and its descendants (such as boxed code lines and
+   authored inline annotations) so Firefox and Safari paint every run and Chromium
+   resolves `light-dark()` and local `--lf-syn-*` overrides on the element holding the
+   words (below). Declared ahead of passage and search highlights so static export's
+   span rewrite matches live priority order. */
+[data-lf-syntax]::highlight(lf-syntax-syn-comment),
+[data-lf-syntax] *::highlight(lf-syntax-syn-comment) {
   color: var(--lf-syn-comment);
 }
-[data-lf-syntax]::highlight(lf-token-syn-keyword),
-[data-lf-syntax] *::highlight(lf-token-syn-keyword) {
+[data-lf-syntax]::highlight(lf-syntax-syn-keyword),
+[data-lf-syntax] *::highlight(lf-syntax-syn-keyword) {
   color: var(--lf-syn-keyword);
 }
-[data-lf-syntax]::highlight(lf-token-syn-string),
-[data-lf-syntax] *::highlight(lf-token-syn-string) {
+[data-lf-syntax]::highlight(lf-syntax-syn-string),
+[data-lf-syntax] *::highlight(lf-syntax-syn-string) {
   color: var(--lf-syn-string);
 }
-[data-lf-syntax]::highlight(lf-token-syn-number),
-[data-lf-syntax] *::highlight(lf-token-syn-number) {
+[data-lf-syntax]::highlight(lf-syntax-syn-number),
+[data-lf-syntax] *::highlight(lf-syntax-syn-number) {
   color: var(--lf-syn-number);
 }
-[data-lf-syntax]::highlight(lf-token-syn-name),
-[data-lf-syntax] *::highlight(lf-token-syn-name) {
+[data-lf-syntax]::highlight(lf-syntax-syn-name),
+[data-lf-syntax] *::highlight(lf-syntax-syn-name) {
   color: var(--lf-syn-name);
 }
-[data-lf-syntax]::highlight(lf-token-syn-type),
-[data-lf-syntax] *::highlight(lf-token-syn-type) {
+[data-lf-syntax]::highlight(lf-syntax-syn-type),
+[data-lf-syntax] *::highlight(lf-syntax-syn-type) {
   color: var(--lf-syn-type);
 }
-[data-lf-syntax]::highlight(lf-token-ok-ink),
-[data-lf-syntax] *::highlight(lf-token-ok-ink) {
+[data-lf-syntax]::highlight(lf-syntax-ok-ink),
+[data-lf-syntax] *::highlight(lf-syntax-ok-ink) {
   color: var(--lf-ok-ink);
 }
-[data-lf-syntax]::highlight(lf-token-danger-ink),
-[data-lf-syntax] *::highlight(lf-token-danger-ink) {
+[data-lf-syntax]::highlight(lf-syntax-danger-ink),
+[data-lf-syntax] *::highlight(lf-syntax-danger-ink) {
   color: var(--lf-danger-ink);
 }
 /* Passage annotation highlights, which the runtime's highlight registry paints without

@@ -479,7 +479,7 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
     )
     assert preview.locator("code.language-json").evaluate(
         """code => [...CSS.highlights].some(
-          ([name, h]) => name.startsWith('lf-token-')
+          ([name, h]) => name.startsWith('lf-syntax-')
             && [...h].some(r => code.contains(r.startContainer)))"""
     )
     preview.get_by_role("link", name="as at the end").click()

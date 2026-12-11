@@ -132,7 +132,6 @@ import {
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
-  clearTokenRanges,
   ensureSyntaxLanguage,
   sourceCodeLanguage,
   syntax,
@@ -925,19 +924,29 @@ class RunColours {
       .join("\n");
   }
 
-  // Takes the paint off `runs`, rebuilding each touched highlight once
-  // (`clearTokenRanges`, lib/syntax-tokens.js). The highlights hold only the ranges of
-  // the runs in view and beside them, since a fold takes a closed tab's out (`fold`), so
-  // the rebuild costs what the window shows.
+  // Takes the paint off `runs`, rebuilding each touched highlight once rather than
+  // deleting range by range: Firefox locates a deleted range linearly in the highlight's
+  // list. The `lf-token-*` highlights hold only the ranges of windowed text-document runs
+  // in view and beside them (plain code blocks use separate `lf-syntax-*` highlights),
+  // and a fold takes a closed tab's out (`fold`), so the rebuild costs what the window
+  // shows.
   unpaint(runs: Iterable<Element>) {
-    const groups: (readonly [Highlight, StaticRange])[][] = [];
+    const gone = new Map<Highlight, Set<StaticRange>>();
     for (const run of runs) {
       const painted = this.painted.get(run);
       if (!painted) continue;
-      groups.push(painted.ranges);
+      for (const [highlight, range] of painted.ranges) {
+        let ranges = gone.get(highlight);
+        if (!ranges) gone.set(highlight, (ranges = new Set()));
+        ranges.add(range);
+      }
       this.painted.delete(run);
     }
-    clearTokenRanges(groups);
+    for (const [highlight, ranges] of gone) {
+      const kept = [...highlight].filter((range) => !ranges.has(range));
+      highlight.clear();
+      for (const range of kept) highlight.add(range);
+    }
   }
 
   clear() {

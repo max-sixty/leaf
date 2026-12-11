@@ -344,9 +344,10 @@ def test_words_marked_in_a_dark_panel_wear_a_dark_pages_marks(request, serve, en
 
 # A comment on a link, a comment on a keyword in a plain boxed code block, and a
 # comment on a string in a text document, whose syntax colours are highlights of their
-# own. The plain code block holds no strings so the document's first string, far below
-# the first screen, still registers `lf-token-syn-string` after the marks are painted.
-# Unmarked tokens of each kind wear the colours the marked ones owe.
+# own (`lf-syntax-*` for plain code blocks, `lf-token-*` for text documents). The
+# document's first string stands far below the first screen so `lf-token-syn-string`
+# registers after the marks are painted. Unmarked tokens of each kind wear the colours
+# the marked ones owe.
 _STEPS = "\n".join(
     [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
     + ['message = "resend now"', 'fallback = "retry later"']

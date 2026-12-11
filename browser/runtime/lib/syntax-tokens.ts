@@ -148,45 +148,29 @@ type SyntaxState = NonNullable<Tokenized["state"]>;
 type SyntaxToken = Tokenized["tokens"][number];
 
 // Each token colour's CSS Custom Highlight, registered lazily in `CSS.highlights` as
-// `lf-token-<var>`. Painted by `browser/runtime/marks.css` inside `[data-lf-syntax]`
-// and by `packages/default/styles/text-document.css` on text-document rows. A highlight
-// carries only layout-free properties (css-highlight-api-1), so tokens keep their theme
-// colour without font style (browser/browser-support.md, "Font style in syntax
-// highlights"). A token whose colour is no `--lf-*` variable, or that has none, returns
-// null. Priority -1 ranks under comment, pending and search marks (`anchor-paint.js`,
-// `target-picker.js`), and above background-only washes (`lf-mark-hover`, `lf-mark-here`,
-// `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
-export function tokenHighlight(style: { color?: string }): Highlight | null {
+// `${prefix}${var}`: `lf-token-<var>` for windowed text documents (`text-document.css`)
+// and `lf-syntax-<var>` for plain code blocks (`marks.css`). Separate highlight sets
+// keep windowed document scrolling independent of the rest of the page's code blocks.
+// A highlight carries only layout-free properties (css-highlight-api-1), so tokens keep
+// their theme colour without font style (browser/browser-support.md, "Font style in
+// syntax highlights"). A token whose colour is no `--lf-*` variable, or that has none,
+// returns null. Priority -1 ranks under comment, pending and search marks
+// (`anchor-paint.js`, `target-picker.js`), and above background-only washes
+// (`lf-mark-hover`, `lf-mark-here`, `lf-suggestion.js`) so WebKit keeps syntax ink on
+// top of those washes.
+export function tokenHighlight(
+  style: { color?: string },
+  prefix = "lf-token-",
+): Highlight | null {
   const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
   if (!colour) return null;
-  const name = `lf-token-${colour}`;
+  const name = `${prefix}${colour}`;
   let highlight = CSS.highlights.get(name);
   if (!highlight) {
     highlight = Object.assign(new Highlight(), { priority: -1 });
     CSS.highlights.set(name, highlight);
   }
   return highlight;
-}
-
-// Removes `groups` of `[highlight, range]` pairs from their highlights, rebuilding each
-// touched highlight once rather than deleting range by range: Firefox locates a deleted
-// range linearly in the highlight's list.
-export function clearTokenRanges(
-  groups: Iterable<readonly (readonly [Highlight, AbstractRange])[]>,
-) {
-  const gone = new Map<Highlight, Set<AbstractRange>>();
-  for (const group of groups) {
-    for (const [highlight, range] of group) {
-      let ranges = gone.get(highlight);
-      if (!ranges) gone.set(highlight, (ranges = new Set()));
-      ranges.add(range);
-    }
-  }
-  for (const [highlight, ranges] of gone) {
-    const kept = [...highlight].filter((range) => !ranges.has(range));
-    highlight.clear();
-    for (const range of kept) highlight.add(range);
-  }
 }
 
 // Tokens re-cut so none crosses a newline: one array of {text, style} per line, in source

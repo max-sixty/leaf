@@ -616,7 +616,7 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
 const tokenRangesIn = (root) => {
   const found = [];
   for (const [name, highlight] of CSS.highlights) {
-    if (!name.startsWith("lf-token-")) continue;
+    if (!name.startsWith("lf-syntax-")) continue;
     for (const range of highlight) {
       if (root.contains(range.startContainer))
         found.push([
@@ -658,8 +658,9 @@ test("OpaqueMount dresses code blocks inside undeclared custom elements and repo
   }
 });
 
-test("CodeBlock unmount clears highlights and detached blocks add no ranges", async () => {
-  const { highlightBlocks } = await import("/runtime/readings/syntax.js");
+test("CodeBlock unmount clears highlights synchronously, keeps lf-syntax-* separate from lf-token-*, and detached blocks add no ranges", async () => {
+  const { clearHighlights, highlightBlocks } =
+    await import("/runtime/readings/syntax.js");
   const host = document.createElement("div");
   document.body.append(host);
   const tree = mountTree(
@@ -674,11 +675,14 @@ test("CodeBlock unmount clears highlights and detached blocks add no ranges", as
     const code = host.querySelector("code");
     assert.ok(code);
     assert.ok(tokenRangesIn(code).length > 0);
+    // Plain code blocks use `lf-syntax-*`, never `lf-text-document`'s windowed `lf-token-*`.
+    assert.equal(
+      [...CSS.highlights.keys()].some((name) => name.startsWith("lf-token-")),
+      false,
+    );
 
-    // Unmounting CodeBlock removes its ranges in the microtask without waiting for
-    // another highlightBlocks call.
+    // Unmounting CodeBlock removes its ranges synchronously.
     tree.close();
-    await Promise.resolve();
     assert.deepEqual(tokenRangesIn(code), []);
 
     // Dressing detached blocks (such as Markdown preview fragments discarded during
@@ -692,17 +696,25 @@ test("CodeBlock unmount clears highlights and detached blocks add no ranges", as
     assert.equal(detachedCode.getAttribute("data-lf-syntax"), null);
     assert.deepEqual(tokenRangesIn(detached), []);
 
-    // A painted block removed outside CodeBlock (for example by a widget or script)
-    // has its ranges pruned on the next highlightBlocks pass.
-    const ephemeral = document.createElement("div");
-    ephemeral.innerHTML =
-      '<pre style="--lf-code-block: 1"><code class="language-json">{"gone": 2}</code></pre>';
-    document.body.append(ephemeral);
-    await highlightBlocks(ephemeral);
-    assert.ok(tokenRangesIn(ephemeral).length > 0);
-    ephemeral.remove();
-    await highlightBlocks(document.createElement("div"));
-    assert.deepEqual(tokenRangesIn(ephemeral), []);
+    // Re-dressing a container after replacing its children cleans only that container's
+    // old ranges without scanning unrelated painted blocks.
+    const container = document.createElement("div");
+    container.innerHTML =
+      '<pre style="--lf-code-block: 1"><code class="language-json">{"first": 1}</code></pre>';
+    document.body.append(container);
+    try {
+      await highlightBlocks(container);
+      const firstCode = container.querySelector("code");
+      assert.ok(firstCode && tokenRangesIn(firstCode).length > 0);
+      container.innerHTML =
+        '<pre style="--lf-code-block: 1"><code class="language-json">{"second": 2}</code></pre>';
+      await highlightBlocks(container);
+      assert.deepEqual(tokenRangesIn(firstCode), []);
+      assert.ok(tokenRangesIn(container).some(([, text]) => text.includes("second")));
+    } finally {
+      clearHighlights(container);
+      container.remove();
+    }
   } finally {
     tree.close();
     host.remove();
@@ -710,7 +722,8 @@ test("CodeBlock unmount clears highlights and detached blocks add no ranges", as
 });
 
 test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colours on rewrites, and cleans up removed ranges", async () => {
-  const { highlightBlocks } = await import("/runtime/readings/syntax.js");
+  const { clearHighlights, highlightBlocks } =
+    await import("/runtime/readings/syntax.js");
   const { boxLines } = await import("/runtime/readings/code-lines.js");
   const host = document.createElement("div");
   host.innerHTML =
@@ -766,7 +779,7 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     assert.equal(code.getAttribute("data-lf-syntax"), null);
     assert.deepEqual(tokenRangesIn(code), []);
   } finally {
+    clearHighlights(host);
     host.remove();
-    await highlightBlocks(document.createElement("div"));
   }
 });

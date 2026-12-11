@@ -1,9 +1,9 @@
-/* Code blocks and text documents paint each token colour through a shared highlight
-   named by the colour's variable (lib/syntax-tokens.js, `tokenHighlight`).
-   `browser/runtime/marks.css` declares the rule for each on `[data-lf-syntax]` and its
-   descendants, and `packages/default/styles/text-document.css` declares the matching
-   rule on text-document rows so off-screen runs stay skipped: every colour the token
-   theme gives must have both, or its tokens stand in plain ink. */
+/* Code blocks and text documents paint each token colour through separate highlights
+   named by the colour's variable (lib/syntax-tokens.js, `tokenHighlight`):
+   `browser/runtime/marks.css` declares `lf-syntax-*` on `[data-lf-syntax]` and its
+   descendants, and `packages/default/styles/text-document.css` declares `lf-token-*` on
+   windowed text-document rows so scrolling a document never touches plain code blocks.
+   Every colour the token theme gives must have both, or its tokens stand in plain ink. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,9 +33,9 @@ test("every token colour has the highlight rule that paints it", () => {
     assert.match(
       marksCss,
       new RegExp(
-        `\\[data-lf-syntax\\]::highlight\\(lf-token-${name}\\),\\s*\\[data-lf-syntax\\] \\*::highlight\\(lf-token-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
+        `\\[data-lf-syntax\\]::highlight\\(lf-syntax-${name}\\),\\s*\\[data-lf-syntax\\] \\*::highlight\\(lf-syntax-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
       ),
-      `marks.css has no rule painting lf-token-${name}`,
+      `marks.css has no rule painting lf-syntax-${name}`,
     );
     assert.match(
       textDocumentCss,

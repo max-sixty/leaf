@@ -9,12 +9,7 @@ import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../state/registry.js";
 import { keeps } from "../lib/keeps.js";
 import { isElement, isText } from "../lib/shadow-tree.js";
-import {
-  clearTokenRanges,
-  codeLanguage,
-  syntax,
-  tokenHighlight,
-} from "../lib/syntax-tokens.js";
+import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,
@@ -82,8 +77,11 @@ function textNodes(parent: Node, out: Text[] = []): Text[] {
   return out;
 }
 
+const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
+
 // Partition the whole-source token stream over `nodes`, registering one `StaticRange`
-// per text-node slice on its colour's shared `Highlight`. Authored nodes stay untouched.
+// per text-node slice on its colour's `lf-syntax-*` `Highlight`. Authored nodes stay
+// untouched.
 function paintRanges(nodes: readonly Text[], tokens: SyntaxTokens): PaintedRange[] {
   const ranges: PaintedRange[] = [];
   let index = 0;
@@ -94,7 +92,7 @@ function paintRanges(nodes: readonly Text[], tokens: SyntaxTokens): PaintedRange
     while (remaining > 0) {
       const token = tokens[index]!;
       const length = Math.min(remaining, token.text.length - offset);
-      const highlight = tokenHighlight(token.style);
+      const highlight = tokenHighlight(token.style, SYNTAX_HIGHLIGHT_PREFIX);
       if (highlight) {
         const range = new StaticRange({
           startContainer: node,
@@ -118,40 +116,17 @@ function paintRanges(nodes: readonly Text[], tokens: SyntaxTokens): PaintedRange
 }
 
 // Each painted block's source, text nodes (with lengths, so a line split or replacement
-// with identical text invalidates its static ranges), and highlight ranges.
-const painted = new Map<Element, PaintedBlock>();
-
-// One microtask pass prunes disconnected blocks and rebuilds any highlight that lost
-// ranges, so a revision or unmount of many blocks does one highlight rebuild.
-let pendingRemovals: (readonly PaintedRange[])[] = [];
-let settleScheduled = false;
-function settleRemovals() {
-  settleScheduled = false;
-  for (const [code, entry] of painted) {
-    if (!code.isConnected) {
-      painted.delete(code);
-      if (entry.ranges.length) pendingRemovals.push(entry.ranges);
-    }
-  }
-  if (!pendingRemovals.length) return;
-  const batch = pendingRemovals;
-  pendingRemovals = [];
-  clearTokenRanges(batch);
-}
-function scheduleSettle() {
-  if (settleScheduled) return;
-  settleScheduled = true;
-  queueMicrotask(settleRemovals);
-}
+// with identical text invalidates its static ranges), and highlight ranges. Tracked per
+// block and per `highlightBlocks(root)` container in WeakMaps so updates and unmounts
+// touch only that block or container's ranges, never scanning the rest of the page.
+const painted = new WeakMap<Element, PaintedBlock>();
+const paintedByRoot = new WeakMap<Node, Set<Element>>();
 
 function unpaint(code: Element) {
   const entry = painted.get(code);
   if (!entry) return;
   painted.delete(code);
-  if (entry.ranges.length) {
-    pendingRemovals.push(entry.ranges);
-    scheduleSettle();
-  }
+  for (const [highlight, range] of entry.ranges) highlight.delete(range);
 }
 
 function clearBlock(code: Element) {
@@ -182,11 +157,25 @@ const alreadyColoured = (
 
 // Remove syntax highlight ranges for any painted `<code>` block at or under `root`.
 export function clearHighlights(root: Document | DocumentFragment | Element) {
+  const under = paintedByRoot.get(root);
+  if (under) {
+    for (const code of under) unpaint(code);
+    paintedByRoot.delete(root);
+  }
   for (const code of elementsIn(root, "code")) unpaint(code);
 }
 
 export async function highlightBlocks(root: Document | DocumentFragment | Element) {
-  if (painted.size) scheduleSettle();
+  const prior = paintedByRoot.get(root);
+  if (prior) {
+    for (const code of prior) {
+      if (!code.isConnected || !root.contains(code)) {
+        unpaint(code);
+        prior.delete(code);
+      }
+    }
+    if (!prior.size) paintedByRoot.delete(root);
+  }
   const waiting: Promise<void>[] = [];
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
@@ -194,6 +183,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
     const lang = code.hasAttribute("class") ? colouredAs(code) : undefined;
     if (!lang) {
       if (painted.has(code)) clearBlock(code);
+      paintedByRoot.get(root)?.delete(code);
       continue;
     }
     if (!code.isConnected) continue;
@@ -208,11 +198,15 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
           const { tokens } = await syntax(source, current);
           if (!code.isConnected) {
             unpaint(code);
+            paintedByRoot.get(root)?.delete(code);
             break;
           }
           if (code.textContent !== source || colouredAs(code) !== current) {
             current = colouredAs(code);
-            if (!current) clearBlock(code);
+            if (!current) {
+              clearBlock(code);
+              paintedByRoot.get(root)?.delete(code);
+            }
             continue;
           }
           const nodes = textNodes(code);
@@ -226,6 +220,9 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
             lengths: nodes.map((node) => node.data.length),
             ranges,
           });
+          let under = paintedByRoot.get(root);
+          if (!under) paintedByRoot.set(root, (under = new Set()));
+          under.add(code);
           break;
         }
       } catch (err) {

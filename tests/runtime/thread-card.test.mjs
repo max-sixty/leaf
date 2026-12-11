@@ -711,7 +711,7 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
   const hasTokensIn = (code) =>
     [...CSS.highlights].some(
       ([name, highlight]) =>
-        name.startsWith("lf-token-") &&
+        name.startsWith("lf-syntax-") &&
         [...highlight].some((range) => code.contains(range.startContainer)),
     );
   const firstCode = host.querySelector(".lf-msg-text code");

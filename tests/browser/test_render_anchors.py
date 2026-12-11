@@ -1840,8 +1840,8 @@ def test_code_copy_releases_its_claimed_stop_while_overflow_stays_keyboard_reach
 _SYNTAX_HIGHLIGHTS = """el => {
   const found = [];
   for (const [name, highlight] of CSS.highlights) {
-    if (!name.startsWith('lf-token-')) continue;
-    const style = `var(--lf-${name.slice('lf-token-'.length)})`;
+    if (!name.startsWith('lf-syntax-')) continue;
+    const style = `var(--lf-${name.slice('lf-syntax-'.length)})`;
     for (const range of highlight) {
       if (!el.contains(range.startContainer)) continue;
       const holder = range.startContainer.parentElement;
@@ -2109,7 +2109,7 @@ def test_code_colouring_keeps_each_blocks_words_and_annotations(
           const rangesIn = () => {
             const out = [];
             for (const [name, highlight] of CSS.highlights)
-              if (name.startsWith('lf-token-'))
+              if (name.startsWith('lf-syntax-'))
                 for (const range of highlight)
                   if (code.contains(range.startContainer)) out.push(range);
             return out;
@@ -2405,7 +2405,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     # grammar or replacing any token nodes.
     inherited = page.evaluate("""() => lfUnwatched(() => {
       const plain = document.querySelector('#shell-plain code');
-      const plainRange = [...CSS.highlights.get('lf-token-syn-name')]
+      const plainRange = [...CSS.highlights.get('lf-syntax-syn-name')]
         .find(r => plain.contains(r.startContainer)
           && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'leaf');
       const plainHolder = plainRange.startContainer.parentElement;
@@ -2414,7 +2414,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
       const spanTokens = spanRoots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
         .find(token => token.textContent === 'leaf'));
       const readAll = () => [
-        getComputedStyle(plainHolder, '::highlight(lf-token-syn-name)').color,
+        getComputedStyle(plainHolder, '::highlight(lf-syntax-syn-name)').color,
         ...spanTokens.map(token => getComputedStyle(token).color),
       ];
       const before = readAll();

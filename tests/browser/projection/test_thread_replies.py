@@ -93,7 +93,7 @@ def test_a_reply_renders_its_markdown_and_a_suggestion_shows_its_characters(
         expect(body.locator("blockquote")).to_have_text("which one wins?")
         expect(body.locator("pre code")).to_have_attribute("data-lf-syntax", "python")
         assert body.locator("pre code").evaluate(
-            """code => [...(CSS.highlights.get('lf-token-syn-keyword') ?? [])].some(
+            """code => [...(CSS.highlights.get('lf-syntax-syn-keyword') ?? [])].some(
               r => code.contains(r.startContainer)
                 && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'def')"""
         )

@@ -376,7 +376,7 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sug lf-old").evaluate(
         "slot => getComputedStyle(slot).backgroundColor"
     )
-    keyword = page.locator('#sample-code [data-lf-highlight~="lf-token-syn-keyword"]')
+    keyword = page.locator('#sample-code [data-lf-highlight~="lf-syntax-syn-keyword"]')
     expect(keyword.first).to_have_text("def")
     assert keyword.first.evaluate(
         "token => getComputedStyle(token).color"
@@ -461,13 +461,13 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
         "data-lf-syntax", "python"
     )
     keyword = page.locator("#sample-code code").evaluate("""code => {
-      const range = [...(CSS.highlights.get('lf-token-syn-keyword') ?? [])]
+      const range = [...(CSS.highlights.get('lf-syntax-syn-keyword') ?? [])]
         .find(r => code.contains(r.startContainer));
       return range
         ? {
             token: getComputedStyle(
               range.startContainer.parentElement,
-              '::highlight(lf-token-syn-keyword)',
+              '::highlight(lf-syntax-syn-keyword)',
             ).color,
             plain: getComputedStyle(code).color,
           }

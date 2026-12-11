@@ -4634,10 +4634,10 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
           const highlightVars = (root) => {
             const vars = new Set();
             for (const [name, highlight] of CSS.highlights) {
-              if (!name.startsWith('lf-token-')) continue;
+              if (!name.startsWith('lf-syntax-')) continue;
               for (const range of highlight)
                 if (root.contains(range.startContainer))
-                  vars.add(`var(--lf-${name.slice('lf-token-'.length)})`);
+                  vars.add(`var(--lf-${name.slice('lf-syntax-'.length)})`);
             }
             return [...vars].sort();
           };
@@ -4650,13 +4650,13 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
             comment: getComputedStyle(snippetComment).fontStyle,
             names: ['#snippet', '#snippet-faint-name'].map(selector => {
               const block = document.querySelector(selector);
-              const range = [...CSS.highlights.get('lf-token-syn-name')]
+              const range = [...CSS.highlights.get('lf-syntax-syn-name')]
                 .find(r => block.contains(r.startContainer)
                   && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'ceiling');
               const holder = range.startContainer.parentElement;
               return {
                 style: 'color: var(--lf-syn-name);',
-                ink: getComputedStyle(holder, '::highlight(lf-token-syn-name)').color,
+                ink: getComputedStyle(holder, '::highlight(lf-syntax-syn-name)').color,
                 background: getComputedStyle(block).backgroundColor,
               };
             }),
@@ -4698,7 +4698,7 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
           const snippet = document.querySelector('#snippet');
           let docTokens = 0;
           for (const [name, highlight] of CSS.highlights)
-            if (name.startsWith('lf-token-'))
+            if (name.startsWith('lf-syntax-'))
               for (const range of highlight)
                 if (snippet.contains(range.startContainer)) docTokens++;
           return {

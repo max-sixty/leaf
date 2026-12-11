@@ -411,8 +411,9 @@ export function unreadSyntax() {
     return live.toString();
   };
   for (const [name, highlight] of CSS.highlights) {
-    if (!name.startsWith("lf-token-")) continue;
-    const style = `color: var(--lf-${name.slice("lf-token-".length)});`;
+    const match = name.match(/^lf-(?:token|syntax)-([\w-]+)$/);
+    if (!match) continue;
+    const style = `color: var(--lf-${match[1]});`;
     if (found.has(style)) continue;
     const checked = new Set();
     for (const range of highlight) {

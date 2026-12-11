@@ -727,12 +727,12 @@ export function holdScroll(box: Element): (landed?: boolean) => void {
 //
 // Chromium can apply a wheel's scroll before it dispatches the wheel. So on each axis
 // where the box has moved the wheel's way since the page last heard it stand
-// (`heardAt`), the wheel found it at the heard offset, and at the heard distance from
-// the end: read from where it stands, the wheel's own `scrollend` would end nothing,
-// leaving the box the browser's for the quiet spell. On an axis where the box hasn't
-// moved, or has moved against the wheel, the wheel found it where it stands, as a key
-// does. A move against the wheel along the axis the wheel moves on (`wheelAxis`) is a
-// script's or layout's, as a log's jump to its end is, since a wheel up can't carry a
+// (`heardAt`), the wheel found it at the heard offset: read from where it stands, the
+// wheel's own `scrollend` would end nothing, leaving the box the browser's for the quiet
+// spell. Distance from the end follows the vertical offset. On an axis where the box
+// hasn't moved, or has moved against the wheel, the wheel found it where it stands, as a
+// key does. A move against the wheel along the axis the wheel moves on (`wheelAxis`) is
+// a script's or layout's, as a log's jump to its end is, since a wheel up can't carry a
 // box down, so the wheel found the box where it stands on both axes.
 // It returns where the input found the box.
 export function startReaderScroll(

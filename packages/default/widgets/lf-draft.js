@@ -5,8 +5,8 @@
  * comparison can read it. Plain mouse clicks stay in reading mode so native word
  * selection and passage commenting work unobstructed. Edit opens the source unchanged
  * (carrying any selected words in the body into the editor), ⌘-click (Ctrl-click off a
- * Mac) on non-link prose opens straight at the clicked caret through the shared
- * source/visible alignment, and touch keeps plain tap-to-edit. While ⌘ (or Ctrl off a
+ * Mac) on non-link prose opens on `mousedown` straight at the clicked caret through the
+ * shared source/visible alignment, and touch keeps plain tap-to-edit. While ⌘ (or Ctrl off a
  * Mac) is held over a hovered editable draft, its frame and Edit mark arm as a visual
  * cue. Links and selections keep their native gestures. Quoted drafts are read-only
  * exhibits.
@@ -347,16 +347,32 @@ class DraftEditing {
     host.addEventListener("pointerenter", hover, { signal });
     host.addEventListener("pointermove", hover, { signal });
     host.addEventListener("pointerleave", () => this.#stopArming(), { signal });
-    // Clicking the draft's own frame/padding while editing (including through a
-    // hidden typing toolbar on the top border) keeps focus in the open editor,
-    // matching a padded native text field.
+    const openAt = (event            , allowSelected = false) => {
+      if (!(event.target instanceof Element) || !this.#args.available) return;
+      const aim = aimedAt(event, host);
+      if (aim !== host && !(allowSelected && aim === null)) return;
+      event.preventDefault();
+      if (this.#waitsForSave()) return;
+      this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
+    };
+    // Desktop ⌘-click (Ctrl-click off a Mac) opens on `mousedown` rather than waiting
+    // for release, eliminating ~60–100 ms of click dwell before the editor border paints.
+    // `mousedown` never ends a drag selection, so `aim === null` (an older selection in
+    // the draft) still opens at the pressed caret; links and controls stay `aim !== host`.
+    // While editing, clicking the draft's own frame/padding (including through a hidden
+    // typing toolbar on the top border) keeps focus in the open editor.
     host.addEventListener(
       "mousedown",
       (event) => {
-        if (!this.#editor || event.button !== 0 || event.target !== host) return;
-        event.preventDefault();
-        if (document.activeElement !== this.#editor)
-          focusDestination(this.#editor, "press");
+        if (event.button !== 0) return;
+        if (this.#editor) {
+          if (event.target !== host) return;
+          event.preventDefault();
+          if (document.activeElement !== this.#editor)
+            focusDestination(this.#editor, "press");
+          return;
+        }
+        if (hasEditModifier(event)) openAt(event, true);
       },
       { signal },
     );
@@ -399,20 +415,13 @@ class DraftEditing {
       },
       { signal },
     );
-    // ⌘-click (Ctrl-click off a Mac) on prose — or a touch tap — opens the exact source
-    // at its rendered caret, leaving plain desktop clicks free for native selection and
-    // commenting. Controls, links, and completed selections own their own gestures
-    // (`aimedAt`); what the draft stands in, such as a reply's thread message, does not.
+    // Touch keeps plain tap-to-edit on `click` so touch-drag scrolling never opens
+    // a draft; controls, links, and selections keep their own gestures (`aimedAt`).
     host.addEventListener(
       "click",
       (event) => {
-        if (event.detail === 0 || event.button !== 0) return;
-        if (!hasEditModifier(event) && !canTouchTap(event)) return;
-        if (aimedAt(event, host) !== host) return;
-        if (!this.#args.available) return;
-        event.preventDefault();
-        if (this.#waitsForSave()) return;
-        this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
+        if (event.detail === 0 || event.button !== 0 || this.#editor) return;
+        if (canTouchTap(event)) openAt(event);
       },
       { signal },
     );

@@ -66,7 +66,6 @@ atom-read	browser/runtime/panel/floating-panel.ts	createFloatingPanel	11
 atom-read	browser/runtime/panel/menu-controller.ts	createMenuController	2
 atom-read	browser/runtime/panel/navigation.ts	stepThread	1
 atom-read	browser/runtime/panel/navigation.ts	walkStops	3
-atom-read	browser/runtime/panel/page-inspection.ts	showOnPage	1
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	showCommandReference	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	1
 atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	14
@@ -136,7 +135,6 @@ chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	cre
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/annotations/preview.ts	mountFace	1
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/panel/page-inspection.ts	openPageInspection	1
 chrome-root	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 chrome-root	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
@@ -165,7 +163,6 @@ draw-wait	browser/runtime/host/state-application.ts	createStateApplication	2
 draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	5
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	handlePendingTask	2
-draw-wait	browser/runtime/panel/page-inspection.ts	openPageInspection	1
 draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
@@ -183,7 +180,6 @@ draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
 draw-wait	browser/runtime/records/thread/thread-card.ts	ThreadView	5
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
 draw-wait	browser/runtime/records/views.ts	show	1
-draw-wait	browser/runtime/records/widget-loader.ts	mountInitialDocument	1
 draw-wait	browser/runtime/records/widget-loader.ts	upgradeWidgets	2
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresented	1
@@ -191,6 +187,7 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
+hand-runtime	browser/runtime/document-root.ts	mountDocument	2
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/delivery.ts	createDelivery	1
 hand-runtime	browser/runtime/host/live-leaves.ts	pagesHandle	1
@@ -200,7 +197,6 @@ hand-runtime	browser/runtime/host/since-seen.ts	createSinceSeen	2
 hand-runtime	browser/runtime/host/state-application.ts	createStateApplication	1
 hand-runtime	browser/runtime/host/state-feed.ts	createStateFeed	3
 hand-runtime	browser/runtime/panel/user-view.ts	observeUserView	2
-hand-runtime	browser/runtime/readings/authored-tree.ts	mountAuthoredRoot	3
 hand-runtime	browser/runtime/readings/effect-root.ts	attachDevTools	1
 hand-runtime	browser/runtime/readings/effect-root.ts	composeDocumentContext	1
 hand-runtime	browser/runtime/readings/effect-root.ts	documentContextFor	2

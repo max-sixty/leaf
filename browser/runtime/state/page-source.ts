@@ -93,13 +93,16 @@ export const sourceKeysOf = (
   index: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<string, SourceElement> => indexKeys.get(index) ?? NO_KEYS;
 
-/** Per-tree `SourceNode[]` atom family (`"page"` kept alive for the document's life). */
-export const treeSourceAtom = Atom.family((tree: string) => {
-  const atom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE);
-  return tree === "page" ? atom.pipe(Atom.keepAlive) : atom;
-});
+/** The live page's `SourceNode[]` tree, kept alive for the document's life. */
+export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pipe(
+  Atom.keepAlive,
+);
 
-export const pageSourceAtom = treeSourceAtom("page");
+/** The attributes the author wrote on `<body>`, which the document's root draws on the
+ *  body it draws (`document-root.ts`). */
+export const pageBodyAttributesAtom = Atom.make<Readonly<Record<string, string>>>(
+  Object.freeze({}),
+).pipe(Atom.keepAlive);
 
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom: Atom.Atom<ReadonlyMap<string, SourceElement>> =

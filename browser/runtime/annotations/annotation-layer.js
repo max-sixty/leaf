@@ -20,22 +20,21 @@
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
    This module alone sets the atom, as the toggle runs and as the tab restores it. Its
-   own subscription, the atom's first, states the fact on the chrome's root
-   (`data-lf-annotations-hidden`) for the stylesheets and keeps it for the tab. The
-   subscribers after it find the attribute in place: the margin, which takes focus and
-   its card off what the layer hides, and the passage paint, which empties the durable
-   marks (anchor-paint.js, `paintDurable`). Readers ask `annotationsHidden()` or read the
-   atom, rather than the attribute, which is a rendering; a renderer that reads the atom
-   repaints when it changes. The margin's pins and change bars stand in
-   the chrome and read the attribute through its root; the contents map's changed
-   stretch, in the page, reads it through `:root:has()` (toc.css). On `html`, a custom
-   property the attribute set restyled every element of the page each time the layer
-   changed, and a rule reading it through a descendant combinator made Firefox visit
-   every element: 2 to 3 s of Firefox's main thread on a page of 1.5 million. */
+   own subscription keeps the setting in the tab store, and the document's root draws
+   `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
+   for the stylesheets; the margin takes focus and its card off what the layer hides,
+   and the passage paint empties the durable marks (`anchor-paint.js`, `paintDurable`).
+   Readers ask `annotationsHidden()` or read the atom, rather than the attribute, which is
+   a rendering; a renderer that reads the atom repaints when it changes. The margin's pins
+   and change bars stand in the chrome and read the attribute through its root; the
+   contents map's changed stretch, in the page, reads it through `:root:has()` (toc.css).
+   On `html`, a custom property the attribute set restyled every element of the page each
+   time the layer changed, and a rule reading it through a descendant combinator made
+   Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
+   million. */
 import {                createStateAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { tabStore } from "../state/tab-store.js";
-import { chromeRoot } from "../base/chrome.js";
 import { notice } from "../transport/notifications.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
@@ -47,7 +46,6 @@ export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.peek;
 
 documentRuntime.registry.subscribe(hidden.atom, (on) => {
-  chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);
   tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
 });
 

@@ -1,7 +1,7 @@
-/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the authored tree, which draws
-   the document and every widget in it (readings/authored-tree.ts), and a surface of the runtime's own chrome, which mounts
-   into a node the runtime made, as the Page Map mounts into its dialog
-   (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
+/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
+   (`document-root.ts`), which draws the body and chrome, and any chrome root
+   `mountChrome` mounts into a node the runtime made, as the Page Map mounts into its
+   dialog (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
    live in the shared document context (`AtomRegistry` plus any entry-supplied document
    layers such as `Seat`), under a scope of its own, and reports a root that
@@ -150,16 +150,13 @@ export function provideDocumentLayer   (
 
 /** Build a document-level Layer carrying an optional Effect UI DevTools layer
  *  (`DevTools.layer()`) into `doc`'s shared context and move its overlay iframe off
- *  `document.body` so every root mounted via `mountRoot` on `doc` receives it. */
+ *  `document.body` so it survives initial body replacement (document-root.ts notes why
+ *  Time travel cannot pause `<html>`). */
 export async function attachDevTools   (
   doc          ,
   layer                                                  ,
 )                {
   const context = await Effect.runPromise(composeDocumentContext(doc, layer));
-  // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
-  // `AuthoredTree` directly into (clearing body on mount and hiding it during pause).
-  // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
-  // mounted overlay survives without reloading and stays visible during Time travel.
   const frame = doc.body?.querySelector             (
     ":scope > iframe[data-effect-ui-devtools]",
   );

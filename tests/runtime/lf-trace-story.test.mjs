@@ -12,7 +12,8 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {

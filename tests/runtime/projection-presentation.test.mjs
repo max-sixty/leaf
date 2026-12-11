@@ -18,7 +18,8 @@ import {
   createAnnotationInventory,
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";

@@ -2275,7 +2275,8 @@ const mountSeatedWidget = async (tag, Component) => {
   const { defineTestWidget } = await import("./test-widgets.mjs");
   const { warmWidgetModules } = await import("/runtime/records/widget-loader.js");
   await import("./boot.mjs");
-  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { mountTree } = await import("./mount-tree.mjs");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   contributedModules[tag] = `widgets/${tag}.js`;
   adoptRegistry({

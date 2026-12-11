@@ -963,7 +963,8 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("./boot.mjs");
-  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { mountTree } = await import("./mount-tree.mjs");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
   const { documentContextFor, provideDocumentLayer } =

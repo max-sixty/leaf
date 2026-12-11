@@ -7,7 +7,7 @@
  * the page shell and the rules that keep a guarantee for the author's own elements stay
  * in base.css, below the page's `base`. A declared tree doesn't read this sheet. */
 
-/* The chrome's root stands after `body` (leaf.js), a stacking context at the largest
+/* The chrome's root stands after `body` (document-root.js), a stacking context at the largest
    z-index there is. A box the page writes can at most tie with it, and a tie paints in
    tree order, where nothing in `body` follows it; so it paints over every page box,
    whatever stacking contexts the page makes, and the page rises over Leaf only through

@@ -16,7 +16,8 @@ import {
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";

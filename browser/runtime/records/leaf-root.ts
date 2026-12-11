@@ -1,31 +1,25 @@
-/* Leaf's root: the page's body drawn as one Effect UI tree (`readings/authored-tree.ts`),
-   reconciling incoming `Source` revisions directly by key and reference equality, and
-   running authored scripts into `<head>` after first commit.
+/* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
+   document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
+   incoming `Source` revisions directly by key and reference equality, and running
+   authored scripts into `<head>` after first commit.
 
-   Delivery emits `<template id="lf-source">` as `<body>`'s single child, holding all
-   authored body markup plus executable `<head>` scripts. Boot walks that template into
-   immutable `SourceNode[]`, removes the template, mounts `AuthoredTree` directly into
-   `<body>` (no wrapper node, no body wipe, no pre-boot carry), waits for rendered widget
-   modules, and runs extracted authored scripts in `<head>` with `async = false` while
-   holding `pageReadiness`.
-
-   Revisions match incoming `SourceNode[]` directly against the live `SourceNode[]`
-   (`reviseSource`), preserving unchanged subtree references (`Equal.byReferenceUnsafe`)
-   and logical resource URLs (stripping `assetRoot` / `pageRoot` + unquoting) so untouched
-   images never reload. Compare and `retains` locate live elements via `.lfSourceNode`
-   rather than maintaining `SourcePairs` or `bind` walks. */
-import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+   Walks `<template id="lf-source">.content` or detached revision HTML into immutable
+   `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
+   the live tree (`reviseSource`) preserving unchanged subtree references
+   (`Equal.byReferenceUnsafe`) and logical resource URLs (stripping `assetRoot` /
+   `pageRoot` + unquoting) so untouched images never reload, and runs extracted
+   `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
+   `retains` locate live elements via `.lfSourceNode` rather than maintaining
+   `SourcePairs` or `bind` walks. */
 import {
   freshKey,
-  mountPageTree,
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
+import { readAtom } from "../base/state-atom.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  pageSourceAtom,
   readPageSource,
   sealed,
   type SourceElement,
@@ -42,7 +36,6 @@ import { holdRendering } from "../base/rendering.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { pageLinks } from "./page-markdown.js";
-import { reloadAt } from "./history.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -525,14 +518,6 @@ export function retains(
     nextChildren = next.children;
   }
   return node !== at;
-}
-
-// ---------- the page root ----------
-
-/** Mount the single `AuthoredTree` directly into `document.body` from `nodes`. */
-export function mountPage(nodes: readonly SourceNode[]) {
-  documentRuntime.registry.set(pageSourceAtom, nodes);
-  mountPageTree(document.body, () => reloadAt(new URL(location.href)));
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the

@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import "./boot.mjs";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { warmWidgetModules } from "/runtime/records/widget-loader.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readTimeline } from "../../packages/timeline/widgets/lf-timeline.js";

@@ -35,6 +35,7 @@ import {
   defineWidget,
   HoldReading,
   Kept,
+  asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -490,7 +491,7 @@ export const Activity = Html.component({
           h.ol
             .class("lf-activity-list")
             .attr("data-lf-bound-box", "")
-            .attr("data-lf-scroll", "")
+            .pipe(asReadingRegion({ name: "" }))
             .attr("data-lf-gen", "1")
             .attr("hidden", hidden ? "" : undefined)
             .children(

@@ -857,7 +857,6 @@ class LeafText extends HTMLElement {
   }
 
   connectedCallback() {
-    this.toggleAttribute("data-lf-scroll", true);
     // A field put back within the task keeps its view (`disconnectedCallback`); the
     // hold that returns the user restores the caret.
     if (this.#view) return;

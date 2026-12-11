@@ -139,7 +139,9 @@ lf-trace {
   /* A fixed name column: a font arriving cannot move the time scale. */
   grid-template-columns: 76px minmax(0, 1fr);
   min-inline-size: 0;
-  margin-block-end: var(--lf-sp-2);
+  /* Room below for its focus ring, which stands at a region's gap: the recording under
+     it would otherwise paint over the ring's foot. */
+  margin-block-end: var(--lf-focus-region-room);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   /* The drawing's words stand in lanes and rows of stated heights, so their line is as

@@ -884,6 +884,291 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
     assert page.evaluate(reading) == {"region": None, "layout": False}
 
 
+def test_a_scroller_a_revision_adds_renames_or_removes_marks_its_edges(browser, serve):
+    """A box that scrolls sideways marks each edge it holds more beyond: a box a widget
+    draws, with a region's name or without one, and a box the page writes `lf-scroll`
+    on. A revision that adds one marks it as it stands, one that names or unnames a
+    widget's box keeps its marks, and one that takes the page's class away takes them
+    with it."""
+    wide = '<span style="display:inline-block;width:900px">Wide</span>'
+    view = """(h) => h.props.attrs?.mode
+    ? h.div.attr('id', 'box')
+        .attr('style', 'width:200px;overflow-x:auto;white-space:nowrap')
+        .pipe(asReadingRegion({name: h.props.attrs.mode === 'named' ? 'reader' : ''}))
+        .children(h.span.attr('style', 'display:inline-block;width:900px')
+          .children('Wide'))
+    : h.p.children('No box')"""
+
+    def source(mode, authored):
+        probe = f' mode="{mode}"' if mode else ""
+        cls = ' class="lf-scroll"' if authored else ""
+        return leaf_page(
+            "Scrollers",
+            f'<lf-reach-probe id="probe"{probe}></lf-reach-probe>'
+            f'<div id="authored"{cls} style="width:200px;white-space:nowrap">{wide}</div>',
+        )
+
+    module = f"""import {{Html, Schema}} from '/vendor/effect-ui.js';
+import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
+export default defineWidget('lf-reach-probe', Html.component({{
+  name: 'ReachProbe', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}}).make({{init: () => null, update: {{}}, view: {view}}}));"""
+    entry = {
+        "description": "A scroller the test draws.",
+        "attributes": {
+            "properties": {"mode": {"enum": ["named", "unnamed"]}},
+            "required": ["id"],
+        },
+        "content": "empty",
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                source(None, False),
+                layer_widgets={"lf-reach-probe.js": module},
+                layer_registry={"lf-reach-probe": entry},
+            )
+        ),
+    )
+    box, authored = page.locator("#box"), page.locator("#authored")
+    region = """async () => (await window.__lfCheckApi()).readingRegions()
+      .find(({body}) => body.id === 'box')?.id ?? null"""
+    expect(box).to_have_count(0)
+    expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+    stamp_page(serve.page_dir, source("unnamed", True), "add both scrollers")
+    wait_for_revision(page, 2)
+    for scroller in (box, authored):
+        expect(scroller).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+        expect(scroller).to_have_attribute("data-lf-more-after", "")
+    box.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+    expect(box).to_have_attribute("data-lf-more-before", "")
+    expect(box).not_to_have_attribute("data-lf-more-after", "")
+
+    stamp_page(serve.page_dir, source("named", False), "name one, unmark the other")
+    wait_for_revision(page, 3)
+    assert page.evaluate(region) == "lf-region:box:reader"
+    expect(box).to_have_attribute("data-lf-more-before", "")
+    expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    expect(authored).not_to_have_attribute("data-lf-more-after", "")
+
+    stamp_page(serve.page_dir, source("unnamed", False), "unname the widget's box")
+    wait_for_revision(page, 4)
+    assert page.evaluate(region) is None
+    box.evaluate("el => { el.scrollLeft = 0; }")
+    expect(box).to_have_attribute("data-lf-more-after", "")
+    expect(box).not_to_have_attribute("data-lf-more-before", "")
+
+
+def test_a_box_marked_a_scroller_inside_another_marks_its_edges(browser, serve):
+    """A box inside another scroller that a revision, or the page's own script, marks
+    `lf-scroll` scrolls what it holds sideways, and marks the edge it holds more beyond
+    and starts its own sticky-header slot, though the scroller around it already
+    watches its size."""
+
+    def source(marked):
+        cls = ' class="lf-scroll"' if marked else ""
+        wide = '<span style="display:inline-block;width:320px">Wide</span>'
+        return leaf_page(
+            "Nested scrollers",
+            '<div id="outer" class="lf-scroll" style="width:400px;white-space:nowrap">'
+            f'<div id="revised"{cls} style="width:140px">{wide}</div>'
+            f'<div id="scripted" style="width:140px">{wide}</div>'
+            '<span style="display:inline-block;width:900px">Outer</span></div>',
+        )
+
+    page = open_page(browser, live_url(serve(source(False))))
+    outer = page.locator("#outer")
+    expect(outer).to_have_attribute("data-lf-more-after", "")
+    stamp_page(serve.page_dir, source(True), "mark the inner box a scroller")
+    wait_for_revision(page, 2)
+    page.evaluate(
+        "() => document.getElementById('scripted').classList.add('lf-scroll')"
+    )
+    for inner in ("#revised", "#scripted"):
+        box = page.locator(inner)
+        expect(box).to_have_attribute("data-lf-more-after", "")
+        expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
+def test_a_block_a_revision_stops_scrolling_loses_its_edge_and_slot(browser, serve):
+    """A `pre` a revision takes `lf-scroll` off and clips stops scrolling, so it no
+    longer fades an edge or starts its own sticky-header slot."""
+
+    def source(scrolls):
+        attrs = (
+            ' class="lf-scroll" style="width:200px;white-space:pre"'
+            if scrolls
+            else ' style="width:200px;white-space:pre;overflow:clip"'
+        )
+        return leaf_page(
+            "A block that stops scrolling",
+            f'<pre id="code"{attrs}>{"a long line of code " * 20}</pre>',
+        )
+
+    page = open_page(browser, live_url(serve(source(True))))
+    code = page.locator("#code")
+    expect(code).to_have_attribute("data-lf-more-after", "")
+    expect(code).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    stamp_page(serve.page_dir, source(False), "clip the block")
+    wait_for_revision(page, 2)
+    expect(code).not_to_have_attribute("data-lf-more-after", "")
+    expect(code).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    assert code.evaluate("el => getComputedStyle(el).maskImage") == "none"
+
+
+def test_a_bounded_box_marked_a_scroller_keeps_its_edges_once_unbounded(browser, serve):
+    """A bounded box that one revision marks `lf-scroll` and the next unbounds still
+    scrolls sideways by its class, and fades each edge it holds more beyond as the
+    reader scrolls it."""
+
+    def source(bound, marked):
+        attrs = (' data-bound="start"' if bound else "") + (
+            ' class="lf-scroll"' if marked else ""
+        )
+        return leaf_page(
+            "Bounded, then marked",
+            f'<div id="box"{attrs} style="width:200px;white-space:nowrap">'
+            '<span style="display:inline-block;width:380px">Wide</span></div>',
+        )
+
+    page = open_page(browser, live_url(serve(source(True, False))))
+    stamp_page(serve.page_dir, source(True, True), "mark the bounded box")
+    wait_for_revision(page, 2)
+    stamp_page(serve.page_dir, source(False, True), "unbound it")
+    wait_for_revision(page, 3)
+    box = page.locator("#box")
+    expect(box).not_to_have_attribute("data-lf-bound", re.compile(".*"))
+    expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    for left, before, after in [(0, False, True), (60, True, True), (180, True, False)]:
+        box.evaluate("(el, left) => { el.scrollLeft = left; }", left)
+        for mark, shown in (
+            ("data-lf-more-before", before),
+            ("data-lf-more-after", after),
+        ):
+            if shown:
+                expect(box).to_have_attribute(mark, "")
+            else:
+                expect(box).not_to_have_attribute(mark, "")
+
+
+def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
+    """A widget hands its bound to an inner box with `data-lf-bound-box` alone, and that
+    box, which scrolls the bound, fades the edge it holds more beyond and starts its own
+    sticky-header slot."""
+    view = """(h) => h.section.attr('data-lf-bound', 'start').children(
+    h.p.children('Toggle'),
+    h.div.attr('id', 'inner').attr('data-lf-bound-box', '')
+      .attr('style', 'width:140px;white-space:nowrap')
+      .children(h.span.attr('style', 'display:inline-block;width:320px')
+        .children('Wide')))"""
+    page = open_page(browser, widget_page(serve, "lf-inner-bound", view))
+    inner = page.locator("#inner")
+    expect(inner).to_have_attribute("data-lf-more-after", "")
+    expect(inner).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    assert inner.evaluate("el => getComputedStyle(el).position") == "relative"
+
+
+def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve):
+    """A bounded box a widget draws with no inner box scrolls the bound itself, so it
+    starts its own sticky-header slot and fades each edge it holds more beyond, though
+    nothing marks it a scroller."""
+    view = """(h) => h.section.attr('id', 'own').attr('data-lf-bound', 'start')
+    .attr('style', 'max-block-size:60px;overflow:auto;width:140px;white-space:nowrap')
+    .children(h.span.attr('style', 'display:inline-block;width:320px')
+      .children('Wide'))"""
+    page = open_page(browser, widget_page(serve, "lf-own-bound", view))
+    own = page.locator("#own")
+    expect(own).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    expect(own).to_have_attribute("data-lf-more-after", "")
+    expect(own).not_to_have_attribute("data-lf-more-before", "")
+    own.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+    expect(own).to_have_attribute("data-lf-more-before", "")
+    expect(own).not_to_have_attribute("data-lf-more-after", "")
+    assert own.evaluate("el => getComputedStyle(el).position") == "relative"
+
+
+def test_a_box_a_script_unmarks_or_clips_loses_its_edge_and_slot(browser, serve):
+    """A script that takes `lf-scroll` off a box the page wrote withdraws the box's
+    marks, though its own CSS still scrolls it; and a `pre` a script made, which scrolls
+    as a block whatever its class says, loses them once the script clips it."""
+    wide = '<span style="display:inline-block;width:900px">Wide</span>'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Unmarked scrollers",
+                '<div id="own" class="lf-scroll"'
+                f' style="width:200px;overflow-x:auto;white-space:nowrap">{wide}</div>',
+            )
+        ),
+    )
+    page.evaluate(
+        """() => {
+          const pre = document.createElement('pre');
+          pre.id = 'made';
+          pre.className = 'lf-scroll';
+          pre.style.cssText = 'width:200px;white-space:pre';
+          pre.textContent = 'a long line of code '.repeat(20);
+          document.querySelector('main').append(pre);
+        }"""
+    )
+    own, made = page.locator("#own"), page.locator("#made")
+    for box in (own, made):
+        expect(box).to_have_attribute("data-lf-more-after", "")
+        expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    page.evaluate(
+        """() => {
+          document.getElementById('own').classList.remove('lf-scroll');
+          const made = document.getElementById('made');
+          made.classList.remove('lf-scroll');
+          made.style.overflow = 'clip';
+        }"""
+    )
+    for box in (own, made):
+        expect(box).not_to_have_attribute("data-lf-more-after", "")
+        expect(box).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
+def test_a_scroller_a_dependency_builds_marks_its_edges(browser, serve):
+    """A widget hands a box its view draws to a dependency, which builds the box that
+    scrolls; the widget marks that box `data-lf-scroll`, since no view of its draws it,
+    and its edges fade as a drawn scroller's do."""
+    module = """import {Component, Effect, Html, Mount, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, widgetProps} from '/runtime/effect-widget.js';
+const Build = Mount.make('BuildScroller', {args: {}}, (node) => Effect.sync(() => {
+  const box = document.createElement('div');
+  box.id = 'built';
+  box.setAttribute('data-lf-scroll', '');
+  box.style.cssText = 'width:200px;overflow-x:auto;white-space:nowrap';
+  box.innerHTML = '<span style="display:inline-block;width:900px">Wide</span>';
+  node.append(box);
+  return Component.noop;
+}));
+export default defineWidget('lf-built', Html.component({
+  name: 'Built', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) => h.div.onMount(Build({}))}));"""
+    entry = {
+        "description": "A box a dependency builds.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Built", '<lf-built id="probe"></lf-built>'),
+            layer_widgets={"lf-built.js": module},
+            layer_registry={"lf-built": entry},
+        ),
+    )
+    built = page.locator("#built")
+    expect(built).to_have_attribute("data-lf-more-after", "")
+    expect(built).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
 def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
     """A page holding one layer widget `tag` whose component draws `view`."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';

@@ -1118,6 +1118,9 @@ export const CommandReference = Html.component({
         .ref(ResultsRef)
         .attr("id", "lf-command-reference-results")
         .class("lf-command-reference-results lf-rows-group")
+        // The results scroll under their group headings, the region the reference
+        // registers as it opens.
+        .attr("data-lf-scroll", "")
         .attr("role", "listbox")
         .attr("aria-label", "Command reference")
         .onMount(

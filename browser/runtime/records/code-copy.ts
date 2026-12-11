@@ -36,7 +36,6 @@ import { keeps } from "../lib/keeps.js";
 import { copyControl } from "../transport/copy-control.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { LAYOUT } from "../lib/widget-events.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import {
   aimControl,
   anchorControl,
@@ -248,19 +247,6 @@ export function watchCodeBlocks() {
     if (block instanceof Element && block.matches(DECLARED))
       prepareDeclaredBlocks([block]);
   });
-  // The author's prose blocks scroll sideways, including in rendered thread messages.
-  // A widget's own blocks scroll as it draws them.
-  watchArrivals(
-    "pre, table:not([role='presentation']), [data-lf-content='data']:not([data-lf-verbatim])",
-    [],
-    {
-      arrive: (block) => {
-        if (authorWrote(block))
-          block.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-      },
-      leave: () => {},
-    },
-  );
   // A block a widget draws is its renderer's notation, not one of the author's code
   // blocks. Its module declares the block that holds its source (`data-lf-copy`).
   prepareDocumentBlocks = (blocks) => {

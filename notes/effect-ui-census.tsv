@@ -323,8 +323,7 @@ dom-write	packages/default/widgets/lf-toc.ts	MapFit	13
 dom-write	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
 dom-write	packages/default/widgets/shot-component.ts	loadImage	1
 dom-write	packages/default/widgets/shot-component.ts	shotQueries	1
-dom-write	packages/diagram/widgets/lf-diagram.ts	Paint	1
-dom-write	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
+dom-write	packages/diagram/widgets/lf-diagram.ts	installDrawing	3
 dom-write	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	3
 dom-write	packages/diff/widgets/lf-diff.ts	extractRendering	4
 dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2

@@ -405,14 +405,14 @@ def _preview_shift(at: str, v: dict) -> str:
 
 def _scroll_mark(v: dict) -> str:
     """What scrolls a box sideways, for whoever wrote the box: the page's markup names
-    its own boxes `class="lf-scroll"`, and a module marks a box it builds
-    `data-lf-scroll`, with the overflow in its package's CSS
+    its own boxes `class="lf-scroll"`, and a module's view draws a box it builds with
+    `asReadingRegion({ name: "" })`, with the overflow in its package's CSS
     (`extending-leaf.md`). `built` says the page's source didn't write it."""
     if v.get("built"):
         return (
-            "with data-lf-scroll on it in the widget's module and overflow-x: auto in"
-            " its package's CSS, since the page's markup can't reach a box the module"
-            " builds"
+            'with asReadingRegion({ name: "" }) on it in the widget\'s view and'
+            " overflow-x: auto in its package's CSS, since the page's markup can't"
+            " reach a box the module builds"
         )
     return 'with class="lf-scroll"'
 

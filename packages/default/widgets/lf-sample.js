@@ -291,10 +291,13 @@ const LivePage = Mount.makeStream(
         };
         let stopNear                          ;
         let departed = false;
+        // A sample whose widget leaves the page ends there, giving up its loading slot,
+        // and one put back is drawn anew in a frame of its own (`ReenteredDocument`).
         const unwatch = whileConnected(host, () => {
-          if (departed && !signal.aborted) send(Message.ReenteredDocument());
+          if (departed) send(Message.ReenteredDocument());
           return () => {
             departed = true;
+            lifetime.abort();
           };
         });
         yield* Effect.addFinalizer(() =>

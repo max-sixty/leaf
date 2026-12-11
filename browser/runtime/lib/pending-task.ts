@@ -10,9 +10,11 @@
    ``` */
 export const PENDING_TASK = "pending-task";
 export class PendingTaskEvent extends Event {
-  declare complete: PromiseLike<unknown>;
+  declare complete: Promise<unknown>;
   constructor(complete: PromiseLike<unknown>) {
     super(PENDING_TASK, { bubbles: true, composed: true });
-    this.complete = complete;
+    // Every host that hears the event asks one native promise, so a lazy thenable,
+    // which starts its work each time it is asked, runs once.
+    this.complete = Promise.resolve(complete);
   }
 }

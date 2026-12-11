@@ -3212,3 +3212,50 @@ def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(serve, br
     expect(page.locator('#items [data-item="a"][data-part="2"]')).to_be_attached()
     scroll_settled(page)
     assert page.evaluate("scrollY") < 50
+
+
+def test_a_box_put_back_keeps_the_reader_s_first_scroll(browser, serve):
+    """A box the reader scrolled that leaves the page and comes back loses the offset it
+    had, and its size may change while it is away. Neither is layout moving the box under
+    the reader: their first scroll in it once it is back is theirs, so Leaf's hold of
+    their place, released after that scroll, leaves the box where they scrolled it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A box put back", "<h1>Box</h1><section></section><aside></aside>"
+            )
+        ),
+    )
+    after = page.evaluate(
+        """async () => {
+          const { holdUserPlace } = await import('/runtime/readings/user-place.js');
+          const { registerReadingRegion } =
+            await import('/runtime/readings/reading-regions.js');
+          const box = document.createElement('div');
+          box.style.cssText = 'height: 90px; width: 150px; overflow: auto';
+          box.innerHTML =
+            '<p style="height: 1000px; margin: 0"><button>Reader</button></p>';
+          document.querySelector('section').append(box);
+          const scrolled = (top) => {
+            const ended = new Promise(resolve =>
+              box.addEventListener('scrollend', resolve, { once: true }));
+            box.scrollTop = top;
+            return ended;
+          };
+          await scrolled(200);
+          box.remove();
+          await Promise.resolve();
+          box.firstChild.style.height = '1500px';
+          document.querySelector('aside').append(box);
+          box.querySelector('button').focus({ preventScroll: true });
+          const stop = registerReadingRegion({ id: 'returned-box', body: box, host: box });
+          const release = holdUserPlace();
+          await scrolled(260);
+          release();
+          const top = box.scrollTop;
+          stop();
+          return top;
+        }"""
+    )
+    assert after == 260

@@ -26,8 +26,8 @@ The move is finished when:
   internal event buses, setter-wired services, listener sets, lookups into the document
   context, module state and stateful classes, and the owners named in the generator's
   `named` list, and the same in the bundled widgets in `packages/`.
-- One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
-  siblings under `<html>`, and opening a surface adds no root. Each `<lf-age>`'s small root
+- One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
+  with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in a
   module of its own.
@@ -186,7 +186,9 @@ exempts a boundary only where the census would otherwise count it.
 - **A page script moving a widget's element** (`dom/arrivals.ts`'s
   `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
   when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
-  watch a page script take their element out and put it back, and pause and resume.
+  watch a page script take their element out and put it back: `lf-sample` destroys its
+  child as the element leaves and makes a fresh one as it returns, and `lf-playground`
+  pauses as it returns.
   _Ends:_ the maintainer withdrawing support for a page script moving a widget's
   element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
@@ -233,7 +235,14 @@ change no module in common.
    `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
    `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
    `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces.
+   feed and delivery become services the root provides, which item 18 replaces. The
+   maintainer chose (11 Dec) to mount the root on the parsed `<body>`, with Leaf's chrome
+   as its last child, rather than on `<html>`: Leaf stops drawing its own `<body>` in
+   place of the parsed one, a revision updates `<body>`'s attributes as it does
+   `<html>`'s, Effect UI DevTools' Pause works, and Backspace works in Firefox in an
+   editable field inside Leaf's chrome. An element a page script adds to the body after
+   startup at the top z-index then paints over Leaf's panel, and a script that sets
+   `document.body.innerHTML` deletes Leaf's chrome until a reload.
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
@@ -350,10 +359,17 @@ change no module in common.
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
     per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
-    reload keeps the exact place. The handoff a page writes for Leaf's own reloads keeps
-    the line, typed words and focus, but the selection and a draft's reopened box come
-    back today from the per-entry record (`records/history.ts`, header), so they move into
-    a checkpoint only a reload reads. _Test first:_ views in holders without an `id`,
+    reload, the reader's own or one Leaf forces (a Leaf update, a revision it can't patch
+    in place, startup recovery), lands from one checkpoint the page writes as it leaves
+    and only a reload reads: the line, the open thread, typed words, a reply at its caret,
+    focus, the selection and open disclosures, which the per-entry record and the handoff
+    for Leaf's own reloads each keep part of today. Prepaint's carrier of typed values
+    holds the checkpoint's values, since only it works before the root starts. The rest
+    of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
+    what only it keeps: an inner scroller's or bounded region's place, an open popover,
+    the version comparison, the pointer's place and a resolved thread's reply session, which a
+    reload Leaf forces then loses as the reader's own does. _Test first:_ views in holders without an `id`,
     and each part of the place a
     reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
     that no test covers yet.
@@ -364,18 +380,24 @@ change no module in common.
     keys, continuity, landing, the margin) read it in components; the `watchArrivals`
     callers `records/native-content.ts` (links and folds a widget draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
-    holds its header from a Mount, after item 15; and the `watchOwner` callers no other
-    item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
-    `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
-    marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
-    Leaf didn't draw (the ideal's edges). Item 15 says when `makeSeatLayer`'s
-    `let bound` and the `whileConnected`/`frameFor` callers in `packages/` go. _Test first:_ words
-    drawn from data name the snapshot they show across a keyed revision. _Guides:_
-    `07_browser/10_mounts.ts`.
+    holds its header from a Mount, after item 15. `dom/scrolling.ts`'s `watchLayout`
+    keeps its `watchOwner` release, which hears a box leave the document between
+    scrolls: it follows any box the reader scrolls, which no view need hold, and the
+    release makes a box that leaves and returns a fresh one, so the reader's first
+    scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
+    watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
+    in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
+    Item 15 says when `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor`
+    callers in `packages/` go. _Test first:_ words drawn from data name the snapshot
+    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. The maintainer chose (11 Dec) the most idiomatic
+    that copy functions onto hosts or name an element in an event, as `lf-walk` names
+    the stop `records/walk-position.ts` watches (`watchOwner`): that watch goes once the
+    package's view hands Leaf the stop as a Leaf part whose Mount ends with it, and a
+    part beyond the `<tag>` one is package-interface growth for the maintainer when this
+    item reaches it. The maintainer chose (11 Dec) the most idiomatic
     form for a widget's `<tag>`: each widget draws `<tag>` as the root of the
     `Component.lazy` child that `drawElement` places (`readings/authored-tree.ts`), with
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase

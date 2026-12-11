@@ -2,7 +2,7 @@
 
 `../skills/leaf/references/extending-leaf.md` owns the package contract, and
 `../browser/AGENTS.md` the browser-wide rules a bundled package keeps ("Leaf's
-interface", "Renderers").
+interface", "Authored markup stays intact", "Renderers").
 
 ## The package interface
 

@@ -77,6 +77,11 @@ lf-draft .lf-markdown-body {
       attr(data-lf-trail type(<integer>), 0) * var(--lf-draft-line)
     ) !important;
   }
+  /* An empty ATX heading (`#` or `## `) draws as one heading-height row in the
+     editor; keep that height in the rendered body so opening the field moves nothing. */
+  & :is(h1, h2, h3, h4, h5, h6):empty {
+    min-block-size: 1lh;
+  }
 }
 /* In a draft its field can open, a list item's bullet takes no height in its line, as
    in a message the field rewrites (rendered.css): it can come from another font than

@@ -413,17 +413,21 @@ export function createFieldPreview(
       const end = token.block ? state.doc.lineAt(Math.max(from, to - 1)).to : to;
       const syntax = reveals(state, from, end) ? dim : hide;
       // Source the message shows as other characters: an escape's backslash and a
-      // break's are hidden, and an entity is the character it names.
-      for (const [a, b, shown] of spelled ?? []) {
-        const revealed = reveals(state, a, b);
-        if (state.doc.sliceString(a, b).endsWith(shown))
-          add(a, b - shown.length, revealed ? dim : hide);
-        else if (revealed) add(a, b, dim);
-        else
-          out.push(
-            Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b),
-          );
-      }
+      // break's are hidden, and an entity is the character it names. A pending hard
+      // break at the draft's end (only present because `readSource` appends a word to
+      // a bare last line) renders as a literal backslash in the saved document, so
+      // keep it drawn until real text follows.
+      if (!(token.type === "hardbreak" && to === state.doc.length))
+        for (const [a, b, shown] of spelled ?? []) {
+          const revealed = reveals(state, a, b);
+          if (state.doc.sliceString(a, b).endsWith(shown))
+            add(a, b - shown.length, revealed ? dim : hide);
+          else if (revealed) add(a, b, dim);
+          else
+            out.push(
+              Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b),
+            );
+        }
       const words                               =
         token.type === "code_inline" ? shownSpan(state, placement) : content;
       if (words) {
@@ -449,6 +453,7 @@ export function createFieldPreview(
           typeof token.lfSource?.url === "string"
         ) {
           if (
+            !reveals(state, words[1], words[1]) &&
             opensElsewhere(token.lfSource.url) &&
             linkHasWords(placedIndex, words[1])
           ) {

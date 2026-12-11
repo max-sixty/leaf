@@ -610,10 +610,12 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
     expect(reply).to_have_js_property("value", "My unfinished reply.")
 
 
-# Words that wrap on every surface, and a picture under them.
+# Words that wrap on every surface, an empty ATX heading, and a picture under them.
 PICTURED = (
     "Fit the north bracket before the south one: the south one hangs from it, and its "
     "two bolts take the weight of the shelf once both brackets stand level.\n\n"
+    "##\n\n"
+    "Tighten both bolts after.\n\n"
     "![Attached image](/media/051bee487bfb5d13.png)"
 )
 

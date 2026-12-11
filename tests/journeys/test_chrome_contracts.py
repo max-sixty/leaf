@@ -22,12 +22,18 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
+    CutOff,
+    leaf_page,
+    nudge,
     open_page,
+    page_comment,
     panel_field,
     panel_settled,
     resized,
     restyle_counts,
+    round_trip,
     sending,
+    told,
     write,
 )
 
@@ -135,21 +141,6 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
         (root, "Sent from Threads."),
         (root, "Sent beside the page."),
     ]
-
-
-# The scheme reaches every surface through the same tokens, so dark runs once, on the
-# composer a widget's thread outlet holds inside the widget's own tree.
-
-
-import pytest
-from render_harness import (
-    CutOff,
-    leaf_page,
-    nudge,
-    page_comment,
-    round_trip,
-    told,
-)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

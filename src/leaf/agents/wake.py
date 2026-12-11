@@ -30,6 +30,7 @@ from leaf.records.activity import (
 from leaf.records.activity import (
     left_owed as owed_updates,
 )
+from leaf.records.event_contracts import write_refusal
 from leaf.records.transaction import PageTransaction, owned_pages
 
 # Total failed attempts for one turn ending before reaching terminal `failed`.
@@ -125,8 +126,13 @@ def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[d
 
     Returned as `(update_events, todo_events)` in log order. Both between-turn
     watches (`session.watch_between_turns`) and unwatched turn-close wakes
-    (`wake_pending_page`) read this one decision."""
-    if not turn_closed(page.active_claim):
+    (`wake_pending_page`) read this one decision.
+
+    None on a page whose log this Leaf may not write
+    (`event_contracts.write_refusal`): a reminder wakes a turn only where its prompt
+    can record naming the items (`hook_transport.pick_up_acknowledged`), or each
+    turn it woke would wake the next."""
+    if not turn_closed(page.active_claim) or write_refusal(page.page_dir):
         return [], []
     work = work or read_work(page.page_dir, page.events)
     state = work.activity_state()

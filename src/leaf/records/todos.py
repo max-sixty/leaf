@@ -151,10 +151,10 @@ def todo_reading(event: dict, threads: dict[str, str]) -> dict | None:
     return None
 
 
-def start_event(claim: dict | None, item: str, text: str, identity: dict) -> dict:
+def start_event(item: str, text: str, identity: dict) -> dict:
     """Build the `start` event taking `item` in hand with `text` as its working line,
-    carrying the posting session's active turn when it holds `claim`."""
-    turn = acting_turn(claim, identity.get("session"))
+    carrying the turn the posting session acts in (`sessions.acting_turn`)."""
+    turn = acting_turn(identity.get("session"))
     return {
         "kind": "start",
         "author": "agent",
@@ -201,8 +201,7 @@ def last_start(events: list) -> str | None:
 
 def running(start: dict) -> dict:
     """The reading a start gives the item it names: the line, when and by whom, and
-    the turn it holds the item for (`turn` is None for a start another session
-    wrote)."""
+    the turn that wrote it (`sessions.acting_turn`)."""
     return {
         "id": start["id"],
         "item": start["item"],

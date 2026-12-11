@@ -90,6 +90,13 @@ def handed(page_dir, input_id: str) -> bool:
     )
 
 
+def left_owed_ids(page_dir: Path) -> list[str]:
+    """The ids of what the watch would wake the session for on `page_dir`, as the
+    turn the claimant closed left it owed (`session.left_owed`)."""
+    with transaction_model.PageTransaction(page_dir) as page:
+        return [event["id"] for event in session_model.left_owed(page)]
+
+
 def test_pages_follower_without_owned_pages_does_not_open_a_watcher(
     claimed, monkeypatch, capsys
 ):
@@ -1543,19 +1550,15 @@ def test_a_turn_ends_on_its_answer_and_a_turn_of_its_own_names_what_it_owes(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    def left_owed() -> list[str]:
-        with transaction_model.PageTransaction(claimed) as page:
-            return [event["id"] for event in session_model.left_owed(page)]
-
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
     hooks_model.cmd_hook("claude-code", stop)
     assert capsys.readouterr().out == ""
     claim_record_25 = service_model.page_claim(claimed)
     assert claim_record_25 is not None
     assert claim_record_25["turn_closed"]
-    assert left_owed() == [asked["id"]]
+    assert left_owed_ids(claimed) == [asked["id"]]
 
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
@@ -1563,14 +1566,14 @@ def test_a_turn_ends_on_its_answer_and_a_turn_of_its_own_names_what_it_owes(
     hooks_model.cmd_hook("claude-code", prompt)
     reminder = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert asked["id"] in reminder["additionalContext"]
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     hooks_model.cmd_hook("claude-code", stop)
     assert capsys.readouterr().out == ""
     claim_record_26 = service_model.page_claim(claimed)
     assert claim_record_26 is not None
     assert claim_record_26["turn_closed"]
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
 
 def test_a_start_holds_its_message_while_background_work_runs(
@@ -1600,10 +1603,6 @@ def test_a_start_holds_its_message_while_background_work_runs(
     fork = {"id": "a1", "type": "subagent", "status": "running"}
     stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": [fork]}
 
-    def left_owed() -> list[str]:
-        with transaction_model.PageTransaction(claimed) as page:
-            return [event["id"] for event in session_model.left_owed(page)]
-
     def standing() -> tuple[str, str | None]:
         [workflow] = [
             item
@@ -1629,7 +1628,7 @@ def test_a_start_holds_its_message_while_background_work_runs(
     assert started.exit_code == 0, started.output
     hooks_model.cmd_hook("claude-code", stop)
     assert capsys.readouterr().out == ""
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     # The next turn, for a message in another thread, hands that one over and names
     # nothing of the started one, nor does the watch once the turn ends.
@@ -1647,7 +1646,7 @@ def test_a_start_holds_its_message_while_background_work_runs(
     )
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
     assert standing() == ("running", None)
 
     # The fork's report opens a turn, which ends with nothing left running and the
@@ -1664,7 +1663,7 @@ def test_a_start_holds_its_message_while_background_work_runs(
     hooks_model.cmd_hook("claude-code", prompt)
     reminder = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert asked["id"] in reminder["additionalContext"]
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
 
 def test_a_compaction_between_turns_keeps_a_start_in_hand(
@@ -1845,10 +1844,6 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     command = {"id": "suite", "type": "shell", "status": "running"}
     stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": []}
 
-    def left_owed() -> list[str]:
-        with transaction_model.PageTransaction(claimed) as page:
-            return [event["id"] for event in session_model.left_owed(page)]
-
     def standing() -> tuple[str, str | None]:
         [workflow] = [
             item
@@ -1881,10 +1876,10 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     harness_says("busy", at_ms=written_ms + 1)
     hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [command]})
     assert capsys.readouterr().out == ""
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
     harness_says("shell")
     assert standing() == ("running", None)
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     # The command exits, and the turn that reports it ends with the message
     # unanswered.
@@ -1922,7 +1917,10 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     turn a report opens, the to-dos read running, and neither a turn's prompt nor the
     watch names them. Once a turn closes with nothing left running, the watch wakes a turn
     that names it, once. Claude Code's record re-dates its status at each of those
-    moves, and its Stop hook lists what runs on (measured at 2.1.339)."""
+    moves, and its Stop hook lists what runs on (measured at 2.1.339). Where the
+    record reads `idle` while the Stop's work runs on, the to-dos still read running,
+    since a watch that read them lapsed would wake turn after turn whose prompt,
+    reading them in hand, names nothing."""
     serving(claimed, 1)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
@@ -1952,10 +1950,6 @@ def test_a_start_holds_across_turns_while_background_work_reports(
             "session_id": "s1",
             "background_tasks": tasks,
         }
-
-    def left_owed() -> list[str]:
-        with transaction_model.PageTransaction(claimed) as page:
-            return [event["id"] for event in session_model.left_owed(page)]
 
     def standing(minutes: int = 0) -> set[str]:
         now = datetime.now().astimezone() + timedelta(minutes=minutes)
@@ -1990,9 +1984,9 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     started("Grade the runs")
 
     # The agent stops while its commands run, and resumes when one reports.
-    for status in ("busy", "shell", "busy", "shell"):
+    for status in ("busy", "shell", "idle", "busy", "shell"):
         harness_says(status)
-        assert left_owed() == []
+        assert left_owed_ids(claimed) == []
         assert standing(minutes=20) == {"running"}
 
     # The agent's report opens a turn while its commands run, and another report a
@@ -2001,7 +1995,7 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     assert not turn_names_it()
     hooks_model.cmd_hook("claude-code", stop("shell"))
     harness_says("shell")
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
     harness_says("busy")
     assert not turn_names_it()
     assert standing(minutes=20) == {"running"}
@@ -2015,6 +2009,42 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     assert woke.startswith(f"{claimed} has an active to-do")
     harness_says("busy")
     assert turn_names_it()
+
+
+def test_a_start_written_before_the_page_was_held_is_named_once_it_lapses(
+    page_dir, monkeypatch, interactive, capsys
+):
+    """A start the session wrote before it held the page names the turn it wrote it
+    in, as any start of the session's does. Once that turn closes with nothing
+    running, the watch wakes a turn whose prompt names its to-do, once, rather than
+    one that reads it the new turn's own and names nothing, which the watch would
+    wake again after every turn."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    serving(page_dir, 1)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": []}
+
+    hooks_model.cmd_hook("claude-code", prompt)
+    created = CliRunner().invoke(
+        cli_model.cli,
+        [
+            *("task", "create", str(page_dir), "page", "--title", "Write it"),
+            *("--status", "running", "--text", "Writing"),
+        ],
+    )
+    assert created.exit_code == 0, created.output
+    todo = json.loads(created.output.strip().splitlines()[-1])["id"]
+    claim_page(page_dir)
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+
+    assert left_owed_ids(page_dir) == [todo]
+    hooks_model.cmd_hook("claude-code", prompt)
+    assert todo in capsys.readouterr().out
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    assert left_owed_ids(page_dir) == []
 
 
 def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
@@ -2035,10 +2065,6 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    def left_owed() -> list[str]:
-        with transaction_model.PageTransaction(claimed) as page:
-            return [event["id"] for event in session_model.left_owed(page)]
-
     # 1. An owed update reminded once, then started again, wakes again if it stalls later.
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}
@@ -2047,7 +2073,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     capsys.readouterr()
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
-    assert left_owed() == [asked["id"]]
+    assert left_owed_ids(claimed) == [asked["id"]]
     # First reminder turn opens and records ref-less pickup, then starts the work.
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
@@ -2069,7 +2095,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     # Progress from `task status ... running` reset `reminded()`, so the new stall wakes again.
-    assert left_owed() == [asked["id"]]
+    assert left_owed_ids(claimed) == [asked["id"]]
 
     # 2. A started active to-do whose background work dies wakes once with an active-to-do
     # line; moving it to `on-hold` or `later` stops all future wakes.
@@ -2102,11 +2128,11 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     )
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     # Worker dies -> to-do stalls -> watch wakes once with active-to-do notice.
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed() == [tid]
+    assert left_owed_ids(claimed) == [tid]
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
     assert woke.startswith(f"{claimed} has an active to-do")
@@ -2122,7 +2148,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     # Starting again and then moving to `on-hold` clears the start so
     # it stays parked and never wakes.
@@ -2150,7 +2176,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed() == []
+    assert left_owed_ids(claimed) == []
 
     # 3. Unstarted active to-dos wake once; `later` to-dos never wake; promoting
     # `later` -> `active` advances `progress_seq` and wakes once.
@@ -2187,7 +2213,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed() == [active_todo["id"]]
+    assert left_owed_ids(claimed) == [active_todo["id"]]
 
     # Deferring the active to-do silences it; promoting the later to-do wakes it.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
@@ -2212,7 +2238,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed() == [later_todo["id"]]
+    assert left_owed_ids(claimed) == [later_todo["id"]]
 
 
 def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(
@@ -2675,13 +2701,18 @@ def test_a_prompt_reminds_of_debt_on_a_page_its_leaf_cannot_write(claimed, capsy
     """A prompt records the entry of acknowledged, unanswered updates into its turn
     as a pickup. On a page a newer Leaf vendored, which this Leaf may neither write
     nor take back, it records nothing and still reminds the turn of what it owes,
-    naming why, rather than failing the hook and handing the turn nothing."""
+    naming why, rather than failing the hook and handing the turn nothing. With
+    nothing to record that it reminded the turn, the watch wakes no turn for the
+    update there, since one would come again after every turn it woke."""
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "still working?"}
     )
     receive_through(claimed, last_deliverable_seq(claimed))
     sessions_model.close_session_turn("s1")
+
+    assert left_owed_ids(claimed) == [asked["id"]]
     vendored_at_another_protocol(claimed, newer=True)
+    assert left_owed_ids(claimed) == []
     logged = events_model.read_events(claimed)
 
     hooks_model.cmd_hook(

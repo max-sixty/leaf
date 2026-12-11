@@ -1301,7 +1301,7 @@ def _compose_and_append(
     # The turn the reply's command acts in, which names the start it carries
     # (`todos.start_reading`) and says whether the turn that wrote a progress
     # message still runs (`activity.turn_runs`).
-    if turn := acting_turn(page.claim, posting_identity.get("session")):
+    if turn := acting_turn(posting_identity.get("session")):
         event["turn"] = turn
     if effective_obligation:
         event["obligation"] = effective_obligation
@@ -1327,7 +1327,7 @@ def _compose_and_append(
     if running is not None:
         reply_id = new_event_id(events)
         event["id"] = reply_id
-        follow.append(start_event(page.claim, reply_id, running, posting_identity))
+        follow.append(start_event(reply_id, running, posting_identity))
     if resolve:
         follow.append(
             {

@@ -343,16 +343,6 @@ export const TabFacts = UiAtom.family(
 // What an act does: the Commands, on the drawn strip and committed panels
 // ---------------------------------------------------------------------------
 
-const childOf = (panel         ) => {
-  const children = [...panel.childNodes].filter(
-    (child) =>
-      (child instanceof Element && !child.matches("script, style, template")) ||
-      (child instanceof Text && child.data.trim()),
-  );
-  const [only] = children;
-  return children.length === 1 && only instanceof Element ? only : null;
-};
-
 // A tab the row runs past is scrolled into the strip, and only the strip: a page strip
 // sticks, and scrolling the page to it would move the view being read.
 function showTab(tab             , within                ) {
@@ -440,9 +430,7 @@ export const OpenPanel = Command.make(
       if ((how === "press" || how === "reveal") && strip.matches(":popover-open"))
         strip.hidePopover();
       if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
-      if (switched)
-        for (const owner of [previous && childOf(previous), childOf(open), host])
-          if (owner) layoutChanged(owner);
+      if (switched) layoutChanged(host);
       return Component.noop;
     }),
 );

@@ -177,17 +177,13 @@ lf-playground:not([controls="toolbar"]) > .lf-playground-split {
       > .lf-playground-actions {
       padding: 12px 18px;
     }
-    /* Split the docked footer (Reset and Show instruction left, Submit right) outside a
-       full-height workspace; full-height workspaces keep actions clustered right, where
-       the folded leaf currently sits bottom-right over Submit (#8982). */
-    @container lf-playground-rail not style(--lf-full-height: 1) {
-      &
-        > .lf-playground-rail
-        > .lf-playground-instruction-region
-        > .lf-playground-actions
-        > .lf-playground-submit {
-        margin-inline-start: auto;
-      }
+    /* The docked footer splits: Reset and Show instruction left, Submit right. */
+    &
+      > .lf-playground-rail:has(> .lf-playground-controls-region)
+      > .lf-playground-instruction-region
+      > .lf-playground-actions
+      > .lf-playground-submit {
+      margin-inline-start: auto;
     }
     /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
        stick the rail below the page's sticky headers and bound it to the window while a

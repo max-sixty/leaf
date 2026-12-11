@@ -94,7 +94,7 @@ def cmd_create(
                 page,
                 [
                     todo_event,
-                    start_event(page.claim, todo_id, text, message_identity()),
+                    start_event(todo_id, text, message_identity()),
                 ],
             )
             return record
@@ -106,16 +106,16 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     """Append the start taking `item` in hand with `text` as its line, written as
     `identity`, within `page`, an open `transaction.PageTransaction`; the record.
 
-    The start names the turn the command acts in when the posting session holds the
-    page (`sessions.acting_turn`): the claimant's. That is what lets the turn end over the
+    The start names the turn the command acts in (`sessions.acting_turn`), whether
+    or not its session holds the page yet. That is what lets the turn end over the
     update it started, and what ends the start's hold once that turn has ended and no
-    background work of the session carries it on (`activity.start_holds`). Another
-    session's start names none. A Claude Code subagent runs as its
-    parent's session, so a worker's start is the main thread's.
+    background work of the session carries it on (`activity.start_holds`). A Claude
+    Code subagent runs as its parent's session, so a worker's start is the main
+    thread's.
     `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
     start consumer reads either form through `todos.start_reading`."""
-    record, _ = append_admitted(page, start_event(page.claim, item, text, identity))
+    record, _ = append_admitted(page, start_event(item, text, identity))
     return record
 
 

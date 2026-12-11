@@ -942,7 +942,9 @@ _TEXT = {
         _REACHES,
         lambda at, v: (
             f"{at} draws {json_value(v['words'])} in the same place as {v['under']}'s"
-            f" {json_value(v['covered'])}"
+            f" {json_value(v['covered'])}; move one of them, or, where one is"
+            " decoration, draw it as CSS generated content (::before or ::after"
+            " content), which this check doesn't read"
         ),
     ),
     # What the author decides.

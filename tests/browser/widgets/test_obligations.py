@@ -486,6 +486,52 @@ def test_clearing_an_answer_reopens_its_obligation(browser, serve):
     expect_obligations_answered(page, "0/1")
 
 
+def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serve):
+    """A version that restates a single choice keeps the user's pick and asks again.
+    The user answers by pressing the option they see picked, once: while the question
+    is asked, a press on the pick confirms it rather than taking it back."""
+    question = """
+<lf-group id="release-decision" label="{ask}"><h1 id="release-decision-h">{ask}</h1>
+  <lf-options id="release-options"{restated}>
+    <lf-option id="release-ship">Ship it</lf-option>
+    <lf-option id="release-hold">Hold it</lf-option>
+  </lf-options>
+</lf-group>
+"""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "a pick kept and asked again",
+                    question.format(ask="Ship this release?", restated=""),
+                )
+            )
+        ),
+    )
+    hold = page.locator("#release-hold")
+    hold.locator(".lf-pick").click()
+    round_trip(page)
+    expect_obligations_answered(page, "1/1")
+
+    asked_again = stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "a pick kept and asked again",
+            question.format(ask="Ship this release on Friday?", restated=" restated"),
+        ),
+        "Asks again: the release moved to Friday",
+    )
+    wait_for_revision(page, asked_again["revision"])
+    expect_obligations_answered(page, "0/1")
+    expect(hold).to_have_attribute("selected", "")
+
+    hold.locator(".lf-pick").click()
+    round_trip(page)
+    expect_obligations_answered(page, "1/1")
+    expect(hold).to_have_attribute("selected", "")
+
+
 def test_the_obligation_reading_counts_completed_obligations_against_the_active_total(
     browser, serve
 ):

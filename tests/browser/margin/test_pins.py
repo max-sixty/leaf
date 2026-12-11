@@ -644,13 +644,15 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
             else:
                 if arrival == "jump":
                     page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
+                # The page hears a script's jump at the next rendering update, so the
+                # seat is read in that update's frame callback, before it paints.
                 read = marker.evaluate(
                     f"""async (marker, {{id, top}}) => {{
                       if (id === 'focus') marker.focus({{preventScroll: true}});
-                      else await new Promise((done) => requestAnimationFrame(() => {{
+                      else {{
                         scrollTo({{top, behavior: 'instant'}});
-                        setTimeout(done);
-                      }}));
+                        await new Promise((done) => requestAnimationFrame(done));
+                      }}
                       return ({read_seat})(marker, id);
                     }}""",
                     {

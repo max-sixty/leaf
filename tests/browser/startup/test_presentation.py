@@ -825,6 +825,60 @@ def test_a_pane_registers_the_body_it_holds_across_moves_and_revisions(browser, 
     }
 
 
+def test_a_revision_that_ends_a_sections_region_keeps_its_typed_words(browser, serve):
+    """A workspace's section scrolls a reading region of its own, and a revision that
+    makes the page a column ends it. The section keeps the words typed in its
+    declarative shadow root: the region comes and goes beside the section's own work,
+    which goes on."""
+
+    def source(layout):
+        return leaf_page(
+            "Shadow words",
+            '<section id="notes"><template shadowrootmode="open">'
+            '<input aria-label="Notes"></template><p>Notes</p></section>'
+            '<section id="other"><p>Other</p></section>',
+            layout=layout,
+        )
+
+    page = open_page(browser, live_url(serve(source("workspace"))))
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:notes:layout')?.body.id ?? null"""
+    assert page.evaluate(region) == "notes"
+    page.get_by_role("textbox", name="Notes").fill("Typed words")
+    stamp_page(serve.page_dir, source("column"), "make the page a column")
+    wait_for_revision(page, 2)
+    assert page.evaluate(region) is None
+    expect(page.get_by_role("textbox", name="Notes")).to_have_value("Typed words")
+
+
+def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, serve):
+    """A widget a revision moves into a workspace's body becomes that body's reading
+    region as it stands, with no reload, and moving it out again ends the region and
+    takes the mark CSS reads off it."""
+
+    def source(layout):
+        return leaf_page(
+            "Moving widget",
+            '<lf-code id="snippet"><pre><code>print("kept")</code></pre></lf-code>'
+            '<section id="other"><p>Other</p></section>',
+            layout=layout,
+        )
+
+    page = open_page(browser, live_url(serve(source("column"))))
+    reading = """async () => ({
+      region: (await window.__lfCheckApi())
+        .readingRegion('lf-region:snippet:layout')?.body.id ?? null,
+      mark: document.getElementById('snippet').getAttribute('data-lf-scroll'),
+    })"""
+    assert page.evaluate(reading) == {"region": None, "mark": None}
+    stamp_page(serve.page_dir, source("workspace"), "make the page a workspace")
+    wait_for_revision(page, 2)
+    assert page.evaluate(reading) == {"region": "snippet", "mark": "layout"}
+    stamp_page(serve.page_dir, source("column"), "make the page a column again")
+    wait_for_revision(page, 3)
+    assert page.evaluate(reading) == {"region": None, "mark": None}
+
+
 def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):
     """The effective document scheme can override the user's OS preference."""
     source = leaf_page(

@@ -197,10 +197,12 @@ lf-text-document[data-lf-rendered] > pre {
 @media screen {
   /* Before upgrade, the host sizes its placeholder frame and caption above the bound;
      with a preview, each tab owns its own bound (`lf-text-document.ts`). Without one,
-     `bounds.js` moves the bound off the host onto the listing's `data-lf-bound-box`. */
+     `bounds.js` moves the bound off the host onto the listing's `data-lf-bound-box`.
+     The host scrolls nothing, so it keeps no room for marks inside it either. */
   lf-text-document:is([preview], :not([data-lf-rendered]))[data-lf-bound] {
     max-block-size: none;
     overflow: visible;
+    padding: 0;
     --lf-top: inherit;
   }
   /* The listing restarts the sticky-header slot from the first paint with every value

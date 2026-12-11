@@ -14,19 +14,46 @@
    (`--lf-flush-at`, below), else the box's `--lf-ring-at`, else a region's gap,
    or a control's for a box that takes a press; and the room their band takes past the
    box's edge (`--lf-band-room`). So a surface that stands clear of the marks
-   (dom/geometry.js, `markedBox`) clears them before they show. */
+   (dom/geometry.js, `markedBox`) clears them before they show.
+   The boxes that take a press are the ones the runtime's gestures treat as presses
+   (dom/control-selectors.js, `PRESSES`), HTML's interactive content and the ARIA
+   widget roles a user presses, listed below. A composite widget, a tab panel and a
+   named group hold content rather than take a press, so their marks stand at a
+   region's gap. */
 :where(*) {
   outline-offset: var(--lf-ring-at, 0px);
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-region-gap)));
   --lf-band-room: calc(var(--lf-band-gap) + var(--lf-band-w, var(--lf-focus-ring-w)));
 }
 :where(a[href]),
+:where(audio[controls]),
 :where(button),
-:where(input),
+:where(img[usemap]),
+:where(input:not([type="hidden"])),
+:where(label),
+:where(leaf-text),
 :where(select),
-:where(textarea),
 :where(summary),
-:where([role]) {
+:where(textarea),
+:where(video[controls]),
+:where([role="button"]),
+:where([role="checkbox"]),
+:where([role="combobox"]),
+:where([role="link"]),
+:where([role="menuitem"]),
+:where([role="menuitemcheckbox"]),
+:where([role="menuitemradio"]),
+:where([role="option"]),
+:where([role="radio"]),
+:where([role="scrollbar"]),
+:where([role="searchbox"]),
+:where([role="separator"][tabindex]),
+:where([role="slider"]),
+:where([role="spinbutton"]),
+:where([role="switch"]),
+:where([role="tab"]),
+:where([role="textbox"]),
+:where([role="treeitem"]) {
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)));
 }
 /* A drawing's marks follow the contour of each shape, or stand on the edge of a part

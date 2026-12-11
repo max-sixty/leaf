@@ -27,6 +27,7 @@ const scene = (attrs, metrics, body) =>
     body(yield* HtmlScene.make(Metric, props(attrs, metrics)));
   }).pipe(Effect.scoped, Effect.runSync);
 const figure = Locator.className("lf-metric-value");
+const unitOf = Locator.className("lf-metric-unit");
 
 // Figures read as the reader's platform writes numbers, so these cases hold where the
 // platform reads American English, as Node does under an en_US locale.
@@ -42,6 +43,8 @@ test(
       props({ key: "p95", ...attrs }, poll({ p95: reading }));
     scene({ key: "p95" }, poll({ p95: { value: 0.452, unit: "s" } }), (s) => {
       s.expect(figure).toHaveText("452 ms");
+      // The unit stands in an element of its own, so a page can set units in a column.
+      s.expect(unitOf).toHaveText("ms");
       // Seconds take the largest unit that leaves a whole number in front.
       s.props(at({ value: 3.414, unit: "s" }));
       s.expect(figure).toHaveText("3.41 s");
@@ -52,6 +55,8 @@ test(
       s.expect(figure).toHaveText("1 min");
       s.props(at({ value: 0.9996, unit: "s" }));
       s.expect(figure).toHaveText("1 s");
+      s.props(at({ value: 449280, unit: "s" }));
+      s.expect(figure).toHaveText("5.2 d");
       s.props(at({ value: 9.52, unit: "%" }));
       s.expect(figure).toHaveText("9.52%");
       // Three significant figures, whole numbers from 100 up, and `digits` fixes them.

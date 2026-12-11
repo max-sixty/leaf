@@ -362,7 +362,7 @@ change no module in common.
     `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
     marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
     Leaf didn't draw (the ideal's edges). `makeSeatLayer`'s `let bound` and the
-    callers in `packages/` and `widget-api.ts` go with item 15. _Test first:_ words
+    callers in `packages/` and `widget-api.ts` are item 15's. _Test first:_ words
     drawn from data name the snapshot they show across a keyed revision. _Guides:_
     `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
@@ -376,10 +376,15 @@ change no module in common.
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
     included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
-    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Drawing `<tag>` is what
-    binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
-    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it. The
-    seat holds readiness in its own lifecycle and places the module's own component as
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. `makeSeatLayer`'s
+    `let bound` stays when a widget draws `<tag>`, because it serves the element's
+    consumers rather than whoever draws it: the services that act on the widget's host
+    (composing on a datum, opening an obligation from it), output publication, `drawn`
+    reports, the widget events page scripts hear, and the readiness claim's check that
+    a page script took the element out. It goes once each has another owner (items 5,
+    8 and 12, and the provenance below). The `whileConnected`/`frameFor` callers in
+    `packages/` stay until item 12 too, since no Mount hears a page script take an
+    element out. The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
@@ -391,7 +396,9 @@ change no module in common.
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
     rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
-    themselves. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
+    themselves. Effect UI lets nothing the seat places reach the widget's root, so that
+    work goes on through one Leaf root part each widget applies, or waits for its
+    consumers to move; the maintainer is choosing between the two. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
     `lf-prose-diff`, `lf-text-document`, `lf-trace`) reads its inputs' per-key readings
     (`host/data.ts`) once it is ported, and draws a datum's provenance with its value.
     `Seat`'s value history retires with the last of them, and so does the scan that

@@ -210,16 +210,17 @@ flag passed down a stack to reach one use suggests that the boundary those piece
 code share is still unsettled.
 
 When every layer up from the symptom does what its design says, the design produces
-the outcome, and there is no defect to fix. Either keep the outcome and say why the
-design produces it, or change the design and judge the new one on every case it
-governs. Don't make only the cases at hand come out differently with a rule or value
-fitted to them, such as a list of tags or classes, one widget's name, or a size tuned
-to one page. Such an exception leaves the design in place, and every later change has
-to account for it. Every case it was fitted to improves by construction, so a survey
-of those cases can't show its cost. A change that treats some cases differently needs
-a reason that still holds when the case changes: what makes these cases need
-different behavior, or makes this value right for them. Where an exception already
-stands, replace it with the rule the behavior calls for, or remove it.
+the outcome. Where that outcome breaks a guarantee `SOUL.md` states, the design is
+the defect to fix. Otherwise, either keep the outcome and say why the design produces
+it, or change the design and judge the new one on every case it governs. Don't make
+only the cases at hand come out differently with a rule or value fitted to them, such
+as a list of tags or classes, one widget's name, or a size tuned to one page. Such an
+exception leaves the design in place, and every later change has to account for it.
+Every case it was fitted to improves by construction, so a survey of those cases
+can't show its cost. A change that treats some cases differently needs a reason that
+still holds when the case changes: what makes these cases need different behavior, or
+makes this value right for them. Where an exception already stands, replace it with
+the rule the behavior calls for, or remove it.
 
 Where a simple change ends the defect, make it. A larger change that would also
 save work nobody has measured as a cost adds a mechanism that no user benefits

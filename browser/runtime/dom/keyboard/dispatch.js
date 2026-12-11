@@ -628,10 +628,10 @@ function resolveKey(
   const [first] = pressWinners(
     get,
     stackFor(all, answers("Escape", ev) ? "Escape" : null),
-    (row) =>
-      bindings(get, row)
-        .filter((binding) => answers(binding, ev))
-        .slice(0, 1),
+    (row) => {
+      const binding = bindings(get, row).find((each) => answers(each, ev));
+      return binding === undefined ? [] : [binding];
+    },
     { recovered: recoveredLabelFocus(ev) },
   );
   return first?.[1] ?? null;
@@ -770,12 +770,11 @@ function* commandDeclarations(
       );
       for (const entry of commandEntries(get, row, reachable)) {
         if (entry.binding == null && allBindings(get, row).length) continue;
-        const invocation = invocationFor(get, row, entry.binding, entry);
+        const invocation = entryInvocation(get, row, entry.binding, entry);
         if (invocation)
           yield {
             row,
-            binding: entry.binding,
-            entry,
+            id: entry.id,
             attachment: attachmentOf(get, scope),
             invocation,
           };
@@ -898,7 +897,7 @@ export function pressCommand(id        ) {
 export function executeCommand(id        , attachment         ) {
   settleKeys();
   for (const command of commandDeclarations(readAtom)) {
-    if (command.entry.id !== id) continue;
+    if (command.id !== id) continue;
     if (attachment !== undefined && command.attachment !== attachment) return false;
     command.invocation.run();
     return true;
@@ -968,6 +967,6 @@ export function pressReading(get          ) {
   }
   const byId = new Map                        ();
   for (const each of commandDeclarations(get, all))
-    if (!byId.has(each.entry.id)) byId.set(each.entry.id, each);
+    if (!byId.has(each.id)) byId.set(each.id, each);
   return { scopes, byId, presses };
 }

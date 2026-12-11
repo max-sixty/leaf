@@ -1893,8 +1893,18 @@ function classifyStep(state, key, message, blocks) {
     caretPlace === "block-start" &&
     preview.ranges.some((r) => r.replace && r.to === openEnd && r.from >= line.from);
 
-  // Revealed inline marks (or setext underline) touching the selection, excluding block-opening marks.
+  // Revealed inline marks (or setext underline) touching the selection, excluding block-opening marks,
+  // plus raw multiline image syntax (which stays source without `.lf-md-mark`).
+  const inRawImage = placedMarkdownTokens(state.doc.toString(), message).some(
+    (p) =>
+      p.token.type === "image" &&
+      p.words === "" &&
+      p.from <= sel.to &&
+      p.to >= sel.from &&
+      state.doc.sliceString(p.from, p.to).includes("\n"),
+  );
   const touchesMark =
+    inRawImage ||
     preview.ranges.some((r) => {
       if (!/\blf-md-mark\b/.test(r.cls) || /\blf-md-marker\b/.test(r.cls)) return false;
       if (isHeadingLine && r.to <= openEnd) return false;

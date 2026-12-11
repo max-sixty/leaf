@@ -30,11 +30,13 @@ from browser.margin import MARGIN_EDITOR_ROOTS
 from playwright.sync_api import expect
 from render_harness import (
     DRAFT_BOXES,
+    DRAWN_GLYPHS,
     caret_truthful_probe,
     draft_box_parity_diffs,
     draft_control,
     example_media,
     leaf_page,
+    moved_glyphs,
     open_page,
     press_draft_control,
     round_trip,
@@ -60,67 +62,6 @@ GESTURES = [
     *["cut-paste", "copy-paste"],
 ]
 PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"]
-
-# Each letter of each word the draft's box draws, as the letter, where it ends in the
-# draft's source, its left and top from the draft's corner, and whether the read leaves
-# it aside: on the line the caret is on, which shows its markup as typed, or below a
-# picture whose source the caret is in, which the field draws as a row before the
-# picture (`field-editor-preview.ts`) where the saved draft has none: the saved draft's
-# letters, placed in the source as a click on them is (`markdownSourceOffset`), or the
-# open field's past the markup it hides, placed by its editor. A letter's end has one
-# place in the source, where a word's start can stand before or after the markup that
-# opens it, and the two views may split a word into nodes at different places, as the
-# field does at an escape. The field's scroll is its own, read beside them, and so is
-# whether the caret `reveals` a picture's source.
-DRAWN_LETTERS = """async (draft) => {
-  const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
-  const { textUnits } = await import('/runtime/lib/text-alignment.js');
-  const box = draft.getBoundingClientRect();
-  const editor = draft.querySelector('leaf-text');
-  let root, source, view;
-  if (editor) {
-    root = window.marginEditorRoots.get(editor);
-    const { EditorView } = await import('/vendor/codemirror.esm.js');
-    view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
-    source = (node, at) => view.posAtDOM(node, at);
-  } else {
-    root = draft.querySelector('.lf-draft-body');
-    source = (node, at) =>
-      markdownSourceOffset(root, root.dataset.lfSourceWords, node, at, false);
-  }
-  const selection = editor && (root.getSelection?.() ?? document.getSelection());
-  const focus = selection?.focusNode;
-  const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
-  // A picture drawn in place of its source stands where the source starts; one drawn
-  // after its revealed source stands where it ends.
-  const reveals = [...(caretLine?.querySelectorAll('.lf-md-picture') ?? [])].some(
-    picture => {
-      const at = view.posAtDOM(picture);
-      return view.state.doc.sliceString(at, at + 2) !== '![';
-    });
-  const below = reveals ? caretLine.getBoundingClientRect().bottom : Infinity;
-  const letters = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node; (node = walker.nextNode()); ) {
-    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, style')) continue;
-    const onCaret = Boolean(caretLine?.contains(node));
-    for (const { segment, index, isWordLike } of textUnits.segment(node.data)) {
-      if (!isWordLike) continue;
-      let at = index;
-      for (const letter of segment) {
-        const range = document.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + letter.length);
-        at += letter.length;
-        const r = range.getBoundingClientRect();
-        if (!r.width) continue;
-        letters.push([letter, source(node, at), Math.round(r.left - box.left),
-          Math.round(r.top - box.top), onCaret || r.top >= below]);
-      }
-    }
-  }
-  return {letters, scroll: editor?.scrollTop ?? 0, reveals};
-}"""
 
 # A point on a character the open field draws, picked by `pick` in [0, 1), so a press
 # lands on words rather than on blank space. A character under the draft's toolbar,
@@ -177,42 +118,6 @@ def heading_scroll(saved, engine):
     return 2 if engine == "firefox" and last_heading else 0
 
 
-def moved_letters(drawn, reopened_end, reopened_start):
-    """Each letter the saved draft drew that the open field moves more than a pixel, or
-    draws nowhere: matched by where it ends in the source. Combines two caret reads
-    (end and start of draft) so every line of a multi-line draft is measured while the
-    caret stands elsewhere; only a letter both reads leave aside (`DRAWN_LETTERS`), as
-    in a single-line draft, skips position comparison."""
-    end_map = {
-        at: (letter, left, top, aside, reopened_end["scroll"])
-        for letter, at, left, top, aside in reopened_end["letters"]
-    }
-    start_map = {
-        at: (letter, left, top, aside, reopened_start["scroll"])
-        for letter, at, left, top, aside in reopened_start["letters"]
-    }
-    moved = []
-    for letter, at, x, y, _ in drawn["letters"]:
-        cand_end = end_map.get(at)
-        cand_start = start_map.get(at)
-        # Prefer whichever read doesn't leave the letter aside.
-        match = (
-            cand_end
-            if cand_end and not cand_end[3]
-            else cand_start
-            if cand_start and not cand_start[3]
-            else cand_end or cand_start
-        )
-        if match is None or match[0] != letter:
-            moved.append((letter, at, [x, y], "missing"))
-            continue
-        _, left, top, aside, scroll = match
-        top += scroll
-        if not aside and (abs(left - x) > 1 or abs(top - y) > 1):
-            moved.append((letter, at, [x, y], [left, top]))
-    return moved
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_draft_s_field_keeps_its_promises_over_generated_gestures(
     engine, request, serve
@@ -232,13 +137,17 @@ def test_a_draft_s_field_keeps_its_promises_over_generated_gestures(
         )
     )
     context = request.getfixturevalue(engine).new_context()
-    # The pictures the lines name, so each loads as an author's would.
+    # Fulfill every image request with the fixture picture so initial images and any
+    # single-character edits inside their URLs load as an author's would.
     picture = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    for name in ("p.png", "long-target"):
-        context.route(
-            f"**/{name}",
-            lambda route: route.fulfill(body=picture, content_type="image/png"),
-        )
+    context.route(
+        "**/*",
+        lambda route: (
+            route.fulfill(body=picture, content_type="image/png")
+            if route.request.resource_type == "image"
+            else route.fallback()
+        ),
+    )
     page = open_page(None, url, context=context, init_script=MARGIN_EDITOR_ROOTS)
     # Each kind of failure with how often it came and its first case, so one run says
     # what each kind costs rather than stopping at the first.
@@ -440,7 +349,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "saving",
         f"typed {json.dumps(saved)}, recorded {json.dumps(saved_edits)}",
     )
-    drawn = draft.evaluate(DRAWN_LETTERS)
+    drawn = draft.evaluate(DRAWN_GLYPHS)
     saved_boxes = draft.evaluate(DRAFT_BOXES)
 
     draft_control(page, "edit", draft_id).click()
@@ -452,7 +361,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "reopening",
         f"saved {json.dumps(saved)}, reopened {json.dumps(reopened_value)}",
     )
-    reopened_end = draft.evaluate(DRAWN_LETTERS)
+    reopened_end = draft.evaluate(DRAWN_GLYPHS)
     opened_end_boxes = draft.evaluate(DRAFT_BOXES)
     allowed = heading_scroll(saved, page.context.browser.browser_type.name)
     check(
@@ -464,9 +373,9 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     # with the caret on another line.
     editor.evaluate("f => f.setSelectionRange(0, 0)")
     rendered(page)
-    reopened_start = draft.evaluate(DRAWN_LETTERS)
+    reopened_start = draft.evaluate(DRAWN_GLYPHS)
     opened_start_boxes = draft.evaluate(DRAFT_BOXES)
-    moved = moved_letters(drawn, reopened_end, reopened_start)
+    moved = moved_glyphs(drawn, reopened_end, reopened_start)
     check(
         not moved,
         "opening moved words",

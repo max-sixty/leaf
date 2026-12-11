@@ -3242,35 +3242,20 @@ _CARET_PROBE = """async (draft, { phase, lineFrom = null, col = 0 } = {}) => {
   for (const d of view.state.facet(EditorView.decorations)) {
     const set = typeof d === 'function' ? d(view) : d;
     set.between(line.from, line.to, (from, to, val) => {
-      if (val.isReplace || /\\blf-md-(unseen|mark)\\b/.test(val.spec.class ?? '')) {
-        out.push(`${norm(from - line.from)}:${norm(to - line.from)}:${val.spec.class ?? 'r'}`);
+      if (
+        val.isReplace ||
+        /\\blf-md-(unseen|mark)\\b/.test(val.spec.class ?? '') ||
+        val.spec.attributes?.part === 'lf-external-mark'
+      ) {
+        out.push(
+          `${norm(from - line.from)}:${norm(to - line.from)}:${val.spec.class ?? 'r'}:${val.spec.attributes?.part ?? ''}`,
+        );
       }
     });
   }
   const decos = out.sort().join(',');
-  if (phase === 'before') {
-    if (!sel.empty) return { skipped: 'selection' };
-    const coords = view.coordsAtPos(sel.head);
-    if (!coords) return { skipped: 'unmeasured' };
-    const content = view.contentDOM.getBoundingClientRect();
-    // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
-    view.dispatch({ annotations: isolateHistory.of('full') });
-    return {
-      value: editor.value,
-      head: sel.head,
-      lineFrom: line.from,
-      col: afterCol,
-      left: coords.left - box.left,
-      top: coords.top - box.top,
-      bottom: coords.bottom - box.top,
-      roomRight: content.right - coords.left,
-      blankLine: !line.text.trim(),
-      decos,
-    };
-  }
-  let rect = null;
-  if (sel.head > 0) {
-    const dom = view.domAtPos(sel.head - 1);
+  const charRect = (pos) => {
+    const dom = view.domAtPos(pos);
     let node = dom.node;
     let offset = dom.offset;
     if (node.nodeType === 1 && offset < node.childNodes.length && node.childNodes[offset].nodeType === 3) {
@@ -3283,15 +3268,49 @@ _CARET_PROBE = """async (draft, { phase, lineFrom = null, col = 0 } = {}) => {
       range.setEnd(node, offset + 1);
       const r = range.getBoundingClientRect();
       if (r.width || r.height) {
-        rect = { left: r.left - box.left, top: r.top - box.top, bottom: r.bottom - box.top };
+        return { left: r.left - box.left, top: r.top - box.top, bottom: r.bottom - box.top, width: r.width };
       }
     }
+    return null;
+  };
+  if (phase === 'before') {
+    if (!sel.empty) return { skipped: 'selection' };
+    // Prefer the native collapsed selection rect when laid out: at the end of an
+    // inclusive mark wearing `::after` (such as an external link), CodeMirror's
+    // `coordsAtPos` in Chromium reports past the icon while the native caret stands
+    // before it, where typed letters land.
+    const nativeSel = root.getSelection?.() ?? document.getSelection();
+    const nativeRect = nativeSel?.rangeCount
+      ? nativeSel.getRangeAt(0).getBoundingClientRect()
+      : null;
+    const coords =
+      nativeRect && nativeRect.height > 0 ? nativeRect : view.coordsAtPos(sel.head);
+    if (!coords) return { skipped: 'unmeasured' };
+    const content = view.contentDOM.getBoundingClientRect();
+    const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
+    // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
+    view.dispatch({ annotations: isolateHistory.of('full') });
+    return {
+      value: editor.value,
+      head: sel.head,
+      lineFrom: line.from,
+      col: afterCol,
+      left: coords.left - box.left,
+      top: coords.top - box.top,
+      bottom: coords.bottom - box.top,
+      prevWidth: prev?.width ?? null,
+      roomRight: content.right - coords.left,
+      blankLine: !line.text.trim(),
+      decos,
+    };
   }
+  let rect = sel.head > 0 ? charRect(sel.head - 1) : null;
   if (!rect && sel.head > 0) {
     const c = view.coordsAtPos(sel.head - 1);
     if (c) rect = { left: c.left - box.left, top: c.top - box.top, bottom: c.bottom - box.top };
   }
-  return { value: editor.value, head: sel.head, rect, decos };
+  const prevAfter = sel.head > line.from + 1 ? charRect(sel.head - 2) : null;
+  return { value: editor.value, head: sel.head, rect, prevWidth: prevAfter?.width ?? null, decos };
 }"""
 
 
@@ -3332,6 +3351,15 @@ def caret_truthful_probe(page, draft):
         after["value"]
         == before["value"][: before["head"]] + "Z" + before["value"][before["head"] :]
     )
+    # Typing `Z` between a serif kerning pair (such as `w.` in `now.`) un-kerns the
+    # preceding character and shifts `Z` right by that character's width increase.
+    kern_delta = (
+        after["prevWidth"] - before["prevWidth"]
+        if plain_insert
+        and before["prevWidth"] is not None
+        and after["prevWidth"] is not None
+        else 0.0
+    )
     # `gapAround` parts text typed on a blank line into its own block by inserting a
     # newline at the caret; when the caret stood past spaces on a whitespace-only line,
     # the new block starts at column 0 rather than past those spaces.
@@ -3339,7 +3367,7 @@ def caret_truthful_probe(page, draft):
     if not settled_from_spaces and (
         in_caret_band or before["blankLine"] or before["roomRight"] > 30
     ):
-        if abs(after["rect"]["left"] - before["left"]) > 1.5:
+        if abs(after["rect"]["left"] - (before["left"] + kern_delta)) > 1.5:
             return (
                 f"caret lied horizontally: caret left={before['left']:.1f}px "
                 f"vs typed 'Z' left={after['rect']['left']:.1f}px "
@@ -3373,6 +3401,124 @@ DRAFT_BOXES = """(draft) => {
   });
   return { height: box.height, boxes };
 }"""
+
+# Every visible non-whitespace grapheme the draft's box draws — letters and punctuation
+# alike — as [glyph, sourceEnd, left, top, width, aside] relative to the draft's box.
+# `aside` marks characters on the caret's line (which reveals its own markup) or below a
+# picture whose revealed source adds a row (`field-editor-preview.ts`). Each grapheme is
+# keyed by its source end offset (`markdownSourceOffset` in view mode; CodeMirror's
+# `posAtDOM` in edit mode, using the parent slot past a `[contenteditable="false"]`
+# widget so `Spelled` entities map to their source end rather than start).
+DRAWN_GLYPHS = """async (draft) => {
+  const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const box = draft.getBoundingClientRect();
+  const editor = draft.querySelector('leaf-text');
+  let root, source, view;
+  if (editor) {
+    root = window.marginEditorRoots.get(editor);
+    const { EditorView } = await import('/vendor/codemirror.esm.js');
+    view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+    source = (node, at) => {
+      const widget = node.parentElement?.closest('[contenteditable="false"]');
+      if (widget && widget.parentNode) {
+        const idx = Array.prototype.indexOf.call(widget.parentNode.childNodes, widget);
+        return view.posAtDOM(widget.parentNode, idx + 1);
+      }
+      return view.posAtDOM(node, at);
+    };
+  } else {
+    root = draft.querySelector('.lf-draft-body');
+    source = (node, at) =>
+      markdownSourceOffset(root, root.dataset.lfSourceWords, node, at, false);
+  }
+  const selection = editor && (root.getSelection?.() ?? document.getSelection());
+  const focus = selection?.focusNode;
+  const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
+  // A picture drawn in place of its source stands where the source starts; one drawn
+  // after its revealed source stands where it ends.
+  const reveals = [...(caretLine?.querySelectorAll('.lf-md-picture') ?? [])].some(
+    picture => {
+      const at = view.posAtDOM(picture);
+      return view.state.doc.sliceString(at, at + 2) !== '![';
+    });
+  const below = reveals ? caretLine.getBoundingClientRect().bottom : Infinity;
+  const glyphs = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode()); ) {
+    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, code[data-lf-formula], style')) continue;
+    const onCaret = Boolean(caretLine?.contains(node));
+    for (const { segment, index } of graphemes.segment(node.data)) {
+      if (!segment.trim()) continue;
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + segment.length);
+      const r = range.getBoundingClientRect();
+      if (!r.width) continue;
+      glyphs.push([
+        segment,
+        source(node, index + segment.length),
+        r.left - box.left,
+        r.top - box.top,
+        r.width,
+        onCaret || r.top >= below,
+      ]);
+    }
+  }
+  return { glyphs, scroll: editor?.scrollTop ?? 0, reveals };
+}"""
+
+
+def moved_glyphs(drawn, reopened_end, reopened_start):
+    """Each visible grapheme the saved draft drew that the open field moves or resizes
+    past sub-pixel tolerance, or draws nowhere: matched by where it ends in the source.
+    Combines two caret reads (end and start of draft) so every line of a multi-line draft
+    is measured while the caret stands elsewhere; only a glyph both reads leave aside
+    (`DRAWN_GLYPHS`), as in a single-line draft, skips position comparison. Checking
+    per-glyph `width` alongside `left`/`top` catches kerning shifts on a glyph before
+    line-end punctuation even when no word follows it."""
+    pos_tolerance = 0.35
+    width_tolerance = 0.15
+    end_map = {
+        at: (glyph, left, top, width, aside, reopened_end["scroll"])
+        for glyph, at, left, top, width, aside in reopened_end["glyphs"]
+    }
+    start_map = {
+        at: (glyph, left, top, width, aside, reopened_start["scroll"])
+        for glyph, at, left, top, width, aside in reopened_start["glyphs"]
+    }
+    moved = []
+    for glyph, at, x, y, w, _ in drawn["glyphs"]:
+        cand_end = end_map.get(at)
+        cand_start = start_map.get(at)
+        match = (
+            cand_end
+            if cand_end and not cand_end[4]
+            else cand_start
+            if cand_start and not cand_start[4]
+            else cand_end or cand_start
+        )
+        if match is None or match[0] != glyph:
+            moved.append(
+                (glyph, at, [round(x, 2), round(y, 2), round(w, 2)], "missing")
+            )
+            continue
+        _, left, top, width, aside, scroll = match
+        top += scroll
+        if not aside and (
+            abs(left - x) > pos_tolerance
+            or abs(top - y) > pos_tolerance
+            or abs(width - w) > width_tolerance
+        ):
+            moved.append(
+                (
+                    glyph,
+                    at,
+                    [round(x, 2), round(y, 2), round(w, 2)],
+                    [round(left, 2), round(top, 2), round(width, 2)],
+                )
+            )
+    return moved
 
 
 def draft_box_parity_diffs(

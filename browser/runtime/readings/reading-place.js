@@ -6,24 +6,28 @@
  * the place is that box and how far through its height the edge cuts it, so the reader
  * keeps seeing the same part of it as it scales or as content arrives around it. It is
  * a live node, held weakly, so a revision that replaces it loses it, and the line below
- * it stands for it. Otherwise the place is the line at the edge: the first line whose
- * middle stands at or below the edge, read down the blocks on screen in document
- * order, quoted from its first character with the context a comment's capture gives a
- * quote (anchor-resolution.js, `anchorForPassage`), and that line's distance below the
- * edge. A projected passage retains that anchor's datum identity and source, so repeated
- * words on another row cannot take its place. The lines above it in its paragraph can
- * rewrap or be rewritten without moving the line the reader sees. A heading or a short
- * line names a place as a long line does, and its quote's prefix and suffix tell it
- * apart from other copies of its words. Words in navigation (`nav`, or ARIA's
- * `navigation` role) are routes beside the reading and name no place, nor do words in
- * a stuck box, which ride with every scroll, or in a box scrolling on its own. Where
- * blocks stand side by side at that line, as columns do, the line is taken from the one
- * across the reader's column: where their pointer last named their place, or failing
- * that where focus stands. Failing a line, the place is the first block's section;
- * failing that, the raw offset, which only the same scroller, at the same width and,
- * where it shows the document, in the same revision, can take back: otherwise it names
- * other content, and the browser's own scroll anchoring keeps what the reader saw better
- * than it can. Leaf's own interface, such as the Threads list, draws what the log holds
+ * it stands for it. Otherwise the place is a line near the edge, quoted from its first
+ * character with the context a comment's capture gives a quote (anchor-resolution.js,
+ * `anchorForPassage`), and that line's distance below the edge. The line is the first
+ * whose middle stands at or below the edge, read down the blocks on screen in document
+ * order, or, where the page holds its words more than once, the first line below it in
+ * the same column whose words the page holds once. Context tells copies apart only
+ * while the words beside them stand, and a revision often rewrites exactly the words
+ * beside the reader, so the line at the edge stands on its context only where no line
+ * on screen names one copy. A projected passage retains that anchor's datum identity
+ * and source, so repeated words on another row cannot take its place. The lines above
+ * it in its paragraph can rewrap or be rewritten without moving the line the reader
+ * sees. A heading or a short line names a place as a long line does. Words in
+ * navigation (`nav`, or ARIA's `navigation` role) are routes beside the reading and
+ * name no place, nor do words in a stuck box, which ride with every scroll, or in a box
+ * scrolling on its own. Where blocks stand side by side at that line, as columns do,
+ * the line is taken from the one across the reader's column: where their pointer last
+ * named their place, or failing that where focus stands. Failing a line, the place is
+ * the first block's section; failing that, the raw offset, which only the same
+ * scroller, at the same width and, where it shows the document, in the same revision,
+ * can take back: otherwise it names other content, and the browser's own scroll
+ * anchoring keeps what the reader saw better than it can. Leaf's own interface, such as
+ * the Threads list, draws what the log holds
  * rather than the revision, and its words name no place, so where a revision reloads
  * the document and nothing is left to anchor, the box that replaces the one that read
  * the offset takes it back. A bounded block
@@ -109,6 +113,7 @@ import { rangeOf, segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
   anchorForPassage,
+  quoteRepeats,
   resolveAnchor,
   sectionOf,
 } from "./anchor-resolution.js";
@@ -1022,6 +1027,29 @@ function lineAnchor(segments           ) {
     ? { anchor: { ...anchor, quote: anchor.quote }, range, segments: quoted }
     : null;
 }
+// Whether an anchor names its words by themselves: a datum's identity names its own,
+// and a quote the page holds once where the anchor looks for it needs no context.
+const namesOneCopy = (anchor                                                      ) =>
+  Boolean(anchor.datum || anchor.visual || (anchor.quote && !quoteRepeats(anchor)));
+// Each line of the runs whose middle stands at or below `edge` and whose top stands
+// above `foot`, down the page, as `lineAnchor` quotes it, with its first box's foot.
+// The next line's middle stands below that foot.
+function* linesDown(runs             , edge        , foot        , range       ) {
+  for (const run of runs) {
+    for (let from = edge; ; ) {
+      const segments = lineAt(run, from, range);
+      const landmark = segments && lineAnchor(segments);
+      if (!landmark) break;
+      const first = [...landmark.range.getClientRects()].find(
+        (r) => r.width && r.height,
+      );
+      if (!first || first.top >= foot) return;
+      yield { landmark, bottom: first.bottom };
+      if (first.bottom <= from) break;
+      from = first.bottom;
+    }
+  }
+}
 // The box that scrolls `node`'s words on its own, outermost first, between it and `box`,
 // the scroller a place is read for: content taller than its own box, under an overflow
 // the reader can scroll. A box that only clips, as `overflow: hidden` around floats or
@@ -1172,6 +1200,31 @@ export function capturePlace(region                       = null)               
         line = beside;
         break;
       }
+    }
+  }
+  // Words the page holds more than once name the line only by the words around them,
+  // which a revision may change; words it holds once name it whatever changes beside
+  // them. So the place stands on the first line from that one down, in the same column,
+  // whose words name one copy, and on that one, with its context, only where no line on
+  // screen does.
+  if (line && bounds && !namesOneCopy(line.landmark.anchor)) {
+    const { block: from } = line;
+    let reached = false;
+    found: for (const [block, rect, runs] of blocksOnScreen(region)) {
+      reached ||= block === from;
+      if (
+        !reached ||
+        stuckBox(block, box) ||
+        scrollsAlone(block, box) ||
+        closestAcross(block, NAVIGATION) ||
+        (column !== null && !spans(block, rect, column))
+      )
+        continue;
+      for (const once of linesDown(runs, boxTop, bounds.bottom, range))
+        if (namesOneCopy(once.landmark.anchor)) {
+          line = { block, rect, ...once };
+          break found;
+        }
     }
   }
   // The section the first block stands in, kept only until a line supplies its own: a

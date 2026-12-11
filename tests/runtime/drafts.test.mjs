@@ -71,14 +71,17 @@ window.lfStorage.tabStore = {
 };
 import { servedState } from "../served.mjs";
 
+const { provideCoreServices } = await import("./core-services.mjs");
+provideCoreServices();
+const { getService } = await import("/runtime/base/document-context.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const {
+  Drafts,
   PAGE_DRAFT,
   clearDraft,
   currentWritingPlace,
   draftHasContent,
   draftsWaiting,
-  hearDrafts,
   holdReply,
   isSavedPageDraft,
   latestSavedPageDraft,
@@ -663,7 +666,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  hearDrafts({ store: "store", version: version + 5 });
+  getService(Drafts).hearDrafts({ store: "store", version: version + 5 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");

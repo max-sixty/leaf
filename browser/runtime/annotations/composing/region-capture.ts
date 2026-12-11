@@ -20,7 +20,8 @@ import { leafSurface, elementFromPointAcross } from "../../readings/passages.js"
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { pressHolds, pressRecords } from "../../dom/press.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import type { RegionSelectorOptions, createRegionSelector } from "./region-selector.js";
 import type { PressRecords } from "../../dom/press.js";
@@ -163,7 +164,9 @@ export function createRegionCapture({
         await selector.done;
       } catch (error) {
         selector?.cancel();
-        raiseError(`Could not open area capture — ${describeFailure(error)}`);
+        getService(Errors).raiseError(
+          `Could not open area capture — ${describeFailure(error)}`,
+        );
       } finally {
         leavePageMode("region-capture");
         document.removeEventListener("touchstart", claimTouch, true);

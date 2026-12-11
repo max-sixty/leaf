@@ -2,6 +2,7 @@
    where it orders the drafts, so it follows the page as it is presented. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { INITIAL_PANEL_STATE } from "/runtime/panel/panel-state.js";

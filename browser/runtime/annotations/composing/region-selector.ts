@@ -44,9 +44,10 @@ import { runtime } from "../../state/context.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { clamp } from "../../lib/rect.js";
 import { layoutWindow } from "../../dom/geometry.js";
-import { notice } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
 import { pageImage } from "../../host/page-image.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
 import { captured } from "../../readings/anchor-resolution.js";
 import type { EventMap } from "../../../types/contract.js";
 import type { createTargetPicker } from "./target-picker.js";
@@ -224,14 +225,15 @@ export function createRegionSelector({
       });
       await adding;
       // The attachment stands; the notice says what it may be missing.
-      if (warnings.length) notice(`Captured — ${warnings.join(" ")}`);
+      if (warnings.length)
+        getService(Notifications).notice(`Captured — ${warnings.join(" ")}`);
     } catch (error) {
       if (ticket !== attempt) return;
       busy = false;
       keeps(overlay, "aria-busy", null);
       const message = `Could not capture — ${describeFailure(error)}`;
       keepsText(status, message);
-      raiseError(message);
+      getService(Errors).raiseError(message);
       moved();
     }
   }

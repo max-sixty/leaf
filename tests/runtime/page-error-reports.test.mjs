@@ -14,12 +14,16 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { reportCarried, reportPageError } =
-  await import("/runtime/transport/layer-client.js");
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { LayerClient } from "/runtime/transport/layer-client.js";
+import { makeCoreServicesLayer } from "./core-services.mjs";
 const { failSoft } = await import("/runtime/lib/failure.js");
 
 let flushReports;
+let layerClient;
 test.beforeEach((t) => {
+  t.after(provideDocumentLayer(document, makeCoreServicesLayer(document)));
+  layerClient = getService(LayerClient);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   flushReports = () => t.mock.timers.tick(0);
 });
@@ -41,9 +45,9 @@ test("a carried fault its producer reported is not reported again", () => {
   const fault = new Error("paint broke");
   assert.deepEqual(
     reported(() => {
-      reportPageError(fault, "Presentation failed");
-      reportCarried(fault, "State presentation failed");
-      reportCarried(fault, "read failed");
+      layerClient.reportPageError(fault, "Presentation failed");
+      layerClient.reportCarried(fault, "State presentation failed");
+      layerClient.reportCarried(fault, "read failed");
     }),
     ["leaf: Presentation failed: paint broke"],
   );
@@ -52,7 +56,7 @@ test("a carried fault its producer reported is not reported again", () => {
 test("a carried fault no producer saw is reported by its consumer", () => {
   const fault = new SyntaxError("Unexpected token");
   assert.deepEqual(
-    reported(() => reportCarried(fault, "read failed")),
+    reported(() => layerClient.reportCarried(fault, "read failed")),
     ["leaf: read failed: Unexpected token"],
   );
 });
@@ -79,8 +83,8 @@ test("owners sharing one exception each report it", () => {
   const fault = new Error("grammar failed to load");
   assert.deepEqual(
     reported(() => {
-      reportPageError(fault, "<lf-code first>");
-      reportPageError(fault, "<lf-code second>");
+      layerClient.reportPageError(fault, "<lf-code first>");
+      layerClient.reportPageError(fault, "<lf-code second>");
     }),
     [
       "leaf: <lf-code first>: grammar failed to load",
@@ -92,8 +96,8 @@ test("owners sharing one exception each report it", () => {
 test("a primitive reason stands for itself by its text", () => {
   assert.deepEqual(
     reported(() => {
-      reportPageError("boom", "Presentation failed");
-      reportCarried("boom", "read failed");
+      layerClient.reportPageError("boom", "Presentation failed");
+      layerClient.reportCarried("boom", "read failed");
     }),
     ["leaf: Presentation failed: boom"],
   );
@@ -164,8 +168,9 @@ test("a departing document holds its faults until it stays, and drops them as it
   // A fault then waits, once however often it repeats. Neither a wheel turn nor the
   // document's own first pageshow says the reader stayed.
   leave();
-  reportPageError(new Error("load a download aborted"));
-  for (let poll = 0; poll < 100; poll++) reportPageError(new Error("read failed"));
+  layerClient.reportPageError(new Error("load a download aborted"));
+  for (let poll = 0; poll < 100; poll++)
+    layerClient.reportPageError(new Error("read failed"));
   startupFault("startup a download aborted");
   window.dispatchEvent(new Event("wheel"));
   window.dispatchEvent(new Event("pageshow"));
@@ -181,11 +186,11 @@ test("a departing document holds its faults until it stays, and drops them as it
   errors.length = faults.length = 0;
   // A departure drops what waited with it.
   leave();
-  reportPageError(new Error("departing fetch canceled"));
+  layerClient.reportPageError(new Error("departing fetch canceled"));
   startupFault("departing startup canceled");
   window.dispatchEvent(new Event("pageswap"));
   window.dispatchEvent(new Event("keydown"));
-  reportPageError(new Error("swapped document canceled"));
+  layerClient.reportPageError(new Error("swapped document canceled"));
   flushReports();
   assert.equal(errors.length, 0);
   assert.deepEqual(faults, []);
@@ -193,7 +198,7 @@ test("a departing document holds its faults until it stays, and drops them as it
   // Iframe removal may reject a fetch before pagehide ends the lifetime. The
   // report must read the departure after the native removal has finished.
   window.dispatchEvent(returning());
-  reportPageError(new Error("hidden document canceled"));
+  layerClient.reportPageError(new Error("hidden document canceled"));
   startupFault("hidden startup canceled");
   window.dispatchEvent(new Event("pagehide"));
   flushReports();
@@ -202,13 +207,13 @@ test("a departing document holds its faults until it stays, and drops them as it
   // A queued report can be frozen with the page and resume after BFCache restores
   // it. It still belongs to the lifetime that departed, unlike a new fault.
   window.dispatchEvent(returning());
-  reportPageError(new Error("frozen cancellation"));
+  layerClient.reportPageError(new Error("frozen cancellation"));
   window.dispatchEvent(new Event("pagehide"));
   window.dispatchEvent(returning());
   flushReports();
   assert.deepEqual(errors, []);
   // BFCache restores this realm, including its original error listeners.
-  reportPageError(new Error("restored real fault"));
+  layerClient.reportPageError(new Error("restored real fault"));
   startupFault("restored startup fault");
   flushReports();
   assert.match(errors[0], /restored real fault/);

@@ -41,8 +41,9 @@ import { leavePageModes } from "../../dom/page-modes.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
-import { recordInteraction } from "../../transport/interaction-log.js";
-import { onSessionActive, sessionIsActive } from "../../transport/layer-client.js";
+import { InteractionLog } from "../../transport/interaction-log.js";
+import { LayerClient } from "../../transport/layer-client.js";
+import { getService } from "../../base/document-context.js";
 import { reachAtom, whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
 import { threadCollectionAtom,                       } from "./state.js";
@@ -237,7 +238,7 @@ export function createReadTracking({
       threadsPresented &&
       readAtom(reachAtom).reach === "reached" &&
       document.hasFocus() &&
-      sessionIsActive();
+      getService(LayerClient).sessionIsActive();
     const clips = new Map();
     const completed = new Map                        ();
     const unseenWords = [];
@@ -255,7 +256,7 @@ export function createReadTracking({
         if (!visibleReplies.has(key)) {
           if (wordsAreVisible(body, clips, band)) {
             visibleReplies.add(key);
-            recordInteraction("reply_visible", feedback);
+            getService(InteractionLog).record("reply_visible", feedback);
           } else unseenWords.push(body);
         }
       }
@@ -380,7 +381,7 @@ export function createReadTracking({
     });
     addEventListener("blur", resetExposure);
     addEventListener("load", scheduleScan, true);
-    frameWatches.push(onSessionActive(scheduleScan));
+    frameWatches.push(getService(LayerClient).onSessionActive(scheduleScan));
     frameWatches.push(
       onFrameVisibility((visibility) => {
         if (!visibility || visibility.visible) scheduleScan();

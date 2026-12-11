@@ -7,16 +7,12 @@
 
    Each service runs in the task of the input that asked. */
 import { Command, type Context, Effect, Layer, Schema } from "/vendor/effect-ui.js";
-import {
-  CommandDispatch,
-  getService,
-  PageNavigation,
-  ThreadActions,
-} from "./app-services.js";
+import { CommandDispatch, PageNavigation, ThreadActions } from "./app-services.js";
+import { getService } from "../base/document-context.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
-import { announce } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
@@ -218,7 +214,7 @@ const requested = <A>(asked: () => Promise<A>) =>
 const sharedServicesLayer = Layer.mergeAll(
   Announce.toLayer(({ words }) =>
     Effect.sync(() => {
-      announce(words);
+      getService(Notifications).announce(words);
     }),
   ),
   OpenThread.toLayer(({ thread, part, message }) =>

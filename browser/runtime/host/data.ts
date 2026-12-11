@@ -26,7 +26,8 @@ import {
 } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
-import { reportPageError } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import type { DataOrigin } from "../records/projection/data.js";
 import type { SourceReading } from "../../types/domain.js";
 
@@ -227,7 +228,7 @@ export function seatInputReader(
     const incompatible = store && store.contract !== declaration.contract;
     if (incompatible && reported !== store) {
       reported = store;
-      reportPageError(
+      getService(LayerClient).reportPageError(
         `data source ${source ?? widget} carries contract ${store.contract}; ` +
           `<${tag}> input ${input} requires ${declaration.contract}`,
       );

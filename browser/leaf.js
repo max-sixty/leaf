@@ -10,8 +10,8 @@
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
 import "./runtime/host/widget-seat.js";
-import "./runtime/transport/interaction-log.js";
 import {
+  DocumentConfig,
   offlineInteractive,
   runtime,
   annotationMode,
@@ -31,7 +31,21 @@ import {
   marksSheet,
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
-import { reportPageError } from "./runtime/transport/layer-client.js";
+import { LayerClient } from "./runtime/transport/layer-client.js";
+import { leafHttpLayer } from "./runtime/transport/http.js";
+import { Traffic } from "./runtime/transport/traffic.js";
+import { InteractionLog } from "./runtime/transport/interaction-log.js";
+import { Errors } from "./runtime/transport/errors.js";
+import { Presence } from "./runtime/state/presence.js";
+import { Drafts } from "./runtime/records/drafts.js";
+import { LiveLeaves } from "./runtime/host/live-leaves.js";
+import { SampleRuntime } from "./runtime/host/sample.js";
+import {
+  bindDocumentContext,
+  documentContextFor,
+  getService,
+  provideDocumentLayer,
+} from "./runtime/base/document-context.js";
 import {
   prepareDocument,
   upgradeWidgets,
@@ -54,7 +68,7 @@ import { nextFrame } from "./runtime/lib/frame-pass.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
-import { beginRead } from "./runtime/host/state-feed.js";
+import { beginRead, StateFeed } from "./runtime/host/state-feed.js";
 import {
   applicationState,
   whenApplicationPresented,
@@ -64,13 +78,10 @@ import { targetPickerHintLayer } from "./runtime/annotations/composing/target-pi
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
-import {
-  attachDevTools,
-  provideDocumentLayer,
-} from "./runtime/readings/effect-root.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
-import { documentRuntime } from "./runtime/base/effect-runtime.js";
+import { defectLoggerLayer, documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
@@ -109,7 +120,7 @@ import { focusDestination, focused } from "./runtime/dom/focus.js";
 import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
-import { liveEl, notice } from "./runtime/transport/notifications.js";
+import { liveEl, Notifications } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
@@ -125,6 +136,33 @@ installMoveSelection(holdSelection);
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
+  const foundationLayer = Layer.mergeAll(
+    DocumentConfig.layer(document),
+    leafHttpLayer,
+    Presence.layer,
+    Traffic.layer(),
+    seatLayer,
+  );
+  const telemetryLayer = Layer.mergeAll(
+    InteractionLog.layer,
+    Notifications.layer,
+    LiveLeaves.layer,
+  ).pipe(Layer.provideMerge(foundationLayer));
+  const errorsLayer = Errors.layer.pipe(Layer.provideMerge(telemetryLayer));
+  const clientLayer = LayerClient.layer.pipe(Layer.provideMerge(errorsLayer));
+  const documentServicesLayer = Layer.mergeAll(Drafts.layer, SampleRuntime.layer).pipe(
+    Layer.provideMerge(clientLayer),
+  );
+  const defectLayer = Layer.unwrap(
+    Effect.gen(function* () {
+      const layerClient = yield* LayerClient;
+      return defectLoggerLayer((error, label) =>
+        layerClient.reportCarried(error, label || "runtime fiber failed"),
+      );
+    }),
+  );
+  const coreLayer = defectLayer.pipe(Layer.provideMerge(documentServicesLayer));
+  provideDocumentLayer(document, coreLayer);
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();
   if (!(await prepareDocument(initialDocument))) return;
@@ -168,28 +206,36 @@ async function boot() {
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
-  // preview-served `@effect/ui-devtools` layer and compose it once with `seatLayer`
-  // before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
+  // preview-served `@effect/ui-devtools` layer and compose it into `rootLayer` before
+  // `mountDocument` mounts `LeafDocument`. Shipped pages emit no `effect-ui-devtools` meta
   // tag and carry no DevTools library.
   const devToolsMeta = document.querySelector                 (
     'meta[name="effect-ui-devtools"]',
   );
-  let attached = false;
+  let devToolsLayer                                                              = null;
   if (devToolsMeta) {
     try {
-      const { devToolsLayer } = (await import(
-        JSON.parse(devToolsMeta.content).client
-      ))                                         ;
-      await attachDevTools(document, Layer.merge(seatLayer, devToolsLayer));
-      attached = true;
+      const loaded = (await import(JSON.parse(devToolsMeta.content).client))
+
+       ;
+      devToolsLayer = withDevToolsFrame(document, loaded.devToolsLayer);
     } catch (error) {
-      reportPageError(error, "Effect UI DevTools failed to start");
+      getService(LayerClient).reportPageError(
+        error,
+        "Effect UI DevTools failed to start",
+      );
     }
   }
-  if (!attached) provideDocumentLayer(document, seatLayer);
 
   const app = mountApplication({ initialDocument, annotationRenderer });
-  provideDocumentLayer(document, app.layer);
+  const coreContext = documentContextFor                                 (document);
+  const rootLayer = bindDocumentContext(document).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(app.layer, ...(devToolsLayer ? [devToolsLayer] : [])).pipe(
+        Layer.provideMerge(Layer.succeedContext(coreContext)),
+      ),
+    ),
+  );
   const {
     version,
     floatingPanel,
@@ -289,7 +335,7 @@ async function boot() {
       chromeForeground,
     );
     // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    mountDocument();
+    mountDocument(rootLayer);
     version.mount();
     mountPageStatus();
     floatingPanel.mount(chromeForeground);
@@ -326,7 +372,7 @@ async function boot() {
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
-    mountDocument();
+    mountDocument(rootLayer);
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
@@ -451,21 +497,12 @@ async function boot() {
     // Optional author context begins after the presented frame. It neither imports
     // checks nor takes geometry on the path that gives the reader the page.
     if (!offlineInteractive)
-      nextFrame(() =>
-        documentRuntime.fork(
-          Effect.yieldNow.pipe(
-            Effect.andThen(
-              Effect.tryPromise(() =>
-                import("./runtime/panel/user-view.js").then(({ observeUserView }) =>
-                  observeUserView(),
-                ),
-              ),
-            ),
-            Effect.ignore,
-          ),
-          "observe user view",
-        ),
-      );
+      nextFrame(() => {
+        void import("./runtime/panel/user-view.js").then(
+          ({ UserView }) => provideDocumentLayer(document, UserView.layer),
+          () => {},
+        );
+      });
     void arriving(() => whenArrived().then(landFragment));
     if (offlineInteractive) {
       landFragment();
@@ -486,7 +523,9 @@ async function boot() {
     document.dispatchEvent(new Event(PRESENTATION));
     await pendingArrival;
     if (arrival.showsUpdatedNotice(runtime.currentRevision))
-      notice(`Updated to ${runtime.currentLabel}`, { background: true });
+      getService(Notifications).notice(`Updated to ${runtime.currentLabel}`, {
+        background: true,
+      });
   }
 
   // The served source comes in as an argument: boot's closures share one scope, so one
@@ -511,7 +550,7 @@ async function boot() {
       offlineInteractive
         ? Promise.resolve()
         : loadIcon().catch((error) =>
-            reportPageError(error, "tab icon failed to load"),
+            getService(LayerClient).reportPageError(error, "tab icon failed to load"),
           ),
     ]);
     if (!upgraded) return;
@@ -552,7 +591,7 @@ async function boot() {
     anchorControls.publishVisualActions();
     responseSurface.updateFab();
     paintKeys();
-    app.startFeed(presentPage, initialStateRead);
+    getService(StateFeed).startFeed(presentPage, initialStateRead);
   }
 
   return startPage(initialDocument);
@@ -564,7 +603,11 @@ boot().catch((error) => {
     window.dispatchEvent(
       new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
     );
-    reportPageError(error, "page failed to start");
+    try {
+      getService(LayerClient).reportPageError(error, "page failed to start");
+    } catch {
+      if (typeof reportError === "function") reportError(error);
+    }
     applicationState.setReach({ reach: "broken" });
   });
 });

@@ -9,7 +9,8 @@
 import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
-import { announce } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 
 
@@ -34,7 +35,7 @@ export async function sendReaction(
   postReaction      ,
 ) {
   const sent = await postReaction(event);
-  if (sent) announce(`${event.emoji} on ${where}`);
+  if (sent) getService(Notifications).announce(`${event.emoji} on ${where}`);
   return sent;
 }
 

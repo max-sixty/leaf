@@ -8,15 +8,26 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Effect, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  Context,
+  Effect,
+  FiberHandle,
+  HttpClient,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
-import { pageUrl, runtimeAtoms } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
+import { executeHttp } from "../transport/http.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import type { ServedLivePage, ServedPagesAnswer } from "../../types/contract.js";
+
+export type LiveLeavesService = Readonly<{
+  hearPages: (heard: string | null | undefined) => void;
+}>;
 
 type LivePage = ServedLivePage;
 
@@ -30,48 +41,72 @@ class PagesReadError extends Schema.TaggedError<
 const NONE: readonly LivePage[] = Object.freeze([]);
 // The live neighbours, in title order; a closed one is not among them (presence.py).
 const neighbours = createStateAtom(NONE);
-// The list's reading it was last asked for, null for none live, or undefined before
-// the first look, after a look that heard nothing and after a read that failed, so the
-// next look asks again.
-let asked: string | null | undefined;
-const pagesHandle = documentRuntime.makeHandle("live pages read");
 
-/** Take in what a news look heard of the list: the reading it names, null for none
- *     live, or undefined for a look that heard nothing. Another reading than the one last
- *     asked for ends the read still out, whose answer could only be older, and none live
- *     empties the list without a read; a new reading is read at once. A look that heard
- *     nothing ends the read too, as the feed ends its state reads then (state-feed.js,
- *     `abandonReads`), and leaves the list as it stands for the next look to name. */
-export function hearPages(heard: string | null | undefined) {
-  if (heard === asked) return;
-  asked = heard;
-  pagesHandle.clear();
-  if (heard === null) neighbours.set(NONE);
-  else if (heard !== undefined) pagesHandle.run(readPages);
-}
+export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()(
+  "leaf/LiveLeaves",
+) {
+  static readonly layer = Layer.effect(
+    LiveLeaves,
+    Effect.gen(function* () {
+      const config = yield* DocumentConfig;
+      const httpClient = yield* HttpClient.HttpClient;
+      const pagesHandle = yield* FiberHandle.make<void>();
+      const runPages = yield* FiberHandle.runtime(pagesHandle)<never>();
+      // The list's reading it was last asked for, null for none live, or undefined
+      // before the first look, after a look that heard nothing and after a read that
+      // failed, so the next look asks again.
+      let asked: string | null | undefined;
 
-// Interrupting the fiber aborts its fetch signal before JSON parsing or publication and
-// skips the failure handler, so a read superseded by a newer reading neither writes
-// stale rows nor clears `asked`.
-const readPages: Effect.Effect<void> = Effect.gen(function* () {
-  const response = yield* Effect.tryPromise((signal) =>
-    fetch(pageUrl("api/pages"), { signal }),
-  );
-  if (!response.ok)
-    return yield* new PagesReadError({
-      message: `pages returned HTTP ${response.status}`,
-    });
-  const pages: ServedPagesAnswer = yield* Effect.tryPromise(() => response.json());
-  yield* Effect.sync(() => {
-    neighbours.set(Object.freeze(pages));
-  });
-}).pipe(
-  Effect.catch(() =>
-    Effect.sync(() => {
-      asked = undefined;
+      // Interrupting the fiber aborts its fetch signal before JSON parsing or publication
+      // and skips the failure handler, so a read superseded by a newer reading neither
+      // writes stale rows nor clears `asked`.
+      const readPages: Effect.Effect<void> = Effect.gen(function* () {
+        const response = yield* executeHttp(config.pageUrl("api/pages")).pipe(
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+        );
+        if (!response.ok)
+          return yield* new PagesReadError({
+            message: `pages returned HTTP ${response.status}`,
+          });
+        const pages: ServedPagesAnswer = yield* Effect.tryPromise(() =>
+          response.json(),
+        );
+        yield* Effect.sync(() => {
+          neighbours.set(Object.freeze(pages));
+        });
+      }).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            asked = undefined;
+          }),
+        ),
+      );
+
+      /** Take in what a news look heard of the list: the reading it names, null for none
+       *     live, or undefined for a look that heard nothing. Another reading than the one
+       *     last asked for ends the read still out, whose answer could only be older, and
+       *     none live empties the list without a read; a new reading is read at once. A
+       *     look that heard nothing ends the read too, as the feed ends its state reads
+       *     then (state-feed.js, `abandonReads`), and leaves the list as it stands for
+       *     the next look to name. */
+      const hearPagesFn = (heard: string | null | undefined) => {
+        if (heard === asked) return;
+        asked = heard;
+        runPages(Effect.void);
+        if (heard === null) neighbours.set(NONE);
+        else if (heard !== undefined) runPages(readPages);
+      };
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          asked = undefined;
+          neighbours.set(NONE);
+        }),
+      );
+      return { hearPages: hearPagesFn };
     }),
-  ),
-);
+  );
+}
 
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list through `get`, so a reading that asks it follows neighbours

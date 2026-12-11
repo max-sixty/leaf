@@ -967,9 +967,9 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { mountTree } = await import("./mount-tree.mjs");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
-  const { documentContextFor, provideDocumentLayer } =
-    await import("/runtime/readings/effect-root.js");
   const { ThreadActions } = await import("/runtime/host/app-services.js");
+  const { documentContextFor, provideDocumentLayer } =
+    await import("/runtime/base/document-context.js");
   const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =

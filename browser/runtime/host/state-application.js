@@ -12,7 +12,7 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
-import { Effect, Semaphore } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, Semaphore } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
@@ -20,12 +20,19 @@ import {
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { reportCarried, sameLayer } from "../transport/layer-client.js";
+import {
+  LayerClient,
+
+
+} from "../transport/layer-client.js";
 import { afterOwedFrame } from "../base/rendering.js";
-import { countTraffic } from "../transport/traffic.js";
+import { Traffic,                     } from "../transport/traffic.js";
 import { holdUserPlace } from "../readings/user-place.js";
-import { observeServerNow } from "../state/presence.js";
-import { announce, gesture, notice } from "../transport/notifications.js";
+import { Presence,                      } from "../state/presence.js";
+import {
+  Notifications,
+
+} from "../transport/notifications.js";
 import { markStateApplied, announcePageInterface } from "../readings/presentation.js";
 import {
   loadMessageMarkdown,
@@ -47,7 +54,6 @@ import {
 
 
 
-
 // A message's captured words: an authored message's are its prepared wording's, and any
 // other's its words as a label reads them, each with the content version they were read from.
 const capturedBody = (body              , version                    )               =>
@@ -58,13 +64,33 @@ const capturedBody = (body              , version                    )          
 const writable =       (map                   , prior                   ) =>
   map === prior ? new Map(map) : (map             );
 
-export function createStateApplication({
+
+
+
+
+
+
+
+
+
+
+
+
+function buildStateApplication({
   prepareActivation,
   accountPending,
+  presence,
+  notifications,
+  traffic,
+  layerClient,
+  runPromise,
 }
 
 
- ) {
+
+
+
+ )                          {
 
   let presentedNews                       = null;
   // What a queued news notice says when it shows, against the latest presented reading.
@@ -83,7 +109,7 @@ export function createStateApplication({
   const inHand = new Set                ();
 
   const runSerialized =    (operation                  )             =>
-    Effect.runPromise(
+    runPromise(
       admission.withPermit(
         Effect.tryPromise({
           try: operation,
@@ -94,12 +120,12 @@ export function createStateApplication({
 
   async function receiveState(state                ) {
     inHand.add(state);
-    countTraffic("received");
+    traffic.count("received");
     try {
       return await applyState(state);
     } finally {
       inHand.delete(state);
-      countTraffic("applied");
+      traffic.count("applied");
     }
   }
 
@@ -113,7 +139,7 @@ export function createStateApplication({
   }
 
   async function applyState(state                ) {
-    if (!sameLayer(state.layer.generation)) return;
+    if (!layerClient.sameLayer(state.layer.generation)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
     const notifyChangedData = () => (dataChanged ? notifyDataSubscribers() : undefined);
@@ -227,7 +253,7 @@ export function createStateApplication({
         return;
       }
       authoredChanges.commit();
-      observeServerNow(state.now, reportCarried);
+      presence.observeServerNow(state.now, layerClient.reportCarried);
       stateApplying.set(true);
       try {
         if (installed) await installed.draw();
@@ -264,15 +290,16 @@ export function createStateApplication({
         // The agent's new words are heard, not shown: the leaf's dot and each
         // margin marker's already show unread news, so the seat keeps the agent's status.
         // The user chose this over a line counting the messages.
-        if (reading.news.length) announce(semanticNewsNotice(reading.news));
+        if (reading.news.length)
+          notifications.announce(semanticNewsNotice(reading.news));
         // The leaf answers news as it arrives, with the badge and dots, rather than when
         // a notice held behind the user's own command shows it.
         const moment = newsMoment(reading.news);
-        if (moment) gesture(moment);
+        if (moment) notifications.gesture(moment);
         const shown = reading.news.filter((item) => item.kind !== "agent_content");
         if (shown.length) {
           const format = newsFormat(presentedNews);
-          notice(format(shown), {
+          notifications.notice(format(shown), {
             background: true,
             announce: false,
             group: {
@@ -284,7 +311,7 @@ export function createStateApplication({
           });
         }
       } catch (error) {
-        reportCarried(error, `State presentation failed`);
+        layerClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
         stateApplying.set(false);
@@ -298,4 +325,29 @@ export function createStateApplication({
     receiveState,
     runSerialized,
   };
+}
+
+export class StateApplication extends Context.Service
+
+
+ ()("leaf/StateApplication") {
+  static          layer = (options                         ) =>
+    Layer.effect(
+      StateApplication,
+      Effect.gen(function* () {
+        const presence = yield* Presence;
+        const notifications = yield* Notifications;
+        const traffic = yield* Traffic;
+        const layerClient = yield* LayerClient;
+        const runPromise = Effect.runPromiseWith(Context.empty());
+        return buildStateApplication({
+          ...options,
+          presence,
+          notifications,
+          traffic,
+          layerClient,
+          runPromise,
+        });
+      }),
+    );
 }

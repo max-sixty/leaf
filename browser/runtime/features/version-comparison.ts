@@ -69,7 +69,8 @@ import {
 } from "../state/registry.js";
 import type { Decision, InputDeclaration } from "../state/registry.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { LayerRefused, admitReading } from "../transport/layer-client.js";
+import { LayerClient, LayerRefused } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import type { ComparisonBase } from "./version-picker.js";
 import type { ServedViewAnswer } from "../../types/contract.js";
 import type { ProjectionEntry } from "../../types/domain.js";
@@ -219,7 +220,7 @@ function baseReading(
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
-    if (!admitReading(res))
+    if (!getService(LayerClient).admitReading(res))
       return yield* new LayerRefused({ message: "Leaf changed while comparing" });
     if (!res.ok) return yield* failed();
     return yield* Effect.tryPromise({

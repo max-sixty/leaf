@@ -136,7 +136,8 @@ import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom,                readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
-import { reportPageError } from "../../transport/layer-client.js";
+import { getService } from "../../base/document-context.js";
+import { LayerClient } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
@@ -424,7 +425,10 @@ export function createThreadDestinations({
         if (activeOpen === open) activeOpen = null;
         if (open.held)
           void returnToPage().catch((error) =>
-            reportPageError(error, "Returning a thread to the page failed"),
+            getService(LayerClient).reportPageError(
+              error,
+              "Returning a thread to the page failed",
+            ),
           );
       };
       const cancelled = aborted(abort.signal);

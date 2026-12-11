@@ -23,7 +23,8 @@ import {
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { reportPageError } from "../../transport/layer-client.js";
+import { LayerClient } from "../../transport/layer-client.js";
+import { getService } from "../../base/document-context.js";
 import {
   deleted,
   editable,
@@ -67,7 +68,7 @@ import {
   setSourceIndex,
 } from "../../state/widget-output.js";
 import { disposeKeptScope } from "../../state/tab-store.js";
-import { agoAt, clockNow } from "../../state/presence.js";
+import { agoAt, Presence } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -118,7 +119,9 @@ export function drawWords(element         , markup        ) {
 }
 
 export const loadMessageMarkdown = () =>
-  loadMarkdown((error) => reportPageError(error, `markdown renderer failed to load`));
+  loadMarkdown((error) =>
+    getService(LayerClient).reportPageError(error, `markdown renderer failed to load`),
+  );
 
 
 
@@ -360,7 +363,7 @@ export function threadPreview(
     return {
       name: excerptWords(threadName(only), PREVIEWED_LINE),
       detail: [
-        `${authorName(last)} · ${agoAt(last.ts, clockNow())}`,
+        `${authorName(last)} · ${agoAt(last.ts, getService(Presence).clockNow())}`,
         !opening &&
           (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
         standing(threadStands(only, said, Boolean(drafted?.has(only.id)))),
@@ -571,7 +574,7 @@ export const authoredMessage = (message
 // it was rewritten, read when the preview reads it, so a standing preview, which reads
 // at the moment it first read (state/presence.js, `atClock`), holds still.
 export const editedWords = (edited                                           ) => {
-  const age = agoAt(edited.ts, clockNow());
+  const age = agoAt(edited.ts, getService(Presence).clockNow());
   return `${edited.word}${age ? ` ${age}` : ""}. Before, it said: “${edited.was}”`;
 };
 

@@ -11,8 +11,7 @@
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
-import { Layer } from "/vendor/effect-ui.js";
-import { documentRuntime } from "./base/effect-runtime.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
@@ -20,12 +19,12 @@ import {
   presentDocument,
   documentStage,
 } from "./state/semantic-state.js";
-import { announce } from "./transport/notifications.js";
+import { Notifications } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
 import { answeredInWords } from "./records/obligations/model.js";
 import { readObligations } from "./records/obligations/place.js";
 import { createObligationView } from "./records/obligations/view.js";
-import { watchPendingTraffic } from "./transport/traffic.js";
+import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import {
   CommandDispatch,
@@ -37,10 +36,11 @@ import {
 
 
 } from "./host/app-services.js";
-import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
-import { createStateApplication } from "./host/state-application.js";
-import { createStateFeed } from "./host/state-feed.js";
-import { createSinceSeen } from "./host/since-seen.js";
+import { getService } from "./base/document-context.js";
+import { Delivery } from "./host/delivery.js";
+import { StateApplication } from "./host/state-application.js";
+import { StateFeed } from "./host/state-feed.js";
+import { SinceSeen } from "./host/since-seen.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -125,7 +125,7 @@ import { sourceParentsOf,                    } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
-import { reportCarried, reportPageError } from "./transport/layer-client.js";
+import { LayerClient,                     } from "./transport/layer-client.js";
 
 
 
@@ -151,13 +151,18 @@ function createApplication({
   initialDocument,
   annotationRenderer,
 }                        ) {
-  documentRuntime.setDefectReporter((error, label) =>
-    reportCarried(error, label || "runtime fiber failed"),
-  );
   const overlaySelected = annotationMode === "overlay";
   const commandDispatch = createCommandDispatch();
   const { ledger, post } = commandDispatch;
-  watchPendingTraffic(applicationState.select((root) => root.effective.sending));
+  const trafficWatchLayer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const traffic = yield* Traffic;
+      const stop = traffic.watchPending(
+        applicationState.select((root) => root.effective.sending),
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+    }),
+  );
   // The gestures this tab has sent that the log hasn't answered, and whether any
   // stands, read through `get`, or once with `readAtom`.
   const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
@@ -165,9 +170,6 @@ function createApplication({
 
   let threadPresenter                                             ;
   let threadDestinations                                             ;
-  let stateApplication                                                       ;
-  let delivery                                   ;
-  let feed                                    ;
   let overlay                                                                      ;
   let engagement                                     ;
   let pageMapDialog                                        ;
@@ -185,7 +187,7 @@ function createApplication({
 
   let queuedInvalidation = false;
   const stateApplying = (get           = readAtom) =>
-    stateApplication?.isApplying(get) ?? false;
+    getService(StateApplication).isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -337,7 +339,7 @@ function createApplication({
     refreshThread,
     midComposition: (...args) => engagement.midComposition(...args),
     hasPending,
-    readAndApply: (...args) => feed.readAndApply(...args),
+    readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
     syncLayout: () => pageGeometry.refreshLayout(),
     patchLocations: [
       keepLocation(
@@ -375,12 +377,14 @@ function createApplication({
     // the gesture before transport or leave later sends behind an unanswered entry.
     try {
       // A reaction announces its own emoji and place as it is sent (records/thread/actions.js).
-      if (isThreadEvent(entry.event) && !entry.event.emoji) announce("Message added");
-      if (entry.event.kind === "edit") announce("Message edited");
+      if (isThreadEvent(entry.event) && !entry.event.emoji)
+        getService(Notifications).announce("Message added");
+      if (entry.event.kind === "edit")
+        getService(Notifications).announce("Message edited");
     } catch (error) {
-      reportPageError(error, "optimistic presentation");
+      getService(LayerClient).reportPageError(error, "optimistic presentation");
     } finally {
-      delivery.drain();
+      getService(Delivery).drain();
     }
   }
 
@@ -392,7 +396,7 @@ function createApplication({
     named: (entry, says) => {
       undo.retainGesture(entry.event.attempt, { says });
       void entry.answer.then((admitted) => {
-        if (admitted) announce(says);
+        if (admitted) getService(Notifications).announce(says);
       });
     },
     withdraw: (candidate) => undo.withdraw(candidate),
@@ -412,7 +416,10 @@ function createApplication({
   const markRead = async (messages                  ) => {
     applicationState.markRead(messages);
     try {
-      return await deliverBookkeeping({ kind: "read", messages }, receiveState);
+      return await getService(Delivery).deliverBookkeeping(
+        { kind: "read", messages },
+        receiveState,
+      );
     } finally {
       applicationState.settleMarkRead(messages);
     }
@@ -420,9 +427,9 @@ function createApplication({
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
   // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
-  createSinceSeen({
+  const sinceSeenLayer = SinceSeen.layer({
     markSeen: (revision) =>
-      deliverBookkeeping({ kind: "seen", revision }, receiveState),
+      getService(Delivery).deliverBookkeeping({ kind: "seen", revision }, receiveState),
   });
   const read = createReadTracking({
     markRead,
@@ -637,34 +644,35 @@ function createApplication({
     read,
     onPrimaryChange: threadDestinations.cancelOpen,
   });
-  const installedState = createStateApplication({
+  const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
     accountPending: ledger.present,
   });
-
-  stateApplication = installedState;
 
   const flushQueuedInvalidation = () => {
     if (!queuedInvalidation || stateApplying()) return Promise.resolve();
     queuedInvalidation = false;
     return invalidateDom();
   };
-  const receiveState = (state                                                   ) =>
-    installedState
+  const receiveState = (state                ) =>
+    getService(StateApplication)
       .receiveState(state)
       // External wakes read the latest semantic root, including local gestures made
       // while an accepted reading was still preparing its views.
       .finally(() => flushQueuedInvalidation().catch(() => undefined));
 
-  delivery = createDelivery({
+  const deliveryLayer = Delivery.layer({
     ledger,
     applyAcceptedState: receiveState,
     settleRejected: async (entry, state) => {
       if (state)
         await receiveState(state).catch((error) =>
-          reportCarried(error, "state in refused event response"),
+          getService(LayerClient).reportCarried(
+            error,
+            "state in refused event response",
+          ),
         );
-      return installedState.runSerialized(async () => {
+      return getService(StateApplication).runSerialized(async () => {
         const dependents = ledger.refuse(entry);
         await invalidateDom().finally(() =>
           applicationState.markDrawn([
@@ -683,13 +691,11 @@ function createApplication({
     },
   });
 
-  feed = createStateFeed({
+  const stateFeedLayer = StateFeed.layer({
     prepareActivation: (state) => version.prepareActivation(state),
-    stateInHand: installedState.stateInHand,
-    stateApplying,
     invalidateDom,
     receiveState,
-  });
+  }).pipe(Layer.provideMerge(stateApplicationLayer));
 
   const threadSurfaceCommands = {
     invalidate: invalidateDom,
@@ -1068,6 +1074,10 @@ function createApplication({
     );
 
   const layer = Layer.mergeAll(
+    trafficWatchLayer,
+    stateFeedLayer,
+    deliveryLayer,
+    sinceSeenLayer,
     Layer.succeed(ThreadActions, {
       readThreads: readThreadsWithComposing,
       composeThread,
@@ -1107,7 +1117,6 @@ function createApplication({
     mountAnnotations,
     mountRead: read.mount,
     presentThread,
-    startFeed: feed.startFeed,
     version,
     floatingPanel,
     responseSurface,

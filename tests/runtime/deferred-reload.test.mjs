@@ -38,11 +38,14 @@ prefocused.type = "text";
 document.body.append(prefocused);
 prefocused.focus();
 
+const { provideCoreServices } = await import("./core-services.mjs");
+provideCoreServices();
+const { getService } = await import("/runtime/base/document-context.js");
 const { isTyping, onCurrentLocation, whenNotTyping } =
   await import("/runtime/dom/focus.js");
-const { admitResponse, deliveryReloading, postEvent, revealLayer } =
-  await import("/runtime/transport/layer-client.js");
-revealLayer();
+const { LayerClient } = await import("/runtime/transport/layer-client.js");
+const layerClient = () => getService(LayerClient);
+layerClient().revealLayer();
 
 // `promise`, or a failure naming `what` where it hasn't settled in ten seconds, far
 // longer than any step here takes, so a step that never comes fails rather than hangs.
@@ -213,12 +216,12 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     const answer = new Response("{}", {
       headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
     });
-    assert.equal(deliveryReloading(), false);
-    assert.equal(admitResponse(answer), false);
-    assert.equal(deliveryReloading(), true);
+    assert.equal(layerClient().deliveryReloading(), false);
+    assert.equal(layerClient().admitResponse(answer), false);
+    assert.equal(layerClient().deliveryReloading(), true);
 
     const callsBefore = fetchCalls;
-    const posted = await postEvent({ kind: "comment", text: "deferred" });
+    const posted = await layerClient().postEvent({ kind: "comment", text: "deferred" });
     assert.equal(posted, null);
     assert.equal(fetchCalls, callsBefore);
 

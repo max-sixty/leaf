@@ -31,7 +31,10 @@ window.lfStorage.tabStore = {
   keys: () => [...tabMemory.keys()],
 };
 
-const { composerCtx, composerPayload, draftsAtom, hearDrafts } =
+const { provideCoreServices } = await import("./core-services.mjs");
+provideCoreServices();
+const { getService } = await import("/runtime/base/document-context.js");
+const { Drafts, composerCtx, composerPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
 const { documentStage } = await import("/runtime/state/semantic-state.js");
@@ -91,7 +94,7 @@ const elsewhere = async (drafts) => {
       ]),
     ),
   };
-  hearDrafts({ store: "store", version });
+  getService(Drafts).hearDrafts({ store: "store", version });
   // The read answers in its own microtasks and the threads paint in the pass after it.
   await new Promise((resolve) => setTimeout(resolve, 0));
 };

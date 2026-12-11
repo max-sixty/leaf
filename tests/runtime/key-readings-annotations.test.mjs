@@ -7,6 +7,7 @@
    `get`, as an element's reflection and a view do. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";

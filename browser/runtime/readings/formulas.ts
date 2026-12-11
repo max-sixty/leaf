@@ -24,7 +24,8 @@
    formula keeps a code block's Copy, which copies its LaTeX. A source Temml refuses keeps
    showing as written, and the refusal goes to the page's log, where its agent reads it
    (`reportPageError`). */
-import { reportPageError } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import { inBaseLayer } from "../base/base-layer.js";
 import { elementsIn } from "../base/elements-in.js";
 import { keeps } from "../lib/keeps.js";
@@ -88,7 +89,10 @@ export const loadFormulas = () =>
       return true;
     },
     (err) => {
-      reportPageError(err, "Temml failed to load, so formulas show their LaTeX");
+      getService(LayerClient).reportPageError(
+        err,
+        "Temml failed to load, so formulas show their LaTeX",
+      );
       return false;
     },
   ));
@@ -161,7 +165,7 @@ export async function typesetFormulas(root: Document | DocumentFragment | Elemen
     const host = formulaElement(code.textContent, display, (err) => {
       // A refusal of the source is the author's to fix, and its message, which quotes
       // the source, is the whole of what they need.
-      reportPageError(
+      getService(LayerClient).reportPageError(
         err instanceof Error && err.name === "ParseError" ? err.message.trim() : err,
         "A formula failed to typeset",
       );

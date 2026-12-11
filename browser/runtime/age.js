@@ -51,7 +51,8 @@
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
 import { documentRuntime } from "./base/effect-runtime.js";
-import { agePreview, agoAt, clockNow, clockAtom } from "./state/presence.js";
+import { getService } from "./base/document-context.js";
+import { agePreview, agoAt, clockAtom, Presence } from "./state/presence.js";
 
 const unbroken = new CSSStyleSheet();
 unbroken.replaceSync(":host { white-space: nowrap; }");
@@ -76,7 +77,7 @@ customElements.define(
 
     // The words for the page's clock as it stands.
     #paint() {
-      const words = `\ufeff${agoAt(this.#moment, clockNow())}`;
+      const words = `\ufeff${agoAt(this.#moment, getService(Presence, this.ownerDocument).clockNow())}`;
       if (this.#words.data !== words) this.#words.data = words;
     }
 

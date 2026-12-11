@@ -8,10 +8,11 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { makeCoreServicesLayer } from "./core-services.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -19,13 +20,14 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
-const { revealLayer } = await import("/runtime/transport/layer-client.js");
+const { LayerClient } = await import("/runtime/transport/layer-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
-const { createDelivery } = await import("/runtime/host/delivery.js");
+const { Delivery } = await import("/runtime/host/delivery.js");
 
-revealLayer();
 applicationState.identify(1);
 applicationState.captureDocument({
   ...applicationState.peek().document,
@@ -56,20 +58,27 @@ function setupDelivery(t) {
   const applied = [];
   const rejected = [];
   const settled = [];
-  const delivery = createDelivery({
-    ledger,
-    applyAcceptedState: async (state) => {
-      applied.push(state);
-    },
-    settleRejected: async (entry, state) => {
-      rejected.push({ attempt: entry.event.attempt, state });
-      return ledger.refuse(entry);
-    },
-    settlementChanged: (entry, accepted) => {
-      settled.push({ attempt: entry.event.attempt, accepted });
-    },
-  });
+  const core = makeCoreServicesLayer(document);
+  const restoreDelivery = provideDocumentLayer(
+    document,
+    Delivery.layer({
+      ledger,
+      applyAcceptedState: async (state) => {
+        applied.push(state);
+      },
+      settleRejected: async (entry, state) => {
+        rejected.push({ attempt: entry.event.attempt, state });
+        return ledger.refuse(entry);
+      },
+      settlementChanged: (entry, accepted) => {
+        settled.push({ attempt: entry.event.attempt, accepted });
+      },
+    }).pipe(Layer.provideMerge(core)),
+  );
+  getService(LayerClient).revealLayer();
+  const delivery = getService(Delivery);
   t.after(() => {
+    restoreDelivery();
     window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;

@@ -15,9 +15,16 @@ canonical.rel = "canonical";
 canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
+const { provideCoreServices, makeCoreServicesLayer } =
+  await import("./core-services.mjs");
+provideCoreServices();
+const { Layer } = await import("/vendor/effect-ui.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+const { StateApplication } = await import("/runtime/host/state-application.js");
 const {
+  StateFeed,
   beginRead,
-  createStateFeed,
   requestRead,
   releaseReadSlot,
   observeNews,
@@ -26,6 +33,16 @@ const {
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
 const { runtime } = await import("/runtime/state/context.js");
+const startFeed = (t, options, present, initialRead) => {
+  const core = makeCoreServicesLayer(document);
+  const appLayer = StateApplication.layer({
+    prepareActivation: options.prepareActivation ?? (async () => null),
+    accountPending: () => {},
+  }).pipe(Layer.provideMerge(core));
+  const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
+  t.after(provideDocumentLayer(document, feedLayer));
+  getService(StateFeed).startFeed(present, initialRead);
+};
 // The feed's answers are adopted into one identified document.
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -135,14 +152,18 @@ test("a return stays interrupted until its refreshed reading is actually present
         painted.push(readingIsContinuous());
         applying = false;
       };
-      const feed = createStateFeed({
-        stateApplying: () => applying,
-        stateInHand: () => runtime.state,
-        invalidateDom: async () => {},
-        receiveState,
-        prepareActivation: async () => null,
-      });
-      feed.startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+      startFeed(
+        t,
+        {
+          stateApplying: () => applying,
+          stateInHand: () => runtime.state,
+          invalidateDom: async () => {},
+          receiveState,
+          prepareActivation: async () => null,
+        },
+        async () => {},
+        Promise.resolve({ state: state("initial") }),
+      );
       await setImmediate();
       visibility("hidden");
       news = "first";
@@ -224,13 +245,18 @@ test("the page asks for no reading it already has in hand", async (t) => {
     preparing.set(reading, Promise.withResolvers());
     return () => preparing.get(reading).resolve();
   };
-  createStateFeed({
-    stateApplying: () => false,
-    stateInHand: () => inHand ?? runtime.state,
-    invalidateDom: async () => {},
-    receiveState,
-    prepareActivation: async () => null,
-  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => inHand ?? runtime.state,
+      invalidateDom: async () => {},
+      receiveState,
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
   await setImmediate();
   assert.equal(reads(), 0);
 
@@ -351,13 +377,18 @@ test("a read waits while the news answers and ends when a look does not", async 
       init.signal.addEventListener("abort", () => reject(init.signal.reason)),
     );
   });
-  createStateFeed({
-    stateApplying: () => false,
-    stateInHand: () => runtime.state,
-    invalidateDom: async () => {},
-    receiveState: async (answer) => applicationState.adopt(answer),
-    prepareActivation: async () => null,
-  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => runtime.state,
+      invalidateDom: async () => {},
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
   await setImmediate();
   news = "moved";
   looks.at(-1)();
@@ -411,13 +442,18 @@ test("another page's change reads the list of pages, never this page's state", a
       (call) => new URL(call.arguments[0]).pathname === route,
     ).length;
   const titles = () => leavesRows(readAtom).map((row) => row.title);
-  createStateFeed({
-    stateApplying: () => false,
-    stateInHand: () => runtime.state,
-    invalidateDom: async () => {},
-    receiveState: async (answer) => applicationState.adopt(answer),
-    prepareActivation: async () => null,
-  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => runtime.state,
+      invalidateDom: async () => {},
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
   await setImmediate();
   looks.at(-1)();
   await setImmediate();
@@ -503,13 +539,18 @@ test("a read of the list still out ends when the news names another or hears not
     await setImmediate();
     await setImmediate();
   };
-  createStateFeed({
-    stateApplying: () => false,
-    stateInHand: () => runtime.state,
-    invalidateDom: async () => {},
-    receiveState: async (answer) => applicationState.adopt(answer),
-    prepareActivation: async () => null,
-  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => runtime.state,
+      invalidateDom: async () => {},
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
   await setImmediate();
 
   // A read the server never answers holds no later reading back.

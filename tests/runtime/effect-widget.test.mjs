@@ -43,9 +43,10 @@ import {
   PageNavigation,
   ThreadActions,
 } from "/runtime/host/app-services.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
-import { mountChrome, provideDocumentLayer } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";

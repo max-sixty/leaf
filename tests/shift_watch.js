@@ -2532,11 +2532,27 @@
   const judgeAim = (rendering) => {
     const aim = rendering.aim;
     if (!aim?.scrolled || aim.foreign) return;
+    const typedControl = (node) =>
+      node instanceof Element &&
+      (node.matches("textarea, leaf-text, [role='textbox'], [role='searchbox']") ||
+        node.isContentEditable ||
+        (node instanceof HTMLInputElement &&
+          ![
+            "button",
+            "checkbox",
+            "color",
+            "file",
+            "hidden",
+            "image",
+            "radio",
+            "range",
+            "reset",
+            "submit",
+          ].includes(node.type)));
     if (
       aim.event.type === "keydown" &&
       (!aim.event.defaultPrevented ||
-        (caretKeys.includes(aim.event.key) &&
-          Reflect.get(window, Symbol.for("leaf.inputs"))?.typesText(aim.node)))
+        (caretKeys.includes(aim.event.key) && typedControl(aim.node)))
     ) {
       rendering.aim = null;
       return;

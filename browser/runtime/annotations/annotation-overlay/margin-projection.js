@@ -93,7 +93,8 @@ import {
 } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
 
-import { clockNow } from "../../state/presence.js";
+import { Presence } from "../../state/presence.js";
+import { getService } from "../../base/document-context.js";
 import {
   contributionEntry,
   contributionEntryRecord,
@@ -852,7 +853,7 @@ export function createMarginProjection({
                 ? () =>
                     contributionPreview(
                       node,
-                      sourceItem(aged)?.says?.(clockNow()) ?? line,
+                      sourceItem(aged)?.says?.(getService(Presence).clockNow()) ?? line,
                     )
                 : null,
       },

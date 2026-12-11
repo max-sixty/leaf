@@ -171,5 +171,26 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
   return runtime;
 }
 
+export const syncScheduler = Layer.succeed(
+  Scheduler.Scheduler,
+  new Scheduler.MixedScheduler("sync"),
+);
+
+export const defectLoggerLayer = (reportDefect: DefectReporter) =>
+  Logger.layer(
+    [
+      Logger.make(({ logLevel, message, cause }) => {
+        if (logLevel !== "Error" && logLevel !== "Fatal") return;
+        if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
+        const label = (Array.isArray(message) ? message : [message])
+          .map(String)
+          .join(" ");
+        const reason = cause.reasons.length ? Cause.squash(cause) : label;
+        setTimeout(() => reportedFailure(reason) || reportDefect(reason, label));
+      }),
+    ],
+    { mergeWithExisting: true },
+  );
+
 /** The current page document's shared Effect runtime. */
 export const documentRuntime: DocumentRuntime = documentRuntimeFor(document);

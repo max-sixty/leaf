@@ -28,7 +28,8 @@
    (glossary.md, "Reader-facing words"). */
 import { inputCount } from "../../dom/focus-targets.js";
 import { randomId } from "../../base/ids.js";
-import { notice } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications,                  } from "../../transport/notifications.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -36,7 +37,6 @@ import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 import { readAtom,               } from "../../base/state-atom.js";
-
 
 
 
@@ -91,7 +91,9 @@ export async function settleThread({
     : anyOpenThread(readAtom)
       ? `Resolved ${named}`
       : "All threads resolved";
-  notice(said, { press: nextStep(!resolved, undo.offerUndo(attempt)) });
+  getService(Notifications).notice(said, {
+    press: nextStep(!resolved, undo.offerUndo(attempt)),
+  });
   await landGesture({
     land,
     answer,

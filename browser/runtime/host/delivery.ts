@@ -6,23 +6,31 @@
    never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
-import { Effect, Schedule, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  Context,
+  Effect,
+  FiberHandle,
+  HttpClient,
+  Layer,
+  Schedule,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
 import {
+  LayerClient,
   completeState,
   heldReading,
-  postEvent,
-  reportCarried,
+  type CompletedState,
+  type LayerClientService,
+  type StateAnswer,
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
-import { holdingError, raiseError } from "../transport/errors.js";
+import { Errors, type ErrorsService } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand, ServedEventAnswer } from "../../types/contract.js";
-import type { CompletedState, StateAnswer } from "../transport/layer-client.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
 
 const RETRY_MS = 2000;
@@ -68,15 +76,13 @@ type DeliveryResult = {
   state?: State;
 };
 type Ledger = ReturnType<typeof createPendingLedger>;
-const applyAnswerState = (apply: ApplyState, state: State) =>
-  apply(state).catch((error) => reportCarried(error, "state in event response"));
+const applyAnswerState = (
+  apply: ApplyState,
+  state: State,
+  reportCarried: LayerClientService["reportCarried"],
+) => apply(state).catch((error) => reportCarried(error, "state in event response"));
 
-export function createDelivery({
-  ledger,
-  applyAcceptedState,
-  settleRejected,
-  settlementChanged,
-}: {
+export type DeliveryOptions = Readonly<{
   ledger: Ledger;
   applyAcceptedState: ApplyState;
   settleRejected: (
@@ -84,12 +90,38 @@ export function createDelivery({
     state: State | undefined,
   ) => Promise<ReturnType<Ledger["refuse"]>>;
   settlementChanged: (entry: Entry, accepted: Event | null) => void;
-}) {
-  const drainHandle = documentRuntime.makeHandle("event delivery");
+}>;
 
+export type DeliveryService = Readonly<{
+  drain: () => void;
+  drainEffect: Effect.Effect<void>;
+  deliverBookkeeping: (
+    event: BrowserCommand,
+    applyState: ApplyState,
+  ) => Promise<"accepted" | "refused" | "unreached">;
+}>;
+
+function createDelivery({
+  ledger,
+  applyAcceptedState,
+  settleRejected,
+  settlementChanged,
+  layerClient,
+  errors,
+  httpClient,
+  runDrain,
+}: DeliveryOptions & {
+  layerClient: LayerClientService;
+  errors: ErrorsService;
+  httpClient: HttpClient.HttpClient;
+  runDrain: (
+    effect: Effect.Effect<void, never, never>,
+    options?: { readonly onlyIfMissing?: boolean },
+  ) => unknown;
+}) {
   const attemptOnce = (
     entry: Entry,
-    retrying: ReturnType<typeof holdingError>,
+    retrying: ReturnType<ErrorsService["holdingError"]>,
   ): Effect.Effect<DeliveryResult, DeliveryRetry> =>
     Effect.gen(function* () {
       const event = ledger.nameEvents(entry);
@@ -99,10 +131,9 @@ export function createDelivery({
       const kind = eventKindWord(event);
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
-      const answered = yield* Effect.tryPromise({
-        try: () => postEvent(event, held),
-        catch: () => new DeliveryRetry({}),
-      }).pipe(
+      const answered = yield* layerClient.postEventEffect(event, held).pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
             // A refused key ends only when the user opens the link, so say that rather
@@ -136,7 +167,11 @@ export function createDelivery({
         if (accepted)
           return {
             accepted,
-            application: applyAnswerState(applyAcceptedState, state),
+            application: applyAnswerState(
+              applyAcceptedState,
+              state,
+              layerClient.reportCarried,
+            ),
           };
       }
       if (
@@ -155,7 +190,7 @@ export function createDelivery({
 
   const retryUntilSettled = (
     entry: Entry,
-    retrying: ReturnType<typeof holdingError>,
+    retrying: ReturnType<ErrorsService["holdingError"]>,
   ): Effect.Effect<DeliveryResult> =>
     attemptOnce(entry, retrying).pipe(
       Effect.retry(Schedule.spaced(RETRY_MS)),
@@ -168,7 +203,7 @@ export function createDelivery({
   // `raceFirst` lets an unexpected defect fail fast instead of waiting on `entry.read`.
   const deliver = (entry: Entry): Effect.Effect<DeliveryResult> =>
     Effect.acquireUseRelease(
-      Effect.sync(() => holdingError()),
+      Effect.sync(() => errors.holdingError()),
       (retrying) =>
         Effect.raceFirst(
           retryUntilSettled(entry, retrying),
@@ -201,7 +236,7 @@ export function createDelivery({
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            reportCarried(error, "event settlement");
+            layerClient.reportCarried(error, "event settlement");
             return dependents;
           }),
         ),
@@ -237,7 +272,7 @@ export function createDelivery({
               const { said, field, press } = keepRefusedWords(
                 refused.map(({ attempt }) => attempt),
               );
-              raiseError(said ? `${refusal}. ${said}` : refusal, {
+              errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
                 subject: field,
                 press,
               });
@@ -249,7 +284,7 @@ export function createDelivery({
   });
 
   const drain = () => {
-    drainHandle.run(drainEffect, { onlyIfMissing: true });
+    runDrain(drainEffect, { onlyIfMissing: true });
   };
 
   return { drain, drainEffect };
@@ -258,14 +293,15 @@ export function createDelivery({
 // Send one bookkeeping event and apply the state its answer carries. Resolves
 // "accepted" once that state is applied, "refused" when the server's answer is final,
 // and "unreached" when no complete answer came back, which a later send may still get.
-export async function deliverBookkeeping(
+async function deliverBookkeeping(
   event: BrowserCommand,
   applyState: ApplyState,
-) {
+  layerClient: LayerClientService,
+): Promise<"accepted" | "refused" | "unreached"> {
   const held = heldReading();
   let answered;
   try {
-    answered = await postEvent(event, held);
+    answered = await layerClient.postEvent(event, held);
   } catch {
     return "unreached";
   }
@@ -274,10 +310,43 @@ export async function deliverBookkeeping(
   const { response } = answered;
   const answer: EventAnswer = answered.decoded.answer;
   if (answer.state)
-    await applyAnswerState(applyState, completeState(answer.state, held));
+    await applyAnswerState(
+      applyState,
+      completeState(answer.state, held),
+      layerClient.reportCarried,
+    );
   return acceptedAnswer(response, answer)
     ? "accepted"
     : refusedAnswer(answer)
       ? "refused"
       : "unreached";
+}
+
+export class Delivery extends Context.Service<Delivery, DeliveryService>()(
+  "leaf/Delivery",
+) {
+  static readonly layer = (options: DeliveryOptions) =>
+    Layer.effect(
+      Delivery,
+      Effect.gen(function* () {
+        const layerClient = yield* LayerClient;
+        const errors = yield* Errors;
+        const httpClient = yield* HttpClient.HttpClient;
+        const drainHandle = yield* FiberHandle.make<void>();
+        const runDrain = yield* FiberHandle.runtime(drainHandle)<never>();
+        const { drain, drainEffect } = createDelivery({
+          ...options,
+          layerClient,
+          errors,
+          httpClient,
+          runDrain,
+        });
+        return {
+          drain,
+          drainEffect,
+          deliverBookkeeping: (event, applyState) =>
+            deliverBookkeeping(event, applyState, layerClient),
+        };
+      }),
+    );
 }

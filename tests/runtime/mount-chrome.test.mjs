@@ -10,6 +10,7 @@ import {
   Atom,
   AtomRegistry,
   BrowserHost,
+  Command,
   Component,
   Effect,
   Exit,
@@ -31,11 +32,32 @@ import {
   createDocumentPass,
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import {
+  bindDocumentContext,
+  getService,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
+import { aboutOpening } from "/runtime/panel/page-about.js";
+import { mountDocument } from "/runtime/document-root.js";
+import {
+  pageBodyAttributesAtom,
+  pageSourceAtom,
+  sealed,
+} from "/runtime/state/page-source.js";
+import { DocumentConfig } from "/runtime/state/context.js";
+import { Presence } from "/runtime/state/presence.js";
+import { leafHttpLayer } from "/runtime/transport/http.js";
+import { Traffic } from "/runtime/transport/traffic.js";
+import { InteractionLog } from "/runtime/transport/interaction-log.js";
+import { seatLayer } from "/runtime/host/widget-seat.js";
+import { Errors, errorsAtom } from "/runtime/transport/errors.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 import {
   Adopt,
-  attachDevTools,
   mountChrome,
   mountRoot,
+  withDevToolsFrame,
 } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
@@ -544,7 +566,7 @@ test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllab
     }),
   );
   const doc = document.implementation.createHTMLDocument("devtools");
-  await attachDevTools(doc, devToolsLayer);
+  t.after(provideDocumentLayer(doc, withDevToolsFrame(doc, devToolsLayer)));
   const scope = Scope.makeUnsafe();
   const box = doc.createElement("div");
   doc.body.append(box);
@@ -686,4 +708,122 @@ test("Node runtime tests load Effect UI dev checks and reject duplicate sibling 
   }
   assert.equal(failures.length, 1);
   assert.match(failures[0], /two siblings share the key span\[dup\]/);
+});
+
+test("a gesture's Commands run in the task that handles it", async (t) => {
+  const events = [];
+  let laterTask = false;
+  const settled = Promise.withResolvers();
+  const GestureStep = Command.make("GestureStep", {}, () =>
+    Effect.gen(function* () {
+      events.push("command-sync");
+      yield* Effect.yieldNow;
+      events.push("command-yielded");
+      settled.resolve();
+    }).pipe(Effect.as(Component.noop)),
+  );
+  const Msg = UiSchema.TaggedEnum({ Clicked: {} });
+  const GestureButton = Html.component({
+    name: "GestureButton",
+    model: Schema.Struct({ count: Schema.Number }),
+    message: Msg,
+  }).make({
+    init: () => ({ count: 0 }),
+    update: {
+      Clicked: ($) => $.evolve({ count: (n) => n + 1 }).run(GestureStep.make({})),
+    },
+    view: (h, model) =>
+      h.button.on("click", Msg.Clicked()).children(String(model.count)),
+  });
+
+  const box = document.createElement("div");
+  document.body.append(box);
+  const scope = Scope.makeUnsafe();
+  const timer = setTimeout(() => {
+    laterTask = true;
+  }, 0);
+  t.after(() => {
+    clearTimeout(timer);
+    Effect.runSync(Scope.close(scope, Exit.void));
+    box.remove();
+  });
+  Effect.runSync(
+    mountRoot(GestureButton, {}, box, { key: "gesture-task" }).pipe(
+      Scope.provide(scope),
+    ),
+  );
+
+  /** @type {HTMLButtonElement} */ (box.querySelector("button")).click();
+  events.push("after-click");
+  assert.equal(laterTask, false);
+  assert.deepEqual(events, ["command-sync", "after-click"]);
+
+  await settled.promise;
+  assert.equal(laterTask, false);
+  assert.equal(box.querySelector("button")?.textContent, "1");
+  assert.deepEqual(events, ["command-sync", "after-click", "command-yielded"]);
+});
+
+test("mountDocument replaces parsed body, binds document context, and wires ReportAboutError to Errors", async (t) => {
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const staleBody = document.body;
+  staleBody.innerHTML = "<p>Stale pre-upgrade body</p>";
+  documentRuntime.registry.set(pageBodyAttributesAtom, { "data-page-body": "live" });
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Rendered body"] }),
+  ]);
+
+  const foundation = Layer.mergeAll(
+    DocumentConfig.layer(document),
+    leafHttpLayer,
+    Presence.layer,
+    Traffic.layer(),
+    seatLayer,
+  );
+  const telemetry = Layer.mergeAll(InteractionLog.layer, Notifications.layer).pipe(
+    Layer.provideMerge(foundation),
+  );
+  const rootLayer = bindDocumentContext(document).pipe(
+    Layer.provideMerge(Errors.layer.pipe(Layer.provideMerge(telemetry))),
+  );
+  mountDocument(rootLayer);
+
+  assert.equal(staleBody.isConnected, false);
+  assert.equal(document.body.getAttribute("data-page-body"), "live");
+  assert.match(document.body.textContent ?? "", /Rendered body/);
+  assert.ok(document.documentElement.querySelector(":scope > .lf-chrome"));
+
+  const errors = getService(Errors);
+  const raised = errors.raiseError("composition error");
+  assert.equal(
+    documentRuntime.registry
+      .get(errorsAtom)
+      .some((entry) => entry.message === "composition error"),
+    true,
+  );
+  raised.clear();
+
+  // Opening About without LayerClient fails inside AboutView and routes through ReportAboutError -> Errors.
+  documentRuntime.registry.set(aboutOpening, {
+    key: 1,
+    intent: () => ({ active: true }),
+  });
+  for (let i = 0; i < 8; i++) {
+    if (
+      documentRuntime.registry
+        .get(errorsAtom)
+        .some((entry) => entry.message.startsWith("About this page could not open:"))
+    )
+      break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(
+    documentRuntime.registry
+      .get(errorsAtom)
+      .some((entry) => entry.message.startsWith("About this page could not open:")),
+    true,
+  );
+  assert.equal(documentRuntime.registry.get(aboutOpening), null);
+  getService(Errors).dismissErrors();
 });

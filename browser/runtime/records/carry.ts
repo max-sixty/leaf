@@ -50,6 +50,7 @@
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
+import { TEXT_BOX } from "../dom/control-selectors.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -76,7 +77,42 @@ import type { Caret } from "../base/held-place.js";
 // the host.
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
-const { controlState, putControlState } = inputs;
+const { controlState } = inputs;
+
+const holdsTick = (node: Element): node is HTMLInputElement =>
+  node instanceof HTMLInputElement &&
+  (node.type === "checkbox" || node.type === "radio");
+
+const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
+  node instanceof HTMLElement &&
+  (node.matches(TEXT_BOX) ||
+    (node instanceof HTMLInputElement &&
+      node.type !== "file" &&
+      node.type !== "password" &&
+      !holdsTick(node)));
+
+// A select takes back the chosen options it still has. Where it has none of them, as
+// after a revision that took the chosen option away, it keeps what it shows. A control
+// already holding the state is left unwritten, since a reload puts the state back
+// twice, around the page's own startup scripts (features/version-continuity.js).
+function putControlState(
+  node: Element,
+  state: NonNullable<ReturnType<typeof controlState>>,
+) {
+  if (node instanceof HTMLDetailsElement && "open" in state) {
+    if (node.open !== state.open) node.open = state.open;
+  } else if (node instanceof HTMLSelectElement && "chosen" in state) {
+    const chosen = new Set(state.chosen);
+    const options = [...node.options];
+    if (chosen.size && !options.some((option) => chosen.has(option.value))) return;
+    for (const option of options)
+      if (option.selected !== chosen.has(option.value))
+        option.selected = chosen.has(option.value);
+  } else if (holdsTick(node) && "checked" in state) {
+    if (node.checked !== state.checked) node.checked = state.checked;
+  } else if (holdsValue(node) && "value" in state && node.value !== state.value)
+    node.value = state.value;
+}
 
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by

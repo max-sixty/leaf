@@ -36,6 +36,12 @@ export const hear = (listener: () => void) => {
 };
 export const tell = () => heard.forEach((listener) => listener());
 """
+BRIDGE = """\
+import { getService as resolveService } from "./base/document-context.js";
+export function bridgedRead(Svc) {
+  return resolveService(Svc);
+}
+"""
 
 
 def run(option):
@@ -91,8 +97,9 @@ def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypa
     assert run("--check").exit_code == 0
 
     # A reviewed class's growth is reported, not refused.
-    module.write_text(OWNER.replace("createOwner", "makeOwner") + LISTENERS)
+    module.write_text(OWNER.replace("createOwner", "makeOwner") + LISTENERS + BRIDGE)
     heard = run("--write")
     assert heard.exit_code == 0
     assert "Check by review" in heard.output
     assert "browser/runtime/owner.ts\theard\t+1" in heard.output
+    assert "browser/runtime/owner.ts\tbridgedRead\t+1" in heard.output

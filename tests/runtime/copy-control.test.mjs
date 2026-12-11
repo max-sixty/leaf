@@ -2,6 +2,7 @@
  * (transport/copy-control.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";

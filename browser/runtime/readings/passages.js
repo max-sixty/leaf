@@ -169,7 +169,8 @@ import {
   pagePresented,
   pageUpgraded,
 } from "../base/page-paint.js";
-import { reportPageError } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {
   applicationState,
@@ -485,7 +486,7 @@ function refusesBareText(root            ) {
   const refusal = bareTextRefusal(bare);
   if (refusals.has(refusal.message)) return true;
   refusals.add(refusal.message);
-  reportPageError(refusal);
+  getService(LayerClient).reportPageError(refusal);
   if (!pageUpgraded())
     window.dispatchEvent(
       new CustomEvent("lf-startup-failed", {
@@ -1987,13 +1988,14 @@ function hear(records                           ) {
   const written = new Set      ();
   const ids = new Set        ();
   const renamed = new Set         ();
+  const addedIds = new Set         ();
+  const removedIds = new Set         ();
   const beneath = new Set      ();
   // What arrived in a shadow tree, wherever that tree stands now (`markSlots`).
   const arrived = new Set      ();
   // The ids an element and what it holds bear, where an id is looked for
-  // (`elementById`).
-  const idsUnder = (node      ) => {
-    if (!isElement(node)) return;
+  // (`elementById`), scanning only outermost roots per batch.
+  const idsUnder = (node         ) => {
     if (node.id) ids.add(node.id);
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
   };
@@ -2018,8 +2020,9 @@ function hear(records                           ) {
         renamed.add(target);
       }
       if (record.type === "childList") {
-        record.addedNodes.forEach(idsUnder);
-        record.removedNodes.forEach(idsUnder);
+        for (const node of record.addedNodes) if (isElement(node)) addedIds.add(node);
+        for (const node of record.removedNodes)
+          if (isElement(node)) removedIds.add(node);
       }
     }
     if (record.type === "childList") {
@@ -2063,6 +2066,14 @@ function hear(records                           ) {
         walk(declaredRoot(node) ?? node, (text) => written.add(text));
   }
   markSlots(arrived);
+  for (const batch of [addedIds, removedIds]) {
+    if (!batch.size) continue;
+    const covered = overOneOf(batch, (at) => {
+      const host = shadowHost(at);
+      return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
+    });
+    for (const node of batch) if (!covered(node)) idsUnder(node);
+  }
   forgetPartsBeneath(beneath);
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();

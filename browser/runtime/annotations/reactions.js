@@ -59,7 +59,8 @@ import {
 } from "../readings/anchor-resolution.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
-import { announce } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
@@ -85,7 +86,7 @@ import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
-import { raiseError } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 
 
@@ -468,7 +469,7 @@ export function createReactionController({
           reactRaised = false;
           reactSurface.set(null);
           openLayer(reactLayer, null);
-          raiseError("That reaction target is no longer available");
+          getService(Errors).raiseError("That reaction target is no longer available");
           return;
         }
         reactSurface.set(marginSurface);
@@ -506,7 +507,9 @@ export function createReactionController({
         picker.palette.querySelector(".lf-react");
       if (first) focusDestination(first, "move");
     }
-    announce(() => ["React", saying(REACT.rows)].filter(Boolean).join(" — "));
+    getService(Notifications).announce(() =>
+      ["React", saying(REACT.rows)].filter(Boolean).join(" — "),
+    );
     repaint();
   }
 

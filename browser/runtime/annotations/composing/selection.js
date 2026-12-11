@@ -71,11 +71,12 @@ import { bindQueuedWork } from "../../lib/queued-work.js";
 
 import { elementById } from "../../readings/passages.js";
 
-import { notice } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
 import { sentDrawing } from "./drawing-record.js";
 import { commitPoint } from "../../readings/pointed-place.js";
 import { textField } from "./text-field.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
 import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { landSent } from "../../records/thread/landing.js";
@@ -401,7 +402,9 @@ export function createSelectionComposer({
     if (suggestionMode && syncComposer.hasMedia()) {
       suggestionMode = false;
       syncSuggestMode();
-      raiseError("Remove attached images before suggesting replacement text");
+      getService(Errors).raiseError(
+        "Remove attached images before suggesting replacement text",
+      );
       focusDestination(composerInput, "return");
       return;
     }
@@ -867,7 +870,7 @@ export function createSelectionComposer({
         // press did beyond sending, and names the comment too, since it is the later
         // write to the live region and would otherwise be all a listener heard. What
         // being held means is the widget's to say, as it labelled the press.
-        if (holds) notice("Held until resolved");
+        if (holds) getService(Notifications).notice("Held until resolved");
         const revealSent = bindQueuedWork(
           (options                                      ) =>
             openPageThread(sent.id, options),

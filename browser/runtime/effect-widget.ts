@@ -44,7 +44,8 @@ import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
-import { reportPageError } from "./transport/layer-client.js";
+import { getService } from "./base/document-context.js";
+import { LayerClient } from "./transport/layer-client.js";
 import {
   drawNodes,
   sourceDataBody,
@@ -629,7 +630,7 @@ export function defineWidget<
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );
-    reportPageError(error, `undeclared widget <${tag}>`);
+    getService(LayerClient).reportPageError(error, `undeclared widget <${tag}>`);
   }
   return component;
 }

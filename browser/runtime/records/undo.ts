@@ -141,7 +141,8 @@
    route to one result with a row of its own under a phone's Navigate; and, while only a
    rewrite's Escape discarded, a timed Undo chip after the discard, a target the user
    cannot learn (transport/notifications.js). */
-import { notice } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
+import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
   readApplication,
@@ -168,10 +169,10 @@ import {
   messageWithId,
   THREAD,
 } from "./thread/selectors.js";
-import { ago, saidNow } from "../state/presence.js";
+import { ago, Presence } from "../state/presence.js";
 import { labelWords, quotedWords as quoted } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { raiseError } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
@@ -580,14 +581,14 @@ export function createUndo({
   // otherwise the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent) {
     if (!withdrawable(readAtom, event)) {
-      raiseError(WAIT);
+      getService(Errors).raiseError(WAIT);
       return null;
     }
     const taken = takes(readAtom, event);
     const written = writtenIn(event);
     return post({ kind: "undo", undoes: event.id }).then((accepted) => {
       if (accepted) {
-        notice(`Undone: ${taken}`, { holds: true });
+        getService(Notifications).notice(`Undone: ${taken}`, { holds: true });
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
         if (written)
@@ -707,7 +708,7 @@ export function createUndo({
   // replace the list.
   function settled() {
     if (!stateApplying(readAtom) && !unaccountedGesture(readAtom)) return true;
-    raiseError(WAIT);
+    getService(Errors).raiseError(WAIT);
     return false;
   }
   // Take back `event`, then leave the user at its place: for a settlement this page
@@ -739,7 +740,7 @@ export function createUndo({
     const taken = takes(readAtom, held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
-    notice(`Undone: ${taken}`, { holds: true });
+    getService(Notifications).notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
@@ -791,13 +792,13 @@ export function createUndo({
         ...discarded,
         kind: "discard",
         attempt,
-        ts: saidNow(),
+        ts: getService(Presence).saidNow(),
         before,
         message,
         widget,
       },
     ]);
-    notice("Edit discarded", { press: offerUndo(attempt) });
+    getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);
   checkRestoresDiscardWith((get, node) => {

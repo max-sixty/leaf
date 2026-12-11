@@ -13,10 +13,15 @@ const entry = document.createElement("script");
 entry.setAttribute("data-lf-entry", "");
 document.head.append(canonical, entry);
 
-const { mountSample } = await import("/runtime/host/sample.js");
+const { provideCoreServices } = await import("./core-services.mjs");
+const { getService } = await import("/runtime/base/document-context.js");
+const { SampleRuntime } = await import("/runtime/host/sample.js");
 const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
+provideCoreServices();
+const mountSample = (frame, options) =>
+  getService(SampleRuntime).mountSample(frame, options);
 markPagePresented();
 await whenArrived();
 

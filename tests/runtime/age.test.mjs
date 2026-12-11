@@ -2,17 +2,15 @@
    wrote, as the clock ticks and its moment changes, and the clock time it previews. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import "../../browser/runtime/age.js";
-import {
-  agoAt,
-  clockNow,
-  clockTime,
-  tickClock,
-} from "../../browser/runtime/state/presence.js";
+import { getService } from "/runtime/base/document-context.js";
+import { agoAt, clockTime, Presence } from "../../browser/runtime/state/presence.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
+const presence = () => getService(Presence);
 const tick = () =>
-  tickClock((message) => {
+  presence().tickClock((message) => {
     throw new Error(message);
   });
 /** @param {string} markup */
@@ -43,7 +41,7 @@ test("an age stands in place of its author's words and follows the clock", async
   await tick();
   assert.equal(shows(), "1m ago");
   // Every age reads one wording.
-  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", clockNow()));
+  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", presence().clockNow()));
 
   // Another moment shows at once, without waiting for a tick.
   age.setAttribute("datetime", "2026-11-24T15:06:00Z");

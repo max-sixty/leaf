@@ -11,10 +11,11 @@ import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
-import { saidNow } from "../../state/presence.js";
-import { writeLaunchesAgent } from "../../transport/layer-client.js";
-import { recordInteraction } from "../../transport/interaction-log.js";
-import { raiseError } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
+import { Presence } from "../../state/presence.js";
+import { LayerClient } from "../../transport/layer-client.js";
+import { InteractionLog } from "../../transport/interaction-log.js";
+import { Errors } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../obligations/answer.js";
 import type { Event, PendingCommand } from "../../../types/domain.js";
@@ -60,14 +61,17 @@ export function createCommandDispatch() {
       // Retrying the same attempt does not begin another response-time interval.
       if (!submitted.has(event.attempt)) {
         submitted.add(event.attempt);
-        recordInteraction("event_submit", { kind: event.kind, attempt: event.attempt });
+        getService(InteractionLog).record("event_submit", {
+          kind: event.kind,
+          attempt: event.attempt,
+        });
       }
-      return applicationState.enqueue(event, saidNow(), {
+      return applicationState.enqueue(event, getService(Presence).saidNow(), {
         plainText:
           isThreadEvent(event) || event.kind === "edit"
             ? messageText(event)
             : undefined,
-        launching: writeLaunchesAgent(),
+        launching: getService(LayerClient).writeLaunchesAgent(),
         answered: widgetAnswered,
       });
     },
@@ -81,7 +85,9 @@ export function createCommandDispatch() {
     const { afterEnqueue } = current();
     const entry = ledger.enqueue(event);
     if (!entry) {
-      raiseError(`Couldn't send — attempt ${event.attempt} is already in use`);
+      getService(Errors).raiseError(
+        `Couldn't send — attempt ${event.attempt} is already in use`,
+      );
       return null;
     }
     afterEnqueue(entry);

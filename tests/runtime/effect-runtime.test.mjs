@@ -32,7 +32,9 @@ import {
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
-import { tickClock } from "/runtime/state/presence.js";
+import { getService } from "/runtime/base/document-context.js";
+import { Presence } from "/runtime/state/presence.js";
+import "./boot.mjs";
 import { userChoice, userStore } from "/runtime/state/storage.js";
 import {
   documentStage,
@@ -548,8 +550,8 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
 
   const initial = documentRuntime.registry.get(statusEntryAtom);
   assert.ok(initial !== null);
-  await tickClock(() => {});
-  await tickClock(() => {});
+  await getService(Presence).tickClock(() => {});
+  await getService(Presence).tickClock(() => {});
   assert.equal(notifications, 0);
 });
 

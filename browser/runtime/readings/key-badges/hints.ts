@@ -72,7 +72,8 @@ import { keeps, layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
 import { documentHoldsKeys } from "../../dom/focus-targets.js";
-import { announce, gesture, notice } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 import type { Box } from "../../base/box.js";
 import type { Command, Step } from "../../dom/keyboard/bindings.js";
@@ -994,7 +995,9 @@ export function createHintSession<C extends { code: string }>({
       return takeCandidate(found);
     }
     hold(current);
-    announce("That target is no longer visible. The hints are reset.");
+    getService(Notifications).announce(
+      "That target is no longer visible. The hints are reset.",
+    );
     repaint();
   }
 
@@ -1002,12 +1005,15 @@ export function createHintSession<C extends { code: string }>({
     const stamp = miss.peek() + 1;
     miss.set(stamp);
     const said = noShortcutWords(steps);
-    announce(armed ? `${wordsText(said)}. The current hints are unchanged.` : said);
-    notice(said, {
+    const notifications = getService(Notifications);
+    notifications.announce(
+      armed ? `${wordsText(said)}. The current hints are unchanged.` : said,
+    );
+    notifications.notice(said, {
       announce: false,
       stands: (get) => get(miss.atom) === stamp,
     });
-    gesture("error");
+    notifications.gesture("error");
   }
 
   function type(key: string) {
@@ -1023,7 +1029,7 @@ export function createHintSession<C extends { code: string }>({
     walkAt.set(-1);
     const complete = hinted().find(({ code }) => code === next);
     if (complete) return take(complete);
-    announce(`${hinted().length} targets remain.`);
+    getService(Notifications).announce(`${hinted().length} targets remain.`);
     repaint();
   }
 
@@ -1039,7 +1045,7 @@ export function createHintSession<C extends { code: string }>({
     const said = words.describe(target);
     const stop = /[.!?]$/.test(said) ? "" : ".";
     const heard = `${enabled(target) ? `Hint ${target.code}: ` : ""}${said}${stop}`;
-    announce(() => `${heard} ${saying(choosing)}`);
+    getService(Notifications).announce(() => `${heard} ${saying(choosing)}`);
     repaint();
   }
 
@@ -1051,7 +1057,9 @@ export function createHintSession<C extends { code: string }>({
     clearMiss();
     typed.set(letters.slice(0, -1));
     walkAt.set(-1);
-    announce(typed.peek() ? `Hint ${typed.peek()}.` : words.all);
+    getService(Notifications).announce(
+      typed.peek() ? `Hint ${typed.peek()}.` : words.all,
+    );
     repaint();
     return true;
   }

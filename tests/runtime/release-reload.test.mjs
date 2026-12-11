@@ -30,7 +30,11 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 };
 // The previous release's assets are gone once the edge has moved on.
 globalThis.fetch = async () => new Response("gone", { status: 404 });
-const { admitResponse } = await import("/runtime/transport/layer-client.js");
+const { provideCoreServices } = await import("./core-services.mjs");
+const { getService } = await import("/runtime/base/document-context.js");
+const { LayerClient } = await import("/runtime/transport/layer-client.js");
+provideCoreServices();
+const layerClient = getService(LayerClient);
 
 // The registry's path is named by its bytes, so after a deploy that leaves them alone
 // the browser answers it from its cache, with the headers the previous release sent.
@@ -56,6 +60,6 @@ test("an answer from a new release with a new layer reloads the page", (t) => {
   const answer = new Response("{}", {
     headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
   });
-  assert.equal(admitResponse(answer), false);
+  assert.equal(layerClient.admitResponse(answer), false);
   assert.equal(reload.mock.callCount(), 1);
 });

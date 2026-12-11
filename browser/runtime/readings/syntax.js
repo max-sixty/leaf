@@ -1,6 +1,7 @@
 /* Compiled from syntax.ts by build/typescript.mjs; edit that file. */ /* The page's own code blocks, coloured by syntax-tokens.js, with failures reported
    to the page. state/registry.js (`langForPath`) owns a filename's language reading. */
-import { reportPageError } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
@@ -125,7 +126,7 @@ export async function highlightBlocks(root                                      
           break;
         }
       } catch (err) {
-        reportPageError(
+        getService(LayerClient).reportPageError(
           err,
           `<pre><code class="language-${current}"> failed to highlight`,
         );

@@ -3,6 +3,7 @@
    name on this page (records/undo.js, `actionWords`). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";

@@ -14,6 +14,7 @@ globalThis.requestAnimationFrame = (callback) => {
 };
 globalThis.cancelAnimationFrame = (id) => frames.delete(id);
 
+await import("./boot.mjs");
 const {
   watchOwner,
   watchArrivalsIn,
@@ -31,7 +32,8 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { clockAtom, tickClock } = await import("/runtime/state/presence.js");
+const { Presence, clockAtom } = await import("/runtime/state/presence.js");
+const { getService } = await import("/runtime/base/document-context.js");
 const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
 
 // A second observer acknowledges delivery of the same mutation batch as arrivals, in
@@ -545,7 +547,9 @@ test("a frame refuses to paint after removal even before departure delivery", as
 });
 
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
-  const { reportCarried } = await import("/runtime/transport/layer-client.js");
+  const { LayerClient } = await import("/runtime/transport/layer-client.js");
+  const { reportCarried } = getService(LayerClient);
+  const { tickClock } = getService(Presence);
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { documentStage, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");

@@ -36,3 +36,13 @@ export { RadioGroup, Slider } from "effect/ui/kit";
 // developer previews receives entries; wire schema, encoder and socket stay out of the
 // shipped bundle.
 export { MessageLog } from "effect/ui/MessageLog";
+export * as Fiber from "effect/Fiber";
+export {
+  FetchHttpClient,
+  Headers,
+  HttpBody,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";

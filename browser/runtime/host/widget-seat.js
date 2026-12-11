@@ -77,7 +77,8 @@ import {
   unitOriginsAtom,
 
 } from "../records/projection/authored.js";
-import { getService, WidgetProjection } from "./app-services.js";
+import { WidgetProjection } from "./app-services.js";
+import { getService } from "../base/document-context.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,

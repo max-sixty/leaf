@@ -17,15 +17,19 @@ globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/api/event")) sent.push(init);
   return new Response(null, { status: 204 });
 };
-const { postEvent, revealLayer } = await import("/runtime/transport/layer-client.js");
-revealLayer();
+const { provideCoreServices } = await import("./core-services.mjs");
+const { getService } = await import("/runtime/base/document-context.js");
+const { LayerClient } = await import("/runtime/transport/layer-client.js");
+provideCoreServices();
+const layerClient = getService(LayerClient);
+layerClient.revealLayer();
 
 test("a gesture's post asks to outlive its page unless it is too long to", async () => {
   /** @param {string} text */
   const comment = (text) => ({ kind: "comment", attempt: "a1", text });
-  await postEvent(comment("The corners are too round"));
+  await layerClient.postEvent(comment("The corners are too round"));
   // 35,000 characters, 70,000 bytes.
-  await postEvent(comment("é".repeat(35_000)));
+  await layerClient.postEvent(comment("é".repeat(35_000)));
   assert.deepEqual(
     sent.map((init) => init.keepalive),
     [true, false],

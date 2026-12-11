@@ -35,7 +35,8 @@
 import {                createStateAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { tabStore } from "../state/tab-store.js";
-import { notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 
@@ -63,7 +64,7 @@ export const ANNOTATIONS_TOGGLE          = {
     const on = !hidden.peek();
     hidden.set(on);
     const stands = (get          ) => get(hidden.atom) === on;
-    notice(on ? "Annotations hidden" : "Annotations shown", {
+    getService(Notifications).notice(on ? "Annotations hidden" : "Annotations shown", {
       about: "annotations",
       stands,
       press: on

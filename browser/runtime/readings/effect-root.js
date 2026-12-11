@@ -13,7 +13,8 @@
    (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container`, an empty node the caller owns, with
+   `component` into `container` (an empty chrome container or `<html>` for the
+   document root, paired with `head: false`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
@@ -35,8 +36,8 @@
    - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
      `UiAtom` readers and writers across chrome roots and widgets share one reactive
      graph per document.
-   - Any optional `DevTools.layer()` context attached to the document for a developer
-     preview (`attachDevTools`), supplying `MessageLog` and `BrowserHost.Controllables`.
+   - Any optional `DevTools.layer()` context composed into the root Layer
+     (`browser/leaf.ts`), supplying `MessageLog` and `BrowserHost.Controllables`.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -67,18 +68,17 @@ import {
   BrowserHost,
   Cause,
   Component,
-
   Effect,
   Exit,
   Html,
   Layer,
   Mount,
-  Scheduler,
   Schema,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { documentContextFor } from "../base/document-context.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
@@ -87,8 +87,6 @@ import { leadChildren } from "../dom/dom-children.js";
 import { move } from "../dom/dom-move.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
-
-const microtasks = new Scheduler.MixedScheduler("sync");
 
 // A focus never scrolls, so `preventScroll` changes nothing, and a reveal moves the
 // destination sideways only as far as it must, so `inline` changes nothing either.
@@ -100,69 +98,21 @@ const leafHost = Layer.succeed(Html.Host, {
   scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
     scrollIntoView(element, { behavior, block }),
 });
-const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 
-const documentLayer = (doc          ) =>
-  Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
-
-
-
-// One shared sync microtask Scheduler + AtomRegistry (plus entry-supplied `Seat` and
-// optional preview DevTools) context per document.
-const documentContexts = new WeakMap                           ();
-
-const composeDocumentContext =    (
+/** Preserve an Effect UI DevTools overlay iframe across initial `document.body` replacement
+ *  by moving it directly under `<html>` when `devToolsLayer` builds. */
+export const withDevToolsFrame =    (
   doc          ,
   layer                                                  ,
-)                                 => {
-  const existing = documentContexts.get(doc);
-  const base = existing ? Layer.succeedContext(existing) : documentLayer(doc);
-  return Layer.buildWithScope(
-    layer.pipe(Layer.provideMerge(base)),
-    Scope.makeUnsafe(),
-  )                                  ;
-};
-
-export function documentContextFor(doc          )                  {
-  let context = documentContexts.get(doc);
-  if (!context) {
-    context = Effect.runSync(
-      Layer.buildWithScope(documentLayer(doc), Scope.makeUnsafe()),
-    )                   ;
-    documentContexts.set(doc, context);
-  }
-  return context;
-}
-
-/** Merge a document-level Layer into `doc`'s shared context synchronously before its
- *  first root mounts so page and chrome roots share it without setter globals. */
-export function provideDocumentLayer   (
-  doc          ,
-  layer                                                  ,
-)             {
-  const previous = documentContexts.get(doc);
-  documentContexts.set(doc, Effect.runSync(composeDocumentContext(doc, layer)));
-  return () => {
-    if (previous) documentContexts.set(doc, previous);
-    else documentContexts.delete(doc);
-  };
-}
-
-/** Build a document-level Layer carrying an optional Effect UI DevTools layer
- *  (`DevTools.layer()`) into `doc`'s shared context and move its overlay iframe off
- *  `document.body` so it survives initial body replacement (document-root.ts notes why
- *  Time travel cannot pause `<html>`). */
-export async function attachDevTools   (
-  doc          ,
-  layer                                                  ,
-)                {
-  const context = await Effect.runPromise(composeDocumentContext(doc, layer));
-  const frame = doc.body?.querySelector             (
-    ":scope > iframe[data-effect-ui-devtools]",
-  );
-  if (frame) move(doc.documentElement, frame, null);
-  documentContexts.set(doc, context);
-}
+)                                                   =>
+  Layer.effectDiscard(
+    Effect.sync(() => {
+      const frame = doc.body?.querySelector             (
+        ":scope > iframe[data-effect-ui-devtools]",
+      );
+      if (frame) move(doc.documentElement, frame, null);
+    }),
+  ).pipe(Layer.provideMerge(layer));
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the

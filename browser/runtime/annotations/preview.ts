@@ -269,7 +269,8 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
-import { notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { offlineInteractive } from "../state/context.js";
 import {
   watchPresentation,
@@ -282,7 +283,7 @@ import { keeps } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { paintCloseRequests } from "../dom/keyboard/close-requests.js";
-import { atClock, clockNow } from "../state/presence.js";
+import { Presence } from "../state/presence.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
@@ -691,7 +692,7 @@ function show(
     at,
     away: false,
     reading,
-    clock: clockNow(),
+    clock: getService(Presence).clockNow(),
     stop: () => {},
     placed: keptPlaced,
     decide: null,
@@ -1348,7 +1349,7 @@ const showFocus = (node: Element) =>
 function refresh() {
   const record = shown;
   if (!record) return;
-  const found = atClock(record.clock, () =>
+  const found = getService(Presence).atClock(record.clock, () =>
     readFrom(record.from, record.route, record.read, tip, record.reading.surface),
   );
   if (!found) return hide();
@@ -1527,7 +1528,8 @@ export function mountPreviews(chrome: HTMLElement) {
         run: () => {
           const on = here();
           quiet = null;
-          const none = () => void notice("Nothing here has a preview");
+          const none = () =>
+            void getService(Notifications).notice("Nothing here has a preview");
           if (!on || !show(on, "focus")) return none();
           // A reading no side has room for stands nowhere too, which is decided once the
           // face has drawn it.

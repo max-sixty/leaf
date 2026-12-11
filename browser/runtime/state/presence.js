@@ -1,30 +1,105 @@
 /* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { getService } from "../base/document-context.js";
 import {                createStateAtom } from "../base/state-atom.js";
 
 
-
-let clockSkew = 0;
-let calibrated = false;
-// The skew the clock was last set against.
-let notifiedSkew = 0;
-// The moment a reading answers for while one made at a moment already past is read
-// again (`atClock`), else none.
-let pinned                = null;
-const wallNow = () => Date.now() + clockSkew;
-const serverNow = () => pinned ?? wallNow();
-// The calibrated server time now, as a reading made now answers for it.
-export const clockNow = () => serverNow();
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
 // reads it: set at each tick, and as the server's time first arrives or the skew moves a
 // whole second, since a reading made before the server's time arrived answers against
 // the wrong clock. It is set unpinned, so a reading inside `atClock` never pins it. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
-const clock = createStateAtom(wallNow());
+const clock = createStateAtom(Date.now());
 export const clockAtom = clock.atom;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function createPresenceState(
+  setClock                         = (next) => clock.set(next),
+)                  {
+  let skew = 0;
+  let hasSkew = false;
+  // The skew the clock was last set against.
+  let notifiedSkew = 0;
+  // The moment a reading answers for while one made at a moment already past is read
+  // again (`atClock`), else none.
+  let heldAt                = null;
+  const wallNow = () => Date.now() + skew;
+  const currentNow = () => heldAt ?? wallNow();
+  setClock(wallNow());
+  return {
+    clockNow: currentNow,
+    saidNow: () => new Date(currentNow()).toISOString(),
+    atClock   (at        , read         )    {
+      const was = heldAt;
+      heldAt = at;
+      try {
+        return read();
+      } finally {
+        heldAt = was;
+      }
+    },
+    tickClock(reportError) {
+      try {
+        setClock(wallNow());
+      } catch (error) {
+        if (reportError) reportError(error, "clock paint failed");
+        else throw error;
+      }
+    },
+    observeServerNow(now, reportError) {
+      if (!now) return;
+      const parsed = Date.parse(now);
+      if (Number.isNaN(parsed)) return;
+      const next = parsed - Date.now();
+      const first = !hasSkew;
+      hasSkew = true;
+      // Every reading carries the server's time to the millisecond, so the measured skew
+      // jitters with each one. No reading shows a time finer than a second, so the clock
+      // is set again only once the skew is a whole second from the one it was set
+      // against; `clockNow` and `saidNow` still use the exact skew.
+      skew = next;
+      if (first || Math.abs(next - notifiedSkew) >= 1000) {
+        notifiedSkew = next;
+        try {
+          setClock(wallNow());
+        } catch (error) {
+          if (reportError) reportError(error, "clock calibration failed");
+          else throw error;
+        }
+      }
+    },
+    readPinned: () => heldAt,
+    activityTransitionDue: (state) => currentNow() >= activityTransitionAt(state),
+  };
+}
+
+export class Presence extends Context.Service                           ()(
+  "leaf/Presence",
+) {
+  static          layer = Layer.effect(
+    Presence,
+    Effect.sync(() =>
+      createPresenceState((next) => {
+        clock.set(next);
+      }),
+    ),
+  );
+}
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
@@ -32,70 +107,6 @@ export const clockAtom = clock.atom;
 export const Clock                                 = UiAtom.share(clockAtom, {
   name: "Clock",
 });
-// `read` again at the moment `at`, as a standing preview reads its target again with the
-// clock it first read (annotations/preview.js), so a presentation whose only change is the clock
-// changes nothing it says: every clock reading inside answers for `at`, a reader's that
-// takes `get` included, which reads the words for `at` and follows the clock as a reading
-// made now does (`ago`). Every atom samples the clock unpinned, so an atom
-// built inside follows the clock once the pin is gone.
-export function atClock   (at        , read         )    {
-  const was = pinned;
-  pinned = at;
-  try {
-    return read();
-  } finally {
-    pinned = was;
-  }
-}
-// When a gesture was made, on the clock every other reading of a message uses. A
-// message this page paints before the log names it still has to say when it was said,
-// and the browser's own clock is the one reading that can disagree with the rest.
-export const saidNow = () => new Date(serverNow()).toISOString();
-
-export async function tickClock(
-  reportError                                               ,
-) {
-  try {
-    clock.set(wallNow());
-  } catch (error) {
-    reportError(error, "clock paint failed");
-  }
-}
-
-export const observeServerNow = (
-  now                           ,
-  reportError                                                ,
-) => {
-  if (!now) return;
-  const parsed = Date.parse(now);
-  if (Number.isNaN(parsed)) return;
-  const next = parsed - Date.now();
-  const first = !calibrated;
-  calibrated = true;
-  // Every reading carries the server's time to the millisecond, so the measured skew
-  // jitters with each one. No reading shows a time finer than a second, so the clock is
-  // set again only once the skew is a whole second from the one it was set against;
-  // `clockNow` and `saidNow` still use the exact skew.
-  clockSkew = next;
-  if (first || Math.abs(next - notifiedSkew) >= 1000) {
-    notifiedSkew = next;
-    try {
-      clock.set(wallNow());
-    } catch (error) {
-      if (reportError) reportError(error, "clock calibration failed");
-      else throw error;
-    }
-  }
-};
-// How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
-// sentence (and for `lf-age`, age.js), switching to its calendar date (`dayWords`) once
-// it reaches 30 days so old timestamps stay readable instead of counting days
-// indefinitely. `shortAgo` keeps the compact elapsed figure (`45d`) where a seat has
-// room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
-// same way under 30 days so two seats never give one moment two different ages. A
-// timestamp that names no moment has no age. A reader that follows the clock reads each
-// through `get`; one that reads an age once, as a preview does, says at which moment
-// (`agoAt`, with `clockNow()`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts                           , now        , compact         ) => {
   const then = Date.parse(ts ?? "");
@@ -113,7 +124,8 @@ export const agoAt = (ts                           , now        ) =>
 // as a reading made now would.
 const wordsWith =    (get          , atom              , words                    ) => {
   const now = get(atom);
-  return pinned === null ? now : words(pinned);
+  const pinnedAt = getService(Presence).readPinned();
+  return pinnedAt === null ? now : words(pinnedAt);
 };
 // Each age a reader reads through `get`, one atom for each moment and wording, so it
 // follows the clock only as far as the words it shows: a tick that leaves them as they
@@ -248,5 +260,3 @@ export const activityTransitionAt = (state                    ) => {
   const at = state?.activity.next_transition_at;
   return at ? Date.parse(at) : Infinity;
 };
-export const activityTransitionDue = (state                    ) =>
-  serverNow() >= activityTransitionAt(state);

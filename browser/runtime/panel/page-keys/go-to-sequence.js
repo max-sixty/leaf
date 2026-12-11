@@ -138,7 +138,8 @@ import { documentChangesAtom } from "../../state/semantic-state.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
-import { announce } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
@@ -303,7 +304,7 @@ export function createGoToSequence({
     if (link.target === "_blank") {
       const name =
         link.getAttribute("aria-label")?.trim() || addressableSays(link) || "Link";
-      announce(`Opened ${name} in a new tab`);
+      getService(Notifications).announce(`Opened ${name} in a new tab`);
     }
   }
 
@@ -916,7 +917,7 @@ export function createGoToSequence({
     // The chips are the eye's copy; the sequence itself is spoken, or the context change is silent
     // to exactly the user who cannot see them.
     hints.arm((found) =>
-      announce(
+      getService(Notifications).announce(
         () =>
           `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${saying(GO_TO_SCOPE.rows)}`,
       ),
@@ -942,7 +943,7 @@ export function createGoToSequence({
     // The narrowed hints show the eye what the filter found, so a listener alone is
     // told; with none, the field says so while the filter stands (`goToStatus`).
     const found = hints.narrow();
-    announce(
+    getService(Notifications).announce(
       found.length
         ? () =>
             `${counted(found.length, ...visible(chosen))}. ${saying(GO_TO_SCOPE.rows)}`
@@ -1147,7 +1148,7 @@ export function createGoToSequence({
           if (hints.backOneLetter()) return;
           targetFilter.set(null);
           hints.narrow();
-          announce("All go-to targets.");
+          getService(Notifications).announce("All go-to targets.");
         },
       },
       // The stance's way out, live at every step so the panel's Close takes the
@@ -1160,7 +1161,7 @@ export function createGoToSequence({
         exit: true,
         run: () => {
           setGoToSequence(false);
-          announce("Go to cancelled");
+          getService(Notifications).announce("Go to cancelled");
         },
       },
     ];

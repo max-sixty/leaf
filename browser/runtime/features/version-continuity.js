@@ -138,7 +138,8 @@ import { restoreReplyEditing } from "../records/thread/replies.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabStore } from "../state/tab-store.js";
-import { leafReloads, reportPageError } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 
@@ -198,7 +199,7 @@ export function createVersionContinuity({
     try {
       await land();
     } catch (error) {
-      reportPageError(error, `Revision continuity failed`);
+      getService(LayerClient).reportPageError(error, `Revision continuity failed`);
     }
   }
 
@@ -1187,7 +1188,11 @@ export function createVersionContinuity({
     // the document as it arrived, so after then a reload Leaf asks for takes a fresh
     // handoff of what the document holds, and any other departure hands on nothing.
     window.lfStorage.handOnWith(() =>
-      placed && restoration.owes() ? handoff : leafReloads() ? captureHandoff() : null,
+      placed && restoration.owes()
+        ? handoff
+        : getService(LayerClient).leafReloads()
+          ? captureHandoff()
+          : null,
     );
     const unchanged = (records                                           ) =>
       (records ?? []).filter(({ id }) => {

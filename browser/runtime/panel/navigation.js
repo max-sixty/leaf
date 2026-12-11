@@ -77,7 +77,8 @@ import {
   closestAcross,
 } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { listWalkPosition,                   } from "../records/walk-position.js";
 
 
@@ -194,7 +195,7 @@ function stepThread(
   const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
-    notice(
+    getService(Notifications).notice(
       readAtom(threadCollectionAtom).phase === "offline"
         ? THREADS_OFFLINE
         : NO_OPEN_THREADS,

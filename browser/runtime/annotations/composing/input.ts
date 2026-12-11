@@ -99,8 +99,9 @@ import {
   scopedMediaUrl,
   writeAttachedMedia,
 } from "../../records/media.js";
-import { announce, NOTICE_PRESS } from "../../transport/notifications.js";
-import { uploadMedia } from "../../transport/layer-client.js";
+import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
+import { LayerClient } from "../../transport/layer-client.js";
+import { getService } from "../../base/document-context.js";
 import { drawingThumbnail } from "./drawing-context.js";
 import {
   attachedPicture,
@@ -138,7 +139,7 @@ import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { standsFor } from "../../dom/press.js";
 import { applicationState } from "../../state/semantic-state.js";
-import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
+import { errorOver, Errors } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -227,7 +228,7 @@ function makeDictationAtom() {
           loading = false;
           loadingFailure = "Dictation couldn’t start";
           notify();
-          announce(loadingFailure);
+          getService(Notifications).announce(loadingFailure);
           throw error;
         }
         if (currentGeneration !== generation) return;
@@ -248,7 +249,7 @@ function makeDictationAtom() {
             }
           },
           changed: notify,
-          announce,
+          announce: (news) => getService(Notifications).announce(news),
         });
       }
       dictation.start();
@@ -529,7 +530,7 @@ export function wireInput(
   const dictationStatus = () => readAtom(dictationAtom).status;
   // A send key on covered words lifts the cover and sends nothing.
   const uncover = () => {
-    passErrorsAt(ta);
+    getService(Errors).passErrorsAt(ta);
     const end = ta.value.length;
     focusDestination(ta, "move", { caret: [end, end] });
   };
@@ -558,7 +559,9 @@ export function wireInput(
       shelfSeen = { drawing: drawn, media: [...attachedMedia] };
       drawing.replace(drawn);
       const strokes = drawn?.strokes.length ?? 0;
-      announce(strokes ? `Drawing, ${counted(strokes, "stroke")}.` : "No drawing.");
+      getService(Notifications).announce(
+        strokes ? `Drawing, ${counted(strokes, "stroke")}.` : "No drawing.",
+      );
     });
   const putMedia = (media: readonly string[]) => {
     shelfSeen = { drawing: drawing?.read() ?? null, media };
@@ -632,7 +635,7 @@ export function wireInput(
   // placeholder's rich words are `BoxHint`'s, and every control's attributes the
   // frame's.
   const watchError = sizeObserver(() => {
-    if (!ta.isConnected || !ta.checkVisibility()) passErrorsAt(ta);
+    if (!ta.isConnected || !ta.checkVisibility()) getService(Errors).passErrorsAt(ta);
   });
   let watchedError = false;
   // The drawing's thumbnail, made once per drawing and target, and how far it has got
@@ -893,7 +896,7 @@ export function wireInput(
     paintRestPress(shownPress && { word: shownPress.word, keys: pressKeys });
     let error = inputs.inputError;
     if (error && !(ta.isConnected && ta.checkVisibility())) {
-      passErrorsAt(ta);
+      getService(Errors).passErrorsAt(ta);
       error = null;
     }
     if (Boolean(error) !== watchedError) {
@@ -1012,7 +1015,7 @@ export function wireInput(
   // another draft, or this one as another tab left it. The caller's next paint shows
   // it, and shows any change made to it since as a step of that history.
   sync.arrive = () => {
-    passErrorsAt(ta);
+    getService(Errors).passErrorsAt(ta);
     cancelDictation();
     arrivals += 1;
     ta.restartHistory();
@@ -1117,7 +1120,9 @@ export function wireInput(
     const raw = draftValue();
     const text = raw.trim();
     if (!hasContent(raw))
-      return announce(`Nothing to ${sendWord()} — the box is empty`);
+      return getService(Notifications).announce(
+        `Nothing to ${sendWord()} — the box is empty`,
+      );
     sending = true;
     refresh();
     try {
@@ -1148,7 +1153,7 @@ export function wireInput(
     "lf-before-edit",
     () => {
       readBoxPlace(ta);
-      passErrorsAt(ta);
+      getService(Errors).passErrorsAt(ta);
     },
     { capture: true },
   );
@@ -1157,7 +1162,7 @@ export function wireInput(
   // key only lifts it, through the box's own send binding (`pressed`), so nothing is
   // sent unseen and the next press sends. A modifier alone, Tab and Escape neither
   // edit nor move the caret, so none of them lifts it.
-  ta.addEventListener("lf-caret-move", () => passErrorsAt(ta));
+  ta.addEventListener("lf-caret-move", () => getService(Errors).passErrorsAt(ta));
   if (offersDictation) {
     whileConnected(ta, (signal) => {
       const unmount = documentRuntime.registry.mount(dictationAtom);
@@ -1178,12 +1183,12 @@ export function wireInput(
   // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
   sync.addMedia = async (images: readonly Blob[]) => {
-    if (images.length) passErrorsAt(ta);
+    if (images.length) getService(Errors).passErrorsAt(ta);
     if (!images.length || sending || uploading || held(readAtom)) return false;
     cancelDictation();
     const allowed = allowsMedia();
     if (allowed !== true) {
-      raiseError(allowed, { subject: ta });
+      getService(Errors).raiseError(allowed, { subject: ta });
       return false;
     }
     rememberWriting(ta);
@@ -1193,10 +1198,13 @@ export function wireInput(
     refresh();
     // The thumbnail arriving in the shelf is the attachment's result, so only a
     // listener is told; a failure, which shows nothing, is a notice.
-    announce(images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`);
+    getService(Notifications).announce(
+      images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
+    );
     const attachedAt = arrivals;
     const attached = holdRendering();
     try {
+      const { uploadMedia } = getService(LayerClient);
       const paths = await Promise.all(images.map((image) => uploadMedia(image)));
       if (!paths.every((path) => path !== null)) return false;
       // A thumbnail arrives at its picture's size. A picture that decodes after its
@@ -1210,18 +1218,25 @@ export function wireInput(
         }),
       );
       if (arrivals !== attachedAt) {
-        raiseError("Image not added — the comment moved before it finished uploading", {
-          subject: ta,
-        });
+        getService(Errors).raiseError(
+          "Image not added — the comment moved before it finished uploading",
+          {
+            subject: ta,
+          },
+        );
         return false;
       }
       attachedMedia.push(...paths);
       revealing = { index: attachedMedia.length - 1, mayReveal };
       draftChanged();
-      announce(images.length === 1 ? "Image added" : `${images.length} images added`);
+      getService(Notifications).announce(
+        images.length === 1 ? "Image added" : `${images.length} images added`,
+      );
       return true;
     } catch (error) {
-      raiseError(`Could not add image — ${describeFailure(error)}`, { subject: ta });
+      getService(Errors).raiseError(`Could not add image — ${describeFailure(error)}`, {
+        subject: ta,
+      });
       return false;
     } finally {
       uploading = false;
@@ -1338,7 +1353,7 @@ export function wireInput(
       }
       watchError.disconnect();
       watchedError = false;
-      passErrorsAt(ta);
+      getService(Errors).passErrorsAt(ta);
       invalidate(boxMoved);
     };
   });

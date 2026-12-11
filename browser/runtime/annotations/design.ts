@@ -27,7 +27,8 @@ import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { repaint } from "../dom/repaint.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { announce } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
@@ -92,7 +93,7 @@ export function createDesignMode({
     // the user did, so it says nothing. The words say what the mode does, and the register
     // the keys that leave it (`saying`).
     if (spoken)
-      announce(
+      getService(Notifications).announce(
         on
           ? () =>
               `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${saying([...DESIGN_MODE.rows, BACK_OUT])}`

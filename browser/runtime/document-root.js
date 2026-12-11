@@ -17,11 +17,13 @@
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
    UI draws here as a child of `ChromeRoot`. */
 import {
+  AtomRegistry,
   Cause,
   Command,
   Component,
   Effect,
   Html,
+  Layer,
   Mount,
   Schema,
   Scope,
@@ -43,7 +45,7 @@ import { runtime } from "./state/context.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
-import { raiseError } from "./transport/errors.js";
+import { Errors } from "./transport/errors.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
@@ -68,17 +70,22 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   AboutFailed: { error: Schema.Unknown },
 });
 
-export const ReportAboutError = Command.make(
+export class ReportAboutError extends Command.Service                  ()(
   "Chrome.aboutError",
   { args: { error: Schema.Unknown, report: Schema.Boolean } },
-  ({ error, report }) =>
-    Effect.sync(() => {
-      raiseError(
-        `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
-      );
-      if (report) reportError(error);
-      return Component.noop;
-    }),
+) {}
+
+const reportAboutErrorLayer = ReportAboutError.toLayer(
+  Effect.gen(function* () {
+    const errors = yield* Errors;
+    return ({ error, report }) =>
+      Effect.sync(() => {
+        errors.raiseError(
+          `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
+        );
+        if (report) reportError(error);
+      });
+  }),
 );
 
 export const ShowOnPage = Command.make(
@@ -103,6 +110,14 @@ export const ShowOnPage = Command.make(
     }),
 );
 
+/** Works around Effect: `Component.lazy` notifies no parent when its module load fails.
+ *  Leaf needs `ChromeRoot` to close About and add an Errors menu row on a failed import
+ *  (`AboutView`), rather than rendering an error card inside About chrome. Effect UI's
+ *  `Component.lazy` routes child failures to `onFailure`, but a failed `load()` only reaches
+ *  the pure `fallback` callback (`effect/src/ui/Component.ts`), which cannot run Effects or
+ *  emit parent messages. So the `Failure` fallback mounts a hidden node carrying `Mount`
+ *  to emit `ChromeMessage.AboutLoadFailed`. Removed when `Component.lazy` notifies on load
+ *  failures or About keeps load errors in place. */
 const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
 
 export const ChromeRoot = Html.component({
@@ -179,18 +194,28 @@ const LeafDocument = Html.component({
     ]),
 });
 
-/** Mounts the document's root over `<html>`, removing the body the document parsed and
- *  reloading if the root itself fails. */
-export function mountDocument() {
+/** Mounts the document's root over `<html>`, providing `rootLayer` at the one root,
+ *  removing the body the document parsed, and reloading if the root itself fails. */
+export function mountDocument   (
+  rootLayer                                                           ,
+) {
   const parsed = document.body;
   Effect.runSync(
-    mountRoot(LeafDocument, {}, document.documentElement, {
-      key: "document",
-      fallback: (_failure, h) => {
-        queueMicrotask(() => reloadAt(new URL(location.href)));
-        return h.span;
+    mountRoot(
+      Component.provide(
+        LeafDocument,
+        reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      ),
+      {},
+      document.documentElement,
+      {
+        key: "document",
+        fallback: (_failure, h) => {
+          queueMicrotask(() => reloadAt(new URL(location.href)));
+          return h.span;
+        },
       },
-    }).pipe(Scope.provide(Scope.makeUnsafe())),
+    ).pipe(Scope.provide(Scope.makeUnsafe())),
   );
   parsed?.remove();
 }

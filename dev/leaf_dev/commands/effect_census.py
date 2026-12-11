@@ -36,6 +36,8 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   into a module-level `let`.
 - `listener-set`: a collection of callbacks a module adds to, deletes from and calls the
   members of.
+- `service-bridge`: a `getService(...)` call bridging imperative callers to the
+  document's provided Layers while callers remain outside `LeafDocument`.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
@@ -83,20 +85,14 @@ KEPT = frozenset(
 # top-level `outer`. Each group is the roadmap item that retires them.
 NAMED = (
     # Composition root, services and configuration.
-    ("host/mounted.ts", "mounted"),
     ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
-    ("readings/effect-root.ts", "documentContexts"),
+    ("base/document-context.ts", "documentContexts"),
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",
     ),
     ("state/registry.ts", "adoptRegistry"),
     ("readings/anchor-resolution.ts", "anchoringReady"),
-    ("state/presence.ts", "clockSkew calibrated pinned atClock"),
-    (
-        "transport/layer-client.ts",
-        "leafReloading layerReloading sessionMode agentStopped layerKnown",
-    ),
     ("host/sample-child.ts", "commands"),
     ("base/reading-continuity.ts", "generation"),
     ("dom/page-modes.ts", "active"),
@@ -238,7 +234,6 @@ NAMED = (
     ("lib/markdown.ts", "paintMarkdown markdownReady"),
     # Remaining chrome shells.
     ("records/media.ts", "loading showing preparing requested"),
-    ("transport/traffic.ts", "watchPendingTraffic"),
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("transport/copy-control.ts", "copyControl"),

@@ -487,6 +487,7 @@ for (const file of modules) {
       (name === "stage" && receiver && canonical(receiver) === "documentPass")
     )
       add("stage", node, above);
+    else if (name === "getService" && !member) add("service-bridge", node, above);
   });
 }
 

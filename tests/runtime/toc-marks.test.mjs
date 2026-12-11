@@ -427,3 +427,28 @@ test("what follows a question before the next heading counts in the question's r
     },
   );
 });
+
+test("a heading inside a Markdown body is the widget's data, not a row of the contents", async () => {
+  const { registry } = await import("/runtime/state/registry.js");
+  const { buildPageSource } = await import("/runtime/records/leaf-root.js");
+  registry["lf-markdown-contract"] = { content: "markdown" };
+  try {
+    const page = new DOMParser().parseFromString(
+      '<body><main><lf-toc id="contents"></lf-toc><h2 id="plan">Plan</h2>' +
+        '<lf-markdown-contract id="note"><pre>## Invitation\n\nWords.\n</pre></lf-markdown-contract>' +
+        '<h2 id="after">After</h2></main></body>',
+      "text/html",
+    ).body;
+    const { sections } = readSourceOutline(readAtom, buildPageSource(page), "contents", 6);
+    assert.deepEqual(
+      sections.map(({ label, href }) => [label, href]),
+      [
+        ["Top", null],
+        ["Plan", "#plan"],
+        ["After", "#after"],
+      ],
+    );
+  } finally {
+    delete registry["lf-markdown-contract"];
+  }
+});

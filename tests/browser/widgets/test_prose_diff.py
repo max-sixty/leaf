@@ -489,15 +489,15 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
 
     with subtests.test("its own paragraph gains words"):
         # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
-        # place, so the focus falls back rather than guess which paragraph it was.
-        same, _, href, _ = focus_through(
+        # place, so the focus falls back to the diff rather than guess which paragraph
+        # it was.
+        focus_through(
             [ALPHA, BRAVO, CHARLIE],
             "Alpha",
             [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
             lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
         )
-        assert not same
-        assert href != "https://example.com/Charlie"
+        expect(diff).to_be_focused()
 
     with subtests.test("a copy of its paragraph arrives before it"):
         assert focus_through(
@@ -509,28 +509,26 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
         # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
-        # would be a guess: both draw anew, and the focus leaves rather than following
-        # a link to Charlie.
-        same, _, href, _ = focus_through(
+        # would be a guess: both draw anew, and the focus falls back rather than
+        # following a link to Charlie.
+        focus_through(
             [ALPHA, BRAVO],
             "Alpha",
             [ALPHA, CHARLIE, link("Bravo", " See revised guidance.")],
             lambda: expect(diff.get_by_text("See revised guidance.")).to_be_visible(),
         )
-        assert not same
-        assert href != "https://example.com/Charlie"
+        expect(diff).to_be_focused()
 
     with subtests.test("as many paragraphs arrive as leave, its own reworded"):
         # Equal counts say nothing of which is which: the link that would lead to
-        # Charlie is a new node, and the focus leaves.
-        same, _, href, _ = focus_through(
+        # Charlie is a new node, and the focus falls back.
+        focus_through(
             [ALPHA, BRAVO],
             "Alpha",
             [link("Bravo", " Revised."), CHARLIE],
             lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
         )
-        assert not same
-        assert href != "https://example.com/Charlie"
+        expect(diff).to_be_focused()
 
     def form(name, words=""):
         return (
@@ -538,9 +536,18 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             f"<button>Show {name}{words}</button></form>"
         )
 
+    def catalog(*books):
+        """One form whose buttons each choose a `book` under the same field name."""
+        buttons = "".join(
+            f'<button name="book" value="{book}">Show {book}{words}</button>'
+            for book, words in books
+        )
+        return (
+            f'<form id="catalog" action="https://example.com/choice">{buttons}</form>'
+        )
+
     def press_through(original, updated):
-        """Show forms `original`, Tab onto Bravo's button, show `updated`, and say
-        whether the same node keeps focus and which form it would submit."""
+        """Show forms `original`, Tab onto Bravo's button, and show `updated`."""
         write_text("links-after", document(*original))
         bravo_button = diff.get_by_role("button", name="Show bravo", exact=True)
         expect(bravo_button).to_be_visible()
@@ -548,28 +555,26 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         page.keyboard.press("Shift+Tab")
         page.keyboard.press("Tab")
         expect(bravo_button).to_be_focused()
-        page.evaluate("() => { globalThis.focusedButton = document.activeElement; }")
         write_text("links-after", document(*updated))
         expect(diff.get_by_role("button", name="Show bravo notes")).to_be_visible()
-        return page.evaluate(
-            """() => {
-              const focused = document.activeElement;
-              return [focused === globalThis.focusedButton, focused.form?.action ?? null];
-            }"""
-        )
 
     # The same hazard for any element, not links alone: a button kept in focus would
-    # submit Charlie's form.
+    # submit Charlie's form, or choose Charlie in the form they share.
     with subtests.test("a form arrives before its own as its button is reworded"):
-        same, action = press_through(
-            [form("bravo")], [form("charlie"), form("bravo", " notes")]
-        )
-        assert not same
-        assert action != "https://example.com/charlie"
+        press_through([form("bravo")], [form("charlie"), form("bravo", " notes")])
+        expect(diff).to_be_focused()
 
     with subtests.test("as many forms arrive as leave, its own reworded"):
-        same, action = press_through(
+        press_through(
             [form("bravo"), form("delta")], [form("charlie"), form("bravo", " notes")]
         )
-        assert not same
-        assert action != "https://example.com/charlie"
+        expect(diff).to_be_focused()
+
+    with subtests.test("buttons that share a field name, its own reworded"):
+        # A name several buttons share says no more of which is which than their
+        # place does.
+        press_through(
+            [catalog(("bravo", ""), ("delta", ""))],
+            [catalog(("charlie", ""), ("bravo", " notes"))],
+        )
+        expect(diff).to_be_focused()

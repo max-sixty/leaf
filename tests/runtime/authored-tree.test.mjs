@@ -322,16 +322,12 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   );
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
 
-  // 8. Without pairing by position, only identity keeps a node: an edited paragraph,
-  // whether or not another arrives beside it, is drawn anew, while a named control
-  // still pairs by its name. A page revision still pairs the edited paragraph by place.
-  const revise = (before, after, byPosition) =>
-    reviseSource(
-      before,
-      parseNodes(after),
-      { held: "/r1", arriving: "/r2" },
-      byPosition,
-    );
+  // 8. Without a guess, only identity keeps a node: an edited paragraph, whether or not
+  // another arrives beside it, is drawn anew, and so are buttons that share a name,
+  // while a control whose name is its own still pairs by it. A page revision still
+  // pairs the edited paragraph by place and the shared name in order.
+  const revise = (before, after, guess) =>
+    reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" }, guess);
   const kept = (nodes, before) =>
     keysOf(nodes).map((key) => keysOf(before).indexOf(key));
   const link = (name, words = "") =>
@@ -351,6 +347,12 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     false,
   );
   assert.deepEqual(kept(named, cBefore), [0, -1, 1, 2]);
+  const book = (value, words = "") =>
+    `<button name="book" value="${value}">Show ${value}${words}</button>`;
+  const bBefore = parseNodes(book("bravo") + book("delta"));
+  const shared = book("charlie") + book("bravo", " notes");
+  assert.deepEqual(kept(revise(bBefore, shared, false), bBefore), [-1, -1]);
+  assert.deepEqual(kept(revise(bBefore, shared), bBefore), [0, 1]);
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

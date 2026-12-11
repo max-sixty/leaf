@@ -201,17 +201,19 @@ const signatureOf = (
  *     a later surviving control across unchanged siblings, and that no pairing inside
  *     an interval crosses another, which would move nodes whose order never changed.
  *
- *  Positional pairing is a guess, which a page's own revision makes for the words a
- *  user typed into the fields it rewrites. Without `byPosition` it is skipped, so only
- *  an element's identity keeps its node, and one the guess would have kept is drawn
- *  anew: a reading that replaces another holds no typed words, and a guess there would
- *  keep a focused link or button while it turned into another (records/page-markdown.js,
+ *  Pairing by place, and pairing by a `name` that several controls share (as a radio or
+ *  submit group does), are guesses. A page's own revision makes them to keep the words
+ *  a user typed into the fields it rewrites. With `guess` false, a name pairs only where
+ *  one element on each side has it, and place pairs nothing, so only an element's
+ *  identity keeps its node. An element a guess would have kept is drawn anew instead: a
+ *  reading that replaces another holds no typed words, and a guess there would keep a
+ *  focused link or button while it turned into another (records/page-markdown.js,
  *  `markdownSource`). */
 export function matchSourceElements(
   before                       ,
   after                       ,
   roots       ,
-  byPosition = true,
+  guess = true,
 )                                    {
   const prevEls = before.filter((n)                     => typeof n !== "string");
   const nextEls = after.filter((n)                     => typeof n !== "string");
@@ -280,10 +282,13 @@ export function matchSourceElements(
   }
   anchors.push([prevEls.length, nextEls.length]);
 
+  // Each incoming element takes the first remaining previous one with its key; with
+  // `sole`, only where one element on each side has that key.
   const pairBy = (
     segPrev                          ,
     segNext                          ,
     keyOf                                      ,
+    sole = false,
   ) => {
     const buckets = new Map                         ();
     for (const el of segPrev) {
@@ -294,11 +299,18 @@ export function matchSourceElements(
       if (!bucket) buckets.set(key, (bucket = []));
       bucket.push(el);
     }
+    const nextCounts = new Map                ();
+    for (const el of segNext) {
+      const key = keyOf(el);
+      if (key !== null) nextCounts.set(key, (nextCounts.get(key) ?? 0) + 1);
+    }
     for (const el of segNext) {
       if (matched.has(el)) continue;
       const key = keyOf(el);
       if (key === null) continue;
-      const prior = buckets.get(key)?.shift();
+      const bucket = buckets.get(key);
+      if (sole && (bucket?.length !== 1 || nextCounts.get(key) !== 1)) continue;
+      const prior = bucket?.shift();
       if (prior && !used.has(prior)) {
         matched.set(el, prior);
         used.add(prior);
@@ -370,10 +382,13 @@ export function matchSourceElements(
       if (!gapPrev.length || !next.length) continue;
       // 3b. Same tag + `name` attribute (named form controls without `id`), then
       // 3c. positional same-tag pairing.
-      pairBy(gapPrev, next, (el) =>
-        el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
+      pairBy(
+        gapPrev,
+        next,
+        (el) => (el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null),
+        !guess,
       );
-      if (byPosition) pairBy(gapPrev, next, (el) => el.tag);
+      if (guess) pairBy(gapPrev, next, (el) => el.tag);
     }
   };
 
@@ -390,15 +405,15 @@ export function matchSourceElements(
 
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
- *  unchanged subtrees, pairing siblings by position unless `byPosition` is false
+ *  unchanged subtrees, guessing which sibling is which unless `guess` is false
  *  (`matchSourceElements`). */
 export function reviseSource(
   held                       ,
   incoming                       ,
   roots       ,
-  byPosition = true,
+  guess = true,
 )                        {
-  const matches = matchSourceElements(held, incoming, roots, byPosition);
+  const matches = matchSourceElements(held, incoming, roots, guess);
   return sealed(
     incoming.map((node) => {
       if (typeof node === "string") return node;
@@ -417,7 +432,7 @@ export function reviseSource(
       const children =
         node.markup !== undefined || node.opaque
           ? node.children
-          : reviseSource(prior.children, node.children, roots, byPosition);
+          : reviseSource(prior.children, node.children, roots, guess);
       return sealed({
         ...node,
         key: prior.key,

@@ -395,7 +395,9 @@ const seatExternalAtom = Atom.family(
           inputFailed = true;
           get(inputFailure(describeFailure(Cause.squash(read.cause))));
         }
-        inputProps[entry.property] = AsyncResult.isSuccess(read) ? read.value : NO_READING;
+        inputProps[entry.property] = AsyncResult.isSuccess(read)
+          ? read.value
+          : NO_READING;
       }
       if (authoredData !== null && inputProps.value === undefined)
         inputProps.value = authoredData;

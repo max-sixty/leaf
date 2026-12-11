@@ -1249,7 +1249,9 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
                 "lf-projecting": {
                     "description": "An element whose tag declares bound data.",
                     "attributes": {"properties": {"source": {"type": "string"}}},
-                    "inputs": {"text": {"contract": "text-document", "source": "source"}},
+                    "inputs": {
+                        "text": {"contract": "text-document", "source": "source"}
+                    },
                     "example": '<lf-projecting id="example"></lf-projecting>',
                 }
             },

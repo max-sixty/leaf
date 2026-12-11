@@ -75,7 +75,9 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   const calls = [];
   // A widget whose tag declares bound data, and the datum a thread starts on, drawn as
   // its projection draws it.
-  adoptRegistry({ "lf-box": { inputs: { rows: { contract: "rows", source: "source" } } } });
+  adoptRegistry({
+    "lf-box": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
   const host = document.createElement("lf-box");
   host.id = "box";
   host.innerHTML = '<div data-lf-projection data-lf-datum="row:1">Row 1</div>';

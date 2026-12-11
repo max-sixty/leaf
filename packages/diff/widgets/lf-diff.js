@@ -335,6 +335,9 @@ const parses = new Map                                                          
  *  line shows the earlier text, so it names `before` where two texts are compared. */
 
 
+
+
+
 /** The source the props hold: two compared texts while both stand, else `value`, and
  *  where its texts came from. */
 function sourceOf({ value, beforeText, afterText }             ) {

@@ -15,7 +15,8 @@ const Chosen = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.span.style({ display: "contents" }).children(h.props.value?.value ?? ""),
+  view: (h) =>
+    h.span.style({ display: "contents" }).children(h.props.value?.value ?? ""),
 });
 
 export default defineWidget("lf-chosen", Chosen);

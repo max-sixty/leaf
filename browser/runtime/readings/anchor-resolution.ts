@@ -522,7 +522,8 @@ const anchorForDatum = (
 ): Anchor | null => {
   const section = dataOwner(datum)?.id;
   const key = datum.getAttribute("data-lf-datum");
-  if (!section || key === null || !datum.hasAttribute("data-lf-projection")) return null;
+  if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
+    return null;
   const sourceRevision = datum.getAttribute("data-lf-source-revision");
   const source = datum.getAttribute("data-lf-source");
   const identity = datum.getAttribute("data-lf-identity");

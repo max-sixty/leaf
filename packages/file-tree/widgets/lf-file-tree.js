@@ -82,7 +82,10 @@ const Files = Schema.Array(
   }),
 );
 
-const FileList = Schema.Struct({ files: Files, current: Schema.optional(Schema.String) });
+const FileList = Schema.Struct({
+  files: Files,
+  current: Schema.optional(Schema.String),
+});
 const FileTreeProps = Schema.Struct({
   ...widgetProps,
   // The reading of the file list Leaf sets from the bound source or widget, its value

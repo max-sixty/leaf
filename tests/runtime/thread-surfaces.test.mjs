@@ -303,7 +303,9 @@ test("the thread the user is at follows each seat drawn beside them after they l
 
 test("composeThread opens on an addressed owner or datum and declines unaddressed ones", () => {
   // A widget whose tag declares bound data, and a datum it draws.
-  adoptRegistry({ "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } } });
+  adoptRegistry({
+    "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
   const unaddressed = document.createElement("section");
   const owner = document.createElement("lf-owner");
   owner.id = "addressed-owner";

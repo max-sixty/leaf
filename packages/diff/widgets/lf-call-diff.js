@@ -323,7 +323,9 @@ export const CallDiff = Html.component({
       return frame.children(
         h.div
           .class("lf-call-line lf-call-missing")
-          .attrs(datumMarks("unavailable", null, { label: "Call-diff data unavailable" }))
+          .attrs(
+            datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
+          )
           .children("Waiting for call-diff data."),
       );
 

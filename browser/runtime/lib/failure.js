@@ -31,8 +31,8 @@ import { describeFailure, exceptionError } from "./exception.js";
 export const failureMessage = (tag        , err         ) =>
   `<${tag}> failed: ${describeFailure(err)}`;
 
-/** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
-export const failureDetails = (
+/** Plain failure data for `el`, which a placer or a fallback DOM box shows. */
+const failureDetails = (
   el         ,
   err         ,
   source         ,

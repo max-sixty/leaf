@@ -1522,7 +1522,9 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
                 "lf-projecting": {
                     "description": "An element whose tag declares bound data.",
                     "attributes": {"properties": {"source": {"type": "string"}}},
-                    "inputs": {"text": {"contract": "text-document", "source": "source"}},
+                    "inputs": {
+                        "text": {"contract": "text-document", "source": "source"}
+                    },
                     "example": '<lf-projecting id="example"></lf-projecting>',
                 }
             },

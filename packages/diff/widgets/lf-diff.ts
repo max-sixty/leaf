@@ -333,7 +333,10 @@ type SourceProps = {
 
 /** Where the texts of a source came from: a patch's, or each compared text's. A removed
  *  line shows the earlier text, so it names `before` where two texts are compared. */
-type Origins = { readonly before: DataOrigin | null; readonly after: DataOrigin | null };
+type Origins = {
+  readonly before: DataOrigin | null;
+  readonly after: DataOrigin | null;
+};
 
 /** The source the props hold: two compared texts while both stand, else `value`, and
  *  where its texts came from. */

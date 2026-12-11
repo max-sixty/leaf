@@ -2359,15 +2359,20 @@ function TreeRows(
             .class("lf-trace-node")
             .attrs(
               open
-                ? marks(datum, index.targets.get(datum)?.label ?? datum, [
-                    "actions",
-                    index.places.get(at.action) ?? -1,
-                    "phases",
-                    at.phase,
-                    "tree",
-                    "nodes",
-                    place,
-                  ], origin)
+                ? marks(
+                    datum,
+                    index.targets.get(datum)?.label ?? datum,
+                    [
+                      "actions",
+                      index.places.get(at.action) ?? -1,
+                      "phases",
+                      at.phase,
+                      "tree",
+                      "nodes",
+                      place,
+                    ],
+                    origin,
+                  )
                 : {},
             )
             .children(

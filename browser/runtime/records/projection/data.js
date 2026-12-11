@@ -163,7 +163,8 @@ function refusal(root         ) {
     const identity = item.getAttribute("data-lf-identity");
     if (identity === null) continue;
     if (!identity) return `${who} identity for ${key} must be a non-empty string`;
-    if (identities.has(identity)) return `${who} received duplicate identity ${identity}`;
+    if (identities.has(identity))
+      return `${who} received duplicate identity ${identity}`;
     identities.add(identity);
   }
   return null;

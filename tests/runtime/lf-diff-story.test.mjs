@@ -249,7 +249,10 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
         .resolve(Announce, Component.noop);
       assert.equal(s.model.step, null);
     },
-    { collapsed: true, value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null } },
+    {
+      collapsed: true,
+      value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
+    },
   ));
 
 /** Let the Seat mount and Effect UI's draws and Mounts settle. */

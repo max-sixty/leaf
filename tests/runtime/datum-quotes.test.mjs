@@ -264,7 +264,9 @@ const linesPage = (lines) => {
   document.body.innerHTML =
     '<main><p>Words before the data</p><lf-w id="w">' +
     lines
-      .map((line, at) => `<div data-lf-projection data-lf-datum="${at + 1}">${line}</div>`)
+      .map(
+        (line, at) => `<div data-lf-projection data-lf-datum="${at + 1}">${line}</div>`,
+      )
       .join("") +
     "</lf-w><p>Words after the data</p></main>";
   return lines.map(

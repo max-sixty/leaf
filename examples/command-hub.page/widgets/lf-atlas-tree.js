@@ -2,14 +2,7 @@
  * datum marks together, the marks naming where the snapshot came from. `HoldReading`
  * keeps the visible reading, its evidence and that origin, in place until its reader
  * scrolls away or asks the plan to show the latest. */
-import {
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,

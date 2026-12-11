@@ -192,7 +192,19 @@ const Shards = Html.component({
     SHARDS.forEach((s, k) => {
       const note = notes.get(s);
       rows.push(
-        shardRow(h, { s, k, readings, origin, lag, idx, log, start, span, note, model }),
+        shardRow(h, {
+          s,
+          k,
+          readings,
+          origin,
+          lag,
+          idx,
+          log,
+          start,
+          span,
+          note,
+          model,
+        }),
       );
       if (note)
         rows.push(
@@ -208,11 +220,7 @@ const Shards = Html.component({
       .class(idx == null ? "sgrid-body" : "sgrid-body hover")
       .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })
       .onMount(Pointer({}))
-      .children(
-        head,
-        rows,
-        axis(h, lag),
-      );
+      .children(head, rows, axis(h, lag));
   },
 });
 

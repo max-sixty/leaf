@@ -2179,7 +2179,9 @@ const Shelves = Html.component({
   model: Schema.Struct({}),
   message: Schema.Never,
   children: ({ props }) => {
-    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.data?.value);
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (
+      props.data?.value
+    );
     return {
       items: Component.childMany(ShelfItem, {
         keys: state?.kept ? state.shelves.flat() : [],
@@ -2366,7 +2368,9 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     update: {},
     view: (h) =>
       h.div.children(
-        h.p.children(/** @type {{label?: string}} */ (h.props.data?.value)?.label ?? ""),
+        h.p.children(
+          /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
+        ),
         drawSource(h, h.props.children ?? []),
       ),
   });
@@ -3055,7 +3059,9 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(h.button.attr("type", "button").children(h.props.note?.value ?? "")),
+      h.div.children(
+        h.button.attr("type", "button").children(h.props.note?.value ?? ""),
+      ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, OutputWidget, {
     decl: {
@@ -3908,7 +3914,9 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     view: (h) =>
       h.div.children(
         h.span.children("ok"),
-        h.props.flags?.value?.holdPresented ? HoldPresentation(h, { key: "presented" }) : null,
+        h.props.flags?.value?.holdPresented
+          ? HoldPresentation(h, { key: "presented" })
+          : null,
         h.props.flags?.value?.holdArrived
           ? HoldPresentation(h, {
               key: "arrived",

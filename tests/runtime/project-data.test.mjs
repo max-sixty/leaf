@@ -59,7 +59,11 @@ test("a datum's marks name its key, its label and where its value came from, and
     },
   });
   const origin = { source: "rows", contract: "rows", revision: "r1", path: ["rows"] };
-  const marks = datumMarks("api", origin, { label: "API", identity: "api", place: [0] });
+  const marks = datumMarks("api", origin, {
+    label: "API",
+    identity: "api",
+    place: [0],
+  });
   assert.deepEqual(marks, {
     "data-lf-datum": "api",
     "data-lf-projection": "",
@@ -155,7 +159,9 @@ test("a value drawn after a newer one arrived names the revision it shows", asyn
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.onMount(DrawValued({ value: h.props.value ?? { value: null, origin: null } })),
+        h.div.onMount(
+          DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+        ),
     }),
   );
   const main = document.createElement("main");
@@ -226,7 +232,10 @@ test("a value the widget holds keeps its source and revision however many newer 
       tag,
       Html.component({
         name: tag,
-        props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
+        props: Schema.Struct({
+          ...widgetProps,
+          value: Schema.optional(InputReading()),
+        }),
         model: Schema.Struct({ held: Schema.Any }),
         message: HeldMessage,
       }).make({
@@ -241,7 +250,9 @@ test("a value the widget holds keeps its source and revision however many newer 
             h.p
               .attrs(datumMarks("row", held?.origin ?? null))
               .children(JSON.stringify(held?.value ?? null)),
-            h.span.class("current").children(JSON.stringify(h.props.value?.value ?? null)),
+            h.span
+              .class("current")
+              .children(JSON.stringify(h.props.value?.value ?? null)),
           ),
       }),
     );
@@ -751,7 +762,9 @@ const adoptRows = () => {
             h.p
               .key(String(at))
               .attrs(
-                datumMarks(row.id, h.props.value?.origin ?? null, { place: ["rows", at] }),
+                datumMarks(row.id, h.props.value?.origin ?? null, {
+                  place: ["rows", at],
+                }),
               )
               .children(row.text),
           ),

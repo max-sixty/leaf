@@ -24,15 +24,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import {
-  Delivered,
-  SHARDS,
-  clock,
-  icon,
-  lane,
-  median,
-  secs,
-} from "../orders.js";
+import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { field: Schema.Literals(["view", "client", "shard"]), value: Schema.String },

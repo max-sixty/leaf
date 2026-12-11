@@ -42,9 +42,14 @@ async function drawDiff(before, after) {
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
-    mountRoot(ProseDiff, { beforeText: reading(before), afterText: reading(after) }, host, {
-      key: `prose-diff-${++mounted}`,
-    }).pipe(Scope.provide(scope)),
+    mountRoot(
+      ProseDiff,
+      { beforeText: reading(before), afterText: reading(after) },
+      host,
+      {
+        key: `prose-diff-${++mounted}`,
+      },
+    ).pipe(Scope.provide(scope)),
   );
   await afterDraw(() => {});
   const read = () => ({

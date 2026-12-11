@@ -46,6 +46,7 @@ from playwright.sync_api import (
     APIResponse,
     BrowserContext,
     Page,
+    Request,
     Response,
 )
 from playwright.sync_api import Error as PlaywrightError
@@ -194,42 +195,54 @@ def sent_gesture(
     it. The request's own answer may never arrive: the runtime cancels the request once
     a state read of its own shows the gesture admitted. A bookkeeping send (`seen`,
     `read`) can go out beside the gesture; only a gesture carries an attempt."""
-    with page.expect_request(
-        lambda request: (
-            request.url.split("?")[0].endswith("/api/event")
-            and request.method == "POST"
-            and "attempt" in (request.post_data_json or {})
-        )
-    ) as sent:
-        send()
-    request = sent.value
-    attempt = (request.post_data_json or {})["attempt"]
-    deadline = time.monotonic() + ADMISSION_LIMIT
-    while True:
-        read = read_state(page.context.request, state_url, headers=headers)
-        event = next(
-            (
-                event
-                for event in read.json().get("events", [])
-                if event.get("attempt") == attempt
-            ),
-            None,
-        )
-        if event is not None:
-            return event, read
-        # Until the gesture is admitted its request stands, so this waits for its
-        # answer; a cancelled request has none, and the next read finds the event.
-        answer = request.response()
-        if answer is not None and not answer.ok:
-            raise RuntimeError(
-                f"{state_url} refused the gesture: {answer.status} "
-                + answer.text().strip()[:400]
+    settled: list[Request] = []
+
+    def settle(request: Request) -> None:
+        settled.append(request)
+
+    page.on("requestfinished", settle)
+    page.on("requestfailed", settle)
+    try:
+        with page.expect_request(
+            lambda request: (
+                request.url.split("?")[0].endswith("/api/event")
+                and request.method == "POST"
+                and "attempt" in (request.post_data_json or {})
             )
-        if time.monotonic() >= deadline:
-            raise RuntimeError(
-                f"{state_url} did not admit the gesture within {ADMISSION_LIMIT} s"
+        ) as sent:
+            send()
+        request = sent.value
+        attempt = (request.post_data_json or {})["attempt"]
+        deadline = time.monotonic() + ADMISSION_LIMIT
+        while True:
+            read = read_state(page.context.request, state_url, headers=headers)
+            event = next(
+                (
+                    event
+                    for event in read.json().get("events", [])
+                    if event.get("attempt") == attempt
+                ),
+                None,
             )
-        page.wait_for_timeout(250)
+            if event is not None:
+                return event, read
+            # Read the answer only once the request has settled, since
+            # `Request.response()` waits on a standing one with no deadline. A
+            # cancelled request has none, and the next read finds the event.
+            answer = request.response() if request in settled else None
+            if answer is not None and not answer.ok:
+                raise RuntimeError(
+                    f"{state_url} refused the gesture: {answer.status} "
+                    + answer.text().strip()[:400]
+                )
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"{state_url} did not admit the gesture within {ADMISSION_LIMIT} s"
+                )
+            page.wait_for_timeout(250)
+    finally:
+        page.remove_listener("requestfinished", settle)
+        page.remove_listener("requestfailed", settle)
 
 
 def observe_startup(page: Page) -> list[Finding]:

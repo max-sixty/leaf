@@ -801,6 +801,51 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   wide.remove();
 });
 
+test("a wheel starts from the heard offset only where the box moved its way", () => {
+  /** @param {number} height */
+  const scroller = (height) => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const extent = { height };
+    Object.defineProperties(box, {
+      clientHeight: { value: 100 },
+      scrollHeight: { get: () => extent.height },
+    });
+    return { box, extent };
+  };
+  const scrolled = (/** @type {Element} */ box) => {
+    box.dispatchEvent(new window.Event("scroll"));
+    box.dispatchEvent(new window.Event("scrollend"));
+  };
+  // A box that grew under a reader at its end, with no scroll to say so: a wheel down
+  // heard before it moves the box found it as far from its end as it now stands, so the
+  // wheel's own scroll, which takes the box to its new end, ends at its `scrollend`.
+  const grown = scroller(400);
+  grown.box.scrollTop = 300;
+  scrolled(grown.box);
+  grown.extent.height = 450;
+  startReaderScroll(grown.box, { deltaY: 100, deltaX: 0 });
+  grown.box.scrollTop = 350;
+  scrolled(grown.box);
+  assert.equal(readerScrolls(grown.box), false);
+  grown.box.remove();
+  // A script's jump down and across, unheard, then a wheel up with a little drift across:
+  // the wheel can't have carried the box down, so it found the box where it stands on
+  // both axes, and the jump's own `scrollend` ends nothing of the reader's.
+  const diagonal = scroller(500);
+  diagonal.box.scrollTop = 300;
+  scrolled(diagonal.box);
+  diagonal.box.scrollTop = 400;
+  diagonal.box.scrollLeft = 100;
+  startReaderScroll(diagonal.box, { deltaY: -100, deltaX: 5 });
+  scrolled(diagonal.box);
+  assert.equal(readerScrolls(diagonal.box), true);
+  diagonal.box.scrollTop = 200;
+  scrolled(diagonal.box);
+  assert.equal(readerScrolls(diagonal.box), false);
+  diagonal.box.remove();
+});
+
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {
   const box = document.createElement("div");
   document.body.append(box);

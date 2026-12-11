@@ -1,5 +1,11 @@
-Select this package for a page an operator watches during a release, with its current
-state, checks, run log and rollback decision. It has no widgets.
+Select this package for a page an operator watches: a release, with its current state,
+checks, run log and rollback decision, or a running system's live latencies, rates and
+saturation. Its `lf-metric` draws a reading from a source a poller keeps current, as a
+number coloured past the page's thresholds, a bar or a sparkline.
+
+For readings that change while the page is open, such as latencies and rates, start a
+poller that keeps a `metrics` source current and draw the readings with `lf-metric`;
+`leaf page instructions <page> --use lf-metric` prints how to write both.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks

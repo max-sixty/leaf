@@ -84,6 +84,11 @@ shift.
 Override or extend declarations per page in `page/registry.json` and widget modules in
 `page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when
 reused across pages. External `http(s)://` assets work online only; copy static assets
-under `page/` and store live-updating structured values in `data/` sources
-(`extending-leaf.md`, "State, data, and coordination"). Read typed data and media through
-Leaf or browser APIs without turning their contents into source code or markup.
+under `page/`. Keep values that change apart from the page, such as a running system's
+readings, in `data/` sources that a process outside the conversation replaces with
+`leaf data set`, so the values reach the page without passing through your context
+(`extending-leaf.md`, "State, data, and coordination"). Draw them with a selected
+package's widget where its data contract fits them, as the monitoring package's
+`lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
+of your own only where no package's fits. Read typed data and media through Leaf or
+browser APIs without turning their contents into source code or markup.

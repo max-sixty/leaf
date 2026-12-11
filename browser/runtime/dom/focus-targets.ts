@@ -25,7 +25,7 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -201,6 +201,10 @@ const readsKeyboardFocus = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
 const keyboardFocus = createStateAtom(readsKeyboardFocus());
 export const documentHoldsKeysAtom = keyboardFocus.atom;
+/** Whether keyboard input currently reaches this document, as a read-only Effect UI
+ *  shared atom for views that react to document keyboard focus. */
+export const DocumentHoldsKeys: UiAtom.Shared<"DocumentHoldsKeys", boolean> =
+  UiAtom.share(documentHoldsKeysAtom, { name: "DocumentHoldsKeys" });
 const keyboardFocusReaders: Set<(focused: boolean) => unknown> = new Set();
 export const onDocumentKeyboardFocus = (read: (focused: boolean) => unknown) => {
   keyboardFocusReaders.add(read);

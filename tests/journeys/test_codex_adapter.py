@@ -1287,12 +1287,14 @@ ready, done = map(Path, sys.argv[3:])
 lease = adapter_lease_path("codex-thread")
 try:
     identities = []
-    for command, page in (("start", pages[0]), ("start", pages[1]), ("run", pages[0])):
+    for *command, page in (
+        ("start", pages[0]), ("start", "--alongside", pages[1]), ("run", pages[0])
+    ):
         result = subprocess.run(
-            [sys.executable, "-m", "leaf", "server", command, str(page)],
+            [sys.executable, "-m", "leaf", "server", *command, str(page)],
             capture_output=True, text=True,
         )
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 0, result.stdout + result.stderr
         assert json.loads(result.stdout)["url"]
         identities.append(lease.stat().st_ino)
     stopped = subprocess.run(
@@ -1328,11 +1330,13 @@ finally:
         text=True,
     )
     try:
+        # The handoff ends when the program writes `ready`, or when it exits early.
         wait_for(
-            ready.exists,
+            lambda: ready.exists() or task.poll() is not None,
             bool,
             failure="the shared delivery handoff did not finish",
         )
+        assert ready.exists(), "".join(task.communicate())
         assert len(set(json.loads(ready.read_text()))) == 1
         assert leases_model.wait_is_live(first, "codex-thread")
         assert leases_model.wait_is_live(second, "codex-thread")

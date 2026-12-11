@@ -374,7 +374,12 @@ change no module in common.
     is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
     last of them, and so does the scan that stamps provenance after paint
     (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
-    invalidation and item 14's reach takes its rescan of scrollers. _Test first:_
+    invalidation and item 14's reach takes its rescan of scrollers. A comment on a datum
+    is outdated only when the value at its place changed, not when its source moved on,
+    which keeps a comment exact across polls of other keys and across a reload. The
+    mechanism is open: a digest per place that the server also computes, or placement
+    that compares the value at the path; this item's builder chooses, with the cost of
+    each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
     view throws while the user types in it keeps their draft where they can find it.
@@ -383,8 +388,9 @@ change no module in common.
     place of the copy of the whole value `host/data.ts` made for each bound input
     whenever the store changed. A family of per-key readings in
     `host/data.ts`, keyed by source, contract and path and derived from the delivered
-    data, gives each member the value with the snapshot it came from, and a member whose
-    value is unchanged keeps its reading. `Seat` gives each input the member its binding
+    data, gives each member the value with the source revision it came from, and a member
+    whose value is unchanged keeps its reading, that revision included, so its widgets
+    draw nothing and comments on what they drew stay placed. `Seat` gives each input the member its binding
     names, at the place the widget's module selects from the element's attributes
     (`defineWidget`'s `select`). Focus, the failure report and `drawn` stay in `Seat`, so
     the family stays internal and a widget gets bound data one way. An input whose source

@@ -205,10 +205,30 @@ test("a poll redraws only the metrics whose reading it changed, and a steady pol
         format: (value) => (formatted.push(value), format.format(value)),
       };
     });
-    // The poll's time moves, as a poller's does, and only `a`'s reading changes.
+    // The poll's time moves, as a poller's does, and only `a`'s reading changes. No
+    // write reaches the metrics bound to `b` and `c`.
+    const writes = [];
+    const watch = new MutationObserver((records) => writes.push(...records));
+    for (const metric of [...host.querySelectorAll("lf-metric")].slice(1, 3))
+      watch.observe(metric, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
     const changed = { ...metrics, a: { value: 10 } };
     await setSource({ at: at(15), metrics: changed });
+    writes.push(...watch.takeRecords());
+    watch.disconnect();
     assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
+    assert.deepEqual(
+      writes.map(({ type, target, attributeName }) => [
+        type,
+        target.nodeName,
+        attributeName,
+      ]),
+      [],
+    );
     assert.deepEqual(shown(), expected);
 
     t.mock.timers.setTime(taken + 330_000);

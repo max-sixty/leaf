@@ -153,9 +153,10 @@ const sameReading = (a               , b               ) => {
 };
 
 // The reading of one place in a page source, shared by every input that names it. It
-// derives in one step from the delivered data, so a delivery reaches each place once,
-// and a delivery that leaves the place's value as it was keeps its reading, the
-// snapshot it came from included, so the widgets reading it draw nothing again. It
+// derives in one step from the delivered data, so a delivery reaches each place once.
+// A delivery that leaves the place's value as it was keeps its reading and its
+// revision, so the widgets reading it draw nothing and the comments on what they drew
+// stay placed (`resolveAnchor` compares the revision a comment names). It
 // waits until the page has read its data, and a source that fails, by its own error
 // or by holding another contract, keeps the last reading as the failure's previous
 // success. The delivered data is already frozen (`base/snapshot.ts`).

@@ -206,7 +206,9 @@ For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, 
 `ComposeThread({ datum })` finds only once the widget reports each draw: dispatch
 `new CustomEvent("drawn", { detail: { [property]: value } })` on `<tag>`, naming one input
 that has a `property` and the value the view drew, or `null` for rows no bound value
-supplied.
+supplied. Leaf stamps the rows with the source and revision that value came from, and
+its place where the widget selects one. A poll that leaves the value as it was keeps
+that revision, so comments on the rows stay placed.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

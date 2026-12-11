@@ -24,7 +24,8 @@ const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
-const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
+const { projectedDatum, resolveAnchor } =
+  await import("/runtime/readings/anchor-resolution.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
 
@@ -839,6 +840,35 @@ test("a revision that changes the place an input Leaf delivers no prop for would
     await settle();
     assert.equal(main.querySelector("textarea"), field);
     assert.equal(field.value, "half a thought");
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+// A comment on a datum names the source revision its widget drew the datum from, and
+// placement finds it exact while the datum still names that revision.
+test("a comment on a selected record stays exact after a poll that changes only another record", async () => {
+  adoptRecords();
+  acceptData(recordPoll("r5", "Old"), 5);
+  await notifyDataSubscribers();
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(main, parse(record("alpha") + record("beta")));
+  try {
+    await settle();
+    const anchor = {
+      section: "rec-alpha",
+      datum: "whole",
+      source: "feed",
+      source_revision: "r5",
+    };
+    assert.equal(resolveAnchor(anchor)?.status, "exact");
+    acceptData(recordPoll("r6", "New"), 6);
+    await notifyDataSubscribers();
+    await settle();
+    assert.equal(main.querySelector("#rec-beta p").textContent, "New");
+    assert.equal(resolveAnchor(anchor)?.status, "exact");
   } finally {
     tree.close();
     main.remove();

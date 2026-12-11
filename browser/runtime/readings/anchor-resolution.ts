@@ -691,11 +691,17 @@ export function anchorForPassage(
   // Words that start in one datum and end in a later one its widget drew from the same
   // value, as a drag across two lines of a diff holds, name both: `datum` the last, which
   // the thread stands beside as it would for a comment on that datum alone, and `from`
-  // the first.
+  // the first. Each end needs a key that names it, or the words stand detached.
+  const firstKey = first?.getAttribute("data-lf-datum");
   const projected = datum
     ? anchorForDatum(datum)
-    : first && last && first !== last && drawnTogether(first, last)
-      ? anchorForDatum(last, { from: first.getAttribute("data-lf-datum") ?? "" })
+    : first &&
+        last &&
+        first !== last &&
+        firstKey &&
+        last.getAttribute("data-lf-datum") &&
+        drawnTogether(first, last)
+      ? anchorForDatum(last, { from: firstKey })
       : null;
   if (projected && !quote) return projected;
   const section = closestAcross(holder, ADDRESSABLE)?.id ?? null;

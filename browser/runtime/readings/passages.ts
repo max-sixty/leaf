@@ -156,14 +156,14 @@ import {
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { liveStages } from "../dom/arrivals.js";
+import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
   declaredRoot,
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import { registry, upgrades } from "../state/registry.js";
+import { registry, tagsDeclaring, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -1979,14 +1979,22 @@ const renames = (record: MutationRecord) =>
 const pageVersion = version(catchUpReading);
 // A widget's data items change where one of an item's marks does, or where an item
 // comes or goes, as itself or among what came or went, the declared shadow stages
-// there included (`holdsDatum`).
+// there included (`dataUnder`).
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
-const holdsDatum = (node: Element) =>
-  node.matches(DATUM) ||
-  node.querySelector(DATUM) !== null ||
-  liveStages().some(
-    (stage) => node.contains(stage.host) && stage.querySelector(DATUM) !== null,
-  );
+// Where `node`, come or gone, changed a widget's data: the widgets under it, itself
+// included, whose tags declare bound data, found in its tree and the declared stages
+// under it; null where it holds no item at all.
+function dataUnder(node: Element, hosts: string) {
+  const trees = treesUnder(node, stageOf);
+  if (!node.matches(DATUM) && !trees.some((tree) => tree.querySelector(DATUM)))
+    return null;
+  return hosts
+    ? trees.flatMap((tree) => [
+        ...(isElement(tree) && tree.matches(hosts) ? [tree] : []),
+        ...tree.querySelectorAll(hosts),
+      ])
+    : [];
+}
 // Which reading of the page's data items stands, moved as the watcher hears one change
 // (`hear`), in the light tree or a declared shadow stage.
 const dataVersion = version(drainReading);
@@ -2112,10 +2120,18 @@ function hear(records: readonly MutationRecord[]) {
   }
   markSlots(arrived);
   // Looked under from the highest of them, so a batch of nodes put one inside another
-  // costs what it holds rather than its square.
+  // costs what it holds rather than its square. The widgets under the highest, whose
+  // own changes it covers, changed too.
   const within = overOneOf(new Set(cameOrWent.keys()), (node) => node.parentNode);
-  for (const [node, at] of cameOrWent)
-    if (!data.has(at) && !within(node) && holdsDatum(node)) data.add(at);
+  const hosts = cameOrWent.size
+    ? tagsDeclaring((entry) => entry.inputs).join(", ")
+    : "";
+  for (const [node, at] of cameOrWent) {
+    const owners = within(node) ? null : dataUnder(node, hosts);
+    if (!owners) continue;
+    data.add(at);
+    for (const owner of owners) data.add(owner);
+  }
   for (const batch of [addedIds, removedIds]) {
     if (!batch.size) continue;
     const covered = overOneOf(batch, (at) => {

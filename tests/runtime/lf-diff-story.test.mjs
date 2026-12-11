@@ -781,59 +781,75 @@ test("a diff rebound to the same text from another source names the new source",
 });
 
 // A file's rows keep the reading they were last shown with. A capture that leaves a
-// file's text as it was shows the same rows under the new reading, which the file
-// tells the diff (`ShowedFile`); a later capture that changes the file names that
+// file's text as it was shows the same rows under the new reading, which their
+// rendering then records (`reshown`); a later capture that changes the file names that
 // reading still while the new parse draws, not the one the rows were first drawn under.
 test("a file's rows keep the reading they were last shown with while a later parse draws", () => {
   const origin = (/** @type {string} */ revision) =>
     Object.freeze({ source: "review", contract: "patch-manifest", revision });
-  const file = {
-    source: { path: "b.txt" },
-    index: 1,
-    error: null,
-    openAtFirst: true,
-    filtered: false,
-    opener: true,
-    manifest: true,
-    runStart: true,
-    runEnd: true,
-    seats: "",
-    lineNotes: "",
-    footNotes: "",
-    before: null,
-  };
-  // The rows of b.txt as the first capture drew them.
-  const drawnFirst = {
-    ...drawn([1], null),
-    fileKey: "b.txt",
-    drawnFrom: { before: null, after: origin("r1"), place: 1 },
-  };
-  // The revision the row's datum names, as the file's component draws it.
-  const named = (/** @type {object} */ props) =>
-    keyed(
-      DiffFile.view(null, props, undefined, undefined, undefined, undefined, {
+  const capture = (
+    /** @type {number} */ a,
+    /** @type {number} */ b,
+    /** @type {string} */ revision,
+  ) => ({
+    ...props,
+    value: {
+      value: {
+        files: [
+          { path: "a.txt", patch: patch("a.txt", a) },
+          { path: "b.txt", patch: patch("b.txt", b) },
+        ],
+      },
+      origin: origin(revision),
+    },
+  });
+  const first = capture(1, 1, "r1");
+  story((s) => {
+    s.send(DiffMessage.DrewFiles());
+    /** b.txt's file component as the diff draws it under `given`. @param {any} given */
+    const fileB = (given) => keyed(Diff.view({ ...s.model }, given), "b.txt", true);
+    // b.txt's rows arrive as its Subscription draws them, under the first reading.
+    // A Subscription's name joins `render`, the path, the overflow, the parse's serial
+    // and the expansion (`renderOne`).
+    const key = s.subscriptions.find((name) => name.startsWith("render::b.txt::"));
+    const [, , overflow, , ...expanded] = key.split("::");
+    const rendering = {
+      ...drawn([1], null),
+      fileKey: fileB(first).props.source.fileKey,
+      overflow,
+      expandedKey: expanded.join("::"),
+      drawnFrom: { before: null, after: origin("r1"), place: 1 },
+    };
+    s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
+    // The second capture changes a.txt alone: b.txt's rows stand for its parse still,
+    // shown under the second reading, which the diff asks to record.
+    const second = capture(2, 1, "r2");
+    s.props(second);
+    assert.equal(fileB(second).props.current, true);
+    const shown = s.subscriptions.find((name) => name.startsWith("shown::b.txt::"));
+    assert.match(shown ?? "", /"revision"::?"r2"/);
+    s.subscription(
+      shown,
+      DiffMessage.RenderedFile({
+        path: "b.txt",
+        rendering: {
+          ...rendering,
+          drawnFrom: { before: null, after: origin("r2"), place: 1 },
+        },
+      }),
+    );
+    // The third changes b.txt too, whose new rows are still drawing: they name the
+    // reading they were last shown with.
+    const third = capture(2, 2, "r3");
+    s.props(third);
+    const pending = fileB(third).props;
+    assert.equal(pending.current, false);
+    const row = keyed(
+      DiffFile.view(null, pending, undefined, undefined, undefined, undefined, {
         lazy: undefined,
       }),
       "row:a:1",
-    )?.children[1].attrs["data-lf-source-revision"];
-  story((s) => {
-    s.send(DiffMessage.RenderedFile({ path: "b.txt", rendering: drawnFirst }));
-    const first = {
-      ...file,
-      rendering: drawnFirst,
-      after: origin("r1"),
-      current: true,
-    };
-    // The second capture changes a.txt alone: b.txt's rows stand for its parse still,
-    // now under the second reading, which the file tells the diff.
-    const second = { ...first, after: origin("r2") };
-    assert.equal(named(second), "r2");
-    s.send(DiffFile.onPropsChange(second, first));
-    const rendering = s.model.rendered["b.txt"];
-    // The third changes b.txt too, whose new rows are still drawing.
-    assert.equal(
-      named({ ...file, rendering, after: origin("r3"), current: false }),
-      "r2",
     );
-  });
+    assert.equal(row?.children[1].attrs["data-lf-source-revision"], "r2");
+  }, first);
 });

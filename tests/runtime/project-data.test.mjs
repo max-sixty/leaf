@@ -507,6 +507,71 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
   document.body.replaceChildren();
 });
 
+// A widget that arrives and draws its rows in one task, as a widget mounting with its
+// data does, has its rows heard as its own, so a key it draws twice fails it, though the
+// change the page hears first is the widget's arrival.
+test("a key drawn twice in rows drawn as their widget arrives fails the widget", async () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = "<main></main>";
+  const widget = document.createElement("lf-marked");
+  widget.id = "arriving";
+  const told = [];
+  widget.addEventListener("error", (event) => told.push(event.message));
+  document.querySelector("main").append(widget);
+  for (const words of ["One", "Two"]) {
+    const row = document.createElement("p");
+    row.textContent = words;
+    mark(row, datumMarks("same", null));
+    widget.append(row);
+  }
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.match(told.join("\n"), /duplicate key same/);
+  document.body.replaceChildren();
+});
+
+// What came or went is looked in for data along with the declared stages under it
+// alone, so drawing beside other widgets' stages costs what was drawn, however many
+// stages the page holds.
+test("rows drawn beside unrelated shadow stages look in none of them", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+    "lf-stage": { shadow: true },
+  });
+  /** How many containment checks hearing `n` new paragraphs makes, on a page of `n`
+   *  stages. @param {number} n */
+  const checks = (n) => {
+    document.body.innerHTML = '<main><lf-marked id="beside"></lf-marked></main>';
+    const main = document.querySelector("main");
+    const widget = document.querySelector("#beside");
+    for (let at = 0; at < n; at += 1) {
+      const host = document.createElement("lf-stage");
+      main.append(host);
+      const words = document.createElement("p");
+      words.textContent = `Staged ${at}`;
+      shadowStage(host, [words]);
+    }
+    projectedDatum(widget, "a");
+    const { contains } = Node.prototype;
+    let count = 0;
+    Node.prototype.contains = function (other) {
+      count += 1;
+      return contains.call(this, other);
+    };
+    try {
+      for (let at = 0; at < n; at += 1) main.append(document.createElement("p"));
+      projectedDatum(widget, "a");
+    } finally {
+      Node.prototype.contains = contains;
+    }
+    return count;
+  };
+  const [few, many] = [checks(8), checks(32)];
+  assert.ok(many <= 4 * few + 8, `${few} checks for 8, ${many} for 32`);
+  document.body.replaceChildren();
+});
+
 // The page presents a draw it shows at once. Draws in boxes the reader hasn't opened,
 // such as the documents in a page's closed tabs, which draw one a task once the page has
 // presented, are presented together once the page's arrivals land, and the page reads

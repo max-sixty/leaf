@@ -895,7 +895,7 @@ type Rendering = {
   readonly rows: readonly Row[];
   /** The reading its rows were last shown with: the one current as it rendered
    *  (`renderOne`), or a later one they stood for their file's parse under
-   *  (`ShowedFile`). */
+   *  (`reshown`). */
   readonly drawnFrom?: DrawnFrom;
 };
 /** Where a file's rows were drawn from: the texts' origins, and the file's place among
@@ -1251,12 +1251,6 @@ const DiffModel = Schema.Struct({
 type DiffModel = typeof DiffModel.Type;
 
 export const DiffMessage = UiSchema.TaggedEnum({
-  // The rows of a file's current parse now show `from` (`showedFile`).
-  ShowedFile: {
-    path: Schema.String,
-    fileKey: Schema.String,
-    from: strictRef((value): value is DrawnFrom => isObject(value)),
-  },
   Searched: { query: Schema.String, hold: Schema.String },
   PressedSearchKey: {},
   PressedClearFilter: {},
@@ -2842,23 +2836,6 @@ type FileProps = typeof FileProps.Type;
 // view, and one that changes them, as a thread on one of its lines does, runs that view
 // alone: it asks for every row, so the rows nothing changed come from its cache. A press
 // in the entry is the diff's own message, which it hands up.
-/** A file whose rows stand for its current parse under another reading or manifest
- *  place than they name tells the diff the ones they now show, which the rows keep
- *  once a later parse of the file replaces theirs and they stand while it draws. */
-function showedFile(props: FileProps) {
-  const { rendering, before, after } = props;
-  if (!props.current || !rendering) return undefined;
-  const place = props.manifest ? props.index : null;
-  const was = rendering.drawnFrom;
-  return was?.before === before && was.after === after && was.place === place
-    ? undefined
-    : DiffMessage.ShowedFile({
-        path: props.source.path,
-        fileKey: rendering.fileKey,
-        from: { before, after, place },
-      });
-}
-
 export const DiffFile = Html.component({
   name: "DiffFile",
   props: FileProps,
@@ -2867,7 +2844,6 @@ export const DiffFile = Html.component({
   events: DiffMessage,
 }).make({
   init: () => null,
-  onPropsChange: showedFile,
   update: ($, message) => $.emit(message),
   view: (h) => fileEntry(h, h.props),
 });
@@ -3166,6 +3142,21 @@ function view(h: H, props: DiffProps, model: DiffModel) {
 // The component
 // ---------------------------------------------------------------------------
 
+const sameFrom = (was: DrawnFrom | undefined, now: DrawnFrom) =>
+  was?.before === now.before && was.after === now.after && was.place === now.place;
+
+// The rows of a file's current parse, which now stand under another reading or
+// manifest place than they recorded, completing again with the one they show, which
+// they keep once a later parse of the file replaces theirs and they stand while it
+// draws. They show the current reading from the props until then.
+const reshown = (path: string, rendering: Rendering, drawnFrom: DrawnFrom) =>
+  Subscription.make(
+    `shown:${path}:${JSON.stringify(drawnFrom)}`,
+    Stream.succeed(
+      DiffMessage.RenderedFile({ path, rendering: { ...rendering, drawnFrom } }),
+    ),
+  );
+
 // A file's rows, drawn by Pierre while the file is wanted and its rows of its current
 // parse and expansion state are missing. The Subscription is named by that parse and
 // expansion, so a revision or expansion closes an older drawing before it lands.
@@ -3347,17 +3338,16 @@ export const Diff = Html.component({
     const manifest = isManifest($.props);
     return [
       ...retainThreadExpansions($.props, $.model, derived),
-      ...derived.entries.flatMap(
-        ({ source, index, overflow, expanded, expandedKey: expKey, wanted, current }) =>
-          "file" in source && wanted && !current
-            ? [
-                renderOne(source, overflow, expanded, expKey, {
-                  ...derived.origins,
-                  place: manifest ? index : null,
-                }),
-              ]
-            : [],
-      ),
+      ...derived.entries.flatMap((entry) => {
+        const { source, index, overflow, expanded, expandedKey, rendering } = entry;
+        if (!("file" in source)) return [];
+        const from = { ...derived.origins, place: manifest ? index : null };
+        return entry.wanted && !entry.current
+          ? [renderOne(source, overflow, expanded, expandedKey, from)]
+          : entry.current && rendering && !sameFrom(rendering.drawnFrom, from)
+            ? [reshown(source.path, rendering, from)]
+            : [];
+      }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),
       ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
     ];
@@ -3449,17 +3439,6 @@ export const Diff = Html.component({
       return $.evolve({
         threadExpanded: { ...$.model.threadExpanded, [path]: merged },
       });
-    },
-    ShowedFile: ($, { path, fileKey, from }) => {
-      const drawn = $.model.rendered[path];
-      return drawn?.fileKey === fileKey
-        ? $.evolve({
-            rendered: (rendered) => ({
-              ...rendered,
-              [path]: { ...drawn, drawnFrom: from },
-            }),
-          })
-        : $;
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),

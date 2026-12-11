@@ -433,3 +433,32 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   const [first] = findQuote(pageText(datum), "MARK", {}, datum);
   assert.equal(first?.node, datum.querySelector("p")?.firstChild);
 });
+
+// A selection across data names its ends by their keys, so where one end's row has an
+// empty key there is no range to name, and the words stand detached, whichever end it is.
+test("a selection between a row with no key and a keyed row stands detached", () => {
+  Object.assign(registry, { $layer: { generation: "datum-quote-unkeyed" } });
+  const rows = {
+    unkeyed: '<div data-lf-projection data-lf-datum="">Unkeyed row</div>',
+    keyed: '<div data-lf-projection data-lf-datum="b">Keyed row</div>',
+  };
+  for (const order of [
+    ["unkeyed", "keyed"],
+    ["keyed", "unkeyed"],
+  ]) {
+    document.body.innerHTML =
+      '<main><p>Words before the data</p><lf-w id="w">' +
+      order.map((row) => rows[row]).join("") +
+      "</lf-w><p>Words after the data</p></main>";
+    const [from, to] = document.querySelectorAll("[data-lf-datum]");
+    const range = document.createRange();
+    range.setStart(from.firstChild, 0);
+    range.setEnd(to.firstChild, to.firstChild.data.length);
+    const anchor = anchorForRange(range);
+    assert.deepEqual(
+      [anchor?.detached, anchor?.datum, anchor?.from],
+      [true, undefined, undefined],
+      order.join(" then "),
+    );
+  }
+});

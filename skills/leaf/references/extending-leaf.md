@@ -196,7 +196,8 @@ A widget that draws one place in an input's value, such as one reading on a dash
 names it in `defineWidget`'s `select`: for each input, a function from the element's
 attributes to the field names that lead there, as `lf-metric` gives
 `(attrs) => ["metrics", attrs.key]`. The input's prop is then the value at that place,
-and a poll that leaves it as it was redraws nothing. An input whose source fails gives
+and a poll that leaves it as it was redraws nothing; a revision that changes the place
+draws the element anew, as one that rebinds its source does. An input whose source fails gives
 the widget `null`, and Leaf tells the user once why the source failed. Every widget
 bound to a value shares it, so Leaf freezes it: derive from it rather than change it.
 

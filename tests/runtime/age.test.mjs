@@ -73,9 +73,7 @@ test("an age put back in the page reads the clock again", async (t) => {
 });
 
 test("an age previews the clock time of its moment, as every age does", (t) => {
-  const { holder, age } = drawn(
-    '<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>',
-  );
+  const { holder, age } = drawn('<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>');
   t.after(() => holder.remove());
   const said = clockTime("2026-08-15T21:02:00Z");
   assert.notEqual(said, "");

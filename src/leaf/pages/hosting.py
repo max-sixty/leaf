@@ -45,6 +45,7 @@ from leaf.base.leases import (
     serving_locked,
     take_lease,
 )
+from leaf.base.locations import paths_same
 from leaf.base.machine import caller_exited
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
@@ -72,7 +73,7 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
-from leaf.records.transaction import PageTransaction
+from leaf.records.transaction import PageTransaction, owned_pages
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -644,11 +645,40 @@ def handoff_page(page_dir: Path) -> dict:
     }
 
 
-def cmd_claim(page_dir: Path) -> dict:
+def refuse_other_owned(
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    offer_persistent: bool = False,
+) -> None:
+    """Refuse a session claim on `page_dir` while `harness`'s session holds another page."""
+    if harness is None:
+        return
+    held = owned_pages(harness.session)
+    if not held or any(paths_same(page, page_dir) for page in held):
+        return
+    options = [
+        "close each page you have finished with `leaf page close <page>`",
+        f"pass `--alongside` to hold {page_dir} too",
+    ]
+    if offer_persistent:
+        options.append(
+            "pass `--lifetime persistent` to serve it unclaimed, "
+            "so its input reaches no session and only `leaf server stop` ends it"
+        )
+    raise Refused(
+        f"this session already holds {', '.join(map(str, held))}; "
+        f"{', '.join(options[:-1])}, or {options[-1]}"
+    )
+
+
+def cmd_claim(page_dir: Path, *, alongside: bool = False) -> dict:
     """Connect delivery before publishing ownership, without starting a server."""
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
+    if not alongside:
+        refuse_other_owned(page_dir, harness)
     claim_for_harness(page_dir, harness)
     return {"session": harness.session}
 

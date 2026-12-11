@@ -775,6 +775,88 @@ def test_page_close_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeyp
     assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
 
 
+def test_second_claim_requires_alongside_and_names_held_pages(
+    page_dir, initialized_page, tmp_path, monkeypatch
+):
+    """`leaf server start` and `leaf page claim` refuse to claim a page while
+    this session holds another, unless `--alongside` is passed: the refusal
+    names each held page, `leaf page close` and `--alongside`, plus
+    `--lifetime persistent` for `server start`."""
+    from leaf.pages import hosting as hosting_model
+
+    second = initialized_page(tmp_path / "second", (), reading=False)
+    third = initialized_page(tmp_path / "third", (), reading=False)
+
+    started_calls: list[tuple[Path, bool]] = []
+
+    def fake_start(directory, _host, persistent):
+        started_calls.append((directory.resolve(), persistent))
+        return hosting_model.PageStart("http://127.0.0.1:1/", None, directory, True)
+
+    monkeypatch.setattr(hosting_model, "start_page", fake_start)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-one")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    runner = CliRunner()
+
+    first = runner.invoke(cli_model.cli, ["page", "claim", str(page_dir)])
+    assert first.exit_code == 0, first.output
+
+    # Second `page claim` refuses without `--alongside` and offers close + --alongside.
+    refused_claim = runner.invoke(cli_model.cli, ["page", "claim", str(second)])
+    assert refused_claim.exit_code != 0
+    assert str(page_dir.resolve()) in refused_claim.output
+    assert "leaf page close <page>" in refused_claim.output
+    assert "--alongside" in refused_claim.output
+    assert "--lifetime persistent" not in refused_claim.output
+    assert transaction_model.owned_pages("s-one") == [page_dir.resolve()]
+
+    # Second `server start` refuses before starting and also offers persistent.
+    refused_start = runner.invoke(cli_model.cli, ["server", "start", str(second)])
+    assert refused_start.exit_code != 0
+    assert str(page_dir.resolve()) in refused_start.output
+    assert "leaf page close <page>" in refused_start.output
+    assert "--alongside" in refused_start.output
+    assert "--lifetime persistent" in refused_start.output
+    assert started_calls == []
+
+    # `--lifetime persistent` and `--alongside` both pass the gate on `server start`.
+    persistent = runner.invoke(
+        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(second)]
+    )
+    assert persistent.exit_code == 0, persistent.output
+    alongside_start = runner.invoke(
+        cli_model.cli, ["server", "start", "--alongside", str(second)]
+    )
+    assert alongside_start.exit_code == 0, alongside_start.output
+    assert started_calls == [(second.resolve(), True), (second.resolve(), False)]
+
+    # `--alongside` claims the second page on `page claim`.
+    claimed_second = runner.invoke(
+        cli_model.cli, ["page", "claim", "--alongside", str(second)]
+    )
+    assert claimed_second.exit_code == 0, claimed_second.output
+    assert transaction_model.owned_pages("s-one") == sorted(
+        [page_dir.resolve(), second.resolve()], key=str
+    )
+
+    # Re-claiming or re-starting an already-held page needs no `--alongside`, even with siblings.
+    assert runner.invoke(cli_model.cli, ["page", "claim", str(page_dir)]).exit_code == 0
+    assert (
+        runner.invoke(cli_model.cli, ["server", "start", str(page_dir)]).exit_code == 0
+    )
+
+    # With multiple held pages, a third unflagged claim names all of them.
+    refused_third = runner.invoke(cli_model.cli, ["page", "claim", str(third)])
+    assert refused_third.exit_code != 0
+    assert str(page_dir.resolve()) in refused_third.output
+    assert str(second.resolve()) in refused_third.output
+
+    # Another session holding nothing is unaffected by `s-one`'s claims.
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-two")
+    other = runner.invoke(cli_model.cli, ["page", "claim", str(third)])
+    assert other.exit_code == 0, other.output
+
+
 def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     tmp_path, monkeypatch, dead_pid
 ):

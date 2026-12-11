@@ -305,11 +305,13 @@ def _local_resource(value: str) -> tuple[str, str] | None:
         return None
 
 
-def attribute_references(tag: str, attrs: dict, name: str, value: str):
+def attribute_references(tag: str, name: str, value: str):
     """Yield the `(start, end)` span of each URL one attribute value carries.
 
-    A resource attribute carries the URLs the browser loads for it: an image's `src`
-    or `srcset`, a poster, an SVG image, filter image, or use `href`, an icon link.
+    A resource attribute carries the URL of a resource its element names: an image's
+    `src` or `srcset`, a poster, an SVG image, filter image, or use `href`, and a
+    `<link>`'s `href` whatever relation it declares, such as a stylesheet, an icon, a
+    preload or a prefetch.
     Any other attribute whose whole value is a page media path names that media — a
     link to a screenshot, a widget's before and after shot. Capture keeps what these
     name and delivery re-addresses exactly these, so a revision's record and its
@@ -322,12 +324,10 @@ def attribute_references(tag: str, attrs: dict, name: str, value: str):
         return
     if (
         (name in {"src", "poster"} and normalized_tag not in {"script", "iframe"})
+        or (name == "href" and normalized_tag == "link")
         or (
             name in {"href", "xlink:href"}
-            and (
-                normalized_tag in {"feimage", "image", "use"}
-                or (normalized_tag == "link" and "icon" in attrs.get("rel", []))
-            )
+            and normalized_tag in {"feimage", "image", "use"}
         )
         or (
             # A path under `/media/` takes a separator, written or escaped, that an
@@ -341,11 +341,11 @@ def attribute_references(tag: str, attrs: dict, name: str, value: str):
 
 
 def rewrite_attribute_references(
-    tag: str, attrs: dict, name: str, value: str, rewrite
+    tag: str, name: str, value: str, rewrite
 ) -> str | None:
     """Rewrite just the URL spans `attribute_references` reads in one value."""
     edits = []
-    for start, end in attribute_references(tag, attrs, name, value):
+    for start, end in attribute_references(tag, name, value):
         replacement = rewrite(value[start:end])
         if replacement is None:
             return None
@@ -922,7 +922,7 @@ class Authoring:
             (name, value[start:end])
             for name, value in attrs.items()
             if isinstance(value, str)
-            for start, end in attribute_references(tag, attrs, name, value)
+            for start, end in attribute_references(tag, name, value)
         ]
         self.resource_refs.update(reference for _, reference in references if reference)
         for _, reference in references:

@@ -23,6 +23,7 @@ const props = {
     surface: "margin",
     arrived: false,
     awaited: null,
+    region: null,
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,

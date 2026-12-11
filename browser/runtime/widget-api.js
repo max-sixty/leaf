@@ -87,7 +87,7 @@ export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
-export { scrollerFor, showReadingSubject } from "./readings/reading-regions.js";
+export { scrollerFor } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
 export { named, phrasing, saysWith as says } from "./readings/passages.js";
 export { boundFile } from "./host/file-api.js";

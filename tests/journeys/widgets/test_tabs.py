@@ -19,8 +19,9 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     item each scroll on their own, as a mail client's do: the page does not scroll,
     reading keys in the item move the item and not the list, and walking down a long
     list keeps the selected row in view and leaves the item where it stands. Where the
-    list stacks over the item, as a large root font makes it in a narrow workspace, the
-    item takes the room below the list rather than standing over it."""
+    list stacks over the item, as it does in a set the page holds too narrow for the
+    list beside the item, the item takes the room below the list rather than standing
+    over it."""
     tickets = "".join(
         f'<lf-tab id="t-{n}" label="Ticket {n}" summary="sev {n % 3}">'
         + "".join(
@@ -92,14 +93,13 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     assert walked["list"][0] > 0 and walked["selectedShown"], walked
     assert walked["itemTop"] == before["itemTop"] and walked["page"] <= 0, walked
 
-    # A reader's large root font, there from first paint: a script setting it on the
-    # open page would move the page without input. At 20px root font, an 890px window
-    # is past 44rem (880px), so the workspace fills it, while the set inside the
-    # workspace's padding is below 44rem, so the queue bar stands over the scrolling
-    # open item.
-    large = "<style>html { font-size: 20px }</style></head>"
-    page = open_page(browser, serve(source.replace("</head>", large, 1)))
-    resized(page, 890, 600)
+    # A page that holds the set narrower than the list and the item need side by side
+    # (41.5rem), in a window the workspace fills: the queue bar stands over the
+    # scrolling open item. The width is there from first paint, since a script setting
+    # it on the open page would move the page without input.
+    narrow = "<style>#queue { max-inline-size: 36rem }</style></head>"
+    page = open_page(browser, serve(source.replace("</head>", narrow, 1)))
+    resized(page, 1280, 600)
     page.wait_for_function(
         """() => {
           const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
@@ -448,7 +448,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         assert column["filled"] and column["contoured"], column
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
-        # Below 44rem both page-level side views and a framed side list keep their
+        # Below 41.5rem both page-level side views and a framed side list keep their
         # vertical column inside the overlay popover drawer.
         page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
@@ -709,7 +709,7 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert edge["partHeight"] >= 1200, edge
     assert not edge["barVisible"], edge
 
-    # 800×720 (50rem): side rail stays beside the view (50rem >= 44rem), leaving the
+    # 800×720 (50rem): side rail stays beside the view (50rem >= 41.5rem), leaving the
     # view ~592px (< 44rem). The workspace flows under the pinned views header cleanly.
     resized(page, 800, 720)
     mid = state(page)
@@ -735,8 +735,9 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert padded["partHeight"] >= 1200, padded
     assert not padded["barVisible"], padded
 
-    # 730×600 at 20px root font (36.5rem < 44rem): both side rail and workspace use `rem`,
-    # so the side rail collapses to its thin bar and the workspace flows under it.
+    # 730×600 at 20px root font (36.5rem, under the side list's 41.5rem and the
+    # workspace's 44rem): both use `rem`, so the side rail collapses to its thin bar and
+    # the workspace flows under it.
     zoomed_source = leaf_page(
         "Release check",
         body,

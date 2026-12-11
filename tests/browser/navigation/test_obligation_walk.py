@@ -1887,7 +1887,8 @@ ASK_WORDS = """() => {
 
 def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     """The ring the user stands in goes round a question outside its box, as every
-    obligation's does, so it does not run over the first letter of each line. A
+    obligation's does, so it does not run over the first letter of each line. A named
+    group's `role="group"` takes no press, so it stands a region's gap out. A
     question that is a full-height workspace's body has only the workspace's gutter
     round it, so its ring stands at a control's gap (layouts.css), inside the window
     on top and at the sides: inside the question it would run over the heading's first
@@ -1906,6 +1907,11 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     expect(question).to_have_attribute("data-lf-projected-location", "")
     ring, column = question.evaluate(MARK), page.evaluate(ASK_WORDS)
     assert ring["ring"]["left"] + ring["width"] < column["words"], (ring, column)
+    region_gap = page.evaluate(
+        "parseFloat(getComputedStyle(document.documentElement)"
+        ".getPropertyValue('--lf-focus-region-gap'))"
+    )
+    assert ring["offset"] == region_gap, (ring, region_gap)
     page.close()
 
     page = open_page(browser, serve(leaf_page("a question", ask, layout="workspace")))

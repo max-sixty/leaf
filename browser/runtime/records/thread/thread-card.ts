@@ -569,7 +569,8 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
    floating card away from the line it keeps, would move what the user is on
    (thread-preview.js, `keptLine`), and since the card stands itself, a landing in it
    scrolls nothing into view; and `standsAtEnd()`, whether the reader stands at the end
-   the card's transcript follows, as its keeper says (dom/scrolling.js, `followEnd`).
+   the card's transcript follows, as its keeper says (dom/scrolling.js, `followEnd`); and
+   `region`, the reading region the card's transcript scrolls.
    A container placing the reply separately takes the composer's existing row with
    its editor. The view reads the reply's options once, when it creates the editor.
    Its placeholder follows the thread actually shown (`DrawnThread`), including held
@@ -601,6 +602,7 @@ type CardOutlets = {
   onDismiss?: () => void;
   endNewsMoves?: () => boolean;
   standsAtEnd?: () => boolean;
+  region?: string;
 };
 export type ViewOutlets = ThreadOutlets & CardOutlets;
 
@@ -731,6 +733,7 @@ export class ThreadView {
       surface: model.surface,
       arrived: false,
       awaited: null,
+      region: null,
       commands: this.#transcriptCommands,
     };
     this.#propsAtom = Atom.make(this.#props());
@@ -1023,6 +1026,7 @@ export class ThreadView {
       surface: model.surface,
       arrived: prior !== null,
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
+      region: this.#outlets.region ?? null,
       commands: this.#transcriptCommands,
     };
     this.#rewrites.drawn();

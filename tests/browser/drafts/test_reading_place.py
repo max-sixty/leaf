@@ -457,15 +457,14 @@ def test_a_bounded_box_holds_its_place_while_its_layout_settles(browser, serve):
         serve(
             leaf_page(
                 "Held box",
-                '<h1>Held box</h1><section id="log" style="height: 400px;'
+                '<h1>Held box</h1><lf-pane id="log-pane" label="Log">'
+                '<section id="log" style="height: 400px;'
                 f' overflow: auto; overflow-anchor: none"><div id="late"></div>{lines}'
-                "</section>" + "<p>After the log.</p>" * 40,
+                "</section></lf-pane>" + "<p>After the log.</p>" * 40,
             )
         ),
     )
     resized(page, 1200, 800)
-    rendered(page)
-    page.locator("#log").evaluate("body => body.setAttribute('data-lf-scroll', 'log')")
     rendered(page)
     box = page.locator("#log").bounding_box()
     page.mouse.move(box["x"] + 40, box["y"] + 100)
@@ -715,8 +714,10 @@ def test_paging_down_from_a_landed_section_keeps_the_paged_passage(browser, serv
 # words move with its own scroll, not the page's. Two columns stack as the window
 # narrows; the reader scrolls the right one. A nav of short labels stands beside the
 # text and stacks above it: the reader reads the text, whether the pointer rests on the
-# nav or nowhere. A wide exhibit lower on screen reaches into the margin the pointer
-# rests in, while the reader's paragraph stands at the edge.
+# nav or nowhere. A list of short lines, its "pending" said sixty times and no id
+# near it, fills the screen, with the browser's anchoring off so only the page's place
+# holds it. A wide exhibit lower on screen reaches into the margin the pointer rests in,
+# while the reader's paragraph stands at the edge.
 TWO_COLUMNS = (
     "<style>.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem }"
     " @media (width < 900px) { .cols { grid-template-columns: 1fr } }</style>"
@@ -877,6 +878,19 @@ EDGE_SHAPES = {
         "reading": f"(step, band) => ({edge_word('.split > div p')})(step, band).below",
         "tolerance": 3,
     },
+    "short-lines": {
+        "content": "<style>html { overflow-anchor: none; }</style>"
+        + "".join(
+            "<p>" + " ".join(f"s{n}w{i}" for i in range(80)) + "</p>" for n in range(6)
+        )
+        + "<ul>"
+        + "".join(f"<li>Case {n}</li><li>pending</li>" for n in range(60))
+        + "</ul>",
+        "pointer": None,
+        "distance": landed_at("main li:nth-child(62)", 5),
+        "reading": top_below("main li:nth-child(62)"),
+        "tolerance": 3,
+    },
     "wide-exhibit-in-margin": {
         "content": "".join(
             "<p>" + " ".join(f"o{n}w{i}" for i in range(60)) + "</p>" for n in range(6)
@@ -899,14 +913,15 @@ def test_a_width_change_keeps_what_stands_at_the_landing_edge(browser, serve, sh
     """The reader scrolls until what they read stands at the landing edge: 40% of the
     way into a figure, taller than the window or with its caption below it; partway
     into a box that scrolls on its own; a paragraph of the right column of two; a
-    paragraph of the text beside a nav of short labels; or a line partway into a
-    paragraph while the pointer rests in a margin that only a wide exhibit lower on
-    screen reaches. As the window narrows and widens, the figure scales and columns
-    stack, and at each width the reader still sees what they saw at the edge: the same
-    part of the figure or the box, not its top where it stood, the caption below it, a
-    line inside the box, nor the old offset; and the line or paragraph they read, not
-    the left column's, the nav's, or the exhibit's, which a reading in document order
-    or under the pointer alone would take."""
+    paragraph of the text beside a nav of short labels; a short line among many that
+    say the same word; or a line partway into a paragraph while the pointer rests in a
+    margin that only a wide exhibit lower on screen reaches. As the window narrows and
+    widens, the figure scales and columns stack, and at each width the reader still
+    sees what they saw at the edge: the same part of the figure or the box, not its top
+    where it stood, the caption below it, a line inside the box, nor the old offset; and
+    the line or paragraph they read, not the left column's, the nav's, another copy of
+    the short line's word, or the exhibit's, which a reading in document order or under
+    the pointer alone would take."""
     case = EDGE_SHAPES[shape]
     filler = "".join(
         f"<p>Filler paragraph {n} keeps the page long enough to scroll freely.</p>"

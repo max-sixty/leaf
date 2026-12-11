@@ -78,8 +78,8 @@ MOTION_SAMPLE_CONTENT = """
 
 def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     """`list="side"` stands a tab set's list beside its panels: a queue whose items open
-    one at a time. Where the set holds both (`>= 44rem`), the list is a proportional
-    column left of the open panel, walked down as well as across; below `44rem` it
+    one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
+    column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
     vertical list as an overlay drawer. A row carries its
     panel's summary under its name, and its obligation's state: On Me's symbol at the end
@@ -234,7 +234,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
-    # Below 44rem (including a phone), the list collapses into a 1-line queue bar over
+    # Below 41.5rem (including a phone), the list collapses into a 1-line queue bar over
     # the full-width item and opens its vertical list as an overlay drawer.
     resized(page, 390, 844)
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")

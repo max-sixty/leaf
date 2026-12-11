@@ -30,6 +30,8 @@ import {
   defineWidget,
   HoldReading,
   Navigate,
+  asReadingRegion,
+  ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
@@ -245,43 +247,46 @@ export const ConversationWorkspace = Html.component({
       done: orderedRows(slotOrder.done, h.props.queues.done),
     };
     const outlets = readerOutlets(model.mode, model.shown, model.selected);
-    const reader = h.section
-      .attrs(offerAttributes("section", "reader"))
-      .attr("aria-label", "Conversation reader")
-      .attr("data-lf-scroll", "reader")
-      .onMount(
-        PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
-          Mount.map((event) =>
-            event._tag === "Open"
-              ? WorkspaceMessage.RequestedThread({
-                  token: event.token,
-                  key: event.thread,
-                  part: event.part,
-                })
-              : WorkspaceMessage.ShownThreads({
-                  token: event.token,
-                  threads: event.threads.map(({ key, turns }) => ({
-                    key,
-                    turns: turns.map((turn) => turn.key),
-                  })),
-                }),
-          ),
-        ),
-      )
-      .children(
-        outlets.map(({ part, key, turn }) =>
-          h.div
-            .key(JSON.stringify([part, key, turn]))
-            .attrs(offerAttributes("div"))
-            .onMount(
-              ThreadPart({
-                kind: part,
-                thread: key,
-                ...(turn !== null && { message: turn }),
-              }),
+    // The reader the gallery's threads open in, scrolling its reading region from a
+    // part's layer beside the reader's own mount.
+    const reader = (regions) =>
+      regions
+        .region(h.section, { name: "reader" })
+        .attrs(offerAttributes("section", "reader"))
+        .attr("aria-label", "Conversation reader")
+        .onMount(
+          PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+            Mount.map((event) =>
+              event._tag === "Open"
+                ? WorkspaceMessage.RequestedThread({
+                    token: event.token,
+                    key: event.thread,
+                    part: event.part,
+                  })
+                : WorkspaceMessage.ShownThreads({
+                    token: event.token,
+                    threads: event.threads.map(({ key, turns }) => ({
+                      key,
+                      turns: turns.map((turn) => turn.key),
+                    })),
+                  }),
             ),
-        ),
-      );
+          ),
+        )
+        .children(
+          outlets.map(({ part, key, turn }) =>
+            h.div
+              .key(JSON.stringify([part, key, turn]))
+              .attrs(offerAttributes("div"))
+              .onMount(
+                ThreadPart({
+                  kind: part,
+                  thread: key,
+                  ...(turn !== null && { message: turn }),
+                }),
+              ),
+          ),
+        );
     return h.div
       .key("workspace")
       .attrs(offerAttributes("div", "workspace"))
@@ -316,7 +321,7 @@ export const ConversationWorkspace = Html.component({
         h.div.attrs(offerAttributes("div", "body")).children(
           h.aside
             .attrs(offerAttributes("aside", "index"))
-            .attr("data-lf-scroll", "index")
+            .pipe(asReadingRegion({ name: "index" }))
             .children(
               h.div
                 .key("conversations")
@@ -326,7 +331,7 @@ export const ConversationWorkspace = Html.component({
                   h.p.attrs(offerAttributes("p", "counts")).children(counts),
                   h.ul
                     .attrs(offerAttributes("ul"))
-                    .attr("data-lf-scroll", "conversations")
+                    .pipe(asReadingRegion({ name: "conversations" }))
                     .children(
                       threads.map(({ key, label }) =>
                         h.li
@@ -354,7 +359,7 @@ export const ConversationWorkspace = Html.component({
                     h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
                     h.ul
                       .attrs(offerAttributes("ul"))
-                      .attr("data-lf-scroll", name)
+                      .pipe(asReadingRegion({ name }))
                       .children(
                         queues[name].map(({ key, label }) =>
                           h.li
@@ -376,7 +381,7 @@ export const ConversationWorkspace = Html.component({
                   ),
               ),
             ),
-          reader,
+          ReadingRegions(h, { key: "reader", view: reader }),
         ),
         ConversationComposer(h, {
           onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },

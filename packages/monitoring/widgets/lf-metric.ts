@@ -17,9 +17,9 @@
  *   the thresholds are seconds, so a poller that stopped turns it amber, then red.
  * - A figure shows three significant figures, and whole numbers from 100 up, unless
  *   `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the largest of
- *   h, min, s and ms whose rounded figure has a whole number in front. A unit that starts with a
- *   letter follows the figure after a no-break space, and any other, such as `%` or
- *   `/min`, joins it.
+ *   d, h, min, s and ms whose rounded figure has a whole number in front. A unit that
+ *   starts with a letter follows the figure after a no-break space, and any other, such
+ *   as `%` or `/min`, joins it.
  * - A `null` value, a key the source lacks and a source with no value yet all draw `no
  *   data`, and a bar without a value a dashed track, since an old figure would read as
  *   current and a dash or an empty bar as zero. A `null` in a series is a gap the line
@@ -67,25 +67,35 @@ const shown = (value: number, digits: number | undefined) =>
   );
 
 const DURATIONS = [
+  [86400, "d"],
   [3600, "h"],
   [60, "min"],
   [1, "s"],
   [0.001, "ms"],
 ] as const;
 
-/** A figure in its unit, or `no data` where there is none. */
-const words = (value: number | null, unit: string | undefined, digits?: number) => {
-  if (value === null) return NONE;
+/** A figure, the space before its unit and the unit, or `no data` alone where there is
+ *  none. */
+const parts = (
+  value: number | null,
+  unit: string | undefined,
+  digits?: number,
+): readonly [string, string, string] => {
+  if (value === null) return [NONE, "", ""];
   if (unit === "s") {
     // The unit is chosen by the figure as rounded, so 59.98 s reads 1 min, not 60 s.
     const [size, symbol] =
       DURATIONS.find(([size]) => Math.abs(shown(value / size, digits)) >= 1) ??
-      DURATIONS[3];
-    return `${figure(value / size, digits)}\u00a0${symbol}`;
+      DURATIONS[4];
+    return [figure(value / size, digits), "\u00a0", symbol];
   }
-  if (!unit) return figure(value, digits);
-  return `${figure(value, digits)}${/^\p{L}/u.test(unit) ? "\u00a0" : ""}${unit}`;
+  if (!unit) return [figure(value, digits), "", ""];
+  return [figure(value, digits), /^\p{L}/u.test(unit) ? "\u00a0" : "", unit];
 };
+
+/** A figure in its unit, or `no data` where there is none. */
+const words = (value: number | null, unit: string | undefined, digits?: number) =>
+  parts(value, unit, digits).join("");
 
 /** The tone `value` takes from the author's thresholds. */
 const toneOf = (
@@ -233,10 +243,15 @@ export const Metric = Html.component({
         );
     }
 
+    // The unit stands in a span of its own, so a page can set it apart from the figure.
+    const [shownFigure, gap, shownUnit] = parts(value, unit, digits);
     return h.span
       .class("lf-metric-value")
       .attrs({ "data-lf-tone": tone, "data-lf-none": none })
-      .children(say(value));
+      .children(
+        shownFigure + gap,
+        shownUnit ? h.span.class("lf-metric-unit").children(shownUnit) : null,
+      );
   },
 });
 

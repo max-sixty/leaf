@@ -131,6 +131,8 @@ const after = (head        , words        , step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this page open so changes made here go through.";
+const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
+const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -313,9 +315,21 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting (host/delivery.js). The leaf still turns red, since the page
-  // has lost its link to the agent, and the words stay a report (floating-panel.css).
-  if (reach !== "reached")
+  // itself that it is waiting (host/delivery.js). When the last reading was an unheld
+  // local page (`presence: "gone"` and no `publication`, as after a session-lifetime
+  // server's `ORPHAN_GRACE_SECS` or when an unheld persistent server stops), report a
+  // calm closure instead of an alarmed reconnect loop; hosted copies (`publication`) stay
+  // on call while idle and still report a lost connection. Otherwise the leaf turns red
+  // and the words stay a report (floating-panel.css).
+  if (reach !== "reached") {
+    if (state && !state.publication && state.activity.presence === "gone")
+      return {
+        kind: "closed",
+        tone: "",
+        summary: "Page closed — the agent left",
+        explanation: CLOSED_LINE,
+        adds: CLOSED_ADDS,
+      };
     return {
       kind: "unreachable",
       tone: "blocked",
@@ -323,6 +337,7 @@ export function pageStatus(
       explanation: OFFLINE_LINE,
       adds: "",
     };
+  }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
   const facts = activityFacts(get, state);
@@ -457,7 +472,13 @@ function queueWords({ on_user: onUser, on_agent: onAgent }        , agent       
     ...onAgentParts,
   ]);
 }
-const WITHOUT_QUEUES = new Set(["broken", "refused", "faulted", "unreachable"]);
+const WITHOUT_QUEUES = new Set([
+  "broken",
+  "refused",
+  "faulted",
+  "unreachable",
+  "closed",
+]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at

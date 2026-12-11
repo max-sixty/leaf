@@ -368,22 +368,17 @@
   --lf-pane-inset: calc(var(--lf-sp-2) + 6px);
   --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) var(--lf-pane-inset);
   /* How wide a block with `space: wide` may stand, from the prose's start edge
-     (layouts.css, "Breakouts"): one number for the whole vocabulary, because a width per
-     widget is how a page becomes a ransom note. It is the width at which 100 columns of
-     code, the common limit of formatters such as rustfmt, read unwrapped in the widest
-     code gutter Leaf draws: a diff's, with old and new four-digit line numbers and its
-     sign column. That row is 112 characters (the gutter's `2 × digits + 2`, the sign's 2,
-     then 100 of text), 28px for the gutter's add-comment button, and 10px of borders and
-     padding (packages/diff: lf-diff.ts sets the gutter, diff-drawn.css its padding). It
-     is derived from --lf-code-size rather than stated,
-     so a code size the root sets carries it. A character is taken as 0.61em: the --lf-mono
-     stack's widest common faces advance 0.602em (Menlo, DejaVu Sans Mono; SF Mono is 0.6em), and
-     Firefox rounds that up far enough that at exactly 0.602em its diff scrolled the
-     last column by a pixel. Registered (base.css) so it computes to a length where it is
-     declared; unregistered, it would reach every reader as the formula. Sharing the
-     prose's start edge lets a block this close to the column read as part of it.
-     An `available` surface instead spans the room on both sides of the prose. */
-  --lf-wide: calc(112 * 0.61 * var(--lf-code-size) + 38px);
+     (layouts.css, "Breakouts"). Every wide block takes this one width, since a width per
+     widget would give a page a different right edge for each kind of block. It is a
+     third wider than the column, so a block starting at the prose's edge still reads
+     as part of the column. At the theme's sizes that holds a code block's 100 columns,
+     the common limit of formatters such as rustfmt; a widget that needs more room than
+     its box gives, such as a diff beside its line numbers, scrolls inside itself. It is
+     derived from --lf-col, so a column the root sets carries it. Registered (base.css)
+     so it computes to a length where it is declared; unregistered, it would reach every
+     reader as the formula. An `available` surface instead spans the room on both sides
+     of the prose. */
+  --lf-wide: calc(var(--lf-col) * 4 / 3);
   /* The chrome's line box, said once, because one control in the chrome cannot be
      told it. Chrome computes a select's inner height from its own metrics and
      refuses line-height outright — the computed value stays normal however the

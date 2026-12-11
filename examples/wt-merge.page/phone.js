@@ -1,6 +1,7 @@
 // The narrow composition of the same merge frame. History runs down two lanes,
 // followed by worktrees and the terminal. The same transform serves commits,
 // edges and refs, and the history height stays fixed throughout a run.
+import { asReadingRegion } from "/runtime/effect-widget.js";
 import { FEAT_Y, GRAPH_X, MAIN_Y, STEP_X } from "./film.js";
 
 import {
@@ -209,7 +210,7 @@ export function phoneFilm(h, film, frame, inspected, width, actions) {
       .children(
         h.summary.children("Terminal output"),
         h.div
-          .attr("data-lf-scroll", "terminal")
+          .pipe(asReadingRegion({ name: "terminal" }))
           .children(
             terminalLines(frame, "phone").map((line) =>
               terminalButton(h, line, "film-phone-line", "phone", actions).children(

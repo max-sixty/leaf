@@ -498,13 +498,12 @@ def test_named_wide_is_the_evidence_width_of_a_document_layout(browser, serve):
     `--lf-wide`, so the breakout's growth alone would take a named-wide block to the
     room's end. The cap holds an authored occurrence and a package default (a diff)
     alike, at the page's own `--lf-wide`, while a block that names no width still fills
-    its holder. At the theme's own `--lf-wide`, which it derives from the code size,
-    the diff's 100-column line at four-digit line numbers reads without scrolling. A
-    workspace states no evidence width, so there both fill their pane as a block that
-    names none does, as `available` does. A narrow window's holder still bounds the
-    wide block."""
+    its holder. A diff line longer than the cap leaves the diff at the cap and scrolls
+    inside it, so neither the diff nor the page grows to hold it. A workspace states no
+    evidence width, so there both fill their pane as a block that names none does, as
+    `available` does. A narrow window's holder still bounds the wide block."""
     line = '    return format!("{}: {}", self.bracket_name(), self.material.to_string()); // x'
-    line = (line + "x" * 100)[:100]
+    line = (line + "x" * 200)[:200]
     blocks = f"""
 <div id="named" data-width="wide">Named wide.</div>
 <lf-diff id="patch"><pre>
@@ -548,7 +547,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
         if cap == "theme":
             cap = wide_width(page)
             expect(page.locator("#patch")).to_have_attribute("data-lf-rendered", "")
-            assert page.evaluate(scrolled) <= 0, at
+            assert page.evaluate(scrolled) > 0, at
         if cap:
             # The room from the prose's start edge to the end of the room `available`
             # takes is wider than the cap.

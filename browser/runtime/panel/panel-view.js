@@ -15,6 +15,7 @@
    it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws one native
    search field for every scope. Native comment editors retain their caret, words and undo
    history in an `Adopt` seat. */
+import { ReadingRegions } from "../readings/reading-regions.js";
 import {
   settlementView,
   nextUnreadView,
@@ -1016,15 +1017,15 @@ const stageView = (
   stage                 ,
   callbacks                       ,
   selection                                                                ,
+  regions                                                 ,
 ) => {
   const { body } = stage;
-  // Mark each view with `data-lf-scroll` (readings/reading-regions.js) so a landing
-  // inside it scrolls the view rather than the page beneath the fixed panel.
-  const base = h.div
-    .key(stage.openingKey)
+  // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
+  // landing inside it scrolls the view rather than the page beneath the fixed panel.
+  const base = regions
+    .region(h.div.key(stage.openingKey), { name: "panel-view" })
     .class("lf-fp-view")
     .attr("tabindex", "-1")
-    .attr("data-lf-scroll", "panel-view")
     .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
@@ -1344,13 +1345,21 @@ export const FloatingPanelView = Html.component({
     // for matching, so writing it back would erase a space before the next word.
     const searchField = pageSearching ? field : field.value(query);
 
-    const stageEl = h.div
-      .class("lf-fp-stage")
-      .children(
-        stage
-          ? stageView(h, stage, callbacks, { mode: searchMode, selectedKey: activeKey })
-          : null,
-      );
+    const stageEl = h.div.class("lf-fp-stage").children(
+      stage
+        ? ReadingRegions(h, {
+            key: stage.openingKey,
+            view: (regions) =>
+              stageView(
+                h,
+                stage,
+                callbacks,
+                { mode: searchMode, selectedKey: activeKey },
+                regions,
+              ),
+          })
+        : null,
+    );
     const editors = h.div.class("lf-fp-editors").children(
       props.activeEditor
         ? h.div

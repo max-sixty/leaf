@@ -1,11 +1,15 @@
 """Rendered Markdown prose diff (`lf-prose-diff`): reflow invariance, table column
 alignment, formatting/link marks, atomic inline and display math typesetting, folding
-unchanged stretches, live data updates, and commenting on rendered diff words."""
+unchanged stretches, the reader's presses on the folds, a file's own HTML and media,
+live data updates, and commenting on rendered diff words."""
+
+import shutil
 
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    example_media,
     leaf_page,
     open_page,
     select_words,
@@ -260,3 +264,126 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     expect(
         diff.locator(".lf-prose-diff-body del, .lf-prose-diff-body ins")
     ).to_have_count(0)
+
+
+FOLDS_BEFORE = "\n\n".join(f"Paragraph {i} stays." for i in range(10)) + "\n"
+FOLDS_AFTER = FOLDS_BEFORE.replace("Paragraph 5 stays.", "Paragraph 5 changed.")
+
+OLD_PICTURE = "006a318b091c6d1d.png"
+NEW_PICTURE = "0150b6de0768161e.png"
+
+HTML_BEFORE = f"""<h2 id="setup">Setup</h2>
+
+<details>
+<summary>Installing</summary>
+
+Run the old installer.
+
+</details>
+
+![Old](/media/{OLD_PICTURE})
+"""
+
+HTML_AFTER = f"""<h2 id="setup">Setup</h2>
+
+<details>
+<summary>Installing</summary>
+
+Run the new installer.
+
+</details>
+
+![New](/media/{NEW_PICTURE})
+"""
+
+
+def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
+    browser, serve, subtests
+):
+    url = serve(
+        leaf_page(
+            "Prose diff folds",
+            '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
+            '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>',
+        )
+    )
+    for name, text in [
+        ("folds-before", FOLDS_BEFORE),
+        ("folds-after", FOLDS_AFTER),
+        ("html-before", HTML_BEFORE),
+        ("html-after", HTML_AFTER),
+    ]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "notes.md", "text": text}
+        )
+    (serve.page_dir / "media").mkdir(exist_ok=True)
+    for name in (OLD_PICTURE, NEW_PICTURE):
+        shutil.copy(example_media() / name, serve.page_dir / "media" / name)
+    page = open_page(browser, url)
+
+    with subtests.test("each fold opens and closes on its own, and the toggle follows"):
+        diff = page.locator("#folds-diff")
+        folds = diff.locator("details.lf-prose-diff-fold")
+        summaries = folds.locator(":scope > summary")
+        toggle = diff.locator(".lf-prose-diff-toggle")
+        expect(summaries).to_have_text(["4 unchanged sections", "3 unchanged sections"])
+
+        def opened(*states):
+            for index, state in enumerate(states):
+                if state:
+                    expect(folds.nth(index)).to_have_attribute("open", "")
+                else:
+                    expect(folds.nth(index)).not_to_have_attribute("open", "")
+
+        opened(False, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        summaries.nth(0).click()
+        opened(True, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        summaries.nth(1).click()
+        opened(True, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Collapse all 2 unchanged sections"
+        )
+        summaries.nth(0).click()
+        opened(False, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        # With one fold open, the toggle opens the other rather than closing it.
+        toggle.click()
+        opened(True, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Collapse all 2 unchanged sections"
+        )
+        toggle.click()
+        opened(False, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+
+    with subtests.test("a file's own HTML and media draw on both sides, without ids"):
+        body = page.locator("#html-diff .lf-prose-diff-body")
+        expect(page.locator("#html-diff .lf-prose-diff-summary")).to_have_text(
+            "2 changed blocks"
+        )
+        expect(body.locator(":scope > h2")).to_have_text("Setup")
+        # Ids would repeat the page's own, and each other across the two sides.
+        expect(body.locator("[id]")).to_have_count(0)
+        # A disclosure the change reaches opens to show it.
+        details = body.locator(":scope > details")
+        expect(details).to_have_attribute("open", "")
+        expect(details.locator("del")).to_have_text("old")
+        expect(details.locator("ins")).to_have_text("new")
+        # The page's own picture opens in the viewer from either side.
+        for mark, name, words in [
+            ("del", OLD_PICTURE, "View image: Old"),
+            ("ins", NEW_PICTURE, "View image: New"),
+        ]:
+            opener = body.locator(f"{mark}.lf-prose-diff-media > button.lf-media-open")
+            expect(opener).to_have_attribute("aria-label", words)
+            expect(opener).to_have_attribute("data-lf-media-url", f"/media/{name}")

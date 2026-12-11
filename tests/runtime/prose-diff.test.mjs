@@ -1,7 +1,11 @@
-/* Structured rendered-Markdown diffing (packages/diff/widgets/prose-diff.ts):
-   reflow invariance, table column preservation, valid inline tag reconstruction,
-   style/href marks, nested lists/details, code block line diffing, and unchanged-block
-   folding. */
+/* What a prose diff (`lf-prose-diff`, packages/diff/widgets/) draws for each kind of
+   change between two Markdown texts: reflows that draw no change, tables that keep
+   their columns, formatting and link-target marks, sentences replaced whole, blocks
+   only one text holds, code diffed by line, formulas and pictures diffed whole, and
+   long unchanged stretches folded. Each case draws the widget from two texts and reads
+   what it drew; the browser suite holds raw HTML in a file, which this DOM's sanitizer
+   reads differently, and the reader's presses on the folds
+   (tests/browser/widgets/test_prose_diff.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
@@ -10,294 +14,361 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import {
-  readApplicationPresentation,
-  whenApplicationPresented,
-} from "/runtime/state/semantic-state.js";
+import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import temml from "/vendor/temml.esm.js";
-import {
-  buildFoldedProseTree,
-  diffProseFragments,
-} from "../../packages/diff/widgets/prose-diff.js";
 import { ProseDiff } from "../../packages/diff/widgets/lf-prose-diff.js";
 
-/** @param {string} html */
-function frag(html) {
+// The texts a drawn diff compares, by the name its `before` and `after` attributes
+// give, each kept as one value so a redraw passes the widget the same one.
+/** @type {Map<string, string>} */
+const texts = new Map();
+let named = 0;
+
+const ProseDiffProbe = Html.component({
+  name: "ProseDiffProbe",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    ProseDiff(h, {
+      key: "pd",
+      props: {
+        id: "pd",
+        beforeText: texts.get(h.props.attrs?.before ?? "") ?? null,
+        afterText: texts.get(h.props.attrs?.after ?? "") ?? null,
+      },
+    }),
+});
+adoptRegistry({
+  "lf-prose-diff": { content: "data" },
+  $modules: { "lf-prose-diff": true },
+});
+defineTestWidget("lf-prose-diff", ProseDiffProbe);
+
+/** @param {string | null} before @param {string | null} after */
+const source = (before, after) => {
+  const name = (/** @type {string | null} */ text) => {
+    if (text === null) return "";
+    const key = `text-${++named}`;
+    texts.set(key, text);
+    return key;
+  };
   const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  return tpl.content;
+  tpl.innerHTML = `<lf-prose-diff id="pd" before="${name(before)}" after="${name(after)}"></lf-prose-diff>`;
+  return walkSource(tpl.content);
+};
+
+const settled = async () => {
+  await afterDraw(() => {});
+  await whenApplicationPresented();
+  await afterDraw(() => {});
+};
+
+/** Draw the diff from `before` to `after`, and read what it drew.
+ * @param {string} before @param {string} after */
+async function drawDiff(before, after) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(host, source(before, after));
+  await settled();
+  const read = () => ({
+    body: /** @type {HTMLElement} */ (host.querySelector(".lf-prose-diff-body")),
+    summary: host.querySelector(".lf-prose-diff-summary")?.textContent,
+    toggle: host.querySelector(".lf-prose-diff-toggle")?.getAttribute("aria-label"),
+    waiting: host.querySelector(".lf-prose-diff-empty")?.textContent,
+    rendered: host.querySelector("lf-prose-diff")?.hasAttribute("data-lf-rendered"),
+  });
+  return {
+    ...read(),
+    read,
+    /** @param {string | null} nextBefore @param {string | null} nextAfter */
+    revise: async (nextBefore, nextAfter) => {
+      tree.revise(source(nextBefore, nextAfter));
+      await settled();
+      return read();
+    },
+    close: () => {
+      tree.close();
+      host.remove();
+    },
+  };
 }
 
-/** @param {ReturnType<typeof diffProseFragments>} result */
-function containerOf(result) {
-  const box = document.createElement("div");
-  for (const block of result.blocks) box.append(block.node);
-  return box;
-}
-
-test("ignores Markdown hard-wrap reflow inside prose paragraphs", () => {
-  const before = frag(
-    "<p>At the end of each turn, sparkjoy asks the model whether to compact and, if so, compacts the session.</p>",
-  );
-  const after = frag(
-    "<p>At the end of each turn, sparkjoy asks the model whether to compact and, if so,\ncompacts the session.</p>",
-  );
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 0);
-  assert.equal(res.unchangedBlocks, 1);
-  const box = containerOf(res);
-  assert.equal(box.querySelectorAll("del, ins").length, 0);
-});
-
-test("keeps repeated-word table headers aligned without shifting columns", () => {
-  const before = frag(`
-    <table>
-      <thead><tr>
-        <th>model</th>
-        <th>a cached read, per 1M tokens</th>
-        <th>a cache write, in cached reads</th>
-        <th>an output token, in cached reads</th>
-        <th>a compaction's fixed cost</th>
-        <th>most efficient threshold, X*(0.5)</th>
-      </tr></thead>
-      <tbody><tr>
-        <td>Opus 5.5</td><td>$0.20</td><td>40</td><td>100</td><td>$0.95</td><td>380k</td>
-      </tr></tbody>
-    </table>
-  `);
-  const after = frag(`
-    <table>
-      <thead><tr>
-        <th>Model</th>
-        <th>Cached read (per 1M tokens)</th>
-        <th>Cache write (in cached reads)</th>
-        <th>Output token (in cached reads)</th>
-        <th>Fixed compaction cost</th>
-        <th>Most efficient threshold, X*(0.5)</th>
-      </tr></thead>
-      <tbody><tr>
-        <td>Opus 5.5</td><td>$0.20</td><td>40</td><td>100</td><td>$0.95</td><td>380k</td>
-      </tr></tbody>
-    </table>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 1);
-  const box = containerOf(res);
-  assert.equal(box.querySelectorAll("thead tr th").length, 6);
-  assert.equal(box.querySelectorAll("tbody tr td").length, 6);
-  assert.equal(box.querySelectorAll("tbody del, tbody ins").length, 0);
-});
-
-test("marks formatting swaps and href-only link changes with valid nesting", () => {
-  const before = frag(
-    `<p>Mark this as <em>important</em> and read <a href="https://example.com/v1">the guide</a>.</p>`,
-  );
-  const after = frag(
-    `<p>Mark this as <strong>important</strong> and read <a href="https://example.com/v2">the guide</a>.</p>`,
-  );
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 1);
-  const box = containerOf(res);
-  const attrs = [...box.querySelectorAll(".lf-prose-diff-attr")];
-  assert.equal(attrs.length, 2);
-  assert.equal(attrs[0]?.querySelector("strong")?.textContent, "important");
-  assert.equal(attrs[0]?.querySelector("em"), null);
-  assert.equal(
-    attrs[1]?.querySelector("a")?.getAttribute("href"),
-    "https://example.com/v2",
-  );
-});
-
-test("replaces rewritten sentences whole without shredding across shared words", () => {
-  const before = frag(
-    "<p>The old cache eviction timer checked memory pressure in the background to flush cold entries of every worker before a timeout.</p>",
-  );
-  const after = frag(
-    "<p>A new connection pool routes requests in the foreground to keep latency of every worker flat under a burst.</p>",
-  );
-  const res = diffProseFragments(before, after, document);
-  const box = containerOf(res);
-  assert.equal(box.querySelectorAll("del").length, 1);
-  assert.equal(box.querySelectorAll("ins").length, 1);
-});
-
-test("marks a block only one text holds with a block-level del or ins around it", () => {
-  // An inline `ins` around a paragraph splits into an empty marked line on each side.
-  const before = frag(`
-    <p>Stays.</p>
-    <p>Dropped entirely, with nothing in common.</p>
-    <ul><li>first</li><li>second</li></ul>
-  `);
-  const after = frag(`
-    <p>Stays.</p>
-    <table><tbody><tr><td>new</td></tr></tbody></table>
-    <ul><li>first</li><li><p>a loose new item</p></li><li>second</li></ul>
-  `);
-  const box = containerOf(diffProseFragments(before, after, document));
-  const del = box.querySelector(":scope > del.lf-prose-diff-block-del");
-  assert.equal(del?.firstElementChild?.localName, "p");
-  const ins = box.querySelector(":scope > ins.lf-prose-diff-block-ins");
-  assert.equal(ins?.firstElementChild?.localName, "table");
-  const item = box.querySelector("ul > li > ins.lf-prose-diff-block-ins");
-  assert.equal(item?.firstElementChild?.localName, "p");
-  for (const mark of box.querySelectorAll("del, ins")) {
-    if (mark.querySelector("p, table, ul, ol, blockquote, pre, div")) {
-      assert.match(mark.className, /^lf-prose-diff-block-(del|ins)$/);
-    }
+/** Each case draws its own diff and takes it down after.
+ * @param {string} before @param {string} after
+ * @param {(drawn: Awaited<ReturnType<typeof drawDiff>>) => void | Promise<void>} check */
+async function withDiff(before, after, check) {
+  const drawn = await drawDiff(before, after);
+  try {
+    await check(drawn);
+  } finally {
+    drawn.close();
   }
-});
+}
 
-test("diffs code blocks by line, nested list items, details auto-open, and strips ids", () => {
-  const before = frag(`
-    <h2 id="intro">Intro</h2>
-    <ul>
-      <li>Top item<ul><li>Old child</li></ul></li>
-    </ul>
-    <details>
-      <summary>Details</summary>
-      <pre><code class="language-js">const a = 1;\nconst b = 2;\n</code></pre>
-    </details>
-  `);
-  const after = frag(`
-    <h2 id="intro">Intro</h2>
-    <ul>
-      <li>Top item<ul><li>New child</li></ul></li>
-    </ul>
-    <details>
-      <summary>Details</summary>
-      <pre><code class="language-js">const a = 1;\nconst b = 3;\n</code></pre>
-    </details>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 2);
-  assert.equal(res.unchangedBlocks, 1);
-  const box = containerOf(res);
-  assert.equal(box.querySelector("[id]"), null);
-  assert.equal(box.querySelector("details")?.hasAttribute("open"), true);
-  assert.equal(box.querySelector("pre del")?.textContent, "const b = 2;\n");
-  assert.equal(box.querySelector("pre ins")?.textContent, "const b = 3;\n");
-  assert.equal(box.querySelector("ul ul del")?.textContent, "Old");
-  assert.equal(box.querySelector("ul ul ins")?.textContent, "New");
-});
+/** The tag, class and words of each element `selector` finds under `root`.
+ * @param {ParentNode} root @param {string} selector */
+const marks = (root, selector) =>
+  [...root.querySelectorAll(selector)].map((el) => el.textContent);
 
-test("folds long runs of unchanged blocks outside 1-block context", () => {
-  const before = frag(
-    Array.from({ length: 10 }, (_, i) => `<p>Paragraph ${i} stays.</p>`).join(""),
+test("a hard-wrapped reflow of a paragraph draws no change", () =>
+  withDiff(
+    "At the end of each turn, sparkjoy asks the model whether to compact and, if so, compacts the session.\n",
+    "At the end of each turn, sparkjoy asks the model whether to compact and, if so,\ncompacts the session.\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "No changes");
+      assert.equal(body.querySelectorAll("del, ins").length, 0);
+      assert.equal(
+        body.querySelector(":scope > p")?.textContent?.includes("if so"),
+        true,
+      );
+    },
+  ));
+
+test("a table whose headers are reworded keeps its columns and its unchanged rows", () => {
+  const table = (/** @type {string[]} */ heads) =>
+    [
+      `| ${heads.join(" | ")} |`,
+      `| ${heads.map(() => "---").join(" | ")} |`,
+      "| Opus 5.5 | $0.20 | 40 | 100 | $0.95 | 380k |",
+    ].join("\n") + "\n";
+  return withDiff(
+    table([
+      "model",
+      "a cached read, per 1M tokens",
+      "a cache write, in cached reads",
+      "an output token, in cached reads",
+      "a compaction's fixed cost",
+      "most efficient threshold, X*(0.5)",
+    ]),
+    table([
+      "Model",
+      "Cached read (per 1M tokens)",
+      "Cache write (in cached reads)",
+      "Output token (in cached reads)",
+      "Fixed compaction cost",
+      "Most efficient threshold, X*(0.5)",
+    ]),
+    ({ body, summary }) => {
+      assert.equal(summary, "1 changed block");
+      assert.equal(body.querySelectorAll("thead tr th").length, 6);
+      assert.equal(body.querySelectorAll("tbody tr td").length, 6);
+      assert.equal(body.querySelectorAll("tbody del, tbody ins").length, 0);
+      assert.ok(body.querySelector("thead del, thead ins"));
+    },
   );
-  const after = frag(
+});
+
+test("a table's new and dropped rows and columns are marked whole, and a changed cell by word", () =>
+  withDiff(
+    [
+      "| Name | Cost |",
+      "| --- | --- |",
+      "| alpha | one dollar |",
+      "| beta | two |",
+      "| gamma | three |",
+      "",
+      "| Key | Value |",
+      "| --- | --- |",
+      "| a | 1 |",
+    ].join("\n") + "\n",
+    [
+      "| Name | Cost |",
+      "| --- | --- |",
+      "| alpha | one euro |",
+      "| gamma | three |",
+      "| delta | four |",
+      "",
+      "| Key | Kind | Value |",
+      "| --- | --- | --- |",
+      "| a | int | 1 |",
+    ].join("\n") + "\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "2 changed blocks");
+      const [rows, columns] = [...body.querySelectorAll(":scope > table")];
+      assert.deepEqual(
+        [...rows.querySelectorAll("tbody tr")].map(
+          (tr) => `${tr.className || "same"}: ${tr.textContent}`,
+        ),
+        [
+          "same: alphaone dollareuro",
+          "lf-prose-diff-row-del: betatwo",
+          "same: gammathree",
+          "lf-prose-diff-row-ins: deltafour",
+        ],
+      );
+      assert.deepEqual(marks(rows, "tbody tr:first-child td del"), ["dollar"]);
+      assert.deepEqual(marks(rows, "tbody tr:first-child td ins"), ["euro"]);
+      assert.deepEqual(
+        [...columns.querySelectorAll("tr")].map((tr) =>
+          [...tr.children].map(
+            (cell) => `${cell.className || "same"}: ${cell.textContent}`,
+          ),
+        ),
+        [
+          ["same: Key", "lf-prose-diff-cell-ins: Kind", "same: Value"],
+          ["same: a", "lf-prose-diff-cell-ins: int", "same: 1"],
+        ],
+      );
+    },
+  ));
+
+test("a formatting swap and a link's new target mark the words they cover", () =>
+  withDiff(
+    "Mark this as *important* and read [the guide](https://example.com/v1).\n",
+    "Mark this as **important** and read [the guide](https://example.com/v2).\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "1 changed block");
+      assert.equal(body.querySelectorAll("del, ins").length, 0);
+      const attrs = [...body.querySelectorAll(".lf-prose-diff-attr")];
+      assert.equal(attrs.length, 2);
+      assert.equal(attrs[0]?.querySelector("strong")?.textContent, "important");
+      assert.equal(attrs[0]?.querySelector("em"), null);
+      assert.equal(
+        attrs[1]?.querySelector("a")?.getAttribute("href"),
+        "https://example.com/v2",
+      );
+    },
+  ));
+
+test("a rewritten sentence is replaced whole rather than shredded across shared words", () =>
+  withDiff(
+    "The old cache eviction timer checked memory pressure in the background to flush cold entries of every worker before a timeout.\n",
+    "A new connection pool routes requests in the foreground to keep latency of every worker flat under a burst.\n",
+    ({ body }) => {
+      assert.equal(body.querySelectorAll("del").length, 1);
+      assert.equal(body.querySelectorAll("ins").length, 1);
+    },
+  ));
+
+test("a block only one text holds is itself a block-level del or ins", () =>
+  // An inline `ins` around a paragraph splits into an empty marked line on each side.
+  withDiff(
+    "Stays.\n\nDropped entirely, with nothing in common.\n\n- first\n- second\n",
+    "Stays.\n\n| new |\n| --- |\n| row |\n\n- first\n- > a quoted new item\n- second\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "3 changed blocks");
+      const del = body.querySelector(":scope > del.lf-prose-diff-block-del");
+      assert.equal(del?.firstElementChild?.localName, "p");
+      assert.equal(del?.textContent, "Dropped entirely, with nothing in common.");
+      const ins = body.querySelector(":scope > ins.lf-prose-diff-block-ins");
+      assert.equal(ins?.firstElementChild?.localName, "table");
+      // A list holds only items, so a new item keeps its `li` and the box goes inside.
+      const item = body.querySelector("ul > li > ins.lf-prose-diff-block-ins");
+      assert.equal(item?.firstElementChild?.localName, "blockquote");
+      assert.deepEqual(
+        [...body.querySelectorAll("ul > li")].map((li) => li.textContent?.trim()),
+        ["first", "a quoted new item", "second"],
+      );
+      for (const mark of body.querySelectorAll("del, ins")) {
+        if (mark.querySelector("p, table, ul, ol, blockquote, pre, div")) {
+          assert.match(mark.className, /^lf-prose-diff-block-(del|ins)$/);
+        }
+      }
+    },
+  ));
+
+test("code diffs by line, and a nested list item by word", () =>
+  withDiff(
+    "## Intro\n\n- Top item\n  - Old child\n\n```js\nconst a = 1;\nconst b = 2;\n```\n",
+    "## Intro\n\n- Top item\n  - New child\n\n```js\nconst a = 1;\nconst b = 3;\n```\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "2 changed blocks");
+      assert.equal(body.querySelector(":scope > h2")?.textContent, "Intro");
+      assert.deepEqual(marks(body, "pre.lf-prose-diff-pre del"), ["const b = 2;\n"]);
+      assert.deepEqual(marks(body, "pre.lf-prose-diff-pre ins"), ["const b = 3;\n"]);
+      assert.equal(
+        body.querySelector("pre.lf-prose-diff-pre")?.textContent,
+        "const a = 1;\nconst b = 2;\nconst b = 3;\n",
+      );
+      assert.deepEqual(marks(body, "ul ul del"), ["Old"]);
+      assert.deepEqual(marks(body, "ul ul ins"), ["New"]);
+    },
+  ));
+
+test("long runs of unchanged blocks fold, leaving one block beside each change", () => {
+  const paragraphs = (/** @type {string} */ changed) =>
     Array.from({ length: 10 }, (_, i) =>
-      i === 5 ? `<p>Paragraph ${i} changed.</p>` : `<p>Paragraph ${i} stays.</p>`,
-    ).join(""),
-  );
-  const res = diffProseFragments(before, after, document);
-  const folded = buildFoldedProseTree(res.blocks, document, 1, 3);
-  const box = document.createElement("div");
-  box.append(folded);
-  const folds = [...box.querySelectorAll("details.lf-prose-diff-fold")];
-  // Blocks 0..3 (4 blocks) folded, 4-5-6 shown, blocks 7..9 (3 blocks) folded
-  assert.equal(folds.length, 2);
-  assert.equal(folds[0]?.querySelector("summary")?.textContent, "4 unchanged sections");
-  assert.equal(folds[1]?.querySelector("summary")?.textContent, "3 unchanged sections");
-  assert.equal(box.querySelectorAll(":scope > p").length, 3);
-
-  // Restoring open folds by data-lf-fold-key preserves reader-expanded sections across edits elsewhere.
-  const firstKey = folds[0]?.dataset.lfFoldKey;
-  assert.ok(firstKey);
-  const afterEdit = frag(
-    Array.from({ length: 10 }, (_, i) =>
-      i === 5 ? `<p>Paragraph ${i} changed again.</p>` : `<p>Paragraph ${i} stays.</p>`,
-    ).join(""),
-  );
-  const res2 = diffProseFragments(before, afterEdit, document);
-  const folded2 = buildFoldedProseTree(
-    res2.blocks,
-    document,
-    1,
-    3,
-    new Set([firstKey]),
-  );
-  const box2 = document.createElement("div");
-  box2.append(folded2);
-  const folds2 = [...box2.querySelectorAll("details.lf-prose-diff-fold")];
-  assert.equal(folds2.length, 2);
-  assert.equal(folds2[0]?.open, true);
-  assert.equal(folds2[1]?.open, false);
+      i === 5 ? `Paragraph ${i} ${changed}.` : `Paragraph ${i} stays.`,
+    ).join("\n\n") + "\n";
+  return withDiff(paragraphs("stays"), paragraphs("changed"), ({ body, toggle }) => {
+    // Blocks 0..3 fold, 4-5-6 show, blocks 7..9 fold.
+    const folds = [...body.querySelectorAll(":scope > details.lf-prose-diff-fold")];
+    assert.deepEqual(
+      folds.map((fold) => fold.querySelector(":scope > summary")?.textContent),
+      ["4 unchanged sections", "3 unchanged sections"],
+    );
+    assert.deepEqual(
+      folds.map((fold) => fold.open),
+      [false, false],
+    );
+    assert.deepEqual(marks(body, ":scope > p"), [
+      "Paragraph 4 stays.",
+      "Paragraph 5 stayschanged.",
+      "Paragraph 6 stays.",
+    ]);
+    assert.deepEqual(marks(folds[1], "p"), [
+      "Paragraph 7 stays.",
+      "Paragraph 8 stays.",
+      "Paragraph 9 stays.",
+    ]);
+    assert.equal(toggle, "Expand all 2 unchanged sections");
+  });
 });
 
-test("folds a top-level list's unchanged items, keeping its numbering", () => {
+test("a top-level list's unchanged items fold, and each part keeps its numbering", async () => {
   const items = (changed = -1) =>
     Array.from(
       { length: 9 },
-      (_, i) => `<li>Item ${i + 1}${i === changed ? " edited" : ""}.</li>`,
-    ).join("");
-  /** @param {string} before @param {string} after */
-  const folded = (before, after) => {
-    const res = diffProseFragments(frag(before), frag(after), document);
-    const box = document.createElement("div");
-    box.append(buildFoldedProseTree(res.blocks, document, 1, 3));
-    return box;
-  };
-  /** Each top-level child: a fold's item numbers, or a block's tag, start and size. */
-  const shape = (/** @type {Element} */ box) =>
-    [...box.children].map((child) =>
+      (_, i) => `${i + 1}. Item ${i + 1}${i === changed ? " edited" : ""}.`,
+    ).join("\n") + "\n";
+  /** Each top-level child: a fold's item numbers, or a block's tag, start and size.
+   * @param {HTMLElement} body */
+  const shape = (body) =>
+    [...body.children].map((child) =>
       child.localName === "details"
         ? `fold ${[...child.querySelectorAll("li")].map((li) => li.textContent?.match(/\d+/)?.[0]).join(",")}`
         : `${child.localName}${child.hasAttribute("start") ? `@${child.getAttribute("start")}` : ""} ${child.children.length}`,
     );
 
   // An unchanged list beside a change shows only its nearest item.
-  const beside = folded(
-    `<ol>${items()}</ol><p>Old closing.</p>`,
-    `<ol>${items()}</ol><p>New closing.</p>`,
+  await withDiff(
+    `${items()}\nOld closing.\n`,
+    `${items()}\nNew closing.\n`,
+    ({ body }) => {
+      assert.deepEqual(shape(body), ["fold 1,2,3,4,5,6,7,8", "ol@9 1", "p 2"]);
+    },
   );
-  assert.deepEqual(shape(beside), ["fold 1,2,3,4,5,6,7,8", "ol@9 1", "p 2"]);
   // A list with one changed item folds the items away from it on both sides.
-  const within = folded(`<ol>${items()}</ol>`, `<ol>${items(4)}</ol>`);
-  assert.deepEqual(shape(within), ["fold 1,2,3", "ol@4 3", "fold 7,8,9"]);
-  const foldedLists = within.querySelectorAll("details ol");
-  assert.equal(foldedLists[0]?.hasAttribute("start"), false);
-  assert.equal(foldedLists[1]?.getAttribute("start"), "7");
+  await withDiff(items(), items(4), ({ body }) => {
+    assert.deepEqual(shape(body), ["fold 1,2,3", "ol@4 3", "fold 7,8,9"]);
+    const foldedLists = body.querySelectorAll("details ol");
+    assert.equal(foldedLists[0]?.hasAttribute("start"), false);
+    assert.equal(foldedLists[1]?.getAttribute("start"), "7");
+  });
 });
 
-test("detects indentation-only changes in code blocks nested in lists and blockquotes", () => {
-  const before = frag(`
-    <ul>
-      <li>
-        <p>First line wraps cleanly here.</p>
-        <pre><code>def f():\n    return 1\n</code></pre>
-      </li>
-    </ul>
-    <blockquote>
-      <pre><code>key:\n  val: 1\n</code></pre>
-    </blockquote>
-  `);
-  const after = frag(`
-    <ul>
-      <li>
-        <p>First line wraps\ncleanly here.</p>
-        <pre><code>def f():\n        return 1\n</code></pre>
-      </li>
-    </ul>
-    <blockquote>
-      <pre><code>key:\n    val: 1\n</code></pre>
-    </blockquote>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 2);
-  const box = containerOf(res);
-  // Reflow-only sibling paragraph inside the list item still produces zero diff marks.
-  assert.equal(box.querySelectorAll("li > p del, li > p ins").length, 0);
-  // Both nested code blocks report the indentation diff.
-  assert.equal(box.querySelector("li pre del")?.textContent, "    return 1\n");
-  assert.equal(box.querySelector("li pre ins")?.textContent, "        return 1\n");
-  assert.equal(box.querySelector("blockquote pre del")?.textContent, "  val: 1\n");
-  assert.equal(box.querySelector("blockquote pre ins")?.textContent, "    val: 1\n");
-});
+test("an indent change in code inside a list or a quote shows, and a reflow beside it doesn't", () =>
+  withDiff(
+    "- First line wraps cleanly here.\n\n  ```\n  def f():\n      return 1\n  ```\n\n> ```\n> key:\n>   val: 1\n> ```\n",
+    "- First line wraps\n  cleanly here.\n\n  ```\n  def f():\n          return 1\n  ```\n\n> ```\n> key:\n>     val: 1\n> ```\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "2 changed blocks");
+      assert.equal(body.querySelectorAll("li > p del, li > p ins").length, 0);
+      assert.deepEqual(marks(body, "li pre del"), ["    return 1\n"]);
+      assert.deepEqual(marks(body, "li pre ins"), ["        return 1\n"]);
+      assert.deepEqual(marks(body, "blockquote pre del"), ["  val: 1\n"]);
+      assert.deepEqual(marks(body, "blockquote pre ins"), ["    val: 1\n"]);
+    },
+  ));
 
 /** @param {Element} root */
-function assertAllFormulasTypeset(root) {
+function assertAllFormulasWhole(root) {
   const formulas = [...root.querySelectorAll("code.language-math")];
   assert.ok(formulas.length > 0);
   for (const code of formulas) {
@@ -309,272 +380,212 @@ function assertAllFormulasTypeset(root) {
   }
 }
 
-test("diffs inline code.language-math atomically without splitting formulas", () => {
-  const before = frag(`
-    <p>Context starts at <code class="language-math">K</code> and grows by <code class="language-math">g</code>.</p>
-    <p>Use <code>X*(0)</code>, max, <code>β = 0.75</code>, <code>x</code>, and <code class="language-math">x^2</code> beside <code class="language-math">y = 2</code>.</p>
-    <p>Threshold <code class="language-math">K</code> stays.</p>
-    <p>Icon \uE000 becomes a formula.</p>
-    <table>
-      <thead><tr><th>Most efficient threshold, X*(0.5)</th></tr></thead>
-      <tbody><tr><td><code>c(x) = h x + c_0</code></td></tr></tbody>
-    </table>
-  `);
-  const after = frag(`
-    <p>Context begins at <code class="language-math">K</code> and grows by <code class="language-math">g</code>.</p>
-    <p>Use <code class="language-math">X^*(0)</code>, <code class="language-math">\\max</code>, <code class="language-math">\\beta = 0.75</code>, <code class="language-math">x</code>, and <code class="language-math">x^3</code> beside <code class="language-math">y = 2</code>.</p>
-    <p>Threshold <strong><code class="language-math">K</code></strong> stays.</p>
-    <p>Icon <code class="language-math">a</code> becomes a formula.</p>
-    <table>
-      <thead><tr><th>Most efficient threshold, <code class="language-math">X^*(0.5)</code></th></tr></thead>
-      <tbody><tr><td><code class="language-math">c(x) = h\\,x + c_0</code></td></tr></tbody>
-    </table>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 5);
-  const box = containerOf(res);
-  assertAllFormulasTypeset(box);
+/** Each element's child code under `root`'s `selector`: its parent's tag, its class and
+ * its words. @param {ParentNode} root @param {string} selector */
+const codes = (root, selector) =>
+  [...root.querySelectorAll(selector)].map(
+    (mark) =>
+      [...mark.querySelectorAll(":scope > code")].map(
+        (code) => `${code.className || "code"}:${code.textContent}`,
+      )[0] ?? mark.textContent,
+  );
 
-  const [p1, p2, p3, p4, table] = [...box.children];
-  // Unchanged inline formulas in a changed sentence stay bare without diff marks.
-  assert.deepEqual(
-    [...p1.querySelectorAll("code.language-math")].map((el) => [
-      el.parentElement?.localName,
-      el.textContent,
-    ]),
+test("an inline formula changes whole, and one unchanged in a changed sentence stays bare", () =>
+  withDiff(
     [
-      ["p", "K"],
-      ["p", "g"],
-    ],
-  );
-  // Plain text, plain code, and changed formulas replace whole units; unchanged y = 2 stays intact.
-  assert.deepEqual(
-    [...p2.querySelectorAll("del")].map((el) => el.innerHTML),
+      "Context starts at $`K`$ and grows by $`g`$.",
+      "Use `X*(0)`, max, `β = 0.75`, `x`, and $`x^2`$ beside $`y = 2`$.",
+      "Threshold $`K`$ stays.",
+      "Icon  becomes a formula.",
+      "| Most efficient threshold, X*(0.5) |\n| --- |\n| `c(x) = h x + c_0` |",
+    ].join("\n\n") + "\n",
     [
-      "<code>X*(0)</code>",
-      "max",
-      "<code>β = 0.75</code>",
-      "<code>x</code>",
-      '<code class="language-math">x^2</code>',
-    ],
-  );
-  assert.deepEqual(
-    [...p2.querySelectorAll("ins")].map((el) => el.innerHTML),
+      "Context begins at $`K`$ and grows by $`g`$.",
+      "Use $`X^*(0)`$, $`\\max`$, $`\\beta = 0.75`$, $`x`$, and $`x^3`$ beside $`y = 2`$.",
+      "Threshold **$`K`$** stays.",
+      "Icon $`a`$ becomes a formula.",
+      "| Most efficient threshold, $`X^*(0.5)`$ |\n| --- |\n| $`c(x) = h\\,x + c_0`$ |",
+    ].join("\n\n") + "\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "5 changed blocks");
+      assertAllFormulasWhole(body);
+      const [p1, p2, p3, p4, table] = [...body.children];
+      // Unchanged formulas in a changed sentence stay bare, without marks.
+      assert.deepEqual(
+        [...p1.querySelectorAll("code.language-math")].map((el) => [
+          el.parentElement?.localName,
+          el.textContent,
+        ]),
+        [
+          ["p", "K"],
+          ["p", "g"],
+        ],
+      );
+      // Words, plain code and changed formulas are replaced as whole units; the
+      // unchanged `y = 2` stays as it was.
+      assert.deepEqual(codes(p2, "del"), [
+        "code:X*(0)",
+        "max",
+        "code:β = 0.75",
+        "code:x",
+        "language-math:x^2",
+      ]);
+      assert.deepEqual(codes(p2, "ins"), [
+        "language-math:X^*(0)",
+        "language-math:\\max",
+        "language-math:\\beta = 0.75",
+        "language-math:x",
+        "language-math:x^3",
+      ]);
+      const unchanged = [...p2.querySelectorAll("code.language-math")].find(
+        (el) => el.textContent === "y = 2",
+      );
+      assert.equal(unchanged?.parentElement?.localName, "p");
+      // A formatting swap around an unchanged formula marks it.
+      assert.equal(
+        p3.querySelector(".lf-prose-diff-attr strong > code.language-math")
+          ?.textContent,
+        "K",
+      );
+      // A formula replacing a private-use character doesn't take that character's place.
+      assert.equal(p4.querySelector("del")?.textContent, "");
+      assert.equal(p4.querySelector("ins > code.language-math")?.textContent, "a");
+      // A table's header and cell formulas stay whole.
+      assert.equal(table.querySelector("th del")?.textContent, "X*(0.5)");
+      assert.equal(
+        table.querySelector("th ins > code.language-math")?.textContent,
+        "X^*(0.5)",
+      );
+      assert.equal(
+        table.querySelector("td del > code")?.textContent,
+        "c(x) = h x + c_0",
+      );
+      assert.equal(
+        table.querySelector("td ins > code.language-math")?.textContent,
+        "c(x) = h\\,x + c_0",
+      );
+    },
+  ));
+
+test("a display formula changes whole, and a reflow of one without comments draws no change", () => {
+  const fence = (/** @type {string} */ language, /** @type {string} */ text) =>
+    `\`\`\`${language}\n${text}\n\`\`\``;
+  return withDiff(
     [
-      '<code class="language-math">X^*(0)</code>',
-      '<code class="language-math">\\max</code>',
-      '<code class="language-math">\\beta = 0.75</code>',
-      '<code class="language-math">x</code>',
-      '<code class="language-math">x^3</code>',
-    ],
-  );
-  const yFormula = [...p2.querySelectorAll("code.language-math")].find(
-    (el) => el.textContent === "y = 2",
-  );
-  assert.equal(yFormula?.parentElement?.localName, "p");
-
-  // Formatting swap around an unchanged formula marks .lf-prose-diff-attr.
-  assert.equal(
-    p3.querySelector(".lf-prose-diff-attr strong > code.language-math")?.textContent,
-    "K",
-  );
-  // A formula replacing a literal PUA character (\uE000) does not collide with its sentinel.
-  assert.equal(p4.querySelector("del")?.textContent, "\uE000");
-  assert.equal(p4.querySelector("ins > code.language-math")?.textContent, "a");
-
-  // Table header and cell formulas stay whole.
-  assert.equal(table.querySelector("th del")?.textContent, "X*(0.5)");
-  assert.equal(
-    table.querySelector("th ins > code.language-math")?.textContent,
-    "X^*(0.5)",
-  );
-  assert.equal(table.querySelector("td del > code")?.textContent, "c(x) = h x + c_0");
-  assert.equal(
-    table.querySelector("td ins > code.language-math")?.textContent,
-    "c(x) = h\\,x + c_0",
-  );
-});
-
-test("diffs display math blocks atomically and ignores line-wrap reflows without comments", () => {
-  const before = frag(`
-    <pre><code class="language-math">c(x) = h\\,x +\nc_0\n</code></pre>
-    <pre><code class="language-math">15\\% +\n5\\%\n</code></pre>
-    <pre><code class="language-math">a % keep\n+ b\n</code></pre>
-    <pre><code class="language-math">J(X) = \\frac{g\\,F(X)}{X - K}\n</code></pre>
-    <pre><code>y = m x + b\n</code></pre>
-  `);
-  const after = frag(`
-    <pre><code class="language-math">c(x) = h\\,x + c_0\n</code></pre>
-    <pre><code class="language-math">15\\% + 5\\%\n</code></pre>
-    <pre><code class="language-math">a % keep + b\n</code></pre>
-    <pre><code class="language-math">J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n</code></pre>
-    <pre><code class="language-math">y = m x + b\n</code></pre>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.deepEqual(
-    res.blocks.map((block) => block.changed),
-    [false, false, true, true, true],
-  );
-  const box = containerOf(res);
-  assert.equal(box.querySelector("pre.lf-prose-diff-pre"), null);
-  assertAllFormulasTypeset(box);
-
-  // Changed display math wraps whole before/after <pre><code class="language-math"> blocks.
-  const changedEq = res.blocks[3].node;
-  assert.equal(changedEq.className, "lf-prose-diff-replaced");
-  assert.equal(
-    changedEq.querySelector("del.lf-prose-diff-block-del > pre > code.language-math")
-      ?.textContent,
-    "J(X) = \\frac{g\\,F(X)}{X - K}\n",
-  );
-  assert.equal(
-    changedEq.querySelector("ins.lf-prose-diff-block-ins > pre > code.language-math")
-      ?.textContent,
-    "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n",
-  );
-
-  // Converting plain <pre><code> to <pre><code class="language-math"> with identical text is a change.
-  const codeToMath = res.blocks[4].node;
-  assert.equal(
-    codeToMath.querySelector("del.lf-prose-diff-block-del > pre > code")?.className,
-    "",
-  );
-  assert.equal(
-    codeToMath.querySelector("ins.lf-prose-diff-block-ins > pre > code.language-math")
-      ?.textContent,
-    "y = m x + b\n",
+      fence("math", "c(x) = h\\,x +\nc_0"),
+      fence("math", "15\\% +\n5\\%"),
+      fence("math", "a % keep\n+ b"),
+      fence("math", "J(X) = \\frac{g\\,F(X)}{X - K}"),
+      fence("", "y = m x + b"),
+    ].join("\n\n") + "\n",
+    [
+      fence("math", "c(x) = h\\,x + c_0"),
+      fence("math", "15\\% + 5\\%"),
+      fence("math", "a % keep + b"),
+      fence(
+        "math",
+        "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}",
+      ),
+      fence("math", "y = m x + b"),
+    ].join("\n\n") + "\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "3 changed blocks");
+      assert.equal(body.querySelector("pre.lf-prose-diff-pre"), null);
+      assertAllFormulasWhole(body);
+      const blocks = [...body.children];
+      assert.deepEqual(
+        blocks.map((block) => block.className === "lf-prose-diff-replaced"),
+        [false, false, true, true, true],
+      );
+      // A changed display formula shows the whole formula before and after.
+      assert.equal(
+        blocks[3]?.querySelector(
+          "del.lf-prose-diff-block-del > pre > code.language-math",
+        )?.textContent,
+        "J(X) = \\frac{g\\,F(X)}{X - K}\n",
+      );
+      assert.equal(
+        blocks[3]?.querySelector(
+          "ins.lf-prose-diff-block-ins > pre > code.language-math",
+        )?.textContent,
+        "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n",
+      );
+      // Code made a formula with the same words is a change.
+      assert.equal(
+        blocks[4]?.querySelector("del.lf-prose-diff-block-del > pre > code")?.className,
+        "",
+      );
+      assert.equal(
+        blocks[4]?.querySelector(
+          "ins.lf-prose-diff-block-ins > pre > code.language-math",
+        )?.textContent,
+        "y = m x + b\n",
+      );
+    },
   );
 });
 
-test("diffs inline images by src, marks alt-only changes, and preserves media button wrappers", () => {
-  const before = frag(`
-    <p>Keep <img src="same.png" alt="Same"> and swap <img src="old.png" alt="Old">.</p>
-    <p>Caption <img src="chart.png" alt="Before"> stays one image.</p>
-    <p><button type="button" class="lf-media-open" data-lf-media-url="/media/a.png" aria-label="View image: A"><img src="/media/a.png" alt="A"></button></p>
-    <ul><li><button type="button" class="lf-media-open" data-lf-media-url="/media/a.png"><img src="/media/a.png" alt="A"></button> list caption one</li></ul>
-  `);
-  const after = frag(`
-    <p>Keep <img src="same.png" alt="Same"> and swap <img src="new.png" alt="New">.</p>
-    <p>Caption <img src="chart.png" alt="After"> stays one image.</p>
-    <p><button type="button" class="lf-media-open" data-lf-media-url="/media/b.png" aria-label="View image: B"><img src="/media/b.png" alt="B"></button></p>
-    <ul><li><button type="button" class="lf-media-open" data-lf-media-url="/media/b.png"><img src="/media/b.png" alt="B"></button> list caption two</li></ul>
-  `);
-  const res = diffProseFragments(before, after, document);
-  assert.equal(res.changedBlocks, 4);
-  const [p1, p2, p3, ul] = res.blocks.map((block) => block.node);
+// The page's own media, which opens in the viewer, needs a page's address, so the
+// browser suite draws it.
+test("a picture changes whole by its source, and one whose words alone change is marked", () =>
+  withDiff(
+    [
+      "Keep ![Same](same.png) and swap ![Old](old.png).",
+      "Caption ![Before](chart.png) stays one image.",
+      "- ![A](a.png) list caption one",
+    ].join("\n\n") + "\n",
+    [
+      "Keep ![Same](same.png) and swap ![New](new.png).",
+      "Caption ![After](chart.png) stays one image.",
+      "- ![B](b.png) list caption two",
+    ].join("\n\n") + "\n",
+    ({ body, summary }) => {
+      assert.equal(summary, "3 changed blocks");
+      const [p1, p2, ul] = [...body.children];
+      // An unchanged picture stays bare; a new source deletes the old and inserts the
+      // new, framed as media.
+      assert.equal(p1.querySelector(":scope > img")?.getAttribute("src"), "same.png");
+      assert.equal(
+        p1.querySelector("del.lf-prose-diff-media > img")?.getAttribute("src"),
+        "old.png",
+      );
+      assert.equal(
+        p1.querySelector("ins.lf-prose-diff-media > img")?.getAttribute("src"),
+        "new.png",
+      );
+      // New words on the same source mark the one picture.
+      assert.equal(p2.querySelectorAll("del, ins").length, 0);
+      assert.equal(
+        p2
+          .querySelector(".lf-prose-diff-attr.lf-prose-diff-media > img")
+          ?.getAttribute("alt"),
+        "After",
+      );
+      // An item opening with a picture keeps its words inline after it.
+      const li = ul.querySelector("li");
+      assert.equal(
+        li?.querySelector("del.lf-prose-diff-media > img")?.getAttribute("src"),
+        "a.png",
+      );
+      assert.equal(
+        li?.querySelector("ins.lf-prose-diff-media > img")?.getAttribute("src"),
+        "b.png",
+      );
+      assert.equal(li?.textContent?.trim(), "list caption onetwo");
+    },
+  ));
 
-  // Unchanged image stays bare; changed src deletes old and inserts new with media framing.
-  assert.equal(p1.querySelector(":scope > img")?.getAttribute("src"), "same.png");
-  assert.equal(
-    p1.querySelector("del.lf-prose-diff-media > img")?.getAttribute("src"),
-    "old.png",
-  );
-  assert.equal(
-    p1.querySelector("ins.lf-prose-diff-media > img")?.getAttribute("src"),
-    "new.png",
-  );
+test("texts taken away and given back draw the diff again", () =>
+  withDiff("Before text\n", "After text\n", async (drawn) => {
+    assert.equal(drawn.summary, "1 changed block");
+    assert.equal(drawn.rendered, true);
 
-  // Alt-only change on the same src marks the single image with .lf-prose-diff-attr.
-  assert.equal(p2.querySelectorAll("del, ins").length, 0);
-  assert.equal(
-    p2
-      .querySelector(".lf-prose-diff-attr.lf-prose-diff-media > img")
-      ?.getAttribute("alt"),
-    "After",
-  );
+    const cleared = await drawn.revise("Before text\n", null);
+    assert.equal(cleared.waiting, "Waiting for before and after text.");
+    assert.equal(cleared.body?.childNodes.length, 0);
 
-  // Media-viewer button wrapper keeps its attributes on both deleted and inserted sides.
-  const delBtn = p3.querySelector("del.lf-prose-diff-media > button");
-  const insBtn = p3.querySelector("ins.lf-prose-diff-media > button");
-  assert.equal(delBtn?.getAttribute("data-lf-media-url"), "/media/a.png");
-  assert.equal(delBtn?.getAttribute("aria-label"), "View image: A");
-  assert.equal(insBtn?.getAttribute("data-lf-media-url"), "/media/b.png");
-  assert.equal(insBtn?.getAttribute("aria-label"), "View image: B");
-
-  // List item starting with a media button keeps trailing text inline.
-  const li = ul.querySelector("li");
-  assert.equal(
-    li?.querySelector("del.lf-prose-diff-media > button img")?.getAttribute("src"),
-    "/media/a.png",
-  );
-  assert.equal(
-    li?.querySelector("ins.lf-prose-diff-media > button img")?.getAttribute("src"),
-    "/media/b.png",
-  );
-  assert.equal(li?.textContent?.trim(), "list caption onetwo");
-});
-
-test("ProseDiff RenderDiff emits Cleared on null input so re-selecting the same texts reacquires HoldPresentation", async () => {
-  const before = "Before text";
-  const after = "After text";
-  const ProseDiffProbe = Html.component({
-    name: "ProseDiffProbe",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      ProseDiff(h, {
-        key: "pd",
-        props: {
-          id: "pd",
-          beforeText: before,
-          afterText: h.props.attrs?.mode === "clear" ? null : after,
-        },
-      }),
-  });
-  adoptRegistry({
-    "lf-prose-diff": { content: "data" },
-    $modules: { "lf-prose-diff": true },
-  });
-  defineTestWidget("lf-prose-diff", ProseDiffProbe);
-
-  const host = document.createElement("div");
-  document.body.append(host);
-  const parse = (mode) => {
-    const tpl = document.createElement("template");
-    tpl.innerHTML = `<lf-prose-diff id="pd" mode="${mode}"></lf-prose-diff>`;
-    return walkSource(tpl.content);
-  };
-  const tree = mountTree(host, parse("pair"));
-  try {
-    assert.equal(
-      readApplicationPresentation().pending.includes("widget:pd:render"),
-      true,
-      "initial pair acquires HoldPresentation",
-    );
-    await whenApplicationPresented();
-    await afterDraw(() => {});
-    assert.equal(
-      host.querySelector(".lf-prose-diff-summary")?.textContent,
-      "1 changed block",
-    );
-    assert.equal(
-      host.querySelector("lf-prose-diff")?.hasAttribute("data-lf-rendered"),
-      true,
-    );
-
-    tree.revise(parse("clear"));
-    await afterDraw(() => {});
-    assert.equal(host.querySelector(".lf-prose-diff-body")?.childNodes.length, 0);
-
-    tree.revise(parse("pair"));
-    await afterDraw(() => {});
-    assert.equal(
-      readApplicationPresentation().pending.includes("widget:pd:render"),
-      true,
-      "re-selecting the same pair after clearing must reacquire HoldPresentation",
-    );
-    await whenApplicationPresented();
-    await afterDraw(() => {});
-    assert.equal(
-      host.querySelector(".lf-prose-diff-summary")?.textContent,
-      "1 changed block",
-    );
-  } finally {
-    tree.close();
-    host.remove();
-  }
-});
+    const again = await drawn.revise("Before text\n", "After text\n");
+    assert.equal(again.summary, "1 changed block");
+    assert.deepEqual(marks(again.body, "del"), ["Before text"]);
+    assert.deepEqual(marks(again.body, "ins"), ["After text"]);
+  }));

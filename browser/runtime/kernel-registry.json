@@ -44,6 +44,7 @@
       "--lf-code-scheme",
       "--lf-code-size",
       "--lf-col",
+      "--lf-col-pad",
       "--lf-compose-pad-block",
       "--lf-compose-pad-inline-start",
       "--lf-danger",

@@ -818,11 +818,7 @@ def apply_answer(
                 flocked(session_lock_path(session_id)),
             ):
                 claim = page.active_claim
-                if (
-                    claim is None
-                    or claim["id"] != session_id
-                    or page.status["state"] == "closed"
-                ):
+                if claim is None or claim["id"] != session_id:
                     continue
                 identity = {"agent": claim["agent"], "session": claim["id"]}
                 current = basis(session_id) == asked

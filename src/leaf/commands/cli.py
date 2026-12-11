@@ -1002,9 +1002,9 @@ def claim(page_dir: Path) -> dict:
     """Connect PAGE's updates to this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
-    still restarts a running server under this Leaf. Also activates saved source,
-    reopens a closed page, and reports `on_user`, `on_agent`, and `source_error`.
-    A watch another session runs on PAGE stops watching it.
+    still restarts a running server under this Leaf. Also activates saved source
+    and reports `on_user`, `on_agent`, and `source_error`. A watch another
+    session runs on PAGE stops watching it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1352,10 +1352,9 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     besides. A page already served reconnects delivery and prints that server's
     URL, restarting it in place where another Leaf started it or `--host` or
     `--lifetime persistent` changes how it serves. A persistent server claims
-    no page, reopens nothing, and prepares no agent delivery. Beside the URL
-    it prints the server's lifetime and the Leaf serving it; a session server
-    also activates saved source, reopens a closed page, and prints `on_user`,
-    `on_agent`, and `source_error`.
+    no page and prepares no agent delivery. Beside the URL it prints the
+    server's lifetime and the Leaf serving it; a session server also activates
+    saved source and prints `on_user`, `on_agent`, and `source_error`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1481,18 +1480,19 @@ def stop(page_dir: Path) -> dict:
     return {"stopped": cmd_stop(page_dir)}
 
 
-@page.command("close", short_help="Finish a page and stop watching for feedback.")
+@page.command("close", short_help="Finish a page and drop this session's claim.")
 @page_argument(renew=True)
 def page_close(page_dir: Path) -> dict:
-    """Finish PAGE and stop watching for feedback.
+    """Finish PAGE by dropping this session's claim once no work remains.
 
     Refuses while updates, workers' reports or page errors remain unread,
-    updates need an answer, or agent to-dos remain open. Closing puts down
-    every task start and settles no obligation.
+    updates need an answer, agent to-dos remain open, or another session holds
+    PAGE. A session server stops once no session holds its page; a persistent
+    one keeps serving the page with no session connected.
     """
-    from leaf.commands.session import cmd_idle
+    from leaf.pages.hosting import cmd_close
 
-    return cmd_idle(page_dir)
+    return cmd_close(page_dir)
 
 
 @cli.command(

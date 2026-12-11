@@ -143,7 +143,7 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation
         ).encode(),
     )
     assert status == 200, body
-    choice = json.loads(body)["state"]["events"][-1]
+    choice = json.loads(body)["event"]
     assert choice["id"] in delivery_model.current_responses(
         page_dir, events_model.read_events(page_dir)
     )
@@ -483,7 +483,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
         }
         status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
         assert status == 200, body
-        return json.loads(body)["state"]["events"][-1]
+        return json.loads(body)["event"]
 
     accepted = send("decide", {"outcome": "accept"}, "accepted-proposal")
     labeled = send("label", {"text": "proposed"}, "labelled-proposal")

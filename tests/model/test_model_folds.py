@@ -616,7 +616,6 @@ def test_every_served_agent_record_carries_the_name_it_is_shown_under():
         "Agent",
         "Codex",
     ]
-    assert "agent" not in thread["root"]
     assert thread["resolved"]["agent"] == "Agent"
     assert [(row["id"], row["agent"]) for row in state["history"]] == [
         ("e4", "Agent"),
@@ -951,7 +950,7 @@ def test_an_answer_to_a_reading_the_server_does_not_remember_is_whole():
     from leaf.serving.served_state.tail import REMEMBERED
 
     page = model.leaf_page("Tail", '<p id="p">One.</p>')
-    log = [{"kind": "comment", "text": "Why?"}]
+    log = [{"kind": "comment", "attempt": "why-was-this-asked", "text": "Why?"}]
     held = model.served_reading(page, log)["browser"]["basis"]["key"]
     for at in range(REMEMBERED):
         model.served_reading(page, [*log, {"kind": "comment", "text": f"And {at}?"}])

@@ -381,7 +381,8 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
 
     earlier, later = registry("value"), registry("chosen")
     document = model.leaf_page("Value", '<p id="p">Notes.</p>')
-    events: list[dict] = model.served_reading(
+    # The log as the door admits it, stamped as a fold reads it.
+    events: list[dict] = model._fold(
         document,
         [
             {
@@ -399,7 +400,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
             },
         ],
         registry=later,
-    )["events"]
+    ).events
     parsed = SourceDocument(document)
     readings = {1: SourceReading(parsed, earlier), 2: SourceReading(parsed, later)}
     state, _ = browser_state(

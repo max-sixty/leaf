@@ -221,6 +221,15 @@ def verify_cross_tab_activation(
     context.close()
 
 
+def shown_ids(state: dict) -> set[str]:
+    """The ids of the logged events `state` shows: the events a tab reads, and the
+    comment that opens each thread of its views, whose id is the thread's."""
+    views = (state["browser"] or {"views": {}})["views"].values()
+    return {event["id"] for event in state["events"]} | {
+        thread["id"] for view in views for thread in view["thread"]["threads"]
+    }
+
+
 def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     """A cold browser restores a private page while its page container is stopped.
 
@@ -288,8 +297,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     )
     state = state_response.json()
     check(
-        {seeded["comment"], seeded["choice"]}
-        <= {event["id"] for event in state["events"]},
+        {seeded["comment"], seeded["choice"]} <= shown_ids(state),
         "saved events were not restored",
     )
     resource_url = page.locator('link[href*="saved-state-recall.css"]').get_attribute(
@@ -341,8 +349,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     wait_for_host_network()
     resumed = read_state(context.request, state_url).json()
     check(
-        {seeded["comment"], seeded["choice"]}
-        <= {event["id"] for event in resumed["events"]},
+        {seeded["comment"], seeded["choice"]} <= shown_ids(resumed),
         "the next write lost saved events",
     )
     check(

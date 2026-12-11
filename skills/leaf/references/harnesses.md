@@ -2,8 +2,8 @@
 
 ## Shared contract
 
-Serve a page with `leaf server start <page>`: it activates saved source, reopens a closed
-page, connects delivery for this session, prints JSON with the keyed `url` and queue counts
+Serve a page with `leaf server start <page>`: it activates saved source, connects
+delivery for this session, prints JSON with the keyed `url` and queue counts
 (`on_user`, `on_agent`, `source_error`), and returns. Do not run `leaf server run` in an
 agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
 "Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,

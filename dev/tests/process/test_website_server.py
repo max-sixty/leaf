@@ -39,6 +39,7 @@ from leaf.base.files import revision_path
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
+from leaf.serving.served_state.page import tab_events
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
@@ -55,7 +56,7 @@ class _Read:
 
     def __init__(
         self,
-        payload: dict,
+        payload: dict | list,
         body: str = "",
         headers: dict | None = None,
         *,
@@ -68,7 +69,7 @@ class _Read:
         self.url = url
         self.request = request
 
-    def json(self) -> dict:
+    def json(self):
         return self.payload
 
     def text(self) -> str:
@@ -83,17 +84,20 @@ class _PostedHeaders(_Read):
 
 
 class _StateReads:
-    """One Playwright request context standing in for a page that is being read."""
+    """One Playwright request context standing in for a page that is being read: its
+    answer, with its whole log as `events`, which `/api/events` answers and the state
+    answer cuts to what a tab reads."""
 
-    def __init__(self, states: list[dict]):
-        self.states = states
+    def __init__(self, state: dict):
+        self.state = state
         self.reads = 0
         self.request = self
 
     def get(self, url: str, **kwargs):
-        state = self.states[min(self.reads, len(self.states) - 1)]
+        if url.endswith("/api/events"):
+            return _Read(self.state["events"])
         self.reads += 1
-        return _Read(state)
+        return _Read({**self.state, "events": tab_events(self.state["events"])})
 
 
 class _FailedTurn:
@@ -179,8 +183,11 @@ class _FailedTurn:
         )
 
     def get(self, url: str, **kwargs) -> _Read:
+        state = self.state()
         if url.endswith("/api/state"):
-            return _Read(self.state())
+            return _Read({**state, "events": tab_events(state["events"])})
+        if url.endswith("/api/events"):
+            return _Read(state["events"])
         raise AssertionError(f"unexpected document request: {url}")
 
     def state(self) -> dict:
@@ -337,12 +344,15 @@ class _DeployedContainer:
 
     def get(self, url: str, headers: dict | None = None, **kwargs) -> _Read:
         answered = {"leaf-session": "active", "leaf-release": self.release}
+        if url.endswith("/api/events"):
+            return _Read(TURN_LOG, headers=answered)
         return _Read(
             {
                 "active": {"revision": 1, "url": "revisions/1.html"},
                 "layer": {"generation": "generation-1"},
                 "release": self.release,
-                "events": TURN_LOG,
+                "browser": {"basis": {"through_seq": TURN_LOG[-1]["seq"]}},
+                "events": tab_events(TURN_LOG),
                 "now": "2026-10-04T12:01:00.000-07:00",
             },
             headers=answered,
@@ -385,6 +395,7 @@ class _PreviousImageContainer:
                     "active": {"revision": 1, "url": "revisions/1.html"},
                     "layer": {"generation": "generation-1"},
                     "release": self.release,
+                    "browser": {"basis": {"through_seq": 0}},
                     "events": [],
                 },
                 headers={"leaf-release": self.release, "leaf-session": "passive"},
@@ -902,8 +913,7 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
     reply = harness.failure_receipt(page_dir, comment["id"], "startup_failed")
-    state = page_state(page_dir)
-    replies = [event for event in state["events"] if event["kind"] == "reply"]
+    replies = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert reply is not None
     assert [event["id"] for event in replies] == [reply["id"]]
     contract = load_registry(page_dir)["$events"]["kinds"]["reply"]
@@ -1040,7 +1050,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
             }
         ],
     }
-    context = _StateReads([working])
+    context = _StateReads(working)
     profile = journey.AgentProfile()
     session = journey.Session(
         cast(BrowserContext, context),
@@ -1074,7 +1084,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
 def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
     """The page server titles a thread beside the agent's turn, so the title can land
     after the reply that ended the turn's wait; the journey reads on for it rather
-    than reporting the title as never written. The state it reads is the one a page
+    than reporting the title as never written. The log it reads is the one a page
     server serves, since the journey reads titles from it."""
     from leaf.agents.thread import title_event
     from leaf.log.event_log import append_event
@@ -1093,7 +1103,7 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
             }
         )
         untitled = client.state()
-        assert journey.title(untitled["events"], comment["id"]) is None
+        assert journey.title(read_events(page_dir), comment["id"]) is None
         paused = []
 
         def pause(seconds):
@@ -1110,20 +1120,24 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
             paused.append(seconds)
 
         class Context:
-            request = SimpleNamespace(get=lambda *args, **kwargs: _Read(client.state()))
+            request = SimpleNamespace(
+                get=lambda url, **kwargs: _Read(
+                    json.loads(client.opener.open(url, timeout=20).read())
+                )
+            )
 
         session = journey.Session(
             cast(BrowserContext, Context()),
             cast(Page, None),
             [],
             url,
-            url,
+            client.state_url,
             untitled,
             {},
             None,
             pause=pause,
         )
-        journey.await_title(journey.BrowserEnd(session, None), comment["id"], untitled)
+        journey.await_title(journey.BrowserEnd(session, None), comment["id"])
     assert paused == [1]
     milestones = journey.input_rows(page_dir, datetime.now(UTC))[comment["id"]][
         "milestones"

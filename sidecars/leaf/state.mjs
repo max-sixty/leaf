@@ -100,9 +100,6 @@ export function partitionPages(rawPages, conversationId = "") {
   for (const item of Array.isArray(rawPages) ? rawPages : []) {
     if (!item || typeof item.url !== "string" || !item.url) continue;
     const restarting = Boolean(item.restarting);
-    // Closed or unrowed pages carry `on_user: null` even if their server still runs;
-    // keep live pages and pages actively restarting at their recorded URL.
-    if (typeof item.on_user !== "number" && !restarting) continue;
     const entry = {
       page: String(item.page || ""),
       title: String(item.title || basename(String(item.page || ""))),

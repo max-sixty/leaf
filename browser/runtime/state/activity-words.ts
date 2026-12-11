@@ -48,7 +48,7 @@ type Status = {
 
 // The leaf's tone for where the agent's side stands (`activity.py`): at work (including
 // while held by a dialog in its own window); there with nothing stalled; stalled or
-// between turns; and no tone where no session holds the page or the agent closed it.
+// between turns; and no tone where no session holds the page.
 const toneOf = ({ presence, state }: Pick<Activity, "presence" | "state">) =>
   state === "running"
     ? "working"
@@ -193,7 +193,6 @@ function statusWords({
   waits: boolean;
   work: Said;
 }): [Words, Words, Words, boolean?] {
-  if (presence === "closed") return ["Done with this page", "Done with this page.", ""];
   if (presence === "gone") {
     const meanwhile = `${saved} They're picked up next time.`;
     return [
@@ -462,24 +461,21 @@ const WITHOUT_QUEUES = new Set(["broken", "refused", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at
-// work, there and ready, there with its work stalled, away, holding the page no
-// longer, or done with it.
+// work, there and ready, there with its work stalled, away, or holding the page no longer.
 const statusKind = (
   presence: Activity["presence"],
   working: boolean,
   blocked: boolean,
 ) =>
-  presence === "closed"
-    ? "closed"
-    : presence === "gone"
-      ? "unheld"
-      : working
-        ? "working"
-        : presence === "here"
-          ? blocked
-            ? "stalled"
-            : "listening"
-          : "away";
+  presence === "gone"
+    ? "unheld"
+    : working
+      ? "working"
+      : presence === "here"
+        ? blocked
+          ? "stalled"
+          : "listening"
+        : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's `queues` (`queuesAtom`) and the `agent` they wait on: the leaf's
@@ -552,21 +548,19 @@ export function leafRow(
   // A wait the user answers in the terminal leads, as the status's does, so a blocked
   // page doesn't read as a busy one.
   const primary =
-    presence === "closed"
-      ? [leafSays("Done with this page")]
-      : presence === "gone"
-        ? [leafSays("Not on this page right now")]
-        : facts.working
-          ? facts.waits
-            ? stated(facts.work)
-            : detail
-              ? own
-              : [facts.work]
-          : presence === "here"
-            ? stalled
-              ? stated(leafSays(silence))
-              : [leafSays("Ready")]
-            : [leafSays(entry.activity.next_actor === "user" ? silence : "Away")];
+    presence === "gone"
+      ? [leafSays("Not on this page right now")]
+      : facts.working
+        ? facts.waits
+          ? stated(facts.work)
+          : detail
+            ? own
+            : [facts.work]
+        : presence === "here"
+          ? stalled
+            ? stated(leafSays(silence))
+            : [leafSays("Ready")]
+          : [leafSays(entry.activity.next_actor === "user" ? silence : "Away")];
   const waiting = facts.waiting.join(" · ");
   const parts = waiting
     ? [...primary, leafSays(primary.length ? ` · ${waiting}` : waiting)]

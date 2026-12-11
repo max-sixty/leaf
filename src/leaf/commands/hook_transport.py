@@ -418,13 +418,7 @@ def stop_continues(
     needs_attention = any(
         ((plan.owed or plan.due_todos) and not reminds)
         or plan.unready
-        or (
-            not plan.watched
-            and (
-                plan.pending
-                or (plan.state["status"]["state"] != "closed" and not plan.preview)
-            )
-        )
+        or (not plan.watched and (plan.pending or not plan.preview))
         for plan in plans
     )
     return newly_owed or (needs_attention and not repeated)
@@ -484,7 +478,7 @@ def remedies(
                         None,
                     )
                 )
-            elif plan.state["status"]["state"] != "closed" and not plan.preview:
+            elif not plan.preview:
                 reasons.append(
                     (
                         f"{plan.page}: "

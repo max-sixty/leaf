@@ -12,6 +12,8 @@ from render_harness import (
     panel_settled,
 )
 
+from leaf.pages import hosting as hosting_model
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -38,7 +40,7 @@ def test_a_panel_row_follows_its_pages_status_live(
     # the panel's width, and no part of the row has a title of its own, whose
     # tooltip the browser would show in its place.
     end_work(other_dir)
-    declare(other_dir, "open")
+    declare(other_dir)
     expect(row).to_contain_text("Ready")
     expect_preview_words(row, f"The other leaf\n{tmp_path / 'other-work'}\nReady")
     assert row.locator("[title]").count() == 0, (
@@ -47,13 +49,10 @@ def test_a_panel_row_follows_its_pages_status_live(
     )
 
 
-def test_a_closed_leaf_clears_itself_off_all_pages(browser, serve, other_leaf):
-    """A closed leaf leaves All pages on the poll that says so. Its server stays
-    up — a persistent one for good — so the row would otherwise stand forever and the
-    list a user glances at to find who needs them would become a tally of
-    everything that has ever run here. This page's own row never drops — a user
-    looking at a closed page is still looking at it — so a list with nothing live left
-    on it still says where the user is."""
+def test_a_stopped_leaf_clears_itself_off_all_pages(browser, serve, other_leaf):
+    """A stopped leaf leaves All pages on the poll that says so. This page's
+    own row never drops, so a list with nothing live left on it still says
+    where the user is."""
     _, other_dir = other_leaf
     page = open_page(browser, serve(LONG_PAGE))
     all_pages_offered(page)
@@ -64,7 +63,7 @@ def test_a_closed_leaf_clears_itself_off_all_pages(browser, serve, other_leaf):
     rows = view.locator("a.lf-fp-page")
     expect(rows).to_have_count(1)
     rows.first.focus()
-    declare(other_dir, "closed")
+    hosting_model.cmd_stop(other_dir)
     expect(rows).to_have_count(0)
     expect(view.locator(".lf-fp-page")).to_contain_text("long")
     assert view.evaluate("view => view.contains(document.activeElement)"), (

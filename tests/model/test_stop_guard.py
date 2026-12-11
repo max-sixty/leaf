@@ -29,11 +29,10 @@ from interact_support import (
     command_findings,
     consume_pending_input,
     continued,
-    declare_idle,
     declare_on_page,
-    declared,
     delivered_ref,
     delivery_through,
+    drop_claim,
     end_work,
     freeze_events,
     inlined,
@@ -132,7 +131,7 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
     assert capsys.readouterr().out == ""
 
     # A closed page ends the turn cleanly.
-    declare_idle(claimed)
+    drop_claim(claimed)
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
@@ -525,7 +524,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     assert "1 event nobody has picked up" in refused.output
     # The claimant's harness names the remedy: Claude Code's hook carries them.
     assert "Leaf's hook puts them in your context" in refused.output
-    assert declared(claimed)["state"] != "closed"
+    assert transaction_model.owned_pages("s1") == [claimed.resolve()]
 
     # An explicit wait hands the input to its reader, which confirms it. Reading
     # it is not answering it: closing holds until the thread has something under it.
@@ -535,7 +534,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
     assert "1 acknowledged user update with no answer" in refused.output
-    assert declared(claimed)["state"] != "closed"
+    assert transaction_model.owned_pages("s1") == [claimed.resolve()]
 
     comment = events_model.read_events(claimed)[0]["id"]
     assert (
@@ -558,11 +557,13 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
         CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)]).exit_code
         == 0
     )
+    assert transaction_model.owned_pages("s1") == []
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     # A worker's report holds idle the same way: idling over one would freeze its
     # provisional state on the page forever, with nobody left to absorb it.
+    claim_page(claimed)
     append_carried_log_record(
         claimed,
         {
@@ -635,6 +636,7 @@ def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(
     assert "acknowledged" not in capsys.readouterr().out
     assert idle() is None
 
+    claim_page(claimed)
     pickup("opened")
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "1 acknowledged user update with no answer" in capsys.readouterr().out
@@ -643,22 +645,24 @@ def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(
     assert "1 acknowledged user update with no answer" in value
 
 
-def test_idle_cannot_race_past_an_event_arriving_after_its_pending_check(
+def test_close_cannot_race_past_an_event_arriving_after_its_pending_check(
     page_dir, spawn
 ):
-    """The pending check and idle transition are one decision.
+    """The pending check and claim removal are one decision.
 
-    A browser post serialized after the check but before the status write must
-    keep the page open. Otherwise Stop sees an idle page, permits the turn to
-    end, and leaves the newly appended event with no watcher to deliver it.
+    A browser post serialized after the check but before the claim drops must
+    keep the claim standing. Otherwise Stop sees an unowned page, permits the
+    turn to end, and leaves the newly appended event with no watcher to deliver
+    it.
     """
+    claim_page(page_dir)
     marker = page_dir / "status-lock-requested"
     events = open(page_dir / "events.jsonl", "a+b")
     fcntl.flock(events, fcntl.LOCK_EX)
     probe = """\
-from leaf.records import transaction as transaction_model
+from leaf.pages import hosting as hosting_model
 
-original_flocked = transaction_model.flocked
+original_flocked = hosting_model.flocked
 events = Path(os.environ["EVENTS"]).resolve()
 marker = Path(os.environ["MARKER"])
 
@@ -669,7 +673,7 @@ def observed_flocked(path, **kwargs):
     with original_flocked(path, **kwargs) as stream:
         yield stream
 
-transaction_model.flocked = observed_flocked
+hosting_model.flocked = observed_flocked
 sys.argv = ["leaf", "page", "close", os.environ["PAGE"]]
 cli_model.cli()
 """
@@ -686,12 +690,12 @@ cli_model.cli()
         time.sleep(0.05)
     if not marker.exists():
         events.close()
-        pytest.fail("the idle command never requested the held event-log lock")
+        pytest.fail("the close command never requested the held event-log lock")
 
     # The marker is immediately before the command's lock acquisition. In the
     # broken ordering it appears only after the empty pending read; in the fixed
     # ordering it appears before that read. Appending while this process owns the
-    # lock therefore makes the old command idle and the fixed command refuse.
+    # lock therefore makes the old command close and the fixed command refuse.
     events.seek(0, os.SEEK_END)
     events.write(
         (
@@ -715,7 +719,7 @@ cli_model.cli()
     out, err = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 1, f"{out}{err}"
     assert "1 event nobody has picked up" in out
-    assert declared(page_dir)["state"] == "open"
+    assert service_model.page_claim(page_dir) is not None
 
 
 def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(

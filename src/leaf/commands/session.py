@@ -21,7 +21,7 @@ from leaf.base.claims import CLAIM, claims_home, session_claims
 from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, note, with_held
-from leaf.base.harness import claim_harness, session_harness
+from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.leases import (
     end_if_terminated,
@@ -31,8 +31,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
-from leaf.base.schema import ANSWER_INSTRUCTION
+from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import (
     SESSION,
@@ -45,9 +44,8 @@ from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
-from leaf.records.activity import blocking_obligations, unanswered
 from leaf.records.event_contracts import set_status, write_refusal
-from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
+from leaf.records.transaction import PageTransaction, owned_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
@@ -59,70 +57,12 @@ if TYPE_CHECKING:
 REVIVAL_CHECK_S = 5
 
 
-def cmd_idle(page_dir: Path) -> dict:
-    """Idle, putting down every start that stands, unless the page still owes its
-    user an answer.
-
-    Idling over an event nobody has answered ends the leaf on a user still
-    owed one — unread, or read and left. The watcher's whole batch, not the
-    user-facing count, so a worker's report cannot be left in place as
-    provisional state forever either. The answers it holds the page for are
-    `activity.blocking_obligations`, a started update's included: the Stop hook lets
-    the turn that started one end over it, but closing the page answers nothing. It
-    holds the page for every open to-do too, which only its ending discharges.
-    The check and the transition share the log lock, so an event arriving
-    or an acknowledgement advancing the cursor orders against them."""
-    with PageTransaction(page_dir) as page:
-        events = page.events
-        work = read_work(page_dir, events)
-        state: dict = work.activity_state()
-        claim = page.active_claim
-        harness = claim_harness(claim)
-        pending = len(unacknowledged(events, page.cursor))
-        if pending:
-            holder = page.holder(None)
-            if harness:
-                remedy = harness.input_unpicked(page_dir, listening=state["listening"])
-            elif isinstance(holder, str):
-                remedy = (
-                    f"{holder} holds the page; `leaf server start {page_dir}` in an "
-                    "agent session takes it over."
-                )
-            else:
-                remedy = "`leaf wait` prints them."
-            raise Refused(
-                f"{pending} event{'s' if pending != 1 else ''} nobody has picked up, "
-                f"so the page cannot close yet. {remedy}"
-            )
-        owed = blocking_obligations(state)
-        if owed:
-            raise Refused(
-                f"{unanswered(owed, page_dir, 'acknowledged')}; answer before closing. "
-                + ANSWER_INSTRUCTION
-            )
-        # A to-do is work the agent still owes, which closing the page would leave
-        # open on a page nobody holds.
-        if todos := work.durable.log.owed:
-            named = "; ".join(
-                f"{todo['id']} ({todo['prompt']['text']})" for todo in todos
-            )
-            raise Refused(
-                f"{len(todos)} open to-do{'s' if len(todos) != 1 else ''}: {named}. "
-                "End each before closing with "
-                '`leaf task status <page> <id> done --text "<where the result is>"`, or '
-                '`leaf task status <page> <id> dropped --text "<why>"`.'
-            )
-        return set_status(page, "closed")
-
-
 class PageTick(NamedTuple):
     """Where one page stands at one pass of the watch."""
 
     page_dir: Path
-    status: dict
     batch: list
-    live: bool
-    watch_state: str
+    owned: bool
     lost: bool
     restarted: str | None
     transaction: PageTransaction
@@ -153,7 +93,6 @@ def step_revival(
     state: PageRevival,
     *,
     watching: bool,
-    live: bool,
     service_exists: bool,
     service_enabled: bool,
     now: float,
@@ -166,7 +105,7 @@ def step_revival(
     file appears, and a page already `lost` after a failed or dying revival
     stays `lost` instead of re-attempting revival every `REVIVAL_CHECK_S` unless
     an external start brings its server back (`server_running()`)."""
-    if not watching or not live:
+    if not watching:
         return PageRevival("healthy", state.check_at), False
     if not service_exists:
         return PageRevival("unserved", state.check_at), False
@@ -197,7 +136,7 @@ class Watch:
     A revival releases that transaction before waiting for the service
     transition, then rereads under a new transaction; no delivery snapshot
     crosses that unlocked interval.
-    `watch_state` is ownership/lifetime; `lost` separately says the server is
+    `owned` is ownership/lifetime; `lost` separately says the server is
     down with nothing left to bring it back: never served, or dead after a
     revival that did not hold. A stopped service is not lost: `server stop` is
     the agent's own choice, and `page init` stops a served page to re-initialize it and
@@ -418,13 +357,7 @@ class Watch:
             try:
                 with PageTransaction(page_dir) as page:
                     reading, _ = self._read(page)
-                    if (
-                        started
-                        and started.fresh
-                        and reading.watch_state == "watching"
-                        and reading.live
-                        and not reading.lost
-                    ):
+                    if started and started.fresh and reading.owned and not reading.lost:
                         reading = reading._replace(restarted=started.url)
                     yield reading
             except FileNotFoundError:
@@ -433,20 +366,17 @@ class Watch:
     def _read(self, page: PageTransaction) -> tuple[PageTick, bool]:
         """Read one page transaction and say whether revival is due."""
         page_dir = page.page_dir
-        watch_state = page.watch_state(self.harness)
-        status = page.status
-        live = status["state"] != "closed"
+        owned = page.owned_by(self.harness)
         from leaf.agents.delivery import deliverable
 
-        work = read_work(page_dir, page.events) if watch_state != "lost" else None
+        work = read_work(page_dir, page.events) if owned else None
         batch = deliverable(page, work) if work is not None else []
         service = read_service(page_dir)
         enabled = bool(service and service["enabled"])
         key = str(page_dir)
         revival, revive = step_revival(
             self._revival.get(key, PageRevival()),
-            watching=watch_state == "watching",
-            live=live,
+            watching=owned,
             service_exists=service is not None,
             service_enabled=enabled,
             now=time.monotonic(),
@@ -456,10 +386,8 @@ class Watch:
         return (
             PageTick(
                 page_dir,
-                status,
                 batch,
-                live,
-                watch_state,
+                owned,
                 revival.is_lost,
                 None,
                 page,
@@ -504,7 +432,7 @@ def wait_acknowledgement(
 
     Printing is not receipt, so the reader confirms receipt with `leaf delivery
     ack` before handling the batch, then starts the next `leaf wait` once the
-    batch is handled (so `cmd_wait`'s `status: open` declaration follows the
+    batch is handled (so `cmd_wait`'s `status` declaration follows the
     batch's last save and clears lingering starts). A reader with no harness
     session names the page again, since it has no ownership set for an unnamed
     wait to watch, and its wait named one page, so the delivery carries that
@@ -556,12 +484,12 @@ def read_watch_pass[DeliveryResult](
     live = []
     for reading in watch.tick():
         readings.append(reading)
-        if reading.watch_state == "lost":
+        if not reading.owned:
             if named is not None and paths_same(reading.page_dir, named):
                 note(_lost([reading], watch.harness))
                 return _WatchPass(readings, live, 2)
             continue
-        if reading.live and not reading.lost:
+        if not reading.lost:
             live.append(reading)
         if reading.restarted:
             note(
@@ -570,9 +498,8 @@ def read_watch_pass[DeliveryResult](
                     values={"page": str(reading.page_dir), "url": reading.restarted},
                 )
             )
-        # A batch outranks the page's state: a wait already holding events owes
-        # them to the agent whatever became of the leaf, so an idled page still
-        # delivers here — it just no longer holds the wait open below.
+        # A batch outranks a lost server: a wait already holding events owes
+        # them to the agent, so a page whose server is gone still delivers here.
         if ready(reading):
             return _WatchPass(readings, live, 0, deliver(reading))
         if reading.lost:
@@ -612,19 +539,11 @@ def _ended_watch(
     readings: list[PageTick], page_dir: Path | None, harness: Harness | None
 ) -> int:
     """Explain why a pass with no live pages has nowhere left to wait."""
-    held = [
-        str(reading.page_dir) for reading in readings if reading.watch_state != "lost"
-    ]
-    if not held:
-        if transferred := [
-            reading for reading in readings if reading.watch_state == "lost"
-        ]:
-            note(_lost(transferred, harness))
-        else:
-            page = str(page_dir) if page_dir is not None else None
-            note(Finding("nothing-to-watch", values={"page": page}))
-        return 2
-    note(Finding("pages-idle", values={"pages": held}))
+    if transferred := [reading for reading in readings if not reading.owned]:
+        note(_lost(transferred, harness))
+    else:
+        page = str(page_dir) if page_dir is not None else None
+        note(Finding("nothing-to-watch", values={"page": page}))
     return 2
 
 
@@ -665,9 +584,9 @@ TOLD_LINE = (
 
 
 def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
-    """Declare each held non-closed page open before blocking in `leaf wait`,
-    handing over prior saves (`activity.source_handed_over`) and putting down
-    lingering starts (`todos.item_starts`)."""
+    """Declare each held page open before blocking in `leaf wait`, handing over
+    prior saves (`activity.source_handed_over`) and putting down lingering starts
+    (`todos.item_starts`)."""
     for reading in readings:
         if write_refusal(reading.page_dir) is not None:
             continue
@@ -675,8 +594,8 @@ def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
             contextlib.suppress(FileNotFoundError),
             PageTransaction(reading.page_dir) as page,
         ):
-            if page.watch_state(harness) == "watching":
-                set_status(page, "open")
+            if page.owned_by(harness):
+                set_status(page)
 
 
 def cmd_wait(page_dir: Path | None = None) -> int:

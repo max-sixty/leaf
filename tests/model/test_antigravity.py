@@ -29,7 +29,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
-from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
 
 
@@ -171,15 +170,14 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
 ):
     """When Stop closes an idle turn and pending input arrived before close,
     Antigravity nudges the session if `input_wakes()` is true."""
-    page_dir, sid = agy_claimed
+    _page_dir, sid = agy_claimed
     nudged = []
     monkeypatch.setattr(
         antigravity_model.AntigravityHarness, "input_wakes", lambda self: True
     )
     monkeypatch.setattr(wake_model, "wake_session", lambda s: nudged.append(s))
-    # Open turn, then mark page idle so Stop allows closing.
+    # Open turn; with input_wakes() true, Stop allows closing and nudges pending input.
     sessions_model.open_session_turn(sid)
-    session_model.cmd_idle(page_dir)
     out = _run_hook(
         {
             "hookEventName": "Stop",

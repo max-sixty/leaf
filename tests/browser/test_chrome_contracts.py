@@ -1097,31 +1097,42 @@ def test_a_module_that_awaits_what_comes_later_neither_waits_forever_nor_holds_t
 LISTING_PAGE = leaf_page(
     "listing",
     "<h1 id='t'>Listing</h1><x-listing id='listing'></x-listing>"
+    "<details id='folded'><summary>More</summary></details>"
     """<script>
-const code = document.createElement("code");
-code.className = "language-python";
-code.textContent = "def load(path):\\n    return path\\n";
-const pre = document.createElement("pre");
-pre.append(code);
-document.getElementById("listing").append(pre);
+const block = (id) => {
+  const code = document.createElement("code");
+  code.className = "language-python";
+  code.textContent = "def load(path):\\n    return path\\n";
+  const pre = Object.assign(document.createElement("pre"), {id});
+  pre.append(code);
+  return pre;
+};
+document.getElementById("listing").append(block("in-element"));
+document.body.append(block("in-body"));
+document.getElementById("folded").append(block("in-fold"));
 </script>""",
 )
 
-# What the script's block holds as the page says it has presented: its line boxes, and
-# the syntax highlights that colour its text.
+# What each block the script wrote holds as the page says it has presented: its line
+# boxes, and the syntax highlights that colour its text.
 DRESSED_AT_PRESENTATION = """
 new MutationObserver((records, observer) => {
   if (!document.body?.hasAttribute('data-lf-presented')) return;
   observer.disconnect();
-  const code = document.querySelector('#listing code');
-  let coloured = 0;
-  for (const [name, highlight] of CSS.highlights)
-    if (name.startsWith('lf-syntax-'))
-      for (const range of highlight) if (code?.contains(range.startContainer)) coloured++;
-  window.__dressedAtPresentation = {
-    lines: code ? code.querySelectorAll('[data-lf-pre-line]').length : -1,
-    coloured,
-  };
+  const dressed = {};
+  for (const id of ['in-element', 'in-body', 'in-fold']) {
+    const code = document.querySelector(`#${id} code`);
+    let coloured = 0;
+    for (const [name, highlight] of CSS.highlights)
+      if (name.startsWith('lf-syntax-'))
+        for (const range of highlight)
+          if (code?.contains(range.startContainer)) coloured++;
+    dressed[id] = {
+      lines: code ? code.querySelectorAll('[data-lf-pre-line]').length : -1,
+      coloured,
+    };
+  }
+  window.__dressedAtPresentation = dressed;
 }).observe(document, {
   subtree: true, childList: true, attributes: true, attributeFilter: ['data-lf-presented'],
 });
@@ -1129,23 +1140,15 @@ new MutationObserver((records, observer) => {
 
 
 def test_code_a_page_script_writes_is_dressed_before_the_page_presents(browser, serve):
-    """A code block a page's script writes into an element of its own is boxed line by
-    line and coloured by the time the page says it has presented, as the page's own
-    blocks are, so the presented page never shows it plain. One the script writes later
-    is dressed as it arrives."""
+    """A code block a page's script writes, into an element of its own, into the body or
+    into a closed disclosure, is boxed line by line and coloured by the time the page
+    says it has presented, as the page's own blocks are, so the presented page never
+    shows it plain."""
     page = open_page(browser, serve(LISTING_PAGE), init_script=DRESSED_AT_PRESENTATION)
     dressed = page.evaluate("() => window.__dressedAtPresentation")
-    assert dressed and dressed["lines"] == 2 and dressed["coloured"] > 0, dressed
-
-    page.evaluate("""() => {
-      const code = document.createElement("code");
-      code.className = "language-python";
-      code.textContent = "x = 1\\ny = 2\\n";
-      const pre = Object.assign(document.createElement("pre"), {id: "later"});
-      pre.append(code);
-      document.getElementById("listing").append(pre);
-    }""")
-    expect(page.locator("#later [data-lf-pre-line]")).to_have_count(2)
+    assert dressed, dressed
+    for block in dressed.values():
+        assert block["lines"] == 2 and block["coloured"] > 0, dressed
 
 
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):

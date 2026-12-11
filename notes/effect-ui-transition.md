@@ -98,12 +98,14 @@ otherwise count it.
   closed shadow tree reaches the document with no sign of the modal, so a page shortcut
   would act behind it. A modal that markup opens (`command="show-modal"`) inside a closed
   shadow tree is still missed. The rest of the layer stack moves with the `?` reference.
-- **Copy, dressing and screen-reader words for content Leaf didn't draw**
-  (`records/code-copy.ts` `watchArrivals`, `records/native-content.ts`
-  `watchQuietWords`): each of Leaf's views draws its own Copy control, dresses its own
-  code and draws its own spoken words, and the page-wide observers stay for the
+- **Copy and screen-reader words for content Leaf didn't draw** (`records/code-copy.ts`
+  `watchArrivals`, `records/native-content.ts` `watchQuietWords`): each of Leaf's views
+  draws its own Copy control and spoken words, and the page-wide observers stay for the
   `pre > code`, `data-lf-copy` and `data-lf-quiet` that page scripts and third-party
   widgets add.
+- **Dressing the code page scripts write** (`records/widget-loader.ts`, the one
+  `dressCode` pass after the head scripts run): no Leaf view drew that code, so one pass
+  dresses what the scripts wrote before the page presents.
 - **Shadow `::part` repair** (`dom/css-anchors.ts` `keepParts`), watching only the
   elements Leaf named: when a widget rewrites the `part` of an element chrome is anchored
   to, Leaf puts the name back before paint. A widget that replaces the element loses the
@@ -214,10 +216,8 @@ implementer's session.
 14. _Parallel:_ **Registrations from Mounts and scroll reach**: the `watchArrivals`,
     `watchOwner` and `frameFor` callers outside the copy-and-quiet boundary,
     `readings/bounds.ts`, `readings/reading-regions.ts`, `dom/reach.ts`'s marks, and
-    `makeSeatLayer`'s `let bound`, and `records/widget-loader.ts`'s `dressCode(scope)` after
-    head scripts. _Test first:_ code blocks a head script creates are dressed before
-    presentation; words drawn from data name the snapshot they show across a keyed
-    revision. _Guides:_ `07_browser/10_mounts.ts`.
+    `makeSeatLayer`'s `let bound`. _Test first:_ words drawn from data name the snapshot
+    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels

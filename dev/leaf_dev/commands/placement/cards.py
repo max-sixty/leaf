@@ -25,10 +25,10 @@ A page matters to placement only through its Layout, which sets the room around 
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
 wrapper. `bare` is a `main` with no Layout, whose words run the window's width and
 leave no room beside them. `grid` is a `main` with no Layout that the page's own CSS
-lays out as a body beside a sticky, scrolling `aside`. `workspace` is the other page Layout: a screen filling the window
-whose body is an `lf-pane` that scrolls on its own. Each non-column layout repeats the
-`LAYOUT_SHAPES`, the shapes whose placement depends most on room, in the wide and
-narrow windows.
+lays out as a body beside a sticky, scrolling `aside`. `workspace` is the other page
+Layout: a screen filling the window whose body is an `lf-pane` that scrolls on its own.
+Each non-column layout repeats the `LAYOUT_SHAPES`, the shapes whose placement depends
+most on room, in the wide and narrow windows.
 
 Each case is visited in each window on each arm through `leaf_dev.visits`, the loop
 `leaf-dev probe` runs, so a case reads what Leaf draws on its own: it sets only the

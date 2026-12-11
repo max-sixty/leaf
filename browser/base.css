@@ -337,8 +337,8 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a scrollbar to prevent a later height change from recentering
- * the page; a workspace
+ * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
+ * scrollbar to prevent a later height change from recentering the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
  * page's bootstrap marks it live before its graph has loaded (runtime/bootstrap.js);
  * an export draws no chrome,
@@ -349,9 +349,9 @@ body {
      * reset leaves the safe-area room intact, and a page laying its body out as a grid or
      * flex row finds no box of Leaf's among its items. `border-box` keeps a root of
      * `height: 100%`, a page's own or a Layout's (layouts.css), at the window's height
-     * with that room inside it. The foot keeps no room: the floating panel stands over the page
-     * (browser/AGENTS.md, "The page holds still under the user's aim") and folds where it
-     * covers what the user reads. */
+     * with that room inside it. The foot keeps no room: the floating panel stands over
+     * the page (browser/AGENTS.md, "The page holds still under the user's aim") and folds
+     * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
     overflow-y: scroll;

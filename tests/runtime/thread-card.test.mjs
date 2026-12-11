@@ -708,7 +708,15 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
   await drawn();
   await whenApplicationPresented();
   assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
-  assert.ok(host.querySelector(".lf-msg-text [data-lf-syn]"));
+  const hasTokensIn = (code) =>
+    [...CSS.highlights].some(
+      ([name, highlight]) =>
+        name.startsWith("lf-token-") &&
+        [...highlight].some((range) => code.contains(range.startContainer)),
+    );
+  const firstCode = host.querySelector(".lf-msg-text code");
+  assert.equal(firstCode?.getAttribute("data-lf-syntax"), "json");
+  assert.ok(firstCode && hasTokensIn(firstCode));
 
   pendingTargets.length = 0;
   root.setProps(
@@ -719,6 +727,8 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
   await drawn();
   await whenApplicationPresented();
   assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
-  assert.equal(host.querySelector(".lf-msg-text code")?.textContent, '{"c": 3}\n');
-  assert.ok(host.querySelector(".lf-msg-text [data-lf-syn]"));
+  const editedCode = host.querySelector(".lf-msg-text code");
+  assert.equal(editedCode?.textContent, '{"c": 3}\n');
+  assert.equal(editedCode?.getAttribute("data-lf-syntax"), "json");
+  assert.ok(editedCode && hasTokensIn(editedCode));
 });

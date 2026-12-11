@@ -1,7 +1,7 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { colourableAs, colouredAs, inPage } from "/runtime/check-api.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { closedOver, upFrom } from "/runtime/lib/shadow-tree.js";
+import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";
 import { drawnPage, openRoots } from "./open-roots.js";
@@ -372,20 +372,16 @@ export function unreadSyntax() {
   };
   const seen = new Set(),
     found = new Map();
-  for (const span of openRoots(document).flatMap((r) => {
-    /** @type {NodeListOf<HTMLElement>} */
-    const tokens = r.querySelectorAll("[data-lf-syn]");
-    return [...tokens];
-  })) {
-    const style = span.style.cssText;
-    if (found.has(style) || !span.textContent.trim()) continue;
-    if (!span.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-      continue;
-    const layers = under(span);
+  /** @param {Element} el @param {string} style @param {string} colour */
+  const check = (el, style, colour) => {
+    if (found.has(style)) return;
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      return;
+    const layers = under(el);
     const on = paint(...layers);
-    const ink = paint(...layers, getComputedStyle(span).color);
+    const ink = paint(...layers, colour);
     const surface = `${style} ink ${ink} on ${on}`;
-    if (seen.has(surface)) continue;
+    if (seen.has(surface)) return;
     seen.add(surface);
     const read = ratio(ink, on);
     if (read < 4.5)
@@ -394,6 +390,39 @@ export function unreadSyntax() {
         style,
         ratio: Math.round(read * 10) / 10,
       });
+  };
+  for (const span of openRoots(document).flatMap((r) => {
+    /** @type {NodeListOf<HTMLElement>} */
+    const tokens = r.querySelectorAll("[data-lf-syn]");
+    return [...tokens];
+  })) {
+    const style = span.style.cssText;
+    if (found.has(style) || !span.textContent.trim()) continue;
+    check(span, style, getComputedStyle(span).color);
+  }
+  /** @param {AbstractRange} range */
+  const rangeText = (range) => {
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    if (startContainer === endContainer && startContainer instanceof Text)
+      return startContainer.data.slice(startOffset, endOffset);
+    const live = document.createRange();
+    live.setStart(startContainer, startOffset);
+    live.setEnd(endContainer, endOffset);
+    return live.toString();
+  };
+  for (const [name, highlight] of CSS.highlights) {
+    if (!name.startsWith("lf-token-")) continue;
+    const style = `color: var(--lf-${name.slice("lf-token-".length)});`;
+    if (found.has(style)) continue;
+    const checked = new Set();
+    for (const range of highlight) {
+      if (found.has(style)) break;
+      const el = holdingElement(range.startContainer);
+      if (!el || !el.isConnected || checked.has(el)) continue;
+      if (!rangeText(range).trim()) continue;
+      checked.add(el);
+      check(el, style, getComputedStyle(el, `::highlight(${name})`).color);
+    }
   }
   return [...found.values()];
 }

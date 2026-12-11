@@ -474,7 +474,14 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
 
     expect(preview).to_have_attribute("data-lf-identity", "preview:notes")
     expect(preview.locator("code.language-math[data-lf-formula]")).to_have_count(1)
-    expect(preview.locator("code.language-json [data-lf-syn]").first).to_be_attached()
+    expect(preview.locator("code.language-json")).to_have_attribute(
+        "data-lf-syntax", "json"
+    )
+    assert preview.locator("code.language-json").evaluate(
+        """code => [...CSS.highlights].some(
+          ([name, h]) => name.startsWith('lf-token-')
+            && [...h].some(r => code.contains(r.startContainer)))"""
+    )
     preview.get_by_role("link", name="as at the end").click()
     expect(preview.get_by_role("heading", name="The end")).to_be_in_viewport()
     # A fragment naming no heading of the file names the page's own place.

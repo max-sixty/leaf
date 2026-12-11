@@ -58,6 +58,7 @@ import {
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressBlock } from "./code-dressing.js";
+import { clearHighlights } from "./syntax.js";
 import { mountRoot } from "./effect-root.js";
 import { SeatFeature, SeatFlush,                    } from "./seat.js";
 
@@ -458,6 +459,7 @@ const CodeBlock = Mount.make(
   { args: { markup: Schema.String } },
   (element         , _args, changes) =>
     Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
+      Effect.ensuring(Effect.sync(() => clearHighlights(element))),
       Effect.as(Component.noop),
     ),
 );

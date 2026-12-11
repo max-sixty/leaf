@@ -132,9 +132,11 @@ import {
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
+  clearTokenRanges,
   ensureSyntaxLanguage,
   sourceCodeLanguage,
   syntax,
+  tokenHighlight,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import { WALK } from "/runtime/lib/widget-events.js";
@@ -723,40 +725,16 @@ function sizeRuns(
     run.style.containIntrinsicBlockSize = `auto ${lines}lh`;
 }
 
-// Each token colour's highlight, registered once for every document in the page and
-// named by the token theme's colour variable, which text-document.css paints. A
-// highlight paints only what doesn't change layout (css-highlight-api-1), so a token
-// keeps its theme colour but not its font style: a comment, italic in a code block,
-// stands upright here. A token whose colour is no variable, or that has none, has no
-// highlight (null). The rules are declared rather than written as each colour first
-// appears: Firefox can restyle the whole page for each rule a sheet gains, which beside
-// a long document delays even End's scroll.
-// They rank under the comment marks (priority -1), whose ink the marked words wear
-// however late a colour first appears: at equal priority the highlight registered
-// last paints on top, so a string scrolled to after the marks were painted would keep
-// its syntax colour inside a violet mark.
-const tokenHighlights = new Map<string, Highlight>();
-function tokenHighlight(style: { color?: string }) {
-  const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
-  if (!colour) return null;
-  let highlight = tokenHighlights.get(colour);
-  if (!highlight) {
-    highlight = Object.assign(new Highlight(), { priority: -1 });
-    CSS.highlights.set(`lf-token-${colour}`, highlight);
-    tokenHighlights.set(colour, highlight);
-  }
-  return highlight;
-}
-
 // Syntax colour for the runs the browser draws and their neighbours (`follow`), painted
-// over their rows' text as highlights rather than spans, so the rows stay one text each
-// and colour costs nothing where the reader isn't looking. A run is tokenized from the
-// grammar state the run before it ended in (`syntax`), so a run starting inside a block
-// comment or a fenced code block is coloured as the whole text would be. Those states
-// are kept, and a run far down whose state isn't known yet is painted at once from a
-// fresh state, then again once `walk` has tokenized the runs before it, a slice of the
-// main thread at a time: waiting for its state, End on a large text would stand
-// uncoloured for seconds. Until then only a construct open across
+// over their rows' text as highlights (`tokenHighlight` in lib/syntax-tokens.js, painted
+// by text-document.css) rather than spans, so the rows
+// stay one text each and colour costs nothing where the reader isn't looking. A run is
+// tokenized from the grammar state the run before it ended in (`syntax`), so a run
+// starting inside a block comment or a fenced code block is coloured as the whole text
+// would be. Those states are kept, and a run far down whose state isn't known yet is
+// painted at once from a fresh state, then again once `walk` has tokenized the runs
+// before it, a slice of the main thread at a time: waiting for its state, End on a large
+// text would stand uncoloured for seconds. Until then only a construct open across
 // the run's first line, such as a docstring, reads wrong. A new text keeps the states
 // and the paint of the runs before its first changed line.
 type SyntaxState = Awaited<ReturnType<typeof syntax>>["state"];
@@ -947,26 +925,19 @@ class RunColours {
       .join("\n");
   }
 
-  // Takes the paint off `runs`. Each highlight it touches is rebuilt from the ranges it
-  // keeps rather than losing each of its ranges in turn: Firefox finds a range to delete
-  // by walking the highlight's list, so taking runs off it range by range can hold a
-  // frame. The highlights hold only the ranges of the runs in
-  // view and beside them, since a fold takes a closed tab's out (`fold`), so the rebuild
-  // costs what the window shows.
+  // Takes the paint off `runs`, rebuilding each touched highlight once
+  // (`clearTokenRanges`, lib/syntax-tokens.js). The highlights hold only the ranges of
+  // the runs in view and beside them, since a fold takes a closed tab's out (`fold`), so
+  // the rebuild costs what the window shows.
   unpaint(runs: Iterable<Element>) {
-    const gone = new Map<Highlight, Set<AbstractRange>>();
+    const groups: (readonly [Highlight, StaticRange])[][] = [];
     for (const run of runs) {
-      for (const [highlight, range] of this.painted.get(run)?.ranges ?? []) {
-        const ranges = gone.get(highlight) ?? new Set();
-        gone.set(highlight, ranges.add(range));
-      }
+      const painted = this.painted.get(run);
+      if (!painted) continue;
+      groups.push(painted.ranges);
       this.painted.delete(run);
     }
-    for (const [highlight, ranges] of gone) {
-      const kept = [...highlight].filter((range) => !ranges.has(range));
-      highlight.clear();
-      for (const range of kept) highlight.add(range);
-    }
+    clearTokenRanges(groups);
   }
 
   clear() {

@@ -1,9 +1,9 @@
 /* Compiled from syntax-tokens.ts by build/typescript.mjs; edit that file. */ /* Code as tokens: the one tokenizing engine, its grammars, the language a block names,
-   and the nodes and lines a caller builds from what it returns. It reads nothing Leaf
-   composes into a page, and a failure is the caller's to report, as a widget reports
-   one through `failSoft` (failure.js). Leaf colours the page's own blocks itself
-   (`dressCode` in the package API), and `langForPath` there names the language a file
-   path means, by the page's composed `$languages` table. */
+   its shared CSS Custom Highlight handles, and the line cuts a caller builds from what
+   it returns. It reads nothing Leaf composes into a page, and a failure is the caller's
+   to report, as a widget reports one through `failSoft` (failure.js). Leaf colours the
+   page's own blocks itself (`dressCode` in the package API), and `langForPath` there
+   names the language a file path means, by the page's composed `$languages` table. */
 import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 
 // The language a block of code names, by HTML's own convention for it: a class prefixed
@@ -104,9 +104,10 @@ export function ensureSyntaxLanguage(lang                           ) {
 
 // Code as `{tokens, state}`: `tokens` is [{text, style}], a flat run in source order
 // carrying Shiki's themed CSS declarations directly, whose CSS variables inherit the
-// page's palette. A list rather than markup because callers build different DOM from
-// it: plain code emits one span per token, while lf-code interleaves the line spans it
-// numbers. `lang` is a grammar's name, as `codeLanguage` and `langForPath` return one.
+// page's palette. A list rather than markup because callers paint different shapes from
+// it: plain code and text documents paint CSS highlights over untouched text nodes,
+// while lf-code interleaves the line spans it numbers. `lang` is a grammar's name, as
+// `codeLanguage` and `langForPath` return one.
 //
 // `state` is the grammar state the source's last line ends in, and passed back as
 // `state` it continues another source from there, so a long text coloured a part at a
@@ -146,20 +147,47 @@ export async function syntaxNow(lang        ) {
 
 
 
-// Tokens as nodes: one span per style, and the bare text where none applies, so nothing
-// lands in the DOM that says nothing. Callers build from here — plain code replacing its
-// own children, lf-code appending into the line it is numbering — because a second place
-// writing the same span is a second place to forget the attribute.
-export const synNodes = (tokens                        ) =>
-  tokens.map(({ text, style }) => {
-    if (!Object.keys(style).length) return document.createTextNode(text);
-    const span = document.createElement("span");
-    span.dataset.lfSyn = "";
-    for (const [property, value] of Object.entries(style))
-      span.style.setProperty(property, value);
-    span.textContent = text;
-    return span;
-  });
+// Each token colour's CSS Custom Highlight, registered lazily in `CSS.highlights` as
+// `lf-token-<var>`. Painted by `browser/runtime/marks.css` inside `[data-lf-syntax]`
+// and by `packages/default/styles/text-document.css` on text-document rows. A highlight
+// carries only layout-free properties (css-highlight-api-1), so tokens keep their theme
+// colour without font style (notes/browser-support.md, "Font style in syntax
+// highlights"). A token whose colour is no `--lf-*` variable, or that has none, returns
+// null. Priority -1 ranks under comment, pending and search marks (`anchor-paint.js`,
+// `target-picker.js`), and above background-only washes (`lf-mark-hover`, `lf-mark-here`,
+// `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
+export function tokenHighlight(style                    )                   {
+  const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
+  if (!colour) return null;
+  const name = `lf-token-${colour}`;
+  let highlight = CSS.highlights.get(name);
+  if (!highlight) {
+    highlight = Object.assign(new Highlight(), { priority: -1 });
+    CSS.highlights.set(name, highlight);
+  }
+  return highlight;
+}
+
+// Removes `groups` of `[highlight, range]` pairs from their highlights, rebuilding each
+// touched highlight once rather than deleting range by range: Firefox locates a deleted
+// range linearly in the highlight's list.
+export function clearTokenRanges(
+  groups                                                            ,
+) {
+  const gone = new Map                               ();
+  for (const group of groups) {
+    for (const [highlight, range] of group) {
+      let ranges = gone.get(highlight);
+      if (!ranges) gone.set(highlight, (ranges = new Set()));
+      ranges.add(range);
+    }
+  }
+  for (const [highlight, ranges] of gone) {
+    const kept = [...highlight].filter((range) => !ranges.has(range));
+    highlight.clear();
+    for (const range of kept) highlight.add(range);
+  }
+}
 
 // Tokens re-cut so none crosses a newline: one array of {text, style} per line, in source
 // order. The tokenizer's runs and a line are two different spans of the same characters,

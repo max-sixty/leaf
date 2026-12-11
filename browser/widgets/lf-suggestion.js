@@ -134,9 +134,11 @@ function movedWords(before        , after        ) {
 
 function highlights() {
   if (painted) return painted;
-  // Under the comment marks (priority -1): a passage the user pointed at
-  // outranks the widget's own emphasis wherever the two overlap.
-  const make = () => Object.assign(new Highlight(), { priority: -1 });
+  // Under comment marks (0) and syntax token highlights (-1): a passage the user pointed
+  // at outranks the widget's emphasis, and WebKit keeps syntax ink on top of this
+  // background-only highlight (notes/browser-support.md, "A highlight that sets no
+  // colour in WebKit").
+  const make = () => Object.assign(new Highlight(), { priority: -2 });
   painted = { del: make(), ins: make() };
   CSS.highlights.set(EMPHASIS.del, painted.del);
   CSS.highlights.set(EMPHASIS.ins, painted.ins);

@@ -1,7 +1,9 @@
-/* A text document paints each token colour through a highlight named by the colour's
-   variable (lf-text-document.js, `tokenHighlight`), and its stylesheet declares the
-   rule for each: every colour the token theme gives must have one, or its tokens stand
-   in plain ink. */
+/* Code blocks and text documents paint each token colour through a shared highlight
+   named by the colour's variable (lib/syntax-tokens.js, `tokenHighlight`).
+   `browser/runtime/marks.css` declares the rule for each on `[data-lf-syntax]` and its
+   descendants, and `packages/default/styles/text-document.css` declares the matching
+   rule on text-document rows so off-screen runs stay skipped: every colour the token
+   theme gives must have both, or its tokens stand in plain ink. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +11,11 @@ import test from "node:test";
 
 import { foreground, leafTheme } from "../../build/entries/syntax/entry.mjs";
 
-const css = readFileSync(
+const marksCss = readFileSync(
+  new URL("../../browser/runtime/marks.css", import.meta.url),
+  "utf8",
+);
+const textDocumentCss = readFileSync(
   new URL("../../packages/default/styles/text-document.css", import.meta.url),
   "utf8",
 );
@@ -25,11 +31,18 @@ test("every token colour has the highlight rule that paints it", () => {
     const name = colour.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
     assert.ok(name, `${colour} is no colour variable`);
     assert.match(
-      css,
+      marksCss,
       new RegExp(
-        `::highlight\\(lf-token-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
+        `\\[data-lf-syntax\\]::highlight\\(lf-token-${name}\\),\\s*\\[data-lf-syntax\\] \\*::highlight\\(lf-token-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
       ),
-      `no rule paints lf-token-${name}`,
+      `marks.css has no rule painting lf-token-${name}`,
+    );
+    assert.match(
+      textDocumentCss,
+      new RegExp(
+        `lf-text-document \\.lf-text-document-run > \\*::highlight\\(lf-token-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
+      ),
+      `text-document.css has no rule painting lf-token-${name}`,
     );
   }
 });

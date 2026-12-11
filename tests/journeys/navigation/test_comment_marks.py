@@ -10,6 +10,7 @@ from browser.navigation.test_comment_marks import (
     OWN_COLOURS_PAGE,
     PASSAGES,
     SEEN_APART,
+    UNMARKED_KEYWORD,
     UNMARKED_STRING,
     WORDS_BOX,
     _apart,
@@ -115,17 +116,19 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
     request, serve, engine
 ):
     """Hiding the annotations (`g H`) takes the durable marks down, and the words they
-    covered wear the page's own colours again: a link's blue, prose's ink, and a text
-    document's syntax colour, which is a highlight under the mark's. While the marks
-    show, their ink is over the syntax colour however late the document colours the
-    words, and showing them again brings the ink back. Standing in a thread while they
-    are hidden washes its words and leaves them their own colour."""
+    covered wear the page's own colours again: a link's blue, prose's ink, a plain boxed
+    code block's keyword colour, and a text document's syntax colour, which are
+    highlights under the mark's. While the marks show, their ink is over the syntax
+    colour however late the document colours the words, and showing them again brings
+    the ink back. Standing in a thread while they are hidden washes its words and leaves
+    them their own colour."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
             OWN_COLOURS_PAGE,
             events=[
                 _comment_on(PASSAGES["mark"], id="c-link", text="Why this link?"),
+                _comment_on(OWN_COLOURS["keyword"], id="c-code", text="Why return?"),
                 # Words in a text document are anchored on its one datum, as capture
                 # writes them.
                 {
@@ -144,7 +147,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
             ],
         ),
     )
-    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 2")
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 3")
     assert not page.evaluate("CSS.highlights.has('lf-token-syn-string')"), (
         "the document coloured a string before it was scrolled to, so this page no "
         "longer registers a syntax colour after the marks"
@@ -158,7 +161,15 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
         # WebKit can screenshot the words before it paints a newly registered syntax
         # colour or the scheme's colours, so read them after a rendering update.
         rendered(page)
-        owed = {"string": _drawn(page, UNMARKED_STRING)[1]}
+        _, keyword_ink, keyword_plain = _drawn(page, UNMARKED_KEYWORD)
+        assert _apart(keyword_ink, keyword_plain) >= 10, (
+            f"the {scheme} boxed code block's keyword wears {keyword_ink}, too near its "
+            f"plain ink {keyword_plain} (::highlight rule did not reach boxed lines)"
+        )
+        owed = {
+            "keyword": keyword_ink,
+            "string": _drawn(page, UNMARKED_STRING)[1],
+        }
         shown = {name: _drawn(page, passage) for name, passage in OWN_COLOURS.items()}
         for name, (_, words, own) in shown.items():
             assert _apart(words, owed.get(name, own)) >= 10, (
@@ -206,7 +217,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
         expect(page.locator(CHROME_ROOT)).not_to_have_attribute(
             "data-lf-annotations-hidden", re.compile(".*")
         )
-        page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 2")
+        page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 3")
         # The highlight is registered at once, but WebKit can screenshot the link before
         # it paints the re-registered mark, so read it after a rendering update.
         rendered(page)

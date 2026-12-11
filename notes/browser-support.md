@@ -202,8 +202,10 @@ Safari 26.1 on the iOS simulator answered the same way. Playwright Chromium
 on every element below the root and read it there, shadow trees included.
 
 So each highlight rule names the elements holding the words it paints: a
-suggestion's rules name its slot and every element in it (`browser/elements.css`), a text
-document's name its rows (`packages/default/styles/text-document.css`), and the comment
+suggestion's rules name its slot and every element in it (`browser/elements.css`),
+syntax highlights name `[data-lf-syntax]` and every element in it
+(`browser/runtime/marks.css`) and each row of a text document
+(`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
 (`browser/runtime/lib/keeps.ts`, `holdWords`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
@@ -341,17 +343,19 @@ garbage for a few event-loop turns, and compare `internals.states.has(name)` wit
 
 ### Font style in syntax highlights
 
-`lf-text-document` colours its source with CSS custom highlights
-(`packages/default/widgets/lf-text-document.ts`, `RunColours`), and `::highlight()`
-carries only properties that don't change layout (css-highlight-api-1), so a token keeps
-its theme colour but not its font style: a comment, italic in a code block, `lf-code`
-and a diff, stands upright in a text document. This is the specification, not an engine
-gap. On 2026-11-03, Playwright's Chromium 156.0.8078.4 (build 1248), Firefox 157.0
-(build 1555) and WebKit 27.2 (build 2370) each painted a `StaticRange` highlight's
-colour, ignored its `font-style`, kept that colour under a higher-priority highlight
-that set only `background-color`, and painted one in a shadow root; Chromium's printed
-PDF kept the colour. Recheck when css-highlight-api allows `font-style`: a highlight
-rule setting it on a range of monospace text, read by eye or from a screenshot.
+Plain code blocks (`browser/runtime/readings/syntax.ts`) and `lf-text-document`
+(`packages/default/widgets/lf-text-document.ts`, `RunColours`) colour source with CSS
+custom highlights (`browser/runtime/lib/syntax-tokens.ts`, `tokenHighlight`), and
+`::highlight()` carries only properties that don't change layout (css-highlight-api-1),
+so a token keeps its theme colour but not its font style: a comment, italic in `lf-code`
+and a diff, stands upright in a plain code block and a text document. This is the
+specification, not an engine gap. On 2026-11-03, Playwright's Chromium 156.0.8078.4
+(build 1248), Firefox 157.0 (build 1555) and WebKit 27.2 (build 2370) each painted a
+`StaticRange` highlight's colour, ignored its `font-style`, kept that colour under a
+higher-priority highlight that set only `background-color`, and painted one in a shadow
+root; Chromium's printed PDF kept the colour. Recheck when css-highlight-api allows
+`font-style`: a highlight rule setting it on a range of monospace text, read by eye or
+from a screenshot.
 
 ### Intrinsic block retirement motion
 

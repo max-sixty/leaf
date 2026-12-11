@@ -250,13 +250,12 @@ async function boot() {
     });
   }
 
+  document.adoptedStyleSheets = [
+    ...document.adoptedStyleSheets,
+    ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+    marksSheet,
+  ];
   if (!offlineInteractive) {
-    document.adoptedStyleSheets = [
-      ...document.adoptedStyleSheets,
-      ...annotationSheets,
-      chromeSheet,
-      marksSheet,
-    ];
     // One permanent home for the chrome's foreground; none of these live descendants is
     // reparented.
     chromeForeground.append(

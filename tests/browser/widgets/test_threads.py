@@ -403,7 +403,12 @@ def test_an_agent_message_edit_updates_the_panel_and_its_inline_thread(browser, 
 
     expect(inline.locator(".lf-msg-body")).to_contain_text("The north bracket fits.")
     expect(panel.locator(".lf-msg-text")).to_contain_text("The north bracket fits.")
-    expect(panel.locator("pre code [data-lf-syn]").first).to_have_text("def")
+    expect(panel.locator("pre code")).to_have_attribute("data-lf-syntax", "python")
+    assert panel.locator("pre code").evaluate(
+        """code => [...(CSS.highlights.get('lf-token-syn-keyword') ?? [])].some(
+          r => code.contains(r.startContainer)
+            && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'def')"""
+    )
     # Editing updates the original message's disclosure in both views.
     expect(inline.locator(":scope > .lf-msg-head .lf-edited")).to_have_text("edited")
     expect(panel.locator(":scope > .lf-msg-head .lf-edited")).to_have_text("edited")

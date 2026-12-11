@@ -91,7 +91,12 @@ def test_a_reply_renders_its_markdown_and_a_suggestion_shows_its_characters(
         expect(body.locator("li")).to_have_count(2)
         expect(body.locator("strong")).to_have_text("behind")
         expect(body.locator("blockquote")).to_have_text("which one wins?")
-        expect(body.locator("pre code [data-lf-syn]").first).to_have_text("def")
+        expect(body.locator("pre code")).to_have_attribute("data-lf-syntax", "python")
+        assert body.locator("pre code").evaluate(
+            """code => [...(CSS.highlights.get('lf-token-syn-keyword') ?? [])].some(
+              r => code.contains(r.startContainer)
+                && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'def')"""
+        )
         # An agent's block of tags draws as its elements.
         expect(body.locator("lf-callout > div")).to_have_text("a tile")
         # A Markdown link that leaves the page opens a new tab, leaving the thread open.

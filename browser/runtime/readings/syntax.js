@@ -1,11 +1,20 @@
-/* Compiled from syntax.ts by build/typescript.mjs; edit that file. */ /* The page's own code blocks, coloured by syntax-tokens.js, with failures reported
-   to the page. state/registry.js (`langForPath`) owns a filename's language reading. */
+/* Compiled from syntax.ts by build/typescript.mjs; edit that file. */ /* The page's own code blocks, coloured by syntax-tokens.js through the CSS Custom
+   Highlight API (`CSS.highlights`), with failures reported to the page. Authored text
+   nodes and inline elements stay untouched in place. state/registry.js (`langForPath`)
+   owns a filename's language reading. */
 import { reportPageError } from "../transport/layer-client.js";
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../state/registry.js";
-import { codeLanguage, synNodes, syntax } from "../lib/syntax-tokens.js";
+import { keeps } from "../lib/keeps.js";
+import { isElement, isText } from "../lib/shadow-tree.js";
+import {
+  clearTokenRanges,
+  codeLanguage,
+  syntax,
+  tokenHighlight,
+} from "../lib/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,
@@ -13,10 +22,13 @@ import { codeLanguage, synNodes, syntax } from "../lib/syntax-tokens.js";
 // that body (`DATA_BODY`, read off the widget's painted declaration) is no block of
 // the page's, nor is a Markdown body, which Leaf draws (state/registry.js, `DATA_CONTENT`).
 //
-// The spans change no text: a <span> is no text block, so the anchor pass reads exactly
-// the run of characters it read before. That is what lets this run over the document
-// without the file's reading of the same page needing to know it happened.
-const BLOCK = "pre > code[class]";
+// Painting uses `StaticRange` entries in `CSS.highlights` (`tokenHighlight`), leaving
+// authored text nodes and inline elements untouched so selections, anchor ranges, and
+// listeners survive colouring and re-colouring in place. Only connected blocks are
+// painted: detached fragments (such as Markdown previews prepared ahead of DOM
+// reconciliation) may be discarded without connecting, and callers dress again once
+// connected.
+const CODE = "pre > code";
 export const DATA_BODY = `:is(${DATA_CONTENT.map(
   (value) => `[${marks.content.attribute}="${value}"]`,
 ).join(", ")}) > pre`;
@@ -48,35 +60,52 @@ export const wearsCodeFace = (pre                ) =>
 // doesn't wear it, as on a page that takes no theme, keeps the colours its page gives it.
 export const colouredAs = (code         ) =>
   wearsCodeFace(code.parentElement) ? colourableAs(code) : undefined;
-// Partition the whole-source token stream over text nodes and our earlier token
-// spans. Authored elements are traversed, never replaced; a token crossing one is
-// cut into pieces with the same style. Equal pieces keep their nodes on a repaint.
-function colourText(code         , tokens                                ) {
-  const nodes                     = [];
-  const collect = (parent      ) => {
-    for (const node of parent.childNodes) {
-      if (
-        node instanceof Text ||
-        (node instanceof Element && node.matches("[data-lf-syn]"))
-      )
-        nodes.push(node);
-      else collect(node);
+
+
+
+
+
+
+
+
+
+
+// Non-empty text nodes under `parent` in tree order, matching `textContent`.
+function textNodes(parent      , out         = [])         {
+  for (let node = parent.firstChild; node; node = node.nextSibling) {
+    if (isText(node)) {
+      if (node.data.length) out.push(node);
+    } else if (isElement(node)) {
+      textNodes(node, out);
     }
-  };
-  collect(code);
+  }
+  return out;
+}
+
+// Partition the whole-source token stream over `nodes`, registering one `StaticRange`
+// per text-node slice on its colour's shared `Highlight`. Authored nodes stay untouched.
+function paintRanges(nodes                 , tokens              )                 {
+  const ranges                 = [];
   let index = 0;
   let offset = 0;
   for (const node of nodes) {
-    let remaining = node.textContent.length;
-    const pieces                                           = [];
-    while (remaining) {
-      const token = tokens[index]                                          ;
+    let pos = 0;
+    let remaining = node.data.length;
+    while (remaining > 0) {
+      const token = tokens[index] ;
       const length = Math.min(remaining, token.text.length - offset);
-      if (length)
-        pieces.push({
-          text: token.text.slice(offset, offset + length),
-          style: token.style,
+      const highlight = tokenHighlight(token.style);
+      if (highlight) {
+        const range = new StaticRange({
+          startContainer: node,
+          startOffset: pos,
+          endContainer: node,
+          endOffset: pos + length,
         });
+        highlight.add(range);
+        ranges.push([highlight, range]);
+      }
+      pos += length;
       remaining -= length;
       offset += length;
       if (offset === token.text.length) {
@@ -84,44 +113,119 @@ function colourText(code         , tokens                                ) {
         offset = 0;
       }
     }
-    const painted = synNodes(pieces);
-    if (painted.length === 1 && painted.every((piece) => node.isEqualNode(piece)))
-      continue;
-    if (painted.length) node.replaceWith(...painted);
+  }
+  return ranges;
+}
+
+// Each painted block's source, text nodes (with lengths, so a line split or replacement
+// with identical text invalidates its static ranges), and highlight ranges.
+const painted = new Map                       ();
+
+// One microtask pass prunes disconnected blocks and rebuilds any highlight that lost
+// ranges, so a revision or unmount of many blocks does one highlight rebuild.
+let pendingRemovals                              = [];
+let settleScheduled = false;
+function settleRemovals() {
+  settleScheduled = false;
+  for (const [code, entry] of painted) {
+    if (!code.isConnected) {
+      painted.delete(code);
+      if (entry.ranges.length) pendingRemovals.push(entry.ranges);
+    }
+  }
+  if (!pendingRemovals.length) return;
+  const batch = pendingRemovals;
+  pendingRemovals = [];
+  clearTokenRanges(batch);
+}
+function scheduleSettle() {
+  if (settleScheduled) return;
+  settleScheduled = true;
+  queueMicrotask(settleRemovals);
+}
+
+function unpaint(code         ) {
+  const entry = painted.get(code);
+  if (!entry) return;
+  painted.delete(code);
+  if (entry.ranges.length) {
+    pendingRemovals.push(entry.ranges);
+    scheduleSettle();
   }
 }
-// The source each block was last coloured from, so a pass skips blocks already coloured
-// for the current language and text while re-colouring one whose text a script rewrote,
-// and each call answers for the block as it stands when its tokens land.
-const colouredSource = new WeakMap                 ();
-const alreadyColoured = (code         , lang        ) =>
-  code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) === lang &&
-  colouredSource.get(code) === code.textContent;
+
+function clearBlock(code         ) {
+  unpaint(code);
+  keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, null);
+}
+
+const sameNodes = (prev              , nodes                 ) =>
+  prev.nodes.length === nodes.length &&
+  prev.nodes.every(
+    (node, i) => node === nodes[i] && prev.lengths[i] === node.data.length,
+  );
+
+const alreadyColoured = (
+  code         ,
+  lang        ,
+  nodes                 ,
+  source        ,
+) => {
+  const prev = painted.get(code);
+  return (
+    prev !== undefined &&
+    prev.source === source &&
+    code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) === lang &&
+    sameNodes(prev, nodes)
+  );
+};
+
+// Remove syntax highlight ranges for any painted `<code>` block at or under `root`.
+export function clearHighlights(root                                       ) {
+  for (const code of elementsIn(root, "code")) unpaint(code);
+}
 
 export async function highlightBlocks(root                                       ) {
+  if (painted.size) scheduleSettle();
   const waiting                  = [];
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
-  for (const code of elementsIn(root, BLOCK)) {
-    // A block already tokenized for this language and text keeps its spans: widgets such
-    // as `lf-draft` and `lf-text-document` dress their whole container on repaint while
-    // the user may hold a selection inside a block.
-    const lang = colouredAs(code);
-    if (!lang || alreadyColoured(code, lang)) continue;
+  for (const code of elementsIn(root, CODE)) {
+    const lang = code.hasAttribute("class") ? colouredAs(code) : undefined;
+    if (!lang) {
+      if (painted.has(code)) clearBlock(code);
+      continue;
+    }
+    if (!code.isConnected) continue;
+    const initialNodes = textNodes(code);
+    const initialSource = code.textContent;
+    if (alreadyColoured(code, lang, initialNodes, initialSource)) continue;
     const run = async () => {
       let current                            = lang;
       try {
         while (current) {
           const source = code.textContent;
           const { tokens } = await syntax(source, current);
+          if (!code.isConnected) {
+            unpaint(code);
+            break;
+          }
           if (code.textContent !== source || colouredAs(code) !== current) {
             current = colouredAs(code);
+            if (!current) clearBlock(code);
             continue;
           }
-          if (alreadyColoured(code, current)) break;
-          colourText(code, tokens);
-          code.setAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax, current);
-          colouredSource.set(code, source);
+          const nodes = textNodes(code);
+          if (alreadyColoured(code, current, nodes, source)) break;
+          unpaint(code);
+          const ranges = paintRanges(nodes, tokens);
+          keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
+          painted.set(code, {
+            source,
+            nodes,
+            lengths: nodes.map((node) => node.data.length),
+            ranges,
+          });
           break;
         }
       } catch (err) {

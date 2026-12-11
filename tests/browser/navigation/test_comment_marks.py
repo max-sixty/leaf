@@ -342,10 +342,11 @@ def test_words_marked_in_a_dark_panel_wear_a_dark_pages_marks(request, serve, en
         )
 
 
-# A comment on a link and a comment on a string in a text document, whose syntax
-# colours are highlights of their own. The document's first
-# string lies far below its first screen, so its colour is registered after the marks
-# are painted. An unmarked string of the same kind wears the colour the marked one owes.
+# A comment on a link, a comment on a keyword in a plain boxed code block, and a
+# comment on a string in a text document, whose syntax colours are highlights of their
+# own. The plain code block holds no strings so the document's first string, far below
+# the first screen, still registers `lf-token-syn-string` after the marks are painted.
+# Unmarked tokens of each kind wear the colours the marked ones owe.
 _STEPS = "\n".join(
     [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
     + ['message = "resend now"', 'fallback = "retry later"']
@@ -355,13 +356,19 @@ OWN_COLOURS_PAGE = leaf_page(
     f"""
 <h1 id="t">Own colours</h1>
 <p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
+<pre id="snippet"><code class="language-python">def send():
+    return True
+    yield False
+</code></pre>
 <lf-text-document id="doc" label="steps.py"><pre><code class="language-python">{_STEPS}</code></pre></lf-text-document>
 """,
 )
 OWN_COLOURS = {
     "link": PASSAGES["mark"],
+    "keyword": ("snippet", "return"),
     "string": ("doc", '"resend now"'),
 }
+UNMARKED_KEYWORD = ("snippet", "yield")
 UNMARKED_STRING = ("doc", '"retry later"')
 
 

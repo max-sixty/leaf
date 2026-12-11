@@ -25,7 +25,6 @@ from interact_support import (
     check,
     check_findings,
     claim_page,
-    command_notes,
     comment,
     fetch,
     found,
@@ -353,7 +352,7 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
     # A standalone group with neither `label` nor opening heading is advised; an unnamed
     # group holding an asking widget is already refused by `unnamed-question` so it is
     # not reported a second time as `unnamed-group`, and one named by its opening heading
-    # gets neither `unnamed-group` nor `unnamed-card`.
+    # gets nothing.
     from leaf.records.markup_checks.instances import instance_errors
 
     bare_findings = instance_errors(
@@ -632,28 +631,6 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
         "<lf-playground-preset>",
         keyword="required",
     )
-
-
-def test_a_message_admits_an_option_that_leads_with_a_strong_and_no_label(page_dir):
-    """An option with no `label` that leads with a <strong> is a compact option the
-    registry allows. A message holding it is admitted as written, and its command
-    advises a `label` beside its result, as `page check` does on a page."""
-    published(page_dir)
-    noted = command_notes(
-        "thread",
-        "create",
-        page_dir,
-        "--text",
-        '<lf-group id="ask" label="Which?">\n<h2 id="ask-h">Which?</h2>'
-        '<lf-options id="pick"><lf-option id="a"><strong>A</strong> first.</lf-option>'
-        '<lf-option id="b"><strong>B</strong> second.</lf-option></lf-options></lf-group>',
-        "--title",
-        "Agent thread",
-    )
-    assert [(f.code, f.at) for f in noted] == [
-        ("unnamed-card", "<lf-option id=a>"),
-        ("unnamed-card", "<lf-option id=b>"),
-    ]
 
 
 def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):

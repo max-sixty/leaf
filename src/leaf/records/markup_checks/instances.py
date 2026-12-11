@@ -628,37 +628,6 @@ def group_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     return findings
 
 
-def unnamed_card_advice(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each widget that takes its name in `label` but has none, and holds a <strong>
-    before any words of its own, whatever elements come first. The <strong> is a title
-    only the page shows, so Leaf names the widget by all its words, and an option draws
-    as a bare label of bold words. Advice, since bold words may open a label's own
-    words."""
-    findings = []
-    for rec in document.lf_elements:
-        properties = (registry.get(rec["tag"]) or {}).get("attributes", {})
-        if "label" not in properties.get("properties", {}) or "label" in rec["attrs"]:
-            continue
-        node = document.authoring.node_of(rec)
-        if node is None or element_name(node, registry):
-            continue
-        for child in node["content"]:
-            if isinstance(child, str):
-                if child.strip():
-                    break
-                continue
-            if child["tag"] == "strong":
-                findings.append(
-                    Finding(
-                        "unnamed-card",
-                        element_at(rec["tag"], rec["attrs"].get("id", "")),
-                        {"line": rec["line"]},
-                    )
-                )
-                break
-    return findings
-
-
 def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """Every instance check that needs only the registry, no id namespace, what it
     refuses and what it advises, so a new check of that kind reaches page source and
@@ -671,7 +640,6 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
         + group_advice(document, registry)
         + sidebar_advice(document)
         + workspace_advice(document, registry)
-        + unnamed_card_advice(document, registry)
     )
 
 

@@ -6,7 +6,6 @@ import json
 import pytest
 from interact_support import (
     PAGE,
-    PAGE_GROUP,
     append_carried_log_record,
     bound_twice,
     check,
@@ -135,26 +134,6 @@ def test_check_rejects_an_unknown_authored_width(page_dir):
         value="full",
         allowed=["wide", "available"],
     )
-
-
-def test_check_advises_a_label_where_a_card_leads_with_a_strong(page_dir):
-    """An option or card leading with a <strong>, past any chips, with no `label` draws
-    as bold words rather than a titled card and is named by all its words, so `page
-    check` advises its name in `label`. Bold words after words of the option's own, or
-    an option with a label and its <strong> title, draw no advice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">').replace(
-            '<lf-option id="flag-first" label="Flag first">',
-            '<lf-option id="old"><small class="lf-tag">x</small> <strong>Old</strong> w.'
-            '</lf-option><lf-option id="bare">Keep <strong>it</strong></lf-option>'
-            '<lf-option id="flag-first" label="Flag first">',
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert [(f.at, f.severity) for f in found(findings, "unnamed-card")] == [
-        ("<lf-option id=old>", "advice")
-    ]
 
 
 def test_check_takes_a_rail_only_by_name(page_dir):

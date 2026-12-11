@@ -302,14 +302,14 @@ export function seatsBy(
 // reach the pin instead), the one that covers the fewest words, and of those the least
 // of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
 // beside it, and one over the end of a heading's line beats one over a paragraph. The
-// places are its seats, in their order, then the corner slid past the controls and
-// pins alone, as a card's header keeps its buttons at its right, then the places along
-// the target's top beside each thing that covers it (`seatsBy`, `along`), then the
-// corner pushed below any pin already seated there, as a short list item's pin stands
-// below its neighbour's rather than over its words; the first wins a tie. The pushed
-// seat competes only while it ends within one pin's height of `floor`, the room `cover`
-// was read from, so what it covers is known. Failing all, the corner pushed below
-// anyway, or the corner itself.
+// places are its seats, in their order, then the places along the target's top beside
+// each thing that covers it (`seatsBy`, `along`), then the corner pushed below any pin
+// already seated there, as a short list item's pin stands below its neighbour's rather
+// than over its words; the first wins a tie. The pushed seat competes only while it ends
+// within one pin's height of `floor`, the room `cover` was read from, so what it covers
+// is known. Failing all, the corner slid left past the controls and pins alone, which
+// may leave the target's width, then the corner pushed below anyway, or the corner
+// itself.
 //
 // A held pin keeps the rect it holds: unfolding its options widens it, and a seat taken
 // again at that width could move the control the user is pressing. It is seated first,
@@ -411,18 +411,19 @@ export function seatRow(
   const { seats, bounds, folded } = posture;
   const choices = [...seats.before, seats.home, ...seats.after];
   const corner = boundedHome(seats.home, bounds);
-  const aside = asideOf(seats, bounds);
   if (!rect) {
     const push = packRow({ rect: corner }, gap, occupied);
     const below = { ...corner, top: corner.top + push, bottom: corner.bottom + push };
     const read = below.bottom <= pin.floor + gap + (corner.bottom - corner.top);
     rect =
       leastCovering(
-        [...choices, aside, ...seats.along, ...(read ? [below] : [])],
+        [...choices, ...seats.along, ...(read ? [below] : [])],
         pin,
         pressed,
         bounds,
-      ) ?? (inside(below, bounds) ? below : corner);
+      ) ??
+      leastCovering([asideOf(seats, bounds)], pin, pressed, bounds) ??
+      (inside(below, bounds) ? below : corner);
   }
   return { rect, folded };
 }

@@ -874,3 +874,147 @@ test("a comment on a selected record stays exact after a poll that changes only 
     main.remove();
   }
 });
+
+// ---------- Rows a widget draws, by key ----------
+
+// `lf-rows` draws each row of the `rows` value it reads as a datum keyed by the row's
+// `id`, with the row's `text` as its words, and reports each value it draws.
+const ReportRowsDrawn = Mount.make(
+  "ReportRowsDrawn",
+  { args: { value: Schema.Any } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ value }) =>
+      Effect.sync(() => {
+        node
+          .closest("lf-rows")
+          ?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+let rowsRegistered = false;
+const adoptRows = () => {
+  adoptRegistry({
+    $layer: { generation: "project-data-rows" },
+    $modules: { "lf-rows": true },
+    "lf-rows": {
+      inputs: { rows: { contract: "rows", source: "source", property: "value" } },
+    },
+  });
+  if (rowsRegistered) return;
+  rowsRegistered = true;
+  defineTestWidget(
+    "lf-rows",
+    Html.component({
+      name: "Rows",
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.onMount(ReportRowsDrawn({ value: h.props.value ?? null })).children(
+          // Keyed by place, so two rows may carry one datum key.
+          (h.props.value?.rows ?? []).map((row, at) =>
+            h.p
+              .key(String(at))
+              .attrs({
+                "data-lf-datum": row.id,
+                "data-lf-origin-path": JSON.stringify(["rows", at]),
+              })
+              .children(row.text),
+          ),
+        ),
+    }),
+  );
+};
+const rowsSource = (revision, rows) => ({ contract: "rows", revision, value: { rows } });
+const deliverRows = async (sources, taken) => {
+  acceptData({ version: `rows-${taken}`, sources }, taken);
+  await notifyDataSubscribers();
+  await settle();
+};
+
+test("a datum drawn from data names the snapshot it shows across a keyed revision", async () => {
+  adoptRows();
+  await deliverRows(
+    {
+      "feed-a": rowsSource("a1", [{ id: "x", text: "From a" }]),
+      "feed-b": rowsSource("b1", [{ id: "x", text: "From b" }]),
+    },
+    101,
+  );
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const markup = (source, label) =>
+    `<lf-rows id="list" source="${source}" label="${label}"></lf-rows>`;
+  const before = parse(markup("feed-a", "one"));
+  const tree = mountTree(main, before);
+  const shown = () => {
+    const row = main.querySelector("#list p");
+    return [row?.textContent, row?.dataset.lfSource, row?.dataset.lfSourceRevision];
+  };
+  try {
+    await settle();
+    const widget = main.querySelector("#list");
+    assert.deepEqual(shown(), ["From a", "feed-a", "a1"]);
+    // A revision that keeps the element and its binding keeps what its datum names.
+    const relabelled = reviseSource(before, parse(markup("feed-a", "two")), ROOTS);
+    tree.revise(relabelled);
+    await settle();
+    assert.equal(main.querySelector("#list"), widget);
+    assert.deepEqual(shown(), ["From a", "feed-a", "a1"]);
+    // One that binds it to another source, which draws the element anew, names that
+    // source's.
+    tree.revise(reviseSource(relabelled, parse(markup("feed-b", "two")), ROOTS));
+    await settle();
+    assert.deepEqual(shown(), ["From b", "feed-b", "b1"]);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+test("a comment on a datum whose key a new value reuses or makes ambiguous stays off the data", async () => {
+  adoptRows();
+  const rows = (revision, ...texts) => ({
+    "feed-c": rowsSource(
+      revision,
+      texts.map(([id, text]) => ({ id, text })),
+    ),
+  });
+  await deliverRows(rows("c1", ["a", "Alpha"], ["b", "Beta"]), 201);
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(main, parse('<lf-rows id="keys" source="feed-c"></lf-rows>'));
+  const comment = (revision) => ({
+    section: "keys",
+    datum: "a",
+    source: "feed-c",
+    source_revision: revision,
+  });
+  const placed = (revision) => {
+    const target = resolveAnchor(comment(revision));
+    return target && [target.status, target.datumElement?.textContent ?? null];
+  };
+  try {
+    await settle();
+    assert.deepEqual(placed("c1"), ["exact", "Alpha"]);
+    // The next value gives key `a` to another row: the comment made on Alpha stays off it.
+    await deliverRows(rows("c2", ["a", "Another"]), 202);
+    assert.deepEqual(placed("c1"), ["outdated", null]);
+    assert.deepEqual(placed("c2"), ["exact", "Another"]);
+    // A value that draws key `a` twice is refused, and names neither copy to a comment
+    // on either value.
+    await deliverRows(rows("c3", ["a", "One"], ["a", "Two"]), 203);
+    const widget = main.querySelector("#keys");
+    assert.match(widget.querySelector(".lf-error")?.textContent ?? "", /duplicate key a/);
+    assert.deepEqual(
+      ["c2", "c3"].map((revision) => placed(revision)?.[1] ?? null),
+      [null, null],
+    );
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});

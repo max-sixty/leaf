@@ -86,9 +86,7 @@ test("a box inside a part of another box that isn't editable holds its own words
   );
   const inner = outer.querySelector("div");
   assert.deepEqual(
-    inputs
-      .controlsIn(outer.parentNode)
-      .list.filter((node) => outer.contains(node)),
+    inputs.controlsIn(outer.parentNode).list.filter((node) => outer.contains(node)),
     [outer, inner],
   );
   outer.remove();

@@ -334,15 +334,12 @@ export function restoreCarry(
   handoffFocus                                = (move) => move(),
 ) {
   const page = pageDocument();
-  const arrived = pageControls(page);
-  const kept = (record             ) =>
-    held.has(record) && arrived.find(record) === held.get(record);
+  const kept = (record             ) => Boolean(held.get(record)?.isConnected);
   const replaced = records.filter((record) => !kept(record));
   const unplaced = inputs.putBack(
-    [
-      ...replaced,
-      ...records.filter((record) => kept(record) && held.get(record) instanceof HTMLSelectElement),
-    ],
+    records.filter(
+      (record) => !kept(record) || held.get(record) instanceof HTMLSelectElement,
+    ),
     () => pageControls(page),
     inputs.controlsIn(source),
     putMarkup,

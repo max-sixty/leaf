@@ -99,11 +99,13 @@
   // What Leaf itself places in a page whose runtime never started, as its failure
   // notice, which no box's words or caret count.
   const own = "[data-lf-runtime]";
-  // An editable box's markup, without what Leaf placed in it.
+  // An editable box's markup, which two documents compare whole, without what Leaf
+  // placed in it or any script, which a revealed page drops and a running page draws
+  // apart.
   const markupOf = (box         ) => {
-    if (!box.querySelector(own)) return box.innerHTML;
+    if (!box.querySelector(`${own}, script`)) return box.innerHTML;
     const copy = box.cloneNode(true)           ;
-    for (const placed of copy.querySelectorAll(own)) placed.remove();
+    for (const placed of copy.querySelectorAll(`${own}, script`)) placed.remove();
     return copy.innerHTML;
   };
   // The state a reload carries for a control (prepaint.js, `handingOn`; records/carry.js),
@@ -268,14 +270,6 @@
     const [anchor, focus] = direction === "backward" ? [to, from] : [from, to];
     node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
   };
-  // What an author wrote in an editable box, which two documents compare whole: its
-  // markup without any script, which a revealed page drops and a running page draws
-  // apart.
-  const wroteIn = (box         ) => {
-    const copy = box.cloneNode(true)           ;
-    for (const script of copy.querySelectorAll("script")) script.remove();
-    return copy.innerHTML;
-  };
   // How another document finds a control again: by what the page declares of it. That is
   // its `id`; or else its `name`, with its `value` for a checkbox or radio, whose group
   // shares the name, inside its nearest element the author wrote with an id (`owner`),
@@ -306,7 +300,7 @@
   // The controls under `root` that the author wrote (`wrote`), the root among them, in
   // document order, each with its key (`keyOf`) or none, and the element a key names
   // there: an element with its id, found by `byId`, or the one control a name names,
-  // where its tag is the key's. Leaf reads the page once, as it is asked.
+  // where its tag is the key's.
   const controlsIn                               = (
     root,
     wrote = () => true,
@@ -384,7 +378,7 @@
             ...key,
             ...(state && { state }),
             ...(label && { label }),
-            ...(box && wrote && { wrote: wroteIn(wrote) }),
+            ...(box && wrote && { wrote: markupOf(wrote) }),
             ...(box && state && { words: node.innerText }),
             ...(focused && { focus: true, ...(caret && { caret }) }),
           },
@@ -394,25 +388,24 @@
   // Puts each record's state back into the control it names among `read()`'s, and answers
   // the records that went nowhere: those naming no control, those whose control doesn't
   // keep their state, and those holding an editable box's words or caret where its author
-  // has since written other words in it (`authored`), which the user's would undo. An
-  // editable box goes first, since its markup takes the controls inside it with it.
+  // has since written other words in it (`authored`), which the user's would undo.
+  // Records stand in document order, so a box's markup goes back before the controls
+  // inside it, which are then found again in the markup it brought.
   const putBack                            = (records, read, authored, putMarkup) => {
-    const unplaced = new Set                ();
-    const boxes = (record                ) => Boolean(record.state && "markup" in record.state);
     let controls = read();
-    for (const record of [...records.filter(boxes), ...records.filter((record) => !boxes(record))]) {
+    return records.filter((record) => {
       const node = controls.find(record);
       const wrote = node && authored.find(record);
       const fits =
         node &&
         (!editingHost(node) ||
           !(record.state || record.caret) ||
-          (record.wrote !== undefined && wrote && wroteIn(wrote) === record.wrote));
+          (record.wrote !== undefined && wrote && markupOf(wrote) === record.wrote));
       if (!fits || (record.state && !putControlState(node, record.state, putMarkup)))
-        unplaced.add(record);
-      else if (boxes(record)) controls = read();
-    }
-    return records.filter((record) => unplaced.has(record));
+        return true;
+      if (record.state && "markup" in record.state) controls = read();
+      return false;
+    });
   };
   // The words records hold, each after the label of the control it held them in, for
   // records that go back nowhere (`putBack`); none where they hold no words.

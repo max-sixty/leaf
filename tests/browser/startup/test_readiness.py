@@ -1214,9 +1214,7 @@ REFUSE_HANDOFF = """
 """
 
 
-def test_leaf_s_reload_waits_while_the_tab_can_t_keep_the_user_s_words(
-    browser, serve
-):
+def test_leaf_s_reload_waits_while_the_tab_can_t_keep_the_user_s_words(browser, serve):
     """A reload Leaf asks for, as onto the runtime a restarted server runs, waits while
     the tab can't keep what the user typed for it: the page stays, usable and holding
     their words, and says why. Once the tab can keep them, the next answer that calls

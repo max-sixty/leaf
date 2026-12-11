@@ -34,10 +34,7 @@ import {
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import {
-  getService,
-  provideDocumentLayer,
-} from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { aboutOpening } from "/runtime/panel/page-about.js";
 import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import {
@@ -896,7 +893,10 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   await Promise.resolve();
   // While DevTools iframe load is pending, the parsed body stays connected so the iframe stays live.
   assert.equal(staleBody.isConnected, true);
-  assert.ok(frame?.isConnected, "DevTools iframe appends into live body while awaiting load");
+  assert.ok(
+    frame?.isConnected,
+    "DevTools iframe appends into live body while awaiting load",
+  );
 
   frameLoaded.resolve();
   closeDocument = await pendingMount;
@@ -907,8 +907,15 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     frame,
   );
   assert.equal(getService(BootState).ready, true);
-  assert.ok(devTags.includes("Mounted"), "DevTools MessageLog attaches to LeafDocument root");
-  assert.equal(registered.length, 1, "DevTools Controllables attaches to LeafDocument root");
+  assert.ok(
+    devTags.includes("Mounted"),
+    "DevTools MessageLog attaches to LeafDocument root",
+  );
+  assert.equal(
+    registered.length,
+    1,
+    "DevTools Controllables attaches to LeafDocument root",
+  );
 });
 
 test("lazy runtime layers attach under the root entry scope without trapping finalized root services in getService", async (t) => {
@@ -989,10 +996,18 @@ test("DocumentConfig.layer reuses unchanged DOM snapshot without re-parsing offl
   };
 
   const first = await Effect.runPromise(
-    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+    Effect.scoped(
+      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
+        Context.get(ctx, DocumentConfig),
+      ),
+    ),
   );
   const second = await Effect.runPromise(
-    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+    Effect.scoped(
+      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
+        Context.get(ctx, DocumentConfig),
+      ),
+    ),
   );
   assert.equal(parses, 1);
   assert.equal(second, first);
@@ -1007,7 +1022,11 @@ test("DocumentConfig.layer reuses unchanged DOM snapshot without re-parsing offl
   t.after(() => served.remove());
 
   const updated = await Effect.runPromise(
-    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+    Effect.scoped(
+      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
+        Context.get(ctx, DocumentConfig),
+      ),
+    ),
   );
   assert.equal(updated.offlineInteractive, false);
   assert.equal(updated.delivery.release, "release-2");
@@ -1024,10 +1043,22 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   const { userViewLayer } = await import("/runtime/panel/user-view.js");
   const { documentContextFor } = await import("/runtime/base/document-context.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const priorCw = Object.getOwnPropertyDescriptor(document.documentElement, "clientWidth");
-  const priorCh = Object.getOwnPropertyDescriptor(document.documentElement, "clientHeight");
-  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, get: () => 1024 });
-  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, get: () => 768 });
+  const priorCw = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientWidth",
+  );
+  const priorCh = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientHeight",
+  );
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => 1024,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => 768,
+  });
   applicationState.identify(1, null, true);
 
   const posted = [];
@@ -1042,10 +1073,12 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(async () => {
     t.mock.timers.reset();
-    if (priorCw) Object.defineProperty(document.documentElement, "clientWidth", priorCw);
-    else delete /** @type {any} */ (document.documentElement).clientWidth;
-    if (priorCh) Object.defineProperty(document.documentElement, "clientHeight", priorCh);
-    else delete /** @type {any} */ (document.documentElement).clientHeight;
+    if (priorCw)
+      Object.defineProperty(document.documentElement, "clientWidth", priorCw);
+    else delete (/** @type {any} */ (document.documentElement).clientWidth);
+    if (priorCh)
+      Object.defineProperty(document.documentElement, "clientHeight", priorCh);
+    else delete (/** @type {any} */ (document.documentElement).clientHeight);
     globalThis.fetch = priorFetch;
     await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
     restore();

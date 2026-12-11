@@ -529,21 +529,15 @@ function createLayerClient({
     init: RequestInit,
     what: string,
   ): Effect.Effect<T, unknown> =>
-    executeHttp(
-      url,
-      { ...init, headers: layerHeadersFn(init.headers) },
-      (response) =>
-        Effect.tryPromise({
-          try: () => parseJsonResponse<T>(response, what),
-          catch: (error) => error,
-        }),
+    executeHttp(url, { ...init, headers: layerHeadersFn(init.headers) }, (response) =>
+      Effect.tryPromise({
+        try: () => parseJsonResponse<T>(response, what),
+        catch: (error) => error,
+      }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
 
-  const requestJsonFn = <T>(
-    url: string,
-    init: RequestInit,
-    what: string,
-  ): Promise<T> => runPromise(requestJsonEffectFn<T>(url, init, what));
+  const requestJsonFn = <T>(url: string, init: RequestInit, what: string): Promise<T> =>
+    runPromise(requestJsonEffectFn<T>(url, init, what));
 
   const postEventEffectFn = (
     event: BrowserCommand,

@@ -342,7 +342,9 @@ export const leafServicesLayer = (
             if (!identity.id) return null;
             return commandDispatch.recordWidgetAction(
               identity,
-              stripUndefined(action)                                                      ,
+              stripUndefined(action)
+
+                  ,
             );
           };
           const { attempt } = action;
@@ -367,7 +369,9 @@ export const leafServicesLayer = (
             if (!identity.id) return null;
             return commandDispatch.takeBackWidgetAction(
               identity,
-              stripUndefined(args)                                                        ,
+              stripUndefined(args)
+
+                  ,
             );
           });
       }),

@@ -10,7 +10,7 @@ import test from "node:test";
 
 import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
 import { Atom, Layer } from "/vendor/effect-ui.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import {
   dispatchKey,
   escapeInvocation,

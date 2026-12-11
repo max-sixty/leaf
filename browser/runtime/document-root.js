@@ -264,17 +264,16 @@ export async function mountDocument                           (
               mountEnvLayer.pipe(
                 Layer.provide(
                   Layer.succeedContext(
-                    documentContextFor(document)                                              ,
+                    documentContextFor(
+                      document,
+                    )                                              ,
                   ),
                 ),
               ),
               scope,
             )
           : Context.empty();
-        yield* mount.pipe(
-          Scope.provide(scope),
-          Effect.provideContext(envContext),
-        );
+        yield* mount.pipe(Scope.provide(scope), Effect.provideContext(envContext));
       }),
     );
   } catch (error) {

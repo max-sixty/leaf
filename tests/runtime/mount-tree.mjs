@@ -40,14 +40,9 @@ export function mountTree(container, nodes) {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    mountRoot(
-      Component.provide(AuthoredTree, seatLayer),
-      {},
-      container,
-      { key: `tree-${++trees}` },
-    ).pipe(
-      Scope.provide(scope),
-    ),
+    mountRoot(Component.provide(AuthoredTree, seatLayer), {}, container, {
+      key: `tree-${++trees}`,
+    }).pipe(Scope.provide(scope)),
   );
   return {
     /** @param {readonly any[]} next */

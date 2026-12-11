@@ -107,9 +107,7 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
   ) {
     return cachedConfig.value;
   }
-  const offlinePayload = offlineMarker
-    ? JSON.parse(offlineText || "null")
-    : null;
+  const offlinePayload = offlineMarker ? JSON.parse(offlineText || "null") : null;
   const offlineInteractive = offlinePayload !== null;
   const offlineMediaUrls: ReadonlySet<string> = new Set(
     offlinePayload

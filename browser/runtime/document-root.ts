@@ -264,17 +264,16 @@ export async function mountDocument<A, Env = never, E = never>(
               mountEnvLayer.pipe(
                 Layer.provide(
                   Layer.succeedContext(
-                    documentContextFor(document) as Context.Context<AtomRegistry.AtomRegistry>,
+                    documentContextFor(
+                      document,
+                    ) as Context.Context<AtomRegistry.AtomRegistry>,
                   ),
                 ),
               ),
               scope,
             )
           : Context.empty();
-        yield* mount.pipe(
-          Scope.provide(scope),
-          Effect.provideContext(envContext),
-        );
+        yield* mount.pipe(Scope.provide(scope), Effect.provideContext(envContext));
       }),
     );
   } catch (error) {

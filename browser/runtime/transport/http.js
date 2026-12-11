@@ -36,9 +36,7 @@ function buildHttpRequest(
   const requestHeaders = Headers.fromInput(init.headers                 );
   const contentType =
     requestHeaders["content-type"] ??
-    (init.body instanceof window.Blob && init.body.type
-      ? init.body.type
-      : undefined);
+    (init.body instanceof window.Blob && init.body.type ? init.body.type : undefined);
   const body =
     init.body === undefined || init.body === null
       ? HttpBody.empty

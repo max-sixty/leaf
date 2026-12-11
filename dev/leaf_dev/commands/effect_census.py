@@ -116,7 +116,7 @@ KEPT = frozenset(
 NAMED = (
     # Composition root, services and configuration.
     ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
-    ("base/document-context.ts", "documentContexts"),
+    ("base/document-context.ts", "documentEntries"),
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",

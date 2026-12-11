@@ -812,9 +812,9 @@ test("stalled state and news response bodies abort on cancellation and free the 
   t.mock.method(globalThis, "clearTimeout", () => {});
 
   const stalledBody = () =>
-    new ReadableStream({
+    new globalThis.ReadableStream({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode('{"partial":'));
+        controller.enqueue(new window.TextEncoder().encode('{"partial":'));
       },
     });
   /** @type {AbortSignal[]} */
@@ -863,7 +863,11 @@ test("stalled state and news response bodies abort on cancellation and free the 
   timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
   await setImmediate();
   await setImmediate();
-  assert.equal(stateSignals[0].aborted, true, "state body read aborted its wire signal");
+  assert.equal(
+    stateSignals[0].aborted,
+    true,
+    "state body read aborted its wire signal",
+  );
 
   // Because the read slot was freed, a follow-up look starts another state read and recovers.
   stallState = false;
@@ -884,7 +888,11 @@ test("stalled state and news response bodies abort on cancellation and free the 
   timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
   await setImmediate();
   await setImmediate();
-  assert.equal(stalledNewsSignal.aborted, true, "news body read aborted its wire signal");
+  assert.equal(
+    stalledNewsSignal.aborted,
+    true,
+    "news body read aborted its wire signal",
+  );
 
   stallNews = false;
   looks.at(-1)();

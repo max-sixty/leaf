@@ -3143,8 +3143,14 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
 });
 
 test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigation from Effect context without getService", async () => {
-  const { leafServicesLayer, ComposeThread, Navigate, OpenThread, TakeBack, ThreadAction } =
-    await import("/runtime/host/leaf-services.js");
+  const {
+    leafServicesLayer,
+    ComposeThread,
+    Navigate,
+    OpenThread,
+    TakeBack,
+    ThreadAction,
+  } = await import("/runtime/host/leaf-services.js");
   const { Notifications } = await import("/runtime/transport/notifications.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
@@ -3201,7 +3207,9 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       }),
     ),
   );
-  const serviceLayer = leafServicesLayer(identity, () => host).pipe(Layer.provide(deps));
+  const serviceLayer = leafServicesLayer(identity, () => host).pipe(
+    Layer.provide(deps),
+  );
   await Effect.runPromise(
     Effect.gen(function* () {
       yield* Effect.flatMap(OpenThread, (invoke) =>
@@ -3215,7 +3223,9 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         invoke({ verb: "choose", detail: { value: "a" } }),
       );
       yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
-      yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { obligation: "ob-2" } }));
+      yield* Effect.flatMap(Navigate, (invoke) =>
+        invoke({ to: { obligation: "ob-2" } }),
+      );
     }).pipe(Effect.provide(serviceLayer)),
   );
   assert.deepEqual(calls, [

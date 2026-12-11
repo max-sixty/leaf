@@ -78,20 +78,21 @@ export function openDocumentLayer              (
     active && !active.closed && (!scope || active.scope === scope) ? active : null;
   const targetScope = owned?.scope ?? scope ?? Scope.makeUnsafe();
   const base = owned ? Layer.succeedContext(owned.context) : baseDocumentLayer(doc);
-  const next = Effect.runSync(
+  const built = Effect.runSync(
     Layer.buildWithScope(
       layer.pipe(
         Layer.provideMerge(base                                              ),
       ),
       targetScope,
     ),
-  )                   ;
+  );
+  const next = built                   ;
   if (owned) {
     owned.context = next;
-    return { scope: owned.scope, context: next                                  };
+    return { scope: owned.scope, context: built };
   }
   const entry = createEntry(doc, targetScope, next);
-  return { scope: entry.scope, context: next                                  };
+  return { scope: entry.scope, context: built };
 }
 
 /** Build a lazily loaded Layer under `doc`'s active root Scope without modifying the

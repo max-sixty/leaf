@@ -25,7 +25,7 @@ import {
   reflectKeys,
 } from "/runtime/dom/keyboard/scopes.js";
 import { AtomRegistry, Layer } from "/vendor/effect-ui.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,

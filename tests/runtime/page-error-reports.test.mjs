@@ -269,5 +269,7 @@ test("a throwing session-activation listener is reported without discarding admi
     );
   });
   assert.equal(admitted, true);
-  assert.deepEqual(lines, ["leaf: Session activation listener failed: activation boom"]);
+  assert.deepEqual(lines, [
+    "leaf: Session activation listener failed: activation boom",
+  ]);
 });

@@ -684,7 +684,8 @@ test("a reading's news gives the leaf one moment, its most pressing", () => {
 
 test("a notice of the user's own command, and an error about no field, each give the leaf a moment", async (t) => {
   const { getService } = await import("/runtime/base/document-context.js");
-  const { Notifications, gestureAtom } = await import("/runtime/transport/notifications.js");
+  const { Notifications, gestureAtom } =
+    await import("/runtime/transport/notifications.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const { Errors } = await import("/runtime/transport/errors.js");
   const { notice } = getService(Notifications);

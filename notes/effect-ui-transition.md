@@ -206,14 +206,17 @@ change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
    three buses; the pre-mount core services, background host/transport loops, `Drafts`,
-   `userViewLayer`, `sinceSeenLayer`, lazy `SampleRuntime`, and the chrome/inspection
-   commands now run in scoped Effect `Layer`s (`coreServicesLayer` builds the core
-   stack via `provideDocumentLayer`, `ensureSampleRuntime` adds sample hosting on demand,
-   and `userViewLayer` builds post-presentation; `base/document-context.ts` holds
-   `documentContexts` / `getService` until callers port).
-   Still to move in this item: composing the pre-mount core services, lazy services, and
-   `userViewLayer` directly inside the `LeafDocument` root (`rootLayer`),
-   `base/effect-runtime.ts`, `state/context.ts`, `state/registry.ts`, remaining module
+   `userViewLayer`, `sinceSeenLayer`, lazy `SampleRuntime`, `leafServicesLayer` (using
+   declared `ThreadActions`, `CommandDispatch`, and `PageNavigation` dependencies), and
+   the chrome/inspection commands now run in scoped Effect `Layer`s (`browser/leaf.ts`
+   opens one composition entry scope via `openDocumentLayer`, composing
+   `coreServicesLayer`, `app.layer`, `seatLayer`, `AgeElement`, and any `DevTools` env
+   layer in `mountDocument`, while `ensureSampleRuntime` and `userViewLayer` build into
+   that root scope via `buildInDocumentScope`; `base/document-context.ts` holds
+   `documentEntries` / `getService` until callers port).
+   Still to move in this item: moving `StateFeed` reading + admission under a root-owned
+   stream (`receiveState`), remaining imperative `documentEntries` / `getService`
+   callers, `base/effect-runtime.ts`, `state/context.ts`, `state/registry.ts`, remaining module
    configuration/state (`anchoringReady`, `host/sample-child.ts` `commands`,
    `base/reading-continuity.ts`, `dom/page-modes.ts`, `base/page-controls.ts`,
    `panel/page-keys/touch-controls.ts`, `state/tab-store.ts`, `state/widget-reading.ts`),

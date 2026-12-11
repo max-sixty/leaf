@@ -342,7 +342,9 @@ export const leafServicesLayer = (
             if (!identity.id) return null;
             return commandDispatch.recordWidgetAction(
               identity,
-              stripUndefined(action) as Parameters<DispatchShape["recordWidgetAction"]>[1],
+              stripUndefined(action) as Parameters<
+                DispatchShape["recordWidgetAction"]
+              >[1],
             );
           };
           const { attempt } = action;
@@ -367,7 +369,9 @@ export const leafServicesLayer = (
             if (!identity.id) return null;
             return commandDispatch.takeBackWidgetAction(
               identity,
-              stripUndefined(args) as Parameters<DispatchShape["takeBackWidgetAction"]>[1],
+              stripUndefined(args) as Parameters<
+                DispatchShape["takeBackWidgetAction"]
+              >[1],
             );
           });
       }),

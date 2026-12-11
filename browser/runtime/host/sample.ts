@@ -103,10 +103,7 @@ import {
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import {
-  buildInDocumentScope,
-  documentScopeFor,
-} from "../base/document-context.js";
+import { buildInDocumentScope, documentScopeFor } from "../base/document-context.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";

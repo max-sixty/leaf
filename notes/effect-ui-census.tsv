@@ -441,7 +441,10 @@ element-channel	packages/playwright/widgets/timeline.ts	labelWords	2
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	Timeline	3
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
-hand-runtime	browser/runtime/base/document-context.ts	documentContextFor	2
+hand-runtime	browser/runtime/base/document-context.ts	buildInDocumentScope	1
+hand-runtime	browser/runtime/base/document-context.ts	createEntry	1
+hand-runtime	browser/runtime/base/document-context.ts	documentEntryFor	2
+hand-runtime	browser/runtime/base/document-context.ts	openDocumentLayer	2
 hand-runtime	browser/runtime/base/document-context.ts	provideDocumentLayer	3
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
 hand-runtime	browser/runtime/document-root.ts	mountDocument	3
@@ -621,7 +624,7 @@ named	browser/runtime/application.ts	createApplication.pageReadings	1
 named	browser/runtime/application.ts	createApplication.queuedInvalidation	1
 named	browser/runtime/application.ts	createApplication.regionIdReadings	1
 named	browser/runtime/application.ts	createApplication.regionReadings	1
-named	browser/runtime/base/document-context.ts	documentContexts	1
+named	browser/runtime/base/document-context.ts	documentEntries	1
 named	browser/runtime/base/effect-runtime.ts	createDocumentRuntime.setDefectReporter	1
 named	browser/runtime/base/page-controls.ts	revision	1
 named	browser/runtime/base/page-controls.ts	rows	1
@@ -857,10 +860,7 @@ service-bridge	browser/runtime/features/version.ts	showComparison	2
 service-bridge	browser/runtime/host/data.ts	seatInputReader	1
 service-bridge	browser/runtime/host/file-api.ts	request	1
 service-bridge	browser/runtime/host/http-api.ts	fetchConnection	1
-service-bridge	browser/runtime/host/leaf-services.ts	leafServicesLayer	5
-service-bridge	browser/runtime/host/leaf-services.ts	sharedServicesLayer	1
 service-bridge	browser/runtime/host/llm-api.ts	generate	1
-service-bridge	browser/runtime/host/sample.ts	ensureSampleRuntime	1
 service-bridge	browser/runtime/host/widget-seat.ts	projectDrawn	1
 service-bridge	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 service-bridge	browser/runtime/panel/field-controller.ts	createFieldController	3

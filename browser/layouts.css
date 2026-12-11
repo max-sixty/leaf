@@ -429,12 +429,18 @@
     --lf-holds-edge: 1;
     --lf-aside: clamp(19rem, 25%, 22rem);
     --lf-sidebar-column: 0;
+    --lf-sidebar-aside: 0;
     max-inline-size: var(--lf-wide-page-max);
     margin-inline: auto;
     display: grid;
     grid-template-columns: minmax(0, var(--lf-aside)) minmax(0, 1fr);
     gap: var(--lf-sp-4);
     container-type: inline-size;
+  }
+  /* Either grid below opens only around a direct `<aside>`: without one, the body
+   * spans the row as it does when stacked. */
+  .layout-sidebar:has(> aside) {
+    --lf-sidebar-aside: 1;
   }
   .layout-sidebar:has(
     > :not(header, footer, aside, style, script, template, [hidden]) ~ aside
@@ -499,7 +505,7 @@
    * box fits both tracks (50rem = 19rem min aside + 1.5rem gap + 29.5rem body). Keep
    * `--lf-track-beside` on `<aside>` alone so descendants in the body or header do not
    * read it. */
-  @container (width >= 50rem) and (not style(--lf-sidebar-column: 1)) {
+  @container (width >= 50rem) and (not style(--lf-sidebar-column: 1)) and style(--lf-sidebar-aside: 1) {
     .layout-sidebar > :not(header, footer) {
       grid-column: auto;
     }
@@ -518,7 +524,7 @@
    * queries cannot read custom properties, so this threshold holds for the default
    * `--lf-sidebar` and `--lf-col` tokens). `<aside>` keeps its `--lf-aside` width at its
    * edge so extra room opens between it and the centred prose for breakouts. */
-  @container (width >= 61.5rem) {
+  @container (width >= 61.5rem) and style(--lf-sidebar-aside: 1) {
     .layout-sidebar:has(> .layout-column) > aside {
       grid-column: 1;
       justify-self: start;

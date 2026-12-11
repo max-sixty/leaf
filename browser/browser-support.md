@@ -347,8 +347,9 @@ Plain code blocks (`browser/runtime/readings/syntax.ts`) and `lf-text-document`
 (`packages/default/widgets/lf-text-document.ts`, `RunColours`) colour source with CSS
 custom highlights (`browser/runtime/lib/syntax-tokens.ts`, `tokenHighlight`), and
 `::highlight()` carries only properties that don't change layout (css-highlight-api-1),
-so a token keeps its theme colour but not its font style: a comment, italic in `lf-code`
-and a diff, stands upright in a plain code block and a text document. This is the
+so a token keeps its theme colour but not its font style: Markdown bold, italic, and link
+underlines keep their font style in `lf-code` and a diff, and stand plain in a plain code
+block and a text document. This is the
 specification, not an engine gap. On 2026-11-03, Playwright's Chromium 156.0.8078.4
 (build 1248), Firefox 157.0 (build 1555) and WebKit 27.2 (build 2370) each painted a
 `StaticRange` highlight's colour, ignored its `font-style`, kept that colour under a

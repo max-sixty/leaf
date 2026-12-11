@@ -995,23 +995,28 @@ def interactions(
         write(record)
 
 
+_ALONGSIDE_HELP = "claim PAGE while this session holds other pages"
+
+
 @page.command(short_help="Connect a page to this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
-def claim(page_dir: Path) -> dict:
+@click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
+def claim(page_dir: Path, alongside: bool) -> dict:
     """Connect PAGE's updates to this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
     still restarts a running server under this Leaf. Also activates saved source
     and reports `on_user`, `on_agent`, and `source_error`. A watch another
-    session runs on PAGE stops watching it.
+    session runs on PAGE stops watching it. Refuses while this session already
+    holds another page unless `--alongside` is passed.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.pages.hosting import cmd_claim, handoff_page
     from leaf.pages.vendoring import renew_layer
 
-    result = cmd_claim(page_dir)
+    result = cmd_claim(page_dir, alongside=alongside)
     if unready := renew_layer(page_dir, session_harness()):
         note(unready)
     return {**result, **handoff_page(page_dir)}
@@ -1343,7 +1348,8 @@ def serve_flags(*lifetimes: str):
 # Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
-def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
+@click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
+def start(page_dir: Path, host: str | None, lifetime: str, alongside: bool) -> dict:
     """Start a page's server and print its URL.
 
     Returns once the server and this harness's watcher are ready; the server
@@ -1352,9 +1358,11 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     besides. A page already served reconnects delivery and prints that server's
     URL, restarting it in place where another Leaf started it or `--host` or
     `--lifetime persistent` changes how it serves. A persistent server claims
-    no page and prepares no agent delivery. Beside the URL it prints the
-    server's lifetime and the Leaf serving it; a session server also activates
-    saved source and prints `on_user`, `on_agent`, and `source_error`.
+    no page and prepares no agent delivery. Refuses a session claim while this
+    session already holds another page unless `--alongside` is passed. Beside
+    the URL it prints the server's lifetime and the Leaf serving it; a session
+    server also activates saved source and prints `on_user`, `on_agent`, and
+    `source_error`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1364,7 +1372,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
-    started = start_page(page_dir, host, lifetime == "persistent")
+    started = start_page(page_dir, host, lifetime == "persistent", alongside=alongside)
     result = started_server(page_dir, started.url, harness=harness)
     if harness is not None and lifetime != "persistent":
         result |= handoff_page(page_dir)

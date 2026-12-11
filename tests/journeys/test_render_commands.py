@@ -271,13 +271,28 @@ def lightness(screen: Path) -> float:
     return ImageStat.Stat(Image.open(screen).convert("L")).mean[0]
 
 
+BOARD_WORKSPACE = leaf_page(
+    "Board",
+    """
+<header><h1 id="t">Board</h1></header>
+<div id="board">{tiles}</div>
+<footer id="legend"><p>Rates over 15 minutes</p></footer>
+""".format(tiles="".join(f'<p id="b{k}" class="tile">{k}</p>' for k in range(8))),
+    head="<style>.tile { block-size: 12rem; margin: 0 0 1rem; }</style>",
+    layout="workspace",
+)
+
+
 def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     serve, headless_shell, monkeypatch
 ):
     """A reader whose window is already the widest the check resizes to gets one set of
     screens at that width, labelled as their desktop, rather than a second pass that
-    repeats them."""
-    serve(LONG_PAGE)
+    repeats them. The page is a workspace filling that window, whose body scrolls
+    between its header and footer, and a screenshot draws no scrollbar, so the desktop
+    screen's label says how much of the body lies below what it shows; on a phone the
+    workspace flows and the screens go down the page instead."""
+    serve(BOARD_WORKSPACE)
     d = serve.page_dir
     window = user_view_report()
     window["viewport"] = {"width": 1920, "height": 900}
@@ -295,8 +310,12 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     files = [screen["file"] for screen in browser["screens"]["files"]]
     assert len(files) == len(set(files)), files
     shows = {screen["file"]: screen["shows"] for screen in browser["screens"]["files"]}
-    assert "desktop-1920px-1.png" in shows, shows
+    assert re.fullmatch(
+        r"desktop; <div id=board> scrolls \d+px past what it shows",
+        shows["desktop-1920px-1.png"],
+    ), shows
     assert not [name for name in shows if name.startswith("widest-")], shows
+    assert "scrolls" not in shows["phone-390px-1.png"], shows
 
 
 def test_a_named_browser_that_is_not_one_names_the_variable(serve, tmp_path):

@@ -27,7 +27,7 @@ export const leafTheme = {
   tokenColors: [
     {
       scope: ["comment", "string.quoted.docstring"],
-      settings: { foreground: "var(--lf-syn-comment)", fontStyle: "italic" },
+      settings: { foreground: "var(--lf-syn-comment)" },
     },
     {
       scope: ["keyword", "storage", "constant.language", "constant.other.option"],
@@ -148,9 +148,9 @@ export async function tokenizer(lang) {
 
 /** Each declaration a token's style can hold, as `tokenize` writes it, once: each colour
  * Leaf's theme names, and each font style. A token's style holds one colour and the
- * font styles of every rule that matches it, as a comment's italic joins the colour
- * of a keyword inside it, so a caller that styles tokens by name, as an editor's
- * highlighter does, names these and gives a token the names its style holds. */
+ * font styles of every rule that matches it, as a Markdown heading's bold joins its
+ * colour, so a caller that styles tokens by name, as an editor's highlighter does,
+ * names these and gives a token the names its style holds. */
 /** @returns {[string, string][]} */
 export const tokenDeclarations = () => {
   /** @type {Map<string, [string, string]>} */

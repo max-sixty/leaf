@@ -1648,7 +1648,7 @@ const KeepWords = Mount.make(
       return Component.noop;
     }),
 );
-// A widget whose view draws that box, and throws on the value "bad".
+// A widget whose view draws that box, and throws on any value that starts "bad".
 const Sayer = Html.component({
   name: "Sayer",
   props: Schema.Struct({
@@ -1661,17 +1661,18 @@ const Sayer = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    if (h.props.value === "bad") throw new Error("cannot draw bad");
+    if (h.props.value?.startsWith("bad")) throw new Error("cannot draw bad");
     return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
   },
 });
 
-test("a widget whose view throws while the user types in it keeps their draft where they can find it", async () => {
+test("a widget whose view throws while the user types in it shows their draft in its failure view until it draws it again", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Sayer, {
     decl: {
       inputs: {
         data: { source: "source", property: "value", contract: "json/v1" },
       },
+      verbs: { say: { record: { kind: "body" } } },
     },
   });
   const id = `sayer-${tags}`;
@@ -1700,8 +1701,19 @@ test("a widget whose view throws while the user types in it keeps their draft wh
     assert.equal(widget().hasAttribute("data-lf-failed"), true);
     assert.equal(widget().querySelector("textarea"), null);
     assert.equal(errors.length, 1);
-    // The words wait in the widget's draft.
+    // The words wait in the widget's draft, and the failure view shows them where the
+    // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
+    const shown = () => widget().querySelector(".lf-error pre");
+    assert.equal(shown()?.textContent, "Unsent words");
+    assert.equal(shown()?.closest("[inert]"), null);
+
+    // A retry that fails again still shows them.
+    await pushData({ [id]: "bad again" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(errors.length, 2);
+    assert.equal(shown()?.textContent, "Unsent words");
 
     // Once the widget draws again, its box holds them.
     await pushData({ [id]: "good" });

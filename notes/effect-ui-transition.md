@@ -374,9 +374,9 @@ change no module in common.
     view stands in the child's place and reports the failure to the seat; `SeatRoot`
     tells the page once, from its own update, and the child's `onFailure` tells
     `SeatInner` when to try the widget again. A widget keeps unsent words in
-    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback replaces,
-    though the failure view doesn't show them yet, and one whose bound input fails stays
-    drawn with no value for it. What remains before a widget draws its own `<tag>` is
+    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback replaces.
+    The failure view shows its drafts, but not words in `Kept`, whose values Leaf can't
+    tell apart. A widget whose bound input fails stays drawn with no value for it. What remains before a widget draws its own `<tag>` is
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
     rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`

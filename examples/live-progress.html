@@ -20,17 +20,22 @@
       main > header {
         grid-column: 1 / -1;
       }
-      #lp-rail {
+      #lp-rollback-region {
         --lf-bound: none;
       }
-      @media (width >= 50rem) {
+      @media screen and (width >= 50rem) {
         main {
           grid-template-columns: minmax(0, 1fr) 20rem;
         }
         #lp-rail {
           position: sticky;
           top: calc(var(--lf-top) + var(--lf-sp-4));
-          --lf-bound: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+          display: flex;
+          flex-direction: column;
+          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+        }
+        #lp-rollback-region {
+          min-block-size: 0;
         }
       }
 
@@ -216,7 +221,6 @@
       }
 
       #lp-rollback-region {
-        box-sizing: border-box;
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-border);
         border-radius: var(--lf-r);

@@ -73,8 +73,10 @@ makes redundant.
 
 ## Reading cost
 
-Give the main result and its backing the most prominent space. Write headings that tell a
-scanning reader what each part establishes, and skip background the user already has.
+Lead with the main result, such as a verdict or status, and give it and its backing the
+most prominent space, with detailed evidence below it or collapsed. Write headings that
+tell a scanning reader what each part establishes, and skip background the user already
+has.
 
 Keep essential content visible; collapse optional detail behind `<details>` when it saves
 enough arrival reading to justify opening it, leaving short caveats and judgment evidence

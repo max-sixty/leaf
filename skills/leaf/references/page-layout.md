@@ -140,28 +140,34 @@ main {
   gap: 2rem;
   align-items: start;
 }
-#checks {
+#checks ul {
   --lf-bound: none;
 }
-@media (width >= 50rem) {
+@media screen and (width >= 50rem) {
   main {
     grid-template-columns: minmax(0, 1fr) 18rem;
   }
   #checks {
     position: sticky;
     top: calc(var(--lf-top) + 1rem);
-    --lf-bound: calc(100dvh - var(--lf-top) - 6rem);
+    display: flex;
+    flex-direction: column;
+    max-block-size: calc(100dvh - var(--lf-top) - 2rem);
+  }
+  #checks ul {
+    min-block-size: 0;
   }
 }
 ```
 
 `--lf-top` is the height of the headers stuck at the window's top, so the aside stops
-below them. The checklist scrolls within the window's height, less the aside's heading
-and gaps, and Leaf keeps the reader's place in it ("Bounds and widths"). Below 50rem the
-grid keeps one column: the regions stack in source order, and the checklist runs its
-full length with the page. To put the aside on the left, write it before the body and
-list the track widths in the same order (`18rem minmax(0, 1fr)`); a phone reader then
-meets it first.
+below them and ends within the window. The checklist shrinks to the room its heading
+leaves and scrolls there, and its `data-bound` lets Leaf keep the reader's place in it
+("Bounds and widths"); `--lf-bound: none` sets no height of its own, so below 50rem and
+on paper, where the grid keeps one column and the regions stack in source order, the
+checklist runs its full length. To put the aside on the left, write it before the body
+and list the track widths in the same order (`18rem minmax(0, 1fr)`); a phone reader
+then meets it first.
 
 ## A workspace
 

@@ -48,7 +48,8 @@
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
- * words. Leaf's presentation waits while open files render (`HoldPresentation`). Rows
+ * words. Leaf's presentation waits on each open file while it renders, with a keyed
+ * `HoldPresentation` of its own, so a file one cause opens never lands as another's. Rows
  * are keyed by their datum coordinate, so an unchanged line keeps its nodes, and a
  * selection or focus in it, across a revision or expansion. Line conversations follow
  * the visible reader width while source lines may scroll sideways. Each source row owns
@@ -3078,10 +3079,11 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(
       !failed &&
-        derived.entries.some(
-          ({ source, wanted, current }) => "file" in source && wanted && !current,
-        ) &&
-        HoldPresentation(h, {}),
+        derived.entries.flatMap(({ source, wanted, current }) =>
+          "file" in source && wanted && !current
+            ? [HoldPresentation(h, { key: `hold:${source.path}` })]
+            : [],
+        ),
       drawn,
       ready || failed
         ? h.div

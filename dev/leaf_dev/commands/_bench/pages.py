@@ -778,6 +778,32 @@ def file_editor_files(source: Path, n: int, arm: Path) -> None:
     files.bindings.write_text(json.dumps(bindings))
 
 
+def tree_files(n: int) -> dict[str, dict[str, list[dict[str, str]]]]:
+    """A file list of `n` files, four to a folder and four folders to an area, as a
+    repository's nest, under the source name the file trees bind."""
+    return {
+        "files": {
+            "files": [
+                {"path": f"src/area{f // 16}/module{f // 4}/file{f}.py"}
+                for f in range(n)
+            ]
+        }
+    }
+
+
+def file_trees(n: int) -> str:
+    """`n` file trees over one list of a fixed length, so what an input in one tree
+    costs stays level as the page grows."""
+    return page(
+        "File trees",
+        "".join(
+            f'<lf-file-tree id="tree-{i}" source="files" aria-label="Files {i}">'
+            "</lf-file-tree>"
+            for i in range(n)
+        ),
+    )
+
+
 # Every page `leaf-dev bench` generates, by the collection that grows with `n`.
 COLLECTIONS: dict[str, Collection] = {
     "asks": Collection(ask_sections),
@@ -816,6 +842,9 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "file-editors": Collection(file_editor_sections, files=file_editor_files),
+    "file-trees": Collection(file_trees, data=lambda _: tree_files(64)),
+    # One file tree whose list grows, where a fold reads the rows it shows.
+    "file-list": Collection(lambda _: file_trees(1), data=tree_files),
     "glosses": Collection(gloss_paragraphs),
     "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),

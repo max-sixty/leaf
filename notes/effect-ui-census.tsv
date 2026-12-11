@@ -1,5 +1,4 @@
 class	file	declaration	sites
-atom-pump	browser/runtime/age.ts	<module>	1
 atom-pump	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-pump	browser/runtime/annotations/annotation-layer.ts	<module>	1
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2

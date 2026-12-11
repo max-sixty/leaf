@@ -76,9 +76,8 @@ export const reveals = (
 // lazily, and not in a list the line only trails; a block that takes it ends past the
 // draft. So a new nested item is an item from its marker on, though the message reads an
 // empty one as words of the paragraph above it. Nothing is placed in the word itself.
-// Empty until the renderer has loaded. The last reading is kept, so a key that reads
-// the draft it would leave, to choose its edit, and the field reading the draft the key
-// leaves parse it once.
+// The last reading is kept, so a key that reads the draft it would leave, to choose its
+// edit, and the field reading the draft the key leaves parse it once.
 const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
 const lastRead: { source: string | null; message: boolean; placed: PlacedTokens } = {
   source: null,
@@ -94,7 +93,7 @@ const readSource = (source: string, message: boolean) => {
         ({ token, to }) => token.block || to <= source.length,
       )
     : placedMarkdownTokens(source, message);
-  if (placed.length) Object.assign(lastRead, { source, message, placed });
+  Object.assign(lastRead, { source, message, placed });
   return placed;
 };
 const read = (state: EditorState, message: boolean) =>

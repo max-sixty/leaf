@@ -16,18 +16,14 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     consume_browser_errors,
-    delivered,
     hold_routes,
     holding,
     open_page,
     open_threads,
     page_comment,
     panel_view,
-    primed,
-    refuse,
     round_trip,
     select,
-    sending,
     told,
     watched,
     write,
@@ -535,71 +531,6 @@ def test_a_widget_a_reply_carries_arrives_with_its_module(browser, serve):
     expect(options).to_be_visible()
     # Its module's own work, not the markup's: the pick control each option is chosen by.
     expect(options.locator("lf-option [data-lf-offer='checkbox']")).to_have_count(2)
-
-
-def test_a_state_waiting_for_markdown_cannot_overwrite_a_newer_one(browser, serve):
-    """Sequence order is judged again after the lazy Markdown import. A newer POST
-    response can enter that await before an older held poll; when the shared import
-    finishes, the older continuation must not repaint the log backwards. The test
-    starts that import before either state arrives, as an editor that is shown does,
-    and holds it."""
-    marked = []
-    page = open_page(
-        primed(
-            browser,
-            lambda page: page.route(
-                "**/vendor/markdown-it.esm.js", lambda route: marked.append(route)
-            ),
-        ),
-        serve(LONG_PAGE),
-        upgraded=False,
-    )
-    # The editor preloads Markdown after presentation. Waiting for arrival would
-    # wait on the very request this test releases after arranging the state race.
-    wait_until_ready(page, through="presented")
-    open_threads(page)
-    holding(page, marked, 1, "the Markdown module")
-    assert len(marked) == 1
-
-    older = []
-
-    def hold_older_state(route):
-        if older:
-            refuse(route)
-            return
-        older.append(route)
-
-    page.route("**/api/state*", hold_older_state)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "Older **snapshot**",
-        },
-    )
-    with page.expect_request("**/api/state"):
-        pass
-    holding(page, older, 1, "the older state read")
-    assert len(older) == 1
-    old_route = older[0]
-    old_state = old_route.fetch().json()
-
-    write(page_comment(page), "Newest **snapshot**")
-    # Its answer waits on the held import too, so the trip ends at the answer.
-    with sending(page, "the newer comment", until=delivered):
-        page.keyboard.press("ControlOrMeta+Enter")
-
-    old_route.fulfill(json=old_state)
-    page.title()  # let the old response join the shared import before releasing it
-    marked[0].continue_()
-    page.unroute("**/vendor/markdown-it.esm.js")
-
-    open_threads(page)
-    rows = page.locator(f"{panel_view('threads')} .lf-fp-thread")
-    expect(rows.filter(has_text="Older")).to_have_count(1)
-    expect(rows.filter(has_text="Newest")).to_have_count(1)
 
 
 def test_the_public_widget_api_can_load_before_boot_registers_page_keys(browser, serve):

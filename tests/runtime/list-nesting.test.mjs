@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { nestItems } from "/runtime/annotations/composing/field-editor-blocks.js";
-import { loadMarkdown, placedMarkdownTokens } from "/runtime/lib/markdown.js";
+import { placedMarkdownTokens } from "/runtime/lib/markdown.js";
 import { EditorState } from "/vendor/codemirror.esm.js";
 
 // Each draft marks the caret `|`, or a selection `«…»`, with the draft the press leaves:
@@ -60,19 +60,16 @@ function press(marked, deeper) {
 }
 
 test("Tab nests the item the caret or selection is in under the item above it", async () => {
-  await loadMarkdown();
   for (const [name, [marked, left]] of Object.entries(TAB))
     assert.equal(press(marked, true), left, name);
 });
 
 test("Shift+Tab takes a nested item out into its parent's list", async () => {
-  await loadMarkdown();
   for (const [name, [marked, left]] of Object.entries(SHIFT_TAB))
     assert.equal(press(marked, false), left, name);
 });
 
 test("a nested item reads as nested in the list the message renders", async () => {
-  await loadMarkdown();
   const nested = press("- one\n- |two", true);
   const levels = placedMarkdownTokens(nested)
     .filter(({ token }) => token.type === "list_item_open")

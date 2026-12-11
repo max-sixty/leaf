@@ -7,11 +7,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import test from "node:test";
 
-import {
-  loadMarkdown,
-  placedMarkdownTokens,
-  renderMarkdown,
-} from "/runtime/lib/markdown.js";
+import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
 import { loadFieldEditor } from "/runtime/annotations/composing/field-editor.js";
 import { EditorView, keymap } from "/vendor/codemirror.esm.js";
 
@@ -70,7 +66,6 @@ for (const message of [true, false]) {
 test("Enter continues the indented code a Markdown body reads, as a file does", async () => {
   // The field reads its words as the body it edits does, where four spaces after a
   // blank line open code, so Return writes the code's next line rather than a break.
-  assert.equal(await loadMarkdown(), true);
   const source = "Run:\n\n    code";
   assert.deepEqual(await enterAfterCode(source, { message: false }), {
     handled: true,
@@ -210,7 +205,6 @@ async function draftField(source, caret = source.length, message = true) {
 
 const LEFT = "```\ncode\n```\nafter";
 test("a fence is left by typing its marks, or by Down from the draft's last line", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [name, keys, expected] of [
     ["marks ending the code's last line", "```⏎code```after", LEFT],
     ["marks, then Shift+Enter", "```⏎code```⏎after", LEFT],
@@ -238,7 +232,6 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
 });
 
 test("Down leaves the indented code a body reads", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [source, expected] of [
     ["Run:\n\n    code", "Run:\n\n    code\n\nafter"],
     ["> Run:\n>\n>     code\n>     ", "> Run:\n>\n>     code\n> \n> after"],
@@ -252,7 +245,6 @@ test("Down leaves the indented code a body reads", async () => {
 });
 
 test("a paste keeps a fence's marks and its containers", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [name, source, pasted, expected] of [
     ["after the opening marks", "```", "one\ntwo", "```\none\ntwo"],
     ["after the opening marks, one word", "```", "one", "```\none"],
@@ -366,8 +358,7 @@ function sentBlocks(source, renderMarkdown) {
 }
 
 test("what a draft's keys meant is what its message holds", async () => {
-  const { loadMarkdown, renderMarkdown } = await import("/runtime/lib/markdown.js");
-  assert.equal(await loadMarkdown(), true);
+  const { renderMarkdown } = await import("/runtime/lib/markdown.js");
   for (const draft of DRAFTS) {
     const steps = keysOf(draft);
     const keys = steps
@@ -413,7 +404,6 @@ const pressReturn = (field) =>
     .some((binding) => binding.run?.(field.view));
 
 test("Return beside a formatted paragraph's words keeps its markup with them", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [source, caret, typed] of [
     // Before the first word, the paragraph moves down one line and the caret stays before its markup.
     ["Alpha\n\n**Bravo**", 9, "Alpha\n\n\nX**Bravo**"],
@@ -485,20 +475,17 @@ for (const [inside, whole] of [
   ["![link▏](/long-target)", "![link](/long-target)"],
 ]) {
   test(`Return splits a heading after ${inside}`, async () => {
-    assert.equal(await loadMarkdown(), true);
     await checkDraftEdit(`# A ${inside} B`, pressReturn, `# A ${whole}\n\n▏B`);
   });
 }
 
 for (const delimiter of ["\\", "  "]) {
   test(`pasting a heading after a ${JSON.stringify(delimiter)} hard break`, async () => {
-    assert.equal(await loadMarkdown(), true);
     await checkDraftEdit(`A${delimiter}\n▏`, "word\n---", "A\n\nword\n---▏");
   });
 }
 
 test("pasting two lines into quoted indented code keeps the following code", async () => {
-  assert.equal(await loadMarkdown(), true);
   await checkDraftEdit(
     ">     A\n>     ▏\n>     B",
     "x\nout",
@@ -520,7 +507,6 @@ test("pasting two lines into quoted indented code keeps the following code", asy
 });
 
 test("pasting in an item's code preserves the pasted indentation and following line", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [start, indent, original = indent, extra = "  "] of [
     ["- a\n\n", "      "],
     ["10. a\n\n", "        "],
@@ -538,7 +524,6 @@ test("pasting in an item's code preserves the pasted indentation and following l
 });
 
 test("Return splits blocks and headings with a blank line; Shift+Enter writes a hard break", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [name, source, action, expected] of [
     ["Return splits a paragraph", "Alpha. ▏Bravo.", pressReturn, "Alpha.\n\n▏Bravo."],
     [
@@ -800,7 +785,6 @@ test("Return splits blocks and headings with a blank line; Shift+Enter writes a 
 });
 
 test("Backspace over a hard break keeps the surrounding source when it still reads", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [source, expected] of [
     ["A \\\n▏B", "A ▏B"],
     ["A\\\n▏\\_part_", "A▏\\_part_"],
@@ -812,7 +796,6 @@ test("Backspace over a hard break keeps the surrounding source when it still rea
 });
 
 test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
-  assert.equal(await loadMarkdown(), true);
   const LIST = "Intro.\n\n- first item\n- second item\n- third item";
   const SECOND = LIST.indexOf(" item\n- third") + 5;
   const CODE = "Before.\n\n```py\nx = 1\n```";
@@ -2456,7 +2439,6 @@ const ENUMERATED_DRAFTS = [
 ];
 
 test("bounded-exhaustive edits hold R1–R6 across block forms, carets, and modes", async () => {
-  assert.equal(await loadMarkdown(), true);
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   /** @type {Map<string, { count: number, first: string }>} */
   const failures = new Map();
@@ -2521,7 +2503,6 @@ test("bounded-exhaustive edits hold R1–R6 across block forms, carets, and mode
 });
 
 test("non-collapsed selections across hidden markup and blocks hold R1–R6", async () => {
-  assert.equal(await loadMarkdown(), true);
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   /** @type {Map<string, { count: number, first: string }>} */
   const failures = new Map();
@@ -2585,7 +2566,6 @@ test("non-collapsed selections across hidden markup and blocks hold R1–R6", as
 });
 
 test("file-mode block splits, Enter/Shift+Enter round-trips with caret, and blank-line list margins", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const [source, caret, expectBlocksDelta, backspaces] of [
     ["Alpha.Bravo.", 6, 1, 1],
     ["# HeadingWords", 9, 1, 1],
@@ -2722,7 +2702,6 @@ test("file-mode block splits, Enter/Shift+Enter round-trips with caret, and blan
 });
 
 test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both modes", async () => {
-  assert.equal(await loadMarkdown(), true);
   const reachShapes = [
     "# Heading",
     "## Subheading",
@@ -2867,7 +2846,6 @@ test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both 
 });
 
 test("typing multi-block documents from empty keeps R1 and matches rendered blocks", async () => {
-  assert.equal(await loadMarkdown(), true);
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const typedDocuments = [
     {
@@ -2919,7 +2897,6 @@ test("typing multi-block documents from empty keeps R1 and matches rendered bloc
 });
 
 test("cut/paste and copy/paste round-trip single-line and whole-block selections", async () => {
-  assert.equal(await loadMarkdown(), true);
   const clipCases = [
     ["# Title\n\nBody text", 2, 7],
     ["# Title\n\nBody text", 0, 18],
@@ -2962,7 +2939,6 @@ test("cut/paste and copy/paste round-trip single-line and whole-block selections
 });
 
 test("the field's keys keep their promises over generated drafts", async () => {
-  assert.equal(await loadMarkdown(), true);
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const start = Number(process.env.LEAF_FUZZ_SEED ?? 11);
   const next = random(start);
@@ -3035,7 +3011,6 @@ test("the field's keys keep their promises over generated drafts", async () => {
 });
 
 test("an unchecked task item before inline markup places its whole checkbox", async () => {
-  assert.equal(await loadMarkdown(), true);
   for (const source of [
     "- [ ] **bold**",
     "- [ ] *em*",
@@ -3051,7 +3026,6 @@ test("an unchecked task item before inline markup places its whole checkbox", as
 });
 
 test("a file's formula holds its dollars as the markers round its words", async () => {
-  assert.equal(await loadMarkdown(), true);
   const source = "Cost $`c(x)`$ a request.";
   const placed = placedMarkdownTokens(source, false);
   const words = (/** @type {string} */ type) =>
@@ -3067,7 +3041,6 @@ test("a file's formula holds its dollars as the markers round its words", async 
 });
 
 test("non-enclosing highlights reveal syntax while enclosing highlights and pointer drags hold it collapsed", async () => {
-  assert.equal(await loadMarkdown(), true);
   const source =
     "See [March 2026](https://example.com/1m-context-ga) and `/clear`.\n\n- Alpha\n- Beta";
   const linkStart = source.indexOf("[March");

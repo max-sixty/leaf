@@ -59,7 +59,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
+import { renderedWords } from "/runtime/lib/markdown.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
@@ -114,6 +114,9 @@ const doneAvailable = (state                         )          => {
     ? Boolean(answer.undoable)
     : Boolean(answer?.available);
 };
+
+// The words an option the user added shows (`addedWordsHtml`), which name it.
+const addedWords = (text        ) => renderedWords(addedWordsHtml(text)).trim();
 
 const isSourceOption = (node            )                        =>
   typeof node !== "string" &&
@@ -175,9 +178,6 @@ const OptionsModel = Schema.Struct({
   // The user's own last pick in this tab, remembered beside an in-progress Add draft.
   chose: Schema.NullOr(Schema.Array(Schema.String)),
   numbered: Schema.Array(Schema.String),
-  // Whether the Markdown renderer had loaded as the view last drew the user's added
-  // options, which draw their words as typed until it has.
-  markdown: Schema.Boolean,
 });
 
 const OptionsMessage = UiSchema.TaggedEnum({
@@ -188,7 +188,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   PressedDone: {},
   ToggledSettled: {},
   Revealed: {},
-  LoadedMarkdown: {},
 });
 
 
@@ -263,15 +262,18 @@ const allOptions = (
   });
   const addedEntries                = additions(props.state)
     .filter(({ id }) => !authoredEntries.some((o) => o.id === id))
-    .map(({ id, text }) => ({
-      id,
-      label: markdownWords(text),
-      name: markdownWords(text) || id,
-      value: id,
-      recommended: false,
-      selected: false,
-      ref: null,
-    }));
+    .map(({ id, text }) => {
+      const words = addedWords(text);
+      return {
+        id,
+        label: words,
+        name: words || id,
+        value: id,
+        recommended: false,
+        selected: false,
+        ref: null,
+      };
+    });
   return [...authoredEntries, ...addedEntries];
 };
 
@@ -427,12 +429,10 @@ const choose = (next          , says        ) =>
 
 
 
-
 const renderGroupChildren = (
   h                        ,
   children                       ,
   added                                         ,
-  markdown         ,
   groupId        ,
   offered         ,
   faceById                           ,
@@ -459,7 +459,7 @@ const renderGroupChildren = (
     return [
       AddedOptionItem(h, {
         id,
-        wordsHtml: addedWordsHtml(text, markdown),
+        wordsHtml: addedWordsHtml(text),
         groupId,
         offered,
         face,
@@ -496,7 +496,6 @@ export const Options = Html.component({
     const config = groupConfig($.props);
     return {
       open: $.props.kept?.settledOpen === true,
-      markdown: markdownReady(),
       chose: null,
       numbered: identitiesOf(
         config,
@@ -505,7 +504,6 @@ export const Options = Html.component({
     };
   },
   update: {
-    LoadedMarkdown: ($) => $.evolve({ markdown: true }),
     ReachedAnother: ($) =>
       available($.props.state, "choose")
         ? $.run(ReachAnother.make().pipe(Command.asNoop))
@@ -624,7 +622,6 @@ export const Options = Html.component({
     const authoredIds = authored.map((option) => option.attrs.id ?? "").filter(Boolean);
     const showArgs           = {
       added,
-      markdown: model.markdown,
       collapsed,
       numbered: choosable,
       canChoose,
@@ -659,7 +656,6 @@ export const Options = Html.component({
               h,
               props.children ?? [],
               added,
-              model.markdown,
               groupId,
               offered,
               faceById,
@@ -734,10 +730,6 @@ class GroupLight {
 
   show(args          ) {
     this.args = args;
-    if (args.added.length && !args.markdown)
-      void loadMarkdown().then((loaded) => {
-        if (loaded) this.send(OptionsMessage.LoadedMarkdown());
-      });
     if (args.fresh.length) this.send(OptionsMessage.Numbered({ ids: args.fresh }));
   }
 
@@ -825,7 +817,7 @@ export default defineWidget("lf-options", Options, {
         ...authored.map(
           (option) => optionLabel(readAtom, option) || (option.attrs.id ?? ""),
         ),
-        ...words.map(({ text }) => markdownWords(text)),
+        ...words.map(({ text }) => addedWords(text)),
       ].join(", ") || "No options selected"
     );
   },

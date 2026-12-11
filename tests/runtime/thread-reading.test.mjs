@@ -9,7 +9,6 @@ const { Equal } = await import("/vendor/effect-ui.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
-const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
@@ -341,7 +340,6 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
   // Reached whenever a thread has no title yet, as after a failed title request. The
   // floating panel's row, the margin, Page Map, Questions and the activity feed all name it by
   // this one reading, so none shows the opening's Markdown source and another its words.
-  assert.ok(await loadMarkdown());
   const named = (root, changes = {}) =>
     readThreadRecords([servedThread([root], changes)], NO_DOCUMENT, new Map(), [])[0];
   const user = (extra) =>
@@ -1414,7 +1412,6 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   applicationState.identify(1);
   applicationState.adopt(servedReading("suggestion closes a thread"));
-  await loadMarkdown();
   const owner = document.createElement("section");
   const outlet = document.createElement("div");
   owner.append(outlet);
@@ -1586,9 +1583,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
 
 test("Copy gives an authored message's Markdown, its HTML included, after the public thread reading", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { loadMarkdown } = await import("/runtime/lib/markdown.js");
   adoptRegistry({ $layer: { generation: "authored-copy" } });
-  assert.equal(await loadMarkdown(), true);
   const text = "Agent **words**\n\n<p>A <strong>captured</strong> answer.</p>";
   const source = agent("authored-copy", { kind: "comment", text, html: true });
   const prepared = await prepareAuthoredMessage(source, source.id);
@@ -1610,10 +1605,8 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
 
 test("every surface drawing an authored message receives its shared SourceNodes", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { loadMarkdown } = await import("/runtime/lib/markdown.js");
   const { authoredMessage } = await import("/runtime/records/thread/messages.js");
   adoptRegistry({ $layer: { generation: "authored-multi-copy" } });
-  assert.equal(await loadMarkdown(), true);
   const text = "<p>The multi-copy answer.</p>";
   const source = agent("multi-copy", { kind: "comment", text, html: true });
   const prepared = await prepareAuthoredMessage(source, source.id);

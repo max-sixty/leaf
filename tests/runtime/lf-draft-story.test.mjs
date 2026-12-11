@@ -18,7 +18,6 @@ const rest = {
   typing: false,
   pointed: false,
   armed: false,
-  dressed: null,
 };
 // The save sends the generation of the draft holding its words.
 const saving = RecordAction.make({

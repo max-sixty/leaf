@@ -11,6 +11,24 @@ const { cases } = JSON.parse(
   readFileSync(new URL("../body_text_cases.json", import.meta.url)),
 );
 
+// A Markdown body as the page draws it (records/page-markdown.js, `markdownSource`).
+async function drawnBody(source) {
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
+  const { mountTree } = await import("./mount-tree.mjs");
+  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, markdownSource(source, "md"));
+  await afterDraw(() => {});
+  return {
+    body,
+    close: () => {
+      tree.close();
+      body.remove();
+    },
+  };
+}
+
 test("a data body's text drops its <pre>'s layout and the browser's whitespace alone", () => {
   for (const [body, text] of cases) {
     const widget = document.createElement("lf-code");
@@ -22,9 +40,8 @@ test("a data body's text drops its <pre>'s layout and the browser's whitespace a
 });
 
 test("an agent's message holding HTML places each tag where Python checked it", async () => {
-  const { loadMarkdown, renderAuthoredMarkdown, renderedWords } =
+  const { renderAuthoredMarkdown, renderedWords } =
     await import("/runtime/lib/markdown.js");
-  assert.equal(await loadMarkdown(), true);
   const cases = JSON.parse(
     readFileSync(new URL("../message_html_cases.json", import.meta.url)),
   );
@@ -50,9 +67,8 @@ test("an agent's message holding HTML places each tag where Python checked it", 
 });
 
 test("a rendered Markdown caret keeps its exact source position in long and structured bodies", async () => {
-  const { loadMarkdown, paintMarkdown, markdownSourceOffset } =
+  const { renderMarkdown, markdownSourceOffset } =
     await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
   for (const source of [
     Array.from({ length: 600 }, (_, i) => `**word${i}**`).join(" "),
     "# Heading\n\n- **first**\n- `word300` and [a link](https://example.com)\n\n> final words",
@@ -77,7 +93,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
     "| | B |\n| --- | --- |\n| | **word300** |",
   ]) {
     const body = document.createElement("div");
-    paintMarkdown(body, source);
+    body.innerHTML = renderMarkdown(source, {}, false);
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     let matches = 0;
     for (let node; (node = walker.nextNode());) {
@@ -101,7 +117,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
     ["Run:\n\n    alpha()", "alpha", 10],
   ]) {
     const body = document.createElement("div");
-    paintMarkdown(body, source);
+    body.innerHTML = renderMarkdown(source, {}, false);
     const node = body.querySelector("code").firstChild;
     assert.equal(
       markdownSourceOffset(body, source, node, node.data.indexOf(word), false),
@@ -111,7 +127,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   }
   for (const source of ["\\*word300", "Say **\\*word300**."]) {
     const body = document.createElement("div");
-    paintMarkdown(body, source);
+    body.innerHTML = renderMarkdown(source, {}, false);
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     for (let node; (node = walker.nextNode());) {
       const at = node.data.indexOf("*word300");
@@ -125,7 +141,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   }
   for (const source of ["First\nword300", "First  \nword300"]) {
     const body = document.createElement("div");
-    paintMarkdown(body, source);
+    body.innerHTML = renderMarkdown(source, {}, false);
     // A soft break reads as a file's space, inside the paragraph's one text.
     const node = body.querySelector("p").lastChild;
     const at = node.data.indexOf("word300");
@@ -141,7 +157,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   {
     const source = "sparkjoy&rsquo;s &ldquo;A&rdquo;";
     const body = document.createElement("div");
-    paintMarkdown(body, source);
+    body.innerHTML = renderMarkdown(source, {}, false);
     const node = body.querySelector("p").firstChild;
     assert.equal(node.data, "sparkjoy\u2019s \u201cA\u201d");
     assert.equal(markdownSourceOffset(body, source, node, 8, false), 8);
@@ -154,10 +170,9 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
 });
 
 test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
-  const { loadMarkdown, markdownFileFragment, renderMarkdown } =
+  const { markdownFileFragment, renderMarkdown } =
     await import("/runtime/lib/markdown.js");
   const { pageLinks } = await import("/runtime/records/page-markdown.js");
-  await loadMarkdown();
   const body = document.createElement("div");
   body.innerHTML = renderMarkdown(
     "[text](https://example.com) [](https://example.com) [![alt](/p.png)](https://example.com) [![alt](/p.png) label](https://example.com) [local](/x)",
@@ -179,10 +194,8 @@ test("pageLinks stamps data-lf-external only on external links with non-media co
 });
 
 test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds its source", async () => {
-  const { loadMarkdown, makeMarkdown, markdownSourceOffset } =
+  const { makeMarkdown, markdownSourceOffset } =
     await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
-  const module = await import("/vendor/markdown-it.esm.js");
   // The header's markup spells its visible word in an attribute, a comment and a style
   // before the line that shows it.
   const source = [
@@ -211,7 +224,7 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
   // out (`markdownFileFragment`, whose sanitizer keeps it under happy-dom), and the fold
   // holds the paragraph inside it.
   const body = document.createElement("div");
-  body.innerHTML = makeMarkdown(module, false, true).render(source, {
+  body.innerHTML = makeMarkdown(false, true).render(source, {
     links: {},
   });
   body.querySelector("style")?.remove();
@@ -241,46 +254,8 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
 });
 
 test("Markdown body readings share file dialect, safe destinations and native structure", async () => {
-  const { loadMarkdown, renderMarkdown, renderInlineMarkdown, renderedWords } =
+  const { renderMarkdown, renderInlineMarkdown, renderedWords } =
     await import("/runtime/lib/markdown.js");
-  assert.equal(await loadMarkdown(), true);
-  const cases = JSON.parse(
-    readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),
-  );
-  for (const { source, words, blocks, links, gaps } of cases) {
-    const body = document.createElement("div");
-    body.innerHTML = renderMarkdown(source, {}, false);
-    assert.deepEqual(
-      [...body.children].map((block) => block.localName),
-      blocks,
-      source,
-    );
-    assert.deepEqual(
-      [...body.querySelectorAll("a")].map((link) => ({
-        text: link.textContent,
-        href: link.getAttribute("href"),
-      })),
-      links,
-      source,
-    );
-    assert.equal(
-      renderedWords(body.innerHTML).replace(/\s+/g, " ").trim(),
-      words,
-      source,
-    );
-    // The lines each block stands below what it follows, and after the last one.
-    const counts = (block) =>
-      `${block.localName}:${block.getAttribute("data-lf-gap")}` +
-      (block.hasAttribute("data-lf-trail")
-        ? `/${block.getAttribute("data-lf-trail")}`
-        : "");
-    if (gaps !== undefined)
-      assert.equal(
-        [...body.querySelectorAll("[data-lf-gap]")].map(counts).join(" "),
-        gaps,
-        source,
-      );
-  }
   const body = document.createElement("div");
   // A message reads a `---` under a line as a rule and a line's leading spaces as
   // typed, where a file reads a heading and code.
@@ -337,26 +312,72 @@ test("Markdown body readings share file dialect, safe destinations and native st
 });
 
 test("a draft's answer reads its words as its body draws them, as a file", async () => {
-  const { loadMarkdown, paintMarkdown } = await import("/runtime/lib/markdown.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const { widgetMetaAtom } = await import("/runtime/state/widget-output.js");
-  assert.equal(await loadMarkdown(), true);
   await import("../../packages/default/widgets/lf-draft.js");
   const source = "Title\n=====\n\nRun:\n\n    make";
-  const body = document.createElement("div");
-  paintMarkdown(body, source);
-  const collapsed = (text) => text.replace(/\s+/g, " ").trim();
-  assert.equal(collapsed(body.textContent), "Title Run: make");
-  assert.equal(
-    collapsed(readAtom(widgetMetaAtom("lf-draft")).answerWords(source)),
-    collapsed(body.textContent),
+  const drawn = await drawnBody(source);
+  try {
+    const collapsed = (text) => text.replace(/\s+/g, " ").trim();
+    assert.equal(collapsed(drawn.body.textContent), "Title Run: make");
+    assert.equal(
+      collapsed(readAtom(widgetMetaAtom("lf-draft")).answerWords(source)),
+      collapsed(drawn.body.textContent),
+    );
+  } finally {
+    drawn.close();
+  }
+});
+
+test("a Markdown body draws the words, blocks, links and line gaps Python reads", async () => {
+  const markdownCases = JSON.parse(
+    readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),
   );
+  for (const { source, words, blocks, links, gaps } of markdownCases) {
+    const drawn = await drawnBody(source);
+    try {
+      const { body } = drawn;
+      // A line break reads as the space between its words, as passages read one.
+      const read = body.cloneNode(true);
+      for (const br of read.querySelectorAll("br")) br.replaceWith(" ");
+      assert.equal(read.textContent.replace(/\s+/g, " ").trim(), words, source);
+      assert.deepEqual(
+        [...body.children].map((block) => block.localName),
+        blocks,
+        source,
+      );
+      assert.deepEqual(
+        [...body.querySelectorAll("a")].map((link) => ({
+          text: link.textContent,
+          href: link.getAttribute("href"),
+        })),
+        links,
+        source,
+      );
+      // The lines each block stands below what it follows, and after the last one.
+      if (gaps !== undefined)
+        assert.equal(
+          [...body.querySelectorAll("[data-lf-gap]")]
+            .map(
+              (block) =>
+                `${block.localName}:${block.getAttribute("data-lf-gap")}` +
+                (block.hasAttribute("data-lf-trail")
+                  ? `/${block.getAttribute("data-lf-trail")}`
+                  : ""),
+            )
+            .join(" "),
+          gaps,
+          source,
+        );
+    } finally {
+      drawn.close();
+    }
+  }
 });
 
 test("bare file names in Markdown stay text while explicit links remain links", async () => {
-  const { loadMarkdown, renderMarkdown, renderInlineMarkdown } =
+  const { renderMarkdown, renderInlineMarkdown } =
     await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
   const source =
     "Edit setup.py and notes.md, then run install.sh. Visit https://example.com, <https://example.org>, or [docs](https://docs.example.com).";
   for (const html of [renderMarkdown(source), renderInlineMarkdown(source)]) {
@@ -377,9 +398,7 @@ test("bare file names in Markdown stay text while explicit links remain links", 
 });
 
 test("editor tokens retain native constructs and exact source syntax after parser joining", async () => {
-  const { loadMarkdown, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
+  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
   const source =
     "***nested*** and `code` [**label**](https://example.com) ~~gone~~ H~2~O \\*";
   const constructs = placedMarkdownTokens(source).filter(
@@ -478,8 +497,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
 });
 
 test("a message's fence shows the words on its opening line, and a file's reads them as its info", async () => {
-  const { loadMarkdown, renderMarkdown } = await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
+  const { renderMarkdown } = await import("/runtime/lib/markdown.js");
   const code = (source, message) => {
     const body = document.createElement("div");
     body.innerHTML = renderMarkdown(source, {}, message);
@@ -503,9 +521,7 @@ test("a message's fence shows the words on its opening line, and a file's reads 
 });
 
 test("block markers retain native source spans inside containers and fences", async () => {
-  const { loadMarkdown, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
+  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
   for (const [source, expected] of [
     [
       "> - # Heading ##",
@@ -549,9 +565,7 @@ test("block markers retain native source spans inside containers and fences", as
 });
 
 test("a list item records the indent its later lines stand at past its container's", async () => {
-  const { loadMarkdown, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
+  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
   for (const [source, expected] of [
     ["- a", [2]],
     ["10. a", [4]],
@@ -572,10 +586,9 @@ test("a list item records the indent its later lines stand at past its container
     );
 });
 
-test("preloading an arriving Markdown widget preserves its exact authored body", async () => {
+test("walking an arriving Markdown widget leaves its authored body as written", async () => {
   const { registry } = await import("/runtime/state/registry.js");
-  const { loadWidgetDependencies } = await import("/runtime/records/widget-loader.js");
-  const { formatDeclaredMarkdown } = await import("/runtime/records/page-markdown.js");
+  const { buildPageSource } = await import("/runtime/records/leaf-root.js");
   const { dataBody } = await import("/runtime/lib/data-body.js");
   registry["lf-source-contract"] = {
     content: "markdown",
@@ -588,21 +601,25 @@ test("preloading an arriving Markdown widget preserves its exact authored body",
       )
       .querySelector("main");
     const authored = source.innerHTML;
-    await loadWidgetDependencies(source);
-    assert.equal(source.innerHTML, authored);
-    assert.equal(
-      dataBody(source.firstElementChild),
-      "```\n    code\n```\n\n**Words**  \n",
-    );
-    const arrival = document.importNode(source.firstElementChild, true);
-    formatDeclaredMarkdown(arrival);
-    assert.equal(arrival.querySelector("pre").textContent, "    code\n");
-    assert.equal(arrival.querySelector("strong").textContent, "Words");
+    const [host] = buildPageSource(source);
     assert.equal(
       source.innerHTML,
       authored,
       "presentation must not consume revision source",
     );
+    assert.equal(
+      dataBody(source.firstElementChild),
+      "```\n    code\n```\n\n**Words**  \n",
+    );
+    const [body] = host.children.filter((child) => typeof child !== "string");
+    assert.equal(body.attrs.class, "lf-markdown-body");
+    const shown = body.children.filter((child) => typeof child !== "string");
+    assert.deepEqual(
+      shown.map((block) => block.tag),
+      ["pre", "p"],
+    );
+    assert.equal(shown[0].markup, "<code>    code\n</code>");
+    assert.deepEqual(shown[1].children[0].tag, "strong");
   } finally {
     delete registry["lf-source-contract"];
   }
@@ -610,20 +627,24 @@ test("preloading an arriving Markdown widget preserves its exact authored body",
 
 test("Markdown paragraphs keep reading grain while annotations retain the authored host", async () => {
   const { registry } = await import("/runtime/state/registry.js");
-  const { loadDeclaredMarkdown, formatDeclaredMarkdown } =
-    await import("/runtime/records/page-markdown.js");
+  const { buildPageSource } = await import("/runtime/records/leaf-root.js");
+  const { mountTree } = await import("./mount-tree.mjs");
+  const { afterDraw } = await import("/runtime/readings/effect-root.js");
   const { annotationAt } = await import("/runtime/readings/anchor-resolution.js");
   const { blockAt, elementReading } = await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   registry["lf-seat-contract"] = {
     content: "markdown",
   };
+  const page = document.createElement("div");
+  document.body.append(page);
+  const written = document.createElement("template");
+  written.innerHTML =
+    '<lf-seat-contract id="authored-seat"><pre>First **words**.\n\n- Second words.</pre></lf-seat-contract>';
+  const tree = mountTree(page, buildPageSource(written.content));
   try {
-    const host = document.createElement("lf-seat-contract");
-    host.id = "authored-seat";
-    host.innerHTML = "<pre>First **words**.\n\n- Second words.</pre>";
-    await loadDeclaredMarkdown(host);
-    formatDeclaredMarkdown(host);
+    await afterDraw(() => {});
+    const host = page.querySelector("#authored-seat");
     const first = host.querySelector("strong").firstChild;
     const second = host.querySelector("li").firstChild;
     assert.equal(blockAt(first), host.querySelector("p"));
@@ -635,14 +656,14 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
     authoredParagraph.textContent = "Ordinary prose.";
     assert.equal(annotationAt(authoredParagraph.firstChild), authoredParagraph);
   } finally {
+    tree.close();
+    page.remove();
     delete registry["lf-seat-contract"];
   }
 });
 
 test("a table cell's words stand in its own row, inside quotes and items", async () => {
-  const { loadMarkdown, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
+  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
   for (const source of [
     ">\n| a |\n| - |\n| Total |",
     "> | a |\n> | - |\n> | Total |",
@@ -661,9 +682,8 @@ test("a table cell's words stand in its own row, inside quotes and items", async
 });
 
 test("a table cell's words and a caret in them stand in its own cell, past the pipes it escapes", async () => {
-  const { loadMarkdown, paintMarkdown, markdownSourceOffset, placedMarkdownTokens } =
+  const { renderMarkdown, markdownSourceOffset, placedMarkdownTokens } =
     await import("/runtime/lib/markdown.js");
-  await loadMarkdown();
   for (const cells of [
     ["\\|", "\\|"],
     ["a\\|b\\|c", "d\\*e", "`f\\|g`", "\\`", "\\|"],
@@ -683,7 +703,7 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
       source,
     );
     const body = document.createElement("div");
-    paintMarkdown(body, source, {});
+    body.innerHTML = renderMarkdown(source, {}, false);
     for (const [index, cell] of body.querySelectorAll("th").entries()) {
       const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
       const offset = markdownSourceOffset(
@@ -696,5 +716,26 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
       const [from, to] = spans[index];
       assert.ok(from < offset && offset <= to, `${source}: cell ${index} at ${offset}`);
     }
+  }
+});
+
+test("a Markdown body edited from a formula into plain code draws the code's words", async () => {
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
+  const { mountTree } = await import("./mount-tree.mjs");
+  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, markdownSource("Value $`x^2`$ here.", "md"));
+  try {
+    await afterDraw(() => {});
+    tree.revise(markdownSource("Value `x^3` here.", "md"));
+    await afterDraw(() => {});
+    assert.equal(body.querySelector("code").textContent, "x^3");
+    tree.revise(markdownSource("Value $`x^4`$ here.", "md"));
+    await afterDraw(() => {});
+    assert.equal(body.querySelector("code").textContent, "x^4");
+  } finally {
+    tree.close();
+    body.remove();
   }
 });

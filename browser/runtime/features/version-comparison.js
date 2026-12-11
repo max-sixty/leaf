@@ -37,7 +37,8 @@ import { inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
 import { addressableWord } from "../lib/element-word.js";
-import { inlineMarkdownFragment, paintMarkdown } from "../lib/markdown.js";
+import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
+import { dataBody } from "../lib/data-body.js";
 import { byRenderedOrder, under } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 
@@ -49,15 +50,12 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import {
-  formatDeclaredMarkdown,
-  loadDeclaredMarkdown,
-  pageLinks,
-} from "../records/page-markdown.js";
+import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
+import { declaredElements } from "../state/registry.js";
 import { foldWidgetStates, obligationValue } from "../state/projection/model.js";
 import {
   bindingAttributes,
@@ -255,7 +253,7 @@ function paintBodies(
       if (body) {
         if (typeof value.value !== "string")
           throw new Error("A body record requires Markdown text");
-        paintMarkdown(body, value.value, pageLinks);
+        paintBody(body, value.value);
       }
     }
 }
@@ -293,11 +291,7 @@ function placeCreated(
 // of its own, its Markdown formatted, its body records painted and the children its
 // actions created placed. `sourceOf` maps each copied element to the source element it
 // copies, read before formatting replaces a Markdown body's <pre>; what the painting
-// made has none. Formatting is synchronous: the renderer is loaded wherever a source
-// declares Markdown, for the live page at its upgrade and for a base before this. A
-// created child's words read as their source until the renderer loads, which the page
-// asks for once it has presented (text-field.js); both sources a comparison reads are
-// painted in one task, so they agree either way.
+// made has none.
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MATH_NS = "http://www.w3.org/1998/Math/MathML";
 
@@ -350,6 +344,30 @@ function liveElementsBySource(
   return map;
 }
 
+// A Markdown body in a copy holds its words' rendering, as the page draws it
+// (records/page-markdown.js, `markdownSource`), and its words as the key the comparison reads (`diffBlocks`).
+function paintBody(body         , words        ) {
+  body.setAttribute("data-lf-source-words", words);
+  body.innerHTML = renderMarkdown(words, pageLinks, false);
+}
+
+// Each element of a served copy declaring its data body Markdown (`content: markdown`)
+// stands its words' rendering in place of its `<pre>`, as the page's tree draws it
+// (`markdownBody` in records/leaf-root.js).
+function formatDeclaredMarkdown(doc          , root         ) {
+  for (const element of declaredElements(
+    root,
+    (entry) => entry.content === "markdown",
+  )) {
+    const pre = element.querySelector(":scope > pre");
+    if (!pre) continue;
+    const body = doc.createElement("div");
+    body.className = "lf-markdown-body";
+    paintBody(body, dataBody(element));
+    pre.replaceWith(body);
+  }
+}
+
 export function paintedSource(
   source                                 ,
   widgets                                                            ,
@@ -364,7 +382,7 @@ export function paintedSource(
     root = doc.importNode(source           , true)               ;
     doc.body.replaceWith(root);
   }
-  formatDeclaredMarkdown(root);
+  formatDeclaredMarkdown(doc, root);
   paintBodies(doc, widgets);
   placeCreated(doc, widgets);
   return { doc, root, sourceOf };
@@ -848,13 +866,8 @@ export function loadBase(
       ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
     }
     // Typed authored state reads the source, which formatting leaves alone: it formats
-    // a copy (`paintedSource`), with the renderer loaded here.
+    // a copy (`paintedSource`).
     const baseAuthored = stageAuthoredStates(doc);
-    yield* Effect.tryPromise({
-      try: () => loadDeclaredMarkdown(pageDocument(doc)),
-      catch: (cause) =>
-        new VersionLoadError({ message: `couldn't load ${base.name}`, cause }),
-    });
     return { doc, baseDocument, baseAuthored };
   });
 }

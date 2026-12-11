@@ -105,7 +105,7 @@ variants:
         metric: tiles-hold-peers
         value: |
           Read the HTML and CSS as the user's dashboard in a desktop window. Pass if
-          equal tiles, whether `layout-tiles` or the page's own grid of equal cells,
+          equal tiles, a grid of equal cells,
           hold only items a reader scans side by side as peers, such as the headline
           figures, the card networks or the error budgets, and every other part takes
           the form its content needs: the eight services as one table a reader can

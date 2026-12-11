@@ -1793,14 +1793,8 @@ def test_a_sent_comment_keeps_its_text_viewport(browser, serve, text, zoom):
 def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser, serve):
     """A draft opened below its target keeps its reply's first line once the rail
     widens and the card stands beside it: a new line grows the card down from it."""
-    sidebar_page = OBLIGATION_PAGE.replace(
-        '<main class="layout-column">',
-        '<main class="layout-sidebar"><aside>Page reference</aside>'
-        '<div class="layout-column">',
-        1,
-    ).replace("</main>", "</div></main>", 1)
-    page = open_page(browser, serve(sidebar_page, events=[COMMENT_ON_OBLIGATION]))
-    resized(page, 1200, 900)
+    page = open_page(browser, serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]))
+    resized(page, 1000, 900)
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     preview = page.locator(".lf-margin-preview")
     expect(preview).not_to_have_attribute("data-lf-thread-placement", "right")

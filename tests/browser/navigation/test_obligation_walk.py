@@ -47,6 +47,7 @@ from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
+from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -966,24 +967,26 @@ def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
 def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it_lands_alone(
     request, serve, engine
 ):
-    """`d m` typed quickly, on a sidebar page whose stuck track holds the ask, ends where
-    the same keys typed slowly end: `d`'s glide carries the track up only until it
-    sticks, so the ask stands in the window where the glide leaves it and `m` moves the
-    page nowhere `d` doesn't. Counted as riding the whole glide, the ask read as leaving
-    the window above, and `m` pulled the page back most of the way to the top."""
+    """`d m` typed quickly, on a page whose aside sticks beside the body holding the ask,
+    ends where the same keys typed slowly end: `d`'s glide carries the aside up only
+    until it sticks, so the ask stands in the window where the glide leaves it and `m`
+    moves the page nowhere `d` doesn't. Counted as riding the whole glide, the ask read
+    as leaving the window above, and `m` pulled the page back most of the way to the
+    top."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
     )
     source = leaf_page(
         "An ask in the track",
+        f"<header><h1>Release review</h1></header><article>{paragraphs}</article>"
         '<aside id="track">'
         '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>'
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
-        "<p>Notes beside the ask.</p></aside>"
-        f'<article class="layout-column"><h1>Release review</h1>{paragraphs}</article>',
-        layout="sidebar",
+        "<p>Notes beside the ask.</p></aside>",
+        head=KEPT_IN_VIEW,
+        layout=None,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1400, 700)
@@ -1020,26 +1023,27 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
 def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_down(
     request, serve, engine
 ):
-    """`g g m` typed quickly, on a sidebar page whose stuck track holds the ask just
-    above the window's foot, ends where the same keys typed slowly end. `g g`'s glide to
-    the top takes the track's own place back past the line it sticks at, so the track
-    comes down with the page and carries the ask past the foot, and `m` brings it back.
-    Read as staying stuck, the ask stood whole where the glide leaves it, and `m` left
-    it under the foot."""
+    """`g g m` typed quickly, on a page whose aside sticks beside the body holding the ask
+    just above the window's foot, ends where the same keys typed slowly end. `g g`'s
+    glide to the top takes the aside's own place back past the line it sticks at, so the
+    aside comes down with the page and carries the ask past the foot, and `m` brings it
+    back. Read as staying stuck, the ask stood whole where the glide leaves it, and `m`
+    left it under the foot."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
     )
     source = leaf_page(
         "An ask a released track carries",
+        f"<header><h1>Release review</h1></header><article>{paragraphs}</article>"
         '<aside id="track">'
         '<div id="before" style="height: 300px"></div>'
         '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>'
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
-        "</aside>"
-        f'<article class="layout-column"><h1>Release review</h1>{paragraphs}</article>',
-        layout="sidebar",
+        "</aside>",
+        head=KEPT_IN_VIEW,
+        layout=None,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1400, 700)

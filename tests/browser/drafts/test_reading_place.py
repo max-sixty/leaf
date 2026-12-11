@@ -457,15 +457,14 @@ def test_a_bounded_box_holds_its_place_while_its_layout_settles(browser, serve):
         serve(
             leaf_page(
                 "Held box",
-                '<h1>Held box</h1><section id="log" style="height: 400px;'
+                '<h1>Held box</h1><lf-pane id="log-pane" label="Log">'
+                '<section id="log" style="height: 400px;'
                 f' overflow: auto; overflow-anchor: none"><div id="late"></div>{lines}'
-                "</section>" + "<p>After the log.</p>" * 40,
+                "</section></lf-pane>" + "<p>After the log.</p>" * 40,
             )
         ),
     )
     resized(page, 1200, 800)
-    rendered(page)
-    page.locator("#log").evaluate("body => body.setAttribute('data-lf-scroll', 'log')")
     rendered(page)
     box = page.locator("#log").bounding_box()
     page.mouse.move(box["x"] + 40, box["y"] + 100)

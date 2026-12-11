@@ -327,10 +327,8 @@ def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus
     all three back. The window's case asks its height, which no box's size follows. A
     table first drawn when its disclosure opens is read in the size delivery that draws
     it, and a script announcing from a size delivery is heard, both without a
-    ResizeObserver loop. A column's sidebar the page loads seated in the margin, where
-    the Layout makes it scroll, takes its stop as one the window widened into the
-    margin does. A size container a page animates for as long as it plays holds back
-    neither the others nor the page's settling, though a script announces it."""
+    ResizeObserver loop. A size container a page animates for as long as it plays holds
+    back neither the others nor the page's settling, though a script announces it."""
     wide = '<div class="wide">A block held to nine hundred pixels wide.</div>'
     page = open_page(
         browser,
@@ -400,27 +398,6 @@ def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus
     page.locator("#more > summary").click()
     # The theme scrolls a table only sideways, which the slot reads as `across`.
     expect(page.locator("#drawn")).to_have_attribute("data-lf-scrolls", "across")
-
-    entries = "".join(f"<li>Sidebar entry {n}</li>" for n in range(40))
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Seated sidebar",
-                f'<aside id="side"><ul>{entries}</ul></aside>'
-                '<div class="layout-column"><h1>Seated sidebar</h1>'
-                + "<p>Filler.</p>" * 30
-                + "</div>",
-                layout="sidebar",
-            )
-        ),
-        context=browser.new_context(viewport={"width": 1600, "height": 900}),
-    )
-    side = page.locator("#side")
-    expect(side).to_have_css("position", "sticky")
-    assert side.evaluate("el => el.scrollHeight > el.clientHeight")
-    page.keyboard.press("Tab")
-    expect(side).to_be_focused()
 
 
 def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
@@ -1318,9 +1295,9 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
 ):
     """Contents must be available before the reader works through this long review.
 
-    The authored reading order puts navigation first and supporting evidence in the
-    article. An outline placed after the complete PR facts and history would, when the
-    tracks stack, also come after the entire article.
+    The authored reading order puts the contents before the article, so on a phone,
+    where they open as a disclosure in the flow, they come before the review rather
+    than after it.
     """
     source = named_source("pr-walkthrough")
     url = serve(source)
@@ -1342,14 +1319,17 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     expect(first).to_be_in_viewport()
     if width < 500:
         assert (
-            page.locator("#pr-contents-panel").bounding_box()["y"]
+            navigation.bounding_box()["y"]
             < (page.locator("#pr-body").bounding_box()["y"])
         )
 
     # A real pointer press leaves the reader at a later section, with its heading
-    # visible rather than under page chrome. On desktop the same outline persists.
+    # visible rather than under page chrome. On desktop the map's labels show once the
+    # pointer enters its spine, and the map stays in view.
     change = navigation.get_by_role("link", name="Change surface", exact=True)
     expect(change).to_be_in_viewport()
+    if width > 500:
+        navigation.hover()
     change.click()
     expect(page).to_have_url(re.compile(r"#pr-change-surface$"))
     heading = page.locator("#pr-change-surface > h2")

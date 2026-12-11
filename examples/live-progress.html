@@ -7,6 +7,35 @@
       content="Follow an active checkout release through its current state, named checks, rollout steps, traffic ramp, live log, rollback decision, and code changes."
     />
     <style>
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--lf-sp-4) var(--lf-sp-5);
+        align-items: start;
+        max-inline-size: 100rem;
+        margin-inline: auto;
+        padding: var(--lf-page-pad-start) clamp(1rem, 4vw, 3rem);
+        --lf-measure: var(--lf-col);
+      }
+      main > header {
+        grid-column: 1 / -1;
+      }
+      #lp-rollback-region {
+        --lf-bound: none;
+      }
+      @media screen and (width >= 50rem) {
+        main {
+          grid-template-columns: minmax(0, 1fr) 20rem;
+        }
+        #lp-rail {
+          position: sticky;
+          top: calc(var(--lf-top) + var(--lf-sp-4));
+          display: flex;
+          flex-direction: column;
+          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+        }
+      }
+
       #lp-header {
         display: grid;
         gap: var(--lf-sp-3);
@@ -26,7 +55,9 @@
       /* The four numbers stand in one row where the header holds them and two by two
          where it doesn't, never three and one. */
       #lp-status {
+        display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--lf-sp-4);
       }
 
       @media (width < 46rem) {
@@ -234,7 +265,7 @@
     </style>
   </head>
   <body>
-    <main class="layout-sidebar">
+    <main>
       <header id="lp-header">
         <hgroup id="lp-title">
           <p>Production release · checkout-v2</p>
@@ -244,7 +275,7 @@
           </p>
         </hgroup>
 
-        <div class="layout-tiles" id="lp-status">
+        <div id="lp-status">
           <dl id="lp-k-traffic" class="lf-metric">
             <dt>Candidate traffic</dt>
             <dd><strong>25%</strong> <small>paused canary</small></dd>
@@ -605,7 +636,7 @@
       </div>
 
       <aside id="lp-rail">
-        <lf-group id="lp-rollback-region">
+        <lf-group id="lp-rollback-region" data-bound="start">
           <h2>Roll back now, or hold for Ledger’s trace?</h2>
           <p>
             Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),

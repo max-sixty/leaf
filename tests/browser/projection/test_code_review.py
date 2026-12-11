@@ -1155,7 +1155,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
             "source comment draft",
             '<div><h1 id="title">Review</h1>'
             '<lf-text-document id="source" source="document"></lf-text-document></div>',
-            layout="sidebar",
+            layout=None,
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "document", "Original source words.")

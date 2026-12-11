@@ -1284,6 +1284,14 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs="lf-file-tree",
     ),
+    "prose-fold": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-prose-diff .lf-prose-diff-fold > summary"),
+        each=False,
+        after=100,
+        needs="lf-prose-diff",
+    ),
     "film-step": Input(
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),

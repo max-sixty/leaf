@@ -5,21 +5,21 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, which a view draws as the page's Source data
-   (records/page-markdown.js, `markdownSource`), and `inlineMarkdownFragment` and
-   `markdownFileFragment` return a fragment. Each is safe for any source, since it
+   A renderer returns an HTML string, and `markdownBodyFragment` and
+   `inlineMarkdownFragment` return an inert fragment, which a view walks into Source
+   (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
-   raw HTML, and `markdownFileFragment`, which keeps a file's HTML but its script. A
-   destination the reading doesn't admit leaves its words and no link. The caller passes
-   `links` (`MarkdownLinks`), which say how to write each link and picture the reading
-   admits: `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`,
-   from `/runtime/widget-api.js`.
+   raw HTML; a file's reading with its HTML is the default package's
+   `/widgets/markdown-file.js`. A destination the
+   reading doesn't admit leaves its words and no link. The caller passes `links`
+   (`MarkdownLinks`), which say how to write each link and picture the reading admits:
+   `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`, from
+   `/runtime/widget-api.js`.
 
    The parser loads with this module, so every reading is a function of its source,
    ready the first time a view draws it. */
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
-
 
 
 /** How a host writes the links and pictures a reading admits. `link(href, children)` gives
@@ -64,9 +64,6 @@ import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 
 
 
-const escapeHtml = (text        ) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 // `message` picks the reading. A message keeps each line break its writer typed, and
 // reads neither a line's leading spaces as code nor a `---` under a line as a heading's
 // underline, since a person typing a message rarely means either; a fence is a
@@ -92,55 +89,15 @@ export const renderMarkdown = (
 // Markdown.
 export const renderAuthoredMarkdown = (text        , links               ) =>
   (authored ??= makeMarkdown(true, true)).render(text, { links });
-// A Markdown file with the HTML its author wrote, so a README's folds, pictures, styles
-// and centred headers draw. DOMPurify's defaults take out what would run script, which
-// would act as the user on the page, and elements HTML doesn't define, such as Leaf's
-// widgets, whose controls would act for the page. A `data-` attribute goes
-// too, since Leaf's own marks are spelled so, and a file's would speak for Leaf. Only a
-// file's preview reads a file so. A draft's body shows a tag as the words that spell
-// it, since the server draws a body too (`leaf.source.passages.markdown_markup`) and
-// has no sanitizer. The host's `links` apply after the sanitizer, to each link and
-// picture of the file's HTML as of its Markdown, so what they add is the host's. The
-// rest of a file's HTML draws in the page's own tree, so a hostile file can still
-// restyle or cover the page, with a `<style>` or a fixed box, point a `<label for>` at
-// a page control, or take the tab elsewhere with a form, as a link can. Only a
-// document of its own would stop that, and comments couldn't reach inside one; a list
-// of tags to forbid would stop some of it and leave the rest, as GitHub's did.
-export async function markdownFileFragment(
+// A Markdown body's reading (`renderMarkdown`, a file's, showing each tag as the words
+// that spell it) as an inert fragment, which the page and a draft walk into Source
+// (records/page-markdown.js, `markdownSource`).
+export function markdownBodyFragment(
   text        ,
   links               ,
-)                            {
-  const parser = (fileHtml ??= makeMarkdown(false, true));
-  const env = { links: {} };
-  const tokens = parser.parse(text, env);
-  const markup = parser.renderer.render(tokens, parser.options, env);
+)                   {
   const parsed = document.createElement("template");
-  parsed.innerHTML = tokens.some(holdsHtml)
-    ? (await sanitizer()).sanitize(markup, { ALLOW_DATA_ATTR: false })
-    : markup;
-  for (const link of parsed.content.querySelectorAll("a[href]")) {
-    const children                                        = [];
-    for (const node of link.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) children.push(node.textContent ?? "");
-      else if (node.nodeType === Node.ELEMENT_NODE)
-        children.push({ tag: (node           ).localName });
-    }
-    for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href")          , children) ?? {},
-    ))
-      link.setAttribute(name, value);
-  }
-  // An image of an HTML `<picture>` stays its own, since its sources choose among
-  // themselves only while it stands in the `<picture>`.
-  const picture = links.picture;
-  if (picture)
-    for (const image of parsed.content.querySelectorAll("img")) {
-      if (image.parentElement?.localName === "picture") continue;
-      // `picture` may move the image into what it returns, so that takes its place.
-      const place = image.ownerDocument.createTextNode("");
-      image.before(place);
-      place.replaceWith(picture(image));
-    }
+  parsed.innerHTML = renderMarkdown(text, links, false);
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
@@ -922,24 +879,6 @@ function inlineFormulas(state           ) {
   }
 }
 
-// The sanitizer of a file's HTML (`markdownFileFragment`), loaded for the first file
-// that holds some (`holdsHtml`).
-let purifier                                ;
-const sanitizer = () =>
-  (purifier ??= import("/vendor/purify.esm.js").then(
-    ({ DOMPurify }) => DOMPurify,
-    (error) => {
-      // A later draw tries again.
-      purifier = undefined;
-      throw error;
-    },
-  ));
-
-const holdsHtml = (token             )          =>
-  token.type === "html_block" ||
-  token.type === "html_inline" ||
-  Boolean(token.children?.some(holdsHtml));
-
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`), which
 // passages.py reads the same (`markdown_dialect`).
 export function makeMarkdown(message         , html          = false) {
@@ -1109,7 +1048,7 @@ export function makeMarkdown(message         , html          = false) {
       true,
     );
     token.attrSet("alt", alt);
-    if (href === null) return escapeHtml(alt);
+    if (href === null) return markdown.utils.escapeHtml(alt);
     const markup = renderer.renderToken(tokens, at, options);
     const picture = linksOf(env)?.picture;
     // The image stands in the parser's inert template document, where its source
@@ -1125,7 +1064,6 @@ export function makeMarkdown(message         , html          = false) {
 let messageParser                        ;
 let fileParser                        ;
 let authored                        ;
-let fileHtml                        ;
 const dialect = (message         ) =>
   message
     ? (messageParser ??= makeMarkdown(true))

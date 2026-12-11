@@ -385,10 +385,12 @@ def trace_journey() -> dict:
     return json.loads(source.read_text())["release-journey"]
 
 
-def prose_sections(n: int, track: str = "") -> str:
+def prose_sections(n: int, contents: bool = False) -> str:
     """`n` sections of headings and paragraphs after one ask, each naming `WORD`: the
-    document grows, and the widgets don't. `track` is what a sidebar beside it holds,
-    if anything."""
+    document grows, and the widgets don't. With `contents`, the page is a reading
+    column with an `lf-toc` after its title: a row, a marker and a heading the reading
+    position follows for each section, so the map's fitting and the reading position
+    grow with the outline."""
     sections = "".join(
         f'<section id="s{g}"><h2>Section {g}</h2>'
         f"<p>Some words about the {WORD} of section {g}, enough for a line or two.</p>"
@@ -396,14 +398,13 @@ def prose_sections(n: int, track: str = "") -> str:
         "</section>"
         for g in range(1, n + 1)
     )
-    return page("Prose", ONE_ASK + sections, track)
-
-
-def contents_sections(n: int) -> str:
-    """`prose_sections(n)` beside a track holding an `lf-toc`: a row, a marker and a
-    heading the reading position follows for each of the `n` sections, so the map's
-    fitting and the reading position grow with the outline."""
-    return prose_sections(n, track='<lf-toc id="contents"></lf-toc>')
+    if contents:
+        return page(
+            "Prose",
+            '<lf-toc id="contents"></lf-toc>' + ONE_ASK + sections,
+            "layout-column",
+        )
+    return page("Prose", ONE_ASK + sections)
 
 
 def steps(count: int, name: str = "") -> str:
@@ -524,19 +525,13 @@ def table_rows(n: int) -> str:
     return page("Rows", ONE_ASK + table)
 
 
-def page(title: str, body: str, track: str = "") -> str:
-    """A page of `body` under its title, beside a sidebar's track holding `track` if
-    there is one."""
-    article = f'<article id="document"><h1>{title}</h1>{body}</article>'
-    main = (
-        f'<main class="layout-sidebar"><aside>{track}</aside>'
-        f'<div class="layout-column">{article}</div></main>'
-        if track
-        else f"<main>{article}</main>"
-    )
+def page(title: str, body: str, layout: str = "") -> str:
+    """A page of `body` under its title, in a `main` carrying `layout`'s classes."""
+    main = f'<main class="{layout}">' if layout else "<main>"
     return (
         f'<!doctype html><html lang="en"><head><title>{title}</title></head><body>'
-        f"{main}</body></html>"
+        f'{main}<article id="document"><h1>{title}</h1>{body}</article></main>'
+        "</body></html>"
     )
 
 
@@ -811,6 +806,37 @@ def file_trees(n: int) -> str:
     )
 
 
+def prose_texts(n: int) -> dict[str, dict[str, str]]:
+    """Two texts of a Markdown document of `n` paragraphs under headings, the later one
+    with its middle paragraph reworded, under the source names the prose diffs bind, so
+    the diff folds the unchanged stretches either side of the change."""
+
+    def text(changed: str) -> str:
+        return "\n\n".join(
+            (f"## Part {p // 8}\n\n" if p % 8 == 0 else "")
+            + f"Paragraph {p} {changed if p == n // 2 else 'says'} {WORD}s it holds."
+            for p in range(n)
+        )
+
+    return {
+        "prose-before": {"name": "notes.md", "text": text("says")},
+        "prose-after": {"name": "notes.md", "text": text("now says")},
+    }
+
+
+def prose_diffs(n: int) -> str:
+    """`n` prose diffs of one pair of texts, so what an input in one diff costs stays
+    level as the page grows."""
+    return page(
+        "Prose diffs",
+        "".join(
+            f'<lf-prose-diff id="prose-{i}" before="prose-before" after="prose-after">'
+            "</lf-prose-diff>"
+            for i in range(n)
+        ),
+    )
+
+
 # Every page `leaf-dev bench` generates, by the collection that grows with `n`.
 COLLECTIONS: dict[str, Collection] = {
     "asks": Collection(ask_sections),
@@ -830,7 +856,7 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "rows": Collection(table_rows),
     # Prose beside a reading map of its sections.
-    "contents": Collection(contents_sections),
+    "contents": Collection(lambda n: prose_sections(n, contents=True)),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
     "tabsets": Collection(tab_sets),
@@ -854,6 +880,9 @@ COLLECTIONS: dict[str, Collection] = {
     "file-list": Collection(lambda _: file_trees(1), data=tree_files),
     # One file tree whose list grows in loose files beside one folder.
     "flat-list": Collection(lambda _: file_trees(1), data=flat_files),
+    "prose-diffs": Collection(prose_diffs, data=lambda _: prose_texts(64)),
+    # One prose diff whose texts grow in paragraphs.
+    "prose-diff": Collection(lambda _: prose_diffs(1), data=prose_texts),
     "glosses": Collection(gloss_paragraphs),
     "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),

@@ -13,6 +13,7 @@ from interact_support import (
     element_declaration,
     record_claim,
 )
+from model_folds import CELLS
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -87,6 +88,7 @@ from leaf.pages.render_gate.scheme import console_finding
 from leaf.source.render_checks import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
+from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1590,13 +1592,11 @@ def test_authored_blocks_choose_wide_or_available_space(browser, serve):
 
 
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
-    """A widget's preferred minimum never claims the sidebar's margin. Native wide and
-    available blocks read the same capacity; four and five board columns don't
-    override it at mid widths, where the control without a sidebar fits.
-    A board too narrow to share between columns stacks them inside that allocation,
-    so neither it nor the page scrolls sideways.
+    """A widget's preferred minimum never claims more than the room the column grants.
+    Native wide and available blocks read the same capacity; four, five and six board
+    columns don't override it at any width. A board too narrow to share between columns
+    stacks them inside that allocation, so neither it nor the page scrolls sideways.
     """
-    sidebar = '<div class="layout-sidebar"><aside><lf-toc id="contents"></lf-toc></aside><div class="layout-column">'
     boards = "".join(
         f'<lf-board id="board-{count}">'
         + "".join(
@@ -1606,63 +1606,52 @@ def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
         + "</lf-board>"
         for count in (4, 5, 6)
     )
-    for margin_content in (sidebar, ""):
-        page = open_page(
-            browser,
-            serve(
-                leaf_page(
-                    "Board beside contents",
-                    margin_content
-                    + '<h1>Board beside contents</h1><section id="boards"><h2>Boards</h2>'
-                    + '<div id="wide" data-width="wide">Wide evidence.</div>'
-                    + '<div id="room" data-width="available">Available evidence.</div>'
-                    + boards
-                    + "</section>"
-                    + ("</div></div>" if margin_content else ""),
-                )
-            ),
-        )
-        for width in (540, 840, 1040, 1440):
-            resized(page, width, 900)
-            at = page.evaluate("""() => Object.fromEntries(
-              ['wide', 'room', 'board-4', 'board-5', 'board-6'].map(id => {
-                const el = document.getElementById(id), b = el.getBoundingClientRect();
-                return [id, {left: b.left, right: b.right, width: b.width,
-                             scrolls: el.scrollWidth - el.clientWidth}];
-              }))""")
-            for name in ("wide", "board-4", "board-5", "board-6"):
-                assert at[name]["left"] >= at["room"]["left"] - 1, (width, at)
-                assert at[name]["right"] <= at["room"]["right"] + 1, (width, at)
-            assert root_overflow(page) == 0, (width, at)
-            if width == 540:
-                assert at["board-4"]["scrolls"] == 0, at
-                assert at["board-5"]["scrolls"] == 0, at
-            elif width == 1440:
-                assert at["wide"]["width"] == pytest.approx(wide_width(page), abs=1), at
-                assert at["room"]["width"] > at["wide"]["width"], at
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Boards in the column",
+                '<h1>Boards in the column</h1><section id="boards"><h2>Boards</h2>'
+                '<div id="wide" data-width="wide">Wide evidence.</div>'
+                '<div id="room" data-width="available">Available evidence.</div>'
+                + boards
+                + "</section>",
+            )
+        ),
+    )
+    for width in (540, 840, 1040, 1440):
+        resized(page, width, 900)
+        at = page.evaluate("""() => Object.fromEntries(
+          ['wide', 'room', 'board-4', 'board-5', 'board-6'].map(id => {
+            const el = document.getElementById(id), b = el.getBoundingClientRect();
+            return [id, {left: b.left, right: b.right, width: b.width,
+                         scrolls: el.scrollWidth - el.clientWidth}];
+          }))""")
+        for name in ("wide", "board-4", "board-5", "board-6"):
+            assert at[name]["left"] >= at["room"]["left"] - 1, (width, at)
+            assert at[name]["right"] <= at["room"]["right"] + 1, (width, at)
+        assert root_overflow(page) == 0, (width, at)
+        if width == 540:
+            assert at["board-4"]["scrolls"] == 0, at
+            assert at["board-5"]["scrolls"] == 0, at
+        elif width == 1440:
+            assert at["wide"]["width"] == pytest.approx(wide_width(page), abs=1), at
+            assert at["room"]["width"] > at["wide"]["width"], at
 
 
-@pytest.mark.parametrize(
-    ("margin_content", "placement", "engine"),
-    [
-        ("", "even", engine)
-        for engine in ("browser", "firefox_browser", "webkit_browser")
-    ],
-)
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("direction", ["ltr", "rtl"])
 def test_a_table_granted_room_stands_on_the_prose_axis(
-    request, serve, margin_content, placement, engine, direction
+    request, serve, engine, direction
 ):
     """A table given `data-width` keeps its columns' natural width and stands where any
     breakout of that width stands. A `wide` one starts at the prose's start edge and
     grows toward the end. An `available` one is centred on the prose axis while both margins have
     room for it, the freer side taking what the narrower lacks, as where a column moved
     over for a sidenote leaves one side narrower. One that
-    fits the column keeps its natural width and starts where the prose starts. Where a
-    sidebar stands in the left margin the room is all on the right, so the table starts
-    at the prose's left edge and grows right. In a right-to-left page the same holds
-    with the narrow table at the prose's right edge, where its text starts; the sidebar
-    stands on the left there too.
+    fits the column keeps its natural width and starts where the prose starts. In a
+    right-to-left page the same holds with the narrow table at the prose's right edge,
+    where its text starts.
 
     A table written in the other direction from its holder stands there too, since the
     browser keeps an over-wide box at its holder's start, not its own. Where the page
@@ -1677,7 +1666,7 @@ def test_a_table_granted_room_stands_on_the_prose_axis(
     grid = f"<thead><tr>{head}</tr></thead><tbody><tr>{row}</tr></tbody>"
     other = "rtl" if direction == "ltr" else "ltr"
     body = (
-        f"{margin_content}<h1>Tables</h1>"
+        "<h1>Tables</h1>"
         '<p id="prose">A paragraph at the measure, long enough to fill the column it '
         "stands in from one edge to the other.</p>"
         f'<table id="wide" data-width="available">{grid}</table>'
@@ -1730,10 +1719,7 @@ def test_a_table_granted_room_stands_on_the_prose_axis(
     free_right = at["room"]["right"] - prose["right"]
     grown = max(max(0, over - free_right), min(over / 2, free_left))
     assert at["wide"]["left"] == pytest.approx(prose["left"] - grown, abs=1), at
-    if placement == "sidebar":
-        assert at["wide"]["left"] == pytest.approx(prose["left"], abs=1), at
-    elif placement == "even":
-        assert at["wide"]["centre"] == pytest.approx(prose["centre"], abs=1), at
+    assert at["wide"]["centre"] == pytest.approx(prose["centre"], abs=1), at
     # A `wide` table grows only from the prose's start edge, toward the end side.
     assert at["edge"][start] == pytest.approx(prose[start], abs=1), at
     free_end = free_right if direction == "ltr" else free_left
@@ -2232,7 +2218,7 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
         serve(
             leaf_page(
                 "metrics",
-                '<h1>This week</h1><div class="layout-tiles">'
+                '<h1>This week</h1><div class="cells">'
                 + tile.format("short", "checks", "12", " <small>change: +3</small>")
                 + tile.format(
                     "long",
@@ -2247,7 +2233,8 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
                 "<small>Today’s configuration</small></div>"
                 '<dl class="lf-metric" id="qualified-metric"><dt>Error rate</dt>'
                 "<dd><strong>0.42%</strong></dd><small>Baseline 0.31%</small></dl></div>",
-                head="""<style>
+                head=CELLS
+                + """<style>
 #custom-metrics { display: grid; grid-template-columns: repeat(2, 1fr); }
 #custom-metrics .metric { padding: 12px; background: var(--lf-card); }
 #custom-metrics .number { font-size: 29px; }
@@ -2456,15 +2443,14 @@ def test_a_breakout_grows_only_from_a_holder_that_spans_the_column(
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-@pytest.mark.parametrize("layout", ["column", "sidebar"])
 def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
-    request, serve, layout, engine
+    request, serve, engine
 ):
     """A page may state its column in any unit, and the Layout resolves it on the column
     (base.css, `--lf-col`), so every block that breaks out of the column reaches the same
     edges whatever its own font. Resolved in each block's font instead, `2em` of gutter
     and `50ch` of column put a block in a small monospace font at other edges than its
-    neighbours, and on a sidebar page past the window's edge."""
+    neighbours."""
     browser = request.getfixturevalue(engine)
     body = (
         "<p>Reading measure.</p>"
@@ -2472,13 +2458,10 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
         '<div id="small" data-width="available" style="font: 10px monospace">Small</div>'
         '<div id="large" data-width="available" style="font-size: 24px">Large</div>'
     )
-    if layout == "sidebar":
-        body = f"<aside><p>Summary.</p></aside><div class='layout-column'>{body}</div>"
     source = leaf_page(
         "Font units",
         body,
         head="<style>:root { --lf-col: 50ch; --lf-col-pad: 2em; }</style>",
-        layout=layout,
     )
     page = open_page(browser, serve(source))
     resized(page, 1600, 900)
@@ -3121,7 +3104,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     border-box, packages/default/theme.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
-    # Wide enough that the sidebar, the column and the rail leave the loose board room.
+    # Wide enough that the column and the rail leave the loose board room.
     resized(page, 1280, 900)
     boxes = page.evaluate("""() => {
         const box = (sel) => {
@@ -3224,210 +3207,51 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     )
 
 
-def test_a_sidebar_pages_track_is_its_aside_in_the_order_it_is_written(browser, serve):
-    """A sidebar page's track is its `aside`, wherever it is written. One written before
-    the body stands on the left and, stacked on a phone, comes first; one written after
-    it stands on the right and comes last. Source order is the reading order at every
-    width, so a summary a reader needs first never lands below the whole body."""
-    body = "<div id='body'>" + "<p>Body paragraph. " * 40 + "</p></div>"
-    track = "<aside id='track'><p id='track-body'>Summary and contents.</p></aside>"
-    for first in (True, False):
-        source = leaf_page(
-            "a sidebar page",
-            "<header><h1>Review</h1></header>"
-            + (track + body if first else body + track),
-            layout="sidebar",
-        )
-        page = open_page(browser, serve(source))
-        box = """(id) => document.getElementById(id).getBoundingClientRect()"""
-        resized(page, 1440, 900)
-        body_box, track_box, track_body = (
-            page.evaluate(box, "body"),
-            page.evaluate(box, "track"),
-            page.evaluate(box, "track-body"),
-        )
-        assert track_body["top"] == pytest.approx(body_box["top"], abs=1)
-        assert (track_box["x"] < body_box["x"]) is first
-        assert track_box["width"] < body_box["width"]
-        resized(page, 390, 844)
-        body_box, track_box = page.evaluate(box, "body"), page.evaluate(box, "track")
-        assert (track_box["top"] < body_box["top"]) is first
-
-
-def test_a_wide_table_scrolls_inside_a_sidebar_pages_body_on_a_phone(browser, serve):
-    """A sidebar page's row sets its body's width, not what the body holds, so on a
-    phone a table wider than the window scrolls inside the body and the page scrolls
-    nothing. A body as wide as its widest content would stand as wide as the table's
-    columns, past the window."""
-    cells = "".join(f"<td>measured value {i}</td>" for i in range(8))
-    source = leaf_page(
-        "a sidebar page",
-        "<header><h1>Review</h1></header>"
-        f"<section id='body'><p>Body paragraph.</p><table id='wide'><tr>{cells}</tr>"
-        "</table></section><aside id='track'><p>Summary.</p></aside>",
-        layout="sidebar",
+def test_a_checklist_kept_in_view_keeps_the_readers_place_and_takes_their_keys(
+    browser, serve
+):
+    """A checklist kept in view beside the body, as page-layout.md writes one, is a
+    bounded region inside its sticky aside. A revision that adds checks above the line
+    the reader is on keeps that line where it was, and `d` pressed in the checklist
+    scrolls the checklist rather than the page."""
+    checks = "".join(
+        f"<li id='c{n}'>Check {n} before the cutover.</li>" for n in range(60)
     )
-    page = open_page(browser, serve(source))
-    resized(page, 390, 844)
-    assert page.locator("#wide").evaluate("t => t.scrollWidth - t.clientWidth") > 0
-    assert root_overflow(page) == 0
+    body = "<article id='body'>" + "<p>Body paragraph. " * 600 + "</p></article>"
 
-
-def test_a_sidebar_pages_items_trim_their_words_at_both_edges(browser, serve):
-    """Each item in a sidebar page's row trims its words' outer margins, through any
-    wrapper, as a column does at its edges: beside the body, a track whose heading sits in
-    a wrapper starts level with a body whose heading doesn't, and stacked, the body ends
-    at its last line, so only the row's gap stands before the track. Trimming only an
-    item's own first child would stand a wrapped heading its margin lower, and leave
-    every item but the last its last paragraph's margin."""
-    source = leaf_page(
-        "a sidebar page",
-        "<header><h1>Review</h1></header>"
-        "<div id='body'><h2 id='body-head'>Findings</h2>"
-        + "<p>Body paragraph. "
-        * 40
-        + "</p><p id='last'>The last line.</p></div>"
-        "<aside id='track'><h2 id='track-head'>Summary</h2>"
-        "<p>Summary and contents.</p></aside>",
-        layout="sidebar",
-    )
-    page = open_page(browser, serve(source))
-    box = "(id) => document.getElementById(id).getBoundingClientRect()"
-    resized(page, 1440, 900)
-    body_head, track_head = (
-        page.evaluate(box, "body-head"),
-        page.evaluate(box, "track-head"),
-    )
-    assert track_head["x"] > body_head["x"]
-    assert track_head["top"] == pytest.approx(body_head["top"], abs=0.5)
-    resized(page, 390, 844)
-    body, last = page.evaluate(box, "body"), page.evaluate(box, "last")
-    assert body["bottom"] == pytest.approx(last["bottom"], abs=0.5)
-
-
-def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(browser, serve):
-    """A sidebar aside scrolls beside the body, flows when stacked, and never covers the footer."""
-    source = leaf_page(
-        "Sidebar reading",
-        '<aside id="track">'
-        + "<p>Follow-up to check.</p>" * 60
-        + '</aside><div id="body">'
-        + "<p>Body paragraph.</p>" * 100
-        + '</div><footer id="foot">Reviewed.</footer>',
-        layout="sidebar",
-    )
-    page = open_page(browser, serve(source))
-    resized(page, 1440, 800)
-    track = page.locator("#track")
-    assert track.evaluate("node => node.scrollHeight > node.clientHeight")
-    page.evaluate("scrollTo(0,1000)")
-    scroll_settled(page)
-    assert track.bounding_box()["y"] >= 0
-    track.evaluate("node => node.scrollTop=node.scrollHeight")
-    assert track.evaluate("node => node.scrollTop > 0")
-    page.evaluate("scrollTo(0,document.scrollingElement.scrollHeight)")
-    scroll_settled(page)
-    track_box = track.bounding_box()
-    foot_box = page.locator("#foot").bounding_box()
-    assert track_box["x"] + track_box["width"] <= foot_box["x"] + 0.5
-    resized(page, 390, 800)
-    assert track.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
-    route, body = (
-        page.locator("#track").bounding_box(),
-        page.locator("#body").bounding_box(),
-    )
-    assert route["y"] + route["height"] <= body["y"]
-
-
-def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, serve):
-    """The sidebar aside is a reading region named by its id, so a neighbour never
-    renames it. A revision that rewrites what the aside holds, adding a block before the
-    reader's and renaming theirs, keeps the same aside box and keeps the reader where
-    they were. A revision that replaces the aside stands beside the body as a fresh
-    region."""
-    paragraphs = "".join(f"<p id='f{n}'>Follow-up {n} to check.</p>" for n in range(60))
-    body = "<div id='body'>" + "<p>Body paragraph. " * 600 + "</p></div>"
-    regions = """async () => (await window.__lfCheckApi())
-      .readingRegions().map((region) => region.id)"""
-    held = """(id) => {
-      const aside = document.getElementById(id);
-      return { kept: aside?.dataset.probe === 'kept',
-               blocks: [...(aside?.children ?? [])].map((block) => block.id) };
-    }"""
-
-    def source(track, blocks):
+    def source(added):
         return leaf_page(
-            "a sidebar page",
-            f"<header><h1>Review</h1></header><aside id='{track}'>{blocks}</aside>{body}",
-            layout="sidebar",
+            "a checklist kept in view",
+            f"{body}<aside><h2>Checks</h2>"
+            f"<ul id='checks' data-bound='start'>{added}{checks}</ul></aside>",
+            head=KEPT_IN_VIEW,
+            layout=None,
         )
 
-    page = open_page(
-        browser, live_url(serve(source("track", f"<div id='block'>{paragraphs}</div>")))
-    )
+    page = open_page(browser, live_url(serve(source(""))))
     resized(page, 900, 600)
-    assert page.locator("#track").evaluate(
-        "node => node.scrollHeight > node.clientHeight"
-    )
-    assert "lf-region:track:layout" in page.evaluate(regions)
+    listing = page.locator("#checks")
+    assert listing.evaluate("node => node.scrollHeight > node.clientHeight")
     page.evaluate("scrollTo(0, 1500)")
-    page.locator("#track").evaluate(
-        "held => { held.dataset.probe = 'kept'; held.scrollTop = 1000; }"
-    )
+    page.locator("#c40").evaluate("node => node.scrollIntoView({block: 'center'})")
     scroll_settled(page)
-    read = "() => document.getElementById('f30').getBoundingClientRect().top"
+    read = "() => document.getElementById('c40').getBoundingClientRect().top"
     before = page.evaluate(read)
-
-    rewritten = f"<p id='lead'>Approve.</p><div id='checks'>{paragraphs}</div>"
-    stamp_page(serve.page_dir, source("track", rewritten), "add a verdict")
+    added = "".join(f"<li id='new{n}'>New check {n}.</li>" for n in range(6))
+    stamp_page(serve.page_dir, source(added), "add six checks above")
     wait_for_revision(page, 2)
     scroll_settled(page)
-    assert page.evaluate(held, "track") == {
-        "kept": True,
-        "blocks": ["lead", "checks"],
-    }
-    assert "lf-region:track:layout" in page.evaluate(regions)
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
-    stamp_page(serve.page_dir, source("new-track", rewritten), "rename the track")
-    wait_for_revision(page, 3)
-    assert page.locator("#new-track").evaluate(
-        "node => node.scrollHeight > node.clientHeight"
+    window, list_top = (
+        page.evaluate("scrollY"),
+        listing.evaluate("node => node.scrollTop"),
     )
-    assert page.evaluate(held, "new-track") == {
-        "kept": False,
-        "blocks": ["lead", "checks"],
-    }
-    assert "lf-region:new-track:layout" in page.evaluate(regions)
-
-
-def test_a_page_views_sidebar_uses_the_columns_margin(browser, serve):
-    source = leaf_page(
-        "View composition",
-        '<h1>Release review</h1><lf-tabs id="topics" flow="page">'
-        '<lf-tab id="evidence-view" label="Evidence"><div class="layout-sidebar">'
-        '<aside id="route">Read the evidence.</aside>'
-        '<div class="layout-column"><h2 id="evidence-title">Evidence</h2><p>Compare the counts.</p>'
-        '<div id="wide" data-width="available">Evidence</div></div></div></lf-tab>'
-        '<lf-tab id="decision-view" label="Decision"><h2>Decision</h2></lf-tab></lf-tabs>',
-    )
-    page = open_page(browser, serve(source))
-    resized(page, 1440, 900)
-    route, wide = (
-        page.locator("#route").bounding_box(),
-        page.locator("#wide").bounding_box(),
-    )
-    assert route["x"] + route["width"] <= wide["x"]
-    page.get_by_role("tab", name="Decision", exact=True).click()
-    expect(page.locator("#route")).not_to_be_visible()
-    page.get_by_role("tab", name="Evidence", exact=True).click()
-    expect(page.locator("#route")).to_be_visible()
-    resized(page, 390, 844)
-    route, heading = (
-        page.locator("#route").bounding_box(),
-        page.locator("#evidence-title").bounding_box(),
-    )
-    assert route["y"] + route["height"] <= heading["y"]
+    page.locator("#c40").click()
+    page.keyboard.press("d")
+    scroll_settled(page)
+    assert listing.evaluate("node => node.scrollTop") > list_top
+    assert page.evaluate("scrollY") == window
 
 
 def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):
@@ -3438,11 +3262,11 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
     the window's foot without scrolling. On a phone the header, bar and view stack."""
     column_body = """
 <h1>Migration plan</h1>
-<div class="layout-sidebar"><aside id="route"><lf-toc id="contents"></lf-toc></aside><div class="layout-column">
+<lf-toc id="contents"></lf-toc>
 <h2 id="move">Move</h2>
 <p>Shift one cohort at a time while keeping the old readers available.</p>
 <div id="room" data-width="available">Available evidence.</div>
-<div style="height: 1200px"></div></div></div>
+<div style="height: 1200px"></div>
 """
     parts = leaf_page(
         "parts",
@@ -3468,7 +3292,7 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
         width: Math.round(shell.clientWidth),
         box: rect(box),
       };
-      for (const id of ['route', 'room', 'contents']) {
+      for (const id of ['room', 'contents']) {
         const node = document.getElementById(id);
         const style = getComputedStyle(node);
         measured[id] = [rect(node), style.float, style.position];
@@ -3595,7 +3419,8 @@ def test_document_reading_survives_width_reflow(browser, serve, local_region):
         )
         if number == 4 and local_region:
             body += (
-                (
+                '<lf-pane id="local-pane" label="Local reading">'
+                + (
                     '<section id="local-region" style="height: 180px; overflow: auto">'
                     if local_region == "bounded"
                     else '<section id="local-region">'
@@ -3605,12 +3430,17 @@ def test_document_reading_survives_width_reflow(browser, serve, local_region):
                     "<p>Independent supporting material inside a local reading region.</p>"
                     * 12
                 )
-                + "</section>"
+                + "</section></lf-pane>"
             )
     page = open_page(browser, serve(leaf_page("Reading through reflow", body)))
     if local_region:
-        page.locator("#local-region").evaluate(
-            "body => body.setAttribute('data-lf-scroll', 'local')"
+        # The local box is the region the reading has to keep apart from the page's.
+        assert (
+            page.evaluate(
+                """async () => (await window.__lfCheckApi())
+                  .readingRegion('lf-region:local-pane:body')?.body.id"""
+            )
+            == "local-region"
         )
     resized(page, 1440, 900)
     page.get_by_role("link", name="Read phase 3", exact=True).click()

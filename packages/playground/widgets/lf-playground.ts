@@ -38,11 +38,13 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
 import {
   Contribute,
   defineWidget,
   drawSource,
   Kept,
+  asReadingRegion,
   RecordAction,
   sourceText,
   TakeBack,
@@ -660,8 +662,13 @@ const PlaygroundScope = Html.component({
     DeclaredSlices: ($, { slices }) => $.emit(ScopeMsg.DeclaredSlices({ slices })),
     Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
   },
-  parts: () => ({}),
+  parts: (p) => ({
+    region: p.part((box, args: Parameters<typeof asReadingRegion>[0]) =>
+      box.pipe(asReadingRegion(args)),
+    ),
+  }),
 });
+type PlaygroundRegions = Component.Headless.Parts<typeof PlaygroundScope>;
 
 const SampleFocusMsg = UiSchema.TaggedEnum({
   Collected: { reports: Schema.Array(SampleFocusReport) },
@@ -1864,12 +1871,12 @@ const drawOutput = (
       })
     : drawSource(h, output);
 
-const wrapPlaygroundScope = (
+const wrapPlaygroundScope = <R>(
   h: Html.H<Msg>,
   values: Configuration,
   instruction: string | null,
   restoreSampleFocus: number,
-  content: () => unknown,
+  content: (regions: PlaygroundRegions) => View.Content<Msg, R>,
 ) =>
   PlaygroundScope(h, {
     props: { values, instruction, restoreSampleFocus },
@@ -1880,13 +1887,13 @@ const wrapPlaygroundScope = (
       DeclaredSlices: ({ slices }) => Message.DeclaredSlices({ slices }),
       Collected: ({ reports }) => Message.CollectedReports({ reports }),
     },
-    view: () =>
+    view: (regions) =>
       SampleHostScope(h, {
         props: { restoreSampleFocus },
         onEmit: {
           Collected: ({ reports }) => Message.CollectedSampleFocus({ reports }),
         },
-        view: content as never,
+        view: () => content(regions),
       }),
   });
 
@@ -2174,15 +2181,15 @@ export const Playground = Html.component({
     const ctx: DrawContext = { playgroundId: id, detailIndex: 0, detailIds: [] };
     const railAsideItems = toolbar ? asides : [...lenses, ...asides];
     const presetsLabelId = `${id}-presets-label`;
+    // With no asides, the presets scroll the controls' region.
     const presetsBar = !presets.length
       ? null
-      : (railAsideItems.length ? h.header : h.div)
+      : (railAsideItems.length
+          ? h.header
+          : h.div.pipe(asReadingRegion({ name: "controls" }))
+        )
           .class("lf-playground-presets")
-          .attrs({
-            role: "group",
-            "aria-labelledby": presetsLabelId,
-            "data-lf-scroll": railAsideItems.length ? undefined : "controls",
-          })
+          .attrs({ role: "group", "aria-labelledby": presetsLabelId })
           .children(
             h.p
               .class("lf-playground-presets-label lf-label")
@@ -2223,8 +2230,8 @@ export const Playground = Html.component({
         railAsideItems.length
           ? h.div
               .class("lf-playground-asides")
-              .attr("data-lf-scroll", "controls")
               .attr("data-lf-authored", "")
+              .pipe(asReadingRegion({ name: "controls" }))
               .children(drawPlaygroundNodes(h, railAsideItems, ctx))
           : null,
       );
@@ -2245,7 +2252,7 @@ export const Playground = Html.component({
       .children(
         h.footer
           .class("lf-playground-actions")
-          .attr("data-lf-scroll", "instruction")
+          .pipe(asReadingRegion({ name: "instruction" }))
           .children(
             actionPress(h, "symbol", "lf-playground-reset", undefined, {
               action: "reset",
@@ -2334,32 +2341,36 @@ export const Playground = Html.component({
     ];
 
     const stageContent = drawPlaygroundNodes(h, stage, ctx);
-    const previewRegion = h.div
-      .class("lf-playground-preview-region")
-      .attrs({
-        "data-lf-reading-role": "pane",
-        "data-lf-scroll-host": "preview",
-        "data-lf-generated": "",
-        role: "region",
-        "aria-label": "Preview",
-      })
-      .onMount(
-        Hear({
-          fields,
-          editors: Object.values(model.editors).filter(
-            (id): id is string => id !== null,
-          ),
-          focusedSample: model.focusedSample,
-        }),
-      )
-      .children(
-        h.div
-          .class("lf-playground-stage")
-          .attr("data-lf-scroll", "preview")
-          .attr("data-lf-authored", "")
-          .onMount(show)
-          .children(stageContent),
-      );
+    // The stage's own mount shows the preview, and a toolbar's rail's measures the
+    // controls, so each scrolls its reading region from a part's layer beside that
+    // mount.
+    const previewRegion = (regions: PlaygroundRegions) =>
+      h.div
+        .class("lf-playground-preview-region")
+        .attrs({
+          "data-lf-reading-role": "pane",
+          "data-lf-scroll-host": "preview",
+          "data-lf-generated": "",
+          role: "region",
+          "aria-label": "Preview",
+        })
+        .onMount(
+          Hear({
+            fields,
+            editors: Object.values(model.editors).filter(
+              (id): id is string => id !== null,
+            ),
+            focusedSample: model.focusedSample,
+          }),
+        )
+        .children(
+          regions
+            .region(h.div, { name: "preview" })
+            .class("lf-playground-stage")
+            .attr("data-lf-authored", "")
+            .onMount(show)
+            .children(stageContent),
+        );
 
     const railHasControls =
       railAsideItems.length > 0 || (toolbar && presets.length > 0);
@@ -2370,7 +2381,6 @@ export const Playground = Html.component({
       ? lenses.length > 0 || hasChoiceHead
         ? h.div
             .class("lf-playground-rail")
-            .attr("data-lf-scroll", "rail")
             .children(
               lenses.length
                 ? h.div
@@ -2399,13 +2409,16 @@ export const Playground = Html.component({
       : railHasControls || !pageSubmit
         ? h.div
             .class("lf-playground-rail")
-            .attr("data-lf-scroll", "rail")
             .children(
               railHasControls ? controlsPane : null,
               pageSubmit ? null : instructionPane,
             )
         : null;
-    const rail = railBase && toolbar ? railBase.onMount(Controls()) : railBase;
+    const rail = (regions: PlaygroundRegions) => {
+      if (!railBase) return null;
+      const scrolled = regions.region(railBase, { name: "rail" });
+      return toolbar ? scrolled.onMount(Controls()) : scrolled;
+    };
 
     const detailIds = [...ctx.detailIds];
     return wrapPlaygroundScope(
@@ -2413,7 +2426,7 @@ export const Playground = Html.component({
       model.values,
       model.instruction,
       model.restoreSampleFocus,
-      () =>
+      (regions) =>
         h.div
           .ref(SplitRef)
           .class("lf-playground-split")
@@ -2435,12 +2448,12 @@ export const Playground = Html.component({
               .on("submit", () => undefined, { preventDefault: "always" }),
             h.span.attr("hidden", "").onMount(Details({ detailIds })),
             toolbar
-              ? rail
+              ? rail(regions)
               : !railAsideItems.length && presets.length
                 ? controlsPane
                 : null,
-            previewRegion,
-            toolbar ? null : rail,
+            previewRegion(regions),
+            toolbar ? null : rail(regions),
             pageSubmit && output !== null
               ? h.div
                   .attr("data-lf-authored", "")

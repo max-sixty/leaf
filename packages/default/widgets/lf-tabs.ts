@@ -50,6 +50,7 @@ import {
   Contribute,
   defineWidget,
   drawSource,
+  ReadingRegions,
   viewsOf,
   widgetProps,
   type DrawnKeys,
@@ -1180,34 +1181,41 @@ export const TabSet = Html.component({
           )
       : null;
 
-    const baseStrip = h.div
-      .ref(StripRef)
-      .attrs(offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
-      .attr("id", stripId)
-      .attr("popover", side ? "auto" : undefined)
-      .attr("role", "tablist")
-      .attr("aria-label", label || undefined)
-      .attr("aria-orientation", model.vertical ? "vertical" : undefined)
-      .attr("data-lf-page-views", root ? "" : undefined)
-      .attr("data-lf-scroll", side && model.holds ? "list" : "")
-      .attr("data-lf-root-header", flow && !side ? "" : undefined)
-      .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-      .onMount(Contribute({ keys: tabKeys(panels, openId, side, model) }))
-      .children(
-        Edge(h, "start"),
-        tabs,
-        Edge(h, "end"),
-        h.span
-          .key("selection")
-          .ref(SelectionRef)
-          .class("lf-tab-selection")
-          .attr("aria-hidden", "true")
-          .onMount(TrackStrip({})),
-      );
+    // The strip's own mount contributes its keys; a drawer that holds more tabs than it
+    // shows scrolls its list as a reading region, from a part's layer beside it.
+    const strip = (regions: Component.Headless.Parts<typeof ReadingRegions>) => {
+      const baseStrip = regions
+        .region(h.div, { name: side && model.holds ? "list" : "" })
+        .ref(StripRef)
+        .attrs(offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
+        .attr("id", stripId)
+        .attr("popover", side ? "auto" : undefined)
+        .attr("role", "tablist")
+        .attr("aria-label", label || undefined)
+        .attr("aria-orientation", model.vertical ? "vertical" : undefined)
+        .attr("data-lf-page-views", root ? "" : undefined)
+        .attr("data-lf-root-header", flow && !side ? "" : undefined)
+        .attr("data-lf-selection-travel", model.travel ? "" : undefined)
+        .onMount(Contribute({ keys: tabKeys(panels, openId, side, model) }))
+        .children(
+          Edge(h, "start"),
+          tabs,
+          Edge(h, "end"),
+          h.span
+            .key("selection")
+            .ref(SelectionRef)
+            .class("lf-tab-selection")
+            .attr("aria-hidden", "true")
+            .onMount(TrackStrip({})),
+        );
 
-    const stripWithToggle = side
-      ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
-      : baseStrip;
+      const stripWithToggle = side
+        ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
+        : baseStrip;
+      return model.travel
+        ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
+        : stripWithToggle;
+    };
 
     // On a Leaf page (`props.activeView` present), let `activeView` drive panel
     // `hidden` so `OpenPanel`'s `viewsOf(host).show(open)` captures the leaving
@@ -1241,9 +1249,7 @@ export const TabSet = Html.component({
 
     return contents(h, [
       bar,
-      model.travel
-        ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
-        : stripWithToggle,
+      ReadingRegions(h, { key: "strip", view: strip }),
       ...authoredPanels,
     ]);
   },

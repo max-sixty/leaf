@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { reviseSource } from "/runtime/records/leaf-root.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { referencedElement, requireReference } from "/runtime/readings/references.js";
 import { registry } from "/runtime/state/registry.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

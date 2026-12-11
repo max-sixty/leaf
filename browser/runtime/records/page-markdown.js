@@ -1,13 +1,14 @@
 /* Compiled from page-markdown.ts by build/typescript.mjs; edit that file. */ /* Markdown on a Leaf page: how the page writes the links and pictures the library's
-   dialect renders (lib/markdown.js), and a Markdown body (`content: markdown`) as the
-   page's own Source data (`markdownSource`), which the authored tree draws as it draws
-   what the author wrote. The dialect itself reads nothing of the page's. */
+   dialect renders (lib/markdown.js), and a reading of Markdown, such as a Markdown
+   body's (`content: markdown`), as the page's own Source data (`markdownSource`), which
+   the authored tree draws as it draws what the author wrote. The dialect itself reads
+   nothing of the page's. */
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
-import { renderMarkdown } from "../lib/markdown.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
+import { reviseSource } from "./source-revision.js";
 
 
 
@@ -52,16 +53,29 @@ export const pageLinks                = {
   },
 };
 
-/** A Markdown body's words as the page's Source: the elements the dialect's reading of
- * a file writes (`renderMarkdown`), walked as the author's markup is (`walkSource`), so
- * the authored tree draws them, dressing their code as it dresses the author's. Python
- * reads the same markup for passages (`leaf.source.passages.markdown_markup`), so the
- * words drawn are the words it reads. Each element is keyed by its place after `key`,
- * so the same words drawn again keep every element, and edited words keep those before
- * the edit. */
-export function markdownSource(words        , key        )                        {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(words, pageLinks, false);
+// A reading's URLs are its own, with no delivery roots to read past.
+const WITHOUT_ROOTS = { held: null, arriving: null }         ;
+
+/** A Markdown reading's elements as Source, walked as the author's markup is
+ * (`walkSource`), so a view draws them as the page draws what the author wrote,
+ * dressing their code as it dresses the author's. The reading is an inert fragment: a
+ * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup Python reads
+ * for passages (`leaf.source.passages.markdown_markup`), or a file's with its HTML
+ * (the default package's `/widgets/markdown-file.js`, `markdownFileFragment`).
+ *
+ * `from` is a first reading's key, after which each element is keyed by its place, or
+ * the reading this one replaces. Then each element the new reading keeps takes the key
+ * of the one it stands for, as the page's own revisions match (`reviseSource`) but by
+ * identity alone, never by a guess, and each other a key no element has held: so an
+ * element in focus stays the one it was across an insertion before its block or a copy
+ * of its block, and one whose block changed is drawn anew rather than kept as another
+ * that may lead elsewhere. */
+export function markdownSource(
+  reading                  ,
+  from                                ,
+)                        {
+  if (typeof from !== "string")
+    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, false);
   let at = 0;
-  return walkSource(parsed.content, { keyOf: () => `${key}/${at++}` });
+  return walkSource(reading, { keyOf: () => `${from}/${at++}` });
 }

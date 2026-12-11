@@ -26,6 +26,7 @@
      `element.setHTMLUnsafe(markup)`, never diffed inside.
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
+import type { View } from "effect/ui";
 import {
   Atom,
   AtomRegistry,
@@ -56,6 +57,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
+import { ReadingRegion, ReadingRegions } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
   attrs: Readonly<Record<string, string>>;
@@ -127,7 +129,10 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
         const attrs = elementAttrs(el);
         if (isExecutableScriptAttrs(attrs))
           scripts.push(
-            Object.freeze({ attrs: Object.freeze(attrs), text: el.textContent ?? "" }),
+            Object.freeze({
+              attrs: Object.freeze(attrs),
+              text: el.textContent ?? "",
+            }),
           );
         continue;
       }
@@ -536,22 +541,23 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-const drawSourceNode = <Msg>(h: Html.H<Msg>, node: SourceNode): unknown =>
-  typeof node === "string"
-    ? /\S/.test(node)
-      ? h.span
-          .attr("data-lf-authored", "text")
-          .style({ display: "contents" })
-          .children(node)
-      : node
-    : drawElement(h as Html.H<never>, node);
+const drawText = (h: Html.H<never>, text: string) =>
+  /\S/.test(text)
+    ? h.span
+        .attr("data-lf-authored", "text")
+        .style({ display: "contents" })
+        .children(text)
+    : text;
 
 /** Draw one `SourceElement` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
  *  coalesces with adjacent generated strings. */
-export function drawSource<Msg>(h: Html.H<Msg>, target: readonly SourceNode[]): never;
+export function drawSource<Msg>(
+  h: Html.H<Msg>,
+  target: readonly SourceNode[],
+): View.Children<Msg>;
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode,
@@ -562,14 +568,20 @@ export function drawSource<Msg>(
   target: SourceNode | readonly SourceNode[],
   overrides?: DrawOverrides,
 ): unknown {
+  const at = h as Html.H<never>;
+  if (typeof target === "string") return drawText(at, target);
   if (Array.isArray(target))
-    return (target as readonly SourceNode[]).map((node) => drawSourceNode(h, node));
-  if (typeof target === "string") return drawSourceNode(h, target);
-  return drawElement(h as Html.H<never>, target as SourceElement, overrides);
+    return (target as readonly SourceNode[]).map((node) =>
+      typeof node === "string" ? drawText(at, node) : drawElement(at, node),
+    );
+  return drawElement(at, target as SourceElement, overrides);
 }
 
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
-export const drawNodes = <Msg>(h: Html.H<Msg>, nodes: readonly SourceNode[]): never =>
+export const drawNodes = <Msg>(
+  h: Html.H<Msg>,
+  nodes: readonly SourceNode[],
+): View.Children<Msg> =>
   nodes.map((node) =>
     typeof node === "string" ? node : drawElement(h as Html.H<never>, node),
   ) as never;
@@ -588,6 +600,11 @@ const drawElement = (
   return drawPlainElement(h, node, overrides);
 };
 
+// The reading region an element's marks or a widget's overrides name, which its
+// attributes draw. An element with no mount of its own holds it from a `ReadingRegion`
+// mount. One that a mount dresses, its markup or its shadow root, holds it from the
+// `region` part of a `ReadingRegions` instance of its own, whose layer a revision adds
+// or removes without touching that mount.
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
@@ -596,24 +613,38 @@ const drawPlainElement = (
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
   // code does, is drawn anew rather than patched under the markup a Mount dressed.
-  let element = h
+  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+  const element = h
     .el(node.tag)
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
-    .attrs(mergeSourceAttrs(node, overrides?.attrs))
+    .attrs(attrs)
     .prop("lfSourceNode" as never, node as never);
-  if (node.shadow)
-    element = element.onMount(DeclaredShadow(node.shadow) as never) as never;
-  if (node.opaque)
-    return element.onMount(OpaqueMount({ markup: node.markup ?? "" }) as never);
-  if (node.markup !== undefined) {
-    element = element.prop("innerHTML" as never, node.markup as never);
-    return node.tag === "template"
-      ? element
-      : element.onMount(CodeBlock({ markup: node.markup }) as never);
-  }
-  return element.children(
-    overrides?.children !== undefined
-      ? (overrides.children as never)
-      : drawNodes(h, node.children),
-  );
+  const drawn = node.opaque
+    ? element
+    : node.markup !== undefined
+      ? element.prop("innerHTML" as never, node.markup as never)
+      : element.children(
+          overrides?.children !== undefined
+            ? (overrides.children as never)
+            : drawNodes(h, node.children),
+        );
+  const dressing = node.opaque
+    ? OpaqueMount({ markup: node.markup ?? "" })
+    : node.shadow
+      ? DeclaredShadow(node.shadow)
+      : node.markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup: node.markup })
+        : undefined;
+  if (!dressing)
+    return region === undefined
+      ? drawn
+      : drawn.onMount(ReadingRegion({ name: region }));
+  return ReadingRegions(h, {
+    key: node.key,
+    view: (regions) =>
+      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+        dressing as never,
+      ) as never,
+  });
 };

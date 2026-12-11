@@ -124,7 +124,8 @@ import {
 } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress, PRESS } from "/runtime/lib/keys.js";
-import { markdownFileFragment, markdownSourceOffset } from "/runtime/lib/markdown.js";
+import { markdownSourceOffset } from "/runtime/lib/markdown.js";
+import { markdownFileFragment } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
@@ -1372,7 +1373,7 @@ class Readings {
     binding               ,
     rendering        ,
   ) {
-    const content = await markdownFileFragment(source, pageLinks);
+    const content = markdownFileFragment(source, pageLinks);
     for (const element of content.querySelectorAll("[id], a[name]")) {
       const name = element.getAttribute("id") ?? element.getAttribute("name") ?? "";
       element.removeAttribute("id");

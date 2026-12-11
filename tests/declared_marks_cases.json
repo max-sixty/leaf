@@ -54,7 +54,7 @@
         "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
         "lf-tab": { "flow": true }
       },
-      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div class=\"layout-sidebar\"></div></section><section id=\"laid\" class=\"layout-tiles\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
+      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
       "expected": {
         "own": { "data-lf-flow": "", "data-lf-reach": "wide" },
         "outer": { "data-lf-flow": "", "data-lf-reach": "available" },
@@ -75,7 +75,7 @@
       "registry": {
         "lf-tabs": { "views": { "members": "lf-tab" } }
       },
-      "html": "<main id=\"shell\" class=\"layout-tiles\"><section id=\"direct\" class=\"layout-workspace\"></section><lf-tabs id=\"views\"><lf-tab id=\"view-col\"><div id=\"col-box\" class=\"layout-column\"></div></lf-tab><lf-tab id=\"view-plain\"></lf-tab></lf-tabs><lf-tabs id=\"boxed\"><lf-tab id=\"tab-plain\"><p>Plain</p></lf-tab></lf-tabs></main>",
+      "html": "<main id=\"shell\"><section id=\"direct\" class=\"layout-workspace\"></section><lf-tabs id=\"views\"><lf-tab id=\"view-col\"><div id=\"col-box\" class=\"layout-column\"></div></lf-tab><lf-tab id=\"view-plain\"></lf-tab></lf-tabs><lf-tabs id=\"boxed\"><lf-tab id=\"tab-plain\"><p>Plain</p></lf-tab></lf-tabs></main>",
       "expected": {
         "shell": { "data-lf-layout-shell": "views" },
         "direct": { "data-lf-layout-box": "" },
@@ -101,16 +101,15 @@
       }
     },
     {
-      "name": "layout scroll regions on sidebar asides and non-pane workspace bodies",
+      "name": "layout scroll regions on non-pane workspace bodies",
       "registry": {
         "lf-pane": { "reading-role": "pane" }
       },
-      "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"><div class=\"layout-sidebar\"><aside id=\"side-track\"></aside><div></div></div></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-bound=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
+      "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-bound=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
       "expected": {
         "ws": { "data-lf-layout-box": "", "data-lf-panes": "some" },
         "ws-head": {},
         "ws-body": { "data-lf-scroll": "layout" },
-        "side-track": { "data-lf-scroll": "layout" },
         "ws-pane": {
           "data-lf-reading-role": "pane",
           "role": "region",

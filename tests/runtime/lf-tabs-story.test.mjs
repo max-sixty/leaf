@@ -10,6 +10,7 @@ import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { Contribute } from "/runtime/effect-widget.js";
+import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EMPTY_TAB_SEARCH,
   FocusDrawer,
@@ -406,6 +407,26 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
+    // In a side list each panel is a reading region, and so is the list once it holds
+    // more tabs than it shows.
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "panel" }));
+    const list = () =>
+      scene.all(Locator.attr("role", "tablist"))[0].attrs["data-lf-scroll"];
+    assert.equal(list(), "");
+    scene
+      .mounted(
+        TrackStrip,
+        TabsMessage.ResizedStrip({
+          vertical: true,
+          holds: true,
+          thin: false,
+          rtl: false,
+        }),
+      )
+      .resolve(ShowTab, Component.noop)
+      .resolve(HideDrawer, Component.noop);
+    assert.equal(list(), "list");
 
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));

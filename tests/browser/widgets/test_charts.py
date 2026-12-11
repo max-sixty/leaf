@@ -7,6 +7,7 @@ from itertools import pairwise
 
 import pytest
 from interact_support import append_carried_log_record
+from model_folds import CELLS
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_widgets import (
@@ -467,7 +468,8 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
     )
     source = leaf_page(
         "tiled charts",
-        f'<h1 id="t">Merged</h1><div class="layout-tiles">{tiles}</div>',
+        f'<h1 id="t">Merged</h1><div class="cells">{tiles}</div>',
+        head=CELLS,
     )
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held = []

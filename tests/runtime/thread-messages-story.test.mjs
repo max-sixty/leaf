@@ -38,6 +38,7 @@ const propsOf = () => ({
   surface: "margin",
   arrived: false,
   awaited: null,
+  region: null,
   commands,
 });
 

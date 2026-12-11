@@ -430,6 +430,47 @@ def test_a_revision_that_moves_the_block_the_user_types_in_keeps_them_there(
     }, f"the revision's move took the user out of their box: {kept}"
 
 
+def test_a_revision_that_rewords_two_fields_and_adds_a_third_keeps_what_was_typed(
+    browser, serve
+):
+    """A revision that changes each of two unnamed fields the user has filled, and
+    adds a third after them, keeps both fields the user's: their words, the caret and
+    the next keystroke stay where they were. The fields carry neither an id nor a name,
+    and their markup changed, so only their order says which is which."""
+    fields = '<input aria-label="Billing note"><input aria-label="Shipping note">'
+    first = leaf_page(
+        "Fields first", f'<h1>Review form</h1><section id="fields">{fields}</section>'
+    )
+    second = first.replace("Fields first", "Fields second").replace(
+        fields,
+        '<input aria-label="Billing note" placeholder="optional">'
+        '<input aria-label="Shipping note" placeholder="optional">'
+        '<input aria-label="Gift note">',
+    )
+    page = open_page(browser, live_url(serve(first)))
+    page.get_by_role("textbox", name="Billing note").fill("invoice me")
+    shipping = page.get_by_role("textbox", name="Shipping note")
+    shipping.click()
+    page.keyboard.insert_text("cold")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.evaluate("() => { window.__shipping = document.activeElement; }")
+
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page).to_have_title("Fields second")
+    page.keyboard.insert_text("X")
+    kept = page.evaluate(
+        """() => ({
+          words: [...document.querySelectorAll('#fields input')].map((f) => f.value),
+          same: document.activeElement === window.__shipping,
+        })"""
+    )
+    assert kept == {"words": ["invoice me", "coXld", ""], "same": True}, (
+        f"the revision took the user's words: {kept}"
+    )
+
+
 def test_a_revision_that_rewrites_a_selects_options_keeps_the_users_choice(
     browser, serve
 ):

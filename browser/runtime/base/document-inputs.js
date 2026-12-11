@@ -234,8 +234,11 @@
   // own controls stand beside them. A reload names one by its id, or else by its place
   // among those like it, its tag and any `name`, whose nearest element the author wrote
   // with an id (`owner`) is its own, so a field keeps its place where controls in other
-  // named parts of the page come and go or trade places; a control with an id takes no
-  // place. `find` takes a key back to the control it names, looking an id up with
+  // named parts of the page come and go or trade places. A control with an id holds its
+  // place too, so a revision that gives a field an id moves no other field's words; one
+  // that inserts a control like it before another moves that other's words onto it,
+  // since a reload has no earlier source to tell the two apart. `find` takes a key back
+  // to the control it names, looking an id up with
   // `byId`, where its tag is the key's. The page is read once, when a key or place is
   // first asked for.
   const controlsIn                               = (root, wrote = () => true) => {
@@ -252,10 +255,6 @@
       const groups = new Map                                        ();
       const keys = new Map                     ();
       for (const node of list) {
-        if (node.id) {
-          keys.set(node, { id: node.id, name: node.localName });
-          continue;
-        }
         let owner = node.parentElement;
         while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
         const name = node.getAttribute("name");
@@ -265,11 +264,16 @@
             : `${node.localName}[name="${CSS.escape(name)}"]`;
         const kinds = groups.get(owner) ?? groups.set(owner, new Map()).get(owner) ;
         const peers = kinds.get(like) ?? kinds.set(like, []).get(like) ;
-        keys.set(node, {
-          ...(owner && { owner: owner.id }),
-          at: [like, peers.length],
-          name: node.localName,
-        });
+        keys.set(
+          node,
+          node.id
+            ? { id: node.id, name: node.localName }
+            : {
+                ...(owner && { owner: owner.id }),
+                at: [like, peers.length],
+                name: node.localName,
+              },
+        );
         peers.push(node);
       }
       return (read = { list, groups, keys });

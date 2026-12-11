@@ -291,11 +291,9 @@
   })();
   const placesUser = () =>
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  const handedFocus =
-    handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
   // What the document before this one carried of the page's controls: the handoff's, or
   // where a reload hands none, as the user's own does, the record its entry keeps of
-  // them (records/history.js, `controls`).
+  // them (records/history.js, `controls`); and the one of them focus was on.
   const incoming: CarriedControl[] =
     handoff?.carry ??
     (
@@ -304,6 +302,9 @@
         | undefined
     )?.controls ??
     [];
+  const incomingFocus =
+    incoming.find((record) => record.focus && record.part === undefined) ?? null;
+  const handedFocus = handoff ? incomingFocus : null;
   // A document whose runtime never starts shows the page as its author wrote it, once a
   // fault reveals it (`revealSource`), and hands on, until the runtime says what it
   // hands on (`handOnWith`), what the user changed there: each of the page's controls
@@ -365,13 +366,12 @@
     }
     // The entry's own record puts the user back at that entry, as a handoff does where
     // it was written at it (`placesUser`).
-    const focus = incoming.find((record) => record.focus && record.part === undefined);
     const places = handoff ? placesUser() : true;
-    if (!focus || !places || inputs.count !== inputs.away) return;
-    const node = controls.find(focus, byId);
+    if (!incomingFocus || !places || inputs.count !== inputs.away) return;
+    const node = controls.find(incomingFocus, byId);
     if (!(node instanceof HTMLElement)) return;
     node.focus();
-    if (focus.caret) inputs.putCaret(node, focus.caret);
+    if (incomingFocus.caret) inputs.putCaret(node, incomingFocus.caret);
   }
   const handOn = (value: object | null) =>
     tabStore.set(

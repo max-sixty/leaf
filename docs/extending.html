@@ -1305,9 +1305,8 @@ flowchart TD
               </li>
               <li id="margin-sidebar">
                 <strong>A sidebar</strong> (<code>aside</code> in
-                <code>layout-sidebar</code>): sticky <code>layout-track</code> for
-                contents, legends, or reference facts; stacks in source order on narrow
-                windows.
+                <code>layout-sidebar</code>): sticky side column for contents, legends,
+                or reference facts; stacks in source order on narrow windows.
               </li>
               <li id="margin-sidenotes">
                 <strong>Sidenotes</strong>: page-floated right-margin notes; add
@@ -1339,8 +1338,8 @@ flowchart TD
             <p id="sidebar-page-tracks">
               The side column is an <code>aside</code>; placing it before or after the
               body in the HTML puts it on the left or right. The regions stack in HTML
-              order below about 870px, or when the body's content needs the full width,
-              such as a board with many columns.
+              order on narrow windows (below about 860px, or about 1030px beside a
+              reading column).
             </p>
             <p id="sidebar-page-panels">
               For a reading page, give the body <code>layout-column</code>: prose keeps
@@ -1349,7 +1348,7 @@ flowchart TD
             <pre id="sidebar-page-markup"><code>&lt;main class="layout-sidebar"&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
   &lt;div&gt;…&lt;/div&gt;      &lt;!-- body: the work in progress --&gt;
-  &lt;aside&gt;&lt;div class="layout-track"&gt;…&lt;/div&gt;&lt;/aside&gt;
+  &lt;aside&gt;…&lt;/aside&gt;
 &lt;/main&gt;</code></pre>
             <p id="sidebar-page-examples">
               Examples:

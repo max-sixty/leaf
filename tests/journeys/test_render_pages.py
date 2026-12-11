@@ -500,10 +500,10 @@ lf-roomy > section { min-height: 80px; border: 1px solid currentColor; }
 lf-roomy { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 lf-roomy > section { min-height: 300px; border: 1px solid currentColor; }
 </style>
-<div class="layout-sidebar"><aside><div class="layout-track">
+<div class="layout-sidebar"><aside>
   <p>Reference</p><p>Supporting information</p><p>Helpful link</p>
   <p>Further notes</p><p>Useful actions</p>
-</div></aside><div class="layout-column">
+</aside><div class="layout-column">
 <h1 id="t">Available package surface</h1>
 <lf-roomy id="roomy"><section>One</section><section>Two</section></lf-roomy></div></div>
 """,
@@ -712,7 +712,7 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     measures, so nothing it holds stands past its edges or over its border or gutters."""
     column_body = """
 <h1>Migration plan</h1>
-<div class="layout-sidebar"><aside id="route"><div class="layout-track"><nav aria-label="Route"><a href="#move">Move</a></nav></div></aside><div class="layout-column">
+<div class="layout-sidebar"><aside id="route"><nav aria-label="Route"><a href="#move">Move</a></nav></aside><div class="layout-column">
 <h2 id="move">Move</h2>
 <p>Shift one cohort at a time while keeping the old readers available.</p>
 <div id="room" data-width="available">Available evidence.</div>

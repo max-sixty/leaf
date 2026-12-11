@@ -120,18 +120,6 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             session_alive: false,
           },
           {
-            page: "/tmp/p4",
-            title: "Closed Served Page",
-            url: "http://127.0.0.1:41004/?t=abc",
-            on_user: null,
-            threads: null,
-            restarting: false,
-            harness: "antigravity",
-            claim_session: "conv-1",
-            session_name: null,
-            session_alive: true,
-          },
-          {
             page: "/tmp/p5",
             title: "Restarting Page",
             url: "http://127.0.0.1:41005/?t=abc",

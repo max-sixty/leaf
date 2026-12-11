@@ -127,7 +127,7 @@ def test_claimant_turn_and_escape_interrupt_releases_in_hand():
             "turn_opened": iso(0),
             "turn_closed": None,
             "live_turn": None,
-            "status": {"state": "open", "ts": iso(0)},
+            "status": {"ts": iso(0)},
             **overrides,
         }
 
@@ -596,7 +596,6 @@ def test_page_revival_state_machine_and_multipass_watch(
     state, revive = session_model.step_revival(
         state,
         watching=True,
-        live=True,
         service_exists=False,
         service_enabled=False,
         now=5.0,
@@ -607,7 +606,6 @@ def test_page_revival_state_machine_and_multipass_watch(
     state, revive = session_model.step_revival(
         state,
         watching=True,
-        live=True,
         service_exists=True,
         service_enabled=True,
         now=10.0,
@@ -624,7 +622,6 @@ def test_page_revival_state_machine_and_multipass_watch(
     state, revive = session_model.step_revival(
         state,
         watching=True,
-        live=True,
         service_exists=True,
         service_enabled=True,
         now=20.0,
@@ -636,7 +633,6 @@ def test_page_revival_state_machine_and_multipass_watch(
     state, revive = session_model.step_revival(
         state,
         watching=True,
-        live=True,
         service_exists=True,
         service_enabled=True,
         now=30.0,

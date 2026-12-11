@@ -477,9 +477,7 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
         output = read_part(payload["id"], no_ack=transport == "pointer-no-ack")
     else:
         with transaction_model.PageTransaction(claimed) as page:
-            reading = session_model.PageTick(
-                claimed, page.status, [event], True, "watching", False, None, page
-            )
+            reading = session_model.PageTick(claimed, [event], True, False, None, page)
             output = events_model.jsonl_line(
                 session_model.delivery_record(reading, None)
             )

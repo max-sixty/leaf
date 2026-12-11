@@ -12,7 +12,7 @@ import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
-    declare_idle,
+    declare_open,
     wait_for,
 )
 from PIL import Image
@@ -1821,7 +1821,7 @@ def test_a_margin_preview_stands_clear_of_the_target_trace(browser, serve, monke
     advanced = (sent_at + timedelta(minutes=3)).isoformat()
     for clock_owner in (served_context, events_model, service_model):
         monkeypatch.setattr(clock_owner, "now_iso", lambda: advanced)
-    declare_idle(page_dir)
+    declare_open(page_dir)
     told(page)
 
     marker = page.locator('[data-lf-margin-for="jobs"] > .lf-margin-marker')

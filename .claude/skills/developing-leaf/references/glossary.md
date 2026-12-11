@@ -98,8 +98,7 @@ whatever widget action it takes back.
 
 **All pages**, a view of Leaf's panel opened from Navigate in the leaf's menu, lists
 live pages on this machine. **Not on this page right now** means no agent session holds
-the page, in the panel's status and on All pages' rows. **Done with this page** means
-the page's work has ended.
+the page, in the panel's status and on All pages' rows.
 
 ## Pages, packages, and layers
 

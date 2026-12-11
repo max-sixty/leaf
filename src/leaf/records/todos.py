@@ -78,8 +78,7 @@ start is a lease on the item, held by the turn that wrote it:
 the item reads `running` while that turn runs, and once the turn ends with the item still
 in hand, `stalled` (`activity`). Work that outlives the turn is whatever else holds the
 lease, another session's start or the claimant's background work (`standing`). A later
-start on the same item replaces it, which is how the next turn takes the item up again. A
-start on a page declared `closed` reopens the page (`activity.declaration`).
+start on the same item replaces it, which is how the next turn takes the item up again.
 
 Any agent session can change the status of any open to-do, whoever opened or last started
 it: a start shows who is at work, and gives no right over the to-do's lifecycle. The

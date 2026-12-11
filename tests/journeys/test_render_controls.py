@@ -14,7 +14,6 @@ from browser.threads import open_panel_thread
 from browser_sources import browser_function
 from interact_support import (
     append_carried_log_record,
-    declare,
     record_claim,
     wait_for,
 )
@@ -1097,7 +1096,7 @@ def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
         "focusedLeaf === document.activeElement && focusedLeaf.isConnected"
     )
 
-    declare(other_dir, "closed")
+    hosting_model.cmd_stop(other_dir)
     expect(rows).to_have_count(2)
     expect(rows.nth(1).locator(".lf-fp-label")).to_have_text("Middle leaf")
     assert page.locator(LEAVES).evaluate(

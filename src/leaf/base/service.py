@@ -229,7 +229,7 @@ def page_holder(
     page again (`reconnect`), or else a claim of another shape; or None where no one
     holds the page. Every reader that decides whether it may act on a page someone
     else holds asks this: `held_elsewhere`, `may_receive`,
-    `transaction.PageTransaction.watch_state` and a server's retirement
+    `transaction.PageTransaction.owned_by` and a server's retirement
     (`server_lifetime.stop_when_service_ends`)."""
     if claim is not None and claim_is_active(claim):
         return claim

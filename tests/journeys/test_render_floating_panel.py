@@ -18,7 +18,6 @@ from browser.test_render_floating_panel import (
     settled,
 )
 from browser.threads import paste_image
-from interact_support import declare
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
 from render_harness import (
@@ -37,6 +36,7 @@ from render_harness import (
 from render_harness import leaf_page as titled_page
 
 from leaf.agents import thread as thread_model
+from leaf.pages import hosting as hosting_model
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev import browser as dev_browser
 
@@ -525,13 +525,13 @@ def test_all_pages_in_the_menu_counts_the_pages_it_lists(
     browser, serve, other_leaf, live_leaf
 ):
     """The menu's All pages row says how many pages its view lists, this page
-    included, and follows the page list while it stands open: a neighbour that closes leaves the count."""
+    included, and follows the page list while it stands open: a neighbour that stops leaves the count."""
     _, closing_dir = live_leaf("closing", "The closing leaf")
     page = floating(browser, serve(LONG_PAGE))
     all_pages_offered(page)
     row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
     expect(row.locator(".lf-fp-value")).to_have_text("3")
-    declare(closing_dir, "closed")
+    hosting_model.cmd_stop(closing_dir)
     expect(row.locator(".lf-fp-value")).to_have_text("2")
 
 

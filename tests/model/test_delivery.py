@@ -238,7 +238,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert opened.exit_code == 0, opened.output
     assert owed_answers(page_dir) == []
     with transaction_model.PageTransaction(page_dir) as page:
-        set_status(page, "closed")
+        set_status(page)
     assert retired in transaction_model.unacknowledged(
         events_model.read_events(page_dir), newest["seq"]
     )

@@ -123,19 +123,14 @@
           }
         },
         "status": {
-          "description": "The agent's declaration, the newest `status` event (`activity.declaration`), as `presence.presence` reads it; that module owns the presence fields below.",
+          "description": "When the agent last declared the page open (`activity.declaration`), as `presence.presence` reads it; that module owns the presence fields below.",
           "type": "object",
           "properties": {
-            "state": {
-              "description": "`open` on the page or `closed`, done with the page; `open` before the agent declares anything.",
-              "enum": ["open", "closed"]
-            },
             "ts": {
-              "description": "When the agent declared it, or when a start reopened a closed page; absent before the first declaration.",
+              "description": "When the agent last declared the page open; absent before the first declaration.",
               "type": "string"
             }
           },
-          "required": ["state"],
           "additionalProperties": false
         },
         "listening": {
@@ -410,8 +405,8 @@
       "type": "object",
       "properties": {
         "presence": {
-          "description": "Whether anyone is there to take input: `here`, `away` between turns, `gone` when no session holds the page, or `closed` once the agent declared it done with the page.",
-          "enum": ["here", "away", "gone", "closed"]
+          "description": "Whether anyone is there to take input: `here`, `away` between turns, or `gone` when no session holds the page.",
+          "enum": ["here", "away", "gone"]
         },
         "state": {
           "description": "`running` while the agent's turn is at work (including waiting on the user in its own window, `terminal`), `stalled` when what it had in hand stopped, went quiet, or went undelivered, `waiting` while it owes something nobody is on, `done` when it owes nothing.",

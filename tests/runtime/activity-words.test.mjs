@@ -22,8 +22,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // The fields of each reading the status tells apart (`activity.py`): the agent at
 // work, or held by a dialog in its own window; there and taking input; there with the
 // work it had in hand gone quiet, or stopped with its turn; away between turns, or away
-// with an update only the user's nudge moves; and no session holding the page, or the
-// agent done with it.
+// with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
 const TERMINAL = { state: "running", reason: "terminal", next_actor: "user" };
 const LISTENING = { presence: "here", state: "waiting", next_actor: "agent" };
@@ -37,8 +36,7 @@ const STOPPED = { ...QUIET, reason: "stopped" };
 const AWAY = { presence: "away", state: "waiting", next_actor: "agent" };
 const STRANDED = { ...AWAY, state: "stalled", reason: "stopped", next_actor: "user" };
 const GONE = { presence: "gone" };
-const CLOSED = { presence: "closed" };
-const READINGS = { WORKING, LISTENING, QUIET, AWAY, GONE, CLOSED };
+const READINGS = { WORKING, LISTENING, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
 const minutesAgo = (minutes) => new Date(NOW - minutes * 60_000).toISOString();
@@ -231,7 +229,6 @@ test("each reading the user acts on differently has a kind of its own", () => {
     AWAY,
     STRANDED,
     GONE,
-    CLOSED,
   ].map((reading) => pageStatus(readAtom, state(reading)).kind);
   assert.deepEqual(kinds, [
     "working",
@@ -242,16 +239,14 @@ test("each reading the user acts on differently has a kind of its own", () => {
     "away",
     "away",
     "unheld",
-    "closed",
   ]);
 });
 
-test("a page nobody holds, and a closed one, say so without the agent", () => {
+test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(said({ ...GONE, detail: "running the migration" }), [
     "Not on this page right now",
     "Not on this page right now. Updates are saved. They're picked up next time.",
   ]);
-  assert.deepEqual(said(CLOSED), ["Done with this page", "Done with this page."]);
 });
 
 test("only words the agent wrote are in its voice", () => {
@@ -499,7 +494,7 @@ test("a hosted copy's agent is on call", () => {
   // A comment starts the agent, so whenever it isn't working it reads as listening,
   // whether no session holds the copy yet or one went quiet with a line of work it
   // never finished.
-  for (const reading of [CLOSED, GONE, LISTENING, AWAY, QUIET]) {
+  for (const reading of [GONE, LISTENING, AWAY, QUIET]) {
     const detail = reading === LISTENING ? "" : "revising the plan";
     const status = published({ ...reading, detail });
     assert.equal(status.kind, "listening");
@@ -560,7 +555,6 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
     "Stopped 5m ago",
   );
   assert.equal(row(GONE), "Not on this page right now");
-  assert.equal(row(CLOSED), "Done with this page");
   assert.equal(leafRow(readAtom, state(QUIET)).tone, "away");
 });
 

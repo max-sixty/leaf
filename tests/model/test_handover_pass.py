@@ -42,10 +42,10 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import read_interactions
+from leaf.pages import hosting as hosting_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.source import check_source
-from leaf.records.event_contracts import set_status
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
@@ -195,7 +195,6 @@ def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     assert pass_page.reads == [], item
 
     with entered_wait(monkeypatch, pass_page.dir):
-        assert declared(pass_page.dir)["state"] == "open"
         assert declared(pass_page.dir)["ts"] is not None
         assert activity_reading(pass_page.dir)["state"] != "running"
         pass_page.passes.look()
@@ -276,8 +275,7 @@ def test_a_page_nobody_holds_has_nobody_to_tell(pass_page):
 def test_a_page_its_agent_closed_has_nobody_to_tell(pass_page):
     save(pass_page.dir, "last words")
     sessions_model.close_session_turn("s1")
-    with transaction_model.PageTransaction(pass_page.dir) as page:
-        set_status(page, "closed")
+    hosting_model.cmd_close(pass_page.dir)
     pass_page.passes.look()
     assert pass_page.reads == []
 

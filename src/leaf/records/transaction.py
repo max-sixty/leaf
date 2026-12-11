@@ -218,14 +218,6 @@ class PageTransaction:
         return True
 
     @property
-    def status(self) -> dict:
-        """The agent's declaration, as the log under this lease holds it
-        (`activity.declaration`)."""
-        from leaf.records.activity import declaration
-
-        return declaration(self.events)
-
-    @property
     def events(self) -> list:
         if self._events is None:
             self._events = read_events(self.page_dir)
@@ -252,11 +244,10 @@ class PageTransaction:
     def cursor(self) -> int:
         return acknowledged(self.events)
 
-    def watch_state(self, harness: Harness | None) -> str:
+    def owned_by(self, harness: Harness | None) -> bool:
+        """Whether this page's claim still matches `harness`."""
         holder = self.holder(harness.session if harness else None)
-        if isinstance(holder, str) or not claimant_matches(holder, harness):
-            return "lost"
-        return "ended" if self.status["state"] == "closed" else "watching"
+        return not isinstance(holder, str) and claimant_matches(holder, harness)
 
 
 def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> None:

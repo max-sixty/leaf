@@ -30,7 +30,6 @@ from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records.event_contracts import set_status
 from leaf.records.transaction import PageTransaction
 from leaf_website import server as website_server
 from process.website_server import (
@@ -441,8 +440,6 @@ def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monke
             "answered": True,
         },
     )
-    with website_server.PageTransaction(page_dir) as page:
-        set_status(page, "closed")
     harness = website_server.WebsiteCodexHarness("codex")
     monkeypatch.setattr(
         harness, "_send", lambda *a, **k: {"turn": {"id": "app-server-turn"}}

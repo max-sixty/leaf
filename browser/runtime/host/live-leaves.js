@@ -28,7 +28,7 @@ class PagesReadError extends Schema.TaggedError
 }) {}
 
 const NONE                      = Object.freeze([]);
-// The live neighbours, in title order; a closed one is not among them (presence.py).
+// The live neighbours, in title order (presence.py).
 const neighbours = createStateAtom(NONE);
 // The list's reading it was last asked for, null for none live, or undefined before
 // the first look, after a look that heard nothing and after a read that failed, so the

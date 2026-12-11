@@ -15,18 +15,16 @@ from datetime import datetime, timedelta
 import pytest
 from click.testing import CliRunner
 from interact_support import (
-    HELD_LEASES,
     STATED_TIMEOUT,
-    _interaction_prompt_evidence,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
     append_command,
     available_loopback_port,
     claim_page,
-    declare_idle,
     declared,
     delivered,
+    drop_claim,
     entered_wait,
     freeze_events,
     held_selection,
@@ -130,8 +128,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
     receive_through(page_dir, later["seq"])
     assert page_state(page_dir)["pending"] == 0
     # Pickup is exact log evidence and does not rewrite the agent's page-wide claim.
-    status = declared(page_dir)
-    assert status["state"] == "open"
+    assert declared(page_dir) == {}
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert [e["events"] for e in pickups] == [["c1", shown[1]["id"]], ["c2"]]
     stored = [
@@ -281,7 +278,7 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
     page_dir, monkeypatch, capsys
 ):
     """A stopped server neither ends a `leaf wait` nor is the wait's to start
-    again: the page ends the wait, by going idle or changing hands.
+    again: the page ends the wait, by closing or changing hands.
 
     A wait that read a disabled service as a page it had lost, and ended, would
     need every restart, which disables the service as a stop does, to say it was
@@ -315,11 +312,11 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
     assert passed.outcome is None
     assert [reading.page_dir for reading in passed.live] == [page_dir]
 
-    declare_idle(page_dir)
-    capsys.readouterr()
     claim_page(page_dir)
+    hosting_model.cmd_close(page_dir)
+    capsys.readouterr()
     assert session_model.cmd_wait(page_dir) == 2
-    assert "the page closed" in capsys.readouterr().err
+    assert "this session no longer owns it" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("revival", ["refused", "died again"])
@@ -520,7 +517,7 @@ def test_a_delayed_revival_cannot_cross_an_explicit_stop(page_dir, monkeypatch):
     assert not reviving.is_alive()
     assert errors == []
     # The stop disabled the service, which the wait goes on watching.
-    assert readings[0].watch_state == "watching"
+    assert readings[0].owned is True
     assert readings[0].lost is False
     assert readings[0].restarted is None
     assert read_record(page_dir / "service.json")["enabled"] is False
@@ -606,48 +603,22 @@ def test_session_end_cannot_be_overtaken_by_wait_revival(claimed, spawn):
     assert not service_model.claim_is_active(service_model.page_claim(page))
     assert server_model.running_server(page) is None
     # SessionEnd releases ownership only: lifecycle code declares nothing for the
-    # agent, so the page still waits on its user.
-    assert page_state(page)["status"]["state"] == "open"
+    # agent.
+    assert page_state(page)["status"] == {}
 
 
-def test_wait_ends_when_the_leaf_does(page_dir, capsys, snapshot):
-    """Idling is how a leaf ends, and it has to reach the watcher: a wait that
-    held on past it left a long-running command open for a page nobody was going
-    to press. The server is not
-    the watcher's to end — a user is free to stay on a page the agent has
-    finished with — so it is left exactly as it stands."""
+def test_wait_ends_when_the_leaf_does(page_dir):
+    """Closing a page drops this session's claim so an unnamed wait has nothing
+    left to watch."""
     serving(page_dir, 1)
-    declare_idle(page_dir)
     claim_page(page_dir)
-    served = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
-    assert served.exit_code == 2, served.output
-    assert server_model.running_server(page_dir)
-
-    # And where SessionEnd idled the page and stopped its server both, a watcher
-    # still winding down must not put it straight back up. Dropping the lease is
-    # what makes the server read as dead.
-    leases_model.release_lease(HELD_LEASES.pop())
-    stopped = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
-    assert stopped.exit_code == 2, stopped.output
-    assert server_model.running_server(page_dir) is None
-    snapshot.check(
-        yaml_document(
-            "An idle page ends its wait whether the server is still running or stopped.",
-            _interaction_prompt_evidence(
-                page_dir,
-                {
-                    "still served": {
-                        "exit": 2,
-                        "stdout": said(served.stdout),
-                    },
-                    "server stopped": {
-                        "exit": 2,
-                        "stdout": said(stopped.stdout),
-                    },
-                },
-            ),
-        )
+    assert (
+        CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)]).exit_code
+        == 0
     )
+    served = CliRunner().invoke(cli_model.cli, ["wait"])
+    assert served.exit_code == 2, served.output
+    assert "nothing to watch" in served.stdout
 
 
 def test_one_wait_watches_every_page_the_session_holds(
@@ -676,14 +647,14 @@ def test_one_wait_watches_every_page_the_session_holds(
     assert batch["page"] == str(second)
     assert [event["text"] for event in shown] == ["hi"]
     # The page that spoke records exact pickup; neither page's status is rewritten.
-    assert declared(second)["state"] == "open"
-    assert declared(page_dir)["state"] == "open"
+    assert declared(second) == {}
+    assert declared(page_dir) == {}
     assert any(e["kind"] == "pickup" for e in events_model.read_events(second))
     assert all(e["kind"] != "pickup" for e in events_model.read_events(page_dir))
 
-    # Idling one leaf leaves the watch to the others; idling the last ends it.
-    declare_idle(second)
-    declare_idle(page_dir)
+    # Closing one leaf leaves the watch to the others; closing the last ends it.
+    drop_claim(second)
+    drop_claim(page_dir)
     assert session_model.cmd_wait() == 2
 
 
@@ -828,7 +799,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # An idle page leaves nothing to watch, and that ending wakes nobody.
     sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
-    declare_idle(claimed)
+    drop_claim(claimed)
     assert hooks_model.cmd_watch("claude-code", stop) is None
 
 
@@ -1022,19 +993,19 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
         leases_model.release_lease(lease)
 
 
-def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
+def test_wait_declares_open_on_held_pages_and_skips_closed(
     claimed, tmp_path, monkeypatch
 ):
-    """Entering `leaf wait` writes `status: open` once on each held non-closed page
-    (clearing lingering starts) and never reopens a held `closed` page or writes
-    status in a bare-shell wait."""
+    """Entering `leaf wait` writes a `status` declaration once on each held page
+    (clearing lingering starts), leaves a closed (unclaimed) sibling untouched,
+    and writes no status in a bare-shell wait."""
     serving(claimed, 1)
     working(claimed, "drafting reply")
     closed = tmp_path / "closed"
     vendoring_model.cmd_init(closed)
     serving(closed, 2)
     claim_page(closed)
-    declare_idle(closed)
+    drop_claim(closed)
     closed_events = events_model.read_events(closed)
 
     with entered_wait(monkeypatch):
@@ -1042,11 +1013,9 @@ def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
             e for e in events_model.read_events(claimed) if e["kind"] == "status"
         ]
         assert len(status_events) == 1
-        assert status_events[0]["state"] == "open"
         assert activity_reading(claimed)["state"] != "running"
-        # Closed sibling was never reopened or written to.
+        # Closed sibling dropped its claim and was never written to.
         assert events_model.read_events(closed) == closed_events
-        assert declared(closed)["state"] == "closed"
         append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": "next"}
         )
@@ -1350,23 +1319,6 @@ def test_a_page_served_mid_wait_joins_the_running_watch(
     assert session_model.cmd_wait() == 0
     _, first, _ = delivered(capsys)
     assert first["page"] == str(joined)
-
-
-def test_a_wait_holding_events_delivers_them_whatever_became_of_the_page(
-    page_dir, capsys
-):
-    """The batch outranks the page's state: an idled leaf can still hold a
-    comment the user got in before the end, and a wait that exited on the
-    idle instead would strand it unread until a hook complained."""
-    serving(page_dir, 1)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "hi"}
-    )
-    declare_idle(page_dir)
-    claim_page(page_dir)
-    assert session_model.cmd_wait(page_dir) == 0
-    _, first, _ = delivered(capsys)
-    assert first["page"] == str(page_dir)
 
 
 def test_wait_with_nothing_to_watch_says_so(monkeypatch, snapshot):

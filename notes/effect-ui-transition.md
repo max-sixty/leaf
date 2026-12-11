@@ -74,7 +74,11 @@ The move is finished when:
   Tend pushes no fixes to another author's PR. A PR from
   any session that edits the census's `KEPT` or `named` lists, or whose inventory diff
   retires entries, says for each whether the code was deleted or only reclassified.
-- **The maintainer decides** trade-offs a user would see, on the watch's page.
+- **The maintainer decides** trade-offs a user would see, on the watch's page. Each
+  choice put to the maintainer starts from the most idiomatic Effect UI form and says
+  what stands between Leaf and it, telling Effect UI's own limits (cited at the source
+  line, or probed) apart from Leaf's choices (an earlier pick, a rule, a guarantee),
+  with what dropping each would cost a user.
 - **This file changes** when an item finishes (delete it), the order changes or a
   decision is made. The watch lands each maintainer decision here the day it is made, in
   a PR of its own ahead of its other work, so every session building from it does. It
@@ -271,14 +275,21 @@ change no module in common.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. The maintainer chose (10 Dec) for `Seat` to keep
-    `<tag>` and collect host attributes and `--<tag>-*` custom properties via `MarkHost`
-    (`HostMarks`); widgets without a generated sibling (`lf-options`, `lf-board`,
-    `lf-suggestion`) flatten once their host mounts retire here. _Waits on_ the
-    decision on how a widget hears events on `<tag>` for the listeners widgets attach
-    there. _Test first:_
+    that copy functions onto hosts. The maintainer chose (11 Dec) the most idiomatic
+    form for a widget's `<tag>`: each widget draws `<tag>` as the root of the
+    `Component.lazy` child that `drawElement` places (`readings/authored-tree.ts`), with
+    `.on` for ordinary events and a Mount on that root for `command`, capture-phase
+    cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
+    code arrives, so until then the fallback shows the authored words inert, `<tag>`
+    included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
+    and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Before any widget draws
+    its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
+    a widget whose code throws or whose bound input fails keeps its unsent draft in state
+    outside its nodes, since Effect UI's failure fallback replaces them. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
-    datum whose key a revision reuses or makes ambiguous stays detached.
+    datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
+    view throws while the user types in it keeps their draft where they can find it.
 16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
     widget input to receive the one reading it names, from an atom per source key, in
     place of its own copy of the whole value: `host/data.ts` clones the whole store for
@@ -294,16 +305,6 @@ change no module in common.
 
 ## Open maintainer decisions
 
-- **How a widget hears events on its `<tag>`** (blocks the host listeners in bundled
-  widgets): ten widgets climb from a Mount with `.closest("lf-…")` and listen on
-  `<tag>`, the only element a `command` sent with `commandfor` reaches. A widget's code
-  arrives after `Seat` draws its `<tag>`, and Effect UI can't give a node it has drawn a
-  new owner, so a widget drawing its own `<tag>`, or adding a part to `Seat`'s, failed.
-  The choices left: a widget's Mount may act on its own `<tag>`, found through
-  `drawingWidget` (`base/widget-roots.ts`) rather than each widget's selector; `Seat`
-  relays the events as a subscription (`HostEvent.on`, a new interface kind); each
-  widget's host code loads before first draw; or a widget draws nothing until its code
-  arrives.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

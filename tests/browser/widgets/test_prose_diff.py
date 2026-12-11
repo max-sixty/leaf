@@ -1,11 +1,16 @@
 """Rendered Markdown prose diff (`lf-prose-diff`): reflow invariance, table column
 alignment, formatting/link marks, atomic inline and display math typesetting, folding
-unchanged stretches, live data updates, and commenting on rendered diff words."""
+unchanged stretches, the reader's presses on the folds, a file's own HTML and media,
+live data updates, and commenting on rendered diff words."""
+
+import re
+import shutil
 
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    example_media,
     leaf_page,
     open_page,
     select_words,
@@ -260,3 +265,344 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     expect(
         diff.locator(".lf-prose-diff-body del, .lf-prose-diff-body ins")
     ).to_have_count(0)
+
+
+FOLDS_BEFORE = "\n\n".join(f"Paragraph {i} stays." for i in range(10)) + "\n"
+FOLDS_AFTER = FOLDS_BEFORE.replace("Paragraph 5 stays.", "Paragraph 5 changed.")
+
+OLD_PICTURE = "006a318b091c6d1d.png"
+NEW_PICTURE = "0150b6de0768161e.png"
+
+HTML_BEFORE = f"""<h2 id="setup">Setup</h2>
+
+<details>
+<summary>Installing</summary>
+
+Run the old installer.
+
+</details>
+
+<pre><a id="install" name="install">npm install</a></pre>
+
+![Old](/media/{OLD_PICTURE})
+"""
+
+HTML_AFTER = HTML_BEFORE.replace("old installer", "new installer").replace(
+    f"![Old](/media/{OLD_PICTURE})", f"![New](/media/{NEW_PICTURE})"
+)
+
+IDS_BEFORE = """<figure><pre><code id="first">x = 1</code></pre></figure>
+
+A formula <code class="language-math"><a id="install">x</a></code> beside words.
+"""
+
+IDS_AFTER = IDS_BEFORE.replace('id="first"', 'id="second"')
+
+
+def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
+    browser, serve, subtests
+):
+    url = serve(
+        leaf_page(
+            "Prose diff folds",
+            '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
+            '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
+            '<lf-prose-diff id="ids-diff" before="ids-before" after="ids-after"></lf-prose-diff>'
+            '<p id="install">The page\'s own install notes.</p>',
+        )
+    )
+    for name, text in [
+        ("folds-before", FOLDS_BEFORE),
+        ("folds-after", FOLDS_AFTER),
+        ("html-before", HTML_BEFORE),
+        ("html-after", HTML_AFTER),
+        ("ids-before", IDS_BEFORE),
+        ("ids-after", IDS_AFTER),
+    ]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "notes.md", "text": text}
+        )
+    (serve.page_dir / "media").mkdir(exist_ok=True)
+    for name in (OLD_PICTURE, NEW_PICTURE):
+        shutil.copy(example_media() / name, serve.page_dir / "media" / name)
+    page = open_page(browser, url)
+
+    with subtests.test("each fold opens and closes on its own, and the toggle follows"):
+        diff = page.locator("#folds-diff")
+        folds = diff.locator("details.lf-prose-diff-fold")
+        summaries = folds.locator(":scope > summary")
+        toggle = diff.locator(".lf-prose-diff-toggle")
+        expect(summaries).to_have_text(["4 unchanged sections", "3 unchanged sections"])
+
+        def opened(*states):
+            for index, state in enumerate(states):
+                if state:
+                    expect(folds.nth(index)).to_have_attribute("open", "")
+                else:
+                    expect(folds.nth(index)).not_to_have_attribute("open", "")
+
+        opened(False, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        summaries.nth(0).click()
+        opened(True, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        summaries.nth(1).click()
+        opened(True, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Collapse all 2 unchanged sections"
+        )
+        summaries.nth(0).click()
+        opened(False, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+        # With one fold open, the toggle opens the other rather than closing it.
+        toggle.click()
+        opened(True, True)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Collapse all 2 unchanged sections"
+        )
+        toggle.click()
+        opened(False, False)
+        expect(toggle).to_have_attribute(
+            "aria-label", "Expand all 2 unchanged sections"
+        )
+
+    with subtests.test("a file's own HTML and media draw on both sides, without ids"):
+        body = page.locator("#html-diff .lf-prose-diff-body")
+        expect(page.locator("#html-diff .lf-prose-diff-summary")).to_have_text(
+            "2 changed blocks"
+        )
+        expect(body.locator(":scope > h2")).to_have_text("Setup")
+        # Ids, a code block's among them, would repeat the page's own, and each other
+        # across the two sides: the page's place keeps its name.
+        expect(body.locator("[id], a[name]")).to_have_count(0)
+        expect(page.locator("[id='install']")).to_have_text(
+            "The page's own install notes."
+        )
+        expect(body.locator("pre a")).to_have_text("npm install")
+        # A disclosure the change reaches opens to show it.
+        details = body.locator(":scope > details")
+        expect(details).to_have_attribute("open", "")
+        expect(details.locator("del")).to_have_text("old")
+        expect(details.locator("ins")).to_have_text("new")
+        # The page's own picture opens in the viewer from either side.
+        for mark, name, words in [
+            ("del", OLD_PICTURE, "View image: Old"),
+            ("ins", NEW_PICTURE, "View image: New"),
+        ]:
+            opener = body.locator(f"{mark}.lf-prose-diff-media > button.lf-media-open")
+            expect(opener).to_have_attribute("aria-label", words)
+            expect(opener).to_have_attribute("data-lf-media-url", f"/media/{name}")
+
+    with subtests.test("a file's ids count as a change and draw on neither side"):
+        diff = page.locator("#ids-diff")
+        # Only an id in a code block changed: the change shows.
+        expect(diff.locator(".lf-prose-diff-summary")).to_have_text("1 changed block")
+        expect(
+            diff.locator(".lf-prose-diff-body [id], .lf-prose-diff-body a[name]")
+        ).to_have_count(0)
+        # A formula's anchor takes no name from the page.
+        expect(page.locator("[id='install']")).to_have_text(
+            "The page's own install notes."
+        )
+
+
+def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):
+    """A card takes inputs of its own, so a report of the diff's text reaching the
+    card's seat would fail it: the diff draws, names its text, and the card stays
+    whole."""
+    url = serve(
+        leaf_page(
+            "Prose diff on a card",
+            '<lf-board id="review-board"><lf-column id="review-column" label="Review">'
+            '<lf-card id="review-card" label="Readme review"><strong>Readme review</strong>'
+            '<lf-prose-diff id="card-diff" before="card-before" after="card-after"></lf-prose-diff>'
+            "</lf-card></lf-column></lf-board>",
+        )
+    )
+    for name, text in [
+        ("card-before", "Before text.\n"),
+        ("card-after", "After text.\n"),
+    ]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+    page = open_page(browser, url)
+    diff = page.locator("#card-diff")
+    expect(diff.locator("ins")).to_have_text(["After text."])
+    expect(diff).to_have_attribute("data-lf-source", "card-after")
+    expect(page.locator("#review-card")).not_to_have_attribute("data-lf-failed", "")
+    expect(page.locator("#review-card .lf-error")).to_have_count(0)
+
+
+def link(name: str, words: str = "") -> str:
+    """A paragraph linking to `name`, with `words` after the link's sentence."""
+    return f"Consult [{name}](https://example.com/{name}).{words}"
+
+
+def document(*paragraphs: str) -> str:
+    """A list of documents holding `paragraphs`."""
+    return "\n\n".join(["List of documents.", *paragraphs, "End."]) + "\n"
+
+
+ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
+
+
+def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
+    browser, serve, subtests
+):
+    """A revision draws each element it knows by identity in the node it had, so the
+    link the reader is on keeps its words, its focus and its place among the links when
+    a paragraph or a copy of its own arrives before it. Where its block changed, the
+    diff can't tell which new element it is, so the focus falls back: a focused link or
+    button never stays focused while it turns into another."""
+    url = serve(
+        leaf_page(
+            "Prose diff focus",
+            '<lf-prose-diff id="links-diff" before="links-before" after="links-after"></lf-prose-diff>',
+        )
+    )
+
+    def write_text(name, text):
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+
+    write_text("links-before", document())
+    write_text("links-after", document(ALPHA))
+    page = open_page(browser, live_url(url))
+    diff = page.locator("#links-diff")
+    bravos = diff.get_by_role("link", name="Bravo", exact=True)
+
+    def focus_through(original, behind, updated, arrived):
+        """Show `original`, Tab from the link `behind` onto the Bravo after it, show
+        `updated` once `arrived` reads it drawn, and say where focus stands."""
+        write_text("links-after", document(*original))
+        expect(diff.locator("a[href]")).to_have_text(
+            re.findall(r"\[(\w+)\]", "".join(original))
+        )
+        diff.get_by_role("link", name=behind, exact=True).focus()
+        page.keyboard.press("Tab")
+        expect(page.locator(":focus")).to_have_text("Bravo")
+        page.evaluate("() => { globalThis.focusedLink = document.activeElement; }")
+        write_text("links-after", document(*updated))
+        arrived()
+        return page.evaluate(
+            """() => {
+              const focused = document.activeElement;
+              const links = [...document.querySelectorAll("#links-diff a[href]")];
+              return [
+                focused === globalThis.focusedLink,
+                focused.textContent,
+                focused.getAttribute("href"),
+                links.indexOf(focused),
+              ];
+            }"""
+        )
+
+    bravo = ["Bravo", "https://example.com/Bravo"]
+
+    with subtests.test("a paragraph arrives before it"):
+        assert focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [ALPHA, CHARLIE, BRAVO],
+            lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
+        ) == [True, *bravo, 2]
+
+    with subtests.test("its own paragraph gains words"):
+        # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
+        # place, so the focus falls back to the diff rather than guess which paragraph
+        # it was.
+        focus_through(
+            [ALPHA, BRAVO, CHARLIE],
+            "Alpha",
+            [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
+            lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
+        )
+        expect(diff).to_be_focused()
+
+    with subtests.test("a copy of its paragraph arrives before it"):
+        assert focus_through(
+            [ALPHA, BRAVO, CHARLIE, BRAVO],
+            "Charlie",
+            [ALPHA, BRAVO, BRAVO, CHARLIE, BRAVO],
+            lambda: expect(bravos).to_have_count(3),
+        ) == [True, *bravo, 4]
+
+    with subtests.test("a paragraph arrives before it as its own gains words"):
+        # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
+        # would be a guess: both draw anew, and the focus falls back rather than
+        # following a link to Charlie.
+        focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [ALPHA, CHARLIE, link("Bravo", " See revised guidance.")],
+            lambda: expect(diff.get_by_text("See revised guidance.")).to_be_visible(),
+        )
+        expect(diff).to_be_focused()
+
+    with subtests.test("as many paragraphs arrive as leave, its own reworded"):
+        # Equal counts say nothing of which is which: the link that would lead to
+        # Charlie is a new node, and the focus falls back.
+        focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [link("Bravo", " Revised."), CHARLIE],
+            lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
+        )
+        expect(diff).to_be_focused()
+
+    def form(name, words=""):
+        return (
+            f'<form action="https://example.com/{name}">'
+            f"<button>Show {name}{words}</button></form>"
+        )
+
+    def catalog(*books):
+        """One form whose buttons each choose a `book` under the same field name."""
+        buttons = "".join(
+            f'<button name="book" value="{book}">Show {book}{words}</button>'
+            for book, words in books
+        )
+        return (
+            f'<form id="catalog" action="https://example.com/choice">{buttons}</form>'
+        )
+
+    def press_through(original, updated):
+        """Show forms `original`, Tab onto Bravo's button, and show `updated`."""
+        write_text("links-after", document(*original))
+        bravo_button = diff.get_by_role("button", name="Show bravo", exact=True)
+        expect(bravo_button).to_be_visible()
+        bravo_button.focus()
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Tab")
+        expect(bravo_button).to_be_focused()
+        write_text("links-after", document(*updated))
+        expect(diff.get_by_role("button", name="Show bravo notes")).to_be_visible()
+
+    # The same hazard for any element, not links alone: a button kept in focus would
+    # submit Charlie's form, or choose Charlie in the form they share.
+    with subtests.test("a form arrives before its own as its button is reworded"):
+        press_through([form("bravo")], [form("charlie"), form("bravo", " notes")])
+        expect(diff).to_be_focused()
+
+    with subtests.test("as many forms arrive as leave, its own reworded"):
+        press_through(
+            [form("bravo"), form("delta")], [form("charlie"), form("bravo", " notes")]
+        )
+        expect(diff).to_be_focused()
+
+    with subtests.test("buttons that share a field name, its own reworded"):
+        # A name several buttons share says no more of which is which than their
+        # place does.
+        press_through(
+            [catalog(("bravo", ""), ("delta", ""))],
+            [catalog(("charlie", ""), ("bravo", " notes"))],
+        )
+        expect(diff).to_be_focused()

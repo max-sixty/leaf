@@ -661,14 +661,16 @@ def test_paging_down_from_a_landed_section_keeps_the_paged_passage(browser, serv
     Focus on a section the reader reads through names the passage they paged to, not
     the section, so a width change keeps that passage where they read it, without the
     browser's anchoring to hold it: the line at the landing edge, though the paragraph
-    holding it starts above the edge and rewraps above that line."""
+    holding it starts above the edge and rewraps above that line. Each paragraph ends
+    in its own number, so the words from that line to its paragraph's end are on the
+    page once and the place stands on that line itself."""
     opening = "".join(
         f"<p>Opening paragraph {n}, words enough to rewrap as the window changes.</p>"
         for n in range(10)
     )
     section = "".join(
         f"<p>Section paragraph {n} carries its own words, long enough to quote as a "
-        "landmark and to rewrap at a phone's width.</p>"
+        f"landmark and to rewrap at a phone's width, as paragraph {n} does.</p>"
         for n in range(80)
     )
     page = open_page(

@@ -959,6 +959,83 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     assert file.read_text() == edited
 
 
+def test_a_diff_keeps_its_rows_while_its_text_cannot_be_read_and_draws_as_itself_once_it_returns(
+    browser, serve
+):
+    """A diff whose current text its producer can't hand over keeps the rows it drew
+    beside the failure, and once the same text returns, which draws nothing new, it is
+    rendered again, its file header a row again rather than the loading face."""
+    url = serve(
+        leaf_page(
+            "Changes",
+            '<h1>Changes</h1><lf-note-source id="notes"></lf-note-source>'
+            '<lf-diff id="changes" before="committed" for="notes"></lf-diff>',
+        ),
+        layer_registry={
+            "lf-note-source": {
+                "description": "A text the test can make unreadable and mend.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
+                "outputs": {"text": {"contract": "text-document"}},
+            }
+        },
+        layer_widgets={
+            "lf-note-source.js": """
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
+const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
+const NoteSource = Html.component({
+  name: 'NoteSource',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ text: Schema.Unknown }),
+  message: Msg,
+  reads: {
+    output: { provider: WidgetOutput, optional: true, report: (m) => ({ text: m.text }) },
+  },
+}).make({
+  init: () => ({ text: text('one\\ntwo\\n') }),
+  update: {
+    Broke: () => ({ text: text('one\\n', { unreadable: () => {} }) }),
+    Mended: () => ({ text: text('one\\ntwo\\n') }),
+  },
+  view: (h) =>
+    h.div.children(
+      h.button.class('break').on('click', Msg.Broke()).children('Break'),
+      h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
+    ),
+});
+export default defineWidget('lf-note-source', NoteSource);
+"""
+        },
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "committed", {"name": "notes.md", "text": "one\n"}
+    )
+    page = open_page(browser, live_url(url))
+    diff = page.locator("#changes")
+    expect(diff).to_have_attribute("data-lf-rendered", "")
+    expect(diff.locator(".lf-diff-line", has_text="two")).to_be_visible()
+    face = diff.locator(".lf-diff-head").evaluate(
+        "head => getComputedStyle(head).display"
+    )
+
+    page.locator("#notes .break").click()
+    expect(diff).to_have_attribute("data-lf-failed", "")
+    expect(diff.locator(".lf-error")).to_contain_text("cannot be copied")
+    expect(diff.locator(".lf-diff-line", has_text="two")).to_be_visible()
+    consume_browser_errors(page, "cannot be copied")
+
+    page.locator("#notes .mend").click()
+    expect(diff).to_have_attribute("data-lf-rendered", "")
+    expect(diff.locator(".lf-error")).to_have_count(0)
+    expect(diff.locator(".lf-diff-line", has_text="two")).to_be_visible()
+    assert (
+        diff.locator(".lf-diff-head").evaluate("head => getComputedStyle(head).display")
+        == face
+    )
+
+
 def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, serve):
     """File disclosure keeps its owner and loads the current patch in either form: the
     evidence goes from a raw patch to a manifest while the file is closed, then back.

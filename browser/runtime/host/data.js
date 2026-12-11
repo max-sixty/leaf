@@ -35,6 +35,12 @@ import { reportPageError } from "../transport/layer-client.js";
 
 
 
+// A failed reading carries the snapshot its binding last delivered, which a widget
+// already drawing keeps drawing beside the failure.
+
+
+
+
 
 
 
@@ -220,9 +226,10 @@ export function seatInputReader(
       : null;
   let reported                      = null;
   let copied                                                    = null;
+  let delivered           = NOTHING;
   return (get) => {
     const reading = bound ? get(bound) : NOTHING;
-    if (!reading.ok) return reading;
+    if (!reading.ok) return { ...reading, snapshot: delivered.snapshot };
     const store = reading.snapshot;
     const incompatible = store && store.contract !== declaration.contract;
     if (incompatible && reported !== store) {
@@ -232,13 +239,14 @@ export function seatInputReader(
           `<${tag}> input ${input} requires ${declaration.contract}`,
       );
     }
-    if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
+    if (incompatible || !store || !Object.hasOwn(store, "value"))
+      return (delivered = NOTHING);
     if (store !== copied?.store) {
       const snapshot = structuredClone(store);
       copied = { store, reading: { ok: true, snapshot } };
       const { value } = snapshot;
       if (value !== null && typeof value === "object") supplied.set(value, snapshot);
     }
-    return copied.reading;
+    return (delivered = copied.reading);
   };
 }

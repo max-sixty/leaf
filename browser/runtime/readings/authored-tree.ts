@@ -536,21 +536,26 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-const drawSourceNode = <Msg>(h: Html.H<Msg>, node: SourceNode): unknown =>
+const drawSourceNode = <Msg>(
+  h: Html.H<Msg>,
+  node: SourceNode,
+  overrides?: DrawOverrides,
+): unknown =>
   typeof node === "string"
     ? /\S/.test(node)
       ? h.span
-          .attr("data-lf-authored", "text")
+          .attrs({ "data-lf-authored": "text", ...overrides?.attrs })
           .style({ display: "contents" })
           .children(node)
       : node
-    : drawElement(h as Html.H<never>, node);
+    : drawElement(h as Html.H<never>, node, overrides);
 
-/** Draw one `SourceElement` (with optional attribute/children overrides) or a
+/** Draw one `SourceNode` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
- *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
- *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
- *  coalesces with adjacent generated strings. */
+ *  get `<span data-lf-authored="text" style="display: contents">`, which takes a string's
+ *  attribute overrides, so direct authored text placed beside widget-drawn text inside
+ *  `<tag>` stays structurally authored and never coalesces with adjacent generated
+ *  strings. */
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceElement,
@@ -569,8 +574,7 @@ export function drawSource<Msg>(
 ): unknown {
   if (Array.isArray(target))
     return (target as readonly SourceNode[]).map((node) => drawSourceNode(h, node));
-  if (typeof target === "string") return drawSourceNode(h, target);
-  return drawElement(h as Html.H<never>, target as SourceElement, overrides);
+  return drawSourceNode(h, target as SourceNode, overrides);
 }
 
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */

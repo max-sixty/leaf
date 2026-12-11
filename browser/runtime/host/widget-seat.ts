@@ -15,7 +15,8 @@
      authored children in an `inert` `<tag>` while waiting for the module or initial page
      data, and Leaf's failure box beside authored children on a load or render failure.
      A failed input fails a widget that has not drawn the same way, and stands beside
-     the view of one that has, which keeps drawing the inputs it was last given.
+     the view of one that has, which keeps drawing the value that input's binding last
+     delivered (`host/data.ts`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -33,7 +34,6 @@ import {
   Html,
   Layer,
   Mount,
-  Option,
   Queue,
   Schema,
   Stream,
@@ -378,24 +378,19 @@ const seatExternalAtom = Atom.family(
       let inputError: unknown = null;
       for (const entry of boundInputs) {
         if (!entry.bound || !entry.atom) continue;
+        // A failed input gives the value its binding last delivered, so a widget
+        // already drawing keeps drawing it beside the failure, and its other inputs
+        // keep coming.
         const read = get(entry.atom);
-        if (!read.ok) {
-          inputError ??= read.error;
-          continue;
-        }
-        const value = read.snapshot ? read.snapshot.value : null;
+        if (!read.ok) inputError ??= read.error;
+        const snapshot = read.snapshot ?? null;
+        const value = snapshot ? snapshot.value : null;
         if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
-        primitiveSnapshots.push([entry.property, value, read.snapshot]);
+        primitiveSnapshots.push([entry.property, value, snapshot]);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
-      // A reading whose input failed gives the widget the inputs of the last reading it
-      // could be given, so a widget already drawing keeps drawing them, with what the
-      // user did in it, beside the failure (`SeatInner`).
-      const previous = get.self<DerivedExternal>();
-      const given =
-        inputError !== null && Option.isSome(previous) ? previous.value : null;
 
       const origins =
         id && (decl?.verbs || decl?.owners?.length)
@@ -414,9 +409,9 @@ const seatExternalAtom = Atom.family(
         recorded: recordedAttrsFor(tag, state),
         settlement,
         activeView,
-        inputProps: given ? given.inputProps : Object.freeze(inputProps),
+        inputProps: Object.freeze(inputProps),
         boundInputs,
-        primitiveSnapshots: given ? given.primitiveSnapshots : primitiveSnapshots,
+        primitiveSnapshots,
         inputError,
         waitingData,
         quietWords,
@@ -1111,8 +1106,7 @@ const drawLoadingAuthored = <Msg>(
 
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
-  // `drawn`: the widget's view stands, as its box reports.
-  props: Schema.Struct({ ext: ExtRef, drawn: Schema.Boolean }),
+  props: Schema.Struct({ ext: ExtRef }),
   model: Schema.Null,
   message: SeatInnerMsg,
   events: SeatInnerEvent,
@@ -1133,13 +1127,8 @@ const SeatInner = Html.component({
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
   },
   view: (h) => {
-    const { ext, drawn } = h.props;
+    const { ext } = h.props;
     const { node, authoredChildren } = ext;
-    // A failed input fails a widget that has drawn nothing yet. One whose view stands
-    // keeps drawing the inputs it was last given, and what the user did in it, while
-    // `SeatRoot` shows the failure beside it.
-    if (ext.inputError !== null && !drawn)
-      return renderFailureWithAuthored(h, node.tag, ext.inputError, authoredChildren);
     const Target = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
@@ -1260,12 +1249,7 @@ const SeatRoot = Html.component({
           softFailure: () => null,
         });
       }
-      if (hasInputError) {
-        return $.evolve({
-          rendered: () => false,
-          softFailure: () => null,
-        });
-      }
+      if (hasInputError) return $.evolve({ softFailure: () => null });
       const rendered =
         !$.model.failed &&
         ($.model.rendered ||
@@ -1344,13 +1328,18 @@ const SeatRoot = Html.component({
       failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
-    const inner = SeatInner(h, {
-      key: "inner",
-      props: { ext, drawn: mounted },
-      onEmit: {
-        Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-      },
-    });
+    // A failed input fails a widget that has drawn nothing yet. One whose view stands
+    // keeps drawing, with what the user did in it, and the failure stands beside it.
+    const inner =
+      ext.inputError !== null && !mounted
+        ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
+        : SeatInner(h, {
+            key: "inner",
+            props: { ext },
+            onEmit: {
+              Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
+            },
+          });
     const softFailureBox = failure ? renderFailureBox(h, failure).key("failure") : null;
     return seatElementFor(node.tag)(h)
       .key(node.key)

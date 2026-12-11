@@ -115,8 +115,9 @@ Each consumer selects its own obligations. `leaf page close` refuses over
 answer for now. It holds its update while the
 turn that wrote it runs, and after that turn while the harness says the session has
 worked without a break since the start, in the background (`activity.start_holds`):
-its record says so between turns, and across a later turn's opening, which the
-record can't see past, its word as each turn since closed (`working_since`).
+its record says so between turns, and across later turns' openings where it has
+kept one status since the start; failing that, its word as each turn since closed
+(`working_since`).
 A harness that says nothing of the session (`Harness.live_turn`) never does, so
 there a start lapses with its turn. At Stop, where the harness says no background
 work runs on past the turn (`Harness.background_runs` False, as on leaf.page), a

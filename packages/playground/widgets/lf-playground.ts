@@ -44,7 +44,6 @@ import {
   drawSource,
   Kept,
   asReadingRegion,
-  ReadingRegions,
   RecordAction,
   sourceText,
   TakeBack,
@@ -662,8 +661,13 @@ const PlaygroundScope = Html.component({
     DeclaredSlices: ($, { slices }) => $.emit(ScopeMsg.DeclaredSlices({ slices })),
     Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
   },
-  parts: () => ({}),
+  parts: (p) => ({
+    region: p.part((box, args: Parameters<typeof asReadingRegion>[0]) =>
+      box.pipe(asReadingRegion(args)),
+    ),
+  }),
 });
+type PlaygroundRegions = Component.Headless.Parts<typeof PlaygroundScope>;
 
 const SampleFocusMsg = UiSchema.TaggedEnum({
   Collected: { reports: Schema.Array(SampleFocusReport) },
@@ -1865,7 +1869,7 @@ const wrapPlaygroundScope = (
   values: Configuration,
   instruction: string | null,
   restoreSampleFocus: number,
-  content: () => unknown,
+  content: (regions: PlaygroundRegions) => unknown,
 ) =>
   PlaygroundScope(h, {
     props: { values, instruction, restoreSampleFocus },
@@ -1876,13 +1880,13 @@ const wrapPlaygroundScope = (
       DeclaredSlices: ({ slices }) => Message.DeclaredSlices({ slices }),
       Collected: ({ reports }) => Message.CollectedReports({ reports }),
     },
-    view: () =>
+    view: (regions) =>
       SampleHostScope(h, {
         props: { restoreSampleFocus },
         onEmit: {
           Collected: ({ reports }) => Message.CollectedSampleFocus({ reports }),
         },
-        view: content as never,
+        view: (() => content(regions)) as never,
       }),
   });
 
@@ -2333,7 +2337,7 @@ export const Playground = Html.component({
     // The stage's own mount shows the preview, and a toolbar's rail's measures the
     // controls, so each scrolls its reading region from a part's layer beside that
     // mount.
-    const previewRegion = (regions: Component.Headless.Parts<typeof ReadingRegions>) =>
+    const previewRegion = (regions: PlaygroundRegions) =>
       h.div
         .class("lf-playground-preview-region")
         .attrs({
@@ -2403,7 +2407,7 @@ export const Playground = Html.component({
               pageSubmit ? null : instructionPane,
             )
         : null;
-    const rail = (regions: Component.Headless.Parts<typeof ReadingRegions>) => {
+    const rail = (regions: PlaygroundRegions) => {
       if (!railBase) return null;
       const scrolled = regions.region(railBase, { name: "rail" });
       return toolbar ? scrolled.onMount(Controls()) : scrolled;
@@ -2415,44 +2419,41 @@ export const Playground = Html.component({
       model.values,
       model.instruction,
       model.restoreSampleFocus,
-      () =>
-        ReadingRegions(h, {
-          view: (regions) =>
-            h.div
-              .ref(SplitRef)
-              .class("lf-playground-split")
-              .attr("data-lf-gen", "1")
-              .attr(
-                "style",
-                model.controlsHeight === null
-                  ? undefined
-                  : `--lf-playground-controls-height: ${model.controlsHeight}px`,
-              )
-              .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
-              .children(
-                // Empty hidden sibling form scopes owned radios across playgrounds and keeps
-                // Enter's implicit submission inside the playground without nesting authored
-                // `<form method="dialog">` lenses inside an outer `<form>`.
-                h.form
-                  .class("lf-playground-form")
-                  .attr("hidden", "")
-                  .on("submit", () => undefined, { preventDefault: "always" }),
-                h.span.attr("hidden", "").onMount(Details({ detailIds })),
-                toolbar
-                  ? rail(regions)
-                  : !railAsideItems.length && presets.length
-                    ? controlsPane
-                    : null,
-                previewRegion(regions),
-                toolbar ? null : rail(regions),
-                pageSubmit && output !== null
-                  ? h.div
-                      .attr("data-lf-authored", "")
-                      .style({ display: "contents" })
-                      .children(drawOutput(h, output, instruction))
-                  : null,
-              ),
-        }),
+      (regions) =>
+        h.div
+          .ref(SplitRef)
+          .class("lf-playground-split")
+          .attr("data-lf-gen", "1")
+          .attr(
+            "style",
+            model.controlsHeight === null
+              ? undefined
+              : `--lf-playground-controls-height: ${model.controlsHeight}px`,
+          )
+          .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
+          .children(
+            // Empty hidden sibling form scopes owned radios across playgrounds and keeps
+            // Enter's implicit submission inside the playground without nesting authored
+            // `<form method="dialog">` lenses inside an outer `<form>`.
+            h.form
+              .class("lf-playground-form")
+              .attr("hidden", "")
+              .on("submit", () => undefined, { preventDefault: "always" }),
+            h.span.attr("hidden", "").onMount(Details({ detailIds })),
+            toolbar
+              ? rail(regions)
+              : !railAsideItems.length && presets.length
+                ? controlsPane
+                : null,
+            previewRegion(regions),
+            toolbar ? null : rail(regions),
+            pageSubmit && output !== null
+              ? h.div
+                  .attr("data-lf-authored", "")
+                  .style({ display: "contents" })
+                  .children(drawOutput(h, output, instruction))
+              : null,
+          ),
     );
   },
 });

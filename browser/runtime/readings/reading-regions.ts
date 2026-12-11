@@ -224,11 +224,10 @@ export function registerReadingRegion({
   };
 }
 
-// Announce that a region now shows `subject` (see the header). A box that is no
-// region's body, or a region already on `subject`, does nothing.
-function showReadingSubject(body: Element, subject: string | null) {
-  const region = byBody.get(body)?.find(current);
-  if (!region || region.subject === subject) return;
+// Announce that a region now shows `subject` (see the header). A region already on
+// `subject` does nothing.
+function showReadingSubject(region: RegionRegistration, subject: string | null) {
+  if (region.subject === subject) return;
   const previous = region.subject;
   region.subject = subject;
   notify({ phase: "subject", region: regionRecord(region), previous });
@@ -664,7 +663,7 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
 function holdRegion(body: Element, name: string) {
-  if (!name) return () => {};
+  if (!name) return null;
   let host = body;
   for (let at = renderedParent(body); at; at = renderedParent(at)) {
     if (at.getAttribute(HOST) === name) host = at;
@@ -672,10 +671,11 @@ function holdRegion(body: Element, name: string) {
   }
   const named = regionId(closestAcross(host, "[id]"), name, body);
   const id = live(regions.get(named)) ? regionId(null, name, body) : named;
-  return registerReadingRegion({ id, host, body });
+  const stop = registerReadingRegion({ id, host, body });
+  return { region: regions.get(id)!, stop };
 }
 
-type RegionArgs = { readonly name: string; readonly subject?: string | null };
+type RegionArgs = Parameters<typeof ReadingRegion>[0];
 
 /** Holds the reading region `asReadingRegion` marks on its box, and announces the
  *  subject the region shows, no subject where the view names none. */
@@ -691,16 +691,19 @@ export const ReadingRegion = Mount.make(
   // node is `unknown`.
   (node: unknown, _initial, changes) => {
     const body = node as Element;
-    let held: { name: string; stop: () => void } | null = null;
+    let held: { name: string; hold: ReturnType<typeof holdRegion> } | null = null;
     return Stream.runForEach(changes, ({ name, subject }) =>
       Effect.sync(() => {
         if (held?.name !== name) {
-          held?.stop();
-          held = { name, stop: holdRegion(body, name) };
+          held?.hold?.stop();
+          held = { name, hold: holdRegion(body, name) };
         }
-        showReadingSubject(body, subject ?? null);
+        if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
       }),
-    ).pipe(Effect.ensuring(Effect.sync(() => held?.stop())), Effect.as(Component.noop));
+    ).pipe(
+      Effect.ensuring(Effect.sync(() => held?.hold?.stop())),
+      Effect.as(Component.noop),
+    );
   },
 );
 
@@ -712,8 +715,8 @@ export const ReadingRegion = Mount.make(
  *  its own holds its region through `ReadingRegions`. */
 export const asReadingRegion =
   (args: RegionArgs) =>
-  <B extends View.ElementBuilder<any, any, any, any, any>>(box: B): B =>
-    box.attr(BODY, args.name).onMount(ReadingRegion(args)) as B;
+  <B extends View.ElementBuilder<any, any, any, any, any>>(box: B) =>
+    box.attr(BODY, args.name).onMount(ReadingRegion(args));
 
 /** `asReadingRegion` for a box that carries a mount of its own: the `region` part
  *  holds the region from a layer of the box this component owns, so the region comes

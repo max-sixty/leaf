@@ -209,7 +209,7 @@ lf-tabs[data-lf-views] > lf-tab {
 .lf-tab-matches::before {
   content: attr(data-lf-tab-matches) / "";
 }
-/* A side list's strip is a column beside the open panel from 44rem
+/* A side list's strip is a column beside the open panel from 41.5rem
  * up, and below that a top-layer popover drawer anchored to its bar (`.lf-tabbar`):
  * under the bar, or over it where the window has no room below. Where neither side holds
  * the drawer's full height, the `-fit` fallbacks clamp it to the room there is. */
@@ -333,11 +333,12 @@ lf-tabs[data-lf-views] > lf-tab {
       container-type: inline-size;
     }
 
-    /* A list beside its panels (`list="side"`): a queue beside the item it opens. Above
-     * 44rem (704px, just below `--lf-col`'s 720px minus the 2px frame so a desktop
-     * column keeps its side rail), the list is a proportional column (`clamp(12rem, 26%,
-     * 18rem)`) left of the open panel. Below 44rem (narrow panes like a sidecar, a
-     * half-screen split, or a phone), the open
+    /* A list beside its panels (`list="side"`): a queue beside the item it opens. From
+     * 41.5rem up, the set holds the list at its narrowest (12rem) beside an open item of
+     * 29.5rem, the least the sidebar Layout gives a body beside its aside (layouts.css),
+     * so the list is a proportional column (`clamp(12rem, 26%, 18rem)`) left of the open
+     * panel. A container condition cannot read a custom property, so each rule below
+     * states 41.5rem. Narrower (a sidecar pane or a phone), the open
      * panel takes the full width under a one-line bar (`.lf-tabbar`) showing the current
      * item, its position and prev/next steppers; pressing the bar opens the same vertical
      * grouped `.lf-tabstrip` as an overlay drawer anchored below the bar. The set is the
@@ -375,7 +376,7 @@ lf-tabs[data-lf-views] > lf-tab {
       min-block-size: 0;
     }
     /* A side list renders `.lf-tabstrip` as a dual-mode native popover: in-flow rail
-     * from 44rem up, top-layer drawer below 44rem. Clear the UA `[popover]` box defaults
+     * from 41.5rem up, top-layer drawer below it. Clear the UA `[popover]` box defaults
      * here so desktop rail rules only state rail geometry. */
     .lf-tabstrip[popover] {
       inset: auto;
@@ -541,7 +542,7 @@ lf-tabs[data-lf-views] > lf-tab {
      * spans every row of the set, the two a full-height workspace's grid has included
      * (below), so the column reads as one from the frame's top to its foot while the
      * list sticks and stops short of either end. */
-    @container (width >= 44rem) {
+    @container (width >= 41.5rem) {
       lf-tabs[list="side"][data-lf-views]::before {
         content: "";
         grid-row: 1 / -1;
@@ -566,7 +567,7 @@ lf-tabs[data-lf-views] > lf-tab {
      * room above and below it, so the rows either side of the open one show and the
      * list doesn't look as though it starts or ends there. At either end of the list a
      * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
-    @container (width >= 44rem) {
+    @container (width >= 41.5rem) {
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
           position: sticky;
@@ -710,7 +711,7 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
       align-self: stretch;
     }
-    @container (width < 44rem) {
+    @container (width < 41.5rem) {
       lf-tabs[list="side"][data-lf-views] {
         grid-template-rows: auto minmax(0, 1fr);
       }
@@ -750,8 +751,8 @@ lf-tabs[data-lf-views] > lf-tab {
    * item each scroll on their own, as a mail client's do: walking a long queue never
    * moves the item being read, and reading down a long item never moves the queue. Each
    * is a reading region (lf-tabs.js) that holds the height it was given on purpose
-   * (`--lf-holds-height`). Thin (`< 44rem`), the queue bar takes its own row over the
-   * scrolling open item; beside the item (`>= 44rem`), both span the two rows, and an
+   * (`--lf-holds-height`). Thin (`< 41.5rem`), the queue bar takes its own row over the
+   * scrolling open item; beside the item (`>= 41.5rem`), both span the two rows, and an
    * item spanning the flexible row adds nothing to the row its own height would size. */
     @container style(--lf-full-height: 1) {
       lf-tabs[list="side"][data-lf-views] {
@@ -773,7 +774,7 @@ lf-tabs[data-lf-views] > lf-tab {
         scrollbar-gutter: stable;
         --lf-holds-height: 1;
       }
-      @container (width >= 44rem) {
+      @container (width >= 41.5rem) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab {
           grid-row: 1 / -1;
@@ -921,7 +922,7 @@ lf-tabs[data-lf-views] > lf-tab {
       :scope:is(lf-tabs[list="side"]) > .lf-tabstrip[popover]:popover-open {
         margin-inline: 6px;
       }
-      @container (width >= 44rem) {
+      @container (width >= 41.5rem) {
         :scope:is(lf-tabs[list="side"]) > .lf-tabstrip {
           top: var(--lf-tabs-top-outer);
           max-block-size: calc(100dvh - var(--lf-tabs-top-outer));

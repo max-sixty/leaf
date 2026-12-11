@@ -4875,6 +4875,99 @@ test("a widget's task that fails after a newer reading drew it leaves that drawi
   }
 });
 
+test("a widget's task that fails on the reading an agent's revision drew fails the widget", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const id = `revised-task-${tags}`;
+  const page = documentRuntime;
+  const reportDefect = page.reportDefect;
+  page.reportDefect = () => {};
+  slowTask = Promise.withResolvers();
+  await pushData({ [`${id}-a`]: "ok", [`${id}-b`]: "slow" });
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}-a"></${tag}>`);
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(el()?.querySelector("output")?.textContent, "ok");
+    mountedTree.revise(`<${tag} id="${id}" source="${id}-b"></${tag}>`);
+    await settled();
+    assert.equal(el()?.querySelector("output")?.textContent, "slow");
+    slowTask.reject(new Error("task failed after the revision"));
+    await settled();
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el()?.querySelector(".lf-error")?.textContent ?? "",
+      /task failed after the revision/,
+    );
+  } finally {
+    page.reportDefect = reportDefect;
+    mountedTree.close();
+  }
+});
+
+test("a widget's task that fails on the reading a replay drew fails the widget", async () => {
+  // Starts a task the page waits for each time the seat hands it a state, as a replay
+  // does with a fresh copy of the same one.
+  const TaskEachDraw = Html.component({
+    name: "TaskEachDraw",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.output
+        .children("drawn")
+        .onMount(
+          Mount.make(
+            "StartTasks",
+            { args: { state: Schema.Any } },
+            (el, _args, changes) =>
+              Stream.runForEach(changes, () =>
+                Effect.sync(() =>
+                  el.dispatchEvent(new PendingTaskEvent(slowTask.promise)),
+                ),
+              ).pipe(Effect.as(Component.noop)),
+          )({ state: h.props.state }),
+        ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, TaskEachDraw, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `replayed-task-${tags}`;
+  const page = documentRuntime;
+  const reportDefect = page.reportDefect;
+  page.reportDefect = () => {};
+  slowTask = Promise.withResolvers();
+  slowTask.resolve();
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-rendered"), true);
+    slowTask = Promise.withResolvers();
+    const replayed = replaySeat(/** @type {Element} */ (el()));
+    await settled();
+    slowTask.reject(new Error("task failed after the replay"));
+    await replayed;
+    await settled();
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el()?.querySelector(".lf-error")?.textContent ?? "",
+      /task failed after the replay/,
+    );
+  } finally {
+    page.reportDefect = reportDefect;
+    mountedTree.close();
+  }
+});
+
 test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
   const Held = Html.component({
     name: "HeldReuse",

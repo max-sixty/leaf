@@ -284,7 +284,10 @@ function lend(destination: Element) {
   const landed = () => whenLeft(destination, leave);
   lent.add(destination);
   destination.setAttribute(TAB_INDEX, "-1");
-  destination.addEventListener("focus", landed, { once: true });
+  // A box already focused, as one Tab reached with no stop of its own, takes the stop
+  // with no `focus` event, so it watches for the user leaving from here.
+  if (landedOn(destination)) landed();
+  else destination.addEventListener("focus", landed, { once: true });
   return () => {
     destination.removeEventListener("focus", landed);
     if (lent.has(destination) && !landedOn(destination)) giveBack();

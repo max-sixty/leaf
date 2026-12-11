@@ -75,9 +75,26 @@ function contentsBox(node         ) {
   return box ? new DOMRect(box.left, box.top, box.width, box.height) : new DOMRect();
 }
 
-// What draws something to see without words: a replaced element, or a widget, which is
-// a custom element. Empty boxes and spacers draw nothing, so no place stands on them.
-export const DRAWING = "img, svg, canvas, video, picture, iframe, object, embed";
+// What draws something to see without words: HTML's embedded content, less `picture`,
+// which only holds the `img` that draws, and MathML's `math`, whose formula Leaf reads
+// as words (readings/formulas.js). Every reader of a native picture asks this, and the
+// words inside one, as an SVG's labels or a canvas's fallback, are the picture's rather
+// than the page's.
+export const DRAWING_TAGS = [
+  "audio",
+  "canvas",
+  "embed",
+  "iframe",
+  "img",
+  "object",
+  "svg",
+  "video",
+];
+export const DRAWING = DRAWING_TAGS.join(",");
+// Whether an element draws something to see: a drawing, or a widget, which is a custom
+// element. Every widget counts, whether or not it declares a picture (`visual`), since
+// its module draws its box and this library reads no registry. Empty boxes and spacers
+// draw nothing, so no place stands on them.
 export const draws = (element         ) =>
   element.matches(DRAWING) || element.localName.includes("-");
 

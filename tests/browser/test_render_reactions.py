@@ -1122,7 +1122,8 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     """A provider owns hits inside it without swallowing its authored figure wrapper.
 
     The frame, caption, whole drawing, and declared parts remain separate targets for
-    explicit pointer and keyboard aim.
+    explicit pointer and keyboard aim. The figure frames the drawing rather than being a
+    picture itself, so the response proxies are the drawing's and its parts'.
     """
     wrapped = PART_DIAGRAM_PAGE.replace(
         '<lf-diagram id="flow"', '<figure id="frame"><lf-diagram id="flow"', 1
@@ -1147,7 +1148,6 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
             {"section": "flow", "visual": "node:S"},
             {"section": "flow", "visual": "node:H"},
             {"section": "flow", "visual": "node:U"},
-            {"section": "frame"},
         ],
         key=json.dumps,
     )

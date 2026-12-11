@@ -71,7 +71,7 @@ import {
 import { noop, strictRef } from "../lib/effect-helpers.js";
 import { closeNativeLayer, nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
 import { holdUserPlace } from "../readings/user-place.js";
-import { ReadingRegion } from "../readings/reading-regions.js";
+import { asReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
@@ -648,7 +648,7 @@ export const PageMap = Html.component({
       // the user's row still across sheet re-renders.
       h.div
         .class("lf-page-map-list")
-        .onMount(ReadingRegion({ name: "page-map" }))
+        .pipe(asReadingRegion({ name: "page-map" }))
         .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")

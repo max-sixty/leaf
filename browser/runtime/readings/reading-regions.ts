@@ -64,7 +64,7 @@
    choices of another passage. Each consumer interprets that target in its own
    domain. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { keeps } from "../lib/keeps.js";
+import type { View } from "effect/ui";
 import { stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
@@ -96,7 +96,7 @@ export type ReadingRegion = {
   id: string;
   host: Element & Partial<Pick<HTMLElement, "offsetWidth">>;
   body: Element;
-  subject: string | null | undefined;
+  subject: string | null;
 };
 type RegionRegistration = ReadingRegion & {
   scroller: Element | null;
@@ -109,7 +109,7 @@ export type RegionShift =
   | { region: null; band: number };
 type CompositionTransition = { owner: Element; regions: ReadingRegion[] };
 export type ReadingTransition =
-  | { phase: "subject"; region: ReadingRegion; previous: string | null | undefined }
+  | { phase: "subject"; region: ReadingRegion; previous: string | null }
   | { phase: "shift"; shifted: RegionShift[] }
   | (CompositionTransition &
       (
@@ -198,7 +198,7 @@ export function registerReadingRegion({
     id,
     host,
     body,
-    subject: undefined,
+    subject: null,
     scroller: null,
     width: null,
     away: false,
@@ -643,7 +643,9 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 });
 
 // A region a view draws (the header), held from where its box stands as the Mount
-// starts, and again whenever its name changes:
+// starts, and again whenever its name changes. The view draws each region's mark
+// (`asReadingRegion`), so a box's climb meets the marks of the regions around it
+// whichever of their mounts starts first:
 //
 // - The host is the nearest box around the body that names the region, or the body
 //   where none does. The climb stops at a box that is another region's body: a region's
@@ -662,7 +664,6 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
 function holdRegion(body: Element, name: string) {
-  keeps(body, BODY, name);
   if (!name) return () => {};
   let host = body;
   for (let at = renderedParent(body); at; at = renderedParent(at)) {
@@ -674,11 +675,10 @@ function holdRegion(body: Element, name: string) {
   return registerReadingRegion({ id, host, body });
 }
 
-/** The box that scrolls a reading region named `name`, for as long as it stands (the
- *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
- *  paints its edges. An empty `name` marks a box that scrolls without being a region.
- *  `subject` names what the region shows, once the draw that shows it has committed.
- *  A box whose own mount is taken holds its region through `ReadingRegions`. */
+type RegionArgs = { readonly name: string; readonly subject?: string | null };
+
+/** Holds the reading region `asReadingRegion` marks on its box, and announces the
+ *  subject the region shows, no subject where the view names none. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -686,8 +686,6 @@ export const ReadingRegion = Mount.make(
       name: Schema.String,
       subject: Schema.optional(Schema.NullOr(Schema.String)),
     },
-    // A copy of the page that runs no mounts still wears the mark its CSS reads.
-    paint: (body: unknown, { name }) => (body as Element).setAttribute(BODY, name),
   },
   // Any element: the `ReadingRegions` part puts it on the host-neutral builder, whose
   // node is `unknown`.
@@ -700,23 +698,26 @@ export const ReadingRegion = Mount.make(
           held?.stop();
           held = { name, stop: holdRegion(body, name) };
         }
-        if (subject !== undefined) showReadingSubject(body, subject);
+        showReadingSubject(body, subject ?? null);
       }),
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          held?.stop();
-          keeps(body, BODY, null);
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
+    ).pipe(Effect.ensuring(Effect.sync(() => held?.stop())), Effect.as(Component.noop));
   },
 );
 
-/** `ReadingRegion` for a box that carries a mount of its own: the `region` part holds
- *  the region from a layer of the box this component owns, so the region comes and
- *  goes with the part while the box's own mount runs on. */
+/** Makes a box scroll a reading region named `name` for as long as it stands (the
+ *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
+ *  paints its edges. An empty `name` marks a box that scrolls without being a region.
+ *  `subject` names what the region shows, once the draw that shows it has committed.
+ *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of
+ *  its own holds its region through `ReadingRegions`. */
+export const asReadingRegion =
+  (args: RegionArgs) =>
+  <B extends View.ElementBuilder<any, any, any, any, any>>(box: B): B =>
+    box.attr(BODY, args.name).onMount(ReadingRegion(args)) as B;
+
+/** `asReadingRegion` for a box that carries a mount of its own: the `region` part
+ *  holds the region from a layer of the box this component owns, so the region comes
+ *  and goes with the part while the box's own mount runs on. */
 export const ReadingRegions = Html.component({
   name: "leaf/ReadingRegions",
   model: Schema.Null,
@@ -725,9 +726,6 @@ export const ReadingRegions = Html.component({
   init: () => null,
   update: {},
   parts: (p) => ({
-    region: p.part(
-      (box, args: { readonly name: string; readonly subject?: string | null }) =>
-        box.onMount(ReadingRegion(args)),
-    ),
+    region: p.part((box, args: RegionArgs) => box.pipe(asReadingRegion(args))),
   }),
 });

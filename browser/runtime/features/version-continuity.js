@@ -448,10 +448,7 @@ export function createVersionContinuity({
   // region's id. The box itself is held weakly, so a box a widget replaces without a
   // revision leaves memory with the document, and its hold ends at its next reading.
   const holds = new Map                   ();
-  const subjectPlaces
-
-
-    = new Map();
+  const subjectPlaces                                                = new Map();
   let reapply                        = null;
   // The identity a box scrolls as: the page, a bounded region's id, or undefined.
   const boxId = (box         ) => (box === pageScroller ? PAGE : regionForBox(box)?.id);
@@ -820,7 +817,7 @@ export function createVersionContinuity({
   // subject leaving and restore the place saved for the subject showing. Neither
   // waits on a composition around it, which restores where the reader is in what shows
   // rather than which subject shows.
-  function showSubject(region               , previous                           ) {
+  function showSubject(region               , previous               ) {
     const place = places.get(region.id);
     if (place) {
       let subjects = subjectPlaces.get(region.id);

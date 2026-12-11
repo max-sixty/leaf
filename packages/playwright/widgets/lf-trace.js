@@ -70,7 +70,7 @@
  * stable disclosure, a reading region whose subject is the checkpoint whose tree it
  * shows: the runtime keeps the reader's place in each checkpoint's tree, and returns
  * them to it as the tree opens or the checkpoint returns
- * (`ReadingRegion`'s `subject`). Explicit destination navigation opens
+ * (`asReadingRegion`'s `subject`). Explicit destination navigation opens
  * the disclosure and lands on its destination instead. The disclosure's fold is the
  * browser's, and Leaf keeps it for the tab by the widget's id (`data-lf-open-key`,
  * extending-leaf.md, "Where a widget keeps its state"); the Model follows its `toggle` only
@@ -112,7 +112,7 @@ import {
   Contribute,
   HoldPresentation,
   Kept,
-  ReadingRegion,
+  asReadingRegion,
   widgetProps,
 
 
@@ -3242,7 +3242,7 @@ function draw(
             role: "group",
             "aria-label": "Selected point details",
           })
-          .onMount(ReadingRegion({ name: "point-details" }))
+          .pipe(asReadingRegion({ name: "point-details" }))
           .children(
             h.details
               .ref(TreeRef)
@@ -3253,7 +3253,7 @@ function draw(
               // The tree shows one checkpoint's saved elements at a time, so it names
               // the checkpoint as its subject, and continuity keeps the reader's place
               // in each.
-              .onMount(ReadingRegion({ name: "saved-elements", subject: treeScope }))
+              .pipe(asReadingRegion({ name: "saved-elements", subject: treeScope }))
               .on("toggle", ({ newState }) =>
                 Message.ToggledTree({ open: newState === "open" }),
               )

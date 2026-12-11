@@ -273,9 +273,9 @@ close.
 
 Declare `reading-role: pane`, or make a box the widget scrolls a reading region, so
 Leaf keeps the reading position across revisions and resets `--lf-top: 0px;
---lf-top-covered: 0px`. On a box the widget draws, mount `ReadingRegion({ name })` from
-`/runtime/effect-widget.js`; on one that carries a mount of its own, apply the `region`
-part of `ReadingRegions` instead
+--lf-top-covered: 0px`. On a box the widget draws, apply `asReadingRegion` from
+`/runtime/effect-widget.js` (`h.div.pipe(asReadingRegion({ name }))`); on one that
+carries a mount of its own, apply the `region` part of `ReadingRegions` instead
 (`ReadingRegions(h, { view: (regions) => regions.region(h.div, { name }) … })`). The
 name is unique within the nearest element with an `id`, and
 `data-lf-scroll-host="NAME"` on a box around the scroller makes that box the region's

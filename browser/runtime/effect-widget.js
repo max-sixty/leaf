@@ -72,7 +72,7 @@ export {
 
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
-export { ReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
+export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";

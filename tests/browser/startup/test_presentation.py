@@ -592,8 +592,8 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
     is bounded exactly when the stylesheet makes its body scroll, a flowing region is
     carried by the one containing it, and a scroller change is announced once the new
     geometry exists. Nothing is told the scroll behavior: a class stands in for the
-    container query that decides it on a page. A box a package's mount holds
-    (`ReadingRegion`) is named after the nearest element with an id, one in a shadow
+    container query that decides it on a page. A box a package holds
+    (`asReadingRegion`) is named after the nearest element with an id, one in a shadow
     tree included, and a name its host already gives, or a box in a message, takes an
     id of this document alone."""
     page = open_page(
@@ -621,11 +621,14 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
           const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
-            import('/vendor/effect-ui.js'), import('/runtime/effect-widget.js')]);
-          // A box a package's own mount holds as a region.
-          const hold = (box, name) => Effect.runFork(Mount.run(ReadingRegion, {
-            node: box, args: {name}, send: () => Effect.void,
-          }).pipe(Effect.scoped));
+            import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
+          // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
+          const hold = (box, name) => {
+            box.setAttribute('data-lf-scroll', name);
+            Effect.runFork(Mount.run(ReadingRegion, {
+              node: box, args: {name}, send: () => Effect.void,
+            }).pipe(Effect.scoped));
+          };
           const frames = () => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const main = document.querySelector('main');
@@ -883,7 +886,7 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
 def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
     """A page holding one layer widget `tag` whose component draws `view`."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';
-import {{defineWidget, widgetProps, ReadingRegion}} from '/runtime/effect-widget.js';
+import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({{Next: {{}}}});
 export default defineWidget('{tag}', Html.component({{
   name: 'Probe', props: Schema.Struct(widgetProps), model: {model}, message: Message,
@@ -905,7 +908,7 @@ def test_a_region_inside_another_of_its_name_keeps_its_own_identity(browser, ser
     """A widget's region nested in another of the same name stands on its own box,
     and the outer one is the host's region, so `d` from the widget's heading scrolls
     the outer reader."""
-    region = "el => el.onMount(ReadingRegion({name: 'reader'}))"
+    region = "el => el.pipe(asReadingRegion({name: 'reader'}))"
     view = f"""(h) => {{
     const reader = {region};
     return h.section.attr('id', 'host').attr('data-lf-scroll-host', 'reader').children(
@@ -939,7 +942,7 @@ def test_a_region_whose_view_stops_naming_a_subject_shows_none(browser, serve):
     view = """(h, shown) => h.section.children(
     h.button.on('click', Message.Next()).children('Switch'),
     h.div.attr('id', 'reader')
-      .onMount(ReadingRegion(shown % 2 ? {name: 'reader'} : {name: 'reader', subject: 'a'}))
+      .pipe(asReadingRegion(shown % 2 ? {name: 'reader'} : {name: 'reader', subject: 'a'}))
       .children(shown % 2 ? 'No subject' : 'Subject A'))"""
     page = open_page(
         browser,

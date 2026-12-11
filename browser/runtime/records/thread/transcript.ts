@@ -88,7 +88,7 @@ import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
 import { dressBlock } from "../../readings/code-dressing.js";
 import { clearHighlights } from "../../readings/syntax.js";
-import { ReadingRegion } from "../../readings/reading-regions.js";
+import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -1325,7 +1325,7 @@ export const ThreadMessages = Html.component({
     return (
       h.props.region === null
         ? transcript
-        : transcript.onMount(ReadingRegion({ name: h.props.region }))
+        : transcript.pipe(asReadingRegion({ name: h.props.region }))
     ).children(
       rows.map((row) => {
         if (row.kind === "face") return faceView(h, row, arrived, commands, surface);

@@ -88,6 +88,7 @@ import {
   HoldPresentation,
   Contribute,
   Kept,
+  asReadingRegion,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -512,7 +513,7 @@ const GuardDivider = Mount.make(
 const SyncPanes = Mount.make(
   "SyncShotPanes",
   { args: { before: Renderer.Ref, after: Renderer.Ref } },
-  (_viewport                , { before, after }) =>
+  (_frame                , { before, after }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const left = Option.getOrNull(yield* refs.lookup(before));
@@ -888,36 +889,36 @@ export const Shot = Html.component({
       `--lf-shot-${name}`,
       layoutPx(value),
     ]);
-    return h.div
-      .ref(ShotView)
-      .class("lf-shotview")
-      .attrs({
-        ...generated,
-        "data-lf-scroll-host": "capture",
-        "data-lf-shot-mode": model.view,
-        "data-lf-shot-scale": model.scale,
-        "data-lf-shot-outlines": String(model.outlines),
-        "data-lf-shot-layout": geometry?.layout,
-        "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
-        "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
-      })
-      .style(Object.fromEntries(lengths))
-      .onMount(
-        WatchLayout({
-          source,
-          view: model.view,
-          scale: model.scale,
-          full: model.full,
-        }),
-      )
-      .children(
-        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
-        toolbar(h, model, shown, optionsId, geometry, h.props),
-        // The stage's own mount measures it; it scrolls the capture's reading region
-        // from a part's layer beside that mount.
-        ReadingRegions(h, {
-          key: "stage",
-          view: (regions) =>
+    // The stage's own mount measures it, so it scrolls the capture's reading region from
+    // a part's layer beside that mount.
+    return ReadingRegions(h, {
+      view: (regions) =>
+        h.div
+          .ref(ShotView)
+          .class("lf-shotview")
+          .attrs({
+            ...generated,
+            "data-lf-scroll-host": "capture",
+            "data-lf-shot-mode": model.view,
+            "data-lf-shot-scale": model.scale,
+            "data-lf-shot-outlines": String(model.outlines),
+            "data-lf-shot-layout": geometry?.layout,
+            "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
+            "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
+          })
+          .style(Object.fromEntries(lengths))
+          .onMount(
+            WatchLayout({
+              source,
+              view: model.view,
+              scale: model.scale,
+              full: model.full,
+            }),
+          )
+          .children(
+            (queries.capture.waiting || queries.mask.waiting) &&
+              HoldPresentation(h, {}),
+            toolbar(h, model, shown, optionsId, geometry, h.props),
             regions
               .region(h.div, { name: "capture" })
               .class("lf-shotstage")
@@ -944,14 +945,14 @@ export const Shot = Html.component({
                     model.pixelsVisited ? pixels(h, shown, alt) : undefined,
                   ),
               ),
-        }),
-        error
-          ? h.div
-              .class("lf-error")
-              .attrs(generated)
-              .children(`<lf-shot> failed: ${error}`)
-          : undefined,
-      );
+            error
+              ? h.div
+                  .class("lf-error")
+                  .attrs(generated)
+                  .children(`<lf-shot> failed: ${error}`)
+              : undefined,
+          ),
+    });
   },
 });
 
@@ -1009,7 +1010,12 @@ function shotFrame(
             ? Message.SliderClicked()
             : undefined,
         )
-      : frame
+      : // A pair at actual size scrolls its two viewports together.
+        side === "before" && model.view === "pair" && model.scale === "actual"
+        ? frame.onMount(
+            SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
+          )
+        : frame
   ).children(
     h.div
       .class("lf-shot-frame-label")
@@ -1046,54 +1052,41 @@ function shotViewport(
             }),
           ),
       );
-  // Each viewport scrolls its side's reading region from a part's layer, beside the
-  // mount that scrolls the panes together at actual size.
-  return ReadingRegions(h, {
-    key: `viewport-${side}`,
-    view: (regions) => {
-      const viewport = regions
-        .region(h.div, { name: side })
-        .class("lf-shotviewport lf-media-frame")
-        .ref(Viewport.at(side))
+  return h.div
+    .pipe(asReadingRegion({ name: side }))
+    .class("lf-shotviewport lf-media-frame")
+    .ref(Viewport.at(side))
+    .attrs({
+      ...generated,
+      role: "region",
+      "aria-label": `${labels[side]} — ${alt}`,
+    })
+    .children(
+      h.a
+        .class("lf-shotimage lf-shot-open")
         .attrs({
           ...generated,
-          role: "region",
-          "aria-label": `${labels[side]} — ${alt}`,
-        });
-      const paired =
-        side === "before" && pair && model.scale === "actual"
-          ? viewport.onMount(
-              SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
-            )
-          : viewport;
-      return paired.children(
-        h.a
-          .class("lf-shotimage lf-shot-open")
-          .attrs({
-            ...generated,
-            "data-lf-shot-open": side,
-            "data-lf-media-caption": `${side}: ${alt}`,
-            "aria-label": `Open ${side} image — ${alt}`,
-            href: pair ? source : undefined,
-            tabindex: pair ? undefined : "-1",
-          })
-          .prop("lfPreview", () => (pair ? { name: `Open ${side} image` } : null))
-          .children(
-            h.div
-              .class("lf-shotplane")
-              .attrs(generated)
-              .children(
-                h.img.attrs({
-                  crossorigin: "anonymous",
-                  alt: `${side}: ${alt}`,
-                  src: source,
-                }),
-                marks ?? undefined,
-              ),
-          ),
-      );
-    },
-  });
+          "data-lf-shot-open": side,
+          "data-lf-media-caption": `${side}: ${alt}`,
+          "aria-label": `Open ${side} image — ${alt}`,
+          href: pair ? source : undefined,
+          tabindex: pair ? undefined : "-1",
+        })
+        .prop("lfPreview", () => (pair ? { name: `Open ${side} image` } : null))
+        .children(
+          h.div
+            .class("lf-shotplane")
+            .attrs(generated)
+            .children(
+              h.img.attrs({
+                crossorigin: "anonymous",
+                alt: `${side}: ${alt}`,
+                src: source,
+              }),
+              marks ?? undefined,
+            ),
+        ),
+    );
 }
 
 function toolbar(

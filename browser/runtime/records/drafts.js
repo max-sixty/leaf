@@ -468,13 +468,11 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             (response) =>
               Effect.gen(function* () {
                 if (!layerClient.admitResponse(response)) {
-                  void response.body?.cancel().catch(() => {});
                   return yield* new DraftTransferError({
                     message: "drafts belong to another delivery",
                   });
                 }
                 if (!response.ok) {
-                  void response.body?.cancel().catch(() => {});
                   return yield* new DraftTransferError({
                     message: `drafts returned HTTP ${response.status}`,
                   });
@@ -512,13 +510,11 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           (response) =>
             Effect.gen(function* () {
               if (!layerClient.admitResponse(response)) {
-                void response.body?.cancel().catch(() => {});
                 return yield* new DraftTransferError({
                   message: "draft answer belongs to another delivery",
                 });
               }
               if (!response.ok) {
-                void response.body?.cancel().catch(() => {});
                 return yield* new DraftTransferError({
                   message: `draft write returned HTTP ${response.status}`,
                 });

@@ -710,31 +710,33 @@ test("stalled draft read and write response bodies abort on supersession or clos
   const writeSignals = [];
   /** @type {boolean[]} */
   const keepalives = [];
-  const stallReads = true;
-  const stallWrites = true;
-  const stalledJson = () =>
-    new Response(
+  const readStarted = Promise.withResolvers();
+  const readAborted = Promise.withResolvers();
+  const writeStarted = Promise.withResolvers();
+  const writeAborted = Promise.withResolvers();
+  const stalledJson = (started, signal, aborted) => {
+    signal?.addEventListener("abort", () => aborted.resolve(), { once: true });
+    return new Response(
       new globalThis.ReadableStream({
-        start() {},
+        pull() {
+          started.resolve();
+        },
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
+  };
 
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path === "/api/drafts") {
       if (init?.signal) readSignals.push(init.signal);
-      if (stallReads) return stalledJson();
-      return Response.json({
-        store: "store",
-        version,
-        drafts: Object.fromEntries(server),
-      });
+      return stalledJson(readStarted, init?.signal, readAborted);
     }
     if (path === "/api/draft") {
       keepalives.push(Boolean(init?.keepalive));
       if (init?.signal) writeSignals.push(init.signal);
-      if (stallWrites && !init?.keepalive) return stalledJson();
+      if (!init?.keepalive)
+        return stalledJson(writeStarted, init?.signal, writeAborted);
       return Response.json({
         written: true,
         store: "store",
@@ -753,14 +755,14 @@ test("stalled draft read and write response bodies abort on supersession or clos
 
   const drafts = getService(Drafts);
   drafts.readDrafts();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
 
   // A stalled ordinary draft write must abort alongside the stalled read when their
   // layer closes, while a pagehide draft write still sends with `keepalive: true`.
   saveDraft("comment:stalled-body", "typed words");
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await writeStarted.promise;
   assert.equal(writeSignals.length, 1);
   assert.equal(writeSignals[0].aborted, false);
   assert.equal(keepalives[0], false);
@@ -769,7 +771,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
   assert.equal(keepalives.at(-1), true);
 
   restore();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.all([readAborted.promise, writeAborted.promise]);
   assert.equal(readSignals[0].aborted, true);
   assert.equal(writeSignals[0].aborted, true);
   clearDraft("comment:stalled-body");

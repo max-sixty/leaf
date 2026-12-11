@@ -103,11 +103,7 @@ import {
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import {
-  buildInDocumentEntry,
-  captureDocumentEntry,
-
-} from "../base/document-context.js";
+import { buildInDocumentEntry,                    } from "../base/document-context.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";
@@ -920,14 +916,11 @@ export class SampleRuntime extends Context.Service
                     signal: lifetimeController.signal,
                   },
                   (response) =>
-                    Effect.promise(async () => {
-                      await response.body?.cancel().catch(() => {});
-                      return {
-                        ok: response.ok,
-                        status: response.status,
-                        leafDocument: response.headers.get("Leaf-Document"),
-                      };
-                    }),
+                    Effect.sync(() => ({
+                      ok: response.ok,
+                      status: response.status,
+                      leafDocument: response.headers.get("Leaf-Document"),
+                    })),
                 ),
               );
               record(
@@ -1089,11 +1082,10 @@ export class SampleRuntime extends Context.Service
   );
 }
 
-/** Provide `SampleRuntime` under `target`'s active root entry on first lazy sample mount. */
+/** Provide `SampleRuntime` under `entry`'s root on first lazy sample mount. */
 export function ensureSampleRuntime(
-  target                           = document,
+  entry                                  ,
 )                       {
-  const entry = "scope" in target ? target : captureDocumentEntry(target);
   const built = buildInDocumentEntry(entry, SampleRuntime.layer);
   if (!built) throw new Error("Cannot mount sample on a closed document");
   return Context.get(built, SampleRuntime);

@@ -64,7 +64,6 @@ export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()
         executeHttp(config.pageUrl("api/pages"), {}, (response) =>
           Effect.gen(function* () {
             if (!response.ok) {
-              void response.body?.cancel().catch(() => {});
               return yield* new PagesReadError({
                 message: `pages returned HTTP ${response.status}`,
               });

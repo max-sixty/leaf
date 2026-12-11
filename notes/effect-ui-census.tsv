@@ -414,13 +414,15 @@ element-channel	packages/playwright/widgets/timeline.ts	labelWords	2
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	Timeline	3
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
+hand-runtime	browser/runtime/base/document-context.ts	buildDocumentBaseLayer	1
 hand-runtime	browser/runtime/base/document-context.ts	buildInDocumentEntry	1
 hand-runtime	browser/runtime/base/document-context.ts	createEntry	1
 hand-runtime	browser/runtime/base/document-context.ts	documentEntryFor	2
 hand-runtime	browser/runtime/base/document-context.ts	openDocumentLayer	2
 hand-runtime	browser/runtime/base/document-context.ts	provideDocumentLayer	3
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
-hand-runtime	browser/runtime/document-root.ts	mountDocument	4
+hand-runtime	browser/runtime/document-root.ts	acquireEnvironment	1
+hand-runtime	browser/runtime/document-root.ts	mountDocument	3
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3

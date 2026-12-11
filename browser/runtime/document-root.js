@@ -51,7 +51,7 @@ import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
-import { openDocumentLayer } from "./base/document-context.js";
+import { buildDocumentBaseLayer, openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
@@ -229,41 +229,57 @@ export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClient
 
 
 
-
+/** Acquire an optional mounting environment layer under `scope` without tearing
+ *  down core document startup when it fails. */
+export async function acquireEnvironment                        (
+  mountEnv                          ,
+  baseContext                                            ,
+  scope                 ,
+  memoMap               ,
+)                                {
+  try {
+    return await Effect.runPromise(
+      Layer.buildWithMemoMap(mountEnv.layer, memoMap, scope).pipe(
+        Effect.provide(baseContext),
+      ),
+    );
+  } catch (error) {
+    mountEnv.onError(error);
+    return Context.empty()                        ;
+  }
+}
 
 /** Mounts the document's root over `<html>` inside one composition Scope, acquiring any
- *  mounting environment (such as DevTools) into the shared document entry before removing
- *  the body the document parsed, and reloading if the root fails. */
+ *  optional mounting environment before publishing the entry and removing the body the
+ *  document parsed, and reloading if the root fails. */
 export async function mountDocument                           (
   rootLayer                                                           ,
   mountEnv                           ,
   scope                  = Scope.makeUnsafe(),
+  memoMap                = Layer.makeMemoMapUnsafe(),
 )                               {
   const parsed = document.body;
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
-    const { entry, context: initialContext } = openDocumentLayer(
-      document,
-      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
-      scope,
-    );
-    let docContext = initialContext;
+    let envContext = Context.empty()                        ;
     if (mountEnv) {
-      const { layer: envLayer, onError } =
-        "layer" in mountEnv ? mountEnv : { layer: mountEnv, onError: undefined };
-      try {
-        const envContext = await Effect.runPromise(
-          Layer.buildWithMemoMap(envLayer, entry.memoMap, scope).pipe(
-            Effect.provide(docContext                                              ),
-          ),
-        );
-        openDocumentLayer(document, Layer.succeedContext(envContext), scope);
-        docContext = Context.merge(docContext, envContext);
-      } catch (error) {
-        if (!onError) throw error;
-        onError(error);
+      const baseContext = buildDocumentBaseLayer(document, Layer.empty, scope, memoMap);
+      envContext = await acquireEnvironment(mountEnv, baseContext, scope, memoMap);
+      if (scope.state._tag === "Closed") {
+        await close().catch(() => {});
+        return close;
       }
     }
+    const { context: docContext } = openDocumentLayer(
+      document,
+      reportAboutErrorLayer.pipe(
+        Layer.provideMerge(
+          rootLayer.pipe(Layer.provideMerge(Layer.succeedContext(envContext))),
+        ),
+      ),
+      scope,
+      memoMap,
+    );
     await Effect.runPromise(
       mountRoot(
         Component.provide(LeafDocument, Layer.succeedContext(docContext)),

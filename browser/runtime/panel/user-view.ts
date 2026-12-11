@@ -168,10 +168,7 @@ export const userViewLayer = Layer.effectDiscard(
           body: JSON.stringify({ ...view, checks }),
           keepalive,
         },
-        (response) =>
-          Effect.promise(
-            () => response.body?.cancel().catch(() => {}) ?? Promise.resolve(),
-          ),
+        () => Effect.void,
       );
       runHttpFork(
         (keepalive ? post : post.pipe(Effect.timeout(REPORT_MS))).pipe(Effect.ignore),

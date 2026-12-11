@@ -24,22 +24,43 @@ import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 // standalone `mountChrome` roots.
 const documentEntries = new WeakMap                         ();
 
+const isEntryOpen = (entry                                  )                         =>
+  Boolean(entry && entry.scope.state._tag !== "Closed");
+
 const baseDocumentLayer = (doc          ) =>
   Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
+
+/** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
+ *  without publishing into `documentEntries` (used to acquire an optional mounting
+ *  environment before committing the root entry once). */
+export function buildDocumentBaseLayer              (
+  doc          ,
+  layer                                              ,
+  scope                 ,
+  memoMap               ,
+)                                                                       {
+  return Effect.runSync(
+    Layer.buildWithMemoMap(
+      layer.pipe(Layer.provideMerge(baseDocumentLayer(doc))),
+      memoMap,
+      scope,
+    ),
+  )                                                                        ;
+}
 
 const createEntry = (
   doc          ,
   scope                 ,
   context                 ,
-  memoMap = Layer.makeMemoMapUnsafe(),
+  memoMap               ,
 )                => {
-  const entry                = { scope, memoMap, context, closed: false };
+  const entry                = { scope, memoMap, built: new Map(), context };
   documentEntries.set(doc, entry);
   Effect.runSync(
     Scope.addFinalizer(
       scope,
       Effect.sync(() => {
-        entry.closed = true;
+        entry.built.clear();
         if (documentEntries.get(doc) === entry) documentEntries.delete(doc);
       }),
     ),
@@ -49,7 +70,7 @@ const createEntry = (
 
 const documentEntryFor = (doc          )                => {
   const existing = documentEntries.get(doc);
-  if (existing && !existing.closed) return existing;
+  if (isEntryOpen(existing)) return existing;
   const scope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const context = Effect.runSync(
@@ -69,7 +90,7 @@ export function documentContextFor           (
 /** Snapshot `doc`'s currently open root entry before crossing an async boundary. */
 export const captureDocumentEntry = (doc          )                       => {
   const entry = documentEntries.get(doc);
-  return entry && !entry.closed ? entry : null;
+  return isEntryOpen(entry) ? entry : null;
 };
 
 /** Open or extend `doc`'s single composition-root Scope with `layer` before mounting.
@@ -78,47 +99,58 @@ export function openDocumentLayer              (
   doc          ,
   layer                                                      ,
   scope                  ,
+  memoMap                ,
 )
+
+
 
 
 
   {
   const active = documentEntries.get(doc);
   const owned =
-    active && !active.closed && (!scope || active.scope === scope) ? active : null;
+    isEntryOpen(active) && (!scope || active.scope === scope) ? active : null;
   const targetScope = owned?.scope ?? scope ?? Scope.makeUnsafe();
-  const memoMap = owned?.memoMap ?? Layer.makeMemoMapUnsafe();
+  if (targetScope.state._tag === "Closed")
+    throw new Error("Cannot open document layer on a closed scope");
+  const targetMemo = owned?.memoMap ?? memoMap ?? Layer.makeMemoMapUnsafe();
   const base = owned ? Layer.succeedContext(owned.context) : baseDocumentLayer(doc);
   const built = Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base                                              ),
       ),
-      memoMap,
+      targetMemo,
       targetScope,
     ),
   );
-  const next = built                   ;
+  const next = built
+
+   ;
   if (owned) {
     owned.context = next;
-    return { entry: owned, scope: owned.scope, context: built };
+    return { entry: owned, scope: owned.scope, context: next };
   }
-  const entry = createEntry(doc, targetScope, next, memoMap);
-  return { entry, scope: entry.scope, context: built };
+  const entry = createEntry(doc, targetScope, next, targetMemo);
+  return { entry, scope: entry.scope, context: next };
 }
 
-/** Build and memoize a lazily loaded Layer under a captured `DocumentEntry` without
+/** Build and cache a lazily loaded Layer under a captured `DocumentEntry` without
  *  creating an orphan scope or touching a later root if the captured entry closed. */
 export function buildInDocumentEntry              (
   entry                                  ,
   layer                                                      ,
 )                            {
-  if (!entry || entry.closed) return null;
-  return Effect.runSync(
+  if (!isEntryOpen(entry)) return null;
+  const cached = entry.built.get(layer);
+  if (cached) return cached                      ;
+  const built = Effect.runSync(
     Layer.buildWithMemoMap(layer, entry.memoMap, entry.scope).pipe(
       Effect.provide(entry.context                                                  ),
     ),
   );
+  entry.built.set(layer, built);
+  return built;
 }
 
 /** Merge a Layer into `doc`'s shared context for tests and inspection harnesses. */
@@ -127,10 +159,9 @@ export function provideDocumentLayer              (
   layer                                                      ,
 )             {
   const existing = documentEntries.get(doc);
-  const base =
-    existing && !existing.closed
-      ? Layer.succeedContext(existing.context)
-      : baseDocumentLayer(doc);
+  const base = isEntryOpen(existing)
+    ? Layer.succeedContext(existing.context)
+    : baseDocumentLayer(doc);
   const scope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const next = Effect.runSync(
@@ -142,15 +173,20 @@ export function provideDocumentLayer              (
       scope,
     ),
   )                   ;
-  const entry                = { scope, memoMap, context: next, closed: false };
+  const entry                = {
+    scope,
+    memoMap,
+    built: new Map(),
+    context: next,
+  };
   documentEntries.set(doc, entry);
   return () => {
-    entry.closed = true;
+    Effect.runFork(Scope.close(scope, Exit.void));
+    entry.built.clear();
     if (documentEntries.get(doc) === entry) {
-      if (existing && !existing.closed) documentEntries.set(doc, existing);
+      if (isEntryOpen(existing)) documentEntries.set(doc, existing);
       else documentEntries.delete(doc);
     }
-    Effect.runFork(Scope.close(scope, Exit.void));
   };
 }
 

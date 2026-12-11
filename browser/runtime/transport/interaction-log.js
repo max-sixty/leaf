@@ -274,11 +274,7 @@ export class InteractionLog extends Context.Service
             credentials: "same-origin",
             keepalive,
           },
-          (response) =>
-            Effect.promise(async () => {
-              await response.body?.cancel().catch(() => {});
-              return { status: response.status, ok: response.ok };
-            }),
+          (response) => Effect.succeed({ status: response.status, ok: response.ok }),
         ).pipe(Effect.provideService(HttpClient.HttpClient, http));
 
       const flushOnce = ()                               =>

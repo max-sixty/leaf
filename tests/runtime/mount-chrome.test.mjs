@@ -34,7 +34,12 @@ import {
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  buildDocumentBaseLayer,
+  captureDocumentEntry,
+  getService,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
 import { aboutOpening } from "/runtime/panel/page-about.js";
 import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import {
@@ -889,7 +894,12 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     coreServicesLayer,
   );
 
-  pendingMount = mountDocument(rootLayer, asyncDevToolsLayer);
+  pendingMount = mountDocument(rootLayer, {
+    layer: asyncDevToolsLayer,
+    onError: (error) => {
+      throw error;
+    },
+  });
   await Promise.resolve();
   // While DevTools iframe load is pending, the parsed body stays connected so the iframe stays live.
   assert.equal(staleBody.isConnected, true);
@@ -907,10 +917,6 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     frame,
   );
   assert.equal(getService(BootState).ready, true);
-  assert.ok(
-    devTags.includes("Mounted"),
-    "DevTools MessageLog attaches to LeafDocument root",
-  );
   assert.equal(
     registered.length,
     1,
@@ -982,7 +988,7 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
 
   assert.equal(getService(ProbeRootService).alive(), true);
   // Install a lazy Layer after mount (production ensureSampleRuntime path).
-  const sampleRuntime = ensureSampleRuntime(document);
+  const sampleRuntime = ensureSampleRuntime(captureDocumentEntry(document));
   assert.equal(typeof sampleRuntime.mountSample, "function");
 
   await closeDocument();
@@ -1143,7 +1149,7 @@ test("deferred document-entry work rejects after root close without creating an 
   assert.equal(captureDocumentEntry(document), null);
   assert.equal(buildInDocumentEntry(entryA, deferredLayer), null);
   assert.throws(
-    () => ensureSampleRuntime(document),
+    () => ensureSampleRuntime(entryA),
     /Cannot mount sample on a closed document/,
   );
   assert.equal(deferredBuilds, 0);
@@ -1172,7 +1178,15 @@ test("deferred document-entry work rejects after root close without creating an 
     Context.get(secondDeferred, ProbeDeferredService),
   );
   assert.equal(deferredBuilds, 1);
-  assert.equal(ensureSampleRuntime(document), ensureSampleRuntime(entryB));
+  const sampleB = ensureSampleRuntime(entryB);
+  const finalizersAfterFirst =
+    entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
+  for (let i = 0; i < 100; i += 1) {
+    assert.equal(ensureSampleRuntime(entryB), sampleB);
+  }
+  const finalizersAfterHundred =
+    entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
+  assert.equal(finalizersAfterHundred, finalizersAfterFirst);
 });
 
 test("mountDocument recovers when optional mountEnv fails and reports via onError while keeping document live", async (t) => {
@@ -1206,27 +1220,29 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  await assert.rejects(
-    () =>
-      mountDocument(
-        coreServicesLayer,
-        Layer.effectDiscard(Effect.fail(new Error("fatal mountEnv"))),
-      ),
-    /fatal mountEnv/,
+  const entryScope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
+  const coreContext = buildDocumentBaseLayer(
+    document,
+    coreServicesLayer,
+    entryScope,
+    memoMap,
   );
-  assert.equal(staleBody.isConnected, true);
+  const layerClient = Context.get(coreContext, LayerClient);
 
   const seenErrors = [];
-  closeDocument = await mountDocument(coreServicesLayer, {
-    layer: Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
-    onError(error) {
-      seenErrors.push(error);
-      getService(LayerClient).reportPageError(
-        error,
-        "Effect UI DevTools failed to start",
-      );
+  closeDocument = await mountDocument(
+    Layer.succeedContext(coreContext),
+    {
+      layer: Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
+      onError(error) {
+        seenErrors.push(error);
+        layerClient.reportPageError(error, "Effect UI DevTools failed to start");
+      },
     },
-  });
+    entryScope,
+    memoMap,
+  );
 
   const reportedLine = await reportedError.promise;
   assert.equal(seenErrors.length, 1);
@@ -1238,4 +1254,209 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
     reportedLine,
     /Effect UI DevTools failed to start:.*devtools init failed/,
   );
+});
+
+test("defineElement inside rootLayer receives DevTools MessageLog when mountEnv is acquired before building rootLayer", async (t) => {
+  let closeDocument = () => Promise.resolve();
+  t.after(async () => {
+    await closeDocument();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  documentRuntime.registry.set(pageBodyAttributesAtom, {});
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+  ]);
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/a-element/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const devTags = [];
+  const devEnv = {
+    layer: Layer.succeedContext(
+      Context.make(MessageLog, {
+        enabled: true,
+        record: (entry) => devTags.push(entry._tag),
+      }).pipe(
+        Context.add(BrowserHost.Controllables, {
+          register: () => () => {},
+        }),
+      ),
+    ),
+    onError: (error) => {
+      throw error;
+    },
+  };
+  const TestElementComponent = Html.component({
+    name: "leaf/TestEnvElement",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.text(h.props.label),
+  });
+  const TestElementLayer = BrowserHost.defineElement(
+    "lf-test-env-element",
+    TestElementComponent,
+    { props: { label: "ok" } },
+  );
+
+  closeDocument = await mountDocument(
+    Layer.mergeAll(TestElementLayer, coreServicesLayer),
+    devEnv,
+  );
+  const beforeConnect = devTags.filter((tag) => tag === "Mounted").length;
+  const el = document.createElement("lf-test-env-element");
+  document.body.append(el);
+  t.after(() => el.remove());
+
+  assert.equal(el.textContent, "ok");
+  assert.ok(
+    devTags.filter((tag) => tag === "Mounted").length > beforeConnect,
+    "defineElement custom element must record Mounted into DevTools MessageLog",
+  );
+});
+
+test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's services intact", async (t) => {
+  const scopeA = Scope.makeUnsafe();
+  let closeB = () => Promise.resolve();
+  t.after(async () => {
+    await closeB();
+    await Effect.runPromise(Scope.close(scopeA, Exit.void)).catch(() => {});
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/b-race/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const resetBody = () => {
+    const staleBody = document.body ?? document.createElement("body");
+    if (!staleBody.isConnected) document.documentElement.append(staleBody);
+    documentRuntime.registry.set(pageBodyAttributesAtom, {});
+    documentRuntime.registry.set(pageSourceAtom, [
+      sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+    ]);
+  };
+
+  class ServiceA extends Context.Service()("leaf/TestRaceServiceA") {}
+  class ServiceB extends Context.Service()("leaf/TestRaceServiceB") {}
+  const acquiredStarted = Promise.withResolvers();
+  const gateA = Promise.withResolvers();
+  const devEnvA = {
+    layer: Layer.effectContext(
+      Effect.gen(function* () {
+        acquiredStarted.resolve();
+        yield* Effect.promise(() => gateA.promise);
+        return Context.make(MessageLog, {
+          enabled: true,
+          record: () => {},
+        });
+      }),
+    ),
+    onError: () => {},
+  };
+
+  resetBody();
+  const pendingA = mountDocument(
+    Layer.mergeAll(Layer.succeed(ServiceA, { id: "A" }), coreServicesLayer),
+    devEnvA,
+    scopeA,
+  );
+  await acquiredStarted.promise;
+
+  // Close A while A's mountEnv acquisition is still awaiting, then mount B.
+  await Effect.runPromise(Scope.close(scopeA, Exit.void));
+  resetBody();
+  closeB = await mountDocument(
+    Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer),
+  );
+  assert.equal(getService(ServiceB).id, "B");
+
+  // Releasing A's suspended acquisition must never overwrite B in documentEntries.
+  gateA.resolve();
+  await pendingA.catch(() => {});
+  assert.equal(getService(ServiceB).id, "B");
+});
+
+test("closing-in-progress root entry rejects deferred work before finalizers finish", async (t) => {
+  const { buildInDocumentEntry, captureDocumentEntry } =
+    await import("/runtime/base/document-context.js");
+  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  let closeA = () => Promise.resolve();
+  const releaseFinalizer = Promise.withResolvers();
+  t.after(async () => {
+    releaseFinalizer.resolve();
+    await closeA();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/c-closing/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  documentRuntime.registry.set(pageBodyAttributesAtom, {});
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+  ]);
+
+  class ClosingProbe extends Context.Service()("leaf/TestClosingProbe") {}
+  const probeLayer = Layer.succeed(ClosingProbe, { ok: true });
+
+  closeA = await mountDocument(coreServicesLayer);
+  const entryA = captureDocumentEntry(document);
+  assert.ok(entryA);
+  // Register a later blocking finalizer on entryA.scope (as userViewLayer/SampleRuntime do)
+  // so LIFO teardown suspends before entryA's creation-time finalizer runs.
+  Effect.runSync(
+    Scope.addFinalizer(
+      entryA.scope,
+      Effect.promise(() => releaseFinalizer.promise),
+    ),
+  );
+
+  // Begin closing without releasing the blocking finalizer yet: Scope state is already "Closed".
+  const closingPromise = closeA();
+  closeA = () => closingPromise;
+  try {
+    assert.equal(
+      captureDocumentEntry(document) === null,
+      true,
+      "captureDocumentEntry must return null while root close finalizers are still running",
+    );
+    assert.equal(
+      buildInDocumentEntry(entryA, probeLayer) === null,
+      true,
+      "buildInDocumentEntry must return null while root close finalizers are still running",
+    );
+    const frame = document.createElement("iframe");
+    await assert.rejects(
+      () => publicMountSample(frame, { source: "<p>teardown</p>" }),
+      /Cannot mount sample on a closed document/,
+    );
+  } finally {
+    releaseFinalizer.resolve();
+    await closingPromise;
+  }
 });

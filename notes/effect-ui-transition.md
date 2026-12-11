@@ -216,24 +216,21 @@ it names; the others run in order, since each sets patterns the next copies. Two
 change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
-   three buses; the pre-mount core services, background host/transport loops, `Drafts`,
-   `userViewLayer`, `sinceSeenLayer`, lazy `SampleRuntime`, `leafServicesLayer` (using
-   declared `ThreadActions`, `CommandDispatch`, and `PageNavigation` dependencies), and
-   the chrome/inspection commands now run in scoped Effect `Layer`s (`browser/leaf.ts`
-   opens one composition entry scope via `openDocumentLayer`, composing
-   `coreServicesLayer`, `app.layer`, `seatLayer`, `AgeElement`, and any `DevTools` env
-   layer in `mountDocument`, while `ensureSampleRuntime` and `userViewLayer` build into
-   that captured root entry via `captureDocumentEntry` / `buildInDocumentEntry`; `base/document-context.ts` holds
-   `documentEntries` / `getService` until callers port). `StateFeed` and `Delivery` are
-   services the root provides, which item 18 replaces.
-   Still to move in this item: moving `StateFeed` reading + admission under a root-owned
-   stream (`receiveState`), remaining imperative `documentEntries` / `getService`
-   callers, `base/effect-runtime.ts`, `state/context.ts`, `state/registry.ts`, remaining module
-   configuration/state (`anchoringReady`, `host/sample-child.ts` `commands`,
-   `base/reading-continuity.ts`, `dom/page-modes.ts`, `base/page-controls.ts`,
-   `panel/page-keys/touch-controls.ts`, `state/tab-store.ts`, `state/widget-reading.ts`),
-   remaining raw `fetch` callers, and the running app's code in the boot scripts (see
-   "Kept outside Effect UI"). _Guides:_
+   three buses. Every owner the runtime still builds at import or runs by hand becomes
+   a Layer the one root provides (`Component.provide`), and background work runs in
+   Effect scopes; what remains is moving `StateFeed` reading and admission under a
+   root-owned stream (`receiveState`), retiring the remaining `documentEntries` /
+   `getService` callers, `base/effect-runtime.ts`, `state/context.ts`,
+   `state/registry.ts`, remaining module configuration and state (`anchoringReady`,
+   `host/sample-child.ts` `commands`, `base/reading-continuity.ts`,
+   `dom/page-modes.ts`, `base/page-controls.ts`, `panel/page-keys/touch-controls.ts`,
+   `state/tab-store.ts`, `state/widget-reading.ts`), remaining raw `fetch` callers,
+   and the running app's code in the boot scripts (see "Kept outside Effect UI").
+   `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
+   `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
+   `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
+   feed and delivery become services the root provides, which item 18 replaces.
+   _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was

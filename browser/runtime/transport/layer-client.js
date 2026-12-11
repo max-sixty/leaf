@@ -341,8 +341,7 @@ function createLayerClient({
   const sourceMovedOn                                     = Effect.gen(function* () {
     if (!probe) return true;
     return yield* executeHttp(probe, { cache: "no-store" }, (response) =>
-      Effect.promise(async () => {
-        await response.body?.cancel().catch(() => {});
+      Effect.sync(() => {
         if (!response.ok) return undefined;
         if (!sameRuntime(response)) return true;
         const generation = response.headers.get("Leaf-Layer");

@@ -1054,6 +1054,23 @@ def test_a_bounded_box_marked_a_scroller_keeps_its_edges_once_unbounded(browser,
                 expect(box).not_to_have_attribute(mark, "")
 
 
+def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
+    """A widget hands its bound to an inner box with `data-lf-bound-box` alone, and that
+    box, which scrolls the bound, fades the edge it holds more beyond and starts its own
+    sticky-header slot."""
+    view = """(h) => h.section.attr('data-lf-bound', 'start').children(
+    h.p.children('Toggle'),
+    h.div.attr('id', 'inner').attr('data-lf-bound-box', '')
+      .attr('style', 'width:140px;white-space:nowrap')
+      .children(h.span.attr('style', 'display:inline-block;width:320px')
+        .children('Wide')))"""
+    page = open_page(browser, widget_page(serve, "lf-inner-bound", view))
+    inner = page.locator("#inner")
+    expect(inner).to_have_attribute("data-lf-more-after", "")
+    expect(inner).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    assert inner.evaluate("el => getComputedStyle(el).position") == "relative"
+
+
 def test_a_box_a_script_unmarks_or_clips_loses_its_edge_and_slot(browser, serve):
     """A script that takes `lf-scroll` off a box the page wrote withdraws the box's
     marks, though its own CSS still scrolls it; and a `pre` a script made, which scrolls

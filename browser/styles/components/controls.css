@@ -550,9 +550,11 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and
  * continuation cues. `.lf-scroll` defaults to horizontal scrolling in `idioms.css`
- * (`@layer lf-idioms`), while `[data-lf-scroll]` leaves overflow to its widget's CSS. */
+ * (`@layer lf-idioms`), while `[data-lf-scroll]` leaves overflow to its widget's CSS, as
+ * a bound's inner box does to the bound (base.css). */
 :where(.lf-scroll),
-:where([data-lf-scroll]) {
+:where([data-lf-scroll]),
+:where([data-lf-bound] [data-lf-bound-box]) {
   position: relative;
 }
 /* The layer's marks for a box that shows less than it holds (reachScrollers, for why the

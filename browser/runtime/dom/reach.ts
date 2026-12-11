@@ -47,9 +47,11 @@ type ScrollStyle = Pick<
 // or a package draws `data-lf-scroll`, a name a page's own CSS can't reach by accident.
 // Their CSS owns overflow, including changes at breakpoints; the shared rule contains
 // positioned descendants. A reading region's body is one: a view's wears the mark with
-// the region's name (readings/reading-regions.js), and registration marks the runtime's
-// own. The marks find the held surfaces under a box whose layout changed.
+// the region's name (readings/reading-regions.js). The marks, and the box a widget
+// declares its bound's scroller (`data-lf-bound-box`, readings/bounds.js), find the held
+// surfaces under a box whose layout changed.
 const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
+const HELD = `${SCROLL_SURFACE}, [data-lf-bound-box]`;
 // Each surface held, with how many hold it: a region's body is held by the view that
 // draws it and by its region.
 const surfaces = new Map<Element, number>();
@@ -222,7 +224,7 @@ function surfacesUnder(root: Scope) {
   return {
     scopes,
     held: scopes.flatMap((scope) =>
-      elementsIn(scope, SCROLL_SURFACE).filter((el) => surfaces.has(el)),
+      elementsIn(scope, HELD).filter((el) => surfaces.has(el)),
     ),
   };
 }

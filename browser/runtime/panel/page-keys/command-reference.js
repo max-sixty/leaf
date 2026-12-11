@@ -141,10 +141,7 @@ import {
 } from "../../dom/keyboard/dispatch.js";
 import { returnPlace } from "../../records/history.js";
 import { reachScrollers } from "../../dom/reach.js";
-import {
-  ReadingRegions,
-  registerReadingRegion,
-} from "../../readings/reading-regions.js";
+import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
 
 export const commandReferenceDialog = document.createElement("dialog");
@@ -1117,47 +1114,43 @@ export const CommandReference = Html.component({
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")
         .children(shown.metadata),
-      // The results scroll under their group headings, from a part's layer beside the
-      // mount that places the walk.
-      ReadingRegions(h, {
-        key: "results",
-        view: (regions) =>
-          regions
-            .region(h.div, { name: "" })
-            .ref(ResultsRef)
-            .attr("id", "lf-command-reference-results")
-            .class("lf-command-reference-results lf-rows-group")
-            .attr("role", "listbox")
-            .attr("aria-label", "Command reference")
-            .onMount(
-              PlaceWalk({
-                ids: shown.visibleCommands.map(({ entry }) => entry.id),
-                chosen: shown.selectedCommandId,
-                walked: model.walked,
-              }),
-            )
-            .children([
-              ...shown.rows.map((item) =>
-                item.kind === "heading"
-                  ? HeadingView(h, item)
-                  : h.lazy(
-                      EntryView,
-                      item.entry,
-                      item.promoted,
-                      item.hidden,
-                      item.entry.id === shown.selectedCommandId,
-                      item.entry.id === shown.tabStopCommandId,
-                    ),
-              ),
-              h.div
-                .key("empty")
-                .class("lf-rows-empty")
-                .attr("role", "option")
-                .attr("aria-disabled", "true")
-                .attr("hidden", shown.shown !== 0 ? "" : undefined)
-                .children("No matching commands."),
-            ]),
-      }),
+      h.div
+        .ref(ResultsRef)
+        .attr("id", "lf-command-reference-results")
+        .class("lf-command-reference-results lf-rows-group")
+        // The results scroll under their group headings, the region the reference
+        // registers as it opens.
+        .attr("data-lf-scroll", "")
+        .attr("role", "listbox")
+        .attr("aria-label", "Command reference")
+        .onMount(
+          PlaceWalk({
+            ids: shown.visibleCommands.map(({ entry }) => entry.id),
+            chosen: shown.selectedCommandId,
+            walked: model.walked,
+          }),
+        )
+        .children([
+          ...shown.rows.map((item) =>
+            item.kind === "heading"
+              ? HeadingView(h, item)
+              : h.lazy(
+                  EntryView,
+                  item.entry,
+                  item.promoted,
+                  item.hidden,
+                  item.entry.id === shown.selectedCommandId,
+                  item.entry.id === shown.tabStopCommandId,
+                ),
+          ),
+          h.div
+            .key("empty")
+            .class("lf-rows-empty")
+            .attr("role", "option")
+            .attr("aria-disabled", "true")
+            .attr("hidden", shown.shown !== 0 ? "" : undefined)
+            .children("No matching commands."),
+        ]),
     );
   },
 });

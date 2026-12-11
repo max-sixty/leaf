@@ -288,12 +288,10 @@ function lend(destination: Element) {
   };
   lent.add(destination);
   destination.setAttribute(TAB_INDEX, "-1");
+  destination.addEventListener("focus", landed, { once: true });
   // A box already focused, as one Tab reached with no stop of its own, takes the stop
-  // with no `focus` event, so it watches for the user leaving from here.
-  if (landedOn(destination)) landed();
-  else destination.addEventListener("focus", landed, { once: true });
-  // Focus placed while the page lacks system focus moves `activeElement` with no
-  // `focus` event, so the lend watches from when it settles on the element.
+  // with no `focus` event, and so does one focus reaches while the page lacks system
+  // focus, so the lend watches from when it settles on the element.
   return () => {
     destination.removeEventListener("focus", landed);
     if (!lent.has(destination)) return;

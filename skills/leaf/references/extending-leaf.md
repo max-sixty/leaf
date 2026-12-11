@@ -183,7 +183,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
 | Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`), or one place in a source through `DataReading` |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`)                                                 |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                            |
 
 ### Verbs, `state`, obligations, and bound data
@@ -192,15 +192,12 @@ Declare scalar attribute state with `record: { attr }` (defaults to `kind: "valu
 Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`.
 
-A widget that draws one place in a source's value, such as one reading on a dashboard,
-lists `DataReading` in `reads` with a `select` naming `{ source, contract, path }` from
-its props, where `path` holds the field names and indices from the value's root (`[]`
-for the whole value), and declares the input without `property`, which binds the source
-for Leaf's wait for the page's first data and passes no prop. The reading is an
-`AsyncResult` of `{ value, snapshot }`, `Initial` until the page has read its data. A
-delivery that leaves the value at `path` as it was redraws none of its readers, and a
-source that fails gives a `Failure` whose previous success is the last reading. Every
-widget that reads a value shares it, through `DataReading` or an input's prop, so Leaf
+A widget that draws one record of a source, such as one reading on a dashboard, names
+the attribute that picks it with the input's `key`, over the records its contract
+keeps by name (`records` with `items` alone), and receives that record as its prop; an
+element that names no record receives the whole value. A poll that leaves a widget's
+record as it was redraws nothing, and a source that fails leaves the widget its last
+value beside Leaf's failure alert. Every widget bound to a value shares it, so Leaf
 freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and

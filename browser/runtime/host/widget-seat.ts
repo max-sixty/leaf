@@ -99,12 +99,7 @@ import {
 } from "../records/views.js";
 import { widgetDescriptorFor } from "../records/widget-descriptors.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
-import {
-  bindingAttributes,
-  decisionFor,
-  registry,
-  type InputDeclaration,
-} from "../state/registry.js";
+import { decisionFor, registry, type InputDeclaration } from "../state/registry.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -130,7 +125,6 @@ import { widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
 import {
   awaitsDataAttrs,
-  bindsInputAttrs,
   joinDataDelivery,
   seatInput,
   type InputReading,
@@ -147,10 +141,9 @@ type HoldMap = Map<
   PromiseLike<unknown> | number,
   ReturnType<typeof holdRendering> | null
 >;
-type PrimitiveHistory = Map<
-  string,
-  { snapshot: InputSnapshot | null; primitives: Map<unknown, InputSnapshot | null> }
->;
+// Each property's primitive values, in the order the seat passed them, and the snapshot
+// each came from.
+type PrimitiveHistory = Map<string, Map<unknown, InputSnapshot>>;
 type LiveSeat = {
   readonly holdPendingTask: (complete: PromiseLike<unknown>) => void;
   readonly replay: () => Promise<void>;
@@ -172,10 +165,11 @@ export function replaySeat(host: Element): Promise<void> | null {
 
 // ---------- Derived external + kept atom families ----------
 
+// An input the component reads under `property`, and the reading markup binds it to,
+// or null where markup binds it to nothing.
 type BoundInputEntry = Readonly<{
   input: string;
   property: string;
-  bound: boolean;
   atom: Atom.Atom<AsyncResult.AsyncResult<InputReading, unknown>> | null;
 }>;
 
@@ -286,29 +280,19 @@ const recordedAttrsFor = (
 const boundInputsFor = (
   node: SourceElement,
   outputScope: OutputScope,
-): readonly BoundInputEntry[] => {
-  const inputs = registry[node.tag]?.inputs;
-  if (!inputs) return [];
-  const entries: BoundInputEntry[] = [];
-  for (const [input, decl] of Object.entries<InputDeclaration>(inputs)) {
-    if (!decl.property) continue;
-    const bound = bindsInputAttrs(node.attrs, decl);
-    const attrs: Record<string, string> = {};
-    if (bound) {
-      for (const attr of bindingAttributes(decl)) {
-        const value = node.attrs[attr];
-        if (value) attrs[attr] = value;
-      }
-    }
-    entries.push({
-      input,
-      property: decl.property,
-      bound,
-      atom: bound ? seatInput(node.tag, outputScope, attrs, input) : null,
-    });
-  }
-  return entries;
-};
+): readonly BoundInputEntry[] =>
+  Object.entries<InputDeclaration>(registry[node.tag]?.inputs ?? {}).flatMap(
+    ([input, decl]) =>
+      decl.property
+        ? [
+            {
+              input,
+              property: decl.property,
+              atom: seatInput(node.tag, input, decl, node.attrs, outputScope),
+            },
+          ]
+        : [],
+  );
 
 type SeatExternalKey = Readonly<{
   node: SourceElement;
@@ -358,7 +342,7 @@ const seatExternalAtom = Atom.family(
         [];
       let inputError: unknown = null;
       for (const entry of boundInputs) {
-        if (!entry.bound || !entry.atom) continue;
+        if (!entry.atom) continue;
         // A failed reading keeps the binding's last success (`AsyncResult`'s
         // `previousSuccess`), so a widget already drawing keeps drawing that value
         // beside the failure while its other inputs keep coming.
@@ -367,10 +351,8 @@ const seatExternalAtom = Atom.family(
         const reading = Option.getOrNull(AsyncResult.value(read));
         const value = reading ? reading.value : null;
         const snapshot = reading ? reading.snapshot : null;
-        if (value !== null && typeof value === "object") {
-          Equal.byReferenceUnsafe(value);
-          if (snapshot) supplied.set(value, snapshot);
-        }
+        if (value !== null && typeof value === "object" && snapshot)
+          supplied.set(value, snapshot);
         inputProps[entry.property] = value;
         primitiveSnapshots.push([entry.property, value, snapshot]);
       }
@@ -502,12 +484,11 @@ function recordPrimitives(
   entries: readonly (readonly [string, unknown, InputSnapshot | null])[],
 ) {
   for (const [property, value, snapshot] of entries) {
-    const primitives = history.get(property)?.primitives ?? new Map();
-    if (value !== null && typeof value !== "object") {
-      primitives.delete(value);
-      primitives.set(value, snapshot);
-    }
-    history.set(property, { snapshot, primitives });
+    if (value === null || typeof value === "object" || !snapshot) continue;
+    const primitives = history.get(property) ?? new Map();
+    primitives.delete(value);
+    primitives.set(value, snapshot);
+    history.set(property, primitives);
   }
 }
 
@@ -526,19 +507,19 @@ function projectDrawn(
         .join(", ")}) with the value it drew`,
     );
   }
-  const { input, property, bound } = entry;
+  const { input, property, atom } = entry;
   const value = detail[property];
   let snapshot: InputSnapshot | null | undefined;
-  if (!bound || value === null) snapshot = null;
+  if (!atom || value === null) snapshot = null;
   else if (typeof value === "object") snapshot = supplied.get(value);
   else {
-    const primitives = history.get(property)?.primitives;
+    const primitives = history.get(property);
     if (primitives?.has(value)) {
       for (const candidate of primitives.keys()) {
         if (candidate === value) break;
         primitives.delete(candidate);
       }
-      snapshot = primitives.get(value) ?? null;
+      snapshot = primitives.get(value);
     }
   }
   if (snapshot === undefined) {

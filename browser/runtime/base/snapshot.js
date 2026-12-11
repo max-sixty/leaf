@@ -41,7 +41,8 @@ import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 // Publications take ownership of mutable producer values; previously secured
 // subtrees retain identity and need no further traversal.
 const secured                  = new WeakSet();
-function immutable   (value   )               {
+/** `value`, frozen with everything it holds, as a publication freezes its candidate. */
+export function immutable   (value   )               {
   if (value !== null && typeof value === "object" && !secured.has(value)) {
     if (value instanceof Map) {
       for (const [key, child] of value) {

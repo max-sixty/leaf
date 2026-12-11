@@ -6,8 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { AsyncResult, Effect, Option } from "/vendor/effect-ui.js";
-import { DataReading } from "/runtime/effect-widget.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -18,17 +17,13 @@ import { mountTree } from "./mount-tree.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
 
-/** @param {Record<string, string>} attrs */
-const props = (attrs) => ({ attrs: { source: "ferry", ...attrs } });
-/** The reading of a metric's key, as Leaf reads it from the source.
- *  @param {object | null} value */
-const reading = (value) => AsyncResult.success({ value, snapshot: null });
-/** @param {Record<string, string>} attrs @param {object | null} value @param {(s: any) => void} body */
-const scene = (attrs, value, body) =>
+/** A metric's props: its attributes, and the reading under its key that Leaf passes it.
+ *  @param {Record<string, string>} attrs @param {object | null} reading */
+const props = (attrs, reading) => ({ attrs: { source: "ferry", ...attrs }, reading });
+/** @param {Record<string, string>} attrs @param {object | null} reading @param {(s: any) => void} body */
+const scene = (attrs, reading, body) =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(Metric, props(attrs));
-    s.shared(DataReading, reading(value));
-    body(s);
+    body(yield* HtmlScene.make(Metric, props(attrs, reading)));
   }).pipe(Effect.scoped, Effect.runSync);
 const figure = Locator.className("lf-metric-value");
 const unitOf = Locator.className("lf-metric-unit");
@@ -43,11 +38,9 @@ test(
   platform,
   () => {
     scene({ key: "p95" }, { value: 0.452, unit: "s" }, (s) => {
-      /** @param {object} value @param {Record<string, string>} [attrs] */
-      const at = (value, attrs = {}) => {
-        s.props(props({ key: "p95", ...attrs }));
-        s.shared(DataReading, reading(value));
-      };
+      /** @param {object | null} reading @param {Record<string, string>} [attrs] */
+      const at = (reading, attrs = {}) =>
+        s.props(props({ key: "p95", ...attrs }, reading));
       s.expect(figure).toHaveText("452 ms");
       // The unit stands in an element of its own, so a page can set units in a column.
       s.expect(unitOf).toHaveText("ms");
@@ -78,13 +71,8 @@ test(
       at({ value: null, unit: "s" });
       s.expect(figure).toHaveText("no data");
       s.expect(figure).toHaveAttribute("data-lf-none");
-      // Nor does a key the source lacks, or a source that fails after a reading.
+      // Nor does a key the source lacks.
       at(null);
-      s.expect(figure).toHaveText("no data");
-      const failed = AsyncResult.fail(new Error("the poll failed"), {
-        previousSuccess: Option.some(reading({ value: 4, unit: "s" })),
-      });
-      s.shared(DataReading, failed);
       s.expect(figure).toHaveText("no data");
     });
   },
@@ -126,13 +114,13 @@ test("a bar fills to its max and a sparkline draws the series, each in the readi
       style: /--lf-metric-fill:\s*0\.75/,
     });
     // Past its full scale the bar stays full, and says how far past.
-    s.shared(DataReading, reading({ value: 20 }));
+    s.props(props(limits, { value: 20 }));
     s.expect(bar).toHaveAttributes({
       "aria-label": `busy: ${whole(20)} of ${whole(16)}`,
       style: /--lf-metric-fill:\s*1\b/,
     });
     // Without a value it is no empty bar, which would read as zero.
-    s.shared(DataReading, reading({ value: null }));
+    s.props(props(limits, { value: null }));
     s.expect(bar).toHaveAttributes({
       "aria-label": "busy: no data",
       "data-lf-none": "",

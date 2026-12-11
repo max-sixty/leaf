@@ -1,13 +1,12 @@
 /* Compiled from lf-metric.ts by build/typescript.mjs; edit that file. */ /* lf-metric: one live reading from a `metrics` source (registry.json), drawn as its
  * figure, a bar, a sparkline, or the age of the source's readings.
  *
- * A poller outside the conversation replaces the source's value. Each element reads only
- * the reading it names, through `DataReading` (`/runtime/effect-widget.js`): a figure,
- * bar or sparkline the value under `metrics` at its `key`, and an age the poll's `at`.
- * A poll that leaves a reading as it was redraws none of the elements that read it, so
- * a dashboard's cost per poll grows with the readings that changed, not with the
- * elements on it. The widget is a view of its props and its reading, with no Model,
- * messages or Commands, and a new reading redraws the same nodes with new words.
+ * A poller outside the conversation replaces the source's value. Leaf passes each element
+ * the one reading its `key` names (the input's `key`, over the contract's `records`) as
+ * the `reading` prop, and an age, which names no key, the whole poll. A poll that leaves
+ * a reading as it was redraws none of the elements that show it. The widget is a view
+ * of its props alone, with no Model, messages or Commands, and a new reading redraws
+ * the same nodes with new words.
  *
  * The decisions it embodies:
  *
@@ -23,33 +22,33 @@
  *   d, h, min, s and ms whose rounded figure has a whole number in front. A unit that
  *   starts with a letter follows the figure after a no-break space, and any other, such
  *   as `%` or `/min`, joins it.
- * - A `null` value, a key the source lacks, a source with no value yet and a source that
- *   fails all draw `no data`, and a bar without a value a dashed track, since an old
- *   figure would read as current and a dash or an empty bar as zero. A `null` in a
- *   series is a gap the line breaks at, so the values either side keep their places in
- *   time.
+ * - A `null` value, a key the source lacks and a source with no value yet all draw `no
+ *   data`, and a bar without a value a dashed track, since a dash or an empty bar would
+ *   read as zero. A source that fails keeps the last figure beside Leaf's failure
+ *   alert, which says why it is no longer current. A `null` in a series is a gap the
+ *   line breaks at, so the values either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
  *   (`records/projection/data.js`, `projectMarked`), which would ask an id of every
  *   metric on a dashboard. A datum anchored in the nearest section with an id would let
  *   the figure carry its key and follow the reading across polls. */
-import { AsyncResult, Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-import {
-  Clock,
-  DataReading,
-  defineWidget,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Clock, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
 
 
 
+// The reading under the element's key, or for an age the whole poll, whose `at` it
+// reads. Leaf passes it only once it fits the `metrics` contract.
 
-const MetricProps = Schema.Struct(widgetProps);
+const Reading = Schema.declare(
+  (value         )                   => typeof value === "object" && value !== null,
+);
 
-// A source's value reaches the page only once it fits its contract (`metrics`).
-const metricOf = (value         ) =>
-  value !== null && typeof value === "object" ? (value                 ) : null;
+const MetricProps = Schema.Struct({
+  ...widgetProps,
+  reading: Schema.optional(Schema.NullOr(Reading)),
+});
 
 const NONE = "no data";
 
@@ -193,34 +192,21 @@ export const Metric = Html.component({
   props: MetricProps,
   model: Schema.Null,
   message: Schema.Never,
-  reads: {
-    // An age reads the poll's time, and any other view the reading under its key.
-    reading: {
-      provider: DataReading,
-      select: (_model, { attrs = {} }) => ({
-        source: attrs.source ?? "",
-        contract: "metrics",
-        path: attrs.view === "age" ? ["at"] : ["metrics", attrs.key ?? ""],
-      }),
-    },
-  },
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
     const attrs = h.props.attrs ?? {};
-    const read = h.reads.reading;
-    const found = AsyncResult.isSuccess(read) ? read.value.value : null;
+    const reading = h.props.reading ?? null;
     if (attrs.view === "age")
-      return typeof found === "string"
+      return reading?.at
         ? ReadingsAge(h, {
             key: "age",
-            props: { at: found, warn: attrs.warn, danger: attrs.danger },
+            props: { at: reading.at, warn: attrs.warn, danger: attrs.danger },
           })
         : h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
 
     const key = attrs.key ?? "";
-    const reading = metricOf(found);
     const value = reading?.value ?? null;
     const none = value === null ? "" : undefined;
     const unit = reading?.unit;

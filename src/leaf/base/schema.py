@@ -271,6 +271,9 @@ DATA_INPUTS_SCHEMA = {
             # The element property the runtime sets to the delivered value
             # (host/widget-seat.js).
             "property": _SET_PROPERTY,
+            # The widget attribute naming one record of the contract's `records`,
+            # which the input then reads in place of the whole value (host/data.js).
+            "key": {"type": "string", "pattern": f"^{HTML_NAME}$"},
             # The widget attribute holding the receipt of the source's run that
             # produced the value written in the element's content.
             "measured": {"type": "string", "pattern": f"^{HTML_NAME}$"},
@@ -475,13 +478,16 @@ LAYER_FACTS = {
                         "schema": {"type": "object"},
                         "instructions": INSTRUCTIONS_SCHEMA,
                         # Null reads as absent (`data_contracts.payload_error`).
+                        # `items` names the field holding the records: a list whose
+                        # records each name their key in the field `key` names, or,
+                        # without `key`, an object whose property names are the keys.
                         "records": {
                             "type": ["object", "null"],
                             "properties": {
                                 "items": _NONEMPTY,
                                 "key": _NONEMPTY,
                             },
-                            "required": ["items", "key"],
+                            "required": ["items"],
                             "additionalProperties": False,
                         },
                         "resources": {"type": "array", "items": _NONEMPTY},

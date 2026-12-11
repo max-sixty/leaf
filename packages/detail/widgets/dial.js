@@ -1374,6 +1374,7 @@ const Dial = Html.component({
       .class("lf-dial-bar")
       .attr("data-lf-gen", "1")
       .attr("data-lf-root-header", "")
+      .prop("lfDrawsPreview", true)
       .onMount(
         DialPage({
           depth,

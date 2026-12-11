@@ -235,7 +235,10 @@ same keys stand on the field, where they come before the keys typing claims. An 
 that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
 new comment or reply leaves `Mod+s` to the browser. Reuse
 `controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
-customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`).
+customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`), and set
+`.prop("lfDrawsPreview", true)` on a generated container whose controls draw their own
+preview so Leaf waits for the pointer to settle and keeps its tooltip face unseen without
+calling `lfPreview` while crossing.
 
 ### Focus, step landings, and popovers
 

@@ -127,6 +127,7 @@ atom-read	browser/runtime/features/contribution-controls.ts	syncContributionAgen
 atom-read	browser/runtime/features/contributions.ts	registerContribution	1
 atom-read	browser/runtime/features/details-shelf.ts	ring	1
 atom-read	browser/runtime/features/margin-bars.ts	createMarginBars	1
+atom-read	browser/runtime/features/version-comparison.ts	changedSince	1
 atom-read	browser/runtime/features/version-continuity.ts	createVersionContinuity	6
 atom-read	browser/runtime/features/version.ts	createVersionController	8
 atom-read	browser/runtime/features/version.ts	currentVersionSource	1
@@ -222,6 +223,8 @@ atom-read	browser/runtime/records/obligations/answer.ts	widgetAnswered	1
 atom-read	browser/runtime/records/obligations/view.ts	createObligationView	15
 atom-read	browser/runtime/records/pending/dispatch.ts	createCommandDispatch	2
 atom-read	browser/runtime/records/projection/authored.ts	domValue	1
+atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
+atom-read	browser/runtime/records/source-revision.ts	reviseSource	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
 atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	28
@@ -1055,7 +1058,6 @@ module-state	browser/runtime/features/version.ts	initialTaken	1
 module-state	browser/runtime/features/version.ts	revisionDocuments	1
 module-state	browser/runtime/host/data.ts	deliveredData	1
 module-state	browser/runtime/host/data.ts	joined	1
-module-state	browser/runtime/host/data.ts	supplied	1
 module-state	browser/runtime/host/live-leaves.ts	neighbours	1
 module-state	browser/runtime/host/sample-child.ts	<module>	4
 module-state	browser/runtime/host/sample-child.ts	child	1

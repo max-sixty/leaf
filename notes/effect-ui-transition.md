@@ -84,9 +84,9 @@ December, one from the guides down and one from the code up.
   inventory with `--write`, so its diff shows what it retired. A line count only screens for an old
   path kept beside a new one.
 - **An empty census isn't the destination by itself.** It doesn't see a function's own
-  state outside a Mount, such as `writing-beacon.ts`'s drawn state, unless its `named`
-  list names it, and its growth check compares net totals per class, so a new site can
-  offset a retired one (`effect_census.py`'s header says why). So a PR that retires
+  state outside a Mount, such as a factory's `let` its handlers change, unless its
+  `named` list names it, and its growth check compares net totals per class, so a new
+  site can offset a retired one (`effect_census.py`'s header says why). So a PR that retires
   entries also traces one gesture from entry through state to draw, and the watch
   checks the trace.
 - **A transition PR moves one interaction whole**: the user's act, the state it changes

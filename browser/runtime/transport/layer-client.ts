@@ -593,64 +593,68 @@ function createLayerClient({
       if (layerReloading) return null;
       if (!layerKnown) yield* Effect.promise(() => layerReady);
       if (layerReloading) return null;
-      traffic.count("sends");
-      logInteraction("event_post", {
-        kind: event.kind,
-        attempt: event.attempt ?? null,
-      });
-      const body = JSON.stringify(event);
-      try {
-        const response = yield* executeHttp(urlFor("api/event"), {
-          method: "POST",
-          headers: layerHeadersFn({
-            "Content-Type": "application/json",
-            ...heldHeaders(held),
-          }),
-          body,
-          // A gesture sent as the tab closes, such as the edit a playground records on
-          // leaving, still reaches the log: a keepalive request outlives its document,
-          // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
-          // keepalive bodies in flight and the browser refuses a request past that, so
-          // a longer message goes out tied to its document.
-          keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
-        }).pipe(
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              logInteraction("event_response", {
-                kind: event.kind,
-                attempt: event.attempt ?? null,
-                error: String(error),
-              });
-            }),
-          ),
-        );
-        logInteraction("event_response", {
-          kind: event.kind,
-          attempt: event.attempt ?? null,
-          status: response.status,
-        });
-        if (!admitResponseFn(response)) return null;
-        // A refused key is no answer to the event: the server read none of it, so the
-        // send failed the way a lost connection fails and is retried as one. The page
-        // status names the link that ends it.
-        if (response.status === KEY_REFUSED)
-          return yield* new EventPostError({
-            message: "the server refused this page's key",
+      return yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          traffic.count("sends");
+          logInteraction("event_post", {
+            kind: event.kind,
+            attempt: event.attempt ?? null,
           });
-        const decoded: { answer: any } | { error: unknown } =
-          response.status === 503
-            ? { error: "503" }
-            : yield* Effect.promise(() =>
-                response.json().then(
-                  (answer) => ({ answer }),
-                  (error) => ({ error }),
-                ),
-              );
-        return { response, decoded };
-      } finally {
-        traffic.count("acked");
-      }
+        }),
+        () =>
+          Effect.gen(function* () {
+            const body = JSON.stringify(event);
+            const response = yield* executeHttp(urlFor("api/event"), {
+              method: "POST",
+              headers: layerHeadersFn({
+                "Content-Type": "application/json",
+                ...heldHeaders(held),
+              }),
+              body,
+              // A gesture sent as the tab closes, such as the edit a playground records on
+              // leaving, still reaches the log: a keepalive request outlives its document,
+              // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
+              // keepalive bodies in flight and the browser refuses a request past that, so
+              // a longer message goes out tied to its document.
+              keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
+            }).pipe(
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  logInteraction("event_response", {
+                    kind: event.kind,
+                    attempt: event.attempt ?? null,
+                    error: String(error),
+                  });
+                }),
+              ),
+            );
+            logInteraction("event_response", {
+              kind: event.kind,
+              attempt: event.attempt ?? null,
+              status: response.status,
+            });
+            if (!admitResponseFn(response)) return null;
+            // A refused key is no answer to the event: the server read none of it, so the
+            // send failed the way a lost connection fails and is retried as one. The page
+            // status names the link that ends it.
+            if (response.status === KEY_REFUSED)
+              return yield* new EventPostError({
+                message: "the server refused this page's key",
+              });
+            const decoded: { answer: any } | { error: unknown } =
+              response.status === 503
+                ? { error: "503" }
+                : yield* Effect.promise(() =>
+                    response.json().then(
+                      (answer) => ({ answer }),
+                      (error) => ({ error }),
+                    ),
+                  );
+            return { response, decoded };
+          }),
+        () => Effect.sync(() => traffic.count("acked")),
+      );
     });
 
   const postEventFn = async (

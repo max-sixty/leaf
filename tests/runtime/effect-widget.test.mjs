@@ -1493,6 +1493,95 @@ test("a widget whose view throws while the user types in it keeps their draft wh
   }
 });
 
+// A widget that sends `lf-pinged` when its button is pressed, and whose view throws on
+// the value "bad".
+const PingMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const PingEvent = UiSchema.TaggedEnum({ "lf-pinged": { times: Schema.Number } });
+const Pinger = Html.component({
+  name: "Pinger",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.String),
+  }),
+  model: Schema.Number,
+  message: PingMessage,
+  events: PingEvent,
+}).make({
+  init: () => 0,
+  update: {
+    Pressed: ($) =>
+      $.set($.model + 1).emit(PingEvent["lf-pinged"]({ times: $.model + 1 })),
+  },
+  view: (h) => {
+    if (h.props.value === "bad") throw new Error("cannot ping bad");
+    return h.button.on("click", PingMessage.Pressed()).children("Ping");
+  },
+});
+
+test("a widget's events and its failure reach the page as events on its element, before and after it fails", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Pinger, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const id = `pinger-${tags}`;
+  await pushData({ [id]: "good" });
+  /** @type {Event[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(event);
+      event.stopPropagation();
+    },
+  });
+  /** @type {CustomEvent[]} */
+  const pings = [];
+  const heard = (/** @type {Event} */ event) =>
+    pings.push(/** @type {CustomEvent} */ (event));
+  document.addEventListener("lf-pinged", heard);
+  const widget = () => mountedTree.host.querySelector(tag);
+  const press = () =>
+    /** @type {HTMLButtonElement} */ (widget().querySelector("button")).click();
+  try {
+    await whenApplicationPresented();
+    await settled();
+    press();
+    await settled();
+    assert.equal(pings.length, 1);
+    assert.equal(pings[0].target, widget());
+    assert.equal(pings[0].bubbles, true);
+    assert.equal(pings[0].detail.times, 1);
+
+    await pushData({ [id]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget()?.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].target, widget());
+    assert.match(
+      String(/** @type {ErrorEvent} */ (errors[0]).error),
+      /cannot ping bad/,
+    );
+
+    // The widget draws anew once its value can be drawn, and its events reach the page.
+    await pushData({ [id]: "good" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget()?.hasAttribute("data-lf-rendered"), true);
+    press();
+    await settled();
+    assert.equal(pings.length, 2);
+    assert.equal(pings[1].target, widget());
+    assert.equal(pings[1].detail.times, 1);
+    assert.equal(errors.length, 1);
+  } finally {
+    document.removeEventListener("lf-pinged", heard);
+    mountedTree.close();
+  }
+});
+
 test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const mountedTree = mountMarkup(

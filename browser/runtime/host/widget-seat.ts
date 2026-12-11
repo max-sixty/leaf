@@ -11,12 +11,17 @@
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
      scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
      updates never re-render `<tag>` or touch focus.
-   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy`, showing the
-     authored children in an `inert` `<tag>` while waiting for the module or initial page
-     data, and Leaf's failure box beside authored children on a load or render failure.
-     A failed input gives the widget no value, so it stays drawn, with what the user did
-     in it, and shows no old value as current, and the page says once why the input
-     failed (`inputFailure`).
+   - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
+     Effect UI `Component.lazy` child (`SeatInner`), showing the authored children in an
+     `inert` `<tag>` while waiting for the module or initial page data. Where the module
+     fails to load or the widget's code throws, the failure view (`SeatFailure`) stands
+     in the child's place, beside the authored children, and reports the reason as the
+     loading view reports that it stands; `SeatRoot` reads the failure from those reports
+     and tells the page once from its own update (`ReportFailure`), and `SeatInner`, told
+     by the child's `onFailure`, tries the widget again under a new key once what it
+     would draw changes. A failed input gives the widget no value, so it stays drawn,
+     with what the user did in it, and shows no old value as current, and the page says
+     once why the input failed (`inputFailure`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -35,7 +40,9 @@ import {
   Html,
   Layer,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   Subscription,
@@ -79,11 +86,14 @@ import { ReadingRegions } from "../readings/reading-regions.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
-  FailedMount,
+  EmittedEventRef,
+  failureIn,
+  FailureReason,
+  failureReason,
   HostMarks,
   PresentationReport,
   renderFailureBox,
-  renderFailureWithAuthored,
+  SeatFailure,
   WidgetOutput,
   presentedHolds,
   WidgetPresentation,
@@ -769,10 +779,6 @@ const objRef = <T>() =>
   strictRef<T>((v): v is T => typeof v === "object" && v !== null);
 const ExtRef = objRef<DerivedExternal>();
 const AtomRef = objRef<Atom.Atom<DerivedExternal>>();
-// Each failure by reference: Effect's `Equal` finds two Causes of same-message Errors
-// equal, which would keep a retried draw's failure from reaching `reportOnce`, and
-// leave it to the runtime's logger to report (base/effect-runtime.ts).
-const FailureCauseRef = strictRef<unknown>((_v): _v is unknown => true);
 const SoftFailureRecord = Schema.NullOr(
   Schema.Struct({
     message: Schema.String,
@@ -782,8 +788,8 @@ const SoftFailureRecord = Schema.NullOr(
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
+  // What the widget's subtree reports, or the marks it sets on `<tag>`, changed.
   PresentationChanged: {},
-  BoxFailed: { cause: Schema.Any },
   ExternalChanged: { waitingData: Schema.Boolean },
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
@@ -791,18 +797,18 @@ const SeatMsg = UiSchema.TaggedEnum({
 });
 
 const SeatInnerMsg = UiSchema.TaggedEnum({
-  Failed: { cause: Schema.Any },
+  // The widget's own code threw while it drew `props` (Effect UI's `onFailure`).
+  Failed: { props: Schema.Any },
+  // What the widget would draw may have changed since it failed.
+  Changed: {},
   Outputs: { reports: Schema.Array(Schema.Any) },
-});
-
-const SeatInnerEvent = UiSchema.TaggedEnum({
-  Failed: { cause: Schema.Any },
+  Emitted: { event: EmittedEventRef },
 });
 
 const SeatModel = Schema.Struct({
-  failed: Schema.Boolean,
   rendered: Schema.Boolean,
-  failureCause: FailureCauseRef,
+  // The failure the seat last told the page of, until it next draws.
+  reported: FailureReason,
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
 });
@@ -816,14 +822,73 @@ const activeSoftFailure = (
     ? { message: model.softFailure.message, source: model.softFailure.source }
     : null;
 
-const seatStatus = (model: SeatModel, ext: DerivedExternal): SeatStatus =>
-  activeSoftFailure(model, ext) || model.failed || ext.inputFailed
+// Whether the widget stands drawn in its place: the seat places it, its code has
+// arrived, and no failure view stands there.
+const widgetDrawn = (reports: readonly PresentationReport[]) =>
+  reports.includes("mounted") && !reports.includes("loading") && !failureIn(reports);
+
+const seatStatus = (
+  model: SeatModel,
+  ext: DerivedExternal,
+  reports: readonly PresentationReport[],
+  hostError: string | null,
+): SeatStatus =>
+  activeSoftFailure(model, ext) ||
+  failureIn(reports) ||
+  hostError !== null ||
+  ext.inputFailed
     ? "failed"
     : ext.waitingData
       ? "loading"
       : model.rendered
         ? "rendered"
         : "loading";
+
+// The seat's next Model, and the failure to tell the page of, if any. The seat tells the
+// page of each failure once until the widget next draws: a module that failed to load
+// stays failed across readings and is told once, and a widget that draws and then fails
+// again with the same thrown value is told again. A failure is the reason the failure
+// view shows, or the error of a mark on `<tag>` that Leaf refuses (`MarkHost`).
+const telling = (
+  next: SeatModel,
+  ext: DerivedExternal,
+  reports: readonly PresentationReport[],
+  hostError: string | null,
+): {
+  readonly model: SeatModel;
+  readonly tell: { readonly reason: unknown } | null;
+} => {
+  if (seatStatus(next, ext, reports, hostError) === "rendered")
+    return {
+      model: next.reported === null ? next : { ...next, reported: null },
+      tell: null,
+    };
+  const failure =
+    failureIn(reports) ?? (hostError === null ? null : { reason: hostError });
+  if (!failure || failure.reason === next.reported) return { model: next, tell: null };
+  return { model: { ...next, reported: failure.reason }, tell: failure };
+};
+
+// The `<tag>` `SeatRoot` draws, which its own Commands act on.
+const SeatElement = Renderer.ref<HTMLElement>("leaf/Seat.element");
+
+// Tells the page the widget failed with an `error` event on `<tag>`, which names the
+// widget to the agent. It first releases the threads seated in the widget's drawing
+// (`releaseThreadSeats`), which rescues a reply being written in one.
+const ReportFailure = Command.make(
+  "leaf/SeatReportFailure",
+  { args: { reason: FailureReason } },
+  ({ reason }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(SeatElement));
+      if (host) {
+        releaseThreadSeats(host);
+        reportFailure(host, reason);
+      }
+      return Component.noop;
+    }),
+);
 
 // Custom element bindings per widget tag so `drawn` events attach declaratively during
 // element creation, before any child mount runs.
@@ -846,8 +911,9 @@ const seatElementFor = (tag: string) => {
 // Post-commit mount on `<tag>` holding what Leaf registers on the widget's element for
 // as long as it stands: the seat its `pending-task`s, `failSoft` calls and replays
 // reach, its output producer, the element Leaf's services act on, whether the element
-// stands in the document, and its reports of a failure and of a first draw. What the
-// seat owes the page's presentation is the seat's own (`makeSeatLayer`, `SeatInner`).
+// stands in the document, and its notice of a first draw. What the seat owes the page's
+// presentation (`makeSeatLayer`, `SeatInner`) and its report of a failure (`SeatRoot`)
+// are the seat's own.
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
   {
@@ -855,7 +921,6 @@ const SeatHostMount = Mount.makeStream(
       ext: ExtRef,
       externalAtom: AtomRef,
       status: SeatStatusSchema,
-      failureCause: FailureCauseRef,
       hasSoftFailure: Schema.Boolean,
     },
   },
@@ -870,7 +935,6 @@ const SeatHostMount = Mount.makeStream(
         let currentStatus: SeatStatus = initial.status;
         let currentHasSoftFailure = initial.hasSoftFailure;
         let disposed = false;
-        let reportedError: unknown = null;
         let lastOutputs: Readonly<Record<string, unknown>> | null = null;
         let producer: ReturnType<typeof mountOutputProducer> | null = null;
         const sentHistory: SentHistory = new Map();
@@ -883,16 +947,6 @@ const SeatHostMount = Mount.makeStream(
         const initialId = initialNode.attrs.id ?? "";
         const decl = registry[initialNode.tag];
         const hasInputs = Boolean(decl?.inputs && Object.keys(decl.inputs).length > 0);
-
-        // Report each failure once until the seat next draws: a retried draw can fail
-        // with the reason it failed with before.
-        const reportOnce = (cause: unknown) => {
-          const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-          if (reason === reportedError) return;
-          reportedError = reason;
-          releaseThreadSeats(activeHost);
-          reportFailure(activeHost, reason);
-        };
 
         const publishOutputs = (reports: readonly unknown[]) => {
           if (disposed) return false;
@@ -1023,7 +1077,7 @@ const SeatHostMount = Mount.makeStream(
         let seenFirst = false;
         yield* Stream.runForEach(
           changes,
-          ({ ext, externalAtom, status, failureCause, hasSoftFailure }) =>
+          ({ ext, externalAtom, status, hasSoftFailure }) =>
             Effect.sync(() => {
               const prevExt = currentExt;
               const prevStatus = currentStatus;
@@ -1039,8 +1093,6 @@ const SeatHostMount = Mount.makeStream(
               )
                 emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               recordSent(sentHistory, ext.sentReadings);
-              if (status === "rendered") reportedError = null;
-              if (failureCause !== null) reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.
               if (prevStatus !== "rendered" && status === "rendered") {
@@ -1110,11 +1162,51 @@ const drawLoadingAuthored = <Msg>(
   return SeatLoading(h, { slots: { children } });
 };
 
-// The widget's place in the seat: its loading view, its lazily loaded component or a
-// failure view, and what the seat owes the page's presentation while it draws, held as
-// the Subscriptions its props issue (`makeSeatLayer`): a ticket on the seat's region
-// while it `owes`, a hold on the page's rendering while it is `drawing` and for each of
-// its `holds`, and an arrival while one is `arrived`.
+// The props a widget's component reads (`widgetProps` and its declared inputs).
+const widgetPropsOf = (
+  ext: DerivedExternal,
+  kept: Readonly<Record<string, unknown>> | undefined,
+) => ({
+  id: ext.node.attrs.id ?? "",
+  attrs: ext.node.attrs,
+  children: ext.authoredChildren,
+  exhibit: Boolean(ext.node.inExhibit),
+  surface: ext.scope.kind,
+  scope: ext.scopeKey,
+  ...(ext.state !== undefined && { state: ext.state }),
+  ...(kept !== undefined && { kept }),
+  ...(ext.activeView !== undefined && { activeView: ext.activeView }),
+  ...ext.inputProps,
+});
+
+const SeatInnerModel = Schema.Struct({
+  // The widget's key among its tries, which a retry moves on.
+  attempt: Schema.Number,
+  // The props the widget's code threw on, while its failure view stands for them.
+  failedProps: Schema.Any,
+});
+type SeatInnerModel = typeof SeatInnerModel.Type;
+
+// The seat tries a widget whose code threw again, under a new key, once the props it
+// would draw differ from the props it threw on (`failedProps`). Effect UI's `onFailure`
+// reports a failure of the child's own code and not of its module's load
+// (`Component.lazy`), so a module that failed to load stays failed.
+const retrying = (
+  model: SeatInnerModel,
+  failedProps: unknown,
+  ext: DerivedExternal,
+  kept: Readonly<Record<string, unknown>> | undefined,
+): SeatInnerModel =>
+  Equal.equals(failedProps, widgetPropsOf(ext, kept))
+    ? { attempt: model.attempt, failedProps }
+    : { attempt: model.attempt + 1, failedProps: null };
+
+// The widget's place in the seat: its loading view, its lazily loaded component, or the
+// failure view that stands for it when its module fails to load or its code throws, and
+// what the seat owes the page's presentation while it draws, held as the Subscriptions
+// its props issue (`makeSeatLayer`): a ticket on the seat's region while it `owes`, a
+// hold on the page's rendering while it is `drawing` and for each of its `holds`, and an
+// arrival while one is `arrived`. It reports `"mounted"` while it places the widget.
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
@@ -1124,9 +1216,8 @@ const SeatInner = Html.component({
     holds: Schema.Array(Schema.Number),
     arrived: Schema.Boolean,
   }),
-  model: Schema.Null,
+  model: SeatInnerModel,
   message: SeatInnerMsg,
-  events: SeatInnerEvent,
   reads: {
     kept: {
       provider: SeatKeptFamily,
@@ -1135,13 +1226,26 @@ const SeatInner = Html.component({
         tag: props.ext.node.tag,
         id: props.ext.node.attrs.id ?? "",
       }),
+      onChange: () => SeatInnerMsg.Changed(),
+    },
+    presentation: {
+      provider: WidgetPresentation,
+      report: (_m, props) => (props.ext.waitingData ? null : ("mounted" as const)),
     },
   },
 }).make({
-  init: () => null,
+  init: () => ({ attempt: 0, failedProps: null }),
+  onPropsChange: (props, previous) =>
+    props.ext === previous.ext ? undefined : SeatInnerMsg.Changed(),
   update: {
-    Failed: ($, { cause }) => $.emit(SeatInnerEvent.Failed({ cause })),
+    Failed: ($, { props }) =>
+      $.set(retrying($.model, props, $.props.ext, $.reads.kept)),
+    Changed: ($) =>
+      $.model.failedProps === null
+        ? $
+        : $.set(retrying($.model, $.model.failedProps, $.props.ext, $.reads.kept)),
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
+    Emitted: ($, { event }) => $.run(DispatchWidgetEvent.make({ event })),
   },
   subscriptions: ({ props }) => [
     Subscription.make("leaf/SeatOwes", props.owes, (owes) =>
@@ -1153,46 +1257,30 @@ const SeatInner = Html.component({
     ),
     props.arrived && Subscription.make("leaf/SeatArrival", claiming({ arrival: true })),
   ],
-  view: (h) => {
+  view: (h, model) => {
     const { ext } = h.props;
     const { node, authoredChildren } = ext;
-    const Target = lazyWidgetFor(node.tag);
+    const Widget = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
-        void Target.preload().catch(() => {});
+        void Widget.preload().catch(() => {});
         return drawLoadingAuthored(h, node, authoredChildren, ext.activeView);
       }
-      const kept = h.reads.kept;
-      return Target(h, {
-        key: node.tag,
-        props: {
-          innerProps: {
-            id: node.attrs.id ?? "",
-            attrs: node.attrs,
-            children: authoredChildren,
-            exhibit: Boolean(node.inExhibit),
-            surface: ext.scope.kind,
-            scope: ext.scopeKey,
-            ...(ext.state !== undefined && { state: ext.state }),
-            ...(kept !== undefined && { kept }),
-            ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-            ...ext.inputProps,
-          },
-          quietWords: ext.quietWords,
-          authoredChildren,
-        },
-        onEmit: {
-          Failed: ({ cause }) => SeatInnerMsg.Failed({ cause }),
-        },
+      const props = widgetPropsOf(ext, h.reads.kept);
+      return Widget(h, {
+        key: `${node.tag}:${model.attempt}`,
+        props,
+        onEmit: (event: { readonly _tag: string }) => SeatInnerMsg.Emitted({ event }),
+        onFailure: () => SeatInnerMsg.Failed({ props }),
         fallback: (result) =>
           result._tag === "Failure"
-            ? renderFailureWithAuthored(
-                h,
-                node.tag,
-                result.cause,
-                authoredChildren,
-                FailedMount({ cause: result.cause }),
-              )
+            ? SeatFailure(h, {
+                props: {
+                  tag: node.tag,
+                  reason: failureReason(result.cause),
+                  children: authoredChildren,
+                },
+              })
             : drawLoadingAuthored(h, node, authoredChildren, ext.activeView),
       });
     };
@@ -1205,15 +1293,8 @@ const SeatInner = Html.component({
   },
 });
 
-const canRenderNow = (
-  ext: DerivedExternal,
-  failed: boolean,
-  reports: readonly PresentationReport[],
-) =>
-  !failed &&
-  !ext.waitingData &&
-  reports.includes("mounted") &&
-  presentedHolds(reports).length === 0;
+const canRenderNow = (ext: DerivedExternal, reports: readonly PresentationReport[]) =>
+  !ext.waitingData && widgetDrawn(reports) && presentedHolds(reports).length === 0;
 
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
@@ -1238,50 +1319,42 @@ const SeatRoot = Html.component({
     },
     host: {
       provider: HostMarks,
+      onChange: () => SeatMsg.PresentationChanged(),
     },
   },
 }).make({
   init: () => ({
-    failed: false,
     rendered: false,
-    failureCause: null,
+    reported: null,
     softFailure: null,
     replay: 0,
   }),
   update: {
     PresentationChanged: ($) => {
       const reports = $.reads.presentation;
-      const mounted = reports.includes("mounted");
-      const failed = $.model.failed && !mounted;
-      const canRender = canRenderNow($.reads.external, failed, reports);
-      return $.evolve({
-        failed: () => failed,
-        failureCause: (was: unknown) => (failed ? was : null),
-        rendered: (was) => !failed && (was || canRender),
-      });
+      const failed = failureIn(reports) !== null;
+      const canRender = !failed && canRenderNow($.reads.external, reports);
+      const { model, tell } = telling(
+        { ...$.model, rendered: !failed && ($.model.rendered || canRender) },
+        $.reads.external,
+        reports,
+        $.reads.host.error,
+      );
+      return tell ? $.set(model).run(ReportFailure.make(tell)) : $.set(model);
     },
-    BoxFailed: ($, { cause }) =>
-      $.evolve({
-        failed: () => true,
-        rendered: () => false,
-        failureCause: () => cause,
-      }),
     ExternalChanged: ($, { waitingData }) => {
-      if (waitingData) {
-        return $.evolve({
-          failed: () => false,
-          failureCause: () => null,
-          rendered: () => false,
-          softFailure: () => null,
-        });
-      }
+      const reports = $.reads.presentation;
       const rendered =
-        !$.model.failed &&
-        ($.model.rendered ||
-          canRenderNow($.reads.external, false, $.reads.presentation));
-      return rendered !== $.model.rendered || $.model.softFailure
-        ? $.evolve({ rendered: () => rendered, softFailure: () => null })
-        : $;
+        !waitingData &&
+        failureIn(reports) === null &&
+        ($.model.rendered || canRenderNow($.reads.external, reports));
+      const { model, tell } = telling(
+        { ...$.model, rendered, softFailure: null },
+        $.reads.external,
+        reports,
+        $.reads.host.error,
+      );
+      return tell ? $.set(model).run(ReportFailure.make(tell)) : $.set(model);
     },
     Drawn: ($, { detail }) =>
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),
@@ -1295,11 +1368,12 @@ const SeatRoot = Html.component({
     const reports = h.reads.presentation;
     const host = h.reads.host;
     const hostError = host.error;
-    const mounted = reports.includes("mounted");
+    const failureView = failureIn(reports) !== null;
+    const drawn = widgetDrawn(reports);
     const box: SeatBoxPhase =
-      model.failed || hostError !== null
+      failureView || hostError !== null
         ? "failed"
-        : mounted && !ext.waitingData
+        : drawn && !ext.waitingData
           ? "settled"
           : "loading";
     const softFailure =
@@ -1307,14 +1381,12 @@ const SeatRoot = Html.component({
       (hostError !== null
         ? { message: failureMessage(node.tag, hostError), source: "" }
         : null);
-    const status = hostError !== null ? "failed" : seatStatus(model, ext);
+    const status = seatStatus(model, ext, reports, hostError);
     // While the loading view stands, nothing in it takes focus or typing, which the
     // draw would replace. A failure view shown in its place stays readable and usable,
-    // and takes no typing where the page around it is editable
-    // (`renderFailureWithAuthored`).
+    // and takes no typing where the page around it is editable (`SeatFailure`).
     const failed = status === "failed";
     const loading = reports.includes("loading") && !failed;
-    const failureView = model.failed;
     // The seat owes the page's presentation a draw while its module loads, while a
     // `HoldPresentation` holds it, and until a drawn widget is marked rendered; a
     // failure shown in the widget's place owes nothing.
@@ -1352,7 +1424,6 @@ const SeatRoot = Html.component({
       ext,
       externalAtom,
       status,
-      failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
     const inner = SeatInner(h, {
@@ -1364,10 +1435,16 @@ const SeatRoot = Html.component({
         holds,
         arrived: reports.includes("arrived"),
       },
-      onEmit: {
-        Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-      },
     });
+    // Provenance the widget's view says to a listener before what it draws.
+    const quiet =
+      box === "settled" && ext.quietWords
+        ? h.span
+            .key("quiet")
+            .class("lf-ui lf-quiet")
+            .attr("data-lf-gen", "1")
+            .children(ext.quietWords)
+        : null;
     const softFailureBox = softFailure
       ? renderFailureBox(h, softFailure).key("failure")
       : null;
@@ -1377,13 +1454,16 @@ const SeatRoot = Html.component({
     const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
     return ReadingRegions(h, {
       view: (regions) => {
-        const host = seatElementFor(node.tag)(h).key(node.key).attrs(attrs);
+        const host = seatElementFor(node.tag)(h)
+          .key(node.key)
+          .ref(SeatElement)
+          .attrs(attrs);
         return (region === undefined ? host : regions.region(host, { name: region }))
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
           .onMount(mount)
           .on("drawn", (detail) => SeatMsg.Drawn({ detail }))
-          .children(inner, softFailureBox);
+          .children(quiet, inner, softFailureBox);
       },
     });
   },

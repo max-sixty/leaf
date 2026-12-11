@@ -6,10 +6,6 @@ import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import { dressCode } from "../readings/code-dressing.js";
 import {
-  wrapSeatedBox,
-  type SeatedBoxComponent,
-} from "../readings/widget-primitives.js";
-import {
   offlineInteractive,
   runtimeModule,
   runtimeResource,
@@ -43,33 +39,27 @@ export async function loadWidgetDependencies(scope: Scope) {
   if (widgetImports(scope, registry).shadow) await loadShadowRules();
 }
 
-export type LazySeatedBox = Component.Lazy<
-  Component.Props<SeatedBoxComponent>,
-  Component.Events<SeatedBoxComponent>,
-  Component.Requirements<SeatedBoxComponent>,
-  Component.Slots<SeatedBoxComponent>,
-  unknown
->;
+// A widget's component, the `export default` of its module, which loads the first time
+// a seat draws the tag.
+const loadWidget = (tag: string) =>
+  Component.lazy(tag, async (): Promise<Component.Mountable.Any> => {
+    const mod = await import(widgetUrl(tag));
+    const widget = mod?.default as Component.Mountable.Any | undefined;
+    if (!widget) {
+      throw new Error(
+        `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
+      );
+    }
+    return widget;
+  });
 
-// Cache one `Component.lazy` descriptor per widget tag. The fulfilled ES module's
-// `export default` is the sole component authority.
-const lazyWidgets = new Map<string, LazySeatedBox>();
+type LazyWidget = ReturnType<typeof loadWidget>;
 
-export const lazyWidgetFor = (tag: string): LazySeatedBox => {
+const lazyWidgets = new Map<string, LazyWidget>();
+
+export const lazyWidgetFor = (tag: string): LazyWidget => {
   let lazy = lazyWidgets.get(tag);
-  if (!lazy) {
-    lazy = Component.lazy(tag, async (): Promise<SeatedBoxComponent> => {
-      const mod = await import(widgetUrl(tag));
-      const Inner = mod?.default as Component.Mountable.Any | undefined;
-      if (!Inner) {
-        throw new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-      }
-      return wrapSeatedBox(tag, Inner);
-    });
-    lazyWidgets.set(tag, lazy);
-  }
+  if (!lazy) lazyWidgets.set(tag, (lazy = loadWidget(tag)));
   return lazy;
 };
 

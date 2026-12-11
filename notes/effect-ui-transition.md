@@ -368,11 +368,19 @@ change no module in common.
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
     included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
-    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Before any widget draws
-    its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
-    a widget whose code throws keeps its unsent draft in state outside its nodes, since
-    Effect UI's failure fallback replaces them; one whose bound input fails stays drawn
-    with no value for it (item 16). Each widget
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. The seat holds
+    readiness in its own lifecycle and places the module's own component as the lazy
+    child. Where the module fails to load or the widget's code throws, a failure view
+    stands in the child's place and reports the failure to the seat; `SeatRoot` tells
+    the page once, from its own update, and the child's `onFailure` tells `SeatInner`
+    when to try the widget again. A widget
+    keeps unsent words in `draft(id, verb)` or `Kept`, outside the nodes Effect UI's
+    failure fallback replaces, and one whose bound input fails stays drawn with no value
+    for it (item 16). What remains before a widget draws its own `<tag>` is what `Seat`
+    still does on the node it draws: its marks, `SeatHostMount`'s registrations and the
+    soft failures they carry (`failSoft`, a `pending-task`'s rejection, a `drawn`
+    mismatch), and `makeSeatLayer`'s `bound`; the loading and failure views then draw
+    `<tag>` themselves. Each widget
     that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
     `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (item 16) once it
     is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
@@ -385,8 +393,7 @@ change no module in common.
     that compares the value at the path; this item's builder chooses, with the cost of
     each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
-    datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
-    view throws while the user types in it keeps their draft where they can find it.
+    datum whose key a revision reuses or makes ambiguous stays detached.
 16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
     widget input to receive the one reading it names, from an atom per source key, in
     place of the copy of the whole value `host/data.ts` made for each bound input

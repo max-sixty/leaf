@@ -115,7 +115,7 @@ otherwise count it.
 
 Each item moves the interactions named and retires the census entries in the modules
 named. The implementer sessions finish the PRs they have open, item 1 and the drafts for
-items 14 to 16, and then stop. The watch session builds every later item through
+items 14 and 15, and then stop. The watch session builds every later item through
 subagents, each in a worktree and draft PR of its own and briefed with its item. A fresh
 reviewer in another harness reviews each head before the watch clears it, since the
 watch also briefs the builder; the watch passes findings back and merges. Items marked _parallel_ depend on nothing before them; the others run
@@ -234,7 +234,14 @@ change no module in common.
     there. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached.
-16. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
+    widget input to receive the one reading it names, from an atom per source key, in
+    place of its own copy of the whole value: `host/data.ts` clones the whole store for
+    each bound input whenever the store changes. A poll then redraws only the elements
+    whose reading changed, and the package interface gains the per-key reading (the
+    maintainer approved that growth). Its PR moves `lf-metric` onto it. _Test first:_ a
+    poll that changes one key redraws only the elements bound to that key.
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

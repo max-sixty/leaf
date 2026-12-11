@@ -50,6 +50,7 @@ import {
 } from "/runtime/base/document-context.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
+import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -1404,6 +1405,227 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
   }
 });
 
+// A widget whose view always throws: the input value itself where it is an object,
+// `null` for "null", and a new `Error` with one message for any other string. `drawn`
+// counts its views.
+let drawn = 0;
+const Thrower = Html.component({
+  name: "Thrower",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Unknown) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    drawn += 1;
+    const value = h.props.value;
+    if (value && typeof value === "object") throw value;
+    if (value === "null") throw null;
+    throw new Error("cannot draw that");
+  },
+});
+
+/** Mount one `Thrower` bound to its own source, recording the failures it reports. */
+async function mountThrower(first) {
+  const tag = registerWidget(`lf-effect-${++tags}`, Thrower, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const id = `thrower-${tags}`;
+  await pushData({ [id]: first });
+  /** @type {unknown[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  await whenApplicationPresented();
+  const deliver = (/** @type {unknown} */ value) => pushData({ [id]: value });
+  return { errors, deliver, el: mountedTree.host.querySelector(tag), mountedTree };
+}
+
+test("a widget that throws its own input draws and reports it once while polls deliver the same value", async () => {
+  drawn = 0;
+  const { errors, deliver, el, mountedTree } = await mountThrower({ cause: "same" });
+  try {
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    await deliver({ cause: "same" });
+    await deliver({ cause: "same" });
+    assert.equal(drawn, 1);
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a widget whose first draw throws null reports one failure", async () => {
+  const { errors, el, mountedTree } = await mountThrower("null");
+  try {
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
+  const { errors, deliver, el, mountedTree } = await mountThrower("bad");
+  try {
+    assert.equal(errors.length, 1);
+    // New props try the widget again, and it throws another Error with the same words.
+    await deliver("worse");
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 2);
+    assert.notEqual(errors[0], errors[1]);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+// A widget whose module, once it loads, cannot start.
+const Unstartable = Html.component({
+  name: "Unstartable",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => {
+    throw new Error("cannot start");
+  },
+  update: {},
+  view: (h) => h.output.children("started"),
+});
+
+test("each widget of a tag reports the new failure when another seat's mount loads its module again", async () => {
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {Record<string, unknown[]>} */
+  const errors = { first: [], second: [] };
+  const mountOne = (/** @type {"first" | "second"} */ id) =>
+    mountMarkup(`<${tag} id="${tag}-${id}"><p>authored</p></${tag}>`, {
+      onError: (/** @type {Event} */ event) => {
+        errors[id].push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    });
+  const first = mountOne("first");
+  /** @type {ReturnType<typeof mountMarkup> | null} */
+  let second = null;
+  try {
+    await whenApplicationPresented();
+    assert.equal(errors.first.length, 1);
+    assert.match(String(errors.first[0]), /module failed to load/);
+
+    // The next seat to mount the tag loads its module again, and this time the module
+    // loads but its component throws as it starts, in both widgets.
+    registerWidget(tag, Unstartable);
+    second = mountOne("second");
+    await whenApplicationPresented();
+    assert.equal(errors.second.length, 1);
+    assert.match(String(errors.second[0]), /cannot start/);
+    assert.equal(errors.first.length, 2);
+    assert.match(String(errors.first[1]), /cannot start/);
+    for (const host of [first.host, second.host])
+      assert.match(host.querySelector(".lf-error")?.textContent ?? "", /cannot start/);
+  } finally {
+    second?.close();
+    first.close();
+  }
+});
+
+test("a module whose load failed once is reported once for each widget of its tag, however many mount", async () => {
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {unknown[]} */
+  const errors = [];
+  const onError = (/** @type {Event} */ event) => {
+    errors.push(/** @type {ErrorEvent} */ (event).error);
+    event.stopPropagation();
+  };
+  /** @type {ReturnType<typeof mountMarkup>[]} */
+  const trees = [];
+  try {
+    // Each mount loads the module again, which throws the same Error it threw first, and
+    // shows that failure again in every widget of the tag.
+    for (const id of ["a", "b", "c", "d"]) {
+      trees.push(mountMarkup(`<${tag} id="${tag}-${id}"></${tag}>`, { onError }));
+      await whenApplicationPresented();
+    }
+    await lazyWidgetFor(tag).preload();
+    assert.equal(errors.length, 4);
+    assert.equal(new Set(errors).size, 1);
+    for (const tree of trees)
+      assert.equal(tree.host.querySelector(tag)?.hasAttribute("data-lf-failed"), true);
+  } finally {
+    for (const tree of trees) tree.close();
+  }
+});
+
+// A widget that holds the page's presentation and sets a mark Leaf refuses on `<tag>`
+// while its value is "bad".
+const Marked = Html.component({
+  name: "Marked",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    contents(h, [
+      HoldPresentation(h, { key: "hold" }),
+      MarkHost(h, {
+        key: "host",
+        props: { attrs: h.props.value === "bad" ? { "data-custom": "1" } : {} },
+      }),
+      h.output.children(h.props.value ?? ""),
+    ]),
+});
+
+test("a refused mark that a widget withdraws and sets again is told again", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Marked, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const id = `marked-${tags}`;
+  // The widget holds the page's presentation, which would hold each delivery too.
+  const deliver = async (/** @type {string} */ value) => {
+    void pushData({ [id]: value });
+    await settled();
+  };
+  await deliver("bad");
+  /** @type {unknown[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(errors.length, 1);
+    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    await deliver("good");
+    assert.equal(el()?.querySelector(".lf-error"), null);
+    await deliver("bad");
+    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    assert.equal(errors.length, 2);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 // A box that keeps the words of its widget's `say` verb in Leaf's draft for it, as a
 // verb recording typed words does (extending-leaf.md, "Verbs, `state`, obligations,
 // and bound data").
@@ -1489,6 +1711,95 @@ test("a widget whose view throws while the user types in it keeps their draft wh
     assert.equal(widget().querySelector("textarea")?.value, "Unsent words");
   } finally {
     words.clear();
+    mountedTree.close();
+  }
+});
+
+// A widget that sends `lf-pinged` when its button is pressed, and whose view throws on
+// the value "bad".
+const PingMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const PingEvent = UiSchema.TaggedEnum({ "lf-pinged": { times: Schema.Number } });
+const Pinger = Html.component({
+  name: "Pinger",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.String),
+  }),
+  model: Schema.Number,
+  message: PingMessage,
+  events: PingEvent,
+}).make({
+  init: () => 0,
+  update: {
+    Pressed: ($) =>
+      $.set($.model + 1).emit(PingEvent["lf-pinged"]({ times: $.model + 1 })),
+  },
+  view: (h) => {
+    if (h.props.value === "bad") throw new Error("cannot ping bad");
+    return h.button.on("click", PingMessage.Pressed()).children("Ping");
+  },
+});
+
+test("a widget's events and its failure reach the page as events on its element, before and after it fails", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Pinger, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const id = `pinger-${tags}`;
+  await pushData({ [id]: "good" });
+  /** @type {Event[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(event);
+      event.stopPropagation();
+    },
+  });
+  /** @type {CustomEvent[]} */
+  const pings = [];
+  const heard = (/** @type {Event} */ event) =>
+    pings.push(/** @type {CustomEvent} */ (event));
+  document.addEventListener("lf-pinged", heard);
+  const widget = () => mountedTree.host.querySelector(tag);
+  const press = () =>
+    /** @type {HTMLButtonElement} */ (widget().querySelector("button")).click();
+  try {
+    await whenApplicationPresented();
+    await settled();
+    press();
+    await settled();
+    assert.equal(pings.length, 1);
+    assert.equal(pings[0].target, widget());
+    assert.equal(pings[0].bubbles, true);
+    assert.equal(pings[0].detail.times, 1);
+
+    await pushData({ [id]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget()?.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].target, widget());
+    assert.match(
+      String(/** @type {ErrorEvent} */ (errors[0]).error),
+      /cannot ping bad/,
+    );
+
+    // The widget draws anew once its value can be drawn, and its events reach the page.
+    await pushData({ [id]: "good" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget()?.hasAttribute("data-lf-rendered"), true);
+    press();
+    await settled();
+    assert.equal(pings.length, 2);
+    assert.equal(pings[1].target, widget());
+    assert.equal(pings[1].detail.times, 1);
+    assert.equal(errors.length, 1);
+  } finally {
+    document.removeEventListener("lf-pinged", heard);
     mountedTree.close();
   }
 });

@@ -1,9 +1,10 @@
 /* lf-metric: a figure set in tabular numerals, so a new reading of as many digits takes
  * the old one's width (a no-break space keeps it with its unit), and a bar or sparkline
  * that fills the width its place gives it. Both stand their full height before the
- * first value arrives, so its arrival moves nothing below them. A tone colours the
- * figure's ink, the age's and the drawings' marks; `no data` is muted, and a bar
- * without a value is a dashed track, the face of a distinct state. */
+ * first value arrives, so its arrival moves nothing below them. A drawing's mark is in
+ * the `--lf-metric-mark` a page sets on the element or around it, or else muted ink. A
+ * tone colours the figure's ink, the age's and the drawings' marks over that; `no data`
+ * is muted, and a bar without a value is a dashed track, the face of a distinct state. */
 lf-metric {
   font-variant-numeric: tabular-nums;
 }
@@ -34,14 +35,13 @@ lf-metric[view="spark"] {
   border-radius: var(--lf-r-s);
   background: var(--lf-rule);
   overflow: clip;
-  --lf-metric-mark: var(--lf-muted);
 }
 .lf-metric-bar::before {
   content: "";
   display: block;
   block-size: 100%;
   inline-size: calc(var(--lf-metric-fill, 0) * 100%);
-  background: var(--lf-metric-mark);
+  background: var(--lf-metric-mark, var(--lf-muted));
 }
 .lf-metric-bar[data-lf-none] {
   border: 1px dashed var(--lf-border);
@@ -53,11 +53,10 @@ lf-metric[view="spark"] {
   inline-size: 100%;
   block-size: 100%;
   overflow: visible;
-  --lf-metric-mark: var(--lf-ink-2);
 }
 .lf-metric-spark path {
   fill: none;
-  stroke: var(--lf-metric-mark);
+  stroke: var(--lf-metric-mark, var(--lf-ink-2));
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;

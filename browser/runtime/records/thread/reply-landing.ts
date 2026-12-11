@@ -346,9 +346,9 @@ const revealWritingArea = (held: Element, input: Element, reply: Element | null)
 // `caretLine`, the line its caret stands on, where the next key types. Opening the
 // rewrite lands it (`revealEditor`), and each key that grows it keeps the message's
 // foot in the band, as a reply row's is kept (`followBoxGrowth`); there a taller
-// rewrite leaves its caret to the field, which keeps it in view itself. A reply row
-// pinned at the scroller's foot covers what stands behind it, so the landing clears it
-// too.
+// rewrite leaves its caret to the field, which keeps it in view itself. A box stuck at
+// the scroller's foot covers what stands behind it, so the landing clears it too: a
+// pinned reply row, or New reply over an answer waiting below.
 function showRewrite(
   message: Element,
   caretLine: Element | null,
@@ -360,13 +360,14 @@ function showRewrite(
   const target = fitsWhole(message) ? message : caretLine;
   if (!target) return;
   land(target);
-  const reply = replyRowOf(held, held);
-  const pinned = pinnedReply(reply);
-  if (!pinned) return;
+  const foot = [replyRowOf(held, held), held.querySelector(".lf-awaited")].find((box) =>
+    pinnedReply(box),
+  );
+  if (!foot) return;
   const margin = parseFloat(getComputedStyle(message).scrollMarginBlockEnd) || 0;
   const over =
-    target.getBoundingClientRect().bottom + margin - pinned.getBoundingClientRect().top;
-  if (over > 0) moveScrollerBy(scrollerFor(pinned), over);
+    target.getBoundingClientRect().bottom + margin - foot.getBoundingClientRect().top;
+  if (over > 0) moveScrollerBy(scrollerFor(foot), over);
 }
 export const revealEditor = (message: Element, caretLine: Element) =>
   showRewrite(message, caretLine, (target) =>

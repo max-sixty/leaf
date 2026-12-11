@@ -655,6 +655,17 @@ def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     expect(page.locator("#days")).to_have_values(["Mon", "Wed"])
 
 
+# Every kind of editable a page can author, none of which the browser keeps a value of
+# across a reload: a field the page names by `id`, one it names only by `name`, and a
+# box the page made editable, which holds words of its own.
+EVERY_EDITABLE = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Town <input id="town"></label></p>'
+    '<p><label>Name <input name="who"></label></p></form>'
+    '<div contenteditable="true"><p>Notes</p></div>'
+)
+
+
 def test_words_in_a_field_the_page_names_only_by_name_or_a_box_it_made_editable_ride_a_reload(
     browser, serve
 ):
@@ -793,16 +804,6 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)
 
-
-# Every kind of editable a page can author, none of which the browser keeps a value of
-# across a reload: a field the page names by `id`, one it names only by `name`, and a
-# box the page made editable, which holds words of its own.
-EVERY_EDITABLE = (
-    '<h1>Form</h1><form autocomplete="off">'
-    '<p><label>Town <input id="town"></label></p>'
-    '<p><label>Name <input name="who"></label></p></form>'
-    '<div contenteditable="true"><p>Notes</p></div>'
-)
 
 # Where the user's caret stands: the editable that holds focus, and the caret's place
 # in its words.

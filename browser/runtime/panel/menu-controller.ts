@@ -23,7 +23,7 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import type { NoticePress } from "../transport/notifications.js";
 import type { ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
 import type { MenuRowItem, MenuViewEvents, MenuViewProps } from "./menu-view.js";
-import { findCommands } from "./page-keys/command-reference.js";
+import { openCommandReference } from "./page-keys/command-reference.js";
 import { statusEntryAtom } from "./page-status.js";
 import type { ObserveFeedbackFn, StatusWord } from "./panel-helpers.js";
 import {
@@ -373,7 +373,13 @@ export function createMenuController({
         showVersion(event);
         return;
       case "PressedFindCommands":
-        putAwayThen(() => findCommands(event.query, getLeaf()));
+        putAwayThen(() =>
+          openCommandReference({
+            held: getHeldCurrentLocation(),
+            returnTo: getLeaf(),
+            query: event.query,
+          }),
+        );
         return;
     }
   }

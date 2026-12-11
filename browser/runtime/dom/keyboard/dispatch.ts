@@ -835,9 +835,43 @@ export function pressCommand(id: string) {
       }
   return false;
 }
-export function executeCommand(id: string) {
+/** Run the command `id` names from where the user stands, as its key would. With `row`,
+ *  only where that declaration is the one `id` reaches here, so a command picked from a
+ *  list read earlier never runs another declaration that shares its id. */
+export function executeCommand(id: string, row?: Command) {
   settleKeys();
   const command = commandFor(readAtom, id);
-  if (!command) return false;
+  if (!command || (row && command.row !== row)) return false;
   return invokeCommand(command);
+}
+
+/** What each press does from where the user stands, read through `get`, which the
+ *  command reference lists: each scope the user stands in, innermost first, with what a
+ *  press of `binding` does for a row of it (`lands`), as `dispatchKey` resolves the
+ *  press, Escape in its own order. It runs that row (its invocation), runs another row
+ *  (null), or runs none with no nearer scope claiming it, so a key the browser owns does
+ *  what the row says (`"unclaimed"`). A scope's `lands` answers until the walk moves
+ *  past that scope. `runsById` is the declaration a command's id runs, as
+ *  `executeCommand` resolves it. */
+export function pressReading(get: AtomRead) {
+  const all = stacks(get);
+  const winners = new Map<string, Invocation | null>();
+  const winner = (binding: string) => {
+    if (!winners.has(binding)) winners.set(binding, invocationNow(get, binding, all));
+    return winners.get(binding)!;
+  };
+  function* scopes() {
+    const nearer = shadow(get);
+    for (const scope of all.press) {
+      const lands = (binding: string, row: Command) => {
+        const won = winner(binding);
+        if (won) return won.declaredRow === row ? won : null;
+        return nearer.takes(binding, row, scope) ? null : ("unclaimed" as const);
+      };
+      yield { scope, lands };
+      nearer.past(scope);
+    }
+  }
+  const runsById = (id: string) => commandFor(get, id)?.row ?? null;
+  return { scopes: scopes(), runsById };
 }

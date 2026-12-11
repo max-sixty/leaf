@@ -266,7 +266,6 @@ def test_the_help_overlay_answers_to_one_owner(browser, serve):
     # On a draft, where both declarations stand.
     page.locator("lf-draft").first.get_by_role("button", name="Edit").focus()
     page.keyboard.press("?")
-    page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
     expect(
         page.locator(".lf-command-reference h3", has_text="On a draft")

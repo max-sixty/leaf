@@ -394,10 +394,6 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
             '.lf-command-reference-search');
           window.__commandReferenceResults = document.querySelector(
             '.lf-command-reference-results');
-          window.__nextCommandKeys = document.querySelector(
-            '[data-lf-command="thread.next"] .lf-binding-sequence');
-          window.__nextCommandFirstKey = window.__nextCommandKeys.querySelector(
-            'kbd');
         }"""
     )
 
@@ -406,12 +402,21 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
     page.keyboard.type(" ")
     expect(search).to_have_value("t next")
     assert search.evaluate("input => input.selectionStart") == 2
+    # A command the words go on showing keeps its row as they narrow.
+    page.evaluate(
+        """() => {
+          window.__nextCommandKeys = document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence');
+          window.__nextCommandFirstKey = window.__nextCommandKeys.querySelector(
+            'kbd');
+        }"""
+    )
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
 
     search.fill("t")
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
     expect(result).to_have_attribute("tabindex", "0")
     row = result
     expect(row).to_have_attribute("aria-selected", "true")
@@ -435,14 +440,7 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
     expect(reference.locator(".lf-rows-empty")).to_be_visible()
     assert search.evaluate("input => input.ariaActiveDescendantElement") is None
     search.fill("t next")
-    expect(result).to_have_attribute("data-lf-selected", "false")
-    assert page.evaluate(
-        """() =>
-          window.__nextCommandKeys === document.querySelector(
-            '[data-lf-command="thread.next"] .lf-binding-sequence') &&
-          window.__nextCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.next"] .lf-binding-sequence kbd')"""
-    )
+    expect(result).to_have_attribute("aria-selected", "false")
 
 
 def test_the_reference_revalidates_a_captured_command_before_running_it(browser, serve):
@@ -625,13 +623,13 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     browser, serve
 ):
     """Opening `?` inside an option group or thread puts its active scope first above
-    On this page, keeps that order when toggling Quick shortcuts, and still dispatches
-    the group's digit routes."""
+    On this page, keeps the order of the rest when toggling Quick shortcuts, and still
+    dispatches the group's digit routes."""
     page = open_page(browser, serve_obligations(serve, comments=1))
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
-    # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
-    # and preserving the keyless gesture chip `⌥ click`. The group opens with its
+    # into `While answering`, and toggling Quick shortcuts off takes its 1–9 away while
+    # keeping the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
     page.keyboard.press("?")
@@ -651,13 +649,15 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     expect(choose).to_have_attribute("aria-disabled", "true")
     expect(choose.locator("kbd")).to_have_text("1–9")
 
+    # With quick shortcuts off the digits do nothing, so the row that names them goes,
+    # and its section with it; the gesture chip stays.
     quick = reference.get_by_role("checkbox", name="Quick keyboard shortcuts")
     quick.uncheck()
     headings_quick_off = page.evaluate(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    assert headings_quick_off == headings, (headings, headings_quick_off)
-    expect(choose.locator("kbd")).to_have_count(0)
+    assert headings_quick_off == headings[1:], (headings, headings_quick_off)
+    expect(choose).to_have_count(0)
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
@@ -883,3 +883,215 @@ def test_the_reference_lists_only_what_works_where_it_opened(browser, serve):
         resolve.click()
     expect(reference).to_be_hidden()
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+
+
+# Two scopes, one inside the other: the inner control takes `x` and `z` from the outer
+# scope's rows, and declares nothing live under the title they share, while the outer
+# scope's `F8` still works. `window.ran` records what each press ran.
+NESTED_SCOPES = """async () => {
+  const { setContributedCommands } = await window.__lfCheckApi();
+  const outer = document.createElement('div');
+  outer.id = 'outer';
+  const inner = document.createElement('button');
+  inner.id = 'inner';
+  inner.textContent = 'Inner';
+  outer.append(inner);
+  document.querySelector('main').append(outer);
+  window.ran = [];
+  const ran = (what) => () => { window.ran.push(what); };
+  setContributedCommands(outer, { title: 'In the outer box', rows: [
+    { id: 'test.outer', keys: ['x', 'y'], title: 'Run outer', run: ran('outer') },
+    { id: 'test.outer.note', keys: ['z'], title: 'Outer note' },
+    { id: 'test.shared', keys: ['F8'], title: 'Run shared', run: ran('shared') },
+  ] });
+  setContributedCommands(inner, { title: 'In the outer box', rows: [
+    { id: 'test.inner', keys: ['x', 'z'], title: 'Run inner', run: ran('inner') },
+    { id: 'test.shared', keys: ['F9'], title: 'Run shared', when: () => false,
+      run: ran('dead shared') },
+  ] });
+  inner.focus();
+}"""
+
+
+def _listed(page):
+    """Each command the reference shows, with the keys it shows, in order."""
+    return page.evaluate(
+        """() => [...document.querySelectorAll(
+            '.lf-command-reference [role=option][data-lf-command]')]
+          .filter((row) => !row.closest('[hidden]'))
+          .map((row) => [row.dataset.lfCommand,
+            [...row.querySelectorAll('kbd')].map((key) => key.textContent).join(' ')])"""
+    )
+
+
+def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
+    """Each key the reference shows beside a command is one whose press runs that
+    command where `?` was pressed: `x` and `z` run the inner control's command, so the
+    outer command shows only `y` and the outer note none, and an inner declaration of
+    the same command that is dead leaves the outer one's `F8`. A section's heading
+    stands where its first listed row does."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(NESTED_SCOPES)
+    for key in ("x", "y", "z", "F8"):
+        page.keyboard.press(key)
+    assert page.evaluate("() => window.ran") == ["inner", "outer", "inner", "shared"]
+
+    page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    listed = dict(_listed(page))
+    assert listed["test.inner"] == "x z", listed
+    assert listed["test.outer"] == "y", listed
+    assert listed["test.shared"] == "F8", listed
+    assert "test.outer.note" not in listed, listed
+    headings = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3:not([hidden])')]"
+        ".map((h) => h.textContent)"
+    )
+    assert headings[0] == "In the outer box", headings
+    page.get_by_role("option", name=re.compile(r"^Run shared\b")).click()
+    assert page.evaluate("() => window.ran") == [
+        "inner",
+        "outer",
+        "inner",
+        "shared",
+        "shared",
+    ]
+
+
+def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, serve):
+    """A command picked from the reference runs where `?` was pressed. Where that place
+    has gone, as a control removed while the reference stood, the command doesn't run
+    on whatever shares its id where focus lands instead: the reference opens again and
+    says so."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+      const { setContributedCommands } = await window.__lfCheckApi();
+      const outer = document.createElement('div');
+      outer.tabIndex = -1;
+      const words = document.createElement('p');
+      words.textContent = 'Words beside the control, where a landing can stand.';
+      const inner = document.createElement('button');
+      inner.id = 'inner-act';
+      inner.textContent = 'Inner';
+      outer.append(words, inner);
+      document.querySelector('main').prepend(outer);
+      window.ran = [];
+      setContributedCommands(outer, { title: 'In the box', rows: [
+        { id: 'test.act', keys: ['F7'], title: 'Run outer act',
+          run: () => window.ran.push('outer') },
+      ] });
+      setContributedCommands(inner, { title: 'On the control', rows: [
+        { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+          run: () => window.ran.push('inner') },
+      ] });
+      inner.focus();
+    }"""
+    )
+    page.keyboard.press("F7")
+    assert page.evaluate("() => window.ran") == ["inner"]
+    reference = page.locator(".lf-command-reference")
+    meta = reference.locator(".lf-command-reference-meta")
+
+    # The control keeps its place but stops declaring the command: the box's command
+    # of the same id would answer F7 there now, and the pick doesn't run it.
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          setContributedCommands(document.getElementById('inner-act'), null);
+        }"""
+    )
+    page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
+    expect(meta).to_have_text("That command is no longer available")
+    assert page.evaluate("() => window.ran") == ["inner"]
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    # The control goes while the reference stands.
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const inner = document.getElementById('inner-act');
+          setContributedCommands(inner, { title: 'On the control', rows: [
+            { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+              run: () => window.ran.push('inner') },
+          ] });
+          inner.focus();
+        }"""
+    )
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate("() => document.getElementById('inner-act').remove()")
+    page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
+    expect(meta).to_have_text("That command is no longer available")
+    assert page.evaluate("() => window.ran") == ["inner"]
+
+
+def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
+    """The menu's Keyboard shortcuts row and its search for a command both open the
+    reference from where the user stood before stepping into the panel, so both find
+    the command of the control the user was on."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(NESTED_SCOPES)
+    reference = page.locator(".lf-command-reference")
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.locator("#inner").focus()
+    panel_menu(page)
+    page.keyboard.type("Run inner")
+    page.locator('[data-lf-walk-key="find-commands"]').click()
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_have_value("Run inner")
+    expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
+
+
+def test_question_mark_in_the_reference_follows_typing_and_the_preference(
+    browser, serve
+):
+    """`?` in the reference's search is a character the user types. On a command, it
+    puts the user back in the search while quick keyboard shortcuts are on, and does
+    nothing while they are off."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    search.fill("test")
+    page.keyboard.press("?")
+    expect(search).to_have_value("test?")
+
+    quick = page.get_by_role("checkbox", name="Quick keyboard shortcuts")
+    quick.uncheck()
+    search.fill("")
+    row = page.locator(".lf-command-reference-command").first
+    row.focus()
+    page.keyboard.press("?")
+    expect(row).to_be_focused()
+    quick.focus()
+    page.keyboard.press("?")
+    expect(quick).to_be_focused()
+    quick.check()
+    row.focus()
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+
+
+def test_the_reference_announces_only_the_command_it_shows_chosen(browser, serve):
+    """The line under the search says the chosen command while the results show it
+    chosen, and goes back to the count once they don't."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    meta = page.locator(".lf-command-reference-meta")
+    search.fill("t next")
+    page.keyboard.press("ArrowDown")
+    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t · ⏎ activate$"))
+    page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
+    expect(
+        page.locator('.lf-command-reference [role=option][aria-selected="true"]')
+    ).to_have_count(0)
+    expect(meta).to_have_text(re.compile(r" commands · ↑↓ choose · ⏎ activate$"))

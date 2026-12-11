@@ -663,7 +663,6 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
 
     # The overlay and the dispatcher offer it because there is something to reach.
     page.keyboard.press("?")
-    page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
     assert "m" in available_commands(page).get("queue.walk", [])
@@ -932,7 +931,6 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
 
     # On the command's own control, the reference keeps the command's keycap override
     # while its contextual and intrinsic bindings still refer to one command identity.
-    page.keyboard.press("?")
     page.keyboard.press("?")
     focused_inspect = page.locator(
         '.lf-command-reference [role=option][data-lf-command="test.inspect"]'

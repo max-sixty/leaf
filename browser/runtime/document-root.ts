@@ -53,6 +53,7 @@ import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import {
   CommandReference,
+  commandReferenceLayer,
   referenceOpening,
   type ReferenceOpening as Opening,
 } from "./panel/page-keys/command-reference.js";
@@ -291,7 +292,9 @@ export async function mountDocument<A>(
   try {
     const docContext = openDocumentLayer(
       document,
-      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
+        Layer.provideMerge(rootLayer),
+      ),
       scope,
       memoMap,
     );

@@ -21,10 +21,19 @@ const readers                                      = new Set();
 export const readLeavingKeys = (read                                ) =>
   void readers.add(read);
 
-export function keepFieldKeys(host             ) {
+/** With `prevented: "stays"`, a key whose default the field's own handler has already
+ *  prevented stays with that handler, as the root element's reader leaves one
+ *  (panel/page-keys/controller.js). A native search field takes this, since its view may
+ *  answer its own arrows and Enter. A `leaf-text` reads every key: its editor prevents
+ *  keys, such as ↑ on an empty reply, that Leaf still answers. */
+export function keepFieldKeys(
+  host             ,
+  { prevented = "read" }                                   = {},
+) {
   for (const type of ["keydown", "keypress", "keyup"]         )
     host.addEventListener(type, (event) => {
-      for (const read of readers) read(event);
+      if (prevented === "read" || !event.defaultPrevented)
+        for (const read of readers) read(event);
       event.stopPropagation();
     });
 }

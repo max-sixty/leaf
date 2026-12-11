@@ -528,8 +528,8 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     comment = reference.locator('[role=option][data-lf-command="comment.create"]')
     expect(comment.locator("kbd")).to_have_count(0)
     # Disabling the key makes the command actionable even from the text field where
-    # that key was previously reserved for typing.
-    page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
+    # that key was previously reserved for typing, named for where it goes from there.
+    page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
     page.get_by_role("button", name="Close the command reference").click()
     page.locator("body").focus()

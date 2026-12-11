@@ -37,7 +37,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     )
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(commands.first).to_have_attribute("data-lf-selected", "true")
+    expect(commands.first).to_have_attribute("aria-selected", "true")
     # The walk says its position where the panel says what passes, in the empty
     # field's place, naming what it counts, since the panel stands apart from the list.
     expect(panel_field(page)).to_have_attribute(
@@ -51,20 +51,20 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
         commands.first.element_handle(),
     )
     page.keyboard.press("ArrowUp")
-    expect(commands.first).to_have_attribute("data-lf-selected", "true")
+    expect(commands.first).to_have_attribute("aria-selected", "true")
 
     page.keyboard.press("Escape")
     page.keyboard.press("?")
     commands = help_el.locator(".lf-command-reference-command:visible")
     page.keyboard.press("ArrowUp")
     expect(search).to_be_focused()
-    expect(commands.last).to_have_attribute("data-lf-selected", "true")
+    expect(commands.last).to_have_attribute("aria-selected", "true")
     assert search.evaluate(
         "(input, row) => input.ariaActiveDescendantElement === row",
         commands.last.element_handle(),
     )
     page.keyboard.press("ArrowDown")
-    expect(commands.last).to_have_attribute("data-lf-selected", "true")
+    expect(commands.last).to_have_attribute("aria-selected", "true")
 
     # On a phone, every complete binding stays whole in its own cell, clear of its
     # command. Search adds a scope to each match; that context wraps to a second line
@@ -152,7 +152,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
         help_el.locator(
             '.lf-command-reference-command[data-lf-command="navigation.panel.threads"]'
         )
-    ).to_have_attribute("data-lf-selected", "true")
+    ).to_have_attribute("aria-selected", "true")
     expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
         "Threads · g · ⏎ activate"
     )
@@ -172,7 +172,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     expect(previous).to_have_count(1)
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(previous).to_have_attribute("data-lf-selected", "true")
+    expect(previous).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     # The last thread, which has no card on the page, opens in the panel.
     expect(page.locator(PANEL_THREAD)).to_be_focused()
@@ -186,7 +186,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     expect(search).to_have_attribute("aria-haspopup", "listbox")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
     expect(result).to_have_attribute("aria-selected", "true")
     # Words that show nothing leave Enter nothing to press, and taking them back
     # chooses again.
@@ -195,7 +195,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     expect(help_el.locator(".lf-rows-empty")).to_be_visible()
     page.keyboard.press("Backspace")
     page.keyboard.press("ArrowDown")
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(help_el).to_be_hidden()
     expect(show_resolved(page)).to_have_count(1)

@@ -22,7 +22,14 @@ from typing import Literal, Protocol
 import click
 from click.testing import CliRunner
 
-from leaf.base.schema import HTML_NAME, MEDIA_DIR, MEDIA_TYPES
+from leaf.base.schema import (
+    HTML_NAME,
+    INTERACTIONS_ARCHIVE_DIR,
+    INTERACTIONS_FILE,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+)
+from leaf.base.state import EVENTS_FILE
 from leaf.commands.cli import cli
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
@@ -387,6 +394,21 @@ def refresh_captures(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> 
                 operation["source"],
                 input_text=json.dumps(operation["value"]),
             )
+
+
+def copy_page_logs(page: Path, evidence: Path) -> None:
+    """Copy `page`'s event log and diagnostics into `evidence`, including the
+    diagnostics rotated into `observations/`, so `leaf-dev logs timeline` reads the
+    copy as it would the page (`interaction_log.read_interactions`)."""
+    for name in (EVENTS_FILE, INTERACTIONS_FILE):
+        if (page / name).exists():
+            shutil.copy(page / name, evidence / name)
+    if (page / INTERACTIONS_ARCHIVE_DIR).is_dir():
+        shutil.copytree(
+            page / INTERACTIONS_ARCHIVE_DIR,
+            evidence / INTERACTIONS_ARCHIVE_DIR,
+            dirs_exist_ok=True,
+        )
 
 
 def read_event_lines(path: Path) -> list[dict]:

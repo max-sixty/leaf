@@ -152,6 +152,21 @@
     flex: none;
     max-height: var(--lf-fp-card-max-height);
     min-height: 0;
+    transition: opacity var(--lf-motion-disclosure);
+  }
+  /* While keyboard focus leaves this document (another pane, another window, or an
+     embedded frame), dim the panel's contents rather than the whole card so its surface
+     stays opaque and legible over underlying page prose (`data-lf-keys-away`,
+     panel/panel-view.ts). The user chose dimming on any focus loss at 0.5 opacity with
+     hover-to-wake over child-iframe-only scope, translucent glass, hiding, or key-chip
+     hiding alone; keeping the card surface opaque avoids overprinting underlying text. */
+  .lf-floating-panel[data-lf-keys-away] .lf-fp-inner {
+    opacity: 0.5;
+  }
+  @media (hover: hover) {
+    .lf-floating-panel[data-lf-keys-away]:hover .lf-fp-inner {
+      opacity: 1;
+    }
   }
   .lf-fp-inner > :not(.lf-fp-opened) {
     flex-shrink: 0;

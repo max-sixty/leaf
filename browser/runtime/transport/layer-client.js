@@ -56,7 +56,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
@@ -740,7 +740,9 @@ export class LayerClient extends Context.Service                                
       const interactionLog = yield* InteractionLog;
 
       const probeHandle = yield* FiberHandle.make      ();
-      const runProbe = yield* FiberHandle.runtime(probeHandle)       ();
+      const runProbe = yield* FiberHandle.runtime(probeHandle)       ().pipe(
+        Effect.map(unhandledRunner),
+      );
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 

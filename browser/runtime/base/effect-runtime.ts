@@ -21,16 +21,14 @@
 import {
   AtomRegistry,
   Cause,
-  Context,
   Effect,
   Exit,
-  Fiber,
+  type Fiber,
   FiberHandle,
   Layer,
   Logger,
   Scheduler,
   Scope,
-  Supervisor,
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
 
@@ -81,41 +79,9 @@ export function createDocumentRuntime(): DocumentRuntime {
     const reason = cause.reasons.length ? Cause.squash(cause) : label;
     setTimeout(() => reportedFailure(reason) || reportDefect(reason, label));
   });
-  const blocked = new Map<Fiber.Fiber<unknown, unknown>, object | undefined>();
-  const isAwaited = (fiber: Fiber.Fiber<unknown, unknown>) => {
-    for (const target of blocked.values()) {
-      if (
-        target === fiber ||
-        (target instanceof Set && target.has(fiber)) ||
-        (Array.isArray(target) && target.includes(fiber))
-      )
-        return true;
-    }
-    return false;
-  };
-  const unhandledDefects: Supervisor.Supervisor = {
-    onStart() {},
-    onBlock(fiber, blockedOn) {
-      blocked.set(fiber, blockedOn);
-    },
-    onUnblock(fiber) {
-      blocked.delete(fiber);
-    },
-    onEnd(fiber, exit) {
-      blocked.delete(fiber);
-      if (!Exit.isFailure(exit) || !Cause.hasDies(exit.cause)) return;
-      if (isAwaited(fiber)) return;
-      // Log against the exiting fiber's loggers (`failures` below) while clearing its
-      // Supervisor so logging itself never re-enters this hook.
-      const context = Context.add(fiber.context, Supervisor.Supervisor, undefined);
-      Effect.runSync(Effect.logError(exit.cause).pipe(Effect.provideContext(context)));
-    },
-  };
   const layer = Layer.mergeAll(
     Layer.succeed(AtomRegistry.AtomRegistry, registry),
     Logger.layer([failures], { mergeWithExisting: true }),
-    Layer.succeed(Scheduler.Scheduler, scheduler),
-    Supervisor.layer(unhandledDefects),
   );
 
   const observe = <A, E>(
@@ -141,10 +107,7 @@ export function createDocumentRuntime(): DocumentRuntime {
     const fiber = Effect.runSync(
       Effect.forkIn(observe(effect, label, onExit), scope, {
         startImmediately: true,
-      }).pipe(
-        Effect.provideService(Scheduler.Scheduler, scheduler),
-        Effect.provideService(Supervisor.Supervisor, undefined),
-      ),
+      }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
     );
     return () => {
       fiber.interruptUnsafe();
@@ -158,7 +121,6 @@ export function createDocumentRuntime(): DocumentRuntime {
     const run = Effect.runSync(
       FiberHandle.runtime(handle)<never>().pipe(
         Effect.provideService(Scheduler.Scheduler, scheduler),
-        Effect.provideService(Supervisor.Supervisor, undefined),
       ),
     );
     return {
@@ -206,6 +168,38 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
   }
   return runtime;
 }
+
+const UNHANDLED = { log: "Unhandled" } as const;
+
+/** Wrap a background `FiberHandle` or `FiberSet` runner so failures and defects no
+ *  caller awaits log at `Effect.UnhandledLogLevel` and reach `reportDefect`. */
+export const unhandledRunner =
+  <R, Opts>(
+    run: (
+      effect: Effect.Effect<void, never, R>,
+      options?: Opts,
+    ) => Fiber.Fiber<void, never>,
+  ) =>
+  <A, E>(effect: Effect.Effect<A, E, R>, options?: Opts) =>
+    run(Effect.ignoreCause(effect, UNHANDLED), options);
+
+/** Wrap a keyed `FiberMap` runner (`run(key, effect, options)`) identically. */
+export const unhandledKeyedRunner =
+  <K, R, Opts>(
+    run: (
+      key: K,
+      effect: Effect.Effect<void, never, R>,
+      options?: Opts,
+    ) => Fiber.Fiber<void, never>,
+  ) =>
+  <A, E>(key: K, effect: Effect.Effect<A, E, R>, options?: Opts) =>
+    run(key, Effect.ignoreCause(effect, UNHANDLED), options);
+
+/** Async macrotask scheduler provided when building document services. */
+export const serviceScheduler: Layer.Layer<never> = Layer.succeed(
+  Scheduler.Scheduler,
+  new Scheduler.MixedScheduler("async"),
+);
 
 /** UI rendering and Component Command scheduler kept strictly on Effect UI roots. */
 export const syncScheduler: Scheduler.Scheduler = new Scheduler.MixedScheduler("sync");

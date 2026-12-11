@@ -35,6 +35,7 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { Traffic,                     } from "../transport/traffic.js";
 import { Presence } from "../state/presence.js";
 import { DocumentConfig,                           runtime } from "../state/context.js";
@@ -310,11 +311,17 @@ export class StateFeed extends Context.Service                             ()(
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
         const readHandle = yield* FiberHandle.make      ();
-        const runReadHandle = yield* FiberHandle.runtime(readHandle)       ();
+        const runReadHandle = yield* FiberHandle.runtime(readHandle)       ().pipe(
+          Effect.map(unhandledRunner),
+        );
         const earHandle = yield* FiberHandle.make      ();
-        const runEar = yield* FiberHandle.runtime(earHandle)       ();
+        const runEar = yield* FiberHandle.runtime(earHandle)       ().pipe(
+          Effect.map(unhandledRunner),
+        );
         const clockHandle = yield* FiberHandle.make      ();
-        const runClock = yield* FiberHandle.runtime(clockHandle)       ();
+        const runClock = yield* FiberHandle.runtime(clockHandle)       ().pipe(
+          Effect.map(unhandledRunner),
+        );
         const runHttpPromise = yield* FiberSet.makeRuntimePromise();
 
         const stateApplying =

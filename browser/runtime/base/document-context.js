@@ -8,7 +8,7 @@ import {
   Layer,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "./effect-runtime.js";
+import { documentRuntimeFor, serviceScheduler } from "./effect-runtime.js";
 
 
 
@@ -44,6 +44,7 @@ export function buildDocumentBaseLayer                         (
         Layer.provideMerge(
           baseDocumentLayer(doc)                                              ,
         ),
+        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,
@@ -124,6 +125,7 @@ export function provideDocumentLayer              (
     Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base                                              ),
+        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,

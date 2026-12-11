@@ -12,6 +12,7 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
@@ -224,9 +225,13 @@ export class InteractionLog extends Context.Service<
       let inFlightCount = 0;
 
       const flushHandle = yield* FiberHandle.make<void>();
-      const runFlush = yield* FiberHandle.runtime(flushHandle)<never>();
+      const runFlush = yield* FiberHandle.runtime(flushHandle)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
       const keepaliveHandle = yield* FiberHandle.make<void>();
-      const runKeepalive = yield* FiberHandle.runtime(keepaliveHandle)<never>();
+      const runKeepalive = yield* FiberHandle.runtime(keepaliveHandle)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       function append(row: QueuedInteraction) {
         if (queue.length >= MAX_PENDING_ENTRIES) {

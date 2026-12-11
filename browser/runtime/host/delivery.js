@@ -14,6 +14,7 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
@@ -335,7 +336,9 @@ export class Delivery extends Context.Service                           ()(
         const layerClient = yield* LayerClient;
         const errors = yield* Errors;
         const drainHandle = yield* FiberHandle.make      ();
-        const runDrain = yield* FiberHandle.runtime(drainHandle)       ();
+        const runDrain = yield* FiberHandle.runtime(drainHandle)       ().pipe(
+          Effect.map(unhandledRunner),
+        );
         const { drain, drainEffect } = createDelivery({
           ...options,
           layerClient,

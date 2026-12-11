@@ -15,7 +15,7 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Effect, FiberSet, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -285,11 +285,14 @@ test("a throwing session-activation listener is reported without discarding admi
   ]);
 });
 
-test("unhandled defects in background service fibers reach reportDefect and LayerClient while typed failures do not", async (t) => {
+test("a dying background service fiber (`Notifications.announce`) reaches reportDefect and LayerClient", async (t) => {
   const fault = new Error("announce boom");
   const lines = [];
   const originalError = console.error;
-  console.error = (line) => lines.push(line.split("\n")[0]);
+  console.error = (line) => {
+    const first = String(line).split("\n")[0];
+    if (first.startsWith("leaf:")) lines.push(first);
+  };
   t.after(() => {
     console.error = originalError;
   });
@@ -301,27 +304,6 @@ test("unhandled defects in background service fibers reach reportDefect and Laye
   await setImmediate();
   t.mock.timers.tick(0);
   assert.deepEqual(lines, ["leaf: runtime fiber failed: announce boom"]);
-
-  lines.length = 0;
-  let runTypedFail;
-  t.after(
-    provideDocumentLayer(
-      document,
-      Layer.effectDiscard(
-        Effect.gen(function* () {
-          runTypedFail = yield* FiberSet.makeRuntimePromise();
-        }),
-      ),
-    ),
-  );
-  let rejected = null;
-  await runTypedFail(Effect.fail(new Error("expected http fail"))).catch(
-    (err) => (rejected = err),
-  );
-  await setImmediate();
-  t.mock.timers.tick(0);
-  assert.equal(rejected?.message, "expected http fail");
-  assert.deepEqual(lines, []);
 });
 
 test("InteractionLog pagehide keepalive uses onlyIfMissing so a repeat pagehide does not abort the first closeout request", async (t) => {

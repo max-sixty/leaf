@@ -104,6 +104,7 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 
+import { serviceScheduler, unhandledRunner } from "../base/effect-runtime.js";
 
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -232,7 +233,9 @@ export class SampleRuntime extends Context.Service
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const fiberSet = yield* FiberSet.make();
-      const runFork = yield* FiberSet.runtime(fiberSet)       ();
+      const runFork = yield* FiberSet.runtime(fiberSet)       ().pipe(
+        Effect.map(unhandledRunner),
+      );
       const runHttpPromise =
         yield* FiberSet.makeRuntimePromise                       ();
       let nextHost = 0;
@@ -269,6 +272,7 @@ export class SampleRuntime extends Context.Service
                   else reject(Cause.squash(exit.cause));
                 }),
               ),
+              Effect.ignoreCause,
             ),
           );
           // Destruction cancels pending queue waits; once a slot is handed over, the load
@@ -1059,7 +1063,11 @@ export function ensureSampleRuntime(
   return Effect.suspend(() => {
     if (entry.sampleRuntime) return entry.sampleRuntime;
     return Effect.cached(
-      Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
+      Layer.buildWithMemoMap(
+        SampleRuntime.layer.pipe(Layer.provide(serviceScheduler)),
+        entry.memoMap,
+        entry.scope,
+      ).pipe(
         Effect.provide(
           entry.context
 

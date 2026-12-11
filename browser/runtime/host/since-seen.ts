@@ -62,6 +62,7 @@ import {
   readingIsContinuous,
   watchReadingContinuity,
 } from "../base/reading-continuity.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
@@ -117,9 +118,13 @@ export const sinceSeenLayer = ({ markSeen }: SinceSeenOptions) =>
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const tellHandle = yield* FiberHandle.make<void>();
-      const runTell = yield* FiberHandle.runtime(tellHandle)<never>();
+      const runTell = yield* FiberHandle.runtime(tellHandle)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
       const blurHandle = yield* FiberHandle.make<void>();
-      const runBlur = yield* FiberHandle.runtime(blurHandle)<never>();
+      const runBlur = yield* FiberHandle.runtime(blurHandle)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       const takesPart = (hasState: boolean) =>
         window === window.top &&

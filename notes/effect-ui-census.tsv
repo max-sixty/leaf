@@ -419,7 +419,7 @@ hand-runtime	browser/runtime/base/document-context.ts	buildDocumentBaseLayer	1
 hand-runtime	browser/runtime/base/document-context.ts	createEntry	1
 hand-runtime	browser/runtime/base/document-context.ts	documentEntryFor	2
 hand-runtime	browser/runtime/base/document-context.ts	provideDocumentLayer	3
-hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	8
+hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
 hand-runtime	browser/runtime/document-root.ts	acquireEnvironment	1
 hand-runtime	browser/runtime/document-root.ts	mountDocument	3
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1

@@ -22,6 +22,7 @@ import { executeHttp } from "../transport/http.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { onMotionPreferenceChange, reducedMotion } from "../dom/motion.js";
 import { pageReadiness } from "../readings/presentation.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import { tagsDeclaring } from "../state/registry.js";
@@ -151,8 +152,12 @@ export const userViewLayer = Layer.effectDiscard(
     if (config.offlineInteractive) return;
     const layerClient = yield* LayerClient;
     const pendingHandle = yield* FiberHandle.make<void>();
-    const runPending = yield* FiberHandle.runtime(pendingHandle)<never>();
-    const runHttpFork = yield* FiberSet.makeRuntime<HttpClient.HttpClient>();
+    const runPending = yield* FiberHandle.runtime(pendingHandle)<never>().pipe(
+      Effect.map(unhandledRunner),
+    );
+    const runHttpFork = yield* FiberSet.makeRuntime<HttpClient.HttpClient>().pipe(
+      Effect.map(unhandledRunner),
+    );
     let checks: ReturnType<typeof readChecks> | null = null;
     let checkedBasis: string | null = null;
     let lastSent: string | null = null;

@@ -16,6 +16,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -51,7 +52,9 @@ export class LiveLeaves extends Context.Service                               ()
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
       const pagesHandle = yield* FiberHandle.make      ();
-      const runPages = yield* FiberHandle.runtime(pagesHandle)       ();
+      const runPages = yield* FiberHandle.runtime(pagesHandle)       ().pipe(
+        Effect.map(unhandledRunner),
+      );
       // The list's reading it was last asked for, null for none live, or undefined
       // before the first look, after a look that heard nothing and after a read that
       // failed, so the next look asks again.

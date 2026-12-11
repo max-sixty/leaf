@@ -104,6 +104,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
+import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { executeHttp } from "../transport/http.js";
@@ -461,10 +462,16 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const config = yield* DocumentConfig;
       const layerClient = yield* LayerClient;
       const readHandle = yield* FiberHandle.make<void>();
-      const runRead = yield* FiberHandle.runtime(readHandle)<HttpClient.HttpClient>();
+      const runRead = yield* FiberHandle.runtime(
+        readHandle,
+      )<HttpClient.HttpClient>().pipe(Effect.map(unhandledRunner));
       const writeMap = yield* FiberMap.make<string>();
-      const runWrite = yield* FiberMap.runtime(writeMap)<HttpClient.HttpClient>();
-      const runPageHide = yield* FiberSet.makeRuntime<HttpClient.HttpClient>();
+      const runWrite = yield* FiberMap.runtime(writeMap)<HttpClient.HttpClient>().pipe(
+        Effect.map(unhandledKeyedRunner),
+      );
+      const runPageHide = yield* FiberSet.makeRuntime<HttpClient.HttpClient>().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       const readDraftsOnce: Effect.Effect<void, never, HttpClient.HttpClient> =
         Effect.gen(function* () {

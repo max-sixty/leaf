@@ -39,7 +39,6 @@ export { RadioGroup, Slider } from "effect/ui/kit";
 // shipped bundle.
 export { MessageLog } from "effect/ui/MessageLog";
 export * as Fiber from "effect/Fiber";
-export * as Supervisor from "effect/Supervisor";
 export {
   FetchHttpClient,
   Headers,

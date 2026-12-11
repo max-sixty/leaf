@@ -8,7 +8,7 @@ import {
   Layer,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "./effect-runtime.js";
+import { documentRuntimeFor, serviceScheduler } from "./effect-runtime.js";
 import type { SampleRuntimeService } from "./sample-protocol.js";
 
 type DocumentContext = Context.Context<AtomRegistry.AtomRegistry>;
@@ -44,6 +44,7 @@ export function buildDocumentBaseLayer<A, E = never, R = never>(
         Layer.provideMerge(
           baseDocumentLayer(doc) as Layer.Layer<AtomRegistry.AtomRegistry | R>,
         ),
+        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,
@@ -124,6 +125,7 @@ export function provideDocumentLayer<A, R = never>(
     Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base as Layer.Layer<AtomRegistry.AtomRegistry | R>),
+        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,

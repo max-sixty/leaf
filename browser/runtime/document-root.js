@@ -28,10 +28,8 @@ import {
   Html,
   Layer,
   Mount,
-  Scheduler,
   Schema,
   Scope,
-  Supervisor,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -237,23 +235,18 @@ export async function acquireEnvironment                        (
   loadLayer                                                                        ,
   onError                          ,
 )                                       {
-  const outerExit = await Effect.runPromise(
+  const exit = await Effect.runPromise(
     Effect.forkIn(
-      Effect.exit(
-        Effect.gen(function* () {
-          const layer = yield* loadLayer;
-          return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
-            Effect.provide(coreContext),
-          );
-        }),
-      ),
+      Effect.gen(function* () {
+        const layer = yield* loadLayer;
+        return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
+          Effect.provide(coreContext),
+        );
+      }),
       scope,
       { startImmediately: true },
     ).pipe(Effect.flatMap(Fiber.await)),
   );
-  const exit                                           = Exit.isSuccess(outerExit)
-    ? outerExit.value
-    : Exit.failCause(outerExit.cause);
   if (Exit.isSuccess(exit)) return exit.value;
   if (Cause.hasInterruptsOnly(exit.cause)) return null;
   onError(Cause.squash(exit.cause));
@@ -279,15 +272,7 @@ export async function mountDocument   (
     );
     await Effect.runPromise(
       mountRoot(
-        Component.provide(
-          LeafDocument,
-          Layer.succeedContext(
-            docContext.pipe(
-              Context.omit(Scheduler.Scheduler),
-              Context.omit(Supervisor.Supervisor),
-            ),
-          ),
-        ),
+        Component.provide(LeafDocument, Layer.succeedContext(docContext)),
         {},
         document.documentElement,
         {

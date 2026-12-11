@@ -78,7 +78,6 @@ import {
   Schema,
   Scope,
   Stream,
-  Supervisor,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
@@ -153,7 +152,6 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
         Context.merge(
           documentContextFor(container.ownerDocument).pipe(
             Context.add(Scheduler.Scheduler, syncScheduler),
-            Context.add(Supervisor.Supervisor, undefined),
           ),
           outer,
         ),

@@ -58,6 +58,7 @@ import {
   FiberSet,
   Layer,
 } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { el } from "../lib/elements.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -242,8 +243,12 @@ export class Notifications extends Context.Service<
       };
 
       const seatTimer = yield* FiberHandle.make<void>();
-      const runSeatTimer = yield* FiberHandle.runtime(seatTimer)<never>();
-      const runAnnounce = yield* FiberSet.makeRuntime();
+      const runSeatTimer = yield* FiberHandle.runtime(seatTimer)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runAnnounce = yield* FiberSet.makeRuntime().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       // The seat holds at most one occupant (`idle`, `notice`, or `step`). One fiber
       // handle owns the active occupant's timer, released with its premise watch by

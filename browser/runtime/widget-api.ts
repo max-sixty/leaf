@@ -140,29 +140,22 @@ export async function mountSample(
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
   try {
     // The page counts the sample's arrival from here; the host counts it once it starts.
-    const outerExit = await Effect.runPromise(
+    const exit = await Effect.runPromise(
       Effect.forkIn(
-        Effect.exit(
-          Effect.gen(function* () {
-            const { ensureSampleRuntime } = yield* Effect.promise(() =>
-              deferredArrival(import("./host/sample.js")),
-            );
-            if (options.signal?.aborted)
-              return yield* Effect.fail(options.signal.reason);
-            const runtime = yield* ensureSampleRuntime(entry);
-            if (options.signal?.aborted)
-              return yield* Effect.fail(options.signal.reason);
-            return runtime.mountSample(frame, options, landing && landing.resolve);
-          }),
-        ),
+        Effect.gen(function* () {
+          const { ensureSampleRuntime } = yield* Effect.promise(() =>
+            deferredArrival(import("./host/sample.js")),
+          );
+          options.signal?.throwIfAborted();
+          const runtime = yield* ensureSampleRuntime(entry);
+          options.signal?.throwIfAborted();
+          return runtime.mountSample(frame, options, landing && landing.resolve);
+        }),
         entry.scope,
         { startImmediately: true },
       ).pipe(Effect.flatMap(Fiber.await)),
     );
     options.signal?.throwIfAborted();
-    const exit: Exit.Exit<SampleHost, unknown> = Exit.isSuccess(outerExit)
-      ? outerExit.value
-      : Exit.failCause(outerExit.cause);
     if (Exit.isFailure(exit)) {
       throw Cause.hasInterruptsOnly(exit.cause)
         ? new Error("Cannot mount sample on a closed document")

@@ -448,21 +448,13 @@
     const said = (parent      )         => {
       const nodes = [...parent.childNodes];
       const amid = nodes.some((node) => node instanceof Text && node.data.trim());
-      return nodes
-        .map((node) =>
-          node instanceof Text
-            ? amid
-              ? node.data
-              : ""
-            : !(node instanceof Element)
-              ? ""
-              : node.localName === "br"
-                ? "\n"
-                : amid
-                  ? said(node)
-                  : `\n${said(node)}\n`,
-        )
-        .join("");
+      let words = "";
+      for (const node of nodes)
+        if (node instanceof Text) words += amid ? node.data : "";
+        else if (node instanceof Element)
+          words +=
+            node.localName === "br" ? "\n" : amid ? said(node) : `\n${said(node)}\n`;
+      return words;
     };
     return said(parsed.content)
       .replace(/\n+/g, "\n")
@@ -473,13 +465,12 @@
   // (`putBack`); none where they hold no words.
   const wordsOf                            = (records) =>
     records
-      .flatMap(({ state, label }) => {
-        const said = !state
-          ? ""
-          : "value" in state
-            ? state.value
-            : "markup" in state
-              ? wordsIn(state.markup)
+      .flatMap(({ state = { value: "" }, label }) => {
+        const said =
+          "markup" in state
+            ? wordsIn(state.markup)
+            : "value" in state
+              ? state.value
               : "";
         return said.trim() ? [label ? `${label}: ${said}` : said] : [];
       })

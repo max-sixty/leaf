@@ -1,4 +1,5 @@
 class	file	declaration	sites
+atom-pump	browser/runtime/age.ts	<module>	1
 atom-pump	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-pump	browser/runtime/annotations/annotation-layer.ts	<module>	1
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
@@ -169,6 +170,7 @@ draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
+draw-wait	browser/runtime/records/leaf-root.ts	runHeadScripts	2
 draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	2
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
@@ -233,6 +235,7 @@ listener-set	browser/runtime/dom/keyboard/scopes.ts	contextScopeReaders	1
 listener-set	browser/runtime/dom/layer-stack.ts	changeListeners	1
 listener-set	browser/runtime/dom/page-modes.ts	leaveYields	1
 listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
+listener-set	browser/runtime/dom/press.ts	pressReaders	1
 listener-set	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 listener-set	browser/runtime/host/sample-child.ts	observers	1
 listener-set	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1

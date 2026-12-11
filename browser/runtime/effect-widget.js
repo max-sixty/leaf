@@ -68,7 +68,7 @@ export {
 
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
-export { ReadingRegion } from "./readings/reading-regions.js";
+export { ReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
@@ -457,13 +457,10 @@ const ContributeMount = Mount.makeStream(
     ),
 );
 
-// Issued with the widget's own message type; a factory too, so a mount that runs it on
-// a node of its own takes it as one (`joinMounts`, lib/effect-helpers.js).
 export const Contribute = ContributeMount
 
 
-
-                                          ;
+                                       ;
 
 /** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
  *  `"presented"`, default) or deferred arrival (`"arrived"`). */

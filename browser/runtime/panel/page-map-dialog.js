@@ -401,7 +401,7 @@ const Walk = Mount.make(
     },
   },
   (
-    _list             ,
+    _head             ,
     args                                                                          ,
     changes                            ,
   ) =>
@@ -629,8 +629,11 @@ export const PageMap = Html.component({
     return (
       hasEntries ? body.onMount(DeclareKeys({ declared: MAP_KEYS })) : body
     ).children(
+      // The walk lands rows through their refs, so it stands on the head and leaves the
+      // list's one mount to its reading region.
       h.div
         .class("lf-dialog-head")
+        .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
         .children(
           h.strong.class("lf-dialog-title").children("Page Map"),
           actionPress(h, "symbol", "", "Close Page Map", { action: "close" })
@@ -642,16 +645,11 @@ export const PageMap = Html.component({
         first: stops[0] ?? null,
       }),
       // The list scrolls a reading region hosted by `dialog`, so `holdUserPlace` keeps
-      // the user's row still across sheet re-renders; the walk lands its rows.
+      // the user's row still across sheet re-renders.
       h.div
         .class("lf-page-map-list")
         .onMount(ReadingRegion({ name: "page-map" }))
-        .children(
-          h.div
-            .class("lf-page-map-rows")
-            .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
-            .children(groups.map((group) => groupView(h, group, headings, query))),
-        ),
+        .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")
         .attr("role", "status")

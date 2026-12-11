@@ -178,7 +178,6 @@ import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
-import { holdReadingRegion } from "../../readings/reading-regions.js";
 import { move } from "../../dom/dom-move.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
@@ -283,8 +282,6 @@ type PlacementSession = {
   view: ThreadView | null;
   held: HeldNews | null;
   transcript: HTMLElement | null;
-  // The transcript's reading region, held while the card shows it.
-  region: (() => void) | null;
   end: EndKeeper | null;
   side: ReturnType<typeof commentPlacement>;
   reading: { input: number; scroll: number } | null;
@@ -933,6 +930,7 @@ export function createThreadPreview({
         },
       },
       scroller: (transcript) => transcript,
+      region: "margin-thread",
       endNewsMoves: () => endNewsMoves(active),
       standsAtEnd: () => Boolean(active.end?.standsAtEnd()),
       // Resolve is placed once by MarginPlace + HtmlCommand; keep the landing callback
@@ -1116,8 +1114,6 @@ export function createThreadPreview({
     if (transcript === active.transcript) return;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
-    active.region?.();
-    active.region = holdReadingRegion(transcript, "margin-thread");
     active.end?.stop();
     active.end = followEnd(
       transcript,
@@ -1175,9 +1171,6 @@ export function createThreadPreview({
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
     placementDriver.supersede();
-    active.region?.();
-    active.region = null;
-    if (active.transcript) keeps(active.transcript, "data-lf-scroll", null);
     active.end?.stop();
     active.held?.dispose();
     if (disposeView) {
@@ -1602,7 +1595,6 @@ export function createThreadPreview({
       view: null,
       held: null,
       transcript: null,
-      region: null,
       end: null,
       side: commentPlacement(),
       reading: null,

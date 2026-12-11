@@ -44,6 +44,7 @@ import {
   drawSource,
   Kept,
   ReadingRegion,
+  ReadingRegions,
   RecordAction,
   sourceText,
   TakeBack,
@@ -1049,42 +1050,24 @@ function previewLocation(
 
 // ---------- Mounts ----------
 
-// The controls' measure of their height, and, on the rail, the reading region the rail
-// scrolls (`region`, empty elsewhere).
-const Controls = Mount.makeStream(
-  "PlaygroundControls",
-  { args: { region: Schema.String } },
-  (pane: HTMLElement, { region }) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.andThen(
-        region
-          ? Effect.forkScoped(
-              Mount.run(ReadingRegion, {
-                node: pane,
-                args: { name: region },
-                send: () => Effect.void,
-              }),
-            )
-          : Effect.void,
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const observer = sizeObserver((entries) => {
-              const box = entries[0]?.borderBoxSize[0];
-              if (box)
-                Queue.offerUnsafe(
-                  queue,
-                  Message.MeasuredControls({
-                    height: Math.round(box.blockSize * 64) / 64,
-                  }),
-                );
-            });
-            observer.observe(pane);
-            return observer;
-          }),
-          (observer) => Effect.sync(() => observer.disconnect()),
-        ),
-      ),
+const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) =>
+  Stream.callback<Msg>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const observer = sizeObserver((entries) => {
+          const box = entries[0]?.borderBoxSize[0];
+          if (box)
+            Queue.offerUnsafe(
+              queue,
+              Message.MeasuredControls({ height: Math.round(box.blockSize * 64) / 64 }),
+            );
+        });
+        observer.observe(pane);
+        return observer;
+      }),
+      (observer) => Effect.sync(() => observer.disconnect()),
     ),
+  ),
 );
 
 const Hear = Mount.makeStream(
@@ -1319,22 +1302,11 @@ const Show = Mount.makeStream(
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
       settled: Schema.Boolean,
-      // The reading region the node scrolls, as the stage scrolls the preview's; empty
-      // where it scrolls none.
-      region: Schema.String,
     },
   },
   (node: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        if (args.region)
-          yield* Effect.forkScoped(
-            Mount.run(ReadingRegion, {
-              node,
-              args: { name: args.region },
-              send: () => Effect.void,
-            }),
-          );
         const host = playgroundOf(node);
         let latest = args;
         let formId: string | null = null;
@@ -2165,20 +2137,18 @@ export const Playground = Html.component({
       ? Boolean(choose?.undoable)
       : Boolean(choose?.available && text);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
-    const show = (region: string) =>
-      Show({
-        region,
-        interactive,
-        choosable,
-        chosen,
-        fields,
-        submitRoom: parsed.submitPlain ? submitRoom : null,
-        values: model.values,
-        blank: model.blank,
-        instruction,
-        authoredInstruction: model.authoredInstruction,
-        settled: model.settled,
-      });
+    const show = Show({
+      interactive,
+      choosable,
+      chosen,
+      fields,
+      submitRoom: parsed.submitPlain ? submitRoom : null,
+      values: model.values,
+      blank: model.blank,
+      instruction,
+      authoredInstruction: model.authoredInstruction,
+      settled: model.settled,
+    });
 
     if (!interactive) {
       return wrapPlaygroundScope(
@@ -2188,7 +2158,7 @@ export const Playground = Html.component({
         model.restoreSampleFocus,
         () =>
           h.div.style({ display: "contents" }).children(
-            h.span.ref(QuotedRef).attr("hidden", "").onMount(show("")),
+            h.span.ref(QuotedRef).attr("hidden", "").onMount(show),
             h.div
               .attr("data-lf-authored", "")
               .style({ display: "contents" })
@@ -2254,9 +2224,7 @@ export const Playground = Html.component({
               .children(drawPlaygroundNodes(h, railAsideItems, ctx))
           : null,
       );
-    const controlsPane = toolbar
-      ? controlsRegion
-      : controlsRegion.onMount(Controls({ region: "" }));
+    const controlsPane = toolbar ? controlsRegion : controlsRegion.onMount(Controls());
 
     const instructionId = `${id}-instruction`;
     const unavailable =
@@ -2381,11 +2349,18 @@ export const Playground = Html.component({
         }),
       )
       .children(
-        h.div
-          .class("lf-playground-stage")
-          .attr("data-lf-authored", "")
-          .onMount(show("preview"))
-          .children(stageContent),
+        // The stage's own mount shows the preview; it scrolls the preview's reading
+        // region from a part's layer beside that mount.
+        ReadingRegions(h, {
+          key: "stage",
+          view: (regions) =>
+            regions
+              .region(h.div, { name: "preview" })
+              .class("lf-playground-stage")
+              .attr("data-lf-authored", "")
+              .onMount(show)
+              .children(stageContent),
+        }),
       );
 
     const railHasControls =
@@ -2430,11 +2405,17 @@ export const Playground = Html.component({
               pageSubmit ? null : instructionPane,
             )
         : null;
+    // The rail scrolls its reading region from a part's layer, beside the controls'
+    // measure on a toolbar's rail.
     const rail =
       railBase &&
-      railBase.onMount(
-        toolbar ? Controls({ region: "rail" }) : ReadingRegion({ name: "rail" }),
-      );
+      ReadingRegions(h, {
+        key: "rail",
+        view: (regions) => {
+          const scrolled = regions.region(railBase, { name: "rail" });
+          return toolbar ? scrolled.onMount(Controls()) : scrolled;
+        },
+      });
 
     const detailIds = [...ctx.detailIds];
     return wrapPlaygroundScope(

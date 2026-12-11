@@ -984,7 +984,8 @@ def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, 
     )
     page = open_page(browser, serve(source))
     page.evaluate("""async () => {
-      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
+      const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
+        import('/vendor/effect-ui.js'), import('/runtime/effect-widget.js')]);
       const host = document.getElementById('reader-host');
       const root = host.attachShadow({mode:'open'});
       root.innerHTML = '<section style="height:240px; overflow:auto">'
@@ -993,7 +994,10 @@ def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, 
       // Leaf hears a shadow root whose host has said `lf-connect`.
       host.dispatchEvent(
         new CustomEvent('lf-connect', {bubbles: true, composed: true, cancelable: true}));
-      holdReadingRegion(root.firstElementChild, 'reader');
+      // The reader's region, as a package's own mount runs it on the box it scrolls.
+      Effect.runFork(Mount.run(ReadingRegion, {
+        node: root.firstElementChild, args: {name: 'reader'}, send: () => Effect.void,
+      }).pipe(Effect.scoped));
       document.getElementById('ask-help').addEventListener('click', event => {
         event.currentTarget.textContent = 'Channel explanation';
       });

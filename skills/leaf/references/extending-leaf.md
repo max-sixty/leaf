@@ -263,20 +263,25 @@ close.
 
 ### Reading regions, sticky headers, motion, and notices
 
-Declare `reading-role: pane`, or mount `ReadingRegion({ name })` from
-`/runtime/effect-widget.js` on a box the widget scrolls, so Leaf keeps the reading
-position across revisions and resets `--lf-top: 0px; --lf-top-covered: 0px`. The name
-is unique within the nearest element with an `id`, and `data-lf-scroll-host="NAME"` on
-a box around the scroller makes that box the region's host. A box the widget doesn't
-draw, such as authored content, takes the region from the widget's own mount
-(`Mount.run(ReadingRegion, …)`). A region that shows one subject of several in turn
-passes it as `subject`. Offset sticky headers with `top: var(--lf-top)` (stacking via
-`--top-outer: var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands
-below headers), clip cards with `overflow: clip`, and give scrolled author content
-passing under sticky headers `isolation: isolate` so its z-indexes stay below the
-header. Animate with CSS transitions or `motion()` from `/runtime/widget-api.js`. Fold
-content with `hidden="until-found"` and `beforematch` so find-in-page and anchor travel
-reach it.
+Declare `reading-role: pane`, or make a box the widget scrolls a reading region, so
+Leaf keeps the reading position across revisions and resets `--lf-top: 0px;
+--lf-top-covered: 0px`. On a box the widget draws, mount `ReadingRegion({ name })` from
+`/runtime/effect-widget.js`; on one that carries a mount of its own, apply the `region`
+part of `ReadingRegions` instead
+(`ReadingRegions(h, { view: (regions) => regions.region(h.div, { name }) … })`). The
+name is unique within the nearest element with an `id`, and
+`data-lf-scroll-host="NAME"` on a box around the scroller makes that box the region's
+host. A region that shows one subject of several in turn, as a tree showing one
+checkpoint at a time, names it as `subject`. An authored child the widget scrolls takes
+the region's mark from `drawSource`'s overrides:
+`drawSource(h, child, { attrs: { "data-lf-scroll": "NAME" } })`.
+
+Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
+var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),
+clip cards with `overflow: clip`, and give scrolled author content passing under sticky
+headers `isolation: isolate` so its z-indexes stay below the header. Animate with CSS
+transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
+`hidden="until-found"` and `beforematch` so find-in-page and anchor travel reach it.
 
 ## Threads, visual parts, and margin contributions
 

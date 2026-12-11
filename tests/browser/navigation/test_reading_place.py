@@ -49,17 +49,15 @@ def test_restoring_a_reading_start_paints_its_continuation_before_the_frame(
         serve(
             leaf_page(
                 "Restore reading",
+                '<lf-pane id="reading-pane" label="Reading">'
                 '<div id="reading" style="height:200px;overflow:auto">'
-                '<div style="height:1200px">Reading to restore</div></div>',
+                '<div style="height:1200px">Reading to restore</div></div></lf-pane>',
             )
         ),
     )
-    # The region is read in the task that holds its box.
     page.evaluate("""async () => {
       const api = await window.__lfCheckApi();
-      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
       const host = document.querySelector('#reading');
-      holdReadingRegion(host, 'reading');
       window.reading = {api, host, region: api.readingRegionFor(host)};
     }""")
     expect(page.locator("#reading")).to_have_attribute("data-lf-more-below", "")
@@ -99,16 +97,12 @@ def test_a_dialog_popover_exposes_its_reading_region_only_while_open(browser, se
         serve(
             leaf_page(
                 "Dialog popover region",
-                '<dialog id="pop" popover>'
+                '<dialog id="pop" popover><lf-pane id="pop-pane" label="Items">'
                 '<div id="pop-list" style="height:100px;overflow-y:auto">'
-                '<div style="height:600px">Items</div></div></dialog>',
+                '<div style="height:600px">Items</div></div></lf-pane></dialog>',
             )
         ),
     )
-    page.evaluate("""async () => {
-      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
-      holdReadingRegion(document.getElementById('pop-list'), 'list');
-    }""")
     reading = """async () => {
       const api = await window.__lfCheckApi();
       const body = document.getElementById('pop-list');

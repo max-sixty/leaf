@@ -31,10 +31,10 @@ import {
   HoldReading,
   Navigate,
   ReadingRegion,
+  ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-import { joinMounts } from "/runtime/lib/effect-helpers.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -247,49 +247,46 @@ export const ConversationWorkspace = Html.component({
       done: orderedRows(slotOrder.done, h.props.queues.done),
     };
     const outlets = readerOutlets(model.mode, model.shown, model.selected);
-    const reader = h.section
-      .attrs(offerAttributes("section", "reader"))
-      .attr("aria-label", "Conversation reader")
-      // The reader the gallery's threads open in, and the reading region it scrolls.
-      .onMount(
-        joinMounts(
-          {
-            mount: PrimaryReader,
-            args: { release: model.layout, ready: model.ready },
-          },
-          { mount: ReadingRegion, args: { name: "reader" } },
-        ).pipe(
-          Mount.map((event) =>
-            event._tag === "Open"
-              ? WorkspaceMessage.RequestedThread({
-                  token: event.token,
-                  key: event.thread,
-                  part: event.part,
-                })
-              : WorkspaceMessage.ShownThreads({
-                  token: event.token,
-                  threads: event.threads.map(({ key, turns }) => ({
-                    key,
-                    turns: turns.map((turn) => turn.key),
-                  })),
-                }),
-          ),
-        ),
-      )
-      .children(
-        outlets.map(({ part, key, turn }) =>
-          h.div
-            .key(JSON.stringify([part, key, turn]))
-            .attrs(offerAttributes("div"))
-            .onMount(
-              ThreadPart({
-                kind: part,
-                thread: key,
-                ...(turn !== null && { message: turn }),
-              }),
+    // The reader the gallery's threads open in, scrolling its reading region from a
+    // part's layer beside the reader's own mount.
+    const reader = (regions) =>
+      regions
+        .region(h.section, { name: "reader" })
+        .attrs(offerAttributes("section", "reader"))
+        .attr("aria-label", "Conversation reader")
+        .onMount(
+          PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+            Mount.map((event) =>
+              event._tag === "Open"
+                ? WorkspaceMessage.RequestedThread({
+                    token: event.token,
+                    key: event.thread,
+                    part: event.part,
+                  })
+                : WorkspaceMessage.ShownThreads({
+                    token: event.token,
+                    threads: event.threads.map(({ key, turns }) => ({
+                      key,
+                      turns: turns.map((turn) => turn.key),
+                    })),
+                  }),
             ),
-        ),
-      );
+          ),
+        )
+        .children(
+          outlets.map(({ part, key, turn }) =>
+            h.div
+              .key(JSON.stringify([part, key, turn]))
+              .attrs(offerAttributes("div"))
+              .onMount(
+                ThreadPart({
+                  kind: part,
+                  thread: key,
+                  ...(turn !== null && { message: turn }),
+                }),
+              ),
+          ),
+        );
     return h.div
       .key("workspace")
       .attrs(offerAttributes("div", "workspace"))
@@ -384,7 +381,7 @@ export const ConversationWorkspace = Html.component({
                   ),
               ),
             ),
-          reader,
+          ReadingRegions(h, { key: "reader", view: reader }),
         ),
         ConversationComposer(h, {
           onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },

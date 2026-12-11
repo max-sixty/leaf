@@ -40,7 +40,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { joinMounts, strictRef, type MountJob } from "../lib/effect-helpers.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -55,7 +55,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
-import { ReadingRegion } from "./reading-regions.js";
+import { ReadingRegions } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
   attrs: Readonly<Record<string, string>>;
@@ -526,15 +526,22 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-const drawSourceNode = <Msg>(h: Html.H<Msg>, node: SourceNode): unknown =>
-  typeof node === "string"
-    ? /\S/.test(node)
-      ? h.span
-          .attr("data-lf-authored", "text")
-          .style({ display: "contents" })
-          .children(node)
-      : node
-    : drawElement(h as Html.H<never>, node);
+// The parts that hold the reading regions an authored element's marks name. Each
+// element an entry into the tree (`drawSource`, `drawNodes`) draws owns one
+// `ReadingRegions` instance for itself and what it holds, so a revision that adds or
+// removes a region leaves the element's own mount running.
+type Regions = Component.Headless.Parts<typeof ReadingRegions>;
+
+const drawText = (h: Html.H<never>, text: string) =>
+  /\S/.test(text)
+    ? h.span.attr("data-lf-authored", "text").style({ display: "contents" }).children(text)
+    : text;
+
+const drawHeld = (h: Html.H<never>, node: SourceElement, overrides?: DrawOverrides) =>
+  ReadingRegions(h, {
+    key: node.key,
+    view: (regions) => drawElement(h, node, regions, overrides) as never,
+  });
 
 /** Draw one `SourceElement` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
@@ -557,35 +564,45 @@ export function drawSource<Msg>(
   target: SourceNode | readonly SourceNode[],
   overrides?: DrawOverrides,
 ): unknown {
+  const at = h as Html.H<never>;
+  if (typeof target === "string") return drawText(at, target);
   if (Array.isArray(target))
-    return (target as readonly SourceNode[]).map((node) => drawSourceNode(h, node));
-  if (typeof target === "string") return drawSourceNode(h, target);
-  return drawElement(h as Html.H<never>, target as SourceElement, overrides);
+    return (target as readonly SourceNode[]).map((node) =>
+      typeof node === "string" ? drawText(at, node) : drawHeld(at, node),
+    );
+  return drawHeld(at, target as SourceElement, overrides);
 }
+
+const drawChildren = (h: Html.H<never>, nodes: readonly SourceNode[], regions: Regions) =>
+  nodes.map((node) =>
+    typeof node === "string" ? node : drawElement(h, node, regions),
+  ) as never;
 
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
 export const drawNodes = <Msg>(h: Html.H<Msg>, nodes: readonly SourceNode[]): never =>
   nodes.map((node) =>
-    typeof node === "string" ? node : drawElement(h as Html.H<never>, node),
+    typeof node === "string" ? node : drawHeld(h as Html.H<never>, node),
   ) as never;
 
 const drawElement = (
   h: Html.H<never>,
   node: SourceElement,
+  regions: Regions,
   overrides?: DrawOverrides,
 ): unknown => {
   if (!node.opaque && upgrades(node.tag))
     return SeatFeature.render(h, {
       key: node.key,
       props: { node, overrides },
-      fallback: () => drawPlainElement(h, node, overrides) as never,
+      fallback: () => drawPlainElement(h, node, regions, overrides) as never,
     });
-  return drawPlainElement(h, node, overrides);
+  return drawPlainElement(h, node, regions, overrides);
 };
 
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
+  regions: Regions,
   overrides?: DrawOverrides,
 ) => {
   // An element holding markup and one whose children the tree draws are different
@@ -597,28 +614,22 @@ const drawPlainElement = (
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
     .attrs(attrs)
     .prop("lfSourceNode" as never, node as never);
-  if (node.markup !== undefined && !node.opaque)
-    element = element.prop("innerHTML" as never, node.markup as never);
-  else if (!node.opaque)
-    element = element.children(
-      overrides?.children !== undefined
-        ? (overrides.children as never)
-        : drawNodes(h, node.children),
-    );
-  // The one mount the element takes: the job its markup needs, the reading region its
-  // marks or a widget's overrides name, or both.
-  const job: MountJob | null = node.shadow
-    ? { mount: DeclaredShadow, args: node.shadow }
-    : node.opaque
-      ? { mount: OpaqueMount, args: { markup: node.markup ?? "" } }
-      : node.markup !== undefined && node.tag !== "template"
-        ? { mount: CodeBlock, args: { markup: node.markup } }
-        : null;
+  // The region its marks or a widget's overrides name, held from a part's own layer.
   const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
-  const mount = region
-    ? job
-      ? joinMounts(job, { mount: ReadingRegion, args: { name: region } })
-      : ReadingRegion({ name: region })
-    : job && job.mount(job.args);
-  return mount ? element.onMount(mount as never) : element;
+  if (region !== undefined) element = regions.region(element, { name: region });
+  if (node.shadow)
+    element = element.onMount(DeclaredShadow(node.shadow) as never) as never;
+  if (node.opaque)
+    return element.onMount(OpaqueMount({ markup: node.markup ?? "" }) as never);
+  if (node.markup !== undefined) {
+    element = element.prop("innerHTML" as never, node.markup as never);
+    return node.tag === "template"
+      ? element
+      : element.onMount(CodeBlock({ markup: node.markup }) as never);
+  }
+  return element.children(
+    overrides?.children !== undefined
+      ? (overrides.children as never)
+      : drawChildren(h, node.children, regions),
+  );
 };

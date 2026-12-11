@@ -15,7 +15,7 @@
    it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws one native
    search field for every scope. Native comment editors retain their caret, words and undo
    history in an `Adopt` seat. */
-import { ReadingRegion } from "../readings/reading-regions.js";
+import { ReadingRegions } from "../readings/reading-regions.js";
 import {
   settlementView,
   nextUnreadView,
@@ -635,16 +635,7 @@ export const PresentView = Mount.make(
      ,
   ) => {
     const unmount = args.mountView?.(view) ?? null;
-    // Each view scrolls a reading region of its own, so a landing inside it scrolls the
-    // view rather than the page beneath the fixed panel; the view's one mount holds it.
-    return Effect.scoped(
-      Mount.run(ReadingRegion, {
-        node: view,
-        args: { name: "panel-view" },
-        send: () => Effect.void,
-      }),
-    ).pipe(
-      Effect.andThen(Effect.never),
+    return Effect.never.pipe(
       Effect.ensuring(
         Effect.sync(() => {
           unmount?.();
@@ -1026,10 +1017,13 @@ const stageView = (
   stage                 ,
   callbacks                       ,
   selection                                                                ,
+  regions                                                 ,
 ) => {
   const { body } = stage;
-  const base = h.div
-    .key(stage.openingKey)
+  // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
+  // landing inside it scrolls the view rather than the page beneath the fixed panel.
+  const base = regions
+    .region(h.div.key(stage.openingKey), { name: "panel-view" })
     .class("lf-fp-view")
     .attr("tabindex", "-1")
     .attr("data-lf-nomination", stage.nomination ?? undefined)
@@ -1354,7 +1348,17 @@ export const FloatingPanelView = Html.component({
       .class("lf-fp-stage")
       .children(
         stage
-          ? stageView(h, stage, callbacks, { mode: searchMode, selectedKey: activeKey })
+          ? ReadingRegions(h, {
+              key: stage.openingKey,
+              view: (regions) =>
+                stageView(
+                  h,
+                  stage,
+                  callbacks,
+                  { mode: searchMode, selectedKey: activeKey },
+                  regions,
+                ),
+            })
           : null,
       );
     const editors = h.div.class("lf-fp-editors").children(

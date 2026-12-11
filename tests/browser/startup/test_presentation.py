@@ -7,7 +7,7 @@ import re
 import pytest
 from interact_support import wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, live_url
+from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
     PANEL,
@@ -587,42 +587,51 @@ export default defineWidget('lf-shadow-link', ShadowLink);
 def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a_shift(
     browser, serve
 ):
-    """A box held as a region (`holdReadingRegion`, which the `ReadingRegion` Mount
-    calls) is one from the task that holds it. It is bounded exactly when the
-    stylesheet makes its body scroll, a flowing region is carried by the one containing
-    it, and a scroller change is announced once the new geometry exists. Nothing is
-    told the scroll behavior: a class stands in for the container query that decides it
-    on a page."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
+    """A pane's body is a region from the draw that holds it, named after the pane. It
+    is bounded exactly when the stylesheet makes its body scroll, a flowing region is
+    carried by the one containing it, and a scroller change is announced once the new
+    geometry exists. Nothing is told the scroll behavior: a class stands in for the
+    container query that decides it on a page. A box a package's mount holds
+    (`ReadingRegion`) is named after the nearest element with an id, one in a shadow
+    tree included, and a name its host already gives, or a box in a message, takes an
+    id of this document alone."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Reading regions",
+                '<lf-pane id="outer-host" label="Outer">'
+                '<header><button id="pane-heading">Pane heading</button></header>'
+                '<div id="outer-body"><lf-pane id="preview-host" label="Preview">'
+                '<div id="preview-body">'
+                + "<p>Preview body</p>" * 20
+                + "</div></lf-pane>"
+                + "<p>Outer body</p>" * 20
+                + "</div></lf-pane>",
+                head="<style>"
+                ".held #outer-body { height: 280px; overflow: auto; }"
+                ".held #preview-body { height: 120px; overflow: auto; }"
+                ".held.preview-flows #preview-body { height: auto; overflow: visible; }"
+                "</style>",
+            )
+        ),
+    )
     readings = page.evaluate(
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
-          const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
+          const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
+            import('/vendor/effect-ui.js'), import('/runtime/effect-widget.js')]);
+          // A box a package's own mount holds as a region.
+          const hold = (box, name) => Effect.runFork(Mount.run(ReadingRegion, {
+            node: box, args: {name}, send: () => Effect.void,
+          }).pipe(Effect.scoped));
           const frames = () => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const main = document.querySelector('main');
-          const outer = document.createElement('section');
-          outer.id = 'outer-host';
-          outer.setAttribute('data-lf-scroll-host', 'pane');
-          outer.innerHTML = `
-            <header><button id="pane-heading">Pane heading</button></header>
-            <div id="outer-body" data-lf-scroll="pane">
-              <section id="preview-host" data-lf-scroll-host="preview">
-                <div id="preview-body" data-lf-scroll="preview">
-                  ${'<p>Preview body</p>'.repeat(20)}</div>
-              </section>${'<p>Outer body</p>'.repeat(20)}</div>`;
-          main.append(outer);
+          const outer = document.querySelector('#outer-host');
           const outerBody = outer.querySelector('#outer-body');
           const previewHost = outer.querySelector('#preview-host');
           const previewBody = outer.querySelector('#preview-body');
-          holdReadingRegion(outerBody, 'pane');
-          holdReadingRegion(previewBody, 'preview');
-          const style = document.createElement('style');
-          style.textContent = `
-            .held #outer-body { height: 280px; overflow: auto; }
-            .held #preview-body { height: 120px; overflow: auto; }
-            .held.preview-flows #preview-body { height: auto; overflow: visible; }`;
-          document.head.append(style);
 
           const scrollerName = (scroller) =>
             scroller === document.scrollingElement ? 'document' : scroller.id;
@@ -635,11 +644,8 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
             shifted();
           });
           const nextShift = () => new Promise(resolve => { shifted = resolve; });
-          // Each region is known in the task that held its box, and is named after
-          // its host.
           const outerId = leaf.readingRegionFor(outerBody).id;
           const previewId = leaf.readingRegionFor(previewBody).id;
-          await frames();
           const flow = {
             outer: scrollerName(leaf.effectiveScroller(outerId)),
             preview: scrollerName(leaf.effectiveScroller(previewId)),
@@ -668,41 +674,31 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
             scroll_behavior: leaf.regionScrollBehavior(previewId),
           };
 
-          // Hidden until it is removed below.
           previewHost.hidden = true;
           const { shownRegionBounds } = await window.__lfCheckApi();
           const hiddenBounds = shownRegionBounds(previewId);
+          previewHost.hidden = false;
 
-          // A second box the same host names alike is a region too, under an id of
-          // this document alone: the first keeps the name.
+          const idOf = (box) => leaf.readingRegions().find(({body}) => body === box)?.id;
+          // A second box its host names alike is a region too, under an id of this
+          // document alone: the first keeps the name.
           const twin = document.createElement('div');
           outer.querySelector('header').append(twin);
-          holdReadingRegion(twin, 'pane');
-          const twinId = leaf.readingRegions().find(({body}) => body === twin)?.id;
+          hold(twin, 'body');
+          const twinId = idOf(twin);
           const kept = leaf.readingRegion(outerId).body === outerBody;
           twin.remove();
-
-          // A box that replaces another takes the id the other held, in one task.
-          previewHost.remove();
-          const replacement = document.createElement('section');
-          replacement.id = 'preview-host';
-          replacement.setAttribute('data-lf-scroll-host', 'preview');
-          replacement.innerHTML = '<div>Replacement</div>';
-          outerBody.append(replacement);
-          holdReadingRegion(replacement.firstElementChild, 'preview');
-          const reclaimed = leaf.readingRegion(previewId).host === replacement;
 
           // A region is named after the nearest element with an id, one in a shadow
           // tree included, and a region in a message by this document alone, where a
           // box that is bounded too holds two regions.
-          const idOf = (box) => leaf.readingRegions().find(({body}) => body === box)?.id;
           const staged = document.createElement('section');
           staged.id = 'stage-host';
           const message = document.createElement('div');
           message.className = 'lf-msg-body';
           message.innerHTML = '<section id="in-message" data-lf-bound></section>';
           main.append(staged, message);
-          holdReadingRegion(message.firstElementChild, 'list');
+          hold(message.firstElementChild, 'list');
           // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
           leaf.shadowStage(staged, ['first', 'second'].map((id) => {
             const holder = document.createElement('div');
@@ -711,7 +707,7 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
             return holder;
           }));
           const stagedIds = [...staged.shadowRoot.querySelectorAll('[id] > div')].map(
-            (box) => (holdReadingRegion(box, 'list'), idOf(box)));
+            (box) => (hold(box, 'list'), idOf(box)));
           const messageId = idOf(message.firstElementChild);
           await frames();
           const messageRegions = leaf.readingRegions()
@@ -735,14 +731,11 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
 
           unwatchPhases();
           unwatch();
-          outer.remove();
-          style.remove();
           return {outerId, previewId, flow, held, previewFlows, shifts, hiddenBounds,
-                  kept, twinId, reclaimed, stagedIds, messageId,
-                  messageRegions, phases};
+                  kept, twinId, stagedIds, messageId, messageRegions, phases};
         }"""
     )
-    outer, preview = "lf-region:outer-host:pane", "lf-region:preview-host:preview"
+    outer, preview = "lf-region:outer-host:body", "lf-region:preview-host:body"
     assert (readings["outerId"], readings["previewId"]) == (outer, preview)
     assert readings["flow"] == {
         "outer": "document",
@@ -770,7 +763,6 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
     assert readings["kept"] is True
     this_document = r"lf-region:[\d.]+:\d+"
     assert re.fullmatch(this_document, readings["twinId"]), readings
-    assert readings["reclaimed"] is True
     assert readings["stagedIds"] == ["lf-region:first:list", "lf-region:second:list"]
     assert re.fullmatch(this_document, readings["messageId"]), readings
     assert readings["messageRegions"] == 2
@@ -805,7 +797,6 @@ def test_a_pane_registers_the_body_it_holds_across_moves_and_revisions(browser, 
     result = page.evaluate(
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
-          const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
           const main = document.querySelector('main');
           const pane = document.querySelector('#moving-pane');
           const authored = [...pane.childNodes];

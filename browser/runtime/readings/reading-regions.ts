@@ -20,8 +20,9 @@
    box a region's body for as long as it stands, under the name its args give, and
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. The Mount
    paints the box's `data-lf-scroll` (reach's mark with the region's name), so CSS and
-   reach's sweeps find it (dom/reach.js). A region no view draws, as an imperative
-   owner's, is held directly (`holdReadingRegion`), or registered under an id its owner
+   reach's sweeps find it (dom/reach.js). A box that carries a mount of its own holds
+   its region through the `ReadingRegions` part, which runs the same Mount from a layer
+   of its own. An imperative owner no view draws registers its region under an id it
    composes (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision
@@ -62,7 +63,7 @@
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
-import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { keeps } from "../lib/keeps.js";
 import { stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -660,9 +661,7 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 //   CSS alone.
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
-// An imperative owner whose box no view draws, as a thread card's transcript, holds its
-// region this way until a view draws the box; packages reach only the Mount.
-export function holdReadingRegion(body: Element, name: string) {
+function holdRegion(body: Element, name: string) {
   keeps(body, BODY, name);
   if (!name) return () => {};
   let host = body;
@@ -678,8 +677,8 @@ export function holdReadingRegion(body: Element, name: string) {
 /** The box that scrolls a reading region named `name`, for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
  *  paints its edges. An empty `name` marks a box that scrolls without being a region.
- *  `subject` names what the region shows, as `showReadingSubject` does, once the
- *  draw that shows it has committed. */
+ *  `subject` names what the region shows, once the draw that shows it has committed.
+ *  A box whose own mount is taken holds its region through `ReadingRegions`. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -696,10 +695,40 @@ export const ReadingRegion = Mount.make(
       Effect.sync(() => {
         if (held?.name !== name) {
           held?.stop();
-          held = { name, stop: holdReadingRegion(body, name) };
+          held = { name, stop: holdRegion(body, name) };
         }
         if (subject !== undefined) showReadingSubject(body, subject);
       }),
-    ).pipe(Effect.ensuring(Effect.sync(() => held?.stop())), Effect.as(Component.noop));
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          held?.stop();
+          keeps(body, BODY, null);
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
   },
 );
+
+/** `ReadingRegion` for a box that carries a mount of its own: the `region` part holds
+ *  the region from a layer of the box this component owns, so the region comes and
+ *  goes with the part while the box's own mount runs on. */
+export const ReadingRegions = Html.component({
+  name: "leaf/ReadingRegions",
+  model: Schema.Null,
+  message: Schema.Never,
+  restore: false,
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => ({
+    region: p.part(
+      (box, args: { readonly name: string; readonly subject?: string | null }) =>
+        // Any element: a part over the host-neutral builder types its node `unknown`.
+        box.onMount(
+          ReadingRegion(args) as unknown as Mount.Issued<Component.Noop, never, unknown>,
+        ),
+    ),
+  }),
+});

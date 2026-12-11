@@ -929,33 +929,10 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
         "</lf-owned-scroll>",
     }
     module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import {
-  defineWidget,
-  drawAuthored,
-  ReadingRegion,
-  widgetProps,
-} from '/runtime/effect-widget.js';
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
 
-// The scroller is authored, so the widget's own mount runs the region on it.
-const MarkScroll = Mount.make(
-  'test/OwnedScrollMark',
-  { args: {} },
-  (node) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-owned-scroll');
-      const body = node.querySelector('[data-scroll-body]');
-      if (!host || !body) return Component.noop;
-      host.setAttribute('data-lf-scroll-host', 'body');
-      yield* Mount.run(ReadingRegion, {
-        node: body,
-        args: { name: 'body' },
-        send: () => Effect.void,
-      });
-      return Component.noop;
-    }),
-);
-
+// The authored scroller is the widget's reading region, drawn with its mark.
 const OwnedScroll = Html.component({
   name: 'OwnedScroll',
   props: Schema.Struct(widgetProps),
@@ -965,10 +942,13 @@ const OwnedScroll = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(MarkScroll({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    h.span.attr('data-lf-authored', '').style({ display: 'contents' }).children(
+      (h.props.children ?? []).map((child) =>
+        typeof child !== 'string' && 'data-scroll-body' in child.attrs
+          ? drawSource(h, child, { attrs: { 'data-lf-scroll': 'body' } })
+          : drawSource(h, child),
+      ),
+    ),
 });
 
 export default defineWidget('lf-owned-scroll', OwnedScroll);

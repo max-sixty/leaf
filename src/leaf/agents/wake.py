@@ -20,7 +20,7 @@ from leaf.base.detached import retry_delay
 from leaf.base.harness import claim_harness
 from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
-from leaf.base.service import claim_is_active, page_claim
+from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import turn_closed
 from leaf.log.interaction_log import note as record_observation
 from leaf.records.activity import (
@@ -181,17 +181,30 @@ def _record_wake_failure(
         txn.update_wake(lambda current: mark_failed(current, mark, now=time.time()))
 
 
+def _sibling_nudged(session_id: str, page_dir: Path, ending: str) -> bool:
+    """Whether another claim held by `session_id` already stands `nudged` for
+    `ending`."""
+    target = page_dir.resolve()
+    for sibling in claim_records(session_id):
+        if Path(sibling["page"]).resolve() == target:
+            continue
+        wake = sibling.get("wake")
+        if wake is not None and wake["ending"] == ending and wake["state"] == "nudged":
+            return True
+    return False
+
+
 def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
     """Message the claimant of `page` when nothing else will carry its input, at
-    most once per ending of its turn (with bounded backoff on async failure), and
-    return whether a nudge was sent.
+    most once per ending of its turn across the session's pages (with bounded
+    backoff on async failure), and return whether a nudge was sent.
 
     Nothing carries it when no wait lease is held and the activity fold reads a
     nudge as due (`activity.nudge_due`): the claimant takes no input because its
     turn was seen to end, closed by Stop or interrupted as its harness's record
-    says. Each ending gets one nudge per page (`wake`), so a user ticking several
-    boxes queues one turn rather than several, while a turn interrupted again
-    after a new prompt is messaged again.
+    says. Each ending gets one nudge across the session (`wake`, checked against
+    sibling claims), so a user acting across pages queues one turn rather than
+    several, while a turn interrupted again after a new prompt is messaged again.
 
     Quotes the pending input lazily only when the claimant's harness accepts a
     nudge, so a nudge for owed work goes out with no new page input. Runs under the
@@ -208,6 +221,10 @@ def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
         return False
     present, turn = claimant_reading(page_dir, page.events)
     if not nudge_due(present, turn):
+        if in_due_backoff:
+            _clear_backoff(page, mark)
+        return False
+    if _sibling_nudged(claim["id"], page_dir, mark):
         if in_due_backoff:
             _clear_backoff(page, mark)
         return False

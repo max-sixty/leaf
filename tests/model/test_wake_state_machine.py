@@ -796,3 +796,75 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
         )
         is True
     )
+
+
+def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
+    tmp_path, initialized_page, monkeypatch
+):
+    """When one session holds several pages on the same ended turn, waking from
+    `wake_session` or event admission nudges once by checking sibling claims,
+    without writing `nudged` onto siblings so a sibling's failed nudge never
+    strands another page."""
+    from leaf.records.revisioning import activate_source
+    from leaf.serving import event_endpoint
+
+    sid = "agy-multi-wake-1"
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
+    page_a = initialized_page(tmp_path / "a", ())
+    page_b = initialized_page(tmp_path / "b", ())
+    for page in (page_a, page_b):
+        (page / "index.html").write_text(
+            f"<!doctype html><html><head><title>{page.name}</title></head>"
+            "<body><main><p>hello</p></main></body></html>"
+        )
+        activate_source(page)
+        record_claim(page, id=sid, harness="antigravity", agent="Antigravity")
+        serving(page, 1)
+    sessions_model.prompt_turn(sid, "t1")
+    sessions_model.close_session_turn(sid, "t1")
+
+    append_carried_log_record(
+        page_a, {"kind": "comment", "author": "user", "text": "Comment on A."}
+    )
+    append_carried_log_record(
+        page_b, {"kind": "comment", "author": "user", "text": "Comment on B."}
+    )
+
+    nudges: list[tuple[str, str]] = []
+    callbacks: list = []
+
+    def fake_nudge(self, page, quoted, *, kind="input", on_failure=None, **_kw):
+        nudges.append((page.name, kind))
+        callbacks.append(on_failure)
+        return True
+
+    monkeypatch.setattr(antigravity_model.AntigravityHarness, "nudge", fake_nudge)
+
+    wake_model.wake_session(sid)
+    assert nudges == [("a", "input")]
+    claim_a = service_model.page_claim(page_a)
+    claim_b = service_model.page_claim(page_b)
+    assert claim_a is not None and claim_b is not None
+    assert claim_a["wake"]["state"] == "nudged"
+    assert "wake" not in claim_b
+    assert wake_model.wake_pending_page(page_b) is False
+    assert nudges == [("a", "input")]
+
+    # If A's async nudge fails into backoff, B is not pinned `nudged` and can wake.
+    callbacks[-1](1, "transport down")
+    assert wake_model.wake_pending_page(page_b) is True
+    assert nudges == [("a", "input"), ("b", "input")]
+
+    # A new turn ending resets; admission on A suppresses a duplicate nudge on B.
+    sessions_model.prompt_turn(sid, "t2")
+    sessions_model.close_session_turn(sid, "t2")
+    nudges.clear()
+    status_a, body_a = event_endpoint.accept_event(
+        page_a, {"kind": "comment", "revision": 1, "text": "Second turn on A."}
+    )
+    status_b, body_b = event_endpoint.accept_event(
+        page_b, {"kind": "comment", "revision": 1, "text": "Second turn on B."}
+    )
+    assert (status_a, status_b) == (200, 200), (body_a, body_b)
+    assert nudges == [("a", "input")]

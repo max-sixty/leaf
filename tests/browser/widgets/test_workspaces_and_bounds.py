@@ -1056,79 +1056,103 @@ def test_a_bound_at_its_end_follows_a_rebuilt_feed_until_the_user_scrolls_back(
     assert page.locator("#feed").evaluate("feed => feed.scrollTop") == 200
 
 
-STREAMED_LOG_PAGE = leaf_page(
-    "A log a stream feeds",
+STREAMED_LOG = (
     '<h1 id="t">Deploy</h1><div id="log" data-bound="end" tabindex="0">'
     + "".join(
         f'<p>Entry {n}: <a href="#t">shard {n}</a> copied.</p>' for n in range(30)
     )
     + '<p style="white-space: nowrap">Copied: '
     + "shard-0 " * 60
-    + "</p></div>",
+    + "</p></div>"
+)
+STREAMED_LOG_PAGE = leaf_page("A log a stream feeds", STREAMED_LOG)
+
+# The page's own "Latest" (`jumpToLatest`): in the next animation frame it jumps the log
+# from earlier history to its end, and from the frame after it adds an entry in each
+# frame, as a page that batches what arrives into its frames does, until the last
+# (`lfStream`). The browser tells the page of the jump by a `scroll` event at the
+# rendering update after that frame.
+JUMPING_LOG_PAGE = leaf_page(
+    "A log with a Latest jump",
+    STREAMED_LOG,
+    head="""<script>
+window.jumpToLatest = () => new Promise((jumped) => requestAnimationFrame(() => {
+  const log = document.getElementById('log');
+  log.scrollTop = log.scrollHeight;
+  window.lfJumpedTo = log.scrollTop;
+  window.lfStream = new Promise((done) => {
+    let n = 0;
+    const entry = () => {
+      log.append(Object.assign(document.createElement('p'),
+        {textContent: `Streamed ${n}`}));
+      if (++n < 20) requestAnimationFrame(entry); else done();
+    };
+    requestAnimationFrame(entry);
+  });
+  jumped();
+}));
+</script>""",
 )
 
-# The page's own script jumps the log from earlier history to its end, as a "Latest"
-# control does, in the task of the reader's next key or wheel and before Leaf hears that
-# input: its listeners are registered before Leaf's (`open_page`'s `init_script`), so
-# the browser has yet to tell the page of the jump as Leaf hears the input. From the
-# jump on, an entry arrives in each frame, as on a page that batches what arrives into
-# its frames, and the page awaits the last as `lfStream`.
-JUMP_TO_LATEST = """(() => {
-  const jump = () => {
-    if (!window.lfJumpArmed) return;
-    window.lfJumpArmed = false;
-    const log = document.getElementById('log');
-    log.scrollTop = log.scrollHeight;
-    window.lfJumpedTo = log.scrollTop;
-    window.lfStream = new Promise((done) => {
-      let n = 0;
-      const entry = () => {
-        log.append(Object.assign(document.createElement('p'),
-          {textContent: `Streamed ${n}`}));
-        if (++n < 20) requestAnimationFrame(entry); else done();
-      };
-      requestAnimationFrame(entry);
-    });
-  };
-  addEventListener('keydown', jump, {capture: true});
-  addEventListener('wheel', jump, {capture: true, passive: true});
-})()"""
+# Jump to Latest, recording whether the reader's next input reached the page between
+# the jump and its `scroll` event. Firefox dispatches a key at once and a wheel at its
+# next rendering update, after that update's frame callbacks, so a key waits for the
+# jump to be made (`made`) and a wheel is sent as the jump is asked for.
+JUMP_RECORDING_ORDER = """(made) => {
+  const log = document.getElementById('log');
+  const order = (window.lfOrder = []);
+  log.addEventListener('scroll', () => order.push('scroll'), {once: true});
+  for (const type of ['keydown', 'wheel'])
+    addEventListener(type, () => order.push('input'), {capture: true, once: true});
+  const jumped = window.jumpToLatest().then(() => order.push('jump'));
+  return made ? jumped : null;
+}"""
 
 
 @pytest.mark.parametrize("aim", ["PageUp", "wheel"])
-def test_a_scroll_up_as_a_script_jumps_a_log_to_its_end_takes_the_reader_up(
+def test_a_scroll_up_just_after_a_jump_to_latest_takes_the_reader_up(
     firefox_browser, serve, aim
 ):
-    """A page's script jumps a log a stream feeds from earlier history to its end, and the
-    reader presses PageUp or wheels up before the browser has told the page of the jump.
-    The reader ends above where the jump put them while entries go on arriving. Firefox
-    applies a key's or a wheel's scroll a frame or more after the input, and Leaf's
-    keeper of the log's end writes nothing from the input until that scroll ends
-    (dom/scrolling.js, `aimScroll`). Taken as starting where the page last heard the log
-    stand, before the jump, the input's scroll would end at the jump's own `scrollend`,
-    and the keeper's write of the end for the next entry would cancel it."""
-    page = open_page(
-        firefox_browser,
-        live_url(serve(STREAMED_LOG_PAGE)),
-        init_script=JUMP_TO_LATEST,
-    )
+    """A page's script jumps a log a stream feeds from earlier history to its end in an
+    animation frame, and the reader presses PageUp or wheels up before the browser has
+    told the page of the jump. The reader ends above where the jump put them while
+    entries go on arriving. Firefox applies a key's or a wheel's scroll a frame or more
+    after the input, and Leaf's keeper of the log's end writes nothing from the input
+    until that scroll ends (dom/scrolling.js, `aimScroll`). Taken as starting where the
+    page last heard the log stand, before the jump, the input's scroll would end at the
+    jump's own `scrollend`, and the keeper's write of the end for the next entry would
+    cancel it. An input that reaches the page outside that interval is no case of this,
+    so a run tries up to three times for one inside it, and each such try must take the
+    reader up."""
+    page = open_page(firefox_browser, live_url(serve(JUMPING_LOG_PAGE)))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 900)
     log = page.locator("#log")
     log.focus()
-    log.evaluate("log => log.scrollTo({top: 20, left: 0, behavior: 'instant'})")
-    scroll_settled(page, "#log")
-    page.evaluate("() => { window.lfJumpArmed = true; }")
-    if aim == "wheel":
-        box = log.bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.wheel(0, -300)
-    else:
-        page.keyboard.press(aim)
-    page.evaluate("() => window.lfStream")
-    scroll_settled(page, "#log")
-    stood = log.evaluate("log => ({top: log.scrollTop, jumped: window.lfJumpedTo})")
-    assert stood["top"] < stood["jumped"] - 100, stood
+    box = log.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    inside = ["jump", "input", "scroll"]
+    tries = []
+    while len(tries) < 3 and not any(t["order"] == inside for t in tries):
+        log.evaluate("log => log.scrollTo({top: 20, left: 0, behavior: 'instant'})")
+        scroll_settled(page, "#log")
+        page.evaluate(JUMP_RECORDING_ORDER, aim != "wheel")
+        if aim == "wheel":
+            page.mouse.wheel(0, -300)
+        else:
+            page.keyboard.press(aim)
+        page.evaluate("() => window.lfStream")
+        scroll_settled(page, "#log")
+        tries.append(
+            log.evaluate(
+                """log => ({top: log.scrollTop, jumped: window.lfJumpedTo,
+                  order: window.lfOrder})"""
+            )
+        )
+    assert any(t["order"] == inside for t in tries), tries
+    assert all(t["top"] < t["jumped"] - 100 for t in tries if t["order"] == inside), (
+        tries
+    )
 
 
 def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(

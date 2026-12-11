@@ -736,7 +736,7 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scroll"));
   moving.box.dispatchEvent(new window.Event("scrollend"));
   moving.box.scrollTo({ top: 200 });
-  startReaderScroll(moving.box, { top: 100, left: 0 });
+  startReaderScroll(moving.box, { deltaY: 100, deltaX: 0 });
   assert.equal(browserScrolls(moving.box), true);
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(browserScrolls(moving.box), false);
@@ -746,7 +746,7 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scroll"));
   moving.box.dispatchEvent(new window.Event("scrollend"));
   moving.box.scrollTo({ top: 260 });
-  startReaderScroll(moving.box, { top: -100, left: 0 });
+  startReaderScroll(moving.box, { deltaY: -100, deltaX: 0 });
   moving.box.dispatchEvent(new window.Event("scroll"));
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(readerScrolls(moving.box), true);
@@ -767,6 +767,36 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(readerScrolls(moving.box), false);
   moving.box.remove();
+  // A wheel's way is read on each axis. A script's pan across, unheard, leaves a wheel up
+  // the box's offset across as it stands, and Chromium's move up before the wheel stays
+  // the wheel's own, so that scroll's end ends the reader's sequence.
+  const wide = document.createElement("div");
+  document.body.append(wide);
+  let top = 300;
+  let left = 0;
+  Object.defineProperties(wide, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 400 },
+    clientWidth: { value: 100 },
+    scrollWidth: { value: 400 },
+    scrollTop: { get: () => top },
+    scrollLeft: { get: () => left },
+    scrollTo: {
+      value: (/** @type {ScrollToOptions} */ { top: down = top, left: across = left }) => {
+        top = down;
+        left = across;
+      },
+    },
+  });
+  wide.dispatchEvent(new window.Event("scroll"));
+  wide.dispatchEvent(new window.Event("scrollend"));
+  wide.scrollTo({ left: 200 });
+  wide.scrollTo({ top: 240 });
+  startReaderScroll(wide, { deltaY: -60, deltaX: 0 });
+  wide.dispatchEvent(new window.Event("scroll"));
+  wide.dispatchEvent(new window.Event("scrollend"));
+  assert.equal(readerScrolls(wide), false);
+  wide.remove();
 });
 
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {

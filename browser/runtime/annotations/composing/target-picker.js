@@ -31,6 +31,7 @@ import {
   skipped,
 } from "../../lib/shadow-tree.js";
 import { closeNativeLayer } from "../../dom/layer-stack.js";
+import { hearScrollsAround } from "../../dom/arrivals.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
@@ -252,8 +253,11 @@ export function createTargetPicker({
 
   function visibleTargets() {
     const reading = room();
-    const targets = readTargets()
-      .filter((target) => !inChrome(hintElement(target)))
+    const page = readTargets().filter((target) => !inChrome(hintElement(target)));
+    // Before the test of view, so a target out of view is heard too (dom/arrivals.js,
+    // `hearScrollsAround`).
+    for (const target of page) hearScrollsAround(hintElement(target));
+    const targets = page
       .filter(targetShown)
       .map((target) => ({
         ...target,

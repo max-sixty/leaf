@@ -609,7 +609,10 @@ export function hearScrollsIn(root                       ) {
 hearScrollsIn(document);
 // Hear the scrollers of every shadow tree `node` is drawn in: the trees holding it, and
 // those whose slots it is drawn through, which scroll it though its own root is the
-// document.
+// document. A hint map hears the trees of every member it could show, those out of view
+// included, so a scroll in one, as a page's own component makes, that brings a member
+// into view or takes one out reads the map again once it settles
+// (readings/key-badges/hints.js, `mount`).
 export function hearScrollsAround(node         ) {
   for (let at                 = node; at; at = renderedParent(at)) {
     const root = at.getRootNode();
@@ -722,20 +725,22 @@ export function holdScroll(box         )                             {
 // sequence, and in Firefox, which applies the key's scroll a frame or more later, a
 // keeper's write of a log's end meanwhile cancelled PageUp.
 //
-// Chromium can apply a wheel's scroll before it dispatches the wheel, so a wheel whose
-// way (`wheel`, its deltas) agrees with the move from where the page last heard the box
-// stand (`heardAt`) to where it stands found the box at the heard offset. Read from
+// Chromium can apply a wheel's scroll before it dispatches the wheel, so on each axis
+// where the move from where the page last heard the box stand (`heardAt`) to where it
+// stands goes the wheel's way, the wheel found the box at the heard offset. Read from
 // where the box stands, that wheel's own `scrollend` would end nothing, leaving the box
 // the browser's for the quiet spell after its scroll ended. A move the wheel can't
-// explain, as a wheel up can't explain a box carried down, is a script's or layout's,
-// and the wheel found the box where it stands, as a key does: in Firefox a log a script
-// had jumped to its end otherwise lost the wheel up to its keeper. A clamp that carries
-// the box up keeps its end where the page last heard it, so its `scrollend` ends
-// nothing of a wheel up either.
+// explain on an axis, as a wheel up can't explain a box carried down or across, is a
+// script's or layout's, and on that axis the wheel found the box where it stands, as a
+// key does: in Firefox a log a script had jumped to its end otherwise lost the wheel up
+// to its keeper, and in Chromium a wide log a script had panned across did. How far the
+// box stood from its end goes with the offset it found from the top. A clamp that
+// carries the box up keeps its end where the page last heard it, so its `scrollend`
+// ends nothing of a wheel up either.
 // It returns where the input found the box.
 export function startReaderScroll(
   box         ,
-  wheel                                ,
+  wheel                                        ,
 )
 
 
@@ -743,16 +748,15 @@ export function startReaderScroll(
   {
   placed.delete(box);
   const now = standing(box);
-  const heard = wheel && heardAt.get(box);
-  const along = (moved        , by        ) =>
+  const heard = (wheel && heardAt.get(box)) || now;
+  const along = (moved        , by         = 0) =>
     !moved || Math.sign(moved) === Math.sign(by);
-  const found =
-    heard &&
-    (heard.top !== now.top || heard.left !== now.left) &&
-    along(now.top - heard.top, wheel.top) &&
-    along(now.left - heard.left, wheel.left)
-      ? heard
-      : now;
+  const upright = along(now.top - heard.top, wheel?.deltaY) ? heard : now;
+  const found = {
+    top: upright.top,
+    left: along(now.left - heard.left, wheel?.deltaX) ? heard.left : now.left,
+    fromEnd: upright.fromEnd,
+  };
   sequenceIn(box).reader = found;
   inSequence(box);
   return found;

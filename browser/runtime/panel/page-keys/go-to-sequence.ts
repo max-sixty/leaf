@@ -673,11 +673,8 @@ export function createGoToSequence({
         // orders the more specific meaning first, so skip already-claimed or detached
         // elements before paying for layout or visibility checks.
         if (seen.has(member) || !member.isConnected) continue;
-        // A member drawn in a shadow tree, as a link slotted into a page's own
-        // component is, moves with that tree's scrollers, whose scroll events stay in
-        // the tree. The trees of every member are heard, members out of view included,
-        // so a scroll in one that brings a member into view or takes one out reads the
-        // map again once it settles (readings/key-badges/hints.js, `mount`).
+        // Before any test of view, so a member out of view is heard too
+        // (dom/arrivals.js, `hearScrollsAround`).
         hearScrollsAround(member);
         // A member whose box shares no pixel with the window is unseen, as `badgeBox`
         // would find, and reading its box costs less than any test below, each of which

@@ -319,7 +319,7 @@ export function aimScroll(box: Element, event: Event) {
   const was = readerScrolls(box) ? asked.get(box) : undefined;
   const { top } = startReaderScroll(
     box,
-    event instanceof WheelEvent ? { top: event.deltaY, left: event.deltaX } : undefined,
+    event instanceof WheelEvent ? event : undefined,
   );
   // A wheel heads down or up where it moves that way more than across, as a trackpad's
   // scroll down does though it drifts across a little. The keeper's write of the end

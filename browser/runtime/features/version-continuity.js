@@ -47,6 +47,7 @@
  * changed height.
  */
 import { inputs } from "../base/inputs.js";
+import { authorWrote } from "../base/ui-marks.js";
 import { pointerAt, restorePointer } from "../base/pointer.js";
 import {
   afterSettling,
@@ -81,12 +82,7 @@ import {
   fragmentTarget,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
-import {
-  elementById,
-  focusInPage,
-  inPage,
-  pageDocument,
-} from "../readings/passages.js";
+import { focusInPage, inPage, pageDocument } from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   blocksOnScreen,
@@ -120,7 +116,7 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { captureCarry, documentState, restoreCarry } from "../records/carry.js";
+import { captureCarry, restoreCarry, standingFor } from "../records/carry.js";
 
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 
@@ -261,18 +257,24 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const records = captureCarry(pageDocument(), getAuthoredSource()).records;
-    const content = {
-      obligationCurrentLocation: null,
-      comparison: selectedBase(),
-      pointer: pointerAt(),
-      revision,
-    };
-    if (!anchoringIsReady()) return { ...content, carry: documentState(records) };
+    // The controls with an id `captureCarry` names, and the others the user changed, by
+    // their place among the page's editables (base/document-inputs.js), which a reload
+    // to this revision or a newer one keeps finding as a document's own handoff does.
+    const among = inputs.editables(pageDocument(), authorWrote);
+    const records = [
+      ...captureCarry(pageDocument(), getAuthoredSource()).records,
+      ...among
+        .filter((node) => !node.id && inputs.edited(node))
+        .map((node) => inputs.carried(node, among, null)),
+    ];
+    const content = { comparison: selectedBase(), pointer: pointerAt(), revision };
+    if (!anchoringIsReady())
+      return { ...content, carry: inputs.documentState(records) };
     return {
       ...content,
-      view: { ...captureView(), page: null },
-      ...captureEditingContinuity(),
+      // Where the user was beyond the controls' focus and caret, which a document
+      // whose runtime never started can't read, and hands on as `null` (prepaint.js).
+      place: { view: { ...captureView(), page: null }, ...captureEditingContinuity() },
       carry: records,
       // The entry the user left, where the handoff's place belongs (`installArrival`).
       entry: window.navigation?.currentEntry?.key ?? null,
@@ -1040,8 +1042,10 @@ export function createVersionContinuity({
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
     // a revision no newer than this one. One from a document whose runtime never
-    // started, which no handoff had come to, names no revision: it carries only the
-    // controls the user changed there.
+    // started, which no handoff had come to, names no revision: it carries the controls
+    // the user changed there, and where they acted there, the one focus was on, as all
+    // it knows of where they were (`place` null).
+
 
 
 
@@ -1196,14 +1200,14 @@ export function createVersionContinuity({
           : null,
     );
     const unchanged = (records                                           ) =>
-      (records ?? []).filter(({ id }) => {
-        const node = elementById(id, pageDocument());
+      (records ?? []).filter((record) => {
+        const node = standingFor(record);
         return !node || !inputs.edited(node);
       });
     const initialCarry = handoff
       ? placed
         ? handoff.carry
-        : documentState(handoff.carry)
+        : inputs.documentState(handoff.carry)
       : (restoration.record?.controls ?? null);
     const restoreCarryScroll =
       initialCarry &&
@@ -1222,8 +1226,11 @@ export function createVersionContinuity({
     const landArrival = (returnToRecord                                           ) =>
       landContinuity(async () => {
         if (currentIntent()) {
-          if (placed) {
-            restoreView(placed.view, currentIntent);
+          // A handoff from a document whose runtime never started puts back only focus
+          // and its caret, which it did as the document arrived (`place` null).
+          const place = placed?.place;
+          if (place) {
+            restoreView(place.view, currentIntent);
             restoreCarryScroll?.();
             // A reply being written keeps its session open across the record's return, so
             // the record's claim opens its thread where the session stands, a resolved
@@ -1233,9 +1240,9 @@ export function createVersionContinuity({
             // Focus on a control of the page's own, with its caret, is the handoff's to
             // put back, which it did as the document arrived (`restoreCarry`), not the
             // record's (records/history.js, `returnTo`).
-            await keepReplySession(placed, async () => {
+            await keepReplySession(place, async () => {
               await returnToRecord(arrival.returnsRecordFocus);
-              await restoreEditingContinuity(placed, currentIntent);
+              await restoreEditingContinuity(place, currentIntent);
             });
           } else await returnToRecord(arrival.returnsRecordFocus);
           // A URL aimed somewhere has already landed there (`landFragment`).

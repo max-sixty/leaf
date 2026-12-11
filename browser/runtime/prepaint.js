@@ -99,6 +99,7 @@
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     source.replaceWith(fragment);
+    putBack();
   };
   const fault = (
     reason        ,
@@ -278,10 +279,7 @@
   // back on departure or tab hide through `handOnWith`.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  const handoff
-
-
-           = (() => {
+  const handoff                                                       = (() => {
     const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
@@ -295,31 +293,59 @@
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  // Prepaint is an inline classic `<script>` that runs before ES modules load — and
-  // specifically runs this handoff on startup failure when `records/carry.js` failed to
-  // load — so it cannot import `captureCarry`. Keep this fallback minimal (`{id, name,
-  // state}`) so edits typed into a revealed startup-failure fallback survive recovery.
-  const changedState = (node         ) => {
-    const state = inputs.controlState(node);
-    return { id: node.id, name: node.localName, ...(state && { state }) };
+  // A document whose runtime never starts shows the page as its author wrote it, once a
+  // fault reveals it (`revealSource`), and hands on, until the runtime says what it
+  // hands on (`handOnWith`), what the user changed there: each of the page's editables
+  // they changed (base/document-inputs.js), by its id or else its place, and the one
+  // focus is on, with the caret. Their input ends where the handoff it was given puts
+  // them back (`place`), as an arrival's does (features/version-continuity.js), so the
+  // handoff then puts them back at this entry and in that control, and carries of what
+  // it was given only the state of the controls they didn't change here.
+  const standing = (record                , among           ) => {
+    const node = record.at
+      ? inputs.atPlace(record.at, among)
+      : record.id === undefined
+        ? null
+        : document.getElementById(record.id);
+    return node?.localName === record.name ? node : null;
   };
   let handingOn                      = () => {
-    const changed = [...document.querySelectorAll("[id]")].filter((node) =>
-      inputs.edited(node),
-    );
+    const among = inputs.editables(document);
+    const acted = inputs.count !== inputs.away;
+    const focus = acted ? document.activeElement : null;
+    const changed = among.filter((node) => inputs.edited(node) || node === focus);
     if (!handoff && !changed.length) return null;
+    const kept = (handoff?.carry ?? []).filter((record) => {
+      const node = standing(record, among);
+      return !node || !inputs.edited(node);
+    });
     return {
       ...handoff,
+      ...(acted && {
+        place: null,
+        entry: window.navigation?.currentEntry?.key ?? null,
+      }),
       carry: [
-        ...(handoff?.carry ?? []).filter(({ id }) => {
-          const node = document.getElementById(id);
-          return !node || !inputs.edited(node);
-        }),
-        ...changed.map(changedState),
+        ...(acted ? inputs.documentState(kept) : kept),
+        ...changed.map((node) => inputs.carried(node, among, focus)),
       ],
-      ...(inputs.count !== inputs.away && { entry: null }),
     };
   };
+  // What the handoff carries goes back into the page a fault reveals, as a runtime
+  // that started would put it back: each control's state, and focus with its caret
+  // where the handoff puts the user back here and they haven't acted since.
+  function putBack() {
+    const among = inputs.editables(document);
+    for (const record of handoff?.carry ?? []) {
+      const node = standing(record, among);
+      if (node && record.state) inputs.putControlState(node, record.state);
+    }
+    if (!handedFocus || !placesUser() || inputs.count !== inputs.away) return;
+    const node = standing(handedFocus, among);
+    if (!(node instanceof HTMLElement)) return;
+    node.focus();
+    if (handedFocus.caret) inputs.putCaret(node, handedFocus.caret);
+  }
   const handOn = (value               ) =>
     tabStore.set(
       HANDOFF_KEY,

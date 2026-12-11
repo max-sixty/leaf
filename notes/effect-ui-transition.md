@@ -143,13 +143,16 @@ exempts a boundary only where the census would otherwise count it.
 - **A failed entry and the earliest input** (`prepaint.ts`, `bootstrap.ts`,
   `base/document-inputs.ts`): when the entry module fails to load, delivery shows the
   authored content and a failure notice. Before the root starts, it records the user's
-  input. It must keep edits to a revealed fallback through recovery; today recovery
-  keeps only the values of inputs with an `id`, losing a name-only input's words, a
-  `contenteditable`'s edits and the caret, and every edit when the replacement entry
-  also fails. The running app's code in these scripts (the storage bus, root styling,
-  focus predicates, the sample message queue, input fan-out) moves with the composition
-  root. _Ends:_ delivering readable HTML directly retires the reveal; the root keeping
-  or adopting the live controls retires the edit handoff.
+  input, and recovery's reload hands every editable the user changed in the revealed
+  page, and the caret, to the next document, which puts them back into its own revealed
+  page or its root's first draw. The running app's code in these scripts (the storage
+  bus, root styling, focus predicates, the sample message queue, input fan-out) moves
+  with the composition root. _Ends:_ delivering readable HTML directly retires the
+  reveal. The edit handoff is the one a running page's reload hands on too, so it stays
+  while a server running another Leaf delivers a new document; a root adopting the live
+  controls (Effect UI's hydration, which needs the server to render the page with
+  Effect UI) would spare only the reload after a failed load from the same server, and
+  not in WebKit, which keeps a module that failed to load failed for the document's life.
 - **Facts that expire during dispatch** (`dom/press.ts`, `dom/scrolling.ts`,
   `dom/motion.ts`, `dom/geometry.ts`): a scoped native handler captures an event's
   composed path, which is empty once dispatch ends, or suppresses a claimed release

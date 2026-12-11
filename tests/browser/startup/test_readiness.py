@@ -655,6 +655,25 @@ def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     expect(page.locator("#days")).to_have_values(["Mon", "Wed"])
 
 
+def test_words_in_a_field_the_page_names_only_by_name_or_a_box_it_made_editable_ride_a_reload(
+    browser, serve
+):
+    """Words the user typed into a field the page names only by `name`, and into a box
+    it made editable, come back after a reload Leaf asks for, as a field's the page
+    names by `id` do."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#town").fill("Paris")
+    page.locator("[contenteditable] p").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    page.evaluate("document.activeElement.blur()")
+    restart_under_another_runtime(page, serve)
+    expect(page.locator('[name="who"]')).to_have_value("Grace")
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator("[contenteditable]")).to_have_text("Notes for Monday")
+
+
 def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
     browser, serve
 ):
@@ -775,13 +794,46 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
     page.remove_listener("request", navigated)
 
 
-def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
-    browser, serve
+# Every kind of editable a page can author, none of which the browser keeps a value of
+# across a reload: a field the page names by `id`, one it names only by `name`, and a
+# box the page made editable, which holds words of its own.
+EVERY_EDITABLE = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Town <input id="town"></label></p>'
+    '<p><label>Name <input name="who"></label></p></form>'
+    '<div contenteditable="true"><p>Notes</p></div>'
+)
+
+# Where the user's caret stands: the editable that holds focus, and the caret's place
+# in its words.
+CARET = """() => {
+  const active = document.activeElement;
+  if (active?.isContentEditable) {
+    const {anchorNode, anchorOffset, isCollapsed} = getSelection();
+    return {in: "box", words: anchorNode?.textContent, at: anchorOffset, isCollapsed};
+  }
+  return {
+    in: active?.id || active?.getAttribute("name") || active?.localName,
+    at: active?.selectionStart ?? null,
+    end: active?.selectionEnd ?? null,
+  };
+}"""
+
+
+@pytest.mark.parametrize("replacement", ["starts", "fails too"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("caret", ["field", "box"])
+def test_startup_recovery_keeps_every_edit_and_the_caret(
+    request, serve, engine, replacement, caret
 ):
-    """Words the user typed into a page whose module failed on its way, which no reload
-    had handed anything, come back after startup recovery reloads it."""
-    url = live_url(serve(leaf_page("Restarted", NAME_AND_TOWN)))
-    page = open_page(browser, url)
+    """Words the user typed into the readable page a failed entry module leaves come
+    back, with the caret where they left it, in the document startup recovery reloads:
+    in a field the page names by `id`, in one it names only by `name`, and in a box it
+    made editable. Where that document's entry fails too, its readable page holds them,
+    as where it starts. The engine decides what a departure writes and where focus and
+    the caret land, so each runs the case."""
+    url = live_url(serve(leaf_page("Restarted", EVERY_EDITABLE)))
+    page = open_page(request.getfixturevalue(engine), url)
     documents = {"count": 0}
     held, failed = [], []
 
@@ -790,7 +842,7 @@ def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
             documents["count"] += 1
 
     def lose(route):
-        if documents["count"] == 1 and not failed:
+        if documents["count"] == 1 or replacement == "fails too":
             failed.append(route.request.url)
             route.abort("internetdisconnected")
         else:
@@ -809,19 +861,49 @@ def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
     page.on("request", navigated)
     page.route("**/runtime/base/rendering.js", lose)
     page.route("**/registry.json", probe)
-    with page.expect_navigation(wait_until="commit"):
-        page.goto(url, wait_until="commit")
+    page.goto(url, wait_until="commit")
     holding(page, held, 1, "startup recovery's probe")
-    page.locator("#who").fill("Grace")
+    notice = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    expect(notice).to_be_visible()
+    page.locator("#town").click()
+    page.keyboard.type("Paris")
+    box = page.locator("[contenteditable]")
+    box.click()
+    page.evaluate(
+        """() => getSelection().collapse(
+          document.querySelector("[contenteditable] p").firstChild, 5)"""
+    )
+    page.keyboard.type(" for Monday")
+    page.locator('[name="who"]').click()
+    page.keyboard.type("Grace")
+    if caret == "box":
+        box.click()
+        page.evaluate(
+            """() => getSelection().collapse(
+              document.querySelector("[contenteditable] p").firstChild, 5)"""
+        )
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    left = page.evaluate(CARET)
+    assert left["in"] == ("box" if caret == "box" else "who"), left
     with page.expect_navigation(wait_until="commit"):
         held.pop().continue_()
-    wait_until_ready(page)
+    if replacement == "starts":
+        wait_until_ready(page)
+    else:
+        page.wait_for_function("() => !document.getElementById('lf-source')")
+        expect(notice).to_be_visible()
     page.unroute("**/runtime/base/rendering.js")
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)
-    assert len(failed) == 1, failed
+    assert len(failed) == (1 if replacement == "starts" else 2), failed
     take_browser_errors(page)
-    expect(page.locator("#who")).to_have_value("Grace")
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator('[name="who"]')).to_have_value("Grace")
+    expect(box).to_have_text("Notes for Monday")
+    page.wait_for_function(
+        f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
+    )
 
 
 @pytest.mark.parametrize("arrives", ["back at its entry", "at another entry"])

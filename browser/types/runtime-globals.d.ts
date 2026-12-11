@@ -3,7 +3,23 @@ type ControlState =
   | { open: boolean }
   | { checked: boolean }
   | { chosen: string[] }
-  | { value: string };
+  | { value: string }
+  | { markup: string };
+
+/** Where a control without an `id` stands among the page's editables like it. */
+type ControlPlace = [like: string, nth: number];
+
+/** A control a reload carries, named by its `id` or else its place (`at`), with its tag
+ * (`name`), its state, and whether focus was on it, with the caret. */
+interface CarriedControl {
+  id?: string;
+  at?: ControlPlace;
+  name: string;
+  state?: ControlState;
+  focus?: boolean;
+  part?: string;
+  caret?: import("../runtime/base/held-place.js").Caret;
+}
 
 /** Document input vocabulary and intent, from the earliest installed owner. */
 interface DocumentInputs {
@@ -13,6 +29,23 @@ interface DocumentInputs {
   holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
+  putControlState(node: Element, state: ControlState): void;
+  /** Where the user is inside a control, which another document can read back. */
+  readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
+  putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
+  /** The page's editables under `root` the author wrote, in document order. */
+  editables(root: ParentNode, wrote?: (node: Element) => boolean): Element[];
+  atPlace(place: ControlPlace, among: readonly Element[]): Element | null;
+  /** How a reload carries `node`, one of `among`, focus on it where it is `focus`. */
+  carried(
+    node: Element,
+    among: readonly Element[],
+    focus: Element | null,
+  ): CarriedControl;
+  /** What `records` carry of the document itself, without where the user was in it. */
+  documentState(
+    records: readonly CarriedControl[] | null | undefined,
+  ): CarriedControl[];
   readonly count: number;
   readonly away: number;
   readonly entered: number;
@@ -108,11 +141,7 @@ interface Window {
     readonly handoff: object | null;
     /** The carried record of the control of the page's own the handoff puts focus back
      * in (prepaint.js). */
-    readonly handedFocus: {
-      id: string;
-      state?: { value?: string };
-      caret?: [number, number, ...unknown[]];
-    } | null;
+    readonly handedFocus: CarriedControl | null;
     /** Whether the handoff puts the user back where they were, here (prepaint.js). */
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */

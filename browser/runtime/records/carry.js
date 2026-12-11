@@ -9,7 +9,11 @@
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing.
+ * and drawing. Other unnamed elements and changed tags carry nothing here. A reload's
+ * handoff adds each other control the user changed, named by its place among the
+ * editables like it that the author wrote (`at`, base/document-inputs.js, `carried`),
+ * as a document whose runtime never started names every control it hands on
+ * (prepaint.js, `handingOn`), and restore finds those too.
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -28,8 +32,9 @@
  * Restoring this state creates no event and leaves draft values unsent.
  *
  * Which state a control carries, and how it goes back, is base/document-inputs.js's
- * (`controlState`, `putControlState`): contenteditable markup and file-input values
- * carry none.
+ * (`controlState`, `putControlState`), as is how a caret is read and put back
+ * (`readCaret`, `putCaret`): an editable box carries its markup, and a file input
+ * nothing.
  * Modules restore their own stored state, such as tabs and drafts, through their own
  * lifecycles. `features/version.js` and `features/version-continuity.js` own when capture
  * and restoration run for each install, and which records a reload's arrival restores
@@ -55,6 +60,7 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
+import { authorWrote } from "../base/ui-marks.js";
 import {
   closestAcross,
   hostIn,
@@ -76,30 +82,7 @@ import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selecto
 // the host.
 const partOwner = (part         ) => closestAcross(upFrom(part), "[id]");
 
-const { controlState, holdsTick, holdsValue } = inputs;
-
-// A select takes back the chosen options it still has. Where it has none of them, as
-// after a revision that took the chosen option away, it keeps what it shows. A control
-// already holding the state is left unwritten, since a reload puts the state back
-// twice, around the page's own startup scripts (features/version-continuity.js).
-function putControlState(
-  node         ,
-  state                                              ,
-) {
-  if (node instanceof HTMLDetailsElement && "open" in state) {
-    if (node.open !== state.open) node.open = state.open;
-  } else if (node instanceof HTMLSelectElement && "chosen" in state) {
-    const chosen = new Set(state.chosen);
-    const options = [...node.options];
-    if (chosen.size && !options.some((option) => chosen.has(option.value))) return;
-    for (const option of options)
-      if (option.selected !== chosen.has(option.value))
-        option.selected = chosen.has(option.value);
-  } else if (holdsTick(node) && "checked" in state) {
-    if (node.checked !== state.checked) node.checked = state.checked;
-  } else if (holdsValue(node) && "value" in state && node.value !== state.value)
-    node.value = state.value;
-}
+const { controlState, putControlState } = inputs;
 
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
@@ -259,12 +242,8 @@ function keyedFocus(
   );
 }
 
-
-
-
-
-
-
+// A record names its element by its id, or, in a reload's handoff, by its place among
+// the page's editables (`at`).
 
 
 
@@ -306,14 +285,17 @@ export function captureCarry(root            , authored            ) {
   return { records, held };
 }
 
-// What records carry of the document itself, the state of its controls, which a Back
-// within one document keeps too, without where the user was in it, focus, caret and
-// scroll offsets, which belong to the entry the records were read on
-// (features/version-continuity.js, `installArrival`).
-export const documentState = (
-  records                                           ,
-)                =>
-  (records ?? []).map(({ id, name, state }) => ({ id, name, ...(state && { state }) }));
+// The element standing for `record` in the page now, or null: the element with its id,
+// or at its place among the editables the author wrote, where its tag is the record's.
+export function standingFor(record             ) {
+  const page = pageDocument();
+  const node = record.at
+    ? inputs.atPlace(record.at, inputs.editables(page, authorWrote))
+    : record.id === undefined
+      ? null
+      : elementById(record.id, page);
+  return node?.localName === record.name ? node : null;
+}
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after
@@ -328,15 +310,11 @@ export function restoreCarry(
   held                               = new Map(),
   handoffFocus                                = (move) => move(),
 ) {
-  const standing = (record             ) => {
-    const node = elementById(record.id, pageDocument());
-    return node?.localName === record.name ? node : null;
-  };
   const positions                = [];
   for (const record of records ?? []) {
-    const arrived = standing(record);
+    const arrived = standingFor(record);
     if (!arrived) continue;
-    const kept = arrived === held.get(record.id);
+    const kept = record.id !== undefined && arrived === held.get(record.id);
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
       putControlState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.
@@ -354,7 +332,7 @@ export function restoreCarry(
     handoffFocus(() => {
       for (const record of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const arrived = standing(record);
+        const arrived = standingFor(record);
         const target = arrived && keyedFocus(arrived, record);
         if (target)
           focusDestination(
@@ -367,7 +345,7 @@ export function restoreCarry(
   restoreFocus(false);
   return () => {
     for (const record of positions) {
-      const arrived = standing(record);
+      const arrived = standingFor(record);
       if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
       setScroll(arrived, {
         top: record.scrollTop || arrived.scrollTop,

@@ -255,9 +255,10 @@ class ClaudeCodeHarness(EnvironmentHarness):
         """Claude Code's Stop hook lists in `background_tasks` the session's
         background work in flight, running or pending, a stopped agent's own
         commands among it (measured at 2.1.339), and an empty list where there is
-        none; a payload without the key says nothing. Its record can't say this
-        across a turn's opening, which dates its `busy` afresh
-        (`claude_code_live_turn`)."""
+        none; a payload without the key says nothing. Its record keeps `busy`'s
+        date through a turn's close and opening while an agent works on, but work a
+        command alone carries changes its status, and so its date, at each
+        (`activity._work_carries`)."""
         if "background_tasks" not in payload:
             return None
         return bool(payload["background_tasks"])

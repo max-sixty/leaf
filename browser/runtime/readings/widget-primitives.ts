@@ -3,6 +3,7 @@
 import {
   Command as UiCommand,
   Equal,
+  Equivalence,
   Html,
   Schema,
   UiSchema,
@@ -65,10 +66,11 @@ export const DrawingScope = Html.component({
  *  makes a record of its own, which compares by reference: Effect's `Equal` finds two
  *  `Error`s with the same message equal, so the seat would otherwise not hear a new view
  *  whose failure reads like the one before it. */
-export type Failure = { readonly attempt: number; readonly reason: unknown };
-export const FailureRef = strictRef<Failure>(
-  (value): value is Failure => typeof value === "object" && value !== null,
-);
+export const FailureRef = Schema.Struct({
+  attempt: Schema.Number,
+  reason: Schema.Unknown,
+}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+export type Failure = typeof FailureRef.Type;
 
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,

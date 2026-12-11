@@ -808,7 +808,7 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
-  // The failure the seat last told the page of, until the widget next draws.
+  // The failure the seat last told the page of, while a failure stands.
   told: Schema.NullOr(FailureRef),
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
@@ -854,10 +854,10 @@ const failureStanding = (
   failureIn(reports) ??
   (hostError === null ? null : { attempt: -1, reason: hostError });
 
-// The seat tells the page of each value a try of the widget throws once, until the
-// widget next draws: a reading that leaves a failure as it was tells nothing, nor does a
-// module whose cached failure another seat's mount shows again, and each try that fails
-// is told, whatever it threw.
+// The seat tells the page of each value a try of the widget throws once while a failure
+// stands: a reading that leaves a failure as it was tells nothing, nor does a module
+// whose cached failure another seat's mount shows again, and each try that fails is
+// told, whatever it threw. A failure that goes and comes back is told again.
 const toldBefore = (told: Failure | null, failure: Failure) =>
   told !== null &&
   told.attempt === failure.attempt &&
@@ -1326,17 +1326,14 @@ const SeatRoot = Html.component({
   }),
   update: {
     PresentationChanged: ($) => {
-      const ext = $.reads.external;
       const reports = $.reads.presentation;
-      const hostError = $.reads.host.error;
-      const rendered =
-        !failureIn(reports) && ($.model.rendered || canRenderNow(ext, reports));
-      const drawn = seatStatus({ ...$.model, rendered }, ext, reports, hostError);
-      const failure = failureStanding(reports, hostError);
+      const failure = failureStanding(reports, $.reads.host.error);
       const tell = failure && !toldBefore($.model.told, failure) ? failure : null;
       const next = $.evolve({
-        rendered,
-        told: drawn === "rendered" ? null : (tell ?? $.model.told),
+        rendered:
+          !failureIn(reports) &&
+          ($.model.rendered || canRenderNow($.reads.external, reports)),
+        told: failure && (tell ?? $.model.told),
       });
       return tell ? next.run(ReportFailure.make({ reason: tell.reason })) : next;
     },

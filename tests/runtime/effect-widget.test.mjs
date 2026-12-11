@@ -1560,13 +1560,69 @@ test("a module whose load failed once is reported once for each widget of its ta
       await whenApplicationPresented();
     }
     await lazyWidgetFor(tag).preload();
-    await settled();
     assert.equal(errors.length, 4);
     assert.equal(new Set(errors).size, 1);
     for (const tree of trees)
       assert.equal(tree.host.querySelector(tag)?.hasAttribute("data-lf-failed"), true);
   } finally {
     for (const tree of trees) tree.close();
+  }
+});
+
+// A widget that holds the page's presentation and sets a mark Leaf refuses on `<tag>`
+// while its value is "bad".
+const Marked = Html.component({
+  name: "Marked",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    contents(h, [
+      HoldPresentation(h, { key: "hold" }),
+      MarkHost(h, {
+        key: "host",
+        props: { attrs: h.props.value === "bad" ? { "data-custom": "1" } : {} },
+      }),
+      h.output.children(h.props.value ?? ""),
+    ]),
+});
+
+test("a refused mark that a widget withdraws and sets again is told again", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Marked, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const id = `marked-${tags}`;
+  // The widget holds the page's presentation, which would hold each delivery too.
+  const deliver = async (/** @type {string} */ value) => {
+    void pushData({ [id]: value });
+    await settled();
+  };
+  await deliver("bad");
+  /** @type {unknown[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(errors.length, 1);
+    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    await deliver("good");
+    assert.equal(el()?.querySelector(".lf-error"), null);
+    await deliver("bad");
+    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    assert.equal(errors.length, 2);
+  } finally {
+    mountedTree.close();
   }
 });
 

@@ -6,6 +6,7 @@ import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
+    record_claim,
     working,
 )
 from playwright.sync_api import expect
@@ -48,6 +49,7 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
     are not kinds and stay out of the region."""
     url = serve(SUGGESTION_PAGE)
     # The agent has the page in hand when the user opens it.
+    record_claim(serve.page_dir)
     working(serve.page_dir, "Writing the page")
     page = open_page(browser, url)
     live = page.locator(".lf-live")

@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from interact_support import append_carried_log_record, declare_work
+from interact_support import append_carried_log_record, declare_work, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SEATED_OBLIGATION_PAGE,
@@ -85,6 +85,7 @@ def test_live_news_keeps_the_reading_draft_in_the_thread_being_written_in(
         assert target
         return target["y"]
 
+    record_claim(serve.page_dir)
     declare_work(serve.page_dir, "Checking the order of these jobs", item=root["id"])
     told(page)
     expect(panel_field(page)).to_have_attribute(

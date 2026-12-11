@@ -60,32 +60,24 @@
    stage inside a page script's or a package's own closed root is heard only by records
    of its own, and moving that root's host neither arrives nor leaves what the stage
    holds. No scroll or scroll end crosses a shadow boundary either, so this module hears
-   the document's and every stage's, and those of any other tree a module enrolls (`hearScrollsIn`). A
-   protocol event dispatched without the options that carry it to Leaf's listeners is
-   lost the same way, in silence, so the document and each stage report one
-   (`reportUnheardIn`). Its
-   writes include the reading of the page with boxes scrolled elsewhere and put back in
-   one task (`readScrolled`).
+   the document's and every stage's, and those of any other tree a module enrolls
+   (`hearScrollsIn`), as the margin enrolls its targets' trees and an armed Go-to map its
+   members'. A protocol event dispatched without the options that carry it to Leaf's
+   listeners is lost the same way, in silence, so the document and each stage report one
+   (`reportUnheardIn`). Its writes include the reading of the page with boxes scrolled
+   elsewhere and put back in one task (`readScrolled`).
 
-   A script's write of a box's scroll offset is heard as it is made, whichever script
-   makes it: this module wraps the browser's own entry points for one, `scrollTo`,
-   `scroll` and `scrollBy` on an element and on the window, the `scrollTop` and
-   `scrollLeft` setters, and `scrollIntoView`, which writes the offsets of the boxes
-   that scroll its target (`heardWrite`). The platform tells a page of a write only by a
-   `scroll` event at the next rendering update, which for a write made in a frame
-   callback or a resize delivery comes after that frame has painted, and the event says
-   a box moved, never that a script moved it. Heard only there, a write is nobody's
-   until that event and the browser's own motion from it to its `scrollend`
-   (`browserScrolls`): a strip a script scrolled in a frame callback painted that frame
-   without the mark on the edge its content had passed (reach.js), no scroll was under
-   way and none was waiting to be drawn (`scrolling`, `scrollDrawn`), in Chromium 159
-   and Firefox 159. A function of Leaf's own for the write (`setScroll`) closes that
-   only for the code that imports it, which a page's script and another vendor's
-   component never do. The wrap changes nothing a call does; it records the move the
-   call made (`wrote`). Every other scroll is still heard by its events alone: a smooth
-   write, which moves the box later, and a reveal made any other way, as a focus or a
-   fragment makes one. So in a shadow tree nobody enrolled, whose events this
-   module doesn't hear, a write's scroll ends after the quiet spell and a smooth one
+   The runtime's own write of a box's scroll offset (`setScroll`) is heard as it is
+   made. Any other script's write, a package's, a page's or another vendor's
+   component's, is heard as the browser tells the page of it: by a `scroll` event at the
+   next rendering update, with the `scrollend` of an instant write in the same update.
+   The event says that a box moved, not that a script moved it, so the box is the
+   browser's from that event to its `scrollend` (`browserScrolls`), and nothing waits for
+   such a write to be drawn (`scrollDrawn`). The event for a write made in a frame
+   callback or a resize delivery comes after that frame has painted, so the mark on the
+   edge the box's content has passed (reach.js) shows a frame late. The maintainer chose
+   that frame over wrapping the browser's scroll calls for every script. In a shadow
+   tree nobody enrolled, whose events this module doesn't hear, another script's write
    goes unheard.
 
    This module is the stages' one registry (`liveStages`), held weakly: a stage outlives
@@ -495,7 +487,8 @@ function announceScroll(box: Element | null) {
 }
 // Put a box at an offset at once, the runtime's own write, and publish the position that
 // will paint. Native scroll events arrive too late for writes in an animation frame or
-// resize delivery.
+// resize delivery. A write that moved the box leaves it where the runtime put it
+// (`placed`), and readers of the whole scene wait for it to be drawn (`scrollDrawn`).
 //
 // A write that would leave the box where it stands writes nothing
 // (lib/scroll-range.js, `scrollMoves`, says what such a write would do), so a writer may
@@ -507,148 +500,25 @@ export function setScroll(
 ) {
   const { scrollTop, scrollLeft } = box;
   if (!scrollMoves(box, to)) return;
-  unheardWrite(box, { ...to, behavior: "instant" });
+  box.scrollTo({ ...to, behavior: "instant" });
   placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
-  wrote(box, scrollTop, scrollLeft);
-}
-// Record a write that took `box` from `top` and `left` at once: the box is where a
-// script put it (`placed`), unless the write `places` nothing, the position is announced
-// before it paints, and readers of the whole scene wait for it to be drawn
-// (`scrollDrawn`). A write that left the box where it stood records nothing: the
-// browser moves the box later, as for a smooth write, or not at all.
-function wrote(box: Element, top: number, left: number, places: boolean = true) {
-  if (box.scrollTop === top && box.scrollLeft === left) return;
-  if (places) placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
+  if (box.scrollTop === scrollTop && box.scrollLeft === scrollLeft) return;
   drawLater();
   announceScroll(box);
 }
-// The browser's own scroll writes, heard (the header says why): each call is made as
-// written, and a move it made at once is recorded as `setScroll` records its own. So a
-// package or a page's script writes `box.scrollTo(…)`, and a component Leaf never saw
-// is heard too.
-//
-// - The hearing changes nothing a call does. It makes a write that leaves the box where
-//   it stands, which `setScroll` drops: dropping one takes predicting where each call's
-//   arguments put the box, and a wrong prediction would lose a script's write. A writer
-//   that may name the position its box holds asks first (lib/scroll-range.js,
-//   `scrollMoves`). The caller gets what the browser's call returns, as Chromium
-//   returns a promise of the scroll's end. Nor does a failure in what hears the write
-//   reach the caller, whose call the browser would not have failed: it is reported once
-//   the call has returned.
-// - A write into a scroll the browser drives leaves the box the browser's
-//   (`browserScrolls`), as it was while such a write went unheard. CodeMirror's measure
-//   corrects its scroller's offset as the reader scrolls it; read as the script's, that
-//   box would be one a hold on the reader's place could move back under their wheel
-//   (readings/user-place.js, `holdUserPlace`).
-// - The runtime's own writers record their own writes, each its own way, so theirs go
-//   unheard (`unheardWrite`), and a write made inside another, as a DOM written in
-//   script makes (`scrollTo` there sets `scrollTop`), is part of that one.
-// - A call on something that is no element is the browser's to refuse.
-// - Each document has entry points of its own: a live sample's page loads this module
-//   and hears its own, and an element made in another document keeps that document's.
-let writing = false;
-type ScrollCall = (this: any, ...args: any[]) => unknown;
-/** @param page Whether the call scrolls the page, as the window's do. */
-function hearsWrite(native: ScrollCall, page: boolean = false) {
-  return function heardWrite(this: unknown, ...args: unknown[]) {
-    const box = page ? document.scrollingElement : this;
-    if (writing || !isElement(box)) return native.apply(this, args);
-    const { scrollTop, scrollLeft } = box;
-    const browser = browserScrolls(box);
-    let result;
-    writing = true;
-    try {
-      result = native.apply(this, args);
-    } finally {
-      writing = false;
-    }
-    heard(box, scrollTop, scrollLeft, !browser);
-    return result;
-  };
-}
-// Record a write the hearing made for a caller (`wrote`). What fails here is reported
-// once that call has returned.
-function heard(box: Element, top: number, left: number, places: boolean) {
-  try {
-    wrote(box, top, left, places);
-  } catch (error) {
-    queueMicrotask(() => {
-      throw error;
-    });
-  }
-}
-for (const method of ["scrollTo", "scroll", "scrollBy"] as const) {
-  Element.prototype[method] = hearsWrite(Element.prototype[method]);
-  window[method] = hearsWrite(window[method], true);
-}
-for (const offset of ["scrollTop", "scrollLeft"]) {
-  const native = Object.getOwnPropertyDescriptor(Element.prototype, offset);
-  if (native?.set)
-    Object.defineProperty(Element.prototype, offset, {
-      ...native,
-      set: hearsWrite(native.set),
-    });
-}
-// A reveal writes the offsets of the boxes that scroll its target, the page's among
-// them. So the hearing notes where the target and each box it is drawn in stand, makes
-// the call, and records each one the call moved. A target slotted into a closed shadow
-// tree names no slot (`assignedSlot`), so the boxes of that tree go unread, and their
-// moves are heard by their events. The call reveals in the documents around this one
-// too, as in a live sample's host page, whose own runtime hears that scroll by its
-// events.
-function hearsReveal(native: ScrollCall) {
-  return function heardWrite(this: unknown, ...args: unknown[]) {
-    if (writing || !isElement(this)) return native.apply(this, args);
-    const stood = [];
-    for (let box = this as Element | null; box; box = renderedParent(box))
-      stood.push({
-        box,
-        top: box.scrollTop,
-        left: box.scrollLeft,
-        browser: browserScrolls(box),
-      });
-    let result;
-    writing = true;
-    try {
-      result = native.apply(this, args);
-    } finally {
-      writing = false;
-    }
-    for (const { box, top, left, browser } of stood) heard(box, top, left, !browser);
-    return result;
-  };
-}
-{
-  const reveals = Element.prototype as unknown as Record<
-    string,
-    ScrollCall | undefined
-  >;
-  for (const method of ["scrollIntoView", "scrollIntoViewIfNeeded"]) {
-    const native = reveals[method];
-    // Firefox lacks scrollIntoViewIfNeeded.
-    if (native) reveals[method] = hearsReveal(native);
-  }
-}
-function unheardWrite(box: Element, options: ScrollToOptions) {
-  writing = true;
-  try {
-    box.scrollTo(options);
-  } finally {
-    writing = false;
-  }
-}
-// A script's scroll write is drawn by the rendering update after it, and a reading of the
-// whole scene waits for that update (`scrollDrawn`): what flows in the box moves with the
-// write, but a box CSS anchors to that content, as a thread card is (css-anchors.js),
-// takes the write only as that update lays the page out (browser/browser-support.md, "A
-// reveal of an anchored fixed box before the next frame in Chromium"), and Chromium can
-// apply one last compositor scroll after a stop (`stopWhereItStands`). Read in between,
-// the card a walk is bringing over its margin entry still stands where the walk left
-// it, so the Go-to map `g` armed as the walk lands would name the entry the card covers,
-// and read again at the scroll's end, which comes before that update, would name it
-// again (readings/key-badges/hints.js). Two frame callbacks enclose the update. A reader waits for the
-// writes made before it asks, not for later ones, so a log a stream keeps at its end
-// holds no reading back for as long as it streams.
+// The runtime's own scroll write is drawn by the rendering update after it, and a
+// reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
+// moves with the write, but a box CSS anchors to that content, as a thread card is
+// (css-anchors.js), takes the write only as that update lays the page out
+// (browser/browser-support.md, "A reveal of an anchored fixed box before the next frame
+// in Chromium"), and Chromium can apply one last compositor scroll after a stop
+// (`stopWhereItStands`). Read in between, the card a walk is bringing over its margin
+// entry still stands where the walk left it, so the Go-to map `g` armed as the walk
+// lands would name the entry the card covers, and read again at the scroll's end, which
+// comes before that update, would name it again (readings/key-badges/hints.js). Two
+// frame callbacks enclose the update. A reader waits for the writes made before it asks,
+// not for later ones, so a log a stream keeps at its end holds no reading back for as
+// long as it streams.
 let undrawn: PromiseWithResolvers<void> | null = null;
 function drawLater() {
   const write = (undrawn = Promise.withResolvers());
@@ -659,7 +529,7 @@ function drawLater() {
     }),
   );
 }
-// Null where every scroll a script wrote is drawn, else the promise of the latest.
+// Null where every scroll the runtime wrote is drawn, else the promise of the latest.
 export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)
@@ -674,8 +544,8 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // write's own motion where the box stands.
 export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
-  unheardWrite(box, { ...at, behavior: "smooth" });
-  unheardWrite(box, { ...at, behavior: "instant" });
+  box.scrollTo({ ...at, behavior: "smooth" });
+  box.scrollTo({ ...at, behavior: "instant" });
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -708,12 +578,12 @@ export function readScrolled<T>(
     for (const [box, top] of at) {
       if (!scrollMoves(box, { top })) continue;
       stood.push([box, box.scrollTop]);
-      unheardWrite(box, { top, behavior: "instant" });
+      box.scrollTo({ top, behavior: "instant" });
     }
     return read();
   } finally {
     for (const [box, top] of stood)
-      if (box.scrollTop !== top) unheardWrite(box, { top, behavior: "instant" });
+      if (box.scrollTop !== top) box.scrollTo({ top, behavior: "instant" });
   }
 }
 const hearing = new WeakSet<Document | ShadowRoot>();
@@ -737,6 +607,18 @@ export function hearScrollsIn(root: Document | ShadowRoot) {
   root.addEventListener("scrollend", heard, SCROLL);
 }
 hearScrollsIn(document);
+// Hear the scrollers of every shadow tree `node` is drawn in: the trees holding it, and
+// those whose slots it is drawn through, which scroll it though its own root is the
+// document. A hint map hears the trees of every member it could show, those out of view
+// included, so a scroll in one, as a page's own component makes, that brings a member
+// into view or takes one out reads the map again once it settles
+// (readings/key-badges/hints.js, `mount`).
+export function hearScrollsAround(node: Element) {
+  for (let at: Element | null = node; at; at = renderedParent(at)) {
+    const root = at.getRootNode();
+    if (isShadowRoot(root)) hearScrollsIn(root);
+  }
+}
 export function watchScrolls(listener: (box: Element | null) => void) {
   scrollListeners.add(listener);
   return () => scrollListeners.delete(listener);
@@ -777,7 +659,7 @@ type Sequence = {
 // (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
 const holds = new Map<Element, number>();
-// Where a script last put each box (`setScroll`), until the box's sequence ends.
+// Where the runtime last put each box (`setScroll`), until the box's sequence ends.
 const placed: WeakMap<Element, { top: number; left: number }> = new WeakMap();
 // Where the page last heard each box stand: at its scroll events, Leaf's own writes and
 // stops (`startReaderScroll`).
@@ -836,28 +718,54 @@ export function holdScroll(box: Element): (landed?: boolean) => void {
 // its oldest entries carries the box up with them. Where the input moves nothing, as a
 // wheel at an edge doesn't, the sequence ends after the quiet spell.
 //
-// Where the input found the box is where the page last heard it stand (`heardAt`), not
-// where it stands as the input's listener runs: Chromium can apply a wheel's scroll
-// before it dispatches the wheel, and read from there the input's own `scrollend`
-// would end nothing, leaving the box the browser's for the quiet spell after its
-// scroll ended. A move the page has yet to hear of is the input's or layout's; a clamp
-// keeps the box's end where the page last heard it, so its `scrollend` still ends
-// nothing of the reader's.
+// The browser applies a key's scroll after it dispatches the key, so a key found the box
+// where it stands as the key's listener runs. That may be where a script put it in a
+// write the page has yet to hear of (the header). Read from where the page last heard
+// the box stand, before that write, the write's own `scrollend` would end the reader's
+// sequence, and in Firefox, which applies the key's scroll a frame or more later, a
+// keeper's write of a log's end meanwhile cancelled PageUp.
+//
+// Chromium can apply a wheel's scroll before it dispatches the wheel. So on each axis
+// where the box has moved the wheel's way since the page last heard it stand
+// (`heardAt`), the wheel found it at the heard offset: read from where it stands, the
+// wheel's own `scrollend` would end nothing, leaving the box the browser's for the quiet
+// spell. Distance from the end follows the vertical offset. On an axis where the box
+// hasn't moved, or has moved against the wheel, the wheel found it where it stands, as a
+// key does. A move against the wheel along the axis the wheel moves on (`wheelAxis`) is
+// a script's or layout's, as a log's jump to its end is, since a wheel up can't carry a
+// box down, so the wheel found the box where it stands on both axes.
 // It returns where the input found the box.
-export function startReaderScroll(box: Element): {
+export function startReaderScroll(
+  box: Element,
+  wheel?: Pick<WheelEvent, "deltaX" | "deltaY">,
+): {
   top: number;
   left: number;
   fromEnd: number;
 } {
   placed.delete(box);
-  const now = standing(box);
-  const heard = heardAt.get(box);
-  const found =
-    heard && (heard.top !== now.top || heard.left !== now.left) ? heard : now;
+  const found = standing(box);
+  const heard = wheel && heardAt.get(box);
+  if (wheel && heard) {
+    const horizontal = (found.left - heard.left) * wheel.deltaX;
+    const vertical = (found.top - heard.top) * wheel.deltaY;
+    if ((wheelAxis(wheel) === "top" ? vertical : horizontal) >= 0) {
+      if (horizontal > 0) found.left = heard.left;
+      if (vertical > 0) {
+        found.top = heard.top;
+        found.fromEnd = heard.fromEnd;
+      }
+    }
+  }
   sequenceIn(box).reader = found;
   inSequence(box);
   return found;
 }
+// The axis a wheel moves a box along: down or up where it moves that way more than
+// across, as a trackpad's scroll down does though it drifts across a little, and
+// across otherwise.
+export const wheelAxis = ({ deltaX, deltaY }: Pick<WheelEvent, "deltaX" | "deltaY">) =>
+  Math.abs(deltaY) > Math.abs(deltaX) ? "top" : "left";
 const standing = (box: Element) => ({
   top: box.scrollTop,
   left: box.scrollLeft,
@@ -874,11 +782,11 @@ const awaitsReader = (box: Element) => {
 };
 // Whether a scroll sequence is under way anywhere in the page.
 export const scrolling = () => sequences.size > 0;
-// Whether the browser moves `box`, rather than a script: a sequence under way in it that
-// no hold keeps open, and that has taken the box from where a script last put it, or
-// that the reader's input has just asked of it (`startReaderScroll`). A script's last
-// write keeps the sequence open while it settles (`inSequence`), and that settling is
-// still the script's.
+// Whether the browser moves `box`, rather than the runtime: a sequence under way in it
+// that no hold keeps open, and that has taken the box from where the runtime last put
+// it, or that the reader's input has just asked of it (`startReaderScroll`). The
+// runtime's last write keeps the sequence open while it settles (`inSequence`), and that
+// settling is still the runtime's. Another script's write is the browser's (the header).
 export const browserScrolls = (box: Element) => {
   if (!sequences.has(box) || holds.has(box)) return false;
   const at = placed.get(box);

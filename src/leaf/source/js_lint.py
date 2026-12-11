@@ -481,8 +481,8 @@ def lint_js(
         # `scrollIntoView`, bounded `within` the one box that may move; `dom/scrolling.js`
         # `scrollToEnd`/`moveScrollerBy`). A sum written into `scrollTop` or `scrollLeft`
         # hand-rolls a reveal with its own reading of the band and edge; a script that
-        # sets an offset outright says so with `scrollTo`, which the runtime hears
-        # (`runtime/dom/arrivals.js`, `heardWrite`).
+        # sets an offset outright says so with `scrollTo`, which the runtime hears by
+        # its scroll events (`runtime/dom/arrivals.js`).
         elif ntype in ("assignment_expression", "augmented_assignment_expression"):
             left = node.child_by_field_name("left")
             obj_name, prop = _member_parts(data, left)

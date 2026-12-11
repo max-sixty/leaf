@@ -13,6 +13,7 @@ from interact_support import (
     _start,
     activity_reading,
     append_carried_log_record,
+    claim_page,
     consume_pending_input,
     declare_open,
     declare_work,
@@ -666,6 +667,7 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
 ):
     """One held decision governs both the page and its interaction receipts."""
     serving(page_dir, 1)
+    claim_page(page_dir)
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "new input"}
     )
@@ -684,6 +686,8 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
         (workflow["input"], workflow["state"])
         for workflow in page_state(page_dir)["workflows"]
     ] == [(comment["id"], "running"), (followup["id"], "waiting")]
+    claims_model.remove_claim(claims_model.claim_path(page_dir))
+    assert page_state(page_dir)["activity"]["presence"] == "gone"
     monkeypatch.setattr(
         read_context,
         "now_iso",
@@ -1180,15 +1184,14 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     _, activity = declare("working", "running the migration", session_pid=dead_pid)
     assert activity["presence"] == "gone"
 
-    # Nothing ever claimed the page, as a server started outside an agent harness: a
-    # claim of work made moments ago is evidence and still stands, and an hour of its
-    # silence leaves nothing holding the page.
+    # Nothing holds the page (never claimed, or claim dropped with no live waiter):
+    # even a start written moments ago reads gone immediately, with no active detail.
     agent, activity = declare("working", "running the migration", claimed=False)
-    assert (agent, activity["state"]) == ("Agent", "running")
-    agent, activity = declare(
-        "working", "running the migration", quiet_for=60 * 60, claimed=False
+    assert (agent, activity["presence"], activity["detail"]) == (
+        "Agent",
+        "gone",
+        "",
     )
-    assert (agent, activity["presence"]) == ("Agent", "gone")
 
     agent, activity = declare("working", "revising the plan", agent="Codex")
     assert (agent, activity["state"]) == ("Codex", "running")

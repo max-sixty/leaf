@@ -31,6 +31,7 @@ import {
   skipped,
 } from "../../lib/shadow-tree.js";
 import { closeNativeLayer } from "../../dom/layer-stack.js";
+import { hearScrollsAround } from "../../dom/arrivals.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
@@ -215,9 +216,12 @@ export function createTargetPicker({
   // visibility before geometry so those descendants cost no box reads. A display: contents
   // addressable has no box of its own and stays eligible through a visible child.
   const hintElement = (target: PickerTarget) => target.controlElement ?? target.element;
+  // The elements a target shows through, as a control shows through its labels too.
+  const facesOf = (target: PickerTarget) =>
+    target.controlFaces ?? [hintElement(target)];
   const targetBounds = (target: PickerTarget, reading: PlacementReading) =>
     union(
-      (target.controlFaces ?? [hintElement(target)])
+      facesOf(target)
         .map((face) => ({ face, rect: reading.visibleBounds(face) }))
         .flatMap(({ face, rect }) =>
           rect && reading.exposes(face, rect) ? [rect] : [],
@@ -253,8 +257,13 @@ export function createTargetPicker({
 
   function visibleTargets() {
     const reading = room();
-    const targets = readTargets()
-      .filter((target) => !inChrome(hintElement(target)))
+    const page = readTargets().filter((target) => !inChrome(hintElement(target)));
+    // Every element the test of view reads, before it, so a target out of view is heard
+    // too, through a label scrolled apart from its control as well (dom/arrivals.js,
+    // `hearScrollsAround`).
+    for (const target of page)
+      for (const face of facesOf(target)) hearScrollsAround(face);
+    const targets = page
       .filter(targetShown)
       .map((target) => ({
         ...target,

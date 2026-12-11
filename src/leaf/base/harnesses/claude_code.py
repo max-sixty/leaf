@@ -155,9 +155,17 @@ class ClaudeCodeHarness(EnvironmentHarness):
         (`claude_code_turn`): a turn id Leaf holds closed never reopens
         (`sessions.advance_turn`), and what an earlier turn under the prompt was
         handed must not read as handed into this one
-        (`delivery.handed_into_turn`)."""
+        (`delivery.handed_into_turn`).
+
+        A SessionStart names no turn. One after a compaction carries the
+        `prompt_id` the compaction ran under, such as a `/compact`'s own (measured
+        at 2.1.345), though no turn runs and no Stop follows. Taken as a turn, it
+        would stay open, and the next prompt would open its turn after one that
+        ended unseen. That ends the session's run of work (`sessions.advance_turn`)
+        and drops every start its background work still carries
+        (`activity.start_holds`)."""
         prompt = payload.get("prompt_id")
-        if not prompt:
+        if not prompt or payload.get("hook_event_name") == "SessionStart":
             return payload
 
         record = session_record(payload.get("session_id") or "")
@@ -247,9 +255,10 @@ class ClaudeCodeHarness(EnvironmentHarness):
         """Claude Code's Stop hook lists in `background_tasks` the session's
         background work in flight, running or pending, a stopped agent's own
         commands among it (measured at 2.1.339), and an empty list where there is
-        none; a payload without the key says nothing. Its record can't say this
-        across a turn's opening, which dates its `busy` afresh
-        (`claude_code_live_turn`)."""
+        none; a payload without the key says nothing. Its record keeps `busy`'s
+        date through a turn's close and opening while an agent works on, but work a
+        command alone carries changes its status, and so its date, at each
+        (`activity._work_carries`)."""
         if "background_tasks" not in payload:
             return None
         return bool(payload["background_tasks"])

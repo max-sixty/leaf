@@ -219,25 +219,36 @@ def _work_carries(start: dict, present: dict, ended: datetime | None) -> bool:
     commands run, or resumes when one of them reports, moves the date while the
     work goes on.
 
-    A later turn's opening hides what ran before it, since the record says `busy`
-    of the turn itself and dates it afresh. So a start from an earlier turn holds
-    only within the session's current run of work (`working_since`), which carries
-    across a turn's close only where the harness says background work runs on past
-    it (`sessions.advance_turn`). Without that mark, `busy` would hold the start
-    through every later turn, the one a reminder of it opens included, and the
-    record's dates would end it at the first report of the work. A harness that
-    says nothing as a turn closes ends the run at each close, so there a start
-    lapses at the next turn's opening. The turn that the work's last report opens
-    is still in the run: it reads the start in hand, and the reminder waits for that
-    turn to close with the update still owed."""
+    Once a later turn opens, the record's `busy` may be that turn's own, so it
+    speaks for the work before the turn only where it is dated at or before the
+    start: the record keeps a status's date until the status changes, so the
+    session has worked without a break since then, across every turn's close and
+    opening, whatever Leaf saw of those turns (measured at Claude Code 2.1.345: one
+    `busy` date across 14 turn ends while background agents ran). That covers a
+    turn Escape ended, which runs no Stop. Work carried by a command alone changes
+    the status at each turn's close and opening, so beyond that a start from an
+    earlier turn holds only within the session's current run of work
+    (`working_since`), which carries across a turn's close only where the harness
+    says background work runs on past it (`sessions.advance_turn`). Without that
+    mark, a fresh `busy` would hold the start through every later turn, the one a
+    reminder of it opens included. A harness that says nothing as a turn closes
+    ends the run at each close, so there a start lapses at the next turn's opening.
+    The turn that the work's last report opens is still in the run: it reads the
+    start in hand, and the reminder waits for that turn to close with the update
+    still owed."""
+    live = present.get("live_turn") or {}
+    works = live.get("state") == "busy" or bool(live.get("command"))
     if start.get("turn") not in (None, present["turn"]):
+        written = datetime.fromisoformat(start["ts"])
+        since = _moment(live.get("since"))
+        if works and since is not None and since <= written:
+            return True
         began = _moment(present.get("working_since"))
-        if began is None or began > datetime.fromisoformat(start["ts"]):
+        if began is None or began > written:
             return False
         if ended is None and turn_open(present):
             return True
-    live = present.get("live_turn") or {}
-    return live.get("state") == "busy" or bool(live.get("command"))
+    return works
 
 
 def in_hand(obligation: dict, state: dict, *, own_turn: bool = True) -> bool:
@@ -721,27 +732,8 @@ def canonical_activity(
     }
     owed = {record["id"] for record in owing.values()}
     status_dropped = _dropped(status.get("ts"), turn.ended)
-    # A page that no session claims and no wait watches, as when Leaf runs from
-    # a bare shell, stays held only while an active start is fresh.
-    unclaimed_work = max(
-        (
-            start["ts"]
-            for start in (
-                *(
-                    item["start"]
-                    for item in interaction_evidence
-                    if item["start"] is not None
-                ),
-                *(todo["start"] for todo in log.owed if todo["start"] is not None),
-            )
-        ),
-        key=datetime.fromisoformat,
-        default=None,
-    )
     unheld = present["session_alive"] is False or (
-        present["session_alive"] is None
-        and not present["listening"]
-        and (unclaimed_work is None or _quiet(unclaimed_work, now, WORKING_GRACE))
+        present["session_alive"] is None and not present["listening"]
     )
     held = not unheld
     workflows, aging, sent = _stand_workflows(
@@ -790,8 +782,6 @@ def canonical_activity(
     # for the next complete reading when it arrives. A live harness's word moves
     # without a deadline, and the presence token carries it.
     lapses = [
-        (_moment(status.get("ts")), WORKING_GRACE),
-        (_moment(declared), WORKING_GRACE),
         (turn.until, timedelta()),
         *((_moment(ts), PICKUP_GRACE) for ts in sent),
         *((_moment(start["ts"]), WORKING_GRACE) for start, _age in in_hand),

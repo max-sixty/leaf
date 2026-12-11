@@ -910,7 +910,7 @@ export function createHintSession<C extends { code: string }>({
     );
   }
 
-  // The map stands on the scene arming draws. A scroll a script has just written, as
+  // The map stands on the scene arming draws. A scroll the runtime has just written, as
   // `g` writes landing the glides under way, leaves a box anchored to what it moved where
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
@@ -1238,9 +1238,9 @@ export function createHintSession<C extends { code: string }>({
 
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
   // so the map is read again once the scroll settles and the browser has drawn where it
-  // left the page: a script's scroll ends before the update that moves what is anchored
-  // to the page (`arm`). Only while armed: what the page's own repaint door says holds
-  // at every scroll position, no list's membership moving with the page.
+  // left the page: the runtime's own scroll ends before the update that moves what is
+  // anchored to the page (`arm`). Only while armed: what the page's own repaint door
+  // says holds at every scroll position, no list's membership moving with the page.
   function mount() {
     documentRuntime.registry.subscribe(quickShortcutsAtom, () => invalidate());
     watchScrollEnds(() => {

@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     append_command,
+    record_claim,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url
@@ -815,6 +816,7 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
         },
     )
     if not resolved:
+        record_claim(serve.page_dir)
         result = CliRunner().invoke(
             cli_model.cli,
             [

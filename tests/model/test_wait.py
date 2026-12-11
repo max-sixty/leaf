@@ -136,8 +136,6 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
         for line in (page_dir / "events.jsonl").read_text().splitlines()
     ]
     assert all("seq" not in event for event in stored if event["kind"] == "pickup")
-    working(page_dir, "revising the plan")
-    assert activity_reading(page_dir)["detail"] == "revising the plan"
 
     # A worker's report wakes the watcher like a user event — it is the
     # orchestrator's to fold into a version — but the user's On Me count

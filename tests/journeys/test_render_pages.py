@@ -883,7 +883,13 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
       }))"""
     page = open_page(
         browser,
-        serve(leaf_page("Sidebar body", f"<div>{body}</div>", layout="sidebar")),
+        serve(
+            leaf_page(
+                "Sidebar body",
+                f"<aside>Route</aside><div>{body}</div>",
+                layout="sidebar",
+            )
+        ),
     )
     resized(page, 1726, 900)
     at = page.evaluate(measure)

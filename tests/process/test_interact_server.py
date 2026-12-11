@@ -2924,6 +2924,7 @@ def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     [row] = json.loads(fetch(f"{server}/api/pages")[1])
     assert row["title"] == "Neighbor"
 
+    record_claim(neighbor)
     declare_work(neighbor, "measuring")
     server_rows_model.RowPublisher(neighbor, "fixture-server").refresh()
     working = _news(server)
@@ -3841,7 +3842,6 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
     now = datetime.now().astimezone().replace(microsecond=0)
     monkeypatch.setattr(served_context, "now_iso", lambda: now.isoformat())
     monkeypatch.setattr(page_snapshot_model, "now_iso", lambda: now.isoformat())
-    declare(page_dir, ts=now.isoformat())
     schema = {
         "type": "object",
         "properties": {
@@ -3873,6 +3873,16 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
     events = event_model.read_events(page_dir)
     active = served_context.active_descriptor(page_dir, events)
     assert active is not None
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": active["revision"],
+            "text": "Waiting for pickup",
+            "ts": now.isoformat(),
+        },
+    )
     snapshot = page_snapshot_model.capture_page_snapshot(
         page_dir,
         artifact_model.read_revision(page_dir, active["revision"]).document,
@@ -3881,7 +3891,7 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
     )
     projection = served_service.PageStateService(page_dir, source=snapshot).page_state()
     # Live input can age on its clock; a capture changes only when replaced.
-    deadline = (now + activity_model.WORKING_GRACE).isoformat()
+    deadline = (now + activity_model.PICKUP_GRACE).isoformat()
     assert (
         served_service.PageStateService(page_dir).page_state()["activity"][
             "next_transition_at"

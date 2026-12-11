@@ -75,6 +75,7 @@ import {
   renderFailureBox,
   renderFailureWithAuthored,
   WidgetOutput,
+  presentedHolds,
   WidgetPresentation,
 } from "../readings/widget-primitives.js";
 import {
@@ -136,7 +137,11 @@ const SeatBoxPhaseSchema = Schema.Literals(["loading", "settled", "failed"]);
 type SeatBoxPhase = typeof SeatBoxPhaseSchema.Type;
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 type SeatStatus = typeof SeatStatusSchema.Type;
-type HoldMap = Map<PromiseLike<unknown>, ReturnType<typeof holdRendering> | null>;
+// Keyed by a DOM `PendingTaskEvent`'s promise or a `HoldPresentation`'s id.
+type HoldMap = Map<
+  PromiseLike<unknown> | number,
+  ReturnType<typeof holdRendering> | null
+>;
 type PrimitiveHistory = Map<
   string,
   { snapshot: DataSnapshot | null; primitives: Map<unknown, DataSnapshot | null> }
@@ -748,7 +753,7 @@ const SeatHostMount = Mount.makeStream(
       drawing: Schema.NullOr(Schema.String),
       box: SeatBoxPhaseSchema,
       status: SeatStatusSchema,
-      holdPresented: Schema.Boolean,
+      holdPresented: Schema.Array(Schema.Number),
       holdArrived: Schema.Boolean,
       failureCause: FailureCauseRef,
       hasSoftFailure: Schema.Boolean,
@@ -798,9 +803,10 @@ const SeatHostMount = Mount.makeStream(
 
         const syncReadiness = () => {
           if (disposed) return;
-          // Each open DOM `PendingTaskEvent` or widget `HoldPresentation` (`until:
-          // "presented"`) holds rendering readiness (`base/rendering.js`), while
-          // `HoldPresentation` (`until: "arrived"`) holds `deferredArrival`.
+          // Each open DOM `PendingTaskEvent` and each widget `HoldPresentation`
+          // (`until: "presented"`) holds rendering readiness on its own
+          // (`base/rendering.js`), while `HoldPresentation` (`until: "arrived"`)
+          // holds `deferredArrival`.
           if (currentHoldArrived && ownerConnected) {
             if (!arrivalHold) {
               arrivalHold = Promise.withResolvers<void>();
@@ -810,12 +816,16 @@ const SeatHostMount = Mount.makeStream(
             arrivalHold?.resolve();
             arrivalHold = null;
           }
+          const open = new Set<PromiseLike<unknown> | number>([
+            ...seatHost.holds.keys(),
+            ...currentHoldPresented,
+          ]);
           for (const [complete, release] of producerHolds) {
-            if (seatHost.holds.has(complete)) continue;
+            if (open.has(complete)) continue;
             producerHolds.delete(complete);
             release?.(activeHost.isConnected ? "settle" : "cancel");
           }
-          for (const complete of seatHost.holds)
+          for (const complete of open)
             if (!producerHolds.has(complete))
               producerHolds.set(complete, ownerConnected ? holdRendering() : null);
           const failed =
@@ -824,17 +834,12 @@ const SeatHostMount = Mount.makeStream(
             currentHasSoftFailure;
           const drawingBox =
             currentBox !== "settled" && !currentExt.waitingData && !failed;
-          if (
-            drawingBox ||
-            currentHoldPresented ||
-            seatHost.holds.size > 0 ||
-            pendingPublish > 0
-          ) {
+          if (drawingBox || open.size > 0 || pendingPublish > 0) {
             if (ownerConnected) {
-              if (drawingBox || currentHoldPresented) readyHold ??= holdRendering();
+              if (drawingBox) readyHold ??= holdRendering();
               stageRenderTicket();
             }
-            if (drawingBox || currentHoldPresented) return;
+            if (drawingBox) return;
             const release = readyHold;
             readyHold = null;
             release?.(activeHost.isConnected ? "settle" : "cancel");
@@ -1179,7 +1184,7 @@ const canRenderNow = (
   !ext.waitingData &&
   ext.inputError === null &&
   reports.includes("mounted") &&
-  !reports.includes("presented");
+  presentedHolds(reports).length === 0;
 
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
@@ -1273,7 +1278,7 @@ const SeatRoot = Html.component({
         : reports.includes("mounted") && !ext.waitingData
           ? "settled"
           : "loading";
-    const holdPresented = reports.includes("presented");
+    const holdPresented = presentedHolds(reports);
     const holdArrived = reports.includes("arrived");
     const softFailure =
       activeSoftFailure(model, ext) ??

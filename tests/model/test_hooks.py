@@ -1667,6 +1667,149 @@ def test_a_start_holds_its_message_while_background_work_runs(
     assert left_owed() == []
 
 
+def test_a_compaction_between_turns_keeps_a_start_in_hand(
+    claimed, interactive, monkeypatch, capsys
+):
+    """A compaction between turns runs no turn, though its SessionStart names the
+    prompt it ran under, as a `/compact`'s does, and no Stop follows it. So the turn
+    the background work's report opens still reads the start in hand, and its prompt
+    names nothing of it, as without a compaction."""
+    serving(claimed, 1)
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "live_turn",
+        lambda harness: {
+            "state": "busy",
+            "since": datetime.now().astimezone().isoformat(),
+            "command": False,
+        },
+    )
+    asked = append_carried_log_record(
+        claimed,
+        {"kind": "comment", "author": "user", "text": "Is the fix clear to land?"},
+    )
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p1"},
+    )
+    capsys.readouterr()
+    started = CliRunner().invoke(
+        cli_model.cli,
+        ["task", "status", str(claimed), asked["id"], "running", "--text", "Reviewing"],
+    )
+    assert started.exit_code == 0, started.output
+    review = {"id": "b1", "type": "local_bash", "status": "running"}
+    hooks_model.cmd_hook(
+        "claude-code",
+        {
+            "hook_event_name": "Stop",
+            "session_id": "s1",
+            "prompt_id": "p1",
+            "background_tasks": [review],
+        },
+    )
+    hooks_model.cmd_hook(
+        "claude-code",
+        {
+            "hook_event_name": "SessionStart",
+            "session_id": "s1",
+            "source": "compact",
+            "prompt_id": "p-compact",
+        },
+    )
+    capsys.readouterr()
+
+    # The review's report opens the next turn.
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p2"},
+    )
+    assert asked["id"] not in capsys.readouterr().out
+    [workflow] = [
+        item
+        for item in activity_reading(claimed)["workflows"]
+        if item["input"] == asked["id"]
+    ]
+    assert (workflow["state"], workflow["reason"]) == ("running", None)
+
+
+@pytest.mark.parametrize("worked_through", [True, False])
+def test_a_turn_escape_ends_keeps_a_start_while_its_record_stays_busy(
+    claimed, interactive, capsys, worked_through
+):
+    """Escape ends a turn with no Stop, so the next prompt opens its turn after one
+    that ended unseen. Where Claude Code's record has said `busy` since before the
+    start, as it does while a background agent works through the Escape, the new
+    turn still reads the start in hand and its prompt names nothing of it. Where the
+    record changed since the start, as it does when the session went idle, the
+    start has lapsed and the prompt names it."""
+    serving(claimed, 1)
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+
+    def harness_says(status: str, at_ms: int) -> None:
+        cleanup_model.write_json(
+            registry / f"{os.getpid()}.json",
+            {
+                "pid": os.getpid(),
+                "sessionId": "s1",
+                "status": status,
+                "statusUpdatedAt": at_ms,
+            },
+        )
+
+    began_ms = int(time.time() * 1000)
+    harness_says("busy", began_ms)
+    asked = append_carried_log_record(
+        claimed,
+        {"kind": "comment", "author": "user", "text": "Which tests cover the lease?"},
+    )
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p1"},
+    )
+    capsys.readouterr()
+    started = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(claimed),
+            asked["id"],
+            "running",
+            "--text",
+            "A fork looks",
+        ],
+    )
+    assert started.exit_code == 0, started.output
+    [start] = [
+        event for event in events_model.read_events(claimed) if event["kind"] == "start"
+    ]
+    if not worked_through:
+        # Idle at the Escape, then `busy` for the next turn: the date moves past the
+        # start.
+        written_ms = int(datetime.fromisoformat(start["ts"]).timestamp() * 1000)
+        harness_says("busy", written_ms + 1)
+
+    # Escape ends the turn; the user's next prompt opens another.
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p2"},
+    )
+    named = asked["id"] in capsys.readouterr().out
+    [workflow] = [
+        item
+        for item in activity_reading(claimed)["workflows"]
+        if item["input"] == asked["id"]
+    ]
+    if worked_through:
+        assert not named
+        assert (workflow["state"], workflow["reason"]) == ("running", None)
+    else:
+        assert named
+        assert (workflow["state"], workflow["reason"]) == ("stalled", "stopped")
+
+
 def test_a_start_holds_its_message_while_a_background_command_runs(
     claimed, interactive, capsys
 ):

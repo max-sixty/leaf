@@ -158,13 +158,7 @@ export {
   scrollAxes,
 } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
-export {
-  browserScrolls,
-  holdScroll,
-  scrolling,
-  setScroll,
-  watchScrollEnds,
-} from "./dom/arrivals.js";
+export { holdScroll, scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export { pageScopes } from "./dom/keyboard/register.js";
 export {
   chromeSheet,

@@ -11,9 +11,7 @@ lasts only as long as the model takes.
 
 The session's pages follower (`hooks.cmd_pages`) waits on the session's records
 (`watch`), and lists each request as soon as it is written, as an instruction to
-the module or extension (`listed`, `carrier.py`), apart from the pages it lists:
-a page the agent closed is left off that list, yet its claim still names the
-session, whose model titles the page's new threads. The module or extension makes
+the module or extension (`listed`, `carrier.py`). The module or extension makes
 the completion and reports the reply to Leaf with `leaf hook --fork`, which
 writes it into the record (`replied`). Python writes the request and reads the
 reply; the module or extension only carries both.

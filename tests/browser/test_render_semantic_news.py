@@ -2,7 +2,7 @@
 
 import re
 
-from interact_support import declare_open, working
+from interact_support import declare_open, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -122,6 +122,7 @@ def test_initial_history_and_repeated_stage_readings_are_quiet(browser, serve):
     said(page).not_to_have_attribute("placeholder", history)
 
     # A fresh accepted status reading must not rediscover historical content.
+    record_claim(serve.page_dir)
     working(serve.page_dir, "Checking")
     told(page)
     said(page).not_to_have_attribute("placeholder", history)
@@ -134,6 +135,7 @@ def test_the_agent_starting_work_is_said_by_the_status_not_a_notice(browser, ser
     """The status line names the agent's work in the seat a notice would take, so no
     notice stands in front of it, and a later step changes only the status."""
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     declare_open(serve.page_dir)
     page = open_page(browser, url)
 

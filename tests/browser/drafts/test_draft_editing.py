@@ -2280,7 +2280,7 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     expect(draft_control(page, "edit", "copy")).to_be_focused()
     assert draft.bounding_box()["height"] == pytest.approx(before, abs=1)
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=1)
-    assert draft.evaluate("d => getComputedStyle(d).overflow") == "clip"
+    assert draft.evaluate("d => getComputedStyle(d).clipPath").startswith("inset(")
     draft.evaluate("d=>d.getAnimations()[0].currentTime=90")
     middle = draft.bounding_box()["height"]
     assert rest < middle < before
@@ -2303,7 +2303,7 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     short_height = tall_draft.bounding_box()["height"]
     press_draft_control(page, "cancel", "tall")
     expect(tall_editor).to_have_count(0)
-    assert tall_draft.evaluate("d => getComputedStyle(d).overflow") == "clip"
+    assert tall_draft.evaluate("d => getComputedStyle(d).clipPath").startswith("inset(")
     tall_draft.evaluate("d => d.getAnimations()[0].currentTime = 90")
     tall_middle = tall_draft.bounding_box()["height"]
     assert short_height < tall_middle < tall_rest

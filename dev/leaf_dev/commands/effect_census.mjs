@@ -1,25 +1,39 @@
-// The sites of the old imperative architecture in the browser runtime's TypeScript
-// modules, for `leaf-dev effect-census` (effect_census.py, whose header says what each
-// class is and how the census is kept). Prints a JSON array of
+// The sites of the old imperative architecture in the browser runtime's and the widget
+// modules' TypeScript, for `leaf-dev effect-census` (effect_census.py, whose header says
+// what each class is and how the census is kept). Prints a JSON array of
 // `{kind, file, declaration}`, one per site, for every `.ts` module under ROOT's
-// `browser/runtime/`, and one for each `[file, name]` pair of the JSON array on stdin
-// whose name the file still declares:
+// `browser/runtime/`, `browser/widgets/` and `packages/*/widgets/`, and one for each
+// `[file, name]` pair of the JSON array on stdin whose name the file still declares:
 //
 //   node dev/leaf_dev/commands/effect_census.mjs ROOT < NAMED.json
 //
-// Each module is read with oxc (as tests/js_facts.mjs reads modules), so a call wrapped
-// across lines, made under an import's alias or written in a comment reads as the
-// module means it. A site's declaration is the top-level statement that holds it: a
-// function, class or variable by its name, or `<module>` for a statement that runs at
-// import. A named pair's name is a top-level declaration, or `outer.inner` for an
-// `inner` (a binding, function, class member or object key) declared inside the
-// top-level `outer`.
-import { readFileSync, readdirSync } from "node:fs";
+// Each module is parsed once, by the Babel TypeScript parser eslint.config.mjs lints
+// `.ts` with, so a call wrapped across lines, made under an import's alias or written
+// in a comment reads as the module means it. A widget module also gets ESLint's scope
+// analysis from it, which says which binding each name stands for. A site's
+// declaration is the top-level statement that holds it: a function, class or variable
+// by its name, or `<module>` for a statement that runs at import. A named pair's name is
+// a top-level declaration, or `outer.inner` for an `inner` (a binding, function, class
+// member or object key) declared inside the top-level `outer`.
+import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseSync } from "oxc-parser";
 
 const root = process.argv[2];
 const named = JSON.parse(readFileSync(0, "utf8"));
+// Loaded after stdin is read: with ESLint's parser loaded first, the read found the
+// pipe empty (EAGAIN).
+const { default: parser } = await import("@babel/eslint-parser");
+const options = {
+  requireConfigFile: false,
+  sourceType: "module",
+  ecmaVersion: 2024,
+  babelOptions: {
+    babelrc: false,
+    configFile: false,
+    parserOpts: { plugins: ["typescript"] },
+  },
+};
+const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty.ts" });
 
 // Leaf's event names heard or sent outside the runtime: the package interface's
 // (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
@@ -68,27 +82,127 @@ const ITERATIONS = new Set([
   "find",
 ]);
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionExpression"]);
+// The array methods that call the callback they're given before they return.
+const RUNS_NOW = new Set([...ITERATIONS, "reduce"]);
+const ANY_FUNCTION = new Set([...FUNCTIONS, "FunctionDeclaration"]);
 
-const modules = readdirSync(path.join(root, "browser/runtime"), { recursive: true })
-  .map((entry) => `browser/runtime/${entry.split(path.sep).join("/")}`)
-  .filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts"))
-  .sort();
-const parsed = new Map();
-const parse = (file) => {
-  if (!parsed.has(file)) {
-    const source = readFileSync(path.join(root, file), "utf8");
-    const { program, errors } = parseSync(file, source, { sourceType: "module" });
-    if (errors.length) throw new Error(`${file}: ${errors[0].message}`);
-    parsed.set(file, { source, program });
-  }
-  return parsed.get(file);
-};
+// The platform's DOM by name, for the widget classes. A receiver named with a capital,
+// such as Effect's `Array`, is a module, not a node.
+const DOM_WRITES = new Set([
+  "setAttribute",
+  "setAttributeNS",
+  "removeAttribute",
+  "toggleAttribute",
+  "append",
+  "prepend",
+  "before",
+  "after",
+  "appendChild",
+  "insertBefore",
+  "removeChild",
+  "replaceChild",
+  "replaceChildren",
+  "replaceWith",
+  "insertAdjacentElement",
+  "insertAdjacentHTML",
+  "insertAdjacentText",
+  "attachShadow",
+  "createElement",
+  "createElementNS",
+  "createTextNode",
+]);
+// Leaf's functions that write an element's attributes or children.
+const LEAF_DOM_WRITES = new Set(["keeps", "setChildLists", "setRenderedChildren"]);
+const WRITTEN_PROPERTIES = new Set([
+  "textContent",
+  "innerHTML",
+  "outerHTML",
+  "innerText",
+  "className",
+  "hidden",
+  "inert",
+]);
+const DOM_READS = new Set([
+  "querySelector",
+  "querySelectorAll",
+  "closest",
+  "getElementById",
+  "getElementsByClassName",
+  "getElementsByTagName",
+  "getAttribute",
+  "getAttributeNS",
+  "hasAttribute",
+  "matches",
+  "contains",
+]);
+const TREE_READS = new Set([
+  "activeElement",
+  "parentElement",
+  "parentNode",
+  "childNodes",
+  "firstChild",
+  "lastChild",
+  "firstElementChild",
+  "lastElementChild",
+  "nextSibling",
+  "previousSibling",
+  "nextElementSibling",
+  "previousElementSibling",
+  "shadowRoot",
+  "textContent",
+]);
+const BROWSER_GLOBALS = new Set([
+  "document",
+  "window",
+  "globalThis",
+  "navigator",
+  "location",
+  "history",
+  "performance",
+  "localStorage",
+  "sessionStorage",
+  "matchMedia",
+  "getComputedStyle",
+]);
+const MUTATIONS = new Set([
+  "set",
+  "add",
+  "delete",
+  "clear",
+  "push",
+  "pop",
+  "shift",
+  "unshift",
+  "splice",
+]);
+const COMPONENT_PARTS = new Set(["init", "update", "view"]);
+
+// The modules the census reads: the runtime's, and the widget modules, Leaf's own
+// elements' and the bundled packages'.
+const scanned = (patterns) =>
+  globSync(patterns, { cwd: root })
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => !file.endsWith(".d.ts"));
+const widgetModules = new Set(
+  scanned(["browser/widgets/**/*.ts", "packages/*/widgets/**/*.ts"]),
+);
+const modules = [...scanned(["browser/runtime/**/*.ts"]), ...widgetModules].sort();
+function parse(file) {
+  const source = readFileSync(path.join(root, file), "utf8");
+  const configured = { ...options, filePath: file };
+  if (!widgetModules.has(file))
+    return { source, program: parser.parse(source, configured) };
+  const { ast: program, scopeManager } = parser.parseForESLint(source, configured);
+  walk(program, (node, above) => (node.parent = above.at(-1)));
+  return { source, program, scopeManager };
+}
 
 const children = function* (node) {
-  for (const value of Object.values(node))
-    if (Array.isArray(value))
-      yield* value.filter((child) => typeof child?.type === "string");
-    else if (typeof value?.type === "string") yield value;
+  for (const key of visitorKeys[node.type] ?? []) {
+    const child = node[key];
+    if (Array.isArray(child)) yield* child.filter(Boolean);
+    else if (child) yield child;
+  }
 };
 // Every node below `node`, with the nodes above it, outermost first.
 const walk = (node, visit, above = []) => {
@@ -185,24 +299,35 @@ function declaration(statement, node) {
 
 // A string an event's name argument gives: a literal, or a constant the module declares
 // or imports. Null where the name is computed.
-function eventName(file, node) {
+function eventName(file, node, program) {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   if (node?.type === "TemplateLiteral" && !node.expressions.length)
     return node.quasis[0].value.cooked;
   if (node?.type !== "Identifier") return null;
-  for (const statement of parse(file).program.body) {
+  for (const statement of program.body) {
     const declared = statement.declaration ?? statement;
     if (declared.type === "VariableDeclaration" && declared.kind === "const")
       for (const { id, init } of declared.declarations)
-        if (id.name === node.name) return eventName(file, init);
+        if (id.name === node.name) return eventName(file, init, program);
     if (statement.type === "ImportDeclaration")
       for (const specifier of statement.specifiers)
         if (specifier.local.name === node.name && specifier.imported) {
-          const from = path.posix
-            .join(path.posix.dirname(file), statement.source.value)
-            .replace(/\.js$/, ".ts");
+          // A widget module imports the runtime by the path Leaf serves it at.
+          const source = statement.source.value.replace(
+            /^\/runtime\//,
+            "/browser/runtime/",
+          );
+          const from = (
+            source.startsWith("/")
+              ? source.slice(1)
+              : path.posix.join(path.posix.dirname(file), source)
+          ).replace(/\.js$/, ".ts");
           return modules.includes(from)
-            ? eventName(from, { type: "Identifier", name: specifier.imported.name })
+            ? eventName(
+                from,
+                { type: "Identifier", name: specifier.imported.name },
+                parse(from).program,
+              )
             : null;
         }
   }
@@ -264,23 +389,32 @@ const heldType = (collection, typeArguments) =>
   typeArguments?.params[/Map$/.test(collection) ? 1 : 0];
 
 const sites = [];
-for (const [file, name] of named)
-  if (modules.includes(file) && declaresName(parse(file).program, name.split(".")))
-    sites.push({ kind: "named", file, declaration: name });
-
 for (const file of modules) {
-  const { source, program } = parse(file);
+  const { source, program, scopeManager } = parse(file);
+  for (const [holder, name] of named)
+    if (holder === file && declaresName(program, name.split(".")))
+      sites.push({ kind: "named", file, declaration: name });
   const text = (node) => source.slice(node.start, node.end);
-  const add = (kind, node, above) =>
-    sites.push({ kind, file, declaration: declaration(above[1] ?? node, node) });
+  const add = (kind, node, above) => {
+    let statement = above?.[1] ?? node;
+    while (statement.parent?.type !== "Program" && statement.parent)
+      statement = statement.parent;
+    sites.push({ kind, file, declaration: declaration(statement, node) });
+  };
 
   // The name each import of the module has where it is declared, so a call under an
   // alias reads as the call it is, and the name a callee or receiver stands for.
   const imported = new Map();
   for (const statement of program.body)
     if (statement.type === "ImportDeclaration")
-      for (const { local, imported: name } of statement.specifiers)
-        if (name) imported.set(local.name, name.name ?? name.value);
+      for (const specifier of statement.specifiers)
+        if (specifier.type === "ImportSpecifier")
+          imported.set(
+            specifier.local.name,
+            specifier.imported.type === "Identifier"
+              ? specifier.imported.name
+              : specifier.imported.value,
+          );
   const canonical = (node) =>
     node.type === "Identifier"
       ? (imported.get(node.name) ?? node.name)
@@ -442,7 +576,7 @@ for (const file of modules) {
       const made = canonical(node.callee).replace(/^window\./, "");
       const name =
         made === "CustomEvent" || made === "Event"
-          ? eventName(file, node.arguments[0])
+          ? eventName(file, node.arguments[0], program)
           : null;
       if (name?.startsWith("lf-") && !OPEN_EVENTS.has(name)) add("bus", node, above);
       return;
@@ -488,6 +622,251 @@ for (const file of modules) {
     )
       add("stage", node, above);
     else if (name === "getService" && !member) add("service-bridge", node, above);
+  });
+
+  // The widget classes, in a widget module (effect_census.py's header says what each
+  // is). A component's `init`, `update` and `view` are the properties of the object an
+  // `Html.component(…).make` call takes.
+  if (!widgetModules.has(file)) continue;
+  // What a function does as it runs: its body and the callbacks it hands an array's
+  // iteration, but not a function it makes for later, such as a handler, a predicate
+  // or a Command's reply.
+  const visitNow = (fn, each) => {
+    const step = (node) => {
+      each(node);
+      for (const child of children(node))
+        if (
+          !ANY_FUNCTION.has(child.type) ||
+          (node.type === "CallExpression" &&
+            RUNS_NOW.has(node.callee.property?.name) &&
+            node.arguments.includes(child))
+        )
+          step(child);
+    };
+    step(fn.body);
+  };
+
+  const isNode = (receiver) =>
+    !(receiver.type === "Identifier" && /^[A-Z]/.test(receiver.name));
+
+  const references = new WeakMap(
+    scopeManager.scopes.flatMap((scope) =>
+      scope.references.map((ref) => [ref.identifier, ref]),
+    ),
+  );
+  const referenceOf = (identifier) => references.get(identifier);
+  // The identifier a member chain or a non-null assertion starts from.
+  const rootOf = (node) => {
+    while (node?.type === "MemberExpression" || node?.type === "TSNonNullExpression")
+      node = node.object ?? node.expression;
+    return node?.type === "Identifier" ? node : null;
+  };
+  // Whether a reference changes its variable: assigns or updates it or a member of
+  // it, or calls a collection's or an array's mutating method on it.
+  const changes = (reference) => {
+    if (reference.isWrite()) return !reference.init;
+    let at = reference.identifier;
+    while (at.parent?.type === "MemberExpression" && at.parent.object === at)
+      at = at.parent;
+    const { parent } = at;
+    return (
+      at !== reference.identifier &&
+      ((parent?.type === "AssignmentExpression" && parent.left === at) ||
+        (parent?.type === "UpdateExpression" && parent.argument === at) ||
+        (parent?.type === "CallExpression" &&
+          parent.callee === at &&
+          MUTATIONS.has(at.property?.name)))
+    );
+  };
+
+  const moduleScope = scopeManager.globalScope.childScopes.find(
+    (scope) => scope.type === "module",
+  );
+  // Whether `node` writes the module's state or reaches for the browser's globals as it
+  // runs, or calls a module function that does, followed through the calls it makes
+  // and those not yet seen.
+  const isImpure = (node, seen = new Set()) => {
+    if (node.type !== "Identifier") return false;
+    const reference = referenceOf(node);
+    if (!reference) return false;
+    const variable = reference.resolved;
+    if (!variable) return BROWSER_GLOBALS.has(node.name);
+    const def = variable.defs[0];
+    if (variable.scope !== moduleScope || !def || def.type === "ImportBinding")
+      return false;
+    if (changes(reference)) return true;
+    if (node.parent?.type !== "CallExpression" || node.parent.callee !== node)
+      return false;
+    const fn =
+      def.type === "FunctionName"
+        ? def.node
+        : def.node.type === "VariableDeclarator"
+          ? def.node.init
+          : null;
+    if (!fn || !ANY_FUNCTION.has(fn.type) || seen.has(fn)) return false;
+    seen.add(fn);
+    let found = false;
+    visitNow(fn, (inner) => {
+      found ||= isImpure(inner, seen);
+    });
+    return found;
+  };
+
+  // `module-state`: each top-level `let`, and each top-level `const` other than a
+  // function that the module changes, as a table, a cache or a queue.
+  for (const variable of moduleScope.variables) {
+    const def = variable.defs[0];
+    if (def?.type !== "Variable") continue;
+    if (
+      def.parent.kind !== "const" ||
+      (!FUNCTIONS.has(def.node.init?.type) && variable.references.some(changes))
+    )
+      add("module-state", def.node);
+  }
+
+  // The classes the module declares whose instances change their own fields after
+  // they're made.
+  const statefulClasses = new Set();
+  for (const variable of moduleScope.variables) {
+    const def = variable.defs[0];
+    if (def?.type !== "ClassName") continue;
+    let found = false;
+    for (const member of def.node.body.body)
+      if (
+        member.type !== "StaticBlock" &&
+        !(member.type === "MethodDefinition" && member.kind === "constructor") &&
+        member.value
+      )
+        walk(member.value, (node) => {
+          const target =
+            node.type === "AssignmentExpression"
+              ? node.left
+              : node.type === "UpdateExpression"
+                ? node.argument
+                : null;
+          found ||=
+            target?.type === "MemberExpression" &&
+            target.object.type === "ThisExpression";
+        });
+    if (found) statefulClasses.add(variable);
+  }
+
+  // Whether `name` there is bound to an object literal, whose fields are no element's.
+  const recordAt = (identifier) => {
+    const node = identifier && referenceOf(identifier)?.resolved?.defs[0]?.node;
+    return (
+      node?.type === "VariableDeclarator" && node.init?.type === "ObjectExpression"
+    );
+  };
+
+  walk(program, (node) => {
+    // `impure-component`: a write to module state or a reach for the browser's globals,
+    // directly or through a module function, in a component's `init`, `update` or
+    // `view` as it runs.
+    if (
+      node.type === "CallExpression" &&
+      node.callee.type === "MemberExpression" &&
+      node.callee.property.name === "make" &&
+      node.callee.object.type === "CallExpression" &&
+      canonical(node.callee.object.callee) === "Html.component"
+    )
+      for (const part of node.arguments[0]?.properties ?? [])
+        if (COMPONENT_PARTS.has(part.key?.name))
+          for (const fn of part.value.type === "ObjectExpression"
+            ? part.value.properties.map((handler) => handler.value)
+            : [part.value])
+            if (ANY_FUNCTION.has(fn?.type))
+              visitNow(fn, (inner) => {
+                if (isImpure(inner)) add("impure-component", inner);
+              });
+
+    // `stateful-mount`: each variable a Mount declares as a `let`, a record, an array or
+    // a collection that a function inside it changes, so the Mount holds state from one
+    // call of that function to the next, and each instance it makes of a class that
+    // changes its own fields. A library's object the Mount drives, as an editor whose
+    // `value` it sets, holds the library's state, not the Mount's.
+    if (
+      node.type === "CallExpression" &&
+      /^Mount\.make(Stream)?$/.test(canonical(node.callee))
+    ) {
+      const [start, end] = node.range;
+      for (const scope of scopeManager.scopes) {
+        const [from, to] = scope.block.range;
+        if (scope.block === node || from < start || to > end) continue;
+        for (const variable of scope.variables) {
+          const def = variable.defs[0];
+          if (def?.type !== "Variable") continue;
+          const { init } = def.node;
+          const made = init?.type === "NewExpression" ? init.callee : null;
+          const holds =
+            def.parent.kind === "let" ||
+            init?.type === "ObjectExpression" ||
+            init?.type === "ArrayExpression" ||
+            (made && COLLECTIONS.test(text(made)));
+          if (
+            (holds &&
+              variable.references.some(
+                (reference) =>
+                  changes(reference) &&
+                  reference.from.variableScope !== variable.scope.variableScope,
+              )) ||
+            (made?.type === "Identifier" &&
+              statefulClasses.has(referenceOf(made)?.resolved))
+          )
+            add("stateful-mount", node);
+        }
+      }
+    }
+
+    // `dom-write`, `dom-read` and `element-channel`.
+    if (node.type === "CallExpression") {
+      const member =
+        node.callee.type === "MemberExpression" && !node.callee.computed
+          ? node.callee
+          : null;
+      if (!member) {
+        const called = canonical(node.callee);
+        if (LEAF_DOM_WRITES.has(called)) add("dom-write", node);
+        else if (called === "declare") add("element-channel", node);
+        return;
+      }
+      const name = member.property.name;
+      const on = text(member.object);
+      const [first] = node.arguments;
+      if (
+        name === "prop" &&
+        typeof first?.value === "string" &&
+        /^lf/.test(first.value)
+      )
+        add("element-channel", node);
+      else if (!isNode(member.object)) return;
+      else if (/(^|\.)classList$/.test(on))
+        add(name === "contains" ? "dom-read" : "dom-write", node);
+      else if (/(^|\.)style$/.test(on) && /^(set|remove)Property$/.test(name))
+        add("dom-write", node);
+      else if (DOM_WRITES.has(name) || (name === "remove" && !node.arguments.length))
+        add("dom-write", node);
+      else if (DOM_READS.has(name)) add("dom-read", node);
+    } else if (
+      node.type === "AssignmentExpression" &&
+      node.left.type === "MemberExpression" &&
+      !node.left.computed
+    ) {
+      if (/(^|\.)(style|dataset)$/.test(text(node.left.object))) add("dom-write", node);
+      else if (/^lf[A-Z]/.test(node.left.property.name)) add("element-channel", node);
+      else if (
+        WRITTEN_PROPERTIES.has(node.left.property.name) &&
+        !recordAt(rootOf(node.left))
+      )
+        add("dom-write", node);
+    } else if (
+      node.type === "MemberExpression" &&
+      !node.computed &&
+      TREE_READS.has(node.property.name) &&
+      !(node.parent?.type === "AssignmentExpression" && node.parent.left === node) &&
+      isNode(node.object)
+    )
+      add("dom-read", node);
   });
 }
 

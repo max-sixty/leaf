@@ -20,6 +20,7 @@ from leaf.records.page_timings import distribution, page_timings
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
+from leaf_dev.page_fixtures import copy_page_logs
 from leaf_dev.review_scenario import prepare
 from leaf_dev.sandbox import child_state, scratch
 from leaf_dev.serving import PageClient
@@ -247,9 +248,7 @@ def execute_scenario(
                             ended is None
                             or datetime.fromisoformat(at["at"]).timestamp() < ended
                         )
-                for name in ("events.jsonl", "observations.jsonl"):
-                    if (page / name).exists():
-                        shutil.copy(page / name, work / name)
+                copy_page_logs(page, work)
                 if workload:
                     checked = subprocess.run(
                         [

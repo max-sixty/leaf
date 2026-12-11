@@ -147,6 +147,7 @@ import { claimsEsc, invoke } from "../../dom/keyboard/scopes.js";
 import { reachingNow, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
+import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { leavesOffered } from "../../host/live-leaves.js";
@@ -673,6 +674,9 @@ export function createGoToSequence({
         // orders the more specific meaning first, so skip already-claimed or detached
         // elements before paying for layout or visibility checks.
         if (seen.has(member) || !member.isConnected) continue;
+        // Before any test of view, so a member out of view is heard too
+        // (dom/arrivals.js, `hearScrollsAround`).
+        hearScrollsAround(member);
         // A member whose box shares no pixel with the window is unseen, as `badgeBox`
         // would find, and reading its box costs less than any test below, each of which
         // reads its ancestors or the rendered stack: so those tests run for what the

@@ -192,9 +192,23 @@ def _write_source(
             )
         selected = bound if bound is not None else contract
         if selected is None:
+            declared = sorted(registry.get("$data", {}).get("contracts", {}))
+            choices = [
+                *(
+                    [f"choose one of {json_value(sorted(bindings))}"]
+                    if bindings
+                    else []
+                ),
+                *(
+                    [f"pass --contract with one of {json_value(declared)}"]
+                    if declared
+                    else []
+                ),
+            ]
+            suffix = f"; {' or '.join(choices)}" if choices else ""
             raise DataError(
                 f"source {source!r} is not bound by the page source, a version, or "
-                f"a thread widget; choose one of {json_value(sorted(bindings))}"
+                f"a thread widget{suffix}"
             )
         if error := payload_error(f"source {source!r}", selected, value, registry):
             raise DataError(error)

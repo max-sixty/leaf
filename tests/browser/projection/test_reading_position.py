@@ -930,17 +930,28 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
     }
     module = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import {
+  defineWidget,
+  drawAuthored,
+  ReadingRegion,
+  widgetProps,
+} from '/runtime/effect-widget.js';
 
+// The scroller is authored, so the widget's own mount runs the region on it.
 const MarkScroll = Mount.make(
   'test/OwnedScrollMark',
   { args: {} },
   (node) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       const host = node.closest('lf-owned-scroll');
-      if (!host) return Component.noop;
+      const body = node.querySelector('[data-scroll-body]');
+      if (!host || !body) return Component.noop;
       host.setAttribute('data-lf-scroll-host', 'body');
-      node.querySelector('[data-scroll-body]')?.setAttribute('data-lf-scroll', 'body');
+      yield* Mount.run(ReadingRegion, {
+        node: body,
+        args: { name: 'body' },
+        send: () => Effect.void,
+      });
       return Component.noop;
     }),
 );

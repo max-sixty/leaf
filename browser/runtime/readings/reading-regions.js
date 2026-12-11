@@ -21,7 +21,8 @@
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. The Mount
    paints the box's `data-lf-scroll` (reach's mark with the region's name), so CSS and
    reach's sweeps find it (dom/reach.js). A region no view draws, as an imperative
-   owner's, registers directly (`registerReadingRegion`).
+   owner's, is held directly (`holdReadingRegion`), or registered under an id its owner
+   composes (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region
@@ -406,8 +407,8 @@ export function effectiveScroller(regionOrNode              )          {
 // than search for one. The document's for everything the document holds — and the
 // panel's own list for a widget an agent put in a reply, which is scrolled by that and
 // by nothing else. A drag naming the wrong one sits at the edge waiting for a scroll
-// that never comes. The list answers here as any region does: the panel's view marks
-// itself with `data-lf-scroll` (`panel/panel-view.ts`).
+// that never comes. The list answers here as any region does: the panel's view holds
+// its own region (`PresentView`, `panel/panel-view.ts`).
 export const scrollerFor = (el                         ) => {
   const region = containingReadingRegionFor(el);
   return region ? effectiveScroller(region) : pageScroller;

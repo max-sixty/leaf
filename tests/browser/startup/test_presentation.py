@@ -587,15 +587,17 @@ export default defineWidget('lf-shadow-link', ShadowLink);
 def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a_shift(
     browser, serve
 ):
-    """A box marked `data-lf-scroll="name"` is a region from the task that marks it. It
-    is bounded exactly when the stylesheet makes its body scroll, a flowing region is
-    carried by the one containing it, and a scroller change is announced once the new
-    geometry exists. Nothing is told the scroll behavior: a class stands in for the
-    container query that decides it on a page."""
+    """A box held as a region (`holdReadingRegion`, which the `ReadingRegion` Mount
+    calls) is one from the task that holds it. It is bounded exactly when the
+    stylesheet makes its body scroll, a flowing region is carried by the one containing
+    it, and a scroller change is announced once the new geometry exists. Nothing is
+    told the scroll behavior: a class stands in for the container query that decides it
+    on a page."""
     page = open_page(browser, serve(SHORT_SUGGESTION))
     readings = page.evaluate(
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
+          const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
           const frames = () => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const main = document.querySelector('main');
@@ -613,6 +615,8 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           const outerBody = outer.querySelector('#outer-body');
           const previewHost = outer.querySelector('#preview-host');
           const previewBody = outer.querySelector('#preview-body');
+          holdReadingRegion(outerBody, 'pane');
+          holdReadingRegion(previewBody, 'preview');
           const style = document.createElement('style');
           style.textContent = `
             .held #outer-body { height: 280px; overflow: auto; }
@@ -631,8 +635,8 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
             shifted();
           });
           const nextShift = () => new Promise(resolve => { shifted = resolve; });
-          // Each region is known in the task that put its marked box in the page, and
-          // is named after its host.
+          // Each region is known in the task that held its box, and is named after
+          // its host.
           const outerId = leaf.readingRegionFor(outerBody).id;
           const previewId = leaf.readingRegionFor(previewBody).id;
           await frames();
@@ -672,8 +676,8 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           // A second box the same host names alike is a region too, under an id of
           // this document alone: the first keeps the name.
           const twin = document.createElement('div');
-          twin.setAttribute('data-lf-scroll', 'pane');
           outer.querySelector('header').append(twin);
+          holdReadingRegion(twin, 'pane');
           const twinId = leaf.readingRegions().find(({body}) => body === twin)?.id;
           const kept = leaf.readingRegion(outerId).body === outerBody;
           twin.remove();
@@ -683,20 +687,10 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           const replacement = document.createElement('section');
           replacement.id = 'preview-host';
           replacement.setAttribute('data-lf-scroll-host', 'preview');
-          replacement.innerHTML = '<div data-lf-scroll="preview">Replacement</div>';
+          replacement.innerHTML = '<div>Replacement</div>';
           outerBody.append(replacement);
+          holdReadingRegion(replacement.firstElementChild, 'preview');
           const reclaimed = leaf.readingRegion(previewId).host === replacement;
-
-          // A host marked after its body's region was read becomes that region's host.
-          const late = document.createElement('section');
-          late.id = 'late-host';
-          late.innerHTML = '<header><button>Late heading</button></header>'
-            + '<div data-lf-scroll="late">Late body</div>';
-          main.append(late);
-          const unhosted = leaf.readingRegionFor(late.querySelector('button'))?.id;
-          late.setAttribute('data-lf-scroll-host', 'late');
-          const hosted = leaf.readingRegionFor(late.querySelector('button'))?.id;
-          late.remove();
 
           // A region is named after the nearest element with an id, one in a shadow
           // tree included, and a region in a message by this document alone, where a
@@ -706,18 +700,18 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           staged.id = 'stage-host';
           const message = document.createElement('div');
           message.className = 'lf-msg-body';
-          message.innerHTML =
-            '<section id="in-message" data-lf-scroll="list" data-lf-bound></section>';
+          message.innerHTML = '<section id="in-message" data-lf-bound></section>';
           main.append(staged, message);
+          holdReadingRegion(message.firstElementChild, 'list');
           // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
           leaf.shadowStage(staged, ['first', 'second'].map((id) => {
             const holder = document.createElement('div');
             holder.id = id;
-            holder.innerHTML = '<div data-lf-scroll="list"></div>';
+            holder.innerHTML = '<div></div>';
             return holder;
           }));
-          const stagedIds = [...staged.shadowRoot.querySelectorAll('[data-lf-scroll]')]
-            .map(idOf);
+          const stagedIds = [...staged.shadowRoot.querySelectorAll('[id] > div')].map(
+            (box) => (holdReadingRegion(box, 'list'), idOf(box)));
           const messageId = idOf(message.firstElementChild);
           await frames();
           const messageRegions = leaf.readingRegions()
@@ -744,7 +738,7 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           outer.remove();
           style.remove();
           return {outerId, previewId, flow, held, previewFlows, shifts, hiddenBounds,
-                  kept, twinId, reclaimed, unhosted, hosted, stagedIds, messageId,
+                  kept, twinId, reclaimed, stagedIds, messageId,
                   messageRegions, phases};
         }"""
     )
@@ -777,10 +771,6 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
     this_document = r"lf-region:[\d.]+:\d+"
     assert re.fullmatch(this_document, readings["twinId"]), readings
     assert readings["reclaimed"] is True
-    assert (readings["unhosted"], readings["hosted"]) == (
-        None,
-        "lf-region:late-host:late",
-    )
     assert readings["stagedIds"] == ["lf-region:first:list", "lf-region:second:list"]
     assert re.fullmatch(this_document, readings["messageId"]), readings
     assert readings["messageRegions"] == 2
@@ -815,6 +805,7 @@ def test_a_pane_registers_the_body_it_holds_across_moves_and_revisions(browser, 
     result = page.evaluate(
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
+          const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
           const main = document.querySelector('main');
           const pane = document.querySelector('#moving-pane');
           const authored = [...pane.childNodes];

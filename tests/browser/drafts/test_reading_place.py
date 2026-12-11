@@ -465,7 +465,10 @@ def test_a_bounded_box_holds_its_place_while_its_layout_settles(browser, serve):
     )
     resized(page, 1200, 800)
     rendered(page)
-    page.locator("#log").evaluate("body => body.setAttribute('data-lf-scroll', 'log')")
+    page.locator("#log").evaluate("""async (body) => {
+      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
+      holdReadingRegion(body, 'log');
+    }""")
     rendered(page)
     box = page.locator("#log").bounding_box()
     page.mouse.move(box["x"] + 40, box["y"] + 100)

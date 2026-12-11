@@ -54,11 +54,12 @@ def test_restoring_a_reading_start_paints_its_continuation_before_the_frame(
             )
         ),
     )
-    # The region is read in the task that marks its box.
+    # The region is read in the task that holds its box.
     page.evaluate("""async () => {
       const api = await window.__lfCheckApi();
+      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
       const host = document.querySelector('#reading');
-      host.setAttribute('data-lf-scroll', 'reading');
+      holdReadingRegion(host, 'reading');
       window.reading = {api, host, region: api.readingRegionFor(host)};
     }""")
     expect(page.locator("#reading")).to_have_attribute("data-lf-more-below", "")
@@ -104,9 +105,10 @@ def test_a_dialog_popover_exposes_its_reading_region_only_while_open(browser, se
             )
         ),
     )
-    page.evaluate(
-        "() => document.getElementById('pop-list').setAttribute('data-lf-scroll', 'list')"
-    )
+    page.evaluate("""async () => {
+      const {holdReadingRegion} = await import('/runtime/readings/reading-regions.js');
+      holdReadingRegion(document.getElementById('pop-list'), 'list');
+    }""")
     reading = """async () => {
       const api = await window.__lfCheckApi();
       const body = document.getElementById('pop-list');

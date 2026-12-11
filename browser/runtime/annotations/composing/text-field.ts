@@ -310,9 +310,13 @@ sheet.replaceSync(`
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,
      unseen while the caret is away, and revealing one moves no word: their run takes no
-     room, and stands back from the words by its own width. */
+     room, and stands back from the words by its own width. Every item of the run keeps
+     its width, an inline mark too, such as the bold of words broken across the line
+     before, which wraps the markers it covers and would otherwise shrink to its widest
+     marker and stack the rest on rows of their own. */
   .lf-md-markers { display: inline-flex; inline-size: 0; justify-content: flex-end; }
-  .lf-md-marker { display: inline-flex; flex: none; justify-content: flex-end;
+  .lf-md-markers > * { flex: none; }
+  .lf-md-marker { display: inline-flex; justify-content: flex-end;
     white-space: pre; box-sizing: content-box; }
   .lf-md-item-marker { inline-size: var(--lf-list-inset); }
   .lf-md-quote-marker { inline-size: var(--lf-quote-inset);

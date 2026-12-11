@@ -161,6 +161,54 @@ const tick = () =>
     throw new Error(String(message));
   });
 
+// A dashboard binds dozens of metrics to one source, and each poll replaces the whole
+// value. Only the metrics whose reading changed draw again: here, the one figure each
+// draw formats is the sign of it.
+test("a poll that changes one key redraws only the metrics bound to that key", async (t) => {
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  const at = (seconds) => new Date(Date.UTC(2026, 11, 10, 19, 50, seconds)).toISOString();
+  await setSource({
+    at: at(0),
+    metrics: { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML = ["a", "b", "c"]
+    .map((key) => `<lf-metric source="ferry" key="${key}"></lf-metric>`)
+    .join("");
+  const tree = mountTree(host, walkSource(template.content));
+  const shown = () =>
+    [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
+      (node) => node.textContent,
+    );
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+    assert.deepEqual(shown(), [whole(1), whole(2), whole(3)]);
+    const expected = [whole(10), whole(2), whole(3)];
+    const formatted = [];
+    const NumberFormat = Intl.NumberFormat;
+    t.mock.method(Intl, "NumberFormat", function (locale, options) {
+      const format = new NumberFormat(locale, options);
+      return {
+        format: (value) => (formatted.push(value), format.format(value)),
+      };
+    });
+    // The poll's time moves, as a poller's does, and only `a`'s reading changes.
+    await setSource({
+      at: at(15),
+      metrics: { a: { value: 10 }, b: { value: 2 }, c: { value: 3 } },
+    });
+    assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
+    assert.deepEqual(shown(), expected);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
 test("a value set on the source redraws every metric bound to it, and its age reddens as no other arrives", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
   const taken = Date.parse("2026-12-10T19:50:42Z");

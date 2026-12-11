@@ -1200,7 +1200,7 @@ export function createVersionContinuity({
       ? placed
         ? handoff.carry
         : inputs.documentState(handoff.carry)
-      : (restoration.record?.controls ?? null);
+      : inputs.documentState(restoration.record?.controls);
     const restoreCarryScroll =
       initialCarry &&
       restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);

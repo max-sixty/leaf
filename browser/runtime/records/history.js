@@ -522,9 +522,10 @@ async function returnTo(
   const key = record.focus;
   const drawingOf = (id        ) => threadParts?.focusTarget(id, "thread") ?? null;
   // A draft's box opens again where the user stands, by its owner's Resume writing
-  // route, with the user on the box or in its words at their caret.
+  // route, with the user on the box or in its words at their caret, unless the handoff
+  // put them back somewhere newer.
   if (key && "draft" in key) {
-    await draftReturn?.(key, intent);
+    if (returnsFocus) await draftReturn?.(key, intent);
     return;
   }
   const thread = key?.thread === null ? (open?.id ?? null) : key?.thread;

@@ -363,11 +363,15 @@
       inputs.putControlState(node, record.state);
       if (markup(record)) controls = inputs.controlsIn(document);
     }
-    if (!handedFocus || !placesUser() || inputs.count !== inputs.away) return;
-    const node = controls.find(handedFocus, byId);
+    // The entry's own record puts the user back at that entry, as a handoff does where
+    // it was written at it (`placesUser`).
+    const focus = incoming.find((record) => record.focus && record.part === undefined);
+    const places = handoff ? placesUser() : true;
+    if (!focus || !places || inputs.count !== inputs.away) return;
+    const node = controls.find(focus, byId);
     if (!(node instanceof HTMLElement)) return;
     node.focus();
-    if (handedFocus.caret) inputs.putCaret(node, handedFocus.caret);
+    if (focus.caret) inputs.putCaret(node, focus.caret);
   }
   const handOn = (value: object | null) =>
     tabStore.set(

@@ -291,11 +291,8 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
 // its id, or at its place among the controls the author wrote, read once for the
 // records it is asked about (base/document-inputs.js, `controlsIn`).
 export function standingIn(root: Element) {
-  let controls: ReturnType<typeof inputs.controlsIn> | null = null;
-  return (record: CarryRecord) =>
-    (controls ??= inputs.controlsIn(root, authorWrote)).find(record, (id) =>
-      elementById(id, root),
-    );
+  const controls = inputs.controlsIn(root, authorWrote);
+  return (record: CarryRecord) => controls.find(record, (id) => elementById(id, root));
 }
 
 // What a reload carries of the page, in its handoff or in its entry's record

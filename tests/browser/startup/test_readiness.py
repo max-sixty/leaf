@@ -927,15 +927,17 @@ def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(
     browser, serve
 ):
     """Words the user typed into a running page come back in the readable page their
-    own reload leaves where its entry module fails, from the record their entry keeps,
-    as they would where it starts."""
+    own reload leaves where its entry module fails, with the caret, from the record
+    their entry keeps, as they would where it starts."""
     page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
-    page.locator('[name="who"]').fill("Grace")
     page.locator("#town").fill("Paris")
     page.locator("[contenteditable] p").first.click()
     page.keyboard.press("End")
     page.keyboard.type(" for Monday")
-    page.evaluate("document.activeElement.blur()")
+    page.locator('[name="who"]').click()
+    page.keyboard.type("Grace")
+    page.keyboard.press("ArrowLeft")
+    left = page.evaluate(CARET)
     page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
     page.reload(wait_until="commit")
     page.wait_for_function("() => !document.getElementById('lf-source')")
@@ -946,6 +948,9 @@ def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(
     expect(page.locator("#town")).to_have_value("Paris")
     expect(page.locator("[contenteditable] p")).to_have_text(
         ["Notes for Monday", "Two"]
+    )
+    page.wait_for_function(
+        f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
     )
     page.close()
     take_browser_errors(page)

@@ -80,13 +80,14 @@ test("a control keeps its place among those its nearest named owner holds", () =
     at: ['input[name="address"]', 0],
     name: "input",
   });
-  // The forms trade places and the billing form loses its fieldset.
+  // The forms trade places, and the billing form loses its fieldset and gains a field
+  // of the same name with an id of its own.
   page.innerHTML =
     '<form id="shipping"><input name="address"></form>' +
-    '<form id="billing"><input name="address"></form>';
+    '<form id="billing"><input id="fresh" name="address"><input name="address"></form>';
   const after = inputs.controlsIn(page);
   const byId = (id) => page.querySelector(`#${id}`);
-  assert.equal(after.find(controls.key(billing), byId), after.list[1]);
+  assert.equal(after.find(controls.key(billing), byId), after.list[2]);
   assert.equal(after.find(controls.key(shipping), byId), after.list[0]);
   page.remove();
 });

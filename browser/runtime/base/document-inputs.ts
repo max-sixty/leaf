@@ -234,45 +234,57 @@
   // own controls stand beside them. A reload names one by its id, or else by its place
   // among those like it, its tag and any `name`, whose nearest element the author wrote
   // with an id (`owner`) is its own, so a field keeps its place where controls in other
-  // named parts of the page come and go or trade places. `find` takes a key back to the
-  // control it names, looking an id up with `byId`, where its tag is the key's.
+  // named parts of the page come and go or trade places; a control with an id takes no
+  // place. `find` takes a key back to the control it names, looking an id up with
+  // `byId`, where its tag is the key's. The page is read once, when a key or place is
+  // first asked for.
   const controlsIn: DocumentInputs["controlsIn"] = (root, wrote = () => true) => {
-    const list = [
-      ...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`),
-    ].filter((node) => controlState(node) !== null && wrote(node));
-    const groups = new Map<Element | null, Map<string, Element[]>>();
-    const keys = new Map<Element, ControlKey>();
-    for (const node of list) {
-      let owner = node.parentElement;
-      while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
-      const name = node.getAttribute("name");
-      const like =
-        name === null
-          ? node.localName
-          : `${node.localName}[name="${CSS.escape(name)}"]`;
-      const kinds = groups.get(owner) ?? groups.set(owner, new Map()).get(owner)!;
-      const peers = kinds.get(like) ?? kinds.set(like, []).get(like)!;
-      keys.set(
-        node,
-        node.id
-          ? { id: node.id, name: node.localName }
-          : {
-              ...(owner && { owner: owner.id }),
-              at: [like, peers.length],
-              name: node.localName,
-            },
-      );
-      peers.push(node);
-    }
+    let read: {
+      list: Element[];
+      groups: Map<Element | null, Map<string, Element[]>>;
+      keys: Map<Element, ControlKey>;
+    } | null = null;
+    const reading = () => {
+      if (read) return read;
+      const list = [
+        ...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`),
+      ].filter((node) => controlState(node) !== null && wrote(node));
+      const groups = new Map<Element | null, Map<string, Element[]>>();
+      const keys = new Map<Element, ControlKey>();
+      for (const node of list) {
+        if (node.id) {
+          keys.set(node, { id: node.id, name: node.localName });
+          continue;
+        }
+        let owner = node.parentElement;
+        while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
+        const name = node.getAttribute("name");
+        const like =
+          name === null
+            ? node.localName
+            : `${node.localName}[name="${CSS.escape(name)}"]`;
+        const kinds = groups.get(owner) ?? groups.set(owner, new Map()).get(owner)!;
+        const peers = kinds.get(like) ?? kinds.set(like, []).get(like)!;
+        keys.set(node, {
+          ...(owner && { owner: owner.id }),
+          at: [like, peers.length],
+          name: node.localName,
+        });
+        peers.push(node);
+      }
+      return (read = { list, groups, keys });
+    };
     return {
-      list,
-      key: (node) => keys.get(node)!,
+      get list() {
+        return reading().list;
+      },
+      key: (node) => reading().keys.get(node)!,
       find(key, byId) {
         const owner = key.owner === undefined ? null : byId(key.owner);
         const node = key.at
           ? key.owner !== undefined && !owner
             ? null
-            : (groups.get(owner)?.get(key.at[0])?.[key.at[1]] ?? null)
+            : (reading().groups.get(owner)?.get(key.at[0])?.[key.at[1]] ?? null)
           : key.id === undefined
             ? null
             : byId(key.id);

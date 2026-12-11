@@ -131,6 +131,7 @@ export const parsed = (readAtom = JSON.parse) => readAtom("1");
 type Read = typeof readAtom;
 export const handed = (registry = documentRuntime.registry) => watch(registry.subscribe);
 export const fromMap = (registry: Map<string, number>) => registry.get("x");
+export const shadowed = (documentRuntime) => documentRuntime.registry.get("x");
 export const opened = () => documentRuntime.registry.set(openAtom, true);
 let service;
 export const Provided = Layer.effect(
@@ -155,8 +156,10 @@ export class Held {
   #shown = null;
   #watched = new Set();
   #record = { current: 0 };
+  #clicked = false;
   constructor(node) {
     this.node = node;
+    node.addEventListener("click", () => (this.#clicked = true));
   }
   show(reading) {
     this.#shown = reading;
@@ -167,6 +170,17 @@ export class Held {
   }
   watch(node) {
     this.add(node);
+  }
+  forget() {
+    delete this.cached;
+  }
+  counter() {
+    return class {
+      #count = 0;
+      bump() {
+        this.#count++;
+      }
+    };
   }
 }
 export const editorOver = (Base) =>
@@ -222,14 +236,15 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     )
     # The entry is scanned. `readAtom` handed to a helper, as an argument or a
     # parameter's default, is a read, though not inside a Mount, as a type, where it is
-    # declared, or where a parameter takes its name; the registry is known by its
-    # binding, so a `Map` parameter of the same name reads nothing. A lookup into the
-    # document context is a bridge, where opening its Layer isn't. Module state counts
-    # whatever changes it, a Layer or `Object.assign` too, but not a constant, Effect UI's
-    # shared state or a function's own `let`; a class counts each field its methods
-    # change, nested or through a mutating method, wherever the class is declared; a
-    # classic script's body and the blocks in it are its top level, and `KEPT` names
-    # declarations there.
+    # declared, or where a parameter takes its name; the registry and the document
+    # runtime are known by their bindings, so a parameter of the same name reads nothing.
+    # A lookup into the document context is a bridge, where opening its Layer isn't.
+    # Module state counts whatever changes it, a Layer or `Object.assign` too, but not a
+    # constant, Effect UI's shared state or a function's own `let`. A class counts each
+    # field its methods or the handlers its constructor makes change, nested, deleted or
+    # through a mutating method, wherever the class is declared, and a class nested in
+    # it counts its own. A classic script's body and the blocks in it are its top level,
+    # and `KEPT` names declarations there.
     reader = "browser/runtime/reader.ts"
     boot = "browser/runtime/boot.ts"
     assert effect_census.census(tmp_path) == {
@@ -244,7 +259,7 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("module-state", reader, "service"): 1,
         ("module-state", reader, "openings"): 1,
         ("module-state", reader, "lastRead"): 1,
-        ("module-state", reader, "Held"): 3,
+        ("module-state", reader, "Held"): 6,
         ("module-state", reader, "editorOver"): 1,
         ("bus", boot, "stored"): 1,
         ("module-state", boot, "readers"): 1,
@@ -271,6 +286,12 @@ class Light {
     this.#on = !this.#on;
   }
 }
+const Dimmer = class {
+  #level = 0;
+  dim() {
+    this.#level--;
+  }
+};
 export const placed = (location) => location.x;
 export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
   let seen = 0;
@@ -287,6 +308,8 @@ export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
   drawn.push(node);
   const light = new Light(node);
   node.addEventListener("keydown", () => light.toggle());
+  const dimmer = new Dimmer();
+  node.addEventListener("keyup", () => dimmer.dim());
   return Stream.empty;
 });
 export const Rows = Html.component({ name: "Rows" }).make({
@@ -356,11 +379,12 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("element-channel", "lf-rows", "Rows", 1),
             ("impure-component", "lf-rows", "Rows", 4),
             ("module-state", "internal/queue", "pending", 1),
+            ("module-state", "lf-rows", "Dimmer", 1),
             ("module-state", "lf-rows", "Light", 1),
             ("module-state", "lf-rows", "drawn", 1),
             ("module-state", "lf-rows", "made", 1),
             ("module-state", "lf-rows", "rows", 1),
-            ("stateful-mount", "lf-rows", "Follow", 2),
+            ("stateful-mount", "lf-rows", "Follow", 3),
         ]
     ]
     widget.write_text(WIDGET + "let more = 0;\n")

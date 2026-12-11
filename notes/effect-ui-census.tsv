@@ -1359,7 +1359,7 @@ module-state	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
 module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1
 module-state	packages/default/widgets/lf-tabs.ts	revealFlash	1
 module-state	packages/default/widgets/lf-tabs.ts	searchScopeCache	1
-module-state	packages/default/widgets/lf-text-document.ts	Readings	19
+module-state	packages/default/widgets/lf-text-document.ts	Readings	21
 module-state	packages/default/widgets/lf-text-document.ts	RunColours	8
 module-state	packages/default/widgets/lf-text-document.ts	drawingAfterPresentation	1
 module-state	packages/default/widgets/lf-text-document.ts	drawingLater	1

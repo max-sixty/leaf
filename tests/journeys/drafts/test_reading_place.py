@@ -9,10 +9,10 @@ from browser.drafts.test_reading_place import (
 )
 from browser.threads import SEAT_DIFF, SEAT_FILLER
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page, resized, scroll_settled
+from render_harness import clocked, leaf_page, open_page, resized, scroll_settled
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import one_frame
+from leaf.source.render_checks import one_frame, rendered
 from leaf_dev.rings import current_location_ring, ring_faults
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -110,7 +110,11 @@ def test_a_page_that_never_settles_lets_the_held_place_go_after_a_while(browser,
     settled. A width change restores the reader's place and holds it while the layout
     settles, but no longer than a moment: well after, a script that scrolls as content
     grows above the reader moved the page, and the next width change starts from
-    there rather than putting the held place back."""
+    there rather than putting the held place back.
+
+    The page's clock stands in for "a moment": once the chart's preparations have
+    landed, jumping it past the hold's time cap (`SETTLING_MS` in
+    runtime/features/version-continuity.js) closes the window on any machine."""
     source = reading_section_page(
         "A page that never settles",
         "<style>@keyframes breathe { from { width: 60%; } to { width: 100%; } }"
@@ -120,13 +124,16 @@ def test_a_page_that_never_settles_lets_the_held_place_go_after_a_while(browser,
         '{ ariaLabel: "Two teams", marks: [Plot.barY([{team: "a", n: 12},'
         ' {team: "b", n: 19}], {x: "team", y: "n"})] }\n</pre></lf-chart></div>',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(clocked(browser, native_frames=True), serve(source))
     page.evaluate("document.documentElement.classList.add('breathe')")
 
     def settle():
-        # The page never reads settled, so wait out its scrolls and a few frames.
+        # The page never reads settled, so its scrolls end, its preparations land, and
+        # the held place is let go: the cap's timer, then the two frames it closes in.
         scroll_settled(page)
-        page.wait_for_timeout(300)
+        rendered(page, facts=("preparationsSettled",))
+        page.clock.fast_forward(1500)
+        one_frame(page)
         one_frame(page)
 
     resized(page, 390, 800)
@@ -140,7 +147,6 @@ def test_a_page_that_never_settles_lets_the_held_place_go_after_a_while(browser,
     resized(page, 1200, 800)
     settle()
     held = page.evaluate(READ_HEADING)
-    page.wait_for_timeout(1500)
     page.evaluate(GROW_ABOVE_AND_SCROLL)
     settle()
     assert page.evaluate(READ_HEADING) < held - 300, "the script's scroll was undone"

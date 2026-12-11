@@ -858,15 +858,17 @@ const failureStanding = (
   (hostError === null ? null : { attempt: -1, reason: hostError });
 
 // The seat tells the page of each failure of a try of the widget once while a failure
-// stands, where a thrown value that `Equal` finds alike to the one told is the same
-// failure: a reading that leaves a failure as it was tells nothing, nor does a module
-// whose failed load another seat's mount shows again, though a browser rejects that
-// load anew, and each try that fails is told, whatever it threw. A failure that goes
-// and comes back is told again.
+// stands. It hears a standing failure change only where the failure view's report does,
+// and Effect UI compares a provider's reports with `Equal` (`collects`), which finds two
+// errors with one message alike. So a failure view drawn anew for an alike failure at
+// the same try leaves the report as it was, as for a module whose failed load another
+// seat's mount retries, which a browser rejects anew, and the seat tells nothing more.
+// Each try that fails is told, whatever it threw, and a failure that goes and comes back
+// is told again.
 const toldBefore = (told: Failure | null, failure: Failure) =>
   told !== null &&
   told.attempt === failure.attempt &&
-  Equal.equals(told.reason, failure.reason);
+  Object.is(told.reason, failure.reason);
 
 // The `<tag>` `SeatRoot` draws, which its own Commands act on.
 const SeatElement = Renderer.ref<HTMLElement>("leaf/Seat.element");

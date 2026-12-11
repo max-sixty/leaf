@@ -1293,3 +1293,103 @@ test("growing near the foot pins the foot edge, while a clamped card still regro
   underHeight = 700;
   assert.equal(await placeBelow(), boundary.bottom - 700);
 });
+
+test("hiding or restoring a quoted passage keeps its seated surface in place", async () => {
+  const ui = await import("/vendor/floating-ui.esm.js");
+  const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
+  const platform = windowPlatform(() => ({ width: 320, height: 200 }));
+  const placeOn =
+    (card, boxAt, rowOffset) =>
+    async (column, scrolled = 0) => {
+      const clear = boxAt(scrolled);
+      const row = column !== null ? clear.top + rowOffset : clear.top;
+      const seat = card.choose({
+        clear,
+        room: paragraph,
+        row,
+        column,
+        boundary,
+        element: subject,
+        scroller: scroller(1000),
+        coarse: false,
+      });
+      let offeredWidth = null;
+      const { reference, placement, middleware } = seat.options(ui, {
+        clear,
+        room: paragraph,
+        row,
+        lastRow: clear.bottom,
+        column,
+        boundary,
+        fit(room) {
+          offeredWidth = room.width;
+        },
+        keeps: "top",
+      });
+      const answer = await ui.computePosition(
+        { getBoundingClientRect: () => reference },
+        document.body,
+        { placement, middleware: [...middleware, held], platform, strategy: "fixed" },
+      );
+      card.landed(answer);
+      return {
+        side: seat.side,
+        x: Math.round(answer.x),
+        y: Math.round(answer.y),
+        offeredWidth,
+      };
+    };
+
+  // Beside: a 700px block from x=200..900 with a quote 212px in, 120px below its top.
+  const placeBeside = placeOn(
+    commentPlacement(),
+    (scrolled) => block(200, 700, 220 - scrolled, 700 - scrolled),
+    120,
+  );
+  const withQuote = await placeBeside(412);
+  assert.equal(withQuote.side, "right");
+  assert.equal(withQuote.x, 916);
+  // Hiding the passage keeps the card at the same spot and lane width, scrolling still
+  // carries it with the block, and restoring returns cleanly to passage tracking.
+  assert.deepEqual(await placeBeside(null), withQuote);
+  const scrolledHidden = await placeBeside(null, 80);
+  assert.deepEqual(scrolledHidden, { ...withQuote, y: withQuote.y - 80 });
+  assert.deepEqual(await placeBeside(412, 80), scrolledHidden);
+
+  // Below: wide block whose card stands under its quote; hiding the quote while the
+  // page scrolls keeps the card horizontally aligned and vertically clear of the block.
+  const placeBelow = placeOn(
+    commentPlacement(),
+    (scrolled) => block(40, 1240, 200 - scrolled, 420 - scrolled),
+    80,
+  );
+  const underQuote = await placeBelow(260);
+  assert.equal(underQuote.side, "bottom");
+  assert.deepEqual([underQuote.x, underQuote.y], [260, 436]);
+  const hiddenBelow = await placeBelow(null, 50);
+  assert.deepEqual([hiddenBelow.x, hiddenBelow.y], [260, 386]);
+  assert.deepEqual(await placeBelow(260, 50), hiddenBelow);
+});
+
+test("commentAttachment falls back contextNode to target when a passage has no drawn attachment", async (t) => {
+  const { commentAttachment } =
+    await import("/runtime/annotations/annotation-overlay/comment-placement.js");
+  const host = document.createElement("div");
+  const hidden = document.createElement("p");
+  const text = document.createTextNode("hidden quote");
+  hidden.append(text);
+  host.append(hidden);
+  document.body.append(host);
+  host.getBoundingClientRect = () => new DOMRect(100, 200, 600, 300);
+  host.checkVisibility = () => true;
+  hidden.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+  hidden.checkVisibility = () => false;
+  t.after(() => host.remove());
+
+  const place = commentAttachment({
+    target: host,
+    passage: { contextNode: text, attachment: null },
+  });
+  assert.equal(place?.contextNode, host);
+  assert.equal(place?.column, null);
+});

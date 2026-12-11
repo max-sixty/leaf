@@ -86,7 +86,6 @@ import {
   commandBinding,
   contextBindings,
   allBindings,
-  commandElement,
   declaredBindings,
   descriptionOf,
   titleOf,
@@ -237,9 +236,8 @@ const runsFromHere = (get: AtomRead, row: Command, route: CommandRoute | null) =
 
 // One way the catalog could list a command: a row of a scope the user stands in, with
 // the keys of it that work there (`keys`), whether those are every key it declares
-// (`whole`), the keys of another declaration that press the same control (`others`),
-// and for a command no key of its own reaches, the presses through a door that do
-// (`door`).
+// (`whole`), the keys of its aliases that run it from there (`others`), and for a command
+// no key of its own reaches, the presses through a door that do (`door`).
 type Candidate = {
   id: string;
   row: Command;
@@ -294,19 +292,14 @@ function captureCatalog(get: AtomRead, quick: boolean) {
             ? landed !== null && landed !== "unclaimed" && landed.id === id
             : landed !== null;
         });
-        // A key another declaration of the command binds, whose press presses the
-        // control this one does, presses it from here too.
-        const control = commandElement(get, row, route);
-        const others =
-          actionable && control
-            ? (reading.presses.get(id) ?? [])
-                .filter(
-                  ({ runs }) =>
-                    runs.declaredRow !== row &&
-                    commandElement(get, runs.row, runs.entry.route) === control,
-                )
-                .map(({ binding }) => binding)
-            : [];
+        // An alias of this declaration elsewhere, as an obligation's digit, runs this
+        // row's own command through the reference it carries (dispatch.js,
+        // `referencedInvocation`), so its key runs this row from here too.
+        const others = actionable
+          ? (reading.presses.get(id) ?? [])
+              .filter(({ runs }) => runs.declaredRow !== row && runs.row === row)
+              .map(({ binding }) => binding)
+          : [];
         // A row the reference can't run is listed for a key that works, or for the
         // gesture it names in place of one.
         if (!actionable && (declared.length ? !keys.length : route !== null)) continue;
@@ -364,8 +357,8 @@ function captureCatalog(get: AtomRead, quick: boolean) {
 
 // What the catalog says of one listed command: its title, its keys and the words the
 // search matches. A row all of whose keys work wears its own label for them, as `← →`;
-// one only some of whose keys work shows those; and a key of another declaration that
-// presses the same control stands beside them as one more way. A command with no key of
+// one only some of whose keys work shows those; and an alias's key that runs it, as an
+// obligation's digit, stands beside them as one more way. A command with no key of
 // its own may still be a door's destination, as `g T` opens Threads, and shows the
 // presses that reach it from here, none where the door's own key is typed, as in a
 // field.
@@ -725,15 +718,6 @@ export class CloseReference extends UiCommand.Service<CloseReference>()(
     },
   },
 ) {}
-
-// Let go of the control the closing modal handed focus back to, leaving the user
-// standing nowhere for a navigation to place.
-const LetGo = UiCommand.make("CommandReference.letGo", {}, () =>
-  Effect.sync(() => {
-    blurFocused();
-    return Component.noop;
-  }),
-);
 
 /** The reference's Commands, which read the register and set the opening through the
  *  registry of the document they run in. The document's root provides it
@@ -1104,33 +1088,45 @@ export const CommandReference = Html.component({
             CloseReference.make({ land: back, run: null, place: null, returnTo: back }),
           );
     },
-    // The navigation places the user, as it would with no reference open: closing the
-    // modal hands focus back to the control the user stood on before it opened, as the
-    // platform does, so the reference lets go of it, and the navigation, which takes a
-    // user standing nowhere as its own, lands them.
-    Navigated: ($) =>
-      $.model.closing ? $.model : $.evolve({ closing: true }).run(LetGo.make()),
+    // The navigation has placed the user, so the reference hands nothing back: closing
+    // the modal returns focus to the control they stood on before it opened, as the
+    // platform does.
+    Navigated: ($) => ($.model.closing ? $.model : $.evolve({ closing: true })),
     // The dialog's `close`, which the draw that closes it brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
   },
-  // The reference lists what works where it opened, so a navigation under it that
-  // goes through, as the browser's Back, which moves the user to another place, closes
-  // it, rather than leave a pick to run on a place they have left. One the page cancels
-  // leaves the user where they were, and so does a replace or an update of the entry
-  // they stand on, which Leaf makes as they read; each keeps it.
+  // The reference lists what works where it opened, so a navigation under it, as the
+  // browser's Back, which moves the user to another place, closes it, rather than leave
+  // a pick to run on a place they have left. It closes once the navigation has gone
+  // through and its handlers have run, so they place the user with the page free of the
+  // modal. One the page cancels leaves the user where they were, and so does a replace
+  // or an update of the entry they stand on, which Leaf makes as they read; each keeps
+  // it.
   subscriptions: () => [
     Subscription.make("CommandReference.navigated", [], () =>
-      listenEvents<Msg>((send, signal) =>
-        window.navigation.addEventListener(
+      listenEvents<Msg>((send, signal) => {
+        let moving = false;
+        const { navigation } = window;
+        navigation.addEventListener(
           "currententrychange",
           ({ navigationType }) => {
-            if (navigationType !== null && navigationType !== "replace")
-              send(CommandReferenceMessage.Navigated());
+            moving = navigationType !== null && navigationType !== "replace";
           },
           { signal },
-        ),
-      ),
+        );
+        navigation.addEventListener(
+          "navigatesuccess",
+          () => {
+            if (moving) send(CommandReferenceMessage.Navigated());
+            moving = false;
+          },
+          { signal },
+        );
+        navigation.addEventListener("navigateerror", () => (moving = false), {
+          signal,
+        });
+      }),
     ),
   ],
   view: (h, model) => {

@@ -1383,11 +1383,14 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     expect(page.locator("#external")).not_to_have_attribute("open", "")
 
 
-def test_going_back_under_the_reference_lands_where_going_back_does(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_under_the_reference_lands_where_going_back_does(
+    request, serve, engine
+):
     """Going back in the browser's history while the reference stands moves the user
-    to the place they came from, so the reference closes and the step back lands them
-    as it would have with no reference open: the earlier thread shown, and focus where
-    that step puts it. No pick then runs a command meant for the place they left."""
+    to the place they came from, so the reference closes once the step has gone
+    through, and the step shows the earlier thread at its address, as it does with no
+    reference open. No pick then runs a command meant for the place they left."""
     url = serve(NOTED_PAGE)
     first, second = (
         append_carried_log_record(
@@ -1396,37 +1399,31 @@ def test_going_back_under_the_reference_lands_where_going_back_does(browser, ser
         )["id"]
         for text in ("The first thought.", "The second thought.")
     )
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     open_panel_thread(page, first)
-    # From the reply box, Tab reaches a control beside it, where `t` is a key.
-    rendered(page)
-    page.keyboard.press("Tab")
     reference = page.locator(".lf-command-reference")
+    shown = page.locator(PANEL_THREAD)
 
     def back_from_the_second(reference_open):
-        page.keyboard.press("t")
-        expect(
-            page.locator(f'{PANEL_THREAD}[data-lf-thread="{second}"]')
-        ).to_be_visible()
+        # From the first thread's view, `t` moves on to the second.
         rendered(page)
+        page.locator(f'{PANEL_THREAD}[data-lf-thread="{first}"]').focus()
+        page.keyboard.press("t")
+        expect(shown).to_have_attribute("data-lf-thread", second)
+        rendered(page)
+        expect(shown).to_be_focused()
         if reference_open:
             page.keyboard.press("?")
             expect(reference).to_be_visible()
         page.go_back()
-        expect(
-            page.locator(f'{PANEL_THREAD}[data-lf-thread="{first}"]')
-        ).to_be_visible()
+        expect(shown).to_have_attribute("data-lf-thread", first)
         expect(reference).to_be_hidden()
         rendered(page)
         return page.evaluate(
-            """() => {
-              const at = document.activeElement;
-              const views = [...document.querySelectorAll('.lf-fp-view')]
+            """() => [location.search,
+              [...document.querySelectorAll('.lf-fp-view')]
                 .filter((view) => view.checkVisibility())
-                .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null]);
-              return [location.search, views, at?.tagName ?? null,
-                at?.className ?? null, at?.closest('.lf-fp-view')?.dataset.lfThread ?? null];
-            }"""
+                .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null])]"""
         )
 
     plain = back_from_the_second(False)
@@ -1437,12 +1434,11 @@ def test_going_back_under_the_reference_lands_where_going_back_does(browser, ser
     ) == 0
 
 
-def test_a_command_shows_the_key_that_presses_its_control_from_further_out(
-    browser, serve
-):
-    """A control that declares its press with no key of its own, inside a box that binds
-    the same press of that control to F8, lists the command with F8: pressing F8 there
-    presses the control, as picking the row does."""
+def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve):
+    """A row shows a key only where its press runs that row's own declaration. A control
+    that declares its own press, inside a box that binds F8 to a different press of the
+    same control, lists the command the reference runs, the control's, with no F8: F8
+    runs the box's."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate(
         """async () => {
@@ -1452,28 +1448,29 @@ def test_a_command_shows_the_key_that_presses_its_control_from_further_out(
           button.id = 'pressed';
           button.textContent = 'Pressed';
           window.ran = [];
-          button.addEventListener('click', () => window.ran.push('pressed'));
           box.append(button);
           document.querySelector('main').prepend(box);
           setContributedCommands(box, { title: 'Outer box', rows: [
-            { id: 'test.press', keys: ['F8'], title: 'Press it', control: button },
+            { id: 'test.press', keys: ['F8'], title: 'Press it', control: button,
+              run: () => window.ran.push('outer') },
           ] });
           setContributedCommands(button, { title: 'On the control', rows: [
-            { id: 'test.press', title: 'Press it', control: button },
+            { id: 'test.press', title: 'Press it', control: button,
+              run: () => window.ran.push('inner') },
           ] });
           button.focus();
         }"""
     )
     page.keyboard.press("F8")
-    assert page.evaluate("() => window.ran") == ["pressed"]
+    assert page.evaluate("() => window.ran") == ["outer"]
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
-    expect(
-        reference.locator('[role=option][data-lf-command="test.press"] kbd')
-    ).to_have_text(["F8"])
-    page.get_by_role("option", name=re.compile(r"^Press it\b")).click()
+    row = reference.locator('[role=option][data-lf-command="test.press"]')
+    expect(row).to_have_count(1)
+    expect(row.locator("kbd")).to_have_count(0)
+    row.click()
     expect(reference).to_be_hidden()
-    assert page.evaluate("() => window.ran") == ["pressed", "pressed"]
+    assert page.evaluate("() => window.ran") == ["outer", "inner"]
 
 
 def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(

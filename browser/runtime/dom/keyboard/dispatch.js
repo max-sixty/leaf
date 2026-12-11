@@ -964,11 +964,14 @@ export function pressReading(get          ) {
       open(row, [...steps, binding]);
     }
   };
-  for (const [binding, won] of winners) if (won) open(won.declaredRow, [binding]);
   // Each key whose press runs a command, by the command's id.
   const presses = new Map                                                 ();
-  for (const [binding, runs] of winners)
-    if (runs)
-      presses.set(runs.id, [...(presses.get(runs.id) ?? []), { binding, runs }]);
+  for (const [binding, runs] of winners) {
+    if (!runs) continue;
+    open(runs.declaredRow, [binding]);
+    const group = presses.get(runs.id);
+    if (group) group.push({ binding, runs });
+    else presses.set(runs.id, [{ binding, runs }]);
+  }
   return { scopes, byId, doors, presses };
 }

@@ -60,7 +60,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { setRenderedChildren } from "../dom/dom-children.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { likeSelector, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import {
@@ -260,25 +260,25 @@ export const pageControls = (root         ) =>
     (id) => elementById(id, root),
   );
 
-// What a reload carries of the page's controls in its entry's record (records/history.js):
-// each whose state is the user's, and the one focus is on, with its caret, against what
-// the author wrote in them (`source`; base/document-inputs.js, `captureControls`).
-export const captureControls = (root         , source         ) =>
-  inputs
-    .captureControls(pageControls(root), inputs.controlsIn(source), focused(readAtom))
-    .map(([, record]) => record);
+// The page's controls whose state is the user's, and the one `active` is on, with its
+// caret, against what the author wrote in them (`source`; base/document-inputs.js,
+// `captureControls`).
+const controlsOf = (root         , source         , active                ) =>
+  inputs.captureControls(pageControls(root), inputs.controlsIn(source), active);
 
-// Capture before replacement: the page's controls (`captureControls`), and the layers
-// the browser holds open, inner scroll offsets and focus on an element the page names
-// by its id or its owner's key that is no control. JSON records can cross a reload; held
-// nodes remain local so an in-place install can skip restoration on the nodes it kept.
+// What a reload carries of the page's controls in its entry's record (records/history.js).
+// Focus is read where the browser holds it, as the page goes or hides, when no press
+// holds it.
+export const captureControls = (root         , source         ) =>
+  controlsOf(root, source, deepFocus()).map(([, record]) => record);
+
+// Capture before replacement: the page's controls (`controlsOf`), and the layers the
+// browser holds open, inner scroll offsets and focus on an element the page names by its
+// id or its owner's key that is no control. JSON records can cross a reload; held nodes
+// remain local so an in-place install can skip restoration on the nodes it kept.
 export function captureCarry(root         , authored         ) {
   const active = focused(readAtom);
-  const controls = inputs.captureControls(
-    pageControls(root),
-    inputs.controlsIn(authored),
-    active,
-  );
+  const controls = controlsOf(root, authored, active);
   const records                = controls.map(([, record]) => record);
   const held = new Map                      (
     controls.map(([node, record]) => [record, node]),

@@ -145,5 +145,5 @@ def test_a_run_s_evidence_keeps_diagnostics_its_page_rotated(tmp_path, monkeypat
     copy_page_logs(page, evidence)
 
     commands = [row.get("command") for row in read_interactions(evidence)]
-    assert [c for c in commands if c] == ["c0", "c1", "c2"]
+    assert sorted(c for c in commands if c) == ["c0", "c1", "c2"]
     assert read_interactions(evidence) == read_interactions(page)

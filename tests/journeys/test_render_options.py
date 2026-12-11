@@ -7,6 +7,7 @@ import re
 import pytest
 from interact_support import (
     end_work_on,
+    record_claim,
     working,
 )
 from playwright.sync_api import expect
@@ -183,6 +184,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     url = serve(work_page)
     page = open_page(browser, live_url(url))
     d = serve.page_dir
+    record_claim(d)
 
     def claim(subject, detail):
         working(d, detail, subject=subject)

@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from interact_support import append_command, wait_for
+from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -142,6 +142,7 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
     # Both bars stand in one lane outside the marks round their block, so no ring or
     # bracket of the user's touches one; on a changed block the agent is at work on, the
     # work's bar covers the change's.
+    record_claim(d)
     _start(d, _comment_on(d, "b", BETA[1], revision=3)["id"], "Rewriting Beta")
     expect(page.locator(".lf-at-work-bar")).to_have_count(1)
     lane = page.evaluate(
@@ -636,6 +637,7 @@ def _start(d, item, text, ts=None):
 def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
+    record_claim(d)
     comment = _comment_on(d, "b", "Beta reads one way.")
     quiet = _comment_on(d, "d", "Delta reads one way.")
     page = open_page(browser, url)
@@ -681,6 +683,7 @@ def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
 def test_a_to_do_running_on_an_element_marks_it(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
+    record_claim(d)
     page = open_page(browser, url)
     todo = append_command(
         d,
@@ -727,6 +730,7 @@ def test_the_bar_beside_a_list_item_stands_clear_of_its_marker(browser, serve):
         )
     )
     d = serve.page_dir
+    record_claim(d)
     page = open_page(browser, url)
     for section, words in (
         ("i", "An item."),

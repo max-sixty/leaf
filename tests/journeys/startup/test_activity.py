@@ -363,6 +363,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
         declare_work(d, "rerunning the failing shard")
         told(page)
 
+    record_claim(d, id="s")
     claim(cleanup_model.now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)

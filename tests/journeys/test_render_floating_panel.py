@@ -69,6 +69,7 @@ from browser.test_render_floating_panel import (
 )
 from interact_support import (
     append_carried_log_record,
+    record_claim,
     working,
 )
 from render_cases_interaction import (
@@ -946,13 +947,16 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         return menu
 
     # Leaf's own words, the status of a page no agent has opened.
-    expect(field(phone)).to_have_attribute("placeholder", re.compile(r"^Away\b"))
+    expect(field(phone)).to_have_attribute(
+        "placeholder", re.compile(r"^Not on this page right now\b")
+    )
     rendered(phone)
     assert hold() is True, "a hold on whole words kept the platform's menu shut"
     expect(phone.locator(PREVIEW)).to_be_hidden()
     # Chromium's injected touch, ending where no hold read, presses the field.
     field(phone).blur()
 
+    record_claim(serve.page_dir)
     working(serve.page_dir, CUT_STATUS)
     expect(field(phone)).to_have_attribute(
         "placeholder", re.compile(re.escape(CUT_STATUS))

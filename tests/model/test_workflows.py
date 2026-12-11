@@ -458,6 +458,7 @@ def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
 
 
 def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
+    claim_page(page_dir)
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 1
     asked = append_carried_log_record(
@@ -649,6 +650,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
     it keeps its delivery receipt, owes the agent nothing, publishes no obligation
     and leaves the thread nobody's turn. A start makes it Working without making the
     thread the agent's, and the agent's next turn in the thread takes it in."""
+    claim_page(page_dir)
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 1
     registry = vocabulary_model.active_registry(page_dir)
@@ -959,6 +961,7 @@ def test_served_workflows_list_the_strongest_first():
 
 
 def test_a_weaker_old_receipt_does_not_duplicate_a_thread_claim(page_dir):
+    claim_page(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "why?"},

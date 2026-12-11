@@ -1,5 +1,5 @@
 Select this package for a page an operator watches during a release, with its current
-state, checks, run log and rollback decision. It has no widgets.
+state, checks, run log and rollback decision.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks

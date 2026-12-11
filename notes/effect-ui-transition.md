@@ -357,14 +357,19 @@ change no module in common.
     keys, continuity, landing, the margin) read it in components; the `watchArrivals`
     callers `records/native-content.ts` (links and folds a widget draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
-    holds its header from a Mount, after item 15; and the `watchOwner` callers no other
-    item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
-    `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
-    marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
-    Leaf didn't draw (the ideal's edges). `makeSeatLayer`'s `let bound` and the
-    callers in `packages/` and `widget-api.ts` go with item 15. _Test first:_ words
-    drawn from data name the snapshot they show across a keyed revision. _Guides:_
-    `07_browser/10_mounts.ts`.
+    holds its header from a Mount, after item 15. Three `watchOwner` callers watch an
+    element no view of Leaf's holds, so no Mount can take their watch:
+    `dom/scrolling.ts`'s `watchLayout` follows any box the reader scrolls, one page CSS
+    makes scroll included, and stays with the boundary of facts that expire during
+    dispatch; `records/walk-position.ts` hears a package's stop through the `lf-walk`
+    event, so its watch ends only if packages report a walk's place from their views, a
+    change to the package interface; and `host/sample.ts` keeps `mountSample`'s promise
+    that removing a frame, one a page's script made included, destroys its child.
+    Reach's one watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view
+    draws, stays in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the
+    ideal's edges). `makeSeatLayer`'s `let bound` and the callers in `packages/` and
+    `widget-api.ts` go with item 15. _Test first:_ words drawn from data name the
+    snapshot they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels

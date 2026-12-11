@@ -656,16 +656,42 @@ def cmd_claim(page_dir: Path) -> dict:
 
 def cmd_release(page_dir: Path) -> dict:
     """Remove `page_dir`'s claim unless another session holds the page, without
-    reading its log, so a page this Leaf can't read can be released. It holds the
-    serving lock and the log's lock, under which a wake rewrites the claim
+    requiring its log to be readable, so a page this Leaf can't read can be
+    released. When the log is readable, notes any unread input, owed answers, or
+    open to-dos left behind (`page-released-with-work`). Holds the serving lock
+    and the log's lock, under which a wake rewrites the claim
     (`PageTransaction.update_wake`)."""
+    from leaf.agents.presence import read_work
+    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.log.event_log import read_events
+    from leaf.records.activity import blocking_obligations
+    from leaf.records.event_contracts import write_refusal
+    from leaf.records.transaction import acknowledged, unacknowledged
+
+    left_behind = None
     with serving_locked(page_dir), flocked(page_dir / EVENTS_FILE):
         if (holder := held_elsewhere(page_dir, session_harness())) is not None:
             raise Refused(
                 f"{page_dir} is held by {holder}; only that session can release it"
             )
         claim = CLAIM.read(path := claim_path(page_dir))
+        if claim is not None and write_refusal(page_dir) is None:
+            with contextlib.suppress(PageUnreadable), reading_page(page_dir):
+                events = read_events(page_dir)
+                pending = len(unacknowledged(events, acknowledged(events)))
+                work = read_work(page_dir, events)
+                owed = len(blocking_obligations(work.activity_state()))
+                todos = len(work.durable.log.owed)
+                if pending or owed or todos:
+                    left_behind = {
+                        "page": str(page_dir),
+                        "pending": pending,
+                        "owed": owed,
+                        "todos": todos,
+                    }
         remove_claim(path)
+    if left_behind is not None:
+        note(Finding("page-released-with-work", values=left_behind))
     return {"session": claim["id"] if claim else None}
 
 

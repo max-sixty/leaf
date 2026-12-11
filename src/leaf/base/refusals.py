@@ -53,19 +53,20 @@ class PageUnreadable(Refused):
     pages skips this one, so the hooks, the watch and the pages follower keep
     running for the others, and the prompt hook names it to the agent."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, page_dir: Path | None = None):
+        target = str(page_dir) if page_dir is not None else "<page>"
         super().__init__(
             f"Leaf can't read the page: {reason}. "
-            "`leaf page events <page>` still prints its log. "
+            f"`leaf page events {target}` still prints its log. "
             "If an earlier Leaf wrote the events this one can't read, write the page "
             "into a new directory, restating what its log leaves open, hand over that "
-            "page's URL, and run `leaf page release <page>` so the session stops "
+            f"page's URL, and run `leaf page release {target}` so the session stops "
             "holding it."
         )
 
 
 @contextmanager
-def reading_page() -> Generator[None]:
+def reading_page(page_dir: Path | None = None) -> Generator[None]:
     """Refuse the page a reader of all the session's pages reads in this block as
     unreadable (`PageUnreadable`) where the reading fails, whichever of its readings
     fails. A refusal, or a page whose files went while it was read, passes as it
@@ -79,4 +80,6 @@ def reading_page() -> Generator[None]:
         at = (
             f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
         )
-        raise PageUnreadable(f"{type(error).__name__}: {error}{at}") from error
+        raise PageUnreadable(
+            f"{type(error).__name__}: {error}{at}", page_dir
+        ) from error

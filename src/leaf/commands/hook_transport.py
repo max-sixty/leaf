@@ -271,7 +271,7 @@ def new_input(session_id: str) -> bool:
     (`delivery.deliverable` without `received`), read from the page's log alone."""
     for page_dir in owned_pages(session_id):
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 claim = page.active_claim
                 if (
                     claim is not None
@@ -315,7 +315,7 @@ def read_plans(
             unreadable.append(f"{page_dir}: {refused}")
             continue
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 claim = page.active_claim
                 harness = claim_harness(claim)
                 if claim is None or claim["id"] != session_id or harness is None:

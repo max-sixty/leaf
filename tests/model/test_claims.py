@@ -709,6 +709,25 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     assert again.exit_code == 0, again.output
     assert json.loads(again.output) == {"session": None}
 
+    record_claim(page_dir, id="s-owner")
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Wait, one more thing.",
+        },
+    )
+    with_work = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert with_work.exit_code == 0, with_work.output
+    body = json.loads(with_work.output)
+    assert body["session"] == "s-owner"
+    assert [f["code"] for f in body["findings"]] == ["page-released-with-work"]
+    assert "1 unread update" in body["findings"][0]["text"]
+    assert f"leaf page claim {page_dir}" in body["findings"][0]["text"]
+    assert transaction_model.owned_pages("s-owner") == []
+
     record_claim(page_dir, id="s-other")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-intruder")
     refused_other = CliRunner().invoke(

@@ -1022,9 +1022,10 @@ def claim(page_dir: Path) -> dict:
 def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, leaving the page's files in place.
 
-    Works on a page this Leaf can't read, as one an earlier Leaf wrote. A
-    session server stops once no session holds its page; a persistent one keeps
-    running. Refuses while another session holds PAGE.
+    Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
+    readable page, notes any unread updates, owed answers, or open to-dos left
+    behind. A session server stops once no session holds its page; a persistent
+    one keeps running. Refuses while another session holds PAGE.
     """
     from leaf.pages.hosting import cmd_release
 

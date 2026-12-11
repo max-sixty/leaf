@@ -1,7 +1,7 @@
 /* A metric's view as Scenes (`HtmlScene`, effect/ui/html/testing): the figure each
    reading draws in its unit, the tone its thresholds give it, and its bar and
    sparkline, with no page behind them; and on an element, that a new value set on its
-   source redraws every metric bound to it. */
+   source redraws every metric bound to it, the readings' age among them. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlScene } from "effect/ui/html/testing";
@@ -11,6 +11,7 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
+import { tickClock } from "/runtime/state/presence.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { mountTree } from "./mount-tree.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
@@ -27,33 +28,45 @@ const scene = (attrs, metrics, body) =>
   }).pipe(Effect.scoped, Effect.runSync);
 const figure = Locator.className("lf-metric-value");
 
-test("a reading draws its figure in its unit, and a new value its new figure", () => {
-  /** @param {object} reading @param {Record<string, string>} [attrs] */
-  const at = (reading, attrs = {}) =>
-    props({ key: "p95", ...attrs }, poll({ p95: reading }));
-  scene({ key: "p95" }, poll({ p95: { value: 0.452, unit: "s" } }), (s) => {
-    s.expect(figure).toHaveText("452 ms");
-    // Seconds take the largest unit that leaves a whole number in front.
-    s.props(at({ value: 3.414, unit: "s" }));
-    s.expect(figure).toHaveText("3.41 s");
-    s.props(at({ value: 61.4, unit: "s" }));
-    s.expect(figure).toHaveText("1.02 min");
-    s.props(at({ value: 9.52, unit: "%" }));
-    s.expect(figure).toHaveText("9.52%");
-    // Three significant figures, whole numbers from 100 up, and `digits` fixes them.
-    s.props(at({ value: 585130.4, unit: "tokens/min" }));
-    s.expect(figure).toHaveText("585,130 tokens/min");
-    s.props(at({ value: 99.97, unit: "%" }));
-    s.expect(figure).toHaveText("100%");
-    s.props(at({ value: 99.97, unit: "%" }, { digits: "2" }));
-    s.expect(figure).toHaveText("99.97%");
-    // No reading reads as none, never as the last figure.
-    s.props(at({ value: null, unit: "s" }));
-    s.expect(figure).toHaveText("–");
-    s.props(props({ key: "p95" }, poll({})));
-    s.expect(figure).toHaveText("–");
-  });
-});
+// Figures read as the reader's platform writes numbers, so these cases hold where the
+// platform reads American English, as Node does under an en_US locale.
+const american = Intl.NumberFormat().resolvedOptions().locale === "en-US";
+const platform = { skip: !american && "the platform doesn't read American English" };
+
+test(
+  "a reading draws its figure in its unit, and a new value its new figure",
+  platform,
+  () => {
+    /** @param {object} reading @param {Record<string, string>} [attrs] */
+    const at = (reading, attrs = {}) =>
+      props({ key: "p95", ...attrs }, poll({ p95: reading }));
+    scene({ key: "p95" }, poll({ p95: { value: 0.452, unit: "s" } }), (s) => {
+      s.expect(figure).toHaveText("452 ms");
+      // Seconds take the largest unit that leaves a whole number in front.
+      s.props(at({ value: 3.414, unit: "s" }));
+      s.expect(figure).toHaveText("3.41 s");
+      s.props(at({ value: 61.4, unit: "s" }));
+      s.expect(figure).toHaveText("1.02 min");
+      s.props(at({ value: 9.52, unit: "%" }));
+      s.expect(figure).toHaveText("9.52%");
+      // Three significant figures, whole numbers from 100 up, and `digits` fixes them.
+      s.props(at({ value: 585130.4, unit: "tokens/min" }));
+      s.expect(figure).toHaveText("585,130 tokens/min");
+      s.props(at({ value: 126.5, unit: "/min" }));
+      s.expect(figure).toHaveText("127/min");
+      s.props(at({ value: 99.97, unit: "%" }));
+      s.expect(figure).toHaveText("100%");
+      s.props(at({ value: 2.5, unit: "%" }, { digits: "2" }));
+      s.expect(figure).toHaveText("2.50%");
+      // No reading reads as none, never as the last figure or as zero.
+      s.props(at({ value: null, unit: "s" }));
+      s.expect(figure).toHaveText("no data");
+      s.expect(figure).toHaveAttribute("data-lf-none");
+      s.props(props({ key: "p95" }, poll({})));
+      s.expect(figure).toHaveText("no data");
+    });
+  },
+);
 
 test("thresholds colour a reading from where they stand, downward where danger stands below warn", () => {
   /** @param {number | null} value @param {Record<string, string>} limits */
@@ -77,23 +90,45 @@ test("thresholds colour a reading from where they stand, downward where danger s
   assert.equal(tone(4, { warn: "3" }), "warn");
 });
 
+// A whole number as the platform writes it, in Latin or another script's digits.
+/** @param {number} value */
+const whole = (value) => new Intl.NumberFormat().format(value);
+
 test("a bar fills to its max and a sparkline draws the series, each in the reading's tone", () => {
-  const value = poll({ busy: { value: 12, series: [4, 8, 6, 12] } });
-  scene({ key: "busy", view: "bar", max: "16", warn: "12" }, value, (s) => {
-    s.expect(Locator.className("lf-metric-bar")).toHaveAttributes({
-      "aria-valuenow": "12",
-      "aria-valuetext": "12 of 16",
+  const bar = Locator.className("lf-metric-bar");
+  const limits = { key: "busy", view: "bar", max: "16", warn: "12" };
+  scene(limits, poll({ busy: { value: 12 } }), (s) => {
+    s.expect(bar).toHaveAttributes({
+      "aria-label": `busy: ${whole(12)} of ${whole(16)}`,
       "data-lf-tone": "warn",
       style: /--lf-metric-fill:\s*0\.75/,
     });
+    // Past its full scale the bar stays full, and says how far past.
+    s.props(props(limits, poll({ busy: { value: 20 } })));
+    s.expect(bar).toHaveAttributes({
+      "aria-label": `busy: ${whole(20)} of ${whole(16)}`,
+      style: /--lf-metric-fill:\s*1\b/,
+    });
+    // Without a value it is no empty bar, which would read as zero.
+    s.props(props(limits, poll({ busy: { value: null } })));
+    s.expect(bar).toHaveAttributes({
+      "aria-label": "busy: no data",
+      "data-lf-none": "",
+    });
   });
-  scene({ key: "busy", view: "spark", warn: "12" }, value, (s) => {
+  const series = poll({ busy: { value: 12, series: [4, 8, null, 12, null, 6] } });
+  scene({ key: "busy", view: "spark", warn: "12" }, series, (s) => {
     s.expect(Locator.className("lf-metric-spark")).toHaveAttributes({
-      "aria-label": "busy: 4 readings from 4 to 12, latest 12",
+      "aria-label": `busy: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
       "data-lf-tone": "warn",
     });
-    // Oldest first, a unit apart, from the series' top (0) to its bottom (1).
-    s.expect(Locator.tag("polyline")).toHaveAttribute("points", "0,1 1,0.5 2,0.75 3,0");
+    // Oldest first, a unit apart, from the series' top (0) to its bottom (1). The pen
+    // lifts over each gap, so the readings after it keep their places in time, and a
+    // reading between two gaps is a dot.
+    s.expect(Locator.tag("path")).toHaveAttribute(
+      "d",
+      "M0,1L0,1L1,0.5M3,0L3,0M5,0.75L5,0.75",
+    );
   });
 });
 
@@ -110,34 +145,72 @@ const setSource = async (value) => {
   await notifyDataSubscribers();
   await afterDraw(() => {});
 };
+// The page's clock, moved to `now` as Leaf's tick moves it.
+const tick = () =>
+  tickClock((message) => {
+    throw new Error(String(message));
+  });
 
-test("a value set on the source redraws every metric bound to it", async () => {
+test("a value set on the source redraws every metric bound to it, and its age reddens as no other arrives", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  await setSource(poll({ p95: { value: 2.7, unit: "s" } }));
+  const taken = Date.parse("2026-12-10T19:50:42Z");
+  t.mock.timers.enable({ apis: ["Date"], now: taken });
+  await tick();
+  await setSource({
+    at: new Date(taken).toISOString(),
+    metrics: { p95: { value: 2, unit: "s" } },
+  });
   const host = document.createElement("div");
   document.body.append(host);
   const template = document.createElement("template");
   template.innerHTML =
     '<lf-metric source="ferry" key="p95" warn="3"></lf-metric>' +
-    '<lf-metric source="ferry" key="p95" view="bar" max="5" warn="3"></lf-metric>';
+    '<lf-metric source="ferry" key="p95" view="bar" max="5" warn="3"></lf-metric>' +
+    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>' +
+    '<lf-metric source="ferry" view="age"></lf-metric>';
   const tree = mountTree(host, walkSource(template.content));
   const drawn = () =>
     [...host.querySelectorAll("lf-metric > *")].map((node) => [
-      node.textContent || node.getAttribute("aria-valuetext"),
+      node.localName === "lf-age"
+        ? "age"
+        : node.textContent || node.getAttribute("aria-label"),
       node.getAttribute("data-lf-tone"),
     ]);
+  /** @param {number} seconds */
+  const later = async (seconds) => {
+    t.mock.timers.setTime(taken + seconds * 1000);
+    await tick();
+    await afterDraw(() => {});
+  };
   try {
     await afterDraw(() => {});
     await new Promise((resolve) => setTimeout(resolve, 0));
     await afterDraw(() => {});
     assert.deepEqual(drawn(), [
-      ["2.7\u00a0s", null],
-      ["2.7\u00a0s of 5\u00a0s", null],
+      [`${whole(2)}\u00a0s`, null],
+      [`p95: ${whole(2)}\u00a0s of ${whole(5)}\u00a0s`, null],
+      ["age", null],
+      ["age", null],
     ]);
-    await setSource(poll({ p95: { value: 3.4, unit: "s" } }));
-    assert.deepEqual(drawn(), [
-      ["3.4\u00a0s", "warn"],
-      ["3.4\u00a0s of 5\u00a0s", "warn"],
+    await setSource({
+      at: new Date(taken).toISOString(),
+      metrics: { p95: { value: 4, unit: "s" } },
+    });
+    assert.deepEqual(drawn().slice(0, 2), [
+      [`${whole(4)}\u00a0s`, "warn"],
+      [`p95: ${whole(4)}\u00a0s of ${whole(5)}\u00a0s`, "warn"],
+    ]);
+    // With no poll since, the age with thresholds turns amber, then red; the one
+    // without stays as it was.
+    await later(70);
+    assert.deepEqual(drawn().slice(2), [
+      ["age", "warn"],
+      ["age", null],
+    ]);
+    await later(310);
+    assert.deepEqual(drawn().slice(2), [
+      ["age", "danger"],
+      ["age", null],
     ]);
   } finally {
     tree.close();

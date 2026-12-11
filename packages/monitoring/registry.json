@@ -2,23 +2,38 @@
   "$data": {
     "contracts": {
       "metrics": {
-        "description": "One poll of a system's measurements: when they were taken (`at`), and under each key a page names, the reading's latest `value` (`null` while there is none), the `unit` it is in, and its recent values, oldest first and evenly spaced (`series`). `s` is seconds and `%` a percentage from 0 to 100; any other unit is a word drawn after the number.",
+        "description": "One poll of a system's measurements: when they were taken (`at`), and under each key a page names, the reading's latest `value` (`null` while there is none), the `unit` it is in, and its recent values, oldest first and evenly spaced, with `null` for a gap (`series`). `s` is seconds and `%` a percentage from 0 to 100; any other unit, such as `req/s` or `/min`, is drawn after the number as written.",
         "instructions": {
-          "producer": "Replace the whole value at each poll, from a process of its own, such as a script that loops on `leaf data set <page> <source> --contract metrics --file -`, so readings reach the page without passing through the conversation. You read the current value from the source's file in the page's `data/` folder.\n\n```json\n{\n  \"at\": \"2026-12-10T19:50:42Z\",\n  \"metrics\": {\n    \"verify_p95\": { \"value\": 2.7, \"unit\": \"s\" },\n    \"busy.i1\": { \"value\": 12 },\n    \"events_hr\": { \"value\": 98.9, \"series\": [99.2, 108.2, 106.0] }\n  }\n}\n```\n\nName each reading with the key the page's `lf-metric` gives it, one key per label value where a query splits by a label (`busy.i1`, `busy.i2`). Keep every key in every poll, with `\"value\": null` when its query returned nothing or failed, so the page shows a dash rather than an old number. Give a duration in seconds with `\"unit\": \"s\"` and a ratio as a percentage with `\"unit\": \"%\"`. From Prometheus, an instant query's value is `data.result[i].value[1]` and a range query's series the second item of each of `data.result[i].values`, both strings to convert to numbers; `NaN` becomes `null`."
+          "producer": "Replace the whole value at each poll from a process of its own, such as a script that loops on `leaf data set <page> <source>` with the value on its standard input, so readings reach the page without passing through the conversation. You read the current value from the source's file in the page's `data/` folder.\n\n```json\n{\n  \"at\": \"2026-12-10T19:50:42Z\",\n  \"metrics\": {\n    \"verify_p95\": { \"value\": 2.7, \"unit\": \"s\" },\n    \"busy.i1\": { \"value\": 12 },\n    \"events_hr\": { \"value\": 98.9, \"series\": [99.2, 101.5, null, 104.8, 98.9] }\n  }\n}\n```\n\nName each reading with the key the page's `lf-metric` gives it, one key per label value where a query splits by a label (`busy.i1`, `busy.i2`). Give a duration in seconds with `\"unit\": \"s\"` and a ratio as a percentage with `\"unit\": \"%\"`. Write `null` for a value its query didn't return, a failed query's included, and for a `NaN` or an infinity, which JSON can't hold. From Prometheus, an instant query's value is `data.result[i].value[1]` and a range query's series the second item of each of `data.result[i].values`, both strings to convert to numbers; a range query leaves out a step it has no value for, so give that step `null`."
         },
         "schema": {
           "type": "object",
           "properties": {
-            "at": { "type": "string", "format": "date-time" },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
             "metrics": {
               "type": "object",
-              "propertyNames": { "minLength": 1 },
+              "propertyNames": {
+                "minLength": 1
+              },
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": ["number", "null"] },
-                  "unit": { "type": "string", "minLength": 1 },
-                  "series": { "type": "array", "items": { "type": "number" } }
+                  "value": {
+                    "type": ["number", "null"]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "series": {
+                    "type": "array",
+                    "items": {
+                      "type": ["number", "null"]
+                    }
+                  }
                 },
                 "required": ["value"],
                 "additionalProperties": false
@@ -35,28 +50,69 @@
     "description": "One live reading from a `metrics` source that a process outside the conversation keeps current: its value in its unit, coloured by thresholds the markup sets, a bar of it against a full scale, a sparkline of its recent values, or how long ago the source's readings were taken.",
     "attributes": {
       "properties": {
-        "key": { "type": "string", "minLength": 1 },
-        "view": { "enum": ["bar", "spark", "age"] },
-        "max": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
-        "warn": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
-        "danger": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
-        "digits": { "type": "string", "pattern": "^[0-9]$" }
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "view": {
+          "enum": ["bar", "spark", "age"]
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?|0?\\.[0-9]*[1-9][0-9]*)$"
+        },
+        "warn": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+        },
+        "danger": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+        },
+        "digits": {
+          "type": "string",
+          "pattern": "^[0-9]$"
+        }
       },
       "required": ["source"],
-      "if": { "properties": { "view": { "const": "age" } }, "required": ["view"] },
-      "then": { "not": { "required": ["key"] } },
+      "if": {
+        "properties": {
+          "view": {
+            "const": "age"
+          }
+        },
+        "required": ["view"]
+      },
+      "then": {
+        "not": {
+          "required": ["key"]
+        }
+      },
       "else": {
         "required": ["key"],
-        "if": { "properties": { "view": { "const": "bar" } }, "required": ["view"] },
-        "then": { "required": ["max"] }
+        "if": {
+          "properties": {
+            "view": {
+              "const": "bar"
+            }
+          },
+          "required": ["view"]
+        },
+        "then": {
+          "required": ["max"]
+        }
       }
     },
     "inline": true,
     "content": "empty",
     "inputs": {
-      "metrics": { "contract": "metrics", "source": "source", "property": "metrics" }
+      "metrics": {
+        "contract": "metrics",
+        "source": "source",
+        "property": "metrics"
+      }
     },
-    "instructions": "Bind `source` to a `metrics` source and name the reading with `key`; the element draws its number in the unit the value gives, so write what it measures in the words around it. `warn` and `danger` are the values, in the reading's unit, from which it turns amber and red; where lower is worse, set `danger` below `warn`. Thresholds colour every view of the reading. `digits` fixes the digits after the decimal point, which otherwise show three significant figures.\n\n`view=\"bar\"` draws the value as a bar filling up to `max`, `view=\"spark\"` the reading's `series` as a line across the width it is given, and `view=\"age\"`, with no `key`, how long ago the source's readings were taken. Show an age on every page with live readings, so a reader can tell a stopped feed from a still system. A reading the source lacks, or one whose value is `null`, draws a dash.",
-    "example": "<p>Signature check p95 <lf-metric source=\"ferry\" key=\"verify_p95\" warn=\"3\" danger=\"10\"></lf-metric>, read <lf-metric source=\"ferry\" view=\"age\"></lf-metric></p>\n<lf-metric source=\"ferry\" key=\"busy.i1\" view=\"bar\" max=\"16\" warn=\"12\"></lf-metric>\n<lf-metric source=\"ferry\" key=\"events_hr\" view=\"spark\"></lf-metric>"
+    "instructions": "Bind `source` to a `metrics` source and name the reading with `key`; the element draws its number in the unit the value gives, so write what it measures in the words around it. `warn` and `danger` are the values, in the reading's unit, from which it turns amber and red; where lower is worse, set `danger` below `warn`. They colour a bar or sparkline as they colour a figure. A figure shows three significant figures, and whole numbers from 100 up, unless `digits` fixes how many digits follow the decimal point.\n\n`view=\"bar\"` draws the value as a bar filling up to `max`, `view=\"spark\"` the reading's `series` as a line across the width it is given, and `view=\"age\"`, with no `key`, how long ago the source's readings were taken. Show an age on every page with live readings, with `warn` and `danger` in seconds, as `warn=\"60\" danger=\"300\"`, so a stopped poller turns it amber, then red; an age under 45 seconds reads `just now`. A reading the source lacks, or one whose value is `null`, draws `no data`.",
+    "example": "<p>Signature check p95 <lf-metric source=\"ferry\" key=\"verify_p95\" warn=\"3\" danger=\"10\"></lf-metric>, read <lf-metric source=\"ferry\" view=\"age\" warn=\"60\" danger=\"300\"></lf-metric></p>\n<lf-metric source=\"ferry\" key=\"busy.i1\" view=\"bar\" max=\"16\" warn=\"12\"></lf-metric>\n<lf-metric source=\"ferry\" key=\"events_hr\" view=\"spark\"></lf-metric>"
   }
 }

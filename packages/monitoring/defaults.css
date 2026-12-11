@@ -1,8 +1,9 @@
 /* lf-metric: a figure set in tabular numerals, so a new reading of as many digits takes
  * the old one's width (a no-break space keeps it with its unit), and a bar or sparkline
- * that fills the width its place gives it.
- * Both stand their full height before the first value arrives, so its arrival moves
- * nothing below them. A tone colours the figure's ink and the drawings' marks. */
+ * that fills the width its place gives it. Both stand their full height before the
+ * first value arrives, so its arrival moves nothing below them. A tone colours the
+ * figure's ink, the age's and the drawings' marks; `no data` is muted, and a bar
+ * without a value is a dashed track, the face of a distinct state. */
 lf-metric {
   font-variant-numeric: tabular-nums;
 }
@@ -16,15 +17,19 @@ lf-metric[view="spark"] {
   block-size: 2rem;
 }
 
-.lf-metric-value[data-lf-tone="warn"] {
+:is(.lf-metric-value, lf-metric > lf-age)[data-lf-tone="warn"] {
   color: var(--lf-warn-ink);
 }
-.lf-metric-value[data-lf-tone="danger"] {
+:is(.lf-metric-value, lf-metric > lf-age)[data-lf-tone="danger"] {
   color: var(--lf-danger-ink);
+}
+.lf-metric-value[data-lf-none] {
+  color: var(--lf-muted);
 }
 
 .lf-metric-bar {
   display: block;
+  box-sizing: border-box;
   block-size: 100%;
   border-radius: var(--lf-r-s);
   background: var(--lf-rule);
@@ -38,6 +43,10 @@ lf-metric[view="spark"] {
   inline-size: calc(var(--lf-metric-fill, 0) * 100%);
   background: var(--lf-metric-mark);
 }
+.lf-metric-bar[data-lf-none] {
+  border: 1px dashed var(--lf-border);
+  background: none;
+}
 
 .lf-metric-spark {
   display: block;
@@ -46,10 +55,11 @@ lf-metric[view="spark"] {
   overflow: visible;
   --lf-metric-mark: var(--lf-ink-2);
 }
-.lf-metric-spark polyline {
+.lf-metric-spark path {
   fill: none;
   stroke: var(--lf-metric-mark);
   stroke-width: 1.25;
+  stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }

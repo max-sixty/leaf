@@ -1,38 +1,42 @@
 /* lf-metric: one live reading from a `metrics` source (registry.json), drawn as its
- * number, a bar, a sparkline, or the age of the source's readings.
+ * figure, a bar, a sparkline, or the age of the source's readings.
  *
- * A feeder outside the conversation replaces the source's value at each poll, and Leaf
- * passes each value to every element bound to it as the `metrics` prop. So the widget is
- * a view of its props alone: no Model, messages or Commands, and each new value redraws
- * the same nodes with new words, so a reader's selection and the page around them hold.
+ * A poller outside the conversation replaces the source's value, and Leaf passes each
+ * value to every element bound to the source as the `metrics` prop. The widget is a view
+ * of its props alone, with no Model, messages or Commands, and a new value redraws the
+ * same nodes with new words.
  *
  * The decisions it embodies:
  *
- * - The value is the feeder's, the thresholds the page's. A reading carries its number,
- *   unit and recent series, which any feeder can produce and an agent reads straight
- *   from the source's file; `warn` and `danger` are the author's judgement of what needs
- *   a look, so they stand in markup, where a revision records them. A metric turns warn
- *   or danger from its threshold on, upward, or downward where `danger` stands below
- *   `warn`, and the tone colours every view of it.
- * - A reading's figure keeps three significant figures, and whole numbers from 100 up,
- *   unless `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the
- *   largest of h, min, s and ms that leaves a whole number in front, a percentage
- *   (`%`) its sign, and any other unit its word after a no-break space.
- * - No reading, whether the value is `null`, the source lacks the key or no value has
- *   arrived, draws a dash: an old figure would read as current.
+ * - The value is the poller's, and the thresholds are the page's. A reading carries its
+ *   number, unit and recent series, which any poller can produce and an agent reads
+ *   straight from the source's file. `warn` and `danger` are the author's judgement of
+ *   what needs a look, so they stand in markup, where a revision records them. A reading
+ *   takes a tone from its threshold on, upward, or downward where `danger` stands below
+ *   `warn`, and the tone colours the figure, the bar and the sparkline alike. On the age,
+ *   the thresholds are seconds, so a poller that stopped turns it amber, then red.
+ * - A figure shows three significant figures, and whole numbers from 100 up, unless
+ *   `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the largest of
+ *   h, min, s and ms that leaves a whole number in front. A unit that starts with a
+ *   letter follows the figure after a no-break space, and any other, such as `%` or
+ *   `/min`, joins it.
+ * - A `null` value, a key the source lacks and a source with no value yet all draw `no
+ *   data`, and a bar without a value a dashed track, since an old figure would read as
+ *   current and a dash or an empty bar as zero. A `null` in a series is a gap the line
+ *   breaks at, so the values either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
  *   (`records/projection/data.js`, `projectMarked`), which would ask an id of every
- *   metric on a dashboard; a datum anchored in the nearest section with an id would let
+ *   metric on a dashboard. A datum anchored in the nearest section with an id would let
  *   the figure carry its key and follow the reading across polls. */
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Clock, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import type { DataMetrics } from "../../../browser/types/contract.js";
 
 type Tone = "warn" | "danger" | undefined;
 
-const Metrics = strictRef(
+// Leaf marks each value it delivers to compare by reference (host/widget-seat.js).
+const Metrics = Schema.declare(
   (value: unknown): value is DataMetrics => typeof value === "object" && value !== null,
 );
 
@@ -41,10 +45,7 @@ const MetricProps = Schema.Struct({
   metrics: Schema.optional(Schema.NullOr(Metrics)),
 });
 
-const NONE = "–";
-
-// Leaf's own `<lf-age>`, which every page defines (runtime/age.js).
-const Age = Html.customElement({ tag: "lf-age" });
+const NONE = "no data";
 
 const figure = (value: number, digits: number | undefined) =>
   new Intl.NumberFormat(
@@ -63,7 +64,7 @@ const DURATIONS = [
   [0.001, "ms"],
 ] as const;
 
-/** A figure in its unit, or a dash where there is none. */
+/** A figure in its unit, or `no data` where there is none. */
 const words = (value: number | null, unit: string | undefined, digits?: number) => {
   if (value === null) return NONE;
   if (unit === "s") {
@@ -71,17 +72,17 @@ const words = (value: number | null, unit: string | undefined, digits?: number) 
       DURATIONS.find(([size]) => Math.abs(value) >= size) ?? DURATIONS[3];
     return `${figure(value / size, digits)}\u00a0${symbol}`;
   }
-  if (unit === "%") return `${figure(value, digits)}%`;
-  return unit ? `${figure(value, digits)}\u00a0${unit}` : figure(value, digits);
+  if (!unit) return figure(value, digits);
+  return `${figure(value, digits)}${/^\p{L}/u.test(unit) ? "\u00a0" : ""}${unit}`;
 };
 
 /** The tone `value` takes from the author's thresholds. */
 const toneOf = (
-  value: number | null | undefined,
+  value: number | null,
   warn: number | undefined,
   danger: number | undefined,
 ): Tone => {
-  if (value === null || value === undefined) return undefined;
+  if (value === null) return undefined;
   const lowerIsWorse = warn !== undefined && danger !== undefined && danger < warn;
   const past = (limit: number | undefined) =>
     limit !== undefined && (lowerIsWorse ? value <= limit : value >= limit);
@@ -91,15 +92,74 @@ const toneOf = (
 const numberAttr = (text: string | undefined) =>
   text === undefined ? undefined : Number(text);
 
-// The series as a polyline in a box one unit tall and a unit wide per step, which the
-// sheet stretches to the element's width; a flat series runs through the middle.
-const points = (series: readonly number[]) => {
-  const low = Math.min(...series);
-  const span = Math.max(...series) - low;
-  return series
-    .map((value, step) => `${step},${span ? 1 - (value - low) / span : 0.5}`)
-    .join(" ");
+/** How many readings a series holds, its lowest, highest and last, in one pass however
+ *  long it runs, or `null` where it holds none. */
+const summary = (series: readonly (number | null)[]) => {
+  let count = 0;
+  let low = Infinity;
+  let high = -Infinity;
+  let last = 0;
+  for (const value of series)
+    if (value !== null) {
+      count++;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+      last = value;
+    }
+  return count ? { count, low, high, last } : null;
 };
+
+// The series as a path in a box one unit tall and a unit wide per step, which the sheet
+// stretches to the element's width. A gap lifts the pen, and each run starts with a
+// segment of no length, which a round cap draws as a dot, so a reading between two gaps
+// still shows. A flat series runs through the middle.
+const line = (series: readonly (number | null)[], low: number, high: number) => {
+  let path = "";
+  let run = false;
+  series.forEach((value, step) => {
+    if (value === null) run = false;
+    else {
+      const at = `${step},${high > low ? 1 - (value - low) / (high - low) : 0.5}`;
+      path += run ? `L${at}` : `M${at}L${at}`;
+      run = true;
+    }
+  });
+  return path;
+};
+
+// Leaf's own `<lf-age>`, which every page defines (runtime/age.js).
+const Age = Html.customElement({ tag: "lf-age" });
+
+const AgeProps = Schema.Struct({
+  at: Schema.String,
+  warn: Schema.optional(Schema.String),
+  danger: Schema.optional(Schema.String),
+});
+
+// The tone the readings' age takes from the page's thresholds, in seconds, as the page's
+// clock ticks. A member is keyed by an age's props, and a tick that leaves its tone as it
+// was redraws nothing.
+const AgeTone = UiAtom.family(
+  Atom.family(({ at, warn, danger }: typeof AgeProps.Type) => {
+    const taken = Date.parse(at);
+    return Atom.make((get) =>
+      toneOf((get(Clock.atom) - taken) / 1000, numberAttr(warn), numberAttr(danger)),
+    );
+  }),
+  { name: "lf-metric/AgeTone" },
+);
+
+const ReadingsAge = Html.component({
+  name: "lf-metric/ReadingsAge",
+  props: AgeProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { tone: { provider: AgeTone, select: (_model, props) => props } },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => Age(h).attr("datetime", h.props.at).attr("data-lf-tone", h.reads.tone),
+});
 
 export const Metric = Html.component({
   name: "lf-metric",
@@ -114,12 +174,16 @@ export const Metric = Html.component({
     const metrics = h.props.metrics ?? null;
     if (attrs.view === "age")
       return metrics
-        ? Age(h).attr("datetime", metrics.at)
-        : h.span.class("lf-metric-value").children(NONE);
+        ? ReadingsAge(h, {
+            key: "age",
+            props: { at: metrics.at, warn: attrs.warn, danger: attrs.danger },
+          })
+        : h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
 
     const key = attrs.key ?? "";
     const reading = metrics?.metrics[key];
     const value = reading?.value ?? null;
+    const none = value === null ? "" : undefined;
     const unit = reading?.unit;
     const digits = numberAttr(attrs.digits);
     const say = (figure: number | null) => words(figure, unit, digits);
@@ -127,42 +191,40 @@ export const Metric = Html.component({
 
     if (attrs.view === "bar") {
       const max = Number(attrs.max);
-      const fill =
-        value === null || !(max > 0) ? 0 : Math.min(1, Math.max(0, value / max));
+      const shown = value === null ? 0 : Math.min(max, Math.max(0, value));
       return h.span
         .class("lf-metric-bar")
         .attrs({
-          role: "meter",
-          "aria-label": key,
-          "aria-valuemin": "0",
-          "aria-valuemax": String(max),
-          "aria-valuenow": value === null ? undefined : String(value),
-          "aria-valuetext": `${say(value)} of ${say(max)}`,
+          role: "img",
+          "aria-label": `${key}: ${value === null ? NONE : `${say(value)} of ${say(max)}`}`,
           "data-lf-tone": tone,
+          "data-lf-none": none,
         })
-        .style({ "--lf-metric-fill": String(fill) });
+        .style({ "--lf-metric-fill": String(shown / max) });
     }
 
     if (attrs.view === "spark") {
       const series = reading?.series ?? [];
-      const drawable = series.length > 1;
+      const readings = summary(series);
       return h.svg
         .class("lf-metric-spark")
         .attrs({
           viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
           preserveAspectRatio: "none",
           role: "img",
-          "aria-label": drawable
-            ? `${key}: ${series.length} readings from ${say(Math.min(...series))} to ${say(Math.max(...series))}, latest ${say(series.at(-1) ?? null)}`
-            : `${key}: no readings`,
+          "aria-label": readings
+            ? `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`
+            : `${key}: ${NONE}`,
           "data-lf-tone": tone,
         })
-        .children(drawable ? h.polyline.attr("points", points(series)) : null);
+        .children(
+          readings ? h.path.attr("d", line(series, readings.low, readings.high)) : null,
+        );
     }
 
     return h.span
       .class("lf-metric-value")
-      .attr("data-lf-tone", tone)
+      .attrs({ "data-lf-tone": tone, "data-lf-none": none })
       .children(say(value));
   },
 });

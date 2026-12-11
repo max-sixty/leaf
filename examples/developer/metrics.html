@@ -23,6 +23,7 @@
       }
       #path {
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+        align-items: start;
       }
       #path > section {
         display: grid;
@@ -52,16 +53,19 @@
         gap: var(--lf-sp-1) var(--lf-sp-2);
         margin: 0;
         color: var(--lf-muted);
-        font-size: var(--lf-font-small);
+        font: var(--lf-font-small);
       }
       .trend {
-        margin: 0;
+        margin: var(--lf-sp-2) 0 0;
         color: var(--lf-muted);
-        font-size: var(--lf-font-small);
+        font: var(--lf-font-small);
       }
       #path td:not(:first-child),
       #path th:not(:first-child) {
         text-align: end;
+      }
+      #path th {
+        white-space: nowrap;
       }
     </style>
   </head>
@@ -70,13 +74,15 @@
       <header id="head">
         <h1>Ferry triage, live</h1>
         <p id="readings">
-          Readings taken <lf-metric source="ferry" view="age"></lf-metric>
+          Readings taken
+          <lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>
         </p>
       </header>
       <p id="what">
-        A poller replaces the <code>ferry</code> source every five seconds with the
-        latest Prometheus readings. Each figure turns amber or red past the threshold
-        this page sets for it.
+        On a live page a poller replaces the <code>ferry</code> source every five
+        seconds with the latest Prometheus readings; this one holds a single poll, so
+        its age has passed five minutes and shows red. Each figure turns amber or red
+        past the threshold this page sets for it.
       </p>
 
       <div id="path" class="layout-tiles" data-width="available">
@@ -106,8 +112,8 @@
               ></lf-metric>
             </dd>
           </dl>
-          <lf-metric source="ferry" key="events_hr" view="spark"></lf-metric>
           <p class="trend">Alerts per hour, last 6 hours</p>
+          <lf-metric source="ferry" key="events_hr" view="spark"></lf-metric>
         </section>
 
         <section id="workers">
@@ -174,8 +180,8 @@
             <dt>Triage run p50</dt>
             <dd><lf-metric source="ferry" key="run_p50" warn="90"></lf-metric></dd>
           </dl>
-          <lf-metric source="ferry" key="busy" view="spark" warn="48"></lf-metric>
           <p class="trend">Busy workers, last 6 hours</p>
+          <lf-metric source="ferry" key="busy" view="spark" warn="48"></lf-metric>
         </section>
 
         <section id="model">
@@ -196,8 +202,8 @@
               ></lf-metric>
             </dd>
           </dl>
-          <lf-metric source="ferry" key="model_p50" view="spark"></lf-metric>
           <p class="trend">Latency p50, last 6 hours</p>
+          <lf-metric source="ferry" key="model_p50" view="spark"></lf-metric>
           <table id="tokens">
             <thead>
               <tr>

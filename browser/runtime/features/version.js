@@ -895,8 +895,9 @@ export function createVersionController({
           region.disconnect();
         }
         restoreSelection();
-        // A control the revision drew anew takes back what the user held in it, and words
-        // it can't take back join the page's own draft (records/carry.js).
+        // A control the revision drew anew, or rewrote in place, takes back what the user
+        // held in it, and words it can't take back join the page's own draft
+        // (records/carry.js).
         const restored = restoreCarry(
           carry.records,
           source,

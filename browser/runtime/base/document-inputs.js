@@ -30,8 +30,10 @@
   const inputReaders                              = new Set();
   // The controls whose state is the user's in this document. One they changed here
   // (`local`, `edited`) keeps its state through a reload's arrival
-  // (features/version-continuity.js, `installArrival`): a field or box a trusted `input`
-  // came from, and a disclosure whose summary took a trusted `click`, which the browser
+  // (features/version-continuity.js, `installArrival`): a field or box a trusted
+  // `beforeinput` or `input` came from, the first even where the page's script cancels
+  // the browser's edit to make its own, as a mask or an editor does, and a disclosure
+  // whose summary took a trusted `click`, which the browser
   // fires for a press, a tap or a key that activates it, and for no right-click or
   // cancelled press. A control in an exclusive group counts as changed where the user
   // changed any member, since HTML keeps the group to one choice and restoring one member
@@ -66,7 +68,7 @@
   const change = (event       ) => {
     if (!(event instanceof Event) || !event.isTrusted) return;
     const path = event.composedPath();
-    if (event.type === "input") {
+    if (event.type !== "click") {
       if (path[0] instanceof Element) noteChange(path[0]);
       return;
     }
@@ -141,22 +143,23 @@
   const sameState = (one                     , other                     ) =>
     JSON.stringify(one) === JSON.stringify(other);
   // Puts `state` into `node` and answers whether the control now holds it: one of
-  // another kind, as a checkbox for a field's words, or a date input for words that
-  // aren't a date, doesn't. A select takes back the chosen options it still has, and
+  // another kind, as a checkbox for a field's words, doesn't, and a date input given
+  // words that aren't a date keeps what it held. A select takes back the chosen options it still has, and
   // keeps what it shows where it has none of them. A control already holding the state
   // is left unwritten, since a reload puts the state back twice, around the page's own
   // startup scripts (features/version-continuity.js). An editable box takes its markup
   // whole by default, keeping what Leaf placed in it, which suits a page no root has
   // drawn (prepaint.js); a running page puts a box's words back into the nodes its root
   // drew (`putMarkup`, records/carry.js).
+  const putWhole = (box         , markup        ) => {
+    const placed = [...box.querySelectorAll(`:scope > ${own}`)];
+    box.innerHTML = markup;
+    box.prepend(...placed);
+  };
   const putControlState = (
     node         ,
     state              ,
-    putMarkup = (box         , markup        ) => {
-      const placed = [...box.querySelectorAll(`:scope > ${own}`)];
-      box.innerHTML = markup;
-      box.prepend(...placed);
-    },
+    putMarkup                                        ,
   ) => {
     if (node instanceof HTMLDetailsElement && "open" in state) {
       if (node.open !== state.open) node.open = state.open;
@@ -170,7 +173,9 @@
     } else if (holdsTick(node) && "checked" in state) {
       if (node.checked !== state.checked) node.checked = state.checked;
     } else if (holdsValue(node) && "value" in state) {
-      if (node.value !== state.value) node.value = state.value;
+      const held = node.value;
+      if (held !== state.value) node.value = state.value;
+      if (node.value !== state.value) node.value = held;
     } else if (editingHost(node) && "markup" in state) {
       if (markupOf(node) !== state.markup) putMarkup(node, state.markup);
     }
@@ -271,19 +276,18 @@
     node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
   };
   // How another document finds a control again: by what the page declares of it. That is
-  // its `id`; or else its `name`, with its `value` for a checkbox or radio, whose group
-  // shares the name, inside its nearest element the author wrote with an id (`owner`),
-  // where no other control there declares the same; or else, for the root itself, its
-  // being the root. A control declaring nothing that names it alone has no key.
-  const keyOf = (
+  // its `id`; or else its `name` (`namedAs`), where no other control there declares the
+  // same, one with an id included; or else, for the root itself, its being the root. A
+  // control declaring nothing that names it alone has no key.
+  // A control's `name`, with its `value` for a checkbox or radio, whose group shares the
+  // name, inside its nearest element the author wrote with an id (`owner`).
+  const namedAs = (
     node         ,
     root            ,
     wrote                            ,
   )                    => {
-    if (node.id) return { id: node.id, name: node.localName };
-    if (node === root) return { name: node.localName };
     const field = node.getAttribute("name");
-    if (!field) return null;
+    if (!field || node === root) return null;
     let owner = node.parentElement;
     while (owner && owner !== root && !(owner.id && wrote(owner)))
       owner = owner.parentElement;
@@ -298,8 +302,8 @@
     JSON.stringify([id, owner, field, value, name]);
   const controls = `details, select, input, ${textBox}, [contenteditable]`;
   // The controls under `root` that the author wrote (`wrote`), the root among them, in
-  // document order, each with its key (`keyOf`) or none, and the element a key names
-  // there: an element with its id, found by `byId`, or the one control a name names,
+  // document order, each with its key or none, and the element a key names there: an
+  // element with its id, found by `byId`, the one control a name names, or the root,
   // where its tag is the key's.
   const controlsIn                               = (
     root,
@@ -316,23 +320,31 @@
       ...root.querySelectorAll(controls),
     ]) {
       if (!isControl(node) || !wrote(node)) continue;
-      const key = keyOf(node, root, wrote);
-      keys.set(node, key);
-      if (key && key.id === undefined)
-        named.set(keyed(key), named.has(keyed(key)) ? null : node);
+      const name = namedAs(node, root, wrote);
+      if (name) named.set(keyed(name), named.has(keyed(name)) ? null : node);
+      keys.set(
+        node,
+        node.id
+          ? { id: node.id, name: node.localName }
+          : node === root
+            ? { name: node.localName }
+            : name,
+      );
     }
     return {
       list: [...keys.keys()],
       key: (node) => {
         const key = keys.get(node) ?? null;
-        return key && (key.id !== undefined || named.get(keyed(key)) === node)
-          ? key
-          : null;
+        return key?.field === undefined || named.get(keyed(key)) === node ? key : null;
       },
       find: (key) => {
-        if (key.name === undefined) return null;
-        const node = key.id === undefined ? named.get(keyed(key)) : byId(key.id);
-        return node?.localName === key.name ? node : null;
+        const node =
+          key.id !== undefined
+            ? byId(key.id)
+            : key.field !== undefined
+              ? named.get(keyed(key))
+              : root;
+        return node instanceof Element && node.localName === key.name ? node : null;
       },
     };
   };
@@ -352,7 +364,7 @@
   // what the author wrote in it (`authored`), as where a page's script wrote it as they
   // acted, or where they changed it; an editable box's only where they changed it, since
   // Leaf's drawing marks what the author wrote in a box. A box's record holds what the
-  // author wrote in it (`wrote`) and its words as they read (`words`).
+  // author wrote in it (`wrote`).
   const captureControls                                    = (
     controls,
     authored,
@@ -379,41 +391,92 @@
             ...(state && { state }),
             ...(label && { label }),
             ...(box && wrote && { wrote: markupOf(wrote) }),
-            ...(box && state && { words: node.innerText }),
             ...(focused && { focus: true, ...(caret && { caret }) }),
           },
         ],
       ];
     });
-  // Puts each record's state back into the control it names among `read()`'s, and answers
-  // the records that went nowhere: those naming no control, those whose control doesn't
-  // keep their state, and those holding an editable box's words or caret where its author
-  // has since written other words in it (`authored`), which the user's would undo.
-  // Records stand in document order, so a box's markup goes back before the controls
-  // inside it, which are then found again in the markup it brought.
-  const putBack                            = (records, read, authored, putMarkup) => {
-    let controls = read();
-    return records.filter((record) => {
-      const node = controls.find(record);
-      const wrote = node && authored.find(record);
+  // Puts each record's state back into the page `read()` reads, and answers where each
+  // record went (`placed`) and which went nowhere (`unplaced`). A record goes to the node
+  // it was read from where the page kept it (`held`), which nothing need write where it
+  // still holds the record's state, and else to the control its key names. It goes
+  // nowhere where its key names no control, where its control doesn't keep its state, or
+  // where it holds an editable box's words or caret and the box's author has since written
+  // other words in it (`authored`), which the user's would undo. Records stand in
+  // document order, so a box's markup goes back before the controls inside it, which the
+  // page is read again to find.
+  const putBack                            = (
+    records,
+    read,
+    authored,
+    { held, putMarkup = putWhole } = {},
+  ) => {
+    let controls                      = null;
+    const write = (box         , markup        ) => {
+      putMarkup(box, markup);
+      controls = null;
+    };
+    const placed = new Map                                   ();
+    const unplaced = records.filter((record) => {
+      const kept = held?.get(record);
+      const node = kept?.isConnected ? kept : (controls ??= read()).find(record);
+      if (!node) return true;
+      const holds =
+        node === kept && (!record.state || sameState(controlState(node), record.state));
+      const wrote = authored.find(record);
       const fits =
-        node &&
-        (!editingHost(node) ||
-          !(record.state || record.caret) ||
-          (record.wrote !== undefined && wrote && markupOf(wrote) === record.wrote));
-      if (!fits || (record.state && !putControlState(node, record.state, putMarkup)))
+        holds ||
+        !editingHost(node) ||
+        !(record.state || record.caret) ||
+        (wrote !== null && markupOf(wrote) === record.wrote);
+      if (!fits || (!holds && record.state && !putControlState(node, record.state, write)))
         return true;
-      if (record.state && "markup" in record.state) controls = read();
+      placed.set(record, node);
       return false;
     });
+    return { placed, unplaced };
   };
-  // The words records hold, each after the label of the control it held them in, for
-  // records that go back nowhere (`putBack`); none where they hold no words.
+  // The words an editable box's markup holds, as a reader copying them keeps them apart:
+  // a `<br>` ends a line, and so does each element that stands among elements rather
+  // than beside words, as a paragraph or a list item does.
+  const wordsIn = (markup        ) => {
+    const parsed = document.createElement("template");
+    parsed.innerHTML = markup;
+    const said = (parent      )         => {
+      const nodes = [...parent.childNodes];
+      const amid = nodes.some((node) => node instanceof Text && node.data.trim());
+      return nodes
+        .map((node) =>
+          node instanceof Text
+            ? amid
+              ? node.data
+              : ""
+            : !(node instanceof Element)
+              ? ""
+              : node.localName === "br"
+                ? "\n"
+                : amid
+                  ? said(node)
+                  : `\n${said(node)}\n`,
+        )
+        .join("");
+    };
+    return said(parsed.content).replace(/\n+/g, "\n").replace(/^\n|\n$/g, "");
+  };
+  // The words records hold, a field's as they stand and a box's line by line, each after
+  // the label of the control it held them in, for records that go back nowhere
+  // (`putBack`); none where they hold no words.
   const wordsOf                            = (records) =>
     records
-      .flatMap(({ state, label, words }) => {
-        const said = (words ?? (state && "value" in state ? state.value : "")).trim();
-        return said ? [label ? `${label}: ${said}` : said] : [];
+      .flatMap(({ state, label }) => {
+        const said = !state
+          ? ""
+          : "value" in state
+            ? state.value
+            : "markup" in state
+              ? wordsIn(state.markup)
+              : "";
+        return said.trim() ? [label ? `${label}: ${said}` : said] : [];
       })
       .join("\n\n");
   // What records carry of the document itself, the state of its controls, which a Back
@@ -464,7 +527,7 @@
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
     window.addEventListener(type, input, { capture: true, passive: true });
-  for (const type of ["input", "click"])
+  for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,

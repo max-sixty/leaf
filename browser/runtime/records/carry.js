@@ -13,9 +13,12 @@
  * only where its control keeps it. What goes nowhere, as from a control nothing names
  * alone, joins the page's own draft (records/draft-resume.js, `keepOnPage`).
  *
- * Restore matches those identities in the arriving document and skips nodes the patch
- * retained, which keep their state, except a select: it holds its choice in its options,
- * which the patch may rebuild, so a retained select takes its choice back.
+ * A record goes back to the node it was read from where the patch retained it, and
+ * counts as placed there only where the node still holds its state: a revision that
+ * rewrote an edited paragraph in place, or made a field a date input, leaves the record to
+ * go back as it would into a node drawn anew, or else to the draft. A select's patch may
+ * rebuild its options, so a retained select may take its choice back. Restore matches
+ * other records by their identities in the arriving document.
  * Generated controls may name a stable `data-lf-carry` key inside their nearest
  * named owner, which must itself match authored markup by id and tag. Another named
  * wrapper establishes a different scope, never skipped. A control in the shadow root
@@ -321,12 +324,12 @@ const putMarkup = (box         , markup        ) => {
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle, and answer the records that went nowhere
 // (base/document-inputs.js, `putBack`) with the post-layout correction (`finish`).
-// `source` is what the author wrote in the arriving page. Generated controls become
+// `source` is what the author wrote in the arriving page. A node the replacement kept
+// (`held`) keeps its open layer, scroll and focus, and its state where it still holds
+// it, as a select whose options the patch rebuilt may not. Generated controls become
 // visible after upgrade: their focus joins scroll in that correction, which runs while
 // the install still owns navigation, on the element standing for each record by then:
 // Leaf's root may have drawn the body anew in between (document-root.ts).
-// A kept node keeps its state, apart from a select's choice (the header), and a
-// changed tag is a different control.
 export function restoreCarry(
   records                        ,
   source         ,
@@ -334,22 +337,16 @@ export function restoreCarry(
   handoffFocus                                = (move) => move(),
 ) {
   const page = pageDocument();
-  const kept = (record             ) => Boolean(held.get(record)?.isConnected);
-  const replaced = records.filter((record) => !kept(record));
-  const unplaced = inputs.putBack(
-    records.filter(
-      (record) => !kept(record) || held.get(record) instanceof HTMLSelectElement,
-    ),
+  const { placed, unplaced } = inputs.putBack(
+    records,
     () => pageControls(page),
     inputs.controlsIn(source),
-    putMarkup,
+    { held, putMarkup },
   );
-  const positions = replaced.filter((record) => !unplaced.includes(record));
-  const standing = pageControls(page);
-  for (const record of positions) {
-    const layer = record.layer && standing.find(record);
+  const positions = [...placed].filter(([record]) => !held.get(record)?.isConnected);
+  for (const [record, layer] of positions) {
     // A dialog drawn open from markup stands open but not modal, so it closes first.
-    if (layer instanceof HTMLElement && nativeLayerKind(layer) !== record.layer) {
+    if (record.layer && layer instanceof HTMLElement && nativeLayerKind(layer) !== record.layer) {
       closeNativeLayer(layer);
       showNativeLayer(layer, { modal: record.layer === "modal" });
     }
@@ -357,12 +354,14 @@ export function restoreCarry(
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.
-  const restoreFocus = (parts         ) =>
+  const restoreFocus = (
+    parts         ,
+    standing                                                     ,
+  ) =>
     handoffFocus(() => {
-      const standing = pageControls(page);
-      for (const record of positions) {
+      for (const [record] of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const arrived = standing.find(record);
+        const arrived = standing(record);
         const target = arrived && keyedFocus(arrived, record);
         if (target)
           focusDestination(
@@ -372,12 +371,12 @@ export function restoreCarry(
           );
       }
     });
-  restoreFocus(false);
+  restoreFocus(false, (record) => placed.get(record));
   return {
     unplaced,
     finish: () => {
       const standing = pageControls(page);
-      for (const record of positions) {
+      for (const [record] of positions) {
         const arrived = standing.find(record);
         if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
         setScroll(arrived, {
@@ -388,7 +387,7 @@ export function restoreCarry(
       // Initial generated controls have boxes but stay hidden until upgrade
       // (base.css). Their focus joins the post-layout correction; authored fields
       // already took focus above so typing can continue while presentation is held.
-      restoreFocus(true);
+      restoreFocus(true, (record) => standing.find(record));
     },
   };
 }

@@ -106,6 +106,7 @@ test("a control is named by its id, or by a name nothing else in its named owner
     '<form id="billing"><fieldset><input name="address"></fieldset></form>' +
       '<form id="shipping"><input name="address"></form>' +
       '<input id="town" name="where"><input name="traveller"><input name="traveller">' +
+      '<input id="original" name="passenger"><input name="passenger">' +
       '<input type="radio" name="plan" value="team"><input type="radio" name="plan" value="scale">',
   );
   const controls = inputs.controlsIn(page);
@@ -119,6 +120,9 @@ test("a control is named by its id, or by a name nothing else in its named owner
       // is named alone.
       null,
       null,
+      // A field with an id is named by it, and its name still names neither field.
+      { id: "original", name: "input" },
+      null,
       { field: "plan", value: "team", name: "input" },
       { field: "plan", value: "scale", name: "input" },
     ],
@@ -131,6 +135,7 @@ test("a control is named by its id, or by a name nothing else in its named owner
   const after = inputs.controlsIn(page);
   assert.equal(after.find(controls.key(billing)), after.list[1]);
   assert.equal(after.find(controls.key(shipping)), after.list[0]);
+  assert.equal(after.find({ field: "passenger", name: "input" }), null);
   page.remove();
 });
 
@@ -157,16 +162,27 @@ test("a state goes back only where its control keeps it", () => {
   const kept = { field: "note", name: "input", state: { value: "words" } };
   const unkept = { id: "who", name: "input", state: { value: "user words" } };
   const nameless = { state: { value: "Ada" }, label: "Extra traveller" };
-  assert.deepEqual(inputs.putBack([unkept, kept, nameless], read, read()), [
+  assert.deepEqual(inputs.putBack([unkept, kept, nameless], read, read()).unplaced, [
     unkept,
     nameless,
   ]);
   assert.equal(page.querySelector('[name="note"]').value, "words");
-  assert.equal(
-    inputs.wordsOf([unkept, nameless]),
-    "user words\n\nExtra traveller: Ada",
-  );
   page.remove();
+});
+
+test("words that go nowhere read as they stood: a field's whole, a box's line by line", () => {
+  const code = { state: { value: "    return 42\n" }, label: "Code" };
+  const note = {
+    state: {
+      markup:
+        "<p><a>Original link</a></p><p>red<br>oaks</p>" +
+        "<ul><li>one</li><li>two</li></ul><p>on <b>Monday</b></p>",
+    },
+  };
+  assert.equal(
+    inputs.wordsOf([code, note]),
+    "Code:     return 42\n\n\nOriginal link\nred\noaks\none\ntwo\non Monday",
+  );
 });
 
 test("a box's words go back only where its author wrote what they were written over", () => {
@@ -177,12 +193,11 @@ test("a box's words go back only where its author wrote what they were written o
     name: "div",
     state: { markup: "<p>👍 yes</p>" },
     wrote,
-    words: "👍 yes",
   });
   const rewritten = record("<p>👍</p>");
-  assert.deepEqual(inputs.putBack([rewritten], read, read()), [rewritten]);
+  assert.deepEqual(inputs.putBack([rewritten], read, read()).unplaced, [rewritten]);
   assert.equal(page.querySelector("#note").innerHTML, "<p>👎</p>");
-  assert.deepEqual(inputs.putBack([record("<p>👎</p>")], read, read()), []);
+  assert.deepEqual(inputs.putBack([record("<p>👎</p>")], read, read()).unplaced, []);
   assert.equal(page.querySelector("#note").innerHTML, "<p>👍 yes</p>");
   page.remove();
 });

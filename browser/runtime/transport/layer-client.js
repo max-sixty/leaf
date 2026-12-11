@@ -365,23 +365,10 @@ function createLayerClient({
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
 
-  // A reload Leaf asks for (`leafReloading`) hands what the user typed on through the
-  // tab (prepaint.js, `handOn`), written before the document goes. Where the tab can't
-  // keep it, as when it outgrows the tab's storage, the page stays, usable and holding
-  // their words, says why, and the next answer that calls for a reload asks again.
   function reloadDocumentFn() {
     leafReloading = true;
-    if (!window.lfStorage.handOn()) {
-      leafReloading = false;
-      layerReloading = false;
-      holdWaiting(
-        "Leaf has updated, but couldn't keep your changes through a reload. Copy them before you reload.",
-      );
-      return false;
-    }
     unloadAsked = true;
     location.reload();
-    return true;
   }
 
   function reloadNow(message        ) {
@@ -394,7 +381,8 @@ function createLayerClient({
       fired = true;
       flushReload = null;
       cancel();
-      if (reloadDocumentFn()) notify(message);
+      notify(message);
+      reloadDocumentFn();
     };
     flushReload = run;
     cancel = whenNotTyping(run);

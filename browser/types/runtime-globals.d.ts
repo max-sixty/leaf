@@ -19,13 +19,12 @@ interface ControlKey {
 }
 
 /** A control a reload carries: its key, where it has one, its state, what names it to the
- * reader (`label`), what the author wrote in an editable box (`wrote`) and the box's words
- * as they read (`words`), and whether focus was on it, with the caret. */
+ * reader (`label`), what the author wrote in an editable box (`wrote`), and whether focus
+ * was on it, with the caret. */
 interface CarriedControl extends Partial<ControlKey> {
   state?: ControlState;
   label?: string;
   wrote?: string;
-  words?: string;
   focus?: boolean;
   part?: string;
   caret?: import("../runtime/base/held-place.js").Caret;
@@ -55,13 +54,16 @@ interface DocumentInputs {
     authored: PageControls,
     focus: Element | null,
   ): [Element, CarriedControl][];
-  /** Puts records back, answering those that went nowhere. */
-  putBack(
-    records: readonly CarriedControl[],
+  /** Puts records back, answering where each went and those that went nowhere. */
+  putBack<Record extends CarriedControl>(
+    records: readonly Record[],
     read: () => PageControls,
     authored: PageControls,
-    putMarkup?: (box: Element, markup: string) => void,
-  ): CarriedControl[];
+    options?: {
+      held?: ReadonlyMap<Record, Element>;
+      putMarkup?: (box: Element, markup: string) => void;
+    },
+  ): { placed: Map<Record, Element>; unplaced: Record[] };
   wordsOf(records: readonly CarriedControl[]): string;
   /** What `records` carry of the document itself, without where the user was in it. */
   documentState(
@@ -166,9 +168,6 @@ interface Window {
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
-    /** Writes what this document hands on now, answering whether the tab kept it, so a
-     * reload Leaf starts loses nothing (prepaint.js). */
-    handOn(): boolean;
   };
   lfRootState: LeafRootState;
 }

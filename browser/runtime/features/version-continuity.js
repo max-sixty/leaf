@@ -1191,9 +1191,11 @@ export function createVersionContinuity({
           : null,
     );
     // Of what came before, the records naming a control of this page the user hasn't
-    // changed since go back, and the words of the rest join the page's own draft once the
-    // page presents (records/carry.js, `restoreCarry`; records/draft-resume.js,
-    // `keepOnPage`).
+    // changed since go back as the document arrives, and again once the page's own
+    // scripts have run (`reapplyCarry`), which may have drawn or taken away a control.
+    // The last of these decides which went nowhere, whose words join the page's own
+    // draft once the page presents (records/carry.js, `restoreCarry`;
+    // records/draft-resume.js, `keepOnPage`).
     const unchanged = (records                        ) => {
       const standing = pageControls(pageDocument());
       return records.filter((record) => {
@@ -1201,19 +1203,19 @@ export function createVersionContinuity({
         return !node || !inputs.edited(node);
       });
     };
-    const carried = unchanged(
-      handoff
-        ? placed
-          ? handoff.carry
-          : inputs.documentState(handoff.carry)
-        : inputs.documentState(restoration.record?.controls),
-    );
-    const { unplaced, finish: restoreCarryScroll } = restoreCarry(
-      carried,
-      getAuthoredSource(),
-      new Map(),
-      currentIntent.handoff,
-    );
+    const carried = handoff
+      ? placed
+        ? handoff.carry
+        : inputs.documentState(handoff.carry)
+      : inputs.documentState(restoration.record?.controls);
+    const putBack = () =>
+      restoreCarry(
+        unchanged(carried),
+        getAuthoredSource(),
+        new Map(),
+        currentIntent.handoff,
+      );
+    let carry = putBack();
     // The rest of what the handoff carries of the document comes back here too,
     // whatever becomes of the arrival: the pointer, which is where the user's pointer
     // stands, not where they were in the entry, and stands until it moves (base/pointer.js);
@@ -1233,7 +1235,7 @@ export function createVersionContinuity({
           const place = placed?.place;
           if (place) {
             restoreView(place.view, currentIntent);
-            restoreCarryScroll();
+            carry.finish();
             // A reply being written keeps its session open across the record's return, so
             // the record's claim opens its thread where the session stands, a resolved
             // thread's card included; the words being written go back after that return,
@@ -1259,19 +1261,15 @@ export function createVersionContinuity({
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
           showComparison(handoff.comparison);
-        keepOnPage(inputs.wordsOf(unplaced));
+        keepOnPage(inputs.wordsOf(carry.unplaced));
       });
     return {
       arrival,
       landFragment,
       landArrival,
-      reapplyCarry: () =>
-        restoreCarry(
-          unchanged(carried.filter((record) => !unplaced.includes(record))),
-          getAuthoredSource(),
-          new Map(),
-          currentIntent.handoff,
-        ),
+      reapplyCarry: () => {
+        carry = putBack();
+      },
     };
   }
 

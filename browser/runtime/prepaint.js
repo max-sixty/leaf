@@ -345,18 +345,16 @@
   // (`keepWords`), and go on with what the page hands on.
   function putBack(source         ) {
     const authored = inputs.controlsIn(source);
-    const unplaced = inputs.putBack(incoming, pageControls, authored);
+    const { placed, unplaced } = inputs.putBack(incoming, pageControls, authored);
     handingOn = handsOn(authored, unplaced);
     keepWords(inputs.wordsOf(unplaced));
     // The entry's own record puts the user back at that entry, as a handoff does where
     // it was written at it (`placesUser`).
     const places = handoff ? placesUser() : true;
-    if (!incomingFocus || unplaced.includes(incomingFocus)) return;
-    if (!places || inputs.count !== inputs.away) return;
-    const node = pageControls().find(incomingFocus);
-    if (!(node instanceof HTMLElement)) return;
+    const node = incomingFocus && placed.get(incomingFocus);
+    if (!(node instanceof HTMLElement) || !places || inputs.count !== inputs.away) return;
     node.focus();
-    if (incomingFocus.caret) inputs.putCaret(node, incomingFocus.caret);
+    if (incomingFocus?.caret) inputs.putCaret(node, incomingFocus.caret);
   }
   // Words the user typed that this version of the page holds no control for, after the
   // notice that the page couldn't start, in a box they can copy them from.
@@ -365,6 +363,7 @@
     const kept = document.createElement("label");
     kept.className = "lf-chrome";
     kept.setAttribute("data-lf-runtime", "");
+    kept.setAttribute("contenteditable", "false");
     const box = document.createElement("textarea");
     box.readOnly = true;
     box.value = words;
@@ -378,13 +377,11 @@
     if (notice) notice.after(kept);
     else document.body.prepend(kept);
   }
-  // Writes what this document hands on, answering whether nothing is lost: the tab kept
-  // it, or there was nothing to keep.
   const handOn = (value               ) =>
     tabStore.set(
       HANDOFF_KEY,
       value ? JSON.stringify({ ...value, entryId: entryId() }) : null,
-    ) || value === null;
+    );
   let gone = false;
   addEventListener("pagehide", (event) => {
     gone = !event.persisted;
@@ -407,7 +404,6 @@
     handOnWith: (next) => {
       handingOn = next;
     },
-    handOn: () => handOn(handingOn()),
   };
 
   const keepsAttribute = (

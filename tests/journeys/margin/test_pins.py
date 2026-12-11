@@ -204,21 +204,10 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     )
     differ = {}
 
-    def settled():
-        """Wait for the passes a change brings to end, not for one a layout forces."""
-        page.evaluate("""() => new Promise((resolve) => {
-          let quiet;
-          const wait = () => { clearTimeout(quiet); quiet = setTimeout(done, 300); };
-          const done = () => {
-            document.removeEventListener('lf-margin-layout', wait);
-            resolve();
-          };
-          document.addEventListener('lf-margin-layout', wait);
-          wait();
-        })""")
-
     def compare(step):
-        settled()
+        # The passes a change brings end with the page's rendering settled; a whole
+        # pass is forced only after the incremental seats are read.
+        rendered(page)
         seats = page.evaluate(SEATS)
         margins_laid_out(page)
         whole = page.evaluate(SEATS)
@@ -233,7 +222,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rows(["line-1", "line-2", "heading", "words", "question", "below"])
     rows(["gridded"], entries=2)
     rows(["t", "v"], entries=2)
-    settled()
+    rendered(page)
     margins_laid_out(page)
 
     # The second line's row held under the pointer while the first line moves onto it,
@@ -246,9 +235,9 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
         "() => Object.assign(document.getElementById('line-1').style,"
         " {position: 'relative', top: '6px'})"
     )
-    settled()
+    rendered(page)
     page.mouse.move(4, 4)
-    settled()
+    rendered(page)
     rows(["after"])
     compare("a hold ends")
 
@@ -261,7 +250,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
 
     # The pane scrolled to its foot puts words under the pin above the paragraph.
     page.evaluate("() => { document.getElementById('pane').scrollTop = 10000; }")
-    settled()
+    rendered(page)
     rows(["intro"])
     compare("a pane beside a pin scrolls")
 
@@ -270,7 +259,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
       slide.addEventListener('transitionend', resolve, {once: true});
       slide.classList.remove('away');
     })""")
-    settled()
+    rendered(page)
     rows(["tail"])
     compare("a transition beside a pin ends")
 
@@ -313,7 +302,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     # shrink and grow again, carrying the pin back down to the button's level.
     grown = "Words that wrap the column's line. " * 12
     rewrite("grow", grown)
-    settled()
+    rendered(page)
     page.evaluate(
         """() => {
           const pin = document.querySelector('[data-lf-margin-for="gridded"]');

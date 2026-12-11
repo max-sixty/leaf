@@ -992,8 +992,9 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         }"""
     )
 
-    # Several children prepared inside one owner are one requirement. A later one for
-    # the same reading joins the earlier promise rather than superseding it.
+    # Each child prepared inside one owner holds the owner's region until it lands: a
+    # later one for the same reading joins the earlier rather than superseding it.
+    in_region = "widget:page-local:render"
     pending = page.evaluate(
         """async () => {
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
@@ -1009,7 +1010,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
           return readLeafPresentation().pending;
         }"""
     )
-    assert pending == ["widget:page-local:render"]
+    assert pending and all(region.startswith(in_region) for region in pending)
     page.evaluate("firstPreparation.release('first')")
     assert page.evaluate("preparationReady") is False
     page.evaluate("secondPreparation.release('second')")
@@ -1077,9 +1078,8 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         is False
     )
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    assert page.evaluate("readLeafPresentation().pending") == [
-        "widget:page-local:render"
-    ]
+    pending = page.evaluate("readLeafPresentation().pending")
+    assert pending and all(region.startswith(in_region) for region in pending)
     page.evaluate("reconnectPreparation.release('reconnected')")
     page.wait_for_function("reconnectedReady")
     append_command(

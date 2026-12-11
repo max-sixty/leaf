@@ -849,12 +849,13 @@ test("a seated widget waiting on initial data shows its authored children inert 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, the widget shows its authored words and
-    // stands inert, so nothing in it takes focus or typing that its first draw would
-    // replace.
+    // While waiting for initial page data, the widget shows its authored words, stands
+    // inert, so nothing in it takes focus or typing that its first draw would replace,
+    // and says it is busy.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.equal(el.hasAttribute("inert"), true);
+    assert.equal(el.getAttribute("aria-busy"), "true");
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     // A second widget that starts waiting and receives data in the same task must settle
@@ -874,6 +875,7 @@ test("a seated widget waiting on initial data shows its authored children inert 
       assert.equal(el.querySelector("p")?.textContent, "authored");
       assert.equal(el.hasAttribute("data-lf-rendered"), true);
       assert.equal(el.hasAttribute("inert"), false);
+      assert.equal(el.hasAttribute("aria-busy"), false);
     } finally {
       sameTask.close();
     }
@@ -900,6 +902,7 @@ test("a widget whose module is still loading shows its authored words inert, and
   try {
     await settled();
     assert.equal(widget().hasAttribute("inert"), true);
+    assert.equal(widget().getAttribute("aria-busy"), "true");
     assert.equal(widget().hasAttribute("data-lf-rendered"), false);
     assert.match(widget().textContent ?? "", /loose words/);
     assert.equal(widget().querySelector("p")?.textContent, "authored");
@@ -908,6 +911,7 @@ test("a widget whose module is still loading shows its authored words inert, and
     await whenApplicationPresented();
     await settled();
     assert.equal(widget().hasAttribute("inert"), false);
+    assert.equal(widget().hasAttribute("aria-busy"), false);
     assert.equal(widget().hasAttribute("data-lf-rendered"), true);
     assert.equal(widget().querySelector("p")?.textContent, "authored");
   } finally {

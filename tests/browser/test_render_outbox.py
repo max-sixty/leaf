@@ -1788,9 +1788,7 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    with page.expect_event(
-        "requestfailed", lambda request: request == held[0].request
-    ):
+    with page.expect_event("requestfailed", lambda request: request == held[0].request):
         cut.restore()
         told(page)  # a complete state accounts A and projects A+B before release
     assert page.eval_on_selector_all(

@@ -55,7 +55,7 @@ import { draftAnchor, draftsAtom } from "../records/drafts.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { pageSelection } from "../annotations/composing/capture.js";
-import { blockAt, inPage, layoutBox } from "../readings/passages.js";
+import { blockAt, focusInPage, inPage, layoutBox } from "../readings/passages.js";
 import { readingBlock } from "../readings/reading-place.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { THREAD } from "../records/thread/selectors.js";
@@ -393,7 +393,9 @@ const stepOrigin = (amount: number) => {
   const named = userReadingRegion();
   const chosen = chosenReadingRegion();
   if (named && named.id !== chosen?.id) return { from: stepStart(named), choose: null };
-  if (takesStep(pageScroller, amount)) return { from: pageScroller, choose: null };
+  const at = focused(readAtom);
+  const from = focusInPage(at) ? scrollChainOf(at).next().value : pageScroller;
+  if (from !== pageScroller || takesStep(from, amount)) return { from, choose: null };
   const choosing = !chosen && (amount > 0 || mainFits());
   const region = chosen ?? (choosing ? regionForStep(amount) : undefined);
   return {

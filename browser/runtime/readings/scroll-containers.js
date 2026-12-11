@@ -20,6 +20,7 @@
 import { inputs } from "../base/inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
+import { userScrollport } from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import {
@@ -123,13 +124,20 @@ function* carrying(node                , own = false)                      {
 
 // The boxes a scroll passes to once each inner one is spent, as native input chains it
 // at a box whose overscroll-behavior lets it go: the node itself when it scrolls, then
-// each enclosing scroller out to the page. A fixed box ends the enclosing walk, but its
-// scroll still chains to the page, the box its containing block, the viewport, scrolls,
+// each box around it that does, the page's own boxes included, out to the page. CSS
+// answers here as it does for the browser. A fixed box ends the walk, but its scroll
+// still chains to the page, the box its containing block, the viewport, scrolls,
 // wherever its anchor stands.
 export function* scrollChainOf(node                )                     {
-  let last = null;
-  for (last of scrollersFrom(node, true)) yield last;
-  if (last !== pageScroller) yield pageScroller;
+  for (let at = node; at && at !== pageScroller; at = renderedParent(at)) {
+    if (
+      userScrollport(getComputedStyle(at).overflowY) &&
+      at.scrollHeight > at.clientHeight
+    )
+      yield at;
+    if (fixedInWindow(at)) break;
+  }
+  yield pageScroller;
 }
 
 // The box an input at `element` scrolls: along the chain native scrolling follows from

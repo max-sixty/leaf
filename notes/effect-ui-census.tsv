@@ -830,10 +830,10 @@ service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
 service-bridge	browser/runtime/features/version.ts	createVersionController	3
 service-bridge	browser/runtime/features/version.ts	endComparison	1
 service-bridge	browser/runtime/features/version.ts	showComparison	2
-service-bridge	browser/runtime/host/data.ts	seatInputReader	1
 service-bridge	browser/runtime/host/file-api.ts	request	1
 service-bridge	browser/runtime/host/http-api.ts	fetchConnection	1
 service-bridge	browser/runtime/host/llm-api.ts	generate	1
+service-bridge	browser/runtime/host/widget-seat.ts	inputFailure	2
 service-bridge	browser/runtime/host/widget-seat.ts	projectDrawn	1
 service-bridge	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 service-bridge	browser/runtime/panel/field-controller.ts	createFieldController	3

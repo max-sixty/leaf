@@ -50,11 +50,12 @@ anchor whose words it doesn't find once on its section, or nowhere without one
 Projected data has no authored text to quote, so a selection on it names `datum`, the
 rendering key within its section, with `prefix` and `suffix` taken from the datum's own
 words, and, where the projection names an external input (`inputs`), `source` and
-`source_revision`, the value's revision when selected. The door
-checks that the section binds that source, and admits an older revision as a comment on
-a value since replaced. `identity` names a subject the emitter knows persists across
-source replacements. A selection that runs from one datum into a later one its widget
-drew from the same value, as a drag across lines of a diff does, names the datum it ends
+`source_revision`, the revision of the source the tab drew the value from. The door
+checks that the section binds that source, and admits an older revision, which says the
+source has moved on since, not that this value was replaced. `identity` names a subject
+the emitter knows persists across source replacements. A selection that runs from one
+datum into a later one its widget drew from the same value, as a drag across lines of a
+diff does, names the datum it ends
 in as `datum` and the one it starts in as `from`, with `prefix` taken from the first's
 words and `suffix` from the last's. `visual` names a declared part of a
 picture, and `part` the control or region a design comment landed on. `part` is an

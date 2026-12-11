@@ -449,7 +449,7 @@ function makeOutputPair(drawConsumer) {
 import { Queue } from "/vendor/effect-ui.js";
 const offerToQueue = (queue, msg) => Queue.offerUnsafe(queue, msg);
 
-test("cross-widget Output atoms isolate page vs message scopes, clone values, and handle arrival/departure", async () => {
+test("cross-widget Output atoms isolate page vs message scopes, keep values from consumers' writes, and handle arrival/departure", async () => {
   const readings = new Map();
   const { producerTag, consumerTag } = makeOutputPair((el, value) => {
     const id = el?.id ?? "";
@@ -487,9 +487,13 @@ test("cross-widget Output atoms isolate page vs message scopes, clone values, an
     assert.deepEqual(readings.get("page").at(-1), { rows: ["page"] });
     assert.deepEqual(readings.get("message").at(-1), { rows: ["message"] });
 
-    // Consumer mutation does not affect the producer's published value.
+    // Every consumer of an output reads one copy of its value, which no consumer can
+    // change under the producer or the others.
     const prevCount = readings.get("page").length;
-    readings.get("page").at(-1).rows[0] = "consumer mutation";
+    assert.throws(() => {
+      readings.get("page").at(-1).rows[0] = "consumer mutation";
+    }, TypeError);
+    assert.deepEqual(readings.get("page").at(-1), { rows: ["page"] });
     // Re-reporting an equal value does not repaint the consumer.
     pageProd.__setRows({ rows: ["page"] });
     await settle();
@@ -580,8 +584,9 @@ test("source readiness includes asynchronous output consumers", async () => {
   }
 });
 
-test("an uncloneable producer output fails only its consumer and recovers cleanly", async () => {
-  const { failureOf } = await import("/runtime/lib/failure.js");
+test("an uncloneable producer output withdraws its consumer's value, says why once, and recovers cleanly", async () => {
+  const { errorsAtom } = await import("/runtime/transport/errors.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
   const received = [];
   const { producerTag, consumerTag } = makeOutputPair((_el, value) => {
     received.push(value);
@@ -591,31 +596,34 @@ test("an uncloneable producer output fails only its consumer and recovers cleanl
   const tree = mountTree(
     host,
     parse(
-      `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}>`,
+      `<${producerTag} id="feed"></${producerTag}>` +
+        `<${consumerTag} id="consumer" for="feed"></${consumerTag}>` +
+        `<${consumerTag} id="other" for="feed"></${consumerTag}>`,
     ),
   );
-  const reported = [];
-  const onError = (event) => {
-    event.preventDefault();
-    reported.push(failureOf(event)?.element ?? null);
-  };
-  window.addEventListener("error", onError);
+  const said = () =>
+    readAtom(errorsAtom)
+      .map(({ message }) => message)
+      .filter((message) => message.includes("cannot be copied"));
   try {
     await settle();
     const producer = host.querySelector("#feed");
     const consumer = host.querySelector("#consumer");
+    const drawn = consumer.firstElementChild;
     producer.__setRows({ fn: () => {} });
     await settle();
-    assert.ok(consumer.querySelector(".lf-error"), "consumer shows fail-soft error");
-    assert.equal(producer.querySelector(".lf-error"), null, "producer stays clean");
-    assert.deepEqual(reported, [consumer]);
+    // Each consumer stays drawn, with no value to show as current and no box of its
+    // own, and the failure is said once for both.
+    assert.equal(consumer.firstElementChild, drawn, "the consumer stays mounted");
+    assert.equal(received.at(-1), null);
+    assert.equal(host.querySelectorAll(".lf-error").length, 0);
+    assert.equal(said().length, 1);
 
     producer.__setRows({ rows: ["recovered"] });
     await settle();
-    assert.equal(consumer.querySelector(".lf-error"), null, "consumer recovers");
     assert.deepEqual(received.at(-1), { rows: ["recovered"] });
+    assert.deepEqual(said(), [], "the failure clears once the output can be read");
   } finally {
-    window.removeEventListener("error", onError);
     tree.close();
     host.remove();
   }

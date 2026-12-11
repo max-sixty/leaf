@@ -333,10 +333,11 @@ export default defineWidget('lf-broken-view', BrokenView);
 
 
 def open_failed_note(browser, serve, authored):
-    """A page whose `lf-note-view#view`, holding `authored`, fails before it ever draws:
-    the note it reads from `lf-note-source#source` can't be copied until the source's
-    Mend button is pressed, and the view's module arrives only once that failure has
-    shown. Returns the page and the view."""
+    """A page whose `lf-note-view#view`, holding `authored`, has a failed input before
+    it ever draws: the note it reads from `lf-note-source#source` can't be copied until
+    the source's Mend button is pressed, and the view's module arrives only once that
+    failure has shown, so the view draws with no note while the page says why once.
+    Returns the page and the view."""
     url = serve(
         leaf_page(
             "Recovered input",
@@ -440,16 +441,19 @@ export default defineWidget('lf-note-view', NoteView);
         holding(page, held, 1, "the widget's module")
         expect(view).to_have_attribute("data-lf-failed", "")
     wait_until_ready(page)
-    expect(view.locator(".lf-error")).to_contain_text("cannot be copied")
-    expect(view.locator("output")).to_have_count(0)
+    expect(view.locator(".lf-error")).to_have_count(0)
+    expect(view.locator("output")).to_have_text("")
+    expect(
+        page.locator(".lf-fp-field leaf-text[data-lf-says='error']")
+    ).to_contain_text("cannot be copied")
     consume_browser_errors(page, "cannot be copied")
     return page, view
 
 
-def test_a_widget_inside_a_failed_widget_stays_live(browser, serve):
-    """A widget its seat draws inside a failed widget's authored words is the user's to
-    use for as long as the failure lasts: announced, answerable and taking their words,
-    as it is anywhere else on the page."""
+def test_a_widget_inside_a_widget_whose_input_failed_stays_live(browser, serve):
+    """A widget its seat draws inside the authored words of a widget whose input failed
+    is the user's to use for as long as the failure lasts: announced, answerable and
+    taking their words, as it is anywhere else on the page."""
     page, view = open_failed_note(browser, serve, '<lf-answer id="nested"></lf-answer>')
     nested = view.locator("#nested")
     expect(nested).to_have_attribute("data-lf-rendered", "")
@@ -472,10 +476,9 @@ def test_a_widget_inside_a_failed_widget_stays_live(browser, serve):
 def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recovers(
     browser, serve
 ):
-    """A widget whose module has arrived but whose input failed before it drew shows
-    the failure beside its authored words, and once the input recovers it draws at
-    once, without passing through the loading view that waits for code it already
-    has."""
+    """A widget whose module arrives after its input failed draws with no value, and
+    once the input recovers it draws its value at once, without passing through the
+    loading view that waits for code it already has."""
     page, view = open_failed_note(browser, serve, "<p>authored</p>")
     expect(view.locator("p")).to_have_text("authored")
 

@@ -397,7 +397,7 @@ def test_a_sent_gesture_is_found_though_the_page_cancels_its_post(browser):
     </script>"""
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *_arguments):
             pass
 
         def answer(self, body: bytes, kind: str, **headers: str) -> None:

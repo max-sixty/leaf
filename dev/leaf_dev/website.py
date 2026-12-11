@@ -203,7 +203,7 @@ def sent_gesture(
     ) as sent:
         send()
     request = sent.value
-    attempt = request.post_data_json["attempt"]
+    attempt = (request.post_data_json or {})["attempt"]
     deadline = time.monotonic() + ADMISSION_LIMIT
     while True:
         read = read_state(page.context.request, state_url, headers=headers)

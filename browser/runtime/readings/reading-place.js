@@ -1206,7 +1206,8 @@ export function capturePlace(region                       = null)               
   // which a revision may change; words it holds once name it whatever changes beside
   // them. So the place stands on the first line from that one down, in the same column,
   // whose words name one copy, and on that one, with its context, only where no line on
-  // screen does.
+  // screen does. The line's block stays the one at the edge, which the reader reads
+  // through, so focus on a section holding it still names the passage.
   if (line && bounds && !namesOneCopy(line.landmark.anchor)) {
     const { block: from } = line;
     let reached = false;
@@ -1222,7 +1223,7 @@ export function capturePlace(region                       = null)               
         continue;
       for (const once of linesDown(runs, boxTop, bounds.bottom, range))
         if (namesOneCopy(once.landmark.anchor)) {
-          line = { block, rect, ...once };
+          line = { ...line, ...once };
           break found;
         }
     }

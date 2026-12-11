@@ -631,7 +631,8 @@ def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     """The option the user chose in the page's own select, and the several they chose
     in a select that takes many, come back after a reload Leaf asks for, as the words
     they typed beside them do. The form asks the browser to keep no value of its own,
-    so only Leaf's carry can."""
+    so only Leaf's carry can. The user chooses as a user does, by keys and presses:
+    a value a script sets is the page's own (base/document-inputs.js, `edited`)."""
     url = serve(
         leaf_page(
             "Restarted",
@@ -646,8 +647,12 @@ def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     )
     page = open_page(browser, live_url(url))
     page.locator("#who").fill("Ada")
-    page.locator("#plan").select_option("Team")
-    page.locator("#days").select_option(["Mon", "Wed"])
+    page.locator("#plan").focus()
+    page.keyboard.type("Team")
+    expect(page.locator("#plan")).to_have_value("Team")
+    page.locator("#days option", has_text="Mon").click()
+    page.locator("#days option", has_text="Wed").click(modifiers=["ControlOrMeta"])
+    expect(page.locator("#days")).to_have_values(["Mon", "Wed"])
     page.evaluate("document.activeElement.blur()")
     restart_under_another_runtime(page, serve)
     expect(page.locator("#who")).to_have_value("Ada")
@@ -1037,7 +1042,9 @@ def test_a_reload_into_a_revision_takes_its_defaults_where_the_body_is_named(
 ):
     """A field the user left alone takes the next revision's default after a reload,
     on a page whose body has an id of its own."""
-    content = '<h1>Form</h1><p><label>Plan <input name="plan" value="Starter"></label></p>'
+    content = (
+        '<h1>Form</h1><p><label>Plan <input name="plan" value="Starter"></label></p>'
+    )
     source = leaf_page("Restarted", content).replace("<body", '<body id="main-body"', 1)
     page = open_page(browser, live_url(serve(source)))
     held_back(page, serve, source.replace('value="Starter"', 'value="Team"'))

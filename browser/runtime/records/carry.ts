@@ -64,7 +64,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { setRenderedChildren } from "../dom/dom-children.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { likeSelector, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import {
@@ -291,7 +291,6 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   return { records, held };
 }
 
-
 // The page's controls the author wrote in `root`, in the revision the page shows
 // (base/document-inputs.js, `controlsIn`).
 const pageControls = (root: Element) =>
@@ -321,13 +320,10 @@ const authoredIn = (controls: PageControls, source: Element) => {
 // What a reload carries of the page's controls, in its handoff or in its entry's record
 // (features/version-continuity.js, records/history.js): each whose state is the user's,
 // and the one focus is on, with its caret (base/document-inputs.js, `captureControls`).
+// Focus is read where the browser holds it: the page is going, and no press holds it.
 export function captureControls(root: Element, source: Element) {
   const controls = pageControls(root);
-  return inputs.captureControls(
-    controls,
-    focused(readAtom),
-    authoredIn(controls, source),
-  );
+  return inputs.captureControls(controls, deepFocus(), authoredIn(controls, source));
 }
 
 // What a reload Leaf asks for carries beside the page's controls: the layers the

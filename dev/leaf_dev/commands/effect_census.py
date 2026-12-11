@@ -145,6 +145,7 @@ KEPT = frozenset(
         "browser/runtime/prepaint.ts\thandingOn",
         "browser/runtime/base/document-inputs.ts\tchanged",
         "browser/runtime/base/document-inputs.ts\tchangedGroups",
+        "browser/runtime/base/document-inputs.ts\thandedBack",
         # The earliest input, recorded before the root starts.
         "browser/runtime/base/document-inputs.ts\tinputs",
         "browser/runtime/base/document-inputs.ts\taway",

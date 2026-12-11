@@ -36,12 +36,7 @@ interface DocumentInputs {
   putControlState(node: Element, state: ControlState): void;
   /** Where the user is inside a control, which another document can read back. */
   readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
-  /** Puts the caret back, an editable box's through `select`. */
-  putCaret(
-    node: Element,
-    caret: import("../runtime/base/held-place.js").Caret,
-    select?: (anchor: [Node, number], focus: [Node, number]) => void,
-  ): void;
+  putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
   /** The page's editables under `root` the author wrote, in document order. */
   editables(root: ParentNode, wrote?: (node: Element) => boolean): Element[];
   controlKey(

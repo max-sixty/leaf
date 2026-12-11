@@ -153,7 +153,11 @@
     const text = container.nodeType === Node.TEXT_NODE;
     // The node the point stands just before, or none at the box's end.
     let before: Node | null = text ? container : (container.childNodes[offset] ?? null);
-    for (let at: Node | null = container; !before && at && at !== box; at = at.parentNode)
+    for (
+      let at: Node | null = container;
+      !before && at && at !== box;
+      at = at.parentNode
+    )
       before = at.nextSibling;
     let count = 0;
     const walk = box.ownerDocument?.createTreeWalker(box);
@@ -202,17 +206,14 @@
       backward ? "backward" : "forward",
     ];
   };
-  const putCaret: DocumentInputs["putCaret"] = (
-    node,
-    [start, end, direction],
-    select = (anchor, focus) =>
-      node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus),
-  ) => {
+  // A box holds focus as its caret goes back, so the page reads the selection as the
+  // box's words, never as a passage to comment on (annotations/composing/surface.js).
+  const putCaret: DocumentInputs["putCaret"] = (node, [start, end, direction]) => {
     if (textControl(node)) return node.setSelectionRange(start, end, direction);
     if (!editingHost(node)) return;
     const [from, to] = [pointAt(node, start), pointAt(node, end)];
-    if (direction === "backward") select(to, from);
-    else select(from, to);
+    const [anchor, focus] = direction === "backward" ? [to, from] : [from, to];
+    node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
   };
   // The page's editables under `root`, in document order: each element holding state a
   // reload carries that the author wrote (`wrote`), since in a running page a widget's
@@ -227,7 +228,11 @@
   // other named parts of the page come and go or trade places.
   const peers = (among: readonly Element[], owner: Element | null, like: string) =>
     among.filter((node) => (!owner || owner.contains(node)) && node.matches(like));
-  const controlKey: DocumentInputs["controlKey"] = (node, among, wrote = () => true) => {
+  const controlKey: DocumentInputs["controlKey"] = (
+    node,
+    among,
+    wrote = () => true,
+  ) => {
     if (node.id) return { id: node.id, name: node.localName };
     let owner = node.parentElement;
     while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;

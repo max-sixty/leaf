@@ -1,4 +1,4 @@
-/* CSS owns the document's flow, wrapping sidebars and exhibit containment. This
+/* CSS owns the document's flow and exhibit containment. This
  * document owner reads the sticky header height shared with landing geometry and
  * notifies annotation geometry after the document's native layout has changed. */
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
@@ -77,8 +77,8 @@ export function openDocumentLayout({
 // Annotations read the browser's resolved prose, never allocate it. The box that
 // holds the prose declares its measure (`--lf-prose-measure`, layouts.css): the prose
 // starts at that box's content edge and runs the measure, or the content box where it
-// is narrower. A sidebar's body may hold it; otherwise a custom page's actual box is
-// its reading region. The declaration keeps this independent of Layout classes.
+// is narrower. `main` or a box directly in it may hold it; otherwise a custom page's
+// actual box is its reading region. The declaration keeps this independent of Layout classes.
 export const proseMeasure = (node: Element) =>
   parseFloat(getComputedStyle(node).getPropertyValue("--lf-prose-measure")) || 0;
 type ProseBox = ReturnType<typeof carriedBox>;

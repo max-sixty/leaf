@@ -37,7 +37,7 @@ const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-const PAGE_LAYOUTS = new Set(["column", "sidebar", "workspace"]);
+const LAYOUTS = new Set(["column", "workspace"]);
 
 const namedText = (node: MarkableElement | string, root: boolean): string => {
   if (typeof node === "string") return node;
@@ -74,15 +74,14 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   return heading ? namedText(heading, true).replace(/\s+/g, " ").trim() : "";
 };
 
+// The Layouts a class attribute names, each without the `layout-` prefix.
 const layoutNames = (classAttr: string | undefined): string[] =>
   (classAttr ?? "")
     .trim()
     .split(/\s+/)
     .filter((token) => token.startsWith("layout-"))
-    .map((token) => token.slice("layout-".length));
-
-const hasPageLayout = (classAttr: string | undefined): boolean =>
-  layoutNames(classAttr).some((name) => PAGE_LAYOUTS.has(name));
+    .map((token) => token.slice("layout-".length))
+    .filter((name) => LAYOUTS.has(name));
 
 // Why an authored override means nothing on its element, or null where it holds
 // (`registry.contract.authored_inert`).
@@ -176,14 +175,10 @@ export function computeDeclaredMarks(
       for (const child of childElements) {
         const childMarks = result.get(child);
         if (!childMarks) continue;
-        if (layoutNames(child.attrs.class).includes("sidebar")) {
-          found.add("available");
-        } else {
-          const space = childMarks[KERNEL_MARKS.space.attribute];
-          if (space === "wide" || space === "available") found.add(space);
-          else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
-            found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);
-        }
+        const space = childMarks[KERNEL_MARKS.space.attribute];
+        if (space === "wide" || space === "available") found.add(space);
+        else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
+          found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);
       }
       if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
       else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
@@ -199,14 +194,6 @@ export function computeDeclaredMarks(
       if (panes.length > 0)
         painted[PAGE_PAINT_ATTRIBUTE.panes] =
           panes.length === relevant.length ? "only" : "some";
-      // Sidebar asides as Layout reading regions.
-      if (layoutNames(node.attrs.class).includes("sidebar")) {
-        for (const child of childElements) {
-          if (child.tag === "aside") {
-            result.get(child)![PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
-          }
-        }
-      }
     }
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);
@@ -240,7 +227,7 @@ export function computeDeclaredMarks(
       ) ?? null;
     if (main) {
       const mainMarks = result.get(main)!;
-      if (hasPageLayout(main.attrs.class)) {
+      if (layoutNames(main.attrs.class).length > 0) {
         markLayoutBox(main);
       } else {
         let hasDirectLayout = false;
@@ -248,7 +235,7 @@ export function computeDeclaredMarks(
         for (const child of main.children) {
           if (typeof child === "string") continue;
           const childMarks = result.get(child)!;
-          if (hasPageLayout(child.attrs.class)) {
+          if (layoutNames(child.attrs.class).length > 0) {
             markLayoutBox(child);
             hasDirectLayout = true;
           }
@@ -258,7 +245,8 @@ export function computeDeclaredMarks(
               if (typeof view === "string") continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
-                if (hasPageLayout(box.attrs.class)) viewLayouts.push([view, box]);
+                if (layoutNames(box.attrs.class).length > 0)
+                  viewLayouts.push([view, box]);
               }
             }
             if (viewLayouts.length > 0) {

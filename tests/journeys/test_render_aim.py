@@ -500,15 +500,17 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 continue
             expect(field).to_have_js_property("value", words)
             if target == contents and width == 480:
-                # Authored CSS hides the sidebar at this width. The editor retains
+                # Authored CSS hides the contents at this width. The editor retains
                 # its native node and draft until the page gives the target room.
                 expect(page.locator(target).first).not_to_be_visible()
                 expect(field).not_to_be_visible()
                 assert not _draft_in_view(page, words, field)
             else:
                 if not reply:
+                    # The box stands on its target's plane: the page for a paragraph,
+                    # the window for a link in the fixed contents map.
                     expect(page.locator(".lf-fab-bar")).to_have_attribute(
-                        "data-lf-plane", "page"
+                        "data-lf-plane", "window" if target == contents else "page"
                     )
                 else:
                     # The thread shows once: the floating panel, which took it on the

@@ -110,10 +110,7 @@ function containedSpace() {
               },
             ]
           : [];
-      if (
-        holder.matches("[data-lf-space], .layout-workspace, .layout-sidebar") ||
-        breaksOut(holder)
-      )
+      if (holder.matches("[data-lf-space], .layout-workspace") || breaksOut(holder))
         return [];
       if (!holder.hasAttribute("data-lf-flow")) holders.push(at(holder));
     }
@@ -593,8 +590,8 @@ export function misplacedBoxes() {
   }
   // Authored furniture may occupy room outside its parent, as an absolutely
   // positioned label does. Report a wide exhibit that crosses that occupied room.
-  // Sidebars in the document's native flow already own their boxes;
-  // this reading covers only furniture `marginReading` finds outside the column.
+  // Blocks in the document's native flow own their boxes; this reading covers only
+  // furniture `marginReading` finds outside the column.
   for (const el of wides) {
     if (!el.checkVisibility()) continue;
     const b = el.getBoundingClientRect();

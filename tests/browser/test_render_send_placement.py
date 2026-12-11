@@ -478,7 +478,7 @@ def test_a_quoted_passage_keeps_its_inline_attachment_before_and_after_send(
                 '<div><h1>Review the handler</h1><pre id="source"><code>'
                 'const answer = {\n  decision: "Keep",\n  does: "Keep the active card",\n};'
                 "</code></pre><p>The handler records the current decision.</p></div>",
-                layout="sidebar",
+                layout=None,
             )
         ),
     )
@@ -534,8 +534,9 @@ def test_a_right_edge_passage_reopens_a_usable_card_without_moving_typing(
                 "right edge passage",
                 '<div><h1>Review the note</h1><p id="edge">Needle</p>'
                 "<p>Keep its thread usable.</p></div>",
-                head="<style>#edge { text-align: right; }</style>",
-                layout="sidebar",
+                head="<style>main > div { max-inline-size: 19rem; }"
+                " #edge { text-align: right; }</style>",
+                layout=None,
             )
         ),
     )
@@ -2619,7 +2620,7 @@ def test_a_multiline_passage_attaches_to_its_first_words_through_focus_reflow_an
                 '<div><h1>Review the handler</h1><pre id="source"><code class="language-javascript">'
                 'const answer = {\n  decision: "Keep",\n  does: "keep the active card",\n};'
                 "</code></pre><p>The handler records the current decision.</p></div>",
-                layout="sidebar",
+                layout=None,
             )
         ),
     )

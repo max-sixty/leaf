@@ -161,7 +161,7 @@ function drawnChildren(node      )         {
 // for the children its band meets. Children stand sorted by their tops, so those from the
 // first to start below the band's foot all miss it, and a tree holding the lowest bottom
 // over each run of them skips every run that ends above the band's top, however the page
-// lays them out: a tall early sibling, such as a sidebar beside the rest, costs one more
+// lays them out: a tall early sibling, such as a sticky aside beside the rest, costs one more
 // child per band rather than every child before the band. A child with no box, such as
 // a `display: contents` wrapper, spans what it draws (`drawnSpan`), so it meets only
 // the bands that reach that.

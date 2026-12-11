@@ -70,7 +70,7 @@ _ALLOW_RENDERING_GLOBALS = frozenset(
 )
 _ALLOW_LAYOUT_CLASSES = frozenset(
     {
-        # Measures the column/sidebar geometry for the annotation margin overlay.
+        # Measures the column geometry for the annotation margin overlay.
         "browser/runtime/annotations/annotation-overlay/margin-layout.js",
     }
 )

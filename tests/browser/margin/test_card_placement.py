@@ -868,7 +868,7 @@ PANE_PAGE = leaf_page(
 </div></lf-pane>
 {PANE_FILLER}</div>""",
     head="<style>#pane-body { height: 420px; overflow: auto; }</style>",
-    layout="sidebar",
+    layout=None,
 )
 # The same pane inside a box that contains its paint and stops short of the pane's foot,
 # so the box's foot cuts the pane off there without the box scrolling anything.
@@ -886,7 +886,7 @@ PAINT_CLIPPED_PANE_PAGE = leaf_page(
 {PANE_FILLER}</div>""",
     head="""<style>#pane-body { height: 420px; overflow: auto; }
 #paint-clip { contain: paint; height: 400px; }</style>""",
-    layout="sidebar",
+    layout=None,
 )
 
 
@@ -959,7 +959,7 @@ NESTED_PANE_PAGE = leaf_page(
 {PANE_FILLER}
 </div></lf-pane></div>""",
     head="<style>#pane-body { height: 300px; overflow: auto; }</style>",
-    layout="sidebar",
+    layout=None,
 )
 
 

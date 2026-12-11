@@ -4,7 +4,7 @@
  * plus the one response-bar placement frame. Feature state and paint enter as fixed
  * constructor capabilities; no feature imports the thread presenter to request a refresh.
  *
- * CSS owns the reading column, sidebars, notes and wide content; JavaScript reads their
+ * CSS owns the reading column, notes and wide content; JavaScript reads their
  * boxes to position annotations and shared headers without rearranging the document.
  *
  * `layoutSizes` watches `document.body`'s content-box size without deriving a posture

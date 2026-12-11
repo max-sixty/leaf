@@ -148,26 +148,10 @@ def test_a_bounded_document_reader_chains_wheel_at_its_edge(browser, serve, capt
 def test_a_root_workspace_bounds_independent_regions_and_flows_when_it_cannot_fit(
     browser, serve
 ):
-    """The workspace Layout takes the whole window, wider than a sidebar page's capped
-    frame, and the window's height: each pane's body scrolls on its own. Its
-    header is one row, the title with the status beside it, so the panes keep the
-    window. A window too short to hold it hands the scroll to the page."""
-    frame = """() => {
-      const main = document.querySelector('main');
-      const style = getComputedStyle(main);
-      const box = main.getBoundingClientRect();
-      return [box.left + parseFloat(style.paddingLeft),
-              box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)];
-    }"""
-    declared = open_page(
-        browser,
-        serve(
-            WORKSPACE_PAGE.replace('class="layout-workspace"', 'class="layout-sidebar"')
-        ),
-    )
-    resized(declared, 1920, 720)
-    wide = declared.evaluate(frame)
-    declared.close()
+    """The workspace Layout takes the whole window, its width and its height: each
+    pane's body scrolls on its own. Its header is one row, the title with the status
+    beside it, so the panes keep the window. A window too short to hold it hands the
+    scroll to the page."""
     page = open_page(browser, serve(WORKSPACE_PAGE))
     resized(page, 1920, 720)
     workspace = page.locator("main")
@@ -184,8 +168,10 @@ def test_a_root_workspace_bounds_independent_regions_and_flows_when_it_cannot_fi
         }"""
     )
     assert pad["top"] > 0 and pad["top"] == pad["bottom"] and pad["bottom"] <= 16, pad
-    own = page.evaluate(frame)
-    assert own[0] < wide[0] and own[1] > wide[1], (own, wide)
+    box = workspace.evaluate(
+        "el => { const box = el.getBoundingClientRect(); return [box.left, box.width]; }"
+    )
+    assert box == [0, 1920], box
     header = page.evaluate(
         """() => {
           const title = document.querySelector('main > header h1');
@@ -922,7 +908,7 @@ def test_regions_inside_a_bounded_pane_body_flow_within_the_body_that_scrolls(
 
 
 def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, serve):
-    """A sidebar dashboard of body and sticky decision track: the header and metrics span
+    """A dashboard of body and sticky decision track: the header and metrics span
     the page, the body's full-width status banner and evidence share the body's edges,
     the decision rail stays short enough not to scroll at desktop height, and the checks
     table fills its section. On a narrow window the rail stacks under the body, and the

@@ -84,9 +84,10 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
     expect(disclosure).to_have_attribute("open", "")
     resized(page, 390, 844)
     expect(disclosure).not_to_have_attribute("open", "")
+    # Paper prints a closed outline's links, by the print rule every disclosure follows.
     page.emulate_media(media="print")
-    expect(disclosure).to_have_attribute("open", "")
-    expect(toc.get_by_role("link")).to_have_count(3)
+    for name in ("Report", "Evidence", "Decision"):
+        expect(toc.locator("a", has_text=name)).to_be_visible()
     page.emulate_media(media="screen")
     expect(disclosure).not_to_have_attribute("open", "")
     expect(toc.get_by_role("link")).to_have_count(0)
@@ -121,55 +122,18 @@ def test_the_contents_follow_a_section_a_revision_recreates_unchanged(browser, s
     expect(decision).to_have_attribute("aria-current", "location")
 
 
-def test_a_sidebar_page_track_beside_the_body_stands_its_outline_open(browser, serve):
-    """The room a sidebar page gives its track is for navigation. Folded there, the
-    outline left a third of the window empty beside a long review; stacked above the
-    body, it folds again so the reader reaches the body."""
-    sections = "".join(
-        f'<section id="s{n}"><h2>Section {n}</h2><p>{"Words. " * 80}</p></section>'
-        for n in range(1, 5)
-    )
-    source = leaf_page(
-        "sidebar contents",
-        '<header><h1>Review</h1></header><aside id="rail">'
-        '<section><lf-toc id="contents"></lf-toc></section></aside>'
-        f'<div id="body">{sections}</div>',
-        layout="sidebar",
-    )
-    page = open_page(browser, live_url(serve(source)))
-    resized(page, 1440, 900)
-    toc = page.locator("lf-toc")
-    disclosure = toc.locator("details")
-    rail = page.locator("#rail").bounding_box()
-    body = page.locator("#body").bounding_box()
-    assert rail["x"] + rail["width"] <= body["x"], (rail, body)
-    expect(toc.locator("summary")).to_be_hidden()
-    expect(disclosure).to_have_attribute("open", "")
-    expect(toc.get_by_role("link", name="Section 3", exact=True)).to_be_visible()
-    resized(page, 700, 900)
-    rail = page.locator("#rail").bounding_box()
-    body = page.locator("#body").bounding_box()
-    assert rail["y"] + rail["height"] <= body["y"], (rail, body)
-    assert rail["x"] == pytest.approx(body["x"], abs=1)
-    expect(toc.locator("summary")).to_be_visible()
-    expect(disclosure).not_to_have_attribute("open", "")
-
-
 def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
     """The tab keeps the reader's fold of the contents, so a reload opens it as they
-    left it. The opening the form makes beside the body is no fold of theirs: a reload
-    taken there, narrowed back to the stacked track, finds the contents as they left
-    them."""
+    left it. The opening the map makes in the column's margin is no fold of theirs: a
+    reload taken there, narrowed back to the disclosure in flow, finds the contents as
+    they left them."""
     sections = "".join(
         f'<section id="s{n}"><h2>Section {n}</h2><p>{"Words. " * 80}</p></section>'
         for n in range(1, 4)
     )
     source = leaf_page(
         "kept contents",
-        '<header><h1>Review</h1></header><aside id="rail">'
-        '<section><lf-toc id="contents"></lf-toc></section></aside>'
-        f'<div id="body">{sections}</div>',
-        layout="sidebar",
+        f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{sections}',
     )
     page = open_page(browser, live_url(serve(source)))
     resized(page, 700, 900)
@@ -237,62 +201,6 @@ SECTIONS = "".join(
     f'<section><h2 id="s{n}">Section {n}</h2><p>{"Words. " * 60}</p></section>'
     for n in range(1, 4)
 )
-MAP_TRACK = '<lf-toc id="contents"></lf-toc>'
-
-
-# A bar the body fixes across the window, over the sidebar.
-FIXED_BAR = (
-    '<div id="bar" style="position: fixed; inset: 80px 0 auto; height: 40px;'
-    ' z-index: 5; background: canvas"></div>'
-)
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param(
-            f'<aside id="route">{MAP_TRACK}</aside>'
-            f'<div class="layout-column" id="body">{SECTIONS}{FIXED_BAR}</div>',
-            id="map-before-the-body",
-        ),
-        pytest.param(
-            f'<div class="layout-column" id="body">{SECTIONS}{FIXED_BAR}</div>'
-            f'<aside id="route">{MAP_TRACK}</aside>',
-            id="map-after-the-body",
-        ),
-    ],
-)
-def test_a_sidebar_the_page_leaves_alone_keeps_the_map_s_words_shown(
-    browser, serve, body
-):
-    """A document's sidebar keeps a column's room unless the page narrows it, so the
-    contents map stands open there as an outline, its label and every section's words
-    shown, whichever side of the body the aside stands on. The prose stands centred in
-    the window beside it, as a column page's does. Only a narrowed track paints over
-    the body, so a bar the body fixes over this sidebar takes the pointer there."""
-    source = leaf_page("sidebar of a column", body, layout="sidebar")
-    page = open_page(browser, live_url(serve(source)))
-    resized(page, 1440, 900)
-    toc = page.locator("#contents")
-    assert page.locator("#route").evaluate("node => node.offsetWidth") == 240
-    off_centre = page.evaluate(
-        "() => { const box = document.querySelector('#body p').getBoundingClientRect();"
-        " return Math.round((box.left + box.right) / 2 - innerWidth / 2); }"
-    )
-    assert abs(off_centre) <= 1, off_centre
-    expect(toc.locator(".lf-toc-markers")).to_be_hidden()
-    expect(toc.locator(".lf-toc-heading")).to_be_visible()
-    expect(toc.get_by_role("link", name="Section 1", exact=True)).to_have_css(
-        "opacity", "1"
-    )
-    over = page.evaluate("""() => {
-      const route = document.getElementById('route').getBoundingClientRect();
-      const bar = document.getElementById('bar').getBoundingClientRect();
-      const x = (route.left + route.right) / 2, y = bar.top + 20;
-      return {inRoute: route.top < y && y < route.bottom,
-              hit: document.elementFromPoint(x, y).id};
-    }""")
-    assert over == {"inRoute": True, "hit": "bar"}, over
 
 
 @pytest.mark.parametrize("direction", ["ltr", "rtl"])
@@ -670,9 +578,9 @@ def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_single_heading_views_keep_their_contents_in_the_window(request, serve, engine):
-    """A single-heading page view works in both fixed-spine and sidebar-outline forms,
-    clears the pinned desktop header, holds still through scroll, and stays within the
-    window on arrival without adding a page scrollbar."""
+    """A single-heading page view's contents map clears the pinned desktop header,
+    holds still through scroll, and stays within the window on arrival without adding a
+    page scrollbar."""
     source = leaf_page(
         "single-heading views",
         '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'
@@ -685,11 +593,7 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
         "<p>Intro before details.</p>"
         '<details id="hidden-details"><summary>More</summary>'
         '<h2 id="h-hidden">Hidden single heading</h2>'
-        '<div style="height: 1200px"></div></details></div></lf-tab>'
-        '<lf-tab id="outline-part" label="Outline part"><div class="layout-sidebar">'
-        '<aside><lf-toc id="toc-outline"></lf-toc></aside>'
-        '<article class="layout-column"><h2 id="h-outline">Only outline heading</h2>'
-        f"<p>{'Paragraph. ' * 250}</p></article></div></lf-tab></lf-tabs>",
+        '<div style="height: 1200px"></div></details></div></lf-tab></lf-tabs>',
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
@@ -762,9 +666,3 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
         {"text": "Hidden spine", "off": False, "current": None},
         {"text": "Hidden single heading", "off": False, "current": "location"},
     ]
-
-    page.get_by_role("tab", name="Outline part").click()
-    expect(page.locator("#toc-outline .lf-toc-heading")).to_be_visible()
-    expect(
-        page.locator("#toc-outline .lf-toc-labels ol a[aria-current='location']")
-    ).to_have_text("Only outline heading")

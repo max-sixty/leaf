@@ -1760,7 +1760,9 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
 ):
     """A complete poll can account for held A while also carrying newer B. Replay
     skips the widget under A's outbox hold; releasing A must project A+B before that
-    hold disappears, or the page offers its next gesture against stale optimistic A."""
+    hold disappears, or the page offers its next gesture against stale optimistic A.
+    Accounting ends A's delivery, so the page abandons A's POST rather than letting
+    its older answer land afterwards."""
     page = open_page(browser, serve(BOARD_PAGE))
     held = []
     page.route("**/api/event", lambda route: held.append(route))
@@ -1774,7 +1776,7 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
     # Reads held until B is appended, so one complete state carries A and B: the
     # stream would otherwise have the page read A alone in the time B takes.
     cut = CutOff().hold(page)
-    older_answer = held[0].fetch()  # the server appends A; its response stays held
+    held[0].fetch()  # the server appends A; its response stays held
     append_command(
         serve.page_dir,
         {
@@ -1786,18 +1788,11 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    cut.restore()
-    told(page)  # a complete state accounts A and projects A+B before release
-    assert page.eval_on_selector_all(
-        "#col-done > lf-card", "cards => cards.map(card => card.id)"
-    ) == ["card-baffle", "card-heater"]
-    undo_offered(page)
-    cut.cut()
-
-    with page.expect_response(lambda response: "/api/event" in response.url):
-        held[0].fulfill(response=older_answer)
-    page.title()  # let the stale response settle before reading the page again
-
+    with page.expect_event(
+        "requestfailed", lambda request: request == held[0].request
+    ):
+        cut.restore()
+        told(page)  # a complete state accounts A and projects A+B before release
     assert page.eval_on_selector_all(
         "#col-done > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]

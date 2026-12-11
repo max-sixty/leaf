@@ -1850,12 +1850,12 @@ flowchart TD
                   <li>
                     <strong>Antigravity:</strong> has no between-turn watch; the page
                     server wakes idle conversations via
-                    <code>agentapi send-message</code>. In the Desktop App, Leaf’s
-                    sidecar publishes the local language server endpoint so wakes and
-                    <code>ConversationService/GetConversation</code> status/title reads
-                    work even from a sandbox; in <code>agy</code> CLI that RPC returns
-                    404, so status falls back to hooks and sandboxed CLI sessions cannot
-                    receive idle wakes.
+                    <code>agentapi send-message</code> in both the Desktop App and
+                    <code>agy</code> CLI. In the Desktop App, status and titles come
+                    from <code>ConversationService/GetConversation</code> and
+                    <code>conversation_summaries.db</code>; in <code>agy</code> CLI that
+                    RPC returns 404, so status falls back to
+                    <code>conversation_summaries.db</code>.
                   </li>
                 </ul>
               </details>
@@ -1882,19 +1882,27 @@ flowchart TD
                     the session holds a page.
                   </li>
                   <li>
-                    <strong>Codex &amp; Antigravity:</strong> ship a
-                    <code>leaf</code> MCP server whose <code>run</code> tool executes
-                    <code>leaf</code> outside the sandbox with the session’s identity.
-                    Codex also requires adding <code>~/.local/state/leaf/pages</code> to
-                    <code>writable_roots</code> for file edits; Antigravity natively
-                    caps <code>run_command</code> <code>WaitMsBeforeAsync</code> at 10
-                    s.
+                    <strong>Codex:</strong> ships a <code>leaf</code> MCP server whose
+                    <code>run</code> tool executes <code>leaf</code> outside the sandbox
+                    with the session’s identity, and requires adding
+                    <code>~/.local/state/leaf/pages</code> to
+                    <code>writable_roots</code> for file edits.
+                  </li>
+                  <li>
+                    <strong>Antigravity:</strong> puts <code>leaf</code> on
+                    <code>PATH</code> with the session’s identity in
+                    <code>run_command</code>; when the terminal sandbox is on,
+                    <code>leaf</code> runs outside it with
+                    <code>BypassSandbox: true</code>, which the user can approve once
+                    with a <code>command(leaf)</code> or
+                    <code>unsandboxed(leaf)</code> allow rule. Antigravity natively caps
+                    <code>run_command</code> <code>WaitMsBeforeAsync</code> at 10 s.
                   </li>
                   <li><strong>Pi:</strong> has no built-in sandbox.</li>
                 </ul>
                 <p>
-                  Claude Code’s and Codex’s sandbox settings, and what each allows, are
-                  in
+                  Claude Code’s, Codex’s, and Antigravity’s sandbox settings, and what
+                  each allows, are in
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
                     ><code>harnesses.md</code>, “Sandboxes”</a

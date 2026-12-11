@@ -80,14 +80,10 @@ then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch 
 
 ## Antigravity
 
-When the terminal sandbox blocks `~/.local/state/leaf` and localhost, run `leaf` through the
-`leaf` MCP server's `run` tool (outside the sandbox, carrying this conversation's identity).
-
 Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
-wake automatically in the Desktop App; sandboxed `agy` CLI sessions have no idle wakes (new
-input arrives at the user's next prompt). Each Antigravity subagent has its own conversation
-id — keep page ownership and deliveries in the parent conversation and integrate subagent
-results here.
+wake automatically in both the Desktop App and `agy` CLI. Each Antigravity subagent has its
+own conversation id — keep page ownership and deliveries in the parent conversation and
+integrate subagent results here.
 
 ## Pi
 
@@ -127,4 +123,23 @@ sandboxed command can then write every page.
 ```toml
 [sandbox_workspace_write]
 writable_roots = ["~/.local/state/leaf/pages"]
+```
+
+**Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox: true`
+on `run_command`, and Antigravity asks the user to approve each such command. To approve it
+without asking, the user can add `command(leaf)` to their allow list (`unsandboxed(leaf)` on
+enterprise accounts): under **Settings > General > Global Permissions** in the Desktop App,
+or in `~/.gemini/antigravity-cli/settings.json` for `agy` CLI. Every `leaf` command then runs
+outside the sandbox with the user's access.
+
+To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
+directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit
+every page without asking.
+
+```json
+{
+  "permissions": {
+    "allow": ["command(leaf)", "write_file(/Users/<you>/.local/state/leaf/pages)"]
+  }
+}
 ```

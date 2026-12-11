@@ -68,18 +68,18 @@ test("the folders the reader closed are kept for the tab, and none closed keeps 
     );
   story({}, (s) => {
     assert.deepEqual(s.model.closed, []);
-    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/", "docs/"], closed: ["src/"] }))
+    s.send(FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: ["src/"] }))
       .expectExact(keep(["src/"]))
       .resolve(keep(["src/"]), Component.noop);
     assert.deepEqual(s.model.closed, ["src/"]);
-    // A folder Trees no longer shows, as a closed folder hides one, stays as it was,
-    // and folds that change nothing keep nothing again.
-    s.send(FileTreeMessage.ChangedFolds({ shown: ["docs/"], closed: ["docs/"] }))
+    // A folder a later list leaves out stays as it was, and folds that change nothing
+    // keep nothing again.
+    s.send(FileTreeMessage.ChangedFolds({ listed: ["docs/"], closed: ["docs/"] }))
       .expectExact(keep(["docs/", "src/"]))
       .resolve(keep(["docs/", "src/"]), Component.noop);
-    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/"], closed: ["src/"] }));
+    s.send(FileTreeMessage.ChangedFolds({ listed: ["src/"], closed: ["src/"] }));
     assert.deepEqual(s.model.closed, ["docs/", "src/"]);
-    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/", "docs/"], closed: [] }))
+    s.send(FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: [] }))
       .expectExact(keep([]))
       .resolve(keep([]), Component.noop);
     assert.deepEqual(s.model.closed, []);

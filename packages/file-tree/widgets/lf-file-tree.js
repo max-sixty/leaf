@@ -26,10 +26,10 @@
  * keeps its state"), and the mount closes them again in each Trees model it builds or
  * resets: a tree that mounts again, as one in a thread view the user closes and opens
  * again does, or after a reload, folds as they left it. Trees reports only that its
- * model changed, so the mount reads the folds of the folders Trees shows where the
- * number of rows it shows changed, which a reader's fold always does, and `update`
- * merges them into the Model's. A folder Trees doesn't show, because a later file list
- * leaves it out or a closed folder hides it, stays as the reader left it. The mount
+ * model changed, so where the number of rows it shows changed, which a reader's fold
+ * always does, the mount asks Trees the fold of each folder of the file list it holds,
+ * and `update` merges them into the Model's. A folder a later file list leaves out
+ * stays as the reader left it. The mount
  * reads no folds while search is open, whose matches open folders of their own.
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
@@ -97,8 +97,8 @@ const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
   CountedRows: { rows: Schema.Number },
-  // The folders Trees shows, and those of them it shows closed.
-  ChangedFolds: { shown: Folders, closed: Folders },
+  // The folders of the file list Trees holds, and those of them closed.
+  ChangedFolds: { listed: Folders, closed: Folders },
 });
 
 const decodeFolders = Schema.decodeUnknownOption(Folders);
@@ -229,9 +229,10 @@ const DrawTrees = Mount.makeStream(
             // A new model opens every folder (`initialExpansion`). A folder the old one
             // holds closes again as it stands there, since the reader's latest fold may
             // not have reached the Model yet, and one it lacks as the Model holds it.
+            const held = new Set(next.closed);
             const closing = folders(paths).filter((folder) => {
               const standing = directory(tree, folder);
-              return standing ? !standing.isExpanded() : next.closed.includes(folder);
+              return standing ? !standing.isExpanded() : held.has(folder);
             });
             tree.resetPaths(paths);
             for (const folder of closing) directory(tree, folder)?.collapse();
@@ -273,7 +274,8 @@ const DrawTrees = Mount.makeStream(
 
         // Each change to Trees' model, such as a key that moves focus or a letter typed
         // in search, reads only how many rows Trees shows, so what it costs doesn't grow
-        // with the tree; a change of that number reads the folds.
+        // with the tree; a change of that number reads the fold of each folder of the
+        // list, derived as the list arrives.
         const modelChanges = Stream.callback      ((changed) =>
           Effect.acquireRelease(
             Effect.sync(() => {
@@ -284,20 +286,24 @@ const DrawTrees = Mount.makeStream(
             (stop) => Effect.sync(stop),
           ),
         );
+        const listedFolders = changes.pipe(
+          Stream.map((next) => next.files),
+          Stream.changesWith((a, b) => a === b),
+          Stream.map((files) => folders(files.map((file) => file.path))),
+        );
         yield* modelChanges.pipe(
           Stream.map(() => tree.getVisibleCount()),
           Stream.changes,
-          Stream.runForEach((rows) =>
+          Stream.zipLatest(listedFolders),
+          Stream.runForEach(([rows, listed]) =>
             Effect.sync(() => {
               send(FileTreeMessage.CountedRows({ rows }));
               if (tree.isSearchOpen()) return;
-              const shown = tree
-                .getVisibleRows(0, rows - 1)
-                .filter((row) => row.kind === "directory");
+              const held = listed.filter((folder) => directory(tree, folder));
               send(
                 FileTreeMessage.ChangedFolds({
-                  shown: shown.map((row) => row.path),
-                  closed: shown.filter((row) => !row.isExpanded).map((row) => row.path),
+                  listed: held,
+                  closed: held.filter((folder) => !directory(tree, folder)?.isExpanded()),
                 }),
               );
             }),
@@ -357,12 +363,12 @@ export const FileTree = Html.component({
   init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
     CountedRows: ($, { rows }) => $.evolve({ rows }),
-    // The folds Trees shows replace the Model's for those folders, and the Model keeps
-    // its own for every folder Trees doesn't show.
-    ChangedFolds: ($, { shown, closed }) => {
-      const showing = new Set(shown);
+    // The folds of the listed folders replace the Model's for them, and the Model keeps
+    // its own for every folder the list leaves out.
+    ChangedFolds: ($, { listed, closed }) => {
+      const reported = new Set(listed);
       const next = [
-        ...$.model.closed.filter((folder) => !showing.has(folder)),
+        ...$.model.closed.filter((folder) => !reported.has(folder)),
         ...closed,
       ].sort();
       if (sameFolders(next, [...$.model.closed].sort())) return $.model;

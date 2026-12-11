@@ -791,6 +791,13 @@ def tree_files(n: int) -> dict[str, dict[str, list[dict[str, str]]]]:
     }
 
 
+def flat_files(n: int) -> dict[str, dict[str, list[dict[str, str]]]]:
+    """One folder beside `n` loose files, as a repository's top level, under the source
+    name the file trees bind, so a fold's cost shows whether it grows with the files."""
+    files = [{"path": "docs/guide.md"}, *({"path": f"file{f}.py"} for f in range(n))]
+    return {"files": {"files": files}}
+
+
 def file_trees(n: int) -> str:
     """`n` file trees over one list of a fixed length, so what an input in one tree
     costs stays level as the page grows."""
@@ -843,8 +850,10 @@ COLLECTIONS: dict[str, Collection] = {
     "decks": Collection(decks),
     "file-editors": Collection(file_editor_sections, files=file_editor_files),
     "file-trees": Collection(file_trees, data=lambda _: tree_files(64)),
-    # One file tree whose list grows, where a fold reads the rows it shows.
+    # One file tree whose list grows in folders and files.
     "file-list": Collection(lambda _: file_trees(1), data=tree_files),
+    # One file tree whose list grows in loose files beside one folder.
+    "flat-list": Collection(lambda _: file_trees(1), data=flat_files),
     "glosses": Collection(gloss_paragraphs),
     "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),

@@ -8,7 +8,9 @@ delivery for this session, prints JSON with the keyed `url` and queue counts
 agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
 "Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,
 and lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did
-not serve.
+not serve. Both refuse a second claim while this session holds another page unless
+`--alongside` is passed (close a finished page with `leaf page close <page>` first, or
+pass `--lifetime persistent` on `server start` to serve unclaimed).
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
 every page this session holds and delivers input mid-turn or by waking an idle session.

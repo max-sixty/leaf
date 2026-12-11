@@ -33,7 +33,9 @@ and `across` option rows fill their region. Where a whole region should stay nar
 narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `<style>`.
 
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
-gap, or order. Use a Layout where one fits; otherwise write your own grid or flex rules.
+gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
+your own grid or flex rules. Without a Layout, Leaf sets no page geometry: the body keeps
+the browser's margin, and nothing caps the prose or hands blocks room past `main`.
 
 ## Page views
 

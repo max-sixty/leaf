@@ -108,6 +108,16 @@ const remember = (id) => rows.set(id, names.size);
 const drawn = [];
 const fragment = () => location.hash;
 const reset = { keys: [] };
+class Light {
+  #on = false;
+  constructor(node) {
+    this.node = node;
+  }
+  toggle() {
+    this.#on = !this.#on;
+  }
+}
+export const placed = (location) => location.x;
 export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
   let seen = 0;
   const count = () => {
@@ -121,12 +131,16 @@ export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
   node.lfPreview = () => null;
   node.dataset.lfMark = "";
   drawn.push(node);
+  const light = new Light(node);
+  node.addEventListener("keydown", () => light.toggle());
   return Stream.empty;
 });
 export const Rows = Html.component({ name: "Rows" }).make({
   init: () => ({ id: ++made, at: fragment() }),
   update: { Pressed: ($) => $.run(() => document.title) },
   view: (h, model) => {
+    const rows = new Map();
+    rows.set(model.id, 0);
     remember(model.id);
     return h.div
       .prop("lfPreview", () => null)
@@ -144,6 +158,11 @@ export const hide = (button) => {
   reset.hidden = true;
 };
 """
+# A helper a widget module keeps in a folder of its own.
+HELPER = """\
+export let pending = 0;
+export const label = (node) => node.getAttribute("aria-label");
+"""
 
 
 def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
@@ -151,35 +170,42 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     widget = tmp_path / "packages/rows/widgets/lf-rows.ts"
     widget.parent.mkdir(parents=True)
     widget.write_text(WIDGET)
+    helper = widget.parent / "internal/queue.ts"
+    helper.parent.mkdir()
+    helper.write_text(HELPER)
     subprocess.run(["git", "-C", tmp_path, "add", "."], check=True)
     subprocess.run(
         ["git", "-C", tmp_path, "-c", "user.name=t", "-c", "user.email=t@t"]
         + ["commit", "-qm", "widget"],
         check=True,
     )
-    # The base holds the widget module too, so its sites are no growth. A capital
+    # The base holds the widget modules too, so their sites are no growth. A capital
     # receiver such as Effect's `Array` is a module, a function's own `let` that only it
     # changes holds nothing between calls, a collection the module never changes is no
-    # state, a helper's reach for `location` makes `init` impure while a callback `update`
-    # makes for later doesn't, and a field of a record is no element's, though a name
-    # bound to a record elsewhere may be one.
+    # state, and an instance of a class that changes its fields is. A helper's reach for
+    # `location` makes `init` impure though a parameter elsewhere is named `location`,
+    # while a callback `update` makes for later and a view's own Map named as a module
+    # Map don't; a field of a record is no element's, though a name bound to a record
+    # elsewhere may be one.
     written = run("--write")
     assert written.exit_code == 0
     assert "Check by review" not in written.output
     inventory = (tmp_path / effect_census.INVENTORY).read_text().splitlines()
     assert [line for line in inventory if "packages/" in line] == [
-        f"{kind}\tpackages/rows/widgets/lf-rows.ts\t{declaration}\t{sites}"
-        for kind, declaration, sites in [
-            ("dom-read", "labelOf", 2),
-            ("dom-write", "Follow", 2),
-            ("dom-write", "hide", 1),
-            ("element-channel", "Follow", 2),
-            ("element-channel", "Rows", 1),
-            ("impure-component", "Rows", 4),
-            ("module-state", "drawn", 1),
-            ("module-state", "made", 1),
-            ("module-state", "rows", 1),
-            ("stateful-mount", "Follow", 1),
+        f"{kind}\tpackages/rows/widgets/{module}.ts\t{declaration}\t{sites}"
+        for kind, module, declaration, sites in [
+            ("dom-read", "internal/queue", "label", 1),
+            ("dom-read", "lf-rows", "labelOf", 2),
+            ("dom-write", "lf-rows", "Follow", 2),
+            ("dom-write", "lf-rows", "hide", 1),
+            ("element-channel", "lf-rows", "Follow", 2),
+            ("element-channel", "lf-rows", "Rows", 1),
+            ("impure-component", "lf-rows", "Rows", 4),
+            ("module-state", "internal/queue", "pending", 1),
+            ("module-state", "lf-rows", "drawn", 1),
+            ("module-state", "lf-rows", "made", 1),
+            ("module-state", "lf-rows", "rows", 1),
+            ("stateful-mount", "lf-rows", "Follow", 2),
         ]
     ]
     widget.write_text(WIDGET + "let more = 0;\n")

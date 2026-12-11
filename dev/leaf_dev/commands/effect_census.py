@@ -3,8 +3,8 @@ modules, which the move onto Effect UI retires (`notes/effect-ui-transition.md`)
 
 The census lists, for each class of old owner or bridge, each top-level declaration of a
 TypeScript module that holds sites of it, with how many: a module of `browser/runtime/`,
-or a widget module, Leaf's own (`browser/widgets/`) or a bundled package's
-(`packages/*/widgets/`). An entry's identity is its class, module and declaration, so it
+or a widget module, Leaf's own (under `browser/widgets/`) or a bundled package's (under
+`packages/*/widgets/`). An entry's identity is its class, module and declaration, so it
 survives moving lines and editing inside the declaration, and a site in another
 declaration is another entry; the count makes a site added beside others in one large
 factory show too.
@@ -42,23 +42,32 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   still declares it.
 
 The bundled-widgets item retires what a widget does by hand that an ordinary Effect UI
-component carries in its view, Model and Mount args. Its classes, reviewed and read
-only in widget modules, find the platform's DOM by name, so a call on a receiver
-named with a capital, such as Effect's `Array.append`, is no site:
+component carries in its view, Model and Mount args. Its classes are reviewed and read
+only in widget modules. Which binding a name stands for comes from ESLint's scope
+analysis over the parser the repository lints its TypeScript with:
 
-- `dom-write`: a call or assignment that writes the DOM (`setAttribute`, `append`,
-  `classList.add`, `textContent =`, …), or Leaf's `keeps`, `setChildLists` or
-  `setRenderedChildren`.
-- `dom-read`: a read of the drawn tree (`querySelector`, `closest`, `getAttribute`,
-  `matches`, `contains`, `activeElement`, `parentElement`, …); measuring a box is none.
-- `impure-component`: in a component's `init`, `update` or `view`, a write to the
-  module's top-level state, a call of a module function that writes it, or a reach for
-  the browser's globals (`document`, `window`, `matchMedia`, …).
-- `module-state`: a top-level `let`, or a top-level collection the module changes.
-- `stateful-mount`: a variable a Mount declares that a function inside it changes, so
-  the Mount holds state from one call of that function to the next.
+- `dom-write`: a call or assignment that writes the DOM by the platform's name
+  (`setAttribute`, `append`, `classList.add`, `textContent =`, …), or Leaf's `keeps`,
+  `setChildLists` or `setRenderedChildren`.
+- `dom-read`: a read of the drawn tree by name (`querySelector`, `closest`,
+  `getAttribute`, `matches`, `contains`, `activeElement`, `parentElement`, …);
+  measuring a box is none.
+- `impure-component`: in a component's `init`, `update` or `view` as it runs, a write
+  to the module's top-level state, a call of a module function that writes it or
+  reaches for the browser's globals, or a reach for those globals (`document`,
+  `window`, `location`, `matchMedia`, …) itself.
+- `module-state`: a top-level `let`, or a top-level `const` other than a function that
+  the module changes.
+- `stateful-mount`: a `let`, record, array or collection a Mount declares that a
+  function inside it changes, so the Mount holds state from one call of that function
+  to the next, or an instance it makes of a module class that changes its own fields.
 - `element-channel`: a value or function a widget hands Leaf on an element, through
-  `declare` or a view's `.prop("lf…")`.
+  `declare`, a view's `.prop("lf…")` or an `lf…` property it assigns.
+
+`dom-write` and `dom-read` are syntax: a call on a receiver named with a capital, such
+as Effect's `Array.append`, is no site, and a field of a name bound to an object
+literal is no element's. They point a reviewer at candidates, so a zero there doesn't
+show that ownership moved.
 
 `effect_census.mjs` reads the sites out of each module; `KEPT` drops the boundaries the
 roadmap keeps outside Effect UI. `notes/effect-ui-census.tsv` holds the

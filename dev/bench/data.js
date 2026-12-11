@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796829963357,
+  "lastUpdate": 1796990323873,
   "repoUrl": "https://github.com/max-sixty/leaf",
   "entries": {
     "Bench at 64 sections": [
@@ -22102,6 +22102,143 @@ window.BENCHMARK_DATA = {
           {
             "name": "documents in Firefox: hover cpu",
             "value": 1.47,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Maximilian Roos",
+            "username": "max-sixty",
+            "email": "5635139+max-sixty@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "3a69f7510a7192da0faf519d81d8603c537e7b01",
+          "message": "Deliver every <link> href that names a page file at the revision's address (#9186)\n\nA page that preloads one of its own files, such as `<link rel=\"preload\"\nhref=\"/page/fonts/x.woff2\" as=\"font\" crossorigin>`, got a 404 for it:\ndelivery re-addressed stylesheet and icon links to the revision's URL\nbut left every other `<link>` at its authored address, which the server\nroot doesn't answer. `leaf page check --render` then failed on console\nerrors. Now `attribute_references` reads a `<link>`'s `href` whatever\nrelation it declares, so capture and delivery treat preload,\nmodulepreload, prefetch, icon and stylesheet links by one rule. The\nseparate stylesheet branch in `rebase_document` goes, and capture's\nstylesheet loop keeps only its check that the sheet is a CSS file of the\npage's own.\n\nTo weigh: a link naming a missing page file, or a root path outside the\npage (`<link rel=\"alternate\" href=\"/feed.xml\">`), is now refused at\n`page check`, as an `<img src>` to that path already was. External links\n(`preconnect`, `canonical` to another origin) stand as written. `<a\nhref>`, `<object data>` and `<iframe src>` naming a page file are still\ndelivered as written; they aren't link elements and this change leaves\nthem alone.\n\nFound while porting a plain-HTML dashboard with self-hosted fonts to a\nLeaf page. Tests:\n`test_captured_document_entries_resolve_at_every_public_address` now\ncovers preload, modulepreload and icon links (fails on main); the\ndelivery, module, export, markup and server-route tests pass, and so\ndoes `pnpm run check`. The repro page's render check goes from two 404\nconsole errors to none.\n\n> _This was written by Claude Code on behalf of max-sixty_",
+          "timestamp": "2026-12-11T10:29:11Z",
+          "url": "https://github.com/max-sixty/leaf/commit/3a69f7510a7192da0faf519d81d8603c537e7b01"
+        },
+        "date": 1796990322463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "documents: load cpu",
+            "value": 819.05,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: design cpu",
+            "value": 44.23,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: inspect cpu",
+            "value": 12.57,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: pick cpu",
+            "value": 25.23,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: part cpu",
+            "value": 69.06,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: draw cpu",
+            "value": 60.61,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: capture cpu",
+            "value": 94.48,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: data cpu",
+            "value": 96.75,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: reveal cpu",
+            "value": 115.25,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: search cpu",
+            "value": 24.88,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: matches cpu",
+            "value": 1680.48,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: browse cpu",
+            "value": 29.61,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: load cpu",
+            "value": 2230.16,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: click cpu",
+            "value": 73.45,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: scroll cpu",
+            "value": 5.97,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: hover cpu",
+            "value": 3.67,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: load cpu",
+            "value": 1960.31,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: click cpu",
+            "value": 71.05,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: scroll cpu",
+            "value": 5.3,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: hover cpu",
+            "value": 2.53,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: load cpu",
+            "value": 1323.57,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: scroll cpu",
+            "value": 17.37,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: hover cpu",
+            "value": 1.55,
             "unit": "ms"
           }
         ]

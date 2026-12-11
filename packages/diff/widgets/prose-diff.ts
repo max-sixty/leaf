@@ -13,13 +13,9 @@
  * and inline images diff atomically so formulas stay whole for Temml and replaced
  * images show both old and new versions. A block the diff keeps is the text's own
  * Source, without ids, which would repeat across the two sides and the page's own. A
- * block it rebuilds keeps the attributes of its later version, and the key of the
- * version it stands for, and an element it rebuilds inside a block the key of the
- * element it stands for, so an element a change leaves keeps its node, and its focus,
- * wherever the change falls. The keys are the readings' (`markdownSource`): a first
- * reading keys each element by its place after its side's key, and a later one gives
- * each element the key of the one it stands for in the reading it replaces, matched by
- * identity (`reviseSource` with `guess` false). */
+ * block it rebuilds keeps the attributes of its later version, and each element it
+ * rebuilds reuses its reading's key (`markdownSource`), so an element keeps its node,
+ * and its focus, while each new reading matches it. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import {

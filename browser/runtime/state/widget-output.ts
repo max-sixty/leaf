@@ -112,11 +112,16 @@ export function readWidgetOutput(
 }
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  obligation wording and completion checks over `(source, state)`. */
+ *  obligation wording and completion checks over `(source, state)`, kept names, and
+ *  the place in each input's value an element reads (`select`, by input name, from the
+ *  element's authored attributes; the whole value where it names none). */
 export type WidgetMeta = Readonly<{
   answerWords?: (value: unknown, source: unknown, state: WidgetState) => string;
   answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
+  select?: Readonly<
+    Record<string, (attrs: Readonly<Record<string, string>>) => readonly string[]>
+  >;
 }>;
 
 const widgetMetaAtoms = Atom.family((_tag: string) =>

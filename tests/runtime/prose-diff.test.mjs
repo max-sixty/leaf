@@ -14,6 +14,8 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { Announce } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { errorsAtom } from "/runtime/transport/errors.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
@@ -554,8 +556,9 @@ test("texts taken away and given back draw the diff again", () =>
   }));
 
 let delivered = 0;
-/** Set each source's text on the page's data, as Leaf delivers it.
- * @param {Record<string, string>} texts */
+/** Set each source's text on the page's data, as Leaf delivers it, or the error its
+ *  value failed with, given as `{ error }`.
+ * @param {Record<string, string | { error: string }>} texts */
 const deliver = async (texts) => {
   delivered++;
   acceptData(
@@ -564,11 +567,13 @@ const deliver = async (texts) => {
       sources: Object.fromEntries(
         Object.entries(texts).map(([name, text]) => [
           name,
-          {
-            contract: "text-document",
-            revision: `${name}-${delivered}`,
-            value: { name: "README.md", text },
-          },
+          typeof text === "string"
+            ? {
+                contract: "text-document",
+                revision: `${name}-${delivered}`,
+                value: { name: "README.md", text },
+              }
+            : { contract: "text-document", revision: `${name}-${delivered}`, ...text },
         ]),
       ),
     },
@@ -578,7 +583,7 @@ const deliver = async (texts) => {
   await afterDraw(() => {});
 };
 
-test("a diff drawn from the page's data names the text it shows", async () => {
+test("a diff drawn from the page's data names the text it shows, and each text that fails says its reason", async () => {
   adoptRegistry({ ...diffPackage, $modules: { "lf-prose-diff": true } });
   await deliver({ "before-doc": "Before text\n", "after-doc": "After text\n" });
   const host = document.createElement("div");
@@ -604,6 +609,37 @@ test("a diff drawn from the page's data names the text it shows", async () => {
     await afterDraw(() => {});
     assert.deepEqual(marks(diff ?? document, "ins"), ["Later text"]);
     assert.equal(diff?.getAttribute("data-lf-source-revision"), "after-doc-2");
+
+    // Each text that fails says its own reason, and each reason stands until its own
+    // text returns, whichever returns first.
+    const told = () =>
+      readAtom(errorsAtom)
+        .map(({ message }) => message)
+        .filter((message) => message.includes("-doc"))
+        .sort();
+    const failed = async (texts) => {
+      await deliver(texts);
+      await whenApplicationPresented();
+      await afterDraw(() => {});
+      // The registry lets go of a reason no input reads once the draw is done.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await failed({
+      "before-doc": { error: "unreadable" },
+      "after-doc": { error: "offline" },
+    });
+    assert.deepEqual(told(), [
+      "data source after-doc: offline",
+      "data source before-doc: unreadable",
+    ]);
+    await failed({
+      "before-doc": { error: "unreadable" },
+      "after-doc": "Later text\n",
+    });
+    assert.deepEqual(told(), ["data source before-doc: unreadable"]);
+    await failed({ "before-doc": "Before text\n", "after-doc": "Later text\n" });
+    assert.deepEqual(told(), []);
+    assert.deepEqual(marks(diff ?? document, "ins"), ["Later text"]);
   } finally {
     tree.close();
     host.remove();

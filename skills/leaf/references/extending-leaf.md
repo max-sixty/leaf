@@ -190,9 +190,25 @@ Leaf's event log, and keep view-only UI state tab-local.
 
 Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
 Declare child-member id sets on `"markup"` or `"members"` containers with
-`record: { kind: "attribute", attr }`. For bound structured data, key projected rows
-with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
-automatically.
+`record: { kind: "attribute", attr }`.
+
+A widget that draws one place in an input's value, such as one reading on a dashboard,
+names it in `defineWidget`'s `select`: for each input, a function from the element's
+attributes to the field names that lead there, as `lf-metric` gives
+`(attrs) => ["metrics", attrs.key]`. The input's prop is then the value at that place,
+and a poll that leaves it as it was redraws nothing; a page revision that changes the place
+draws the element anew, as one that rebinds its source does. An input whose source fails gives
+the widget `null`, and Leaf tells the user once why the source failed. Every widget
+bound to a value shares it, so Leaf freezes it: derive from it rather than change it.
+
+For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and
+`data-lf-identity`. The rows become data that a thread, a link or
+`ComposeThread({ datum })` finds only once the widget reports each draw: dispatch
+`new CustomEvent("drawn", { detail: { [property]: value } })` on `<tag>`, naming one input
+that has a `property` and the value the view drew, or `null` for rows no bound value
+supplied. Leaf stamps the rows with the source and revision that value came from, and
+its place where the widget selects one. A poll that leaves the value as it was keeps
+that revision, so comments on the rows stay placed.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

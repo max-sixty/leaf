@@ -53,13 +53,14 @@ import {
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { declaredElements } from "../state/registry.js";
 import { foldWidgetStates, obligationValue } from "../state/projection/model.js";
 import {
-  bindingAttributes,
   bodyIsData,
+  inputBinding,
   registry,
   sameRecord,
   tagsDeclaring,
@@ -67,6 +68,7 @@ import {
 } from "../state/registry.js";
 import type { Decision, InputDeclaration } from "../state/registry.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
+import { widgetMetaAtom } from "../state/widget-output.js";
 import { LayerClient, LayerRefused } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
 import type { ComparisonBase } from "./version-picker.js";
@@ -147,7 +149,7 @@ const comparisonWords = (root: Element, opaque?: string) =>
 
 // The blocks of a painted source (`paintedSource`), each keyed by its authored text
 // (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
-function diffBlocks(root: Element): [Element, string][] {
+function diffBlocks(root: Element, get: AtomRead): [Element, string][] {
   const pairs: [Element, string][] = [];
   const [blocks, opaque] = [diffBlockSel(), diffOpaqueSel()];
   // A data body is one source value. Its formatted paragraphs are its reading,
@@ -171,16 +173,13 @@ function diffBlocks(root: Element): [Element, string][] {
   for (const w of root.querySelectorAll(opaque)) {
     // parentElement, not w itself: an svg inside a widget stays its widget's.
     if (w.parentElement?.closest(opaque)) continue;
-    const entry = registry[w.localName] ?? {};
-    // A data binding is authored semantics even though the body it fills is
-    // opaque to comparison.
-    const binding = [
-      ...new Set(
-        Object.values<InputDeclaration>(entry.inputs ?? {}).flatMap(bindingAttributes),
-      ),
-    ]
-      .sort()
-      .map((attr) => [attr, w.getAttribute(attr)]);
+    // A data binding, the place its module selects included (`inputBinding`), is
+    // authored semantics even though the body it fills is opaque to comparison.
+    const attrs = Object.fromEntries([...w.attributes].map((a) => [a.name, a.value]));
+    const meta = get(widgetMetaAtom(w.localName));
+    const binding = Object.entries<InputDeclaration>(
+      registry[w.localName]?.inputs ?? {},
+    ).map(([input, declaration]) => inputBinding(declaration, input, attrs, meta));
     pairs.push([w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`]);
   }
   // In document order, which the comparison's ordered diff lines up.
@@ -456,10 +455,11 @@ export function changedSince(
   base: ReturnType<typeof paintedSource>,
   current: ReturnType<typeof paintedSource>,
   liveBySource: ReadonlyMap<SourceElement, Element> = liveElementsBySource(),
+  get: AtomRead = readAtom,
 ) {
-  const baseBlocks = diffBlocks(base.root);
+  const baseBlocks = diffBlocks(base.root, get);
   const before = baseBlocks.map(([, key]) => key);
-  const after = diffBlocks(current.root);
+  const after = diffBlocks(current.root, get);
   const parts =
     diffArrays(
       before,

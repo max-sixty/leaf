@@ -953,12 +953,13 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     assert file.read_text() == edited
 
 
-def test_a_diff_keeps_its_rows_while_its_text_cannot_be_read_and_draws_as_itself_once_it_returns(
+def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_itself_once_it_returns(
     browser, serve
 ):
-    """A diff whose current text its producer can't hand over keeps the rows it drew
-    beside the failure, and once the same text returns, which draws nothing new, it is
-    rendered again, its file header a row again rather than the loading face."""
+    """A diff whose current text its producer can't hand over draws none of the rows it
+    drew as current, and the page says why once, in its field rather than in the diff.
+    Once the text returns the diff draws it again, rendered, its file header a row
+    rather than the loading face."""
     url = serve(
         leaf_page(
             "Changes",
@@ -1014,15 +1015,17 @@ export default defineWidget('lf-note-source', NoteSource);
         "head => getComputedStyle(head).display"
     )
 
+    said = page.locator(".lf-fp-field leaf-text[data-lf-says='error']")
     page.locator("#notes .break").click()
     expect(diff).to_have_attribute("data-lf-failed", "")
-    expect(diff.locator(".lf-error")).to_contain_text("cannot be copied")
-    expect(diff.locator(".lf-diff-line", has_text="two")).to_be_visible()
+    expect(diff.locator(".lf-diff-line", has_text="two")).to_have_count(0)
+    expect(diff.locator(".lf-error")).to_have_count(0)
+    expect(said).to_contain_text("cannot be copied")
     consume_browser_errors(page, "cannot be copied")
 
     page.locator("#notes .mend").click()
     expect(diff).to_have_attribute("data-lf-rendered", "")
-    expect(diff.locator(".lf-error")).to_have_count(0)
+    expect(said).to_have_count(0)
     expect(diff.locator(".lf-diff-line", has_text="two")).to_be_visible()
     assert (
         diff.locator(".lf-diff-head").evaluate("head => getComputedStyle(head).display")

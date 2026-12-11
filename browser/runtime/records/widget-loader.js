@@ -4,7 +4,6 @@ import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
-import { dressCode } from "../readings/code-dressing.js";
 import {
   wrapSeatedBox,
 
@@ -111,8 +110,8 @@ export async function prepareDocument(captured               ) {
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, dress any script-inserted code blocks, and open
- *  scrollers. */
+ *  `<head>`, attach native watchers, and open scrollers. The Copy watch dresses the
+ *  code blocks the scripts wrote (code-copy.js), holding presentation as it does. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -129,19 +128,13 @@ export async function upgradeWidgets({
     await runHeadScripts(initialDocument.scripts);
     afterScripts?.();
   }
-  const scope = document.body;
   watchNativeContent();
   watchQuietWords();
   watchCodeBlocks();
   watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
-  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
-  // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
-  // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
-  // outside `LeafDocument`.
-  if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
-  reachScrollers(scope);
+  reachScrollers(document.body);
   return true;
 }

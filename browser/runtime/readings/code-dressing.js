@@ -4,7 +4,8 @@
    hang from each line's indent (code-lines.js). One pass, which whatever places markup
    runs over what it placed: the page's draw (readings/authored-tree.js, `CodeBlock`), a
    message's draw and a widget's own draw (extending-leaf.md, "Connection and Effect
-   lifetimes"), such as a draft's repaint of its body. The lines are boxed first, so the
+   lifetimes"), and the Copy watch for a block a page's script wrote
+   (records/code-copy.js). The lines are boxed first, so the
    tokens land in their lines. Syntax highlighting paints only connected blocks
    (syntax.js), so dress markup once it stands in the page. */
 import { PendingTaskEvent } from "../lib/pending-task.js";

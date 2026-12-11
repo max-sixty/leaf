@@ -98,9 +98,10 @@ otherwise count it.
   closed shadow tree reaches the document with no sign of the modal, so a page shortcut
   would act behind it. A modal that markup opens (`command="show-modal"`) inside a closed
   shadow tree is still missed. The rest of the layer stack moves with the `?` reference.
-- **Copy and screen-reader words for content Leaf didn't draw** (`records/code-copy.ts`
-  `watchArrivals`, `records/native-content.ts` `watchQuietWords`): each of Leaf's views
-  draws its own Copy control and spoken words, and the page-wide observers stay for the
+- **Copy, dressing and screen-reader words for content Leaf didn't draw**
+  (`records/code-copy.ts` `watchArrivals`, `records/native-content.ts`
+  `watchQuietWords`): each of Leaf's views draws its own Copy control, dresses its own
+  code and draws its own spoken words, and the page-wide observers stay for the
   `pre > code`, `data-lf-copy` and `data-lf-quiet` that page scripts and third-party
   widgets add.
 - **Shadow `::part` repair** (`dom/css-anchors.ts` `keepParts`), watching only the

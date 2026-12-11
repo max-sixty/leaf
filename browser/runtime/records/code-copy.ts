@@ -56,6 +56,7 @@ import { move } from "../dom/dom-move.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
 import { DATA_BODY } from "../readings/syntax.js";
+import { dressBlock } from "../readings/code-dressing.js";
 
 const controls = new WeakMap<Element, ReturnType<typeof copyControl>>();
 const wired = new WeakMap<Element, AbortController>();
@@ -63,6 +64,16 @@ const wired = new WeakMap<Element, AbortController>();
 // its blocks boxes again; prepare that batch without polling hidden DOM.
 const deferred = new WeakSet();
 let prepareDocumentBlocks: (blocks: Element[]) => void;
+// A block the page's tree draws holds its node there (`lfSourceNode`), and its view
+// dresses it (readings/authored-tree.js, `CodeBlock`). One a page's script wrote into an
+// element of the page's, as an undeclared custom element's own script fills it, has no
+// view to dress it, so this watch does as it first wires the block's Copy.
+const writtenByScript = (pre: Element) => {
+  if (pre.lfSourceNode) return false;
+  for (let at = pre.parentElement; at; at = at.parentElement)
+    if (at.lfSourceNode) return true;
+  return false;
+};
 const revealed = sizeObserver((entries) => {
   // Preparing controls changes scroll reach and can resize other observed boxes.
   // Leave the observer's delivery loop before writing those changes.
@@ -302,6 +313,7 @@ export function watchCodeBlocks() {
       else standInChrome(copy, pre, stand);
       keeps(copy, "tabindex", -1);
       if (!wired.has(pre)) {
+        if (writtenByScript(pre)) dressBlock(pre);
         const events = new AbortController();
         wired.set(pre, events);
         declareCopy(pre, copy, "code");

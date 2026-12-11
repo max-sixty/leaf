@@ -41,12 +41,7 @@ const GeneratedFrame = Mount.makeStream(
         let host = null;
         let destroying = false;
         const send = (message) => Queue.offerUnsafe(queue, message);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            controller.abort();
-            void host?.destroy();
-          }),
-        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
         void Promise.resolve()
           .then(async () => {
             host = await mountSample(frame, { source: SOURCE, signal });

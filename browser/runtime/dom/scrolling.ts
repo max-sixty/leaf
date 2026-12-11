@@ -41,6 +41,7 @@ import {
   setScroll,
   startReaderScroll,
   stopWhereItStands,
+  watchOwner,
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
@@ -114,13 +115,13 @@ export const scrollsFor = (event: Event) => {
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
-// sequences doesn't make the next one layout's. The watch lasts as long as the box: it
-// keeps nothing that stops the browser collecting a box that has left the page, which
-// Chromium and Firefox then do, and a box put back goes on being watched.
+// sequences doesn't make the next one layout's. A box is watched while it stands in the
+// page (`extents` holds the boxes watched): one a render takes out and puts back is
+// watched afresh from its next scroll, so what its size did while it was away, and the
+// offset it lost, don't make the reader's first scroll in it layout's.
 const ended = new WeakMap<Element, number>();
 const scrollSteps = new WeakMap<Element, number>();
 const layoutMoved = new WeakSet<Element>();
-const watchedLayout = new WeakSet<Element>();
 const extents = new WeakMap<Element, number[]>();
 const extentOf = (box: Element) => [
   box.scrollHeight,
@@ -130,8 +131,7 @@ const extentOf = (box: Element) => [
 const changedExtent = (before: number[] | undefined, after: number[]) =>
   before?.some((value, index) => value !== after[index]);
 function watchLayout(box: Element) {
-  if (watchedLayout.has(box)) return;
-  watchedLayout.add(box);
+  if (extents.has(box)) return;
   extents.set(box, extentOf(box));
   const root = box === pageScroller ? document.documentElement : box;
   const sizes = new WeakMap<Element, number[] | null>();
@@ -171,6 +171,14 @@ function watchLayout(box: Element) {
     }
   });
   mutation.observe(root, { childList: true });
+  if (box === pageScroller) return;
+  watchOwner(box, {
+    disconnect() {
+      observer.disconnect();
+      mutation.disconnect();
+      extents.delete(box);
+    },
+  });
 }
 // The page is watched from the start, so where it stands now counts as its last end.
 watchLayout(pageScroller);

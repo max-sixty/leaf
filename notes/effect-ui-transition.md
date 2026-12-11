@@ -357,12 +357,16 @@ change no module in common.
     keys, continuity, landing, the margin) read it in components; the `watchArrivals`
     callers `records/native-content.ts` (links and folds a widget draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
-    holds its header from a Mount, after item 15. Reach's one watch, for the `lf-scroll`
-    and `data-lf-scroll` marks on markup no view draws, stays in `dom/reach.ts` as
-    enhancement of markup Leaf didn't draw (the ideal's edges). `makeSeatLayer`'s
-    `let bound` and the callers in `packages/` and `widget-api.ts` go with item 15.
-    _Test first:_ words drawn from data name the snapshot they show across a keyed
-    revision. _Guides:_ `07_browser/10_mounts.ts`.
+    holds its header from a Mount, after item 15. `dom/scrolling.ts`'s `watchLayout`
+    keeps its `watchOwner` release at the boundary of facts that expire during dispatch:
+    it follows any box the reader scrolls, which no view need hold, and the release
+    makes a box that leaves and returns a fresh one, so the reader's first scroll in it
+    is theirs and the reading place they hold stays where they scrolled. Reach's one
+    watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
+    in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
+    `makeSeatLayer`'s `let bound` and the callers in `packages/` and `widget-api.ts` go
+    with item 15. _Test first:_ words drawn from data name the snapshot they show across
+    a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels

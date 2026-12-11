@@ -43,8 +43,9 @@
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
  * wheel's scroll chains out of a frame (panel/navigation.js, `stepAlong`).
- * Removing a frame retires its realm before releasing the allocation, including on
- * reset and parent departure. Destruction cancels pending admission and queue
+ * Retiring an allocation, on reset, destruction and parent departure included, takes a
+ * frame whose document navigated out of the document and puts it back, which retires
+ * that realm, before releasing the allocation. Destruction cancels pending admission and queue
  * waits; an allocation already in flight is allowed to finish so its returned
  * capability can be released. Lifecycle records enter the interaction stream at
  * these decisions, with a host/allocation identity and the connected document

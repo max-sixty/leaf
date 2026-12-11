@@ -524,7 +524,6 @@ def test_workflow_shell_continuations_use_literal_blocks():
         ["hook", "--harness", "codex", "--bogus"],
         ["hook", "--harness", "codex", "--watch", "--pages"],
         ["session-end", "now"],
-        ["mcp"],
     ],
 )
 def test_harness_commands_report_click_usage_errors(argv):
@@ -748,7 +747,7 @@ def test_init_help_names_the_source_revision_and_version_layout():
         ["hook", "--harness", "claude-code", "--if-claimed"],
         ["hook", "--harness", "claude-code", "--watch"],
         ["session-end"],
-        ["mcp", "--harness", "codex"],
+        ["mcp"],
         ["page", "check", "page", "--render"],
         ["thread", "reply", "page", "--for", "c1", "--text", "export"],
     ],
@@ -898,7 +897,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "hooks/scripts/background-watch.py",
         ".antigravity-plugin/plugin.json",
         "hooks.json",
-        "mcp_config.json",
         "sidecars/leaf/sidecar.json",
         "sidecars/leaf/main.mjs",
         "sidecars/leaf/state.mjs",

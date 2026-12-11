@@ -1,6 +1,6 @@
-"""Codex's and Antigravity's sandboxed agents run `leaf` through the `run` tool of the
-MCP server Leaf's plugins declare (`bin/leaf mcp --harness <name>`, `mcp_tool.py`),
-which the harness starts outside its sandbox."""
+"""Codex's sandboxed agents run `leaf` through the `run` tool of the
+MCP server Leaf's plugin declares (`bin/leaf mcp`, `mcp_tool.py`), which Codex
+starts outside its sandbox."""
 
 import json
 import os
@@ -17,7 +17,6 @@ from interact_support import ROOT, STATED_TIMEOUT
 from leaf.base.machine import pid_alive
 
 MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
-AGY_MCP_CONFIG = ROOT / "mcp_config.json"
 
 # Stands in for Leaf's launcher: it says where it ran, for which thread, with which
 # words and stdin.
@@ -27,29 +26,6 @@ printf '%s|%s|%s|%s|%s' "$PWD" "$CODEX_THREAD_ID" "$*" "$(cat)" "$CODEX_INTERNAL
 echo refused >&2
 exit 3
 """
-
-
-def _start_mcp_with_stand_in(spawn, launcher, *, harness="codex", env=None):
-    """Run `leaf.agents.mcp_tool` in a subprocess with `LAUNCHER` pointed at `launcher`."""
-    program = (
-        "from pathlib import Path; "
-        "from leaf.agents import mcp_tool; "
-        f"mcp_tool.LAUNCHER = Path({str(launcher)!r}); "
-        f"mcp_tool.main({harness!r})"
-    )
-    process = spawn(
-        [sys.executable, "-P", "-c", program],
-        env=env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    session = Session(process)
-    assert session.request(
-        0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}
-    )["capabilities"] == {"tools": {}}
-    session.send({"method": "notifications/initialized"})
-    return session
 
 
 @pytest.fixture
@@ -64,13 +40,26 @@ def server(tmp_path, monkeypatch, spawn):
     # MCP inherits its platform defaults plus the plugin's declared variables.
     # HOME and PATH are the only platform defaults this stand-in needs.
     forwarded = {"HOME", "PATH", *manifest["mcpServers"]["leaf"]["env_vars"]}
-    # `spawn` ends it as Codex does, by closing the stdin it reads.
-    return _start_mcp_with_stand_in(
-        spawn,
-        launcher,
-        harness="codex",
-        env={key: value for key, value in os.environ.items() if key in forwarded},
+    program = (
+        "from pathlib import Path; "
+        "from leaf.agents import mcp_tool; "
+        f"mcp_tool.LAUNCHER = Path({str(launcher)!r}); "
+        "mcp_tool.main()"
     )
+    # `spawn` ends it as Codex does, by closing the stdin it reads.
+    process = spawn(
+        [sys.executable, "-P", "-c", program],
+        env={key: value for key, value in os.environ.items() if key in forwarded},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    session = Session(process)
+    assert session.request(
+        0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}
+    )["capabilities"] == {"tools": {}}
+    session.send({"method": "notifications/initialized"})
+    return session
 
 
 class Session:
@@ -106,31 +95,18 @@ class Session:
         )
 
 
-def test_plugin_manifests_declare_mcp_through_bin_leaf():
-    """Both Codex and Antigravity start Leaf's MCP server through `bin/leaf mcp`."""
+def test_codex_manifest_declares_mcp_through_bin_leaf():
+    """Codex starts Leaf's MCP server through `bin/leaf mcp`."""
     codex_mcp = json.loads(MANIFEST.read_text())["mcpServers"]["leaf"]
     assert codex_mcp["command"] == "./bin/leaf"
-    assert codex_mcp["args"] == ["mcp", "--harness", "codex"]
+    assert codex_mcp["args"] == ["mcp"]
     assert codex_mcp["startup_timeout_sec"] == 120
 
-    agy_mcp = json.loads(AGY_MCP_CONFIG.read_text())["mcpServers"]["leaf"]
-    assert agy_mcp["command"] == "/bin/sh"
-    assert agy_mcp["args"] == [
-        "${PLUGIN_ROOT}/bin/leaf",
-        "mcp",
-        "--harness",
-        "antigravity",
-    ]
 
-
-@pytest.mark.parametrize(
-    ("harness", "label"),
-    [("codex", "Codex"), ("antigravity", "Antigravity")],
-)
-def test_leaf_mcp_command_serves_tools_list(spawn, harness, label):
-    """`leaf mcp --harness <name>` answers `initialize` and `tools/list` directly."""
+def test_leaf_mcp_command_serves_tools_list(spawn):
+    """`leaf mcp` answers `initialize` and `tools/list` directly."""
     process = spawn(
-        [*LEAF_COMMAND, "mcp", "--harness", harness],
+        [*LEAF_COMMAND, "mcp"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -142,7 +118,7 @@ def test_leaf_mcp_command_serves_tools_list(spawn, harness, label):
     session.send({"method": "notifications/initialized"})
     [tool] = session.request(1, "tools/list", {})["tools"]
     assert tool["name"] == "run"
-    assert label in tool["description"]
+    assert "Codex" in tool["description"]
 
 
 def test_a_call_runs_leaf_where_and_for_whom_codex_says(server, tmp_path):
@@ -209,9 +185,7 @@ def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
     launcher.write_text(STAND_IN)
     launcher.chmod(0o700)
     monkeypatch.setattr(mcp_tool, "LAUNCHER", launcher)
-    ended = mcp_tool.run(
-        {"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5, harness="codex"
-    )
+    ended = mcp_tool.run({"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5)
     assert ended["isError"]
     assert "leaf ended this command after 0.5 s" in ended["content"][0]["text"]
     assert ended["content"][-1]["text"] == f"exit status {-signal.SIGTERM}"
@@ -250,66 +224,16 @@ def test_a_codex_sandbox_refusal_names_the_tool(tmp_path, monkeypatch):
     assert "rerun it with the `run` tool of the `leaf` MCP server" in refused.stdout
 
 
-def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
-    tmp_path, spawn
-):
-    """In `--harness antigravity` mode, `mcp_tool.py` reads the conversation id and
-    artifacts directory from Antigravity's `_meta` keys, propagates
-    `ANTIGRAVITY_CONVERSATION_ID` and derived `ANTIGRAVITY_APP_DATA_DIR`, and clears
-    `ANTIGRAVITY_AGENT` since commands run outside the terminal sandbox."""
-    launcher = tmp_path / "leaf"
-    launcher.write_text(
-        "#!/bin/sh\n"
-        'printf \'%s|%s|%s|%s|%s\' "$PWD" "$ANTIGRAVITY_CONVERSATION_ID" '
-        '"$ANTIGRAVITY_APP_DATA_DIR" "$ANTIGRAVITY_AGENT" "$*"\n'
-    )
-    launcher.chmod(0o700)
-    session = _start_mcp_with_stand_in(
-        spawn,
-        launcher,
-        harness="antigravity",
-        env={**os.environ, "ANTIGRAVITY_AGENT": "1"},
-    )
-    artifacts = tmp_path / "app_data" / "brain" / "agy-conv-42"
-    session.send(
-        {
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "run",
-                "arguments": {"args": ["page", "state", "page"], "cwd": str(tmp_path)},
-                "_meta": {
-                    "antigravity.google/conversation_id": "agy-conv-42",
-                    "antigravity.google/artifacts_dir": str(artifacts),
-                },
-            },
-        }
-    )
-    answer = session.receive()
-    assert answer["id"] == 1
-    assert answer["result"] == {
-        "content": [
-            {
-                "type": "text",
-                "text": (
-                    f"{tmp_path}|agy-conv-42|{tmp_path / 'app_data'}||page state page"
-                ),
-            }
-        ],
-        "isError": False,
-    }
-
-
 def test_mcp_run_refuses_missing_arguments_without_keyerror(tmp_path):
     """Missing `args` or `cwd` returns a clear exit-2 refusal rather than KeyError."""
     from leaf.agents import mcp_tool
 
-    no_args = mcp_tool.run({"cwd": str(tmp_path)}, None, 1.0, harness="antigravity")
+    no_args = mcp_tool.run({"cwd": str(tmp_path)}, None, 1.0)
     assert no_args["isError"] is True
     assert "args must be a list of strings" in no_args["content"][0]["text"]
     assert no_args["content"][-1]["text"] == "exit status 2"
 
-    no_cwd = mcp_tool.run({"args": ["page", "list"]}, None, 1.0, harness="antigravity")
+    no_cwd = mcp_tool.run({"args": ["page", "list"]}, None, 1.0)
     assert no_cwd["isError"] is True
     assert "cwd must be an absolute directory" in no_cwd["content"][0]["text"]
     assert no_cwd["content"][-1]["text"] == "exit status 2"

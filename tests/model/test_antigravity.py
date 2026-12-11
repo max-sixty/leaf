@@ -191,67 +191,21 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
     assert nudged == [sid]
 
 
-def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tmp_path):
-    """A session records its own endpoint from env, or resolves the Desktop App
-    sidecar's `ANTIGRAVITY_APP_ENDPOINT` live by matching its recorded lifetime
-    PID so rotated sidecar CSRF tokens take effect immediately. A dead or
-    unrelated session never falls back to the App endpoint, and `nudge` spawns
-    `agentapi send-message` non-blocking (`Popen`)."""
+def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
+    """A session records its endpoint from `ANTIGRAVITY_LS_ADDRESS` (including
+    an empty CSRF token for `agy acp`), ignores dead endpoints, and `nudge`
+    spawns `agentapi send-message` non-blocking (`Popen`)."""
     fake_exe = tmp_path / "agy-bin"
     fake_exe.write_text("#!/bin/sh\nexit 0\n")
     fake_exe.chmod(0o755)
-    # Live Desktop App endpoint (current PID stands in for live LS).
-    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
-        state_model.state_home() / "antigravity-app.json",
-        {
-            "address": "127.0.0.1:58802",
-            "token": "fresh-tok",
-            "pid": os.getpid(),
-            "exe": str(fake_exe),
-        },
-    )
 
-    # Dead session never falls back to the running Desktop App's endpoint.
+    # Dead session returns no endpoint.
     sid_dead = "agy-dead-cli"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_dead, "antigravity"),
         {"address": "127.0.0.1:11111", "token": "", "pid": 999999},
     )
     assert antigravity_model.antigravity_endpoint(sid_dead) is None
-
-    # Sandboxed Desktop App session (no ANTIGRAVITY_LS_ADDRESS in env) resolves
-    # live from the App endpoint when its recorded lifetime PID matches, without
-    # copying the sidecar's rotating token into a per-session endpoint file.
-    sid = "agy-mcp-conv"
-    monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
-    sessions_model.ensure_session(sid, {"pid": os.getpid()})
-    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
-    harness.record_endpoint(os.getpid())
-    assert (
-        antigravity_model.ANTIGRAVITY_ENDPOINT.read(
-            state_model.session_file(sid, "antigravity")
-        )
-        is None
-    )
-    ep = antigravity_model.antigravity_endpoint(sid)
-    assert ep is not None
-    assert ep["address"] == "127.0.0.1:58802"
-    assert ep["token"] == "fresh-tok"
-
-    # When the sidecar restarts and rotates its CSRF token for the same LS PID,
-    # existing MCP sessions immediately pick up the new token on lookup and nudge.
-    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
-        state_model.state_home() / "antigravity-app.json",
-        {
-            "address": "127.0.0.1:58802",
-            "token": "rotated-tok",
-            "pid": os.getpid(),
-            "exe": str(fake_exe),
-        },
-    )
-    ep_rotated = antigravity_model.antigravity_endpoint(sid)
-    assert ep_rotated is not None
-    assert ep_rotated["token"] == "rotated-tok"
 
     # CLI (`agy acp`) sets ANTIGRAVITY_LS_ADDRESS with an empty CSRF token (`""`);
     # record_endpoint must persist it rather than dropping the endpoint.
@@ -266,6 +220,13 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     assert ep_empty["address"] == "127.0.0.1:54321"
     assert ep_empty["token"] == ""
 
+    # Live session with CSRF token and agentapi exe records them and nudges non-blocking.
+    sid = "agy-live-conv"
+    monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", "127.0.0.1:58802")
+    monkeypatch.setenv("ANTIGRAVITY_CSRF_TOKEN", "live-tok")
+    monkeypatch.setenv("ANTIGRAVITY_AGENTAPI_EXE", str(fake_exe))
+    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
+    harness.record_endpoint(os.getpid())
     assert harness.input_wakes() is True
 
     calls = []
@@ -289,7 +250,7 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     assert "“Please review”" in cmd[6]
     assert kwargs["start_new_session"] is True
     assert kwargs["env"]["ANTIGRAVITY_LS_ADDRESS"] == "127.0.0.1:58802"
-    assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "rotated-tok"
+    assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
 
 
 def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
@@ -1259,9 +1220,9 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
 
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()
-    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_APP.write(
         state_model.state_home() / "antigravity-app.json",
-        {"address": "127.0.0.1:58802", "token": "tok", "pid": desktop_pid},
+        {"pid": desktop_pid},
     )
 
     agy = antigravity_model.AntigravityHarness(
@@ -1298,3 +1259,41 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     monkeypatch.delenv("ANTIGRAVITY_CONVERSATION_ID", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     assert "sidecar_url" not in hosting_model.started_server(page_dir, url)
+
+
+def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
+    """`AntigravityHarness.lifetime()` and `machine.sandbox_remedy()` test
+    whether `ANTIGRAVITY_LS_ADDRESS` is reachable over loopback rather than
+    blaming `ANTIGRAVITY_AGENT` unconditionally."""
+    import socket
+
+    from leaf.base import machine as machine_model
+    from leaf.base.refusals import Refused
+
+    monkeypatch.setenv("ANTIGRAVITY_AGENT", "1")
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "process_pid",
+        classmethod(lambda cls: os.getpid()),
+    )
+    harness = antigravity_model.AntigravityHarness("agy-sandbox-probe", "Antigravity")
+
+    # Reachable Language Server (unsandboxed or BypassSandbox=true): succeeds
+    # and `sandbox_remedy()` stays None so unrelated failures keep their cause.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(4)
+        port = listener.getsockname()[1]
+        monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", f"127.0.0.1:{port}")
+        assert machine_model.sandbox_remedy() is None
+        assert harness.lifetime() == {"pid": os.getpid()}
+
+    # Unreachable Language Server (sandbox blocks loopback): `lifetime()` refuses
+    # and `sandbox_remedy()` both name `BypassSandbox: true` on `run_command`.
+    monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", f"127.0.0.1:{port}")
+    remedy = machine_model.sandbox_remedy()
+    assert remedy is not None
+    assert "BypassSandbox: true" in remedy
+    assert "run_command" in remedy
+    with pytest.raises(Refused, match=r"BypassSandbox: true"):
+        harness.lifetime()

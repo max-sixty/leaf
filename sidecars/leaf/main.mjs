@@ -1,7 +1,7 @@
 /**
  * Leaf sidecar for Antigravity Desktop App:
- * 1. Publishes the live Language Server endpoint (`antigravity-app@66.json`,
- *    mode 0600) so sandboxed Desktop App MCP calls inherit it.
+ * 1. Publishes the live Language Server PID (`antigravity-app@67.json`,
+ *    mode 0600) so `sidecar_url` knows Leaf's sidecar is live.
  * 2. Serves an auxiliary-pane Web UI (`SIDECAR_UI_ENTRYPOINT_AUX_PANE`) that
  *    embeds the current conversation's live Leaf pages from `bin/leaf page list`.
  */
@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Response, SidecarApp } from "sidecar_sdk";
-import { readSessionPages, writeAppEndpoint } from "./state.mjs";
+import { readSessionPages, writeAppPid } from "./state.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const STATIC = {
@@ -18,9 +18,9 @@ const STATIC = {
 };
 
 try {
-  writeAppEndpoint(process.env);
+  writeAppPid(process.env);
 } catch (error) {
-  console.error(`[leaf_sidecar] failed to publish app endpoint: ${error}`);
+  console.error(`[leaf_sidecar] failed to publish app pid: ${error}`);
 }
 
 const app = new SidecarApp();

@@ -15,7 +15,7 @@ from leaf.base.harnesses.base import (
     REGISTRY_READ_S,
     EnvironmentHarness,
 )
-from leaf.base.machine import ancestry, pid_alive
+from leaf.base.machine import ancestry, pid_alive, sandbox_remedy
 from leaf.base.page_memory import Slot, once
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
@@ -66,16 +66,23 @@ ANTIGRAVITY_ENDPOINT = Record(
     since=66,
 )
 
-ANTIGRAVITY_APP_ENDPOINT = Record(
+ANTIGRAVITY_APP = Record(
     "antigravity-app",
     described(
-        "The Antigravity Desktop App's live language server endpoint, written by "
+        "The Antigravity Desktop App's live language server PID, written by "
         "Leaf's sidecar (`sidecars/leaf/state.mjs`) in the state home's "
-        "`antigravity-app.json` (mode 0600), so sandboxed Desktop App MCP tool calls "
-        "resolve the live address and rotating sidecar CSRF token by matching PID.",
-        _ANTIGRAVITY_ENDPOINT_SCHEMA,
+        "`antigravity-app.json` (mode 0600), so `sidecar_url` knows the sidecar "
+        "is live for this session's Language Server.",
+        object_schema(
+            {
+                "pid": described(
+                    "The Antigravity Desktop App language server process.",
+                    {"type": "integer"},
+                ),
+            }
+        ),
     ),
-    since=66,
+    since=67,
 )
 
 
@@ -120,17 +127,6 @@ class AntigravityHarness(EnvironmentHarness):
     inference = "antigravity"
 
     @classmethod
-    def mcp_meta_env(cls, meta: dict) -> dict[str, str]:
-        extra: dict[str, str] = {}
-        if conv := meta.get("antigravity.google/conversation_id"):
-            extra["ANTIGRAVITY_CONVERSATION_ID"] = str(conv)
-        if artifacts := meta.get("antigravity.google/artifacts_dir"):
-            path = Path(str(artifacts))
-            if path.parent.name == "brain":
-                extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
-        return extra
-
-    @classmethod
     def process_pid(cls) -> int | None:
         """The nearest ancestor running `antigravity` (CLI) or `language_server`
         (Antigravity App / IDE)."""
@@ -167,12 +163,7 @@ class AntigravityHarness(EnvironmentHarness):
 
     def record_endpoint(self, pid: int) -> None:
         """Persist this session's local Language Server endpoint (`0600`) when the
-        current environment names `ANTIGRAVITY_LS_ADDRESS`.
-
-        Never copies `antigravity-app.json` into the session file: Antigravity
-        issues each sidecar launch its own CSRF token and revokes the previous
-        one on restart, so Desktop App MCP sessions read `antigravity-app.json`
-        live through `antigravity_endpoint` instead."""
+        current environment names `ANTIGRAVITY_LS_ADDRESS`."""
         address = os.environ.get("ANTIGRAVITY_LS_ADDRESS")
         if not address:
             return
@@ -187,6 +178,8 @@ class AntigravityHarness(EnvironmentHarness):
         hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
 
     def lifetime(self) -> dict:
+        if remedy := sandbox_remedy():
+            raise Refused(remedy)
         pid = self.process_pid()
         if pid is None:
             endpoint = antigravity_endpoint(self.session)
@@ -370,7 +363,8 @@ class AntigravityHarness(EnvironmentHarness):
         """The Antigravity Desktop App sidecar URL when Leaf's sidecar is live for
         this session's Language Server process, or None in `agy` CLI or without the
         sidecar."""
-        if _session_app_endpoint(self.session, self.process_pid()) is not None:
+        app = antigravity_app()
+        if app is not None and self.process_pid() == app["pid"]:
             return "sidecar://leaf/leaf/"
         return None
 
@@ -383,42 +377,22 @@ _antigravity_summaries = Slot()
 _antigravity_no_conversation_service: set[tuple[str, int]] = set()
 
 
-def antigravity_app_endpoint() -> dict | None:
-    """The live Antigravity Desktop App endpoint written by Leaf's sidecar
+def antigravity_app() -> dict | None:
+    """The live Antigravity Desktop App record written by Leaf's sidecar
     (`sidecars/leaf/state.mjs`), or None if absent or its LS process has exited."""
-    record = ANTIGRAVITY_APP_ENDPOINT.read(state_home() / "antigravity-app.json")
+    record = ANTIGRAVITY_APP.read(state_home() / "antigravity-app.json")
     if record is None or not pid_alive(record["pid"]):
         return None
     return record
 
 
-def _session_app_endpoint(session_id: str, pid: int | None = None) -> dict | None:
-    """The live Desktop App endpoint when its LS PID matches `pid`, or
-    `session_id`'s recorded lifetime PID when `pid` is None."""
-    app = antigravity_app_endpoint()
-    if app is None:
-        return None
-    if pid is None:
-        session = session_record(session_id)
-        lifetime = session.get("lifetime") if isinstance(session, dict) else None
-        recorded = lifetime.get("pid") if isinstance(lifetime, dict) else None
-        pid = recorded if isinstance(recorded, int) else None
-    return app if pid == app["pid"] else None
-
-
 def antigravity_endpoint(session_id: str) -> dict | None:
-    """The live Antigravity Language Server endpoint for `session_id`,
-    or None if absent or its process has exited.
-
-    Prefers the session's own endpoint record when its environment supplied
-    `ANTIGRAVITY_LS_ADDRESS` (`agy` CLI or unsandboxed shell). Otherwise
-    resolves live from `antigravity-app.json` when the sidecar's language
-    server PID matches the session's recorded lifetime PID, so sidecar restarts
-    that rotate the sidecar CSRF token take effect immediately."""
+    """The live Antigravity Language Server endpoint recorded for `session_id`,
+    or None if absent or its process has exited."""
     record = ANTIGRAVITY_ENDPOINT.read(session_file(session_id, "antigravity"))
     if record is not None and pid_alive(record["pid"]):
         return record
-    return _session_app_endpoint(session_id)
+    return None
 
 
 def antigravity_agentapi_command(endpoint: dict) -> list[str] | None:

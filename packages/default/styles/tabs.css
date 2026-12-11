@@ -899,7 +899,8 @@ lf-tabs[data-lf-views] > lf-tab {
     /* Page-level views directly in a Layout-less `main` (`data-lf-layout-shell="views"`):
      * an unframed top strip or full-bleed side rail where each Layout-holding `lf-tab`
      * is a `data-lf-layout-shell` size container (zero padding; its Layout supplies its
-     * own) and bare views keep comfortable column padding. */
+     * own). A bare view keeps the page header's inset (`--lf-col-pad`), so what it holds,
+     * such as the page's own grid, starts under the title and the first tab. */
     @scope (body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views]) {
       :where(:scope:is(lf-tabs)) {
         margin: 0;
@@ -908,7 +909,7 @@ lf-tabs[data-lf-views] > lf-tab {
         padding: 0;
       }
       :scope:is(lf-tabs) > lf-tab:not([data-lf-layout-shell]) {
-        padding: var(--lf-page-pad-start) var(--lf-sp-5) var(--lf-sp-5);
+        padding: var(--lf-page-pad-start) var(--lf-col-pad) var(--lf-sp-5);
       }
       :scope:is(lf-tabs:not([list="side"])) > .lf-tabstrip {
         --lf-tabstrip-pad: var(--lf-sp-4);

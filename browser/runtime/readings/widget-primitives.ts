@@ -65,8 +65,18 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-export const PresentationReport = Schema.Literals(["mounted", "presented", "arrived"]);
+/** A `"presented"` hold carries the id of the `HoldPresentation` that reports it, so
+ *  the seat gives each its own rendering hold and one producer's landing is never
+ *  credited to the input that began another's. */
+export const PresentationReport = Schema.Union([
+  Schema.Literals(["mounted", "arrived"]),
+  Schema.Struct({ presented: Schema.Number }),
+]);
 export type PresentationReport = typeof PresentationReport.Type;
+
+/** The ids of the `HoldPresentation`s holding first drawing among `reports`. */
+export const presentedHolds = (reports: readonly PresentationReport[]) =>
+  reports.flatMap((report) => (typeof report === "object" ? [report.presented] : []));
 
 /** Share provider mounted by `Seat` collecting live `"mounted"` status and active
  *  `HoldPresentation` reports from the seated widget subtree. */

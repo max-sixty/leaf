@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Account migration status</title>
+    <meta
+      name="description"
+      content="The account migration's cohorts on a board beside their counts, and its plan, as page views under one header."
+    />
+    <style>
+      #migration-status-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+        align-items: start;
+      }
+      @media (width >= 50rem) {
+        #migration-status-grid {
+          grid-template-columns: 18rem minmax(0, 1fr);
+        }
+        #migration-counts {
+          position: sticky;
+          top: calc(var(--lf-top) + 1rem);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Account migration</h1>
+        <p class="lf-lede">The third cohort is held on a sign-in regression.</p>
+      </header>
+
+      <lf-tabs id="migration-views">
+        <lf-tab id="migration-status" label="Status">
+          <div id="migration-status-grid">
+            <aside id="migration-counts">
+              <p>12,400 accounts moved, 3,100 held.</p>
+            </aside>
+            <lf-board id="migration-board">
+              <lf-column id="migration-moved" label="Moved" tone="ok">
+                <lf-card id="migration-tenth" label="Ten percent"
+                  ><strong>Ten percent</strong> One day with matching totals.</lf-card
+                >
+              </lf-column>
+              <lf-column id="migration-held" label="Held" tone="warn">
+                <lf-card id="migration-third" label="Third cohort"
+                  ><strong>Third cohort</strong> Sign-in failures rose.</lf-card
+                >
+              </lf-column>
+            </lf-board>
+          </div>
+        </lf-tab>
+        <lf-tab id="migration-plan" label="Plan">
+          <article class="layout-column">
+            <p id="migration-plan-text">Move one cohort a day while totals match.</p>
+          </article>
+        </lf-tab>
+      </lf-tabs>
+    </main>
+  </body>
+</html>

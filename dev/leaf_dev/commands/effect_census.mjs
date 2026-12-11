@@ -516,8 +516,11 @@ for (const file of modules) {
   // reads as the import.
   const nameOf = (identifier) => {
     const resolved = referenceOf(identifier)?.resolved;
-    const { imported } = resolved?.defs[0]?.node ?? {};
-    if (imported) return imported.name ?? imported.value;
+    const def = resolved?.defs[0];
+    if (def?.type === "ImportBinding" && def.node.type === "ImportSpecifier") {
+      const { imported } = def.node;
+      return imported.type === "Identifier" ? imported.name : imported.value;
+    }
     const outer = moduleScope.set.get(identifier.name);
     return resolved && resolved !== outer && outer?.defs[0]?.type === "ImportBinding"
       ? `local ${identifier.name}`
@@ -906,7 +909,8 @@ for (const file of modules) {
           const madeClass =
             madeFrom?.type === "ClassName"
               ? madeFrom.node
-              : madeFrom?.node.init?.type === "ClassExpression"
+              : madeFrom?.type === "Variable" &&
+                  madeFrom.node.init?.type === "ClassExpression"
                 ? madeFrom.node.init
                 : null;
           if (

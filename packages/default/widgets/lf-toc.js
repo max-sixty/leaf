@@ -231,6 +231,8 @@ export function readSourceOutline(
     [];
 
   const stack                  = [scope];
+  // A Markdown body (`.lf-markdown-body`) is its widget's data, drawn from words the
+  // widget may revise, so its headings are not the page's sections.
   const walk = (node               ) => {
     if (node.tag === "template" || node.opaque) return;
     for (const child of node.children) {
@@ -240,7 +242,8 @@ export function readSourceOutline(
         child.tag === "template" ||
         child.tag === "script" ||
         child.tag === "style" ||
-        hasClass(child, "lf-chrome")
+        hasClass(child, "lf-chrome") ||
+        hasClass(child, "lf-markdown-body")
       )
         continue;
       stack.push(child);

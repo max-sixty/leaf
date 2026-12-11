@@ -616,8 +616,6 @@ export function createGoToSequence({
 
   const visibleWords = (member         ) =>
     member instanceof HTMLElement ? labelWords(member.innerText) : "";
-  const waLabelWords = (member         ) =>
-    "label" in member && typeof member.label === "string" ? member.label.trim() : "";
   const placeholderWords = (member         ) =>
     member.getAttribute("placeholder")?.trim() || "";
   /* Anchor a field's Go-to chip at the start of its text area inside its padding and
@@ -653,7 +651,6 @@ export function createGoToSequence({
   const saysOf = ({ member, kind }                                   ) =>
     member.getAttribute("aria-label")?.trim() ||
     labelText(member) ||
-    waLabelWords(member) ||
     nativeInputWords(member) ||
     addressableSays(member) ||
     placeholderWords(member) ||

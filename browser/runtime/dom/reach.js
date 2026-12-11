@@ -1,12 +1,14 @@
 /* Compiled from reach.ts by build/typescript.mjs; edit that file. */ /* Sticky-header slots and continuation paint for scrollable page and shadow content.
 
    A box is a scroll surface while its owner holds it (`reachSurface`), and this module
-   reads only the boxes held, so nothing here searches the page for scrollers. A view
-   holds a box it draws from the Mount on that box, `asReadingRegion`, whether it names
-   a region or not (readings/reading-regions.js). An imperative owner holds a box it
-   builds for as long as it keeps it, as the media viewer does its caption, and the
-   page's own scrollers, its `lf-scroll` boxes and the blocks the theme scrolls
-   sideways, are held while they stand (records/code-copy.js, `watchCodeBlocks`).
+   reads only the boxes held. A view holds a box it draws from the Mount on that box,
+   `asReadingRegion`, whether it names a region or not (readings/reading-regions.js); the
+   authored tree does so for the page's own scrollers, its `lf-scroll` boxes and the
+   blocks the theme scrolls sideways (readings/authored-tree.js), and a reading region's
+   body is held by its region (`reachReadingScroller`). Markup no view draws is held while
+   it stands by the one watch here (`UNDRAWN`): what a page script, a Markdown body, an
+   opaque element or a dependency's component writes, and a box a script marks after it
+   was drawn.
 
    Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
@@ -20,8 +22,9 @@ import {
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { stageOf, watchScrolls } from "./arrivals.js";
+import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
+import { authorWrote } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";
@@ -184,16 +187,15 @@ function paintReadingReachNow() {
 // style reading.
 const waiting = new Set         ();
 
-// Hold `el` as a scroll surface until the returned release. It waits for the size
-// delivery that comes once it stands drawn, and is read there, before that frame paints.
-// Holders may overlap, and the surface is let go when the last of them releases.
+// Hold `el` as a scroll surface until the returned release, which each holder calls
+// once. It is read before the next frame paints, and again on the size delivery that
+// comes once it stands drawn where it isn't yet. Holders may overlap, and the surface
+// is let go when the last of them releases.
 export function reachSurface(el         ) {
   surfaces.set(el, (surfaces.get(el) ?? 0) + 1);
   wait(el);
-  let held = true;
+  reread(el);
   return () => {
-    if (!held) return;
-    held = false;
     const left = (surfaces.get(el) ?? 1) - 1;
     if (left) surfaces.set(el, left);
     else {
@@ -202,6 +204,26 @@ export function reachSurface(el         ) {
     }
   };
 }
+
+// Markup no view draws, held while it stands: a box marked as a scroll surface, and a
+// block the theme scrolls sideways that the page's author wrote, which takes the mark a
+// surface wears. A box a view or a region already holds is left to its holder, and one
+// whose mark a script adds after it was drawn is held from then.
+const UNDRAWN = `.lf-scroll, [${PAGE_PAINT_ATTRIBUTE.scrollSurface}], pre, table:not([role='presentation'])`;
+const undrawn = new WeakMap                     ();
+watchArrivals(UNDRAWN, ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface], {
+  arrive(el) {
+    if (surfaces.has(el)) return;
+    const marked = el.matches(SCROLL_SURFACE);
+    if (!marked && !authorWrote(el)) return;
+    if (!marked) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
+    undrawn.set(el, reachSurface(el));
+  },
+  leave(el) {
+    undrawn.get(el)?.();
+    undrawn.delete(el);
+  },
+});
 
 // Read every surface held at or under `root` again, and those around it, for an owner
 // that changed what they hold without a size or layout signal.
@@ -395,18 +417,16 @@ function paintSidewaysReach(el         , readStyle          = false) {
   });
 }
 // A surface its holder keeps while it stands outside the page, as a composer it puts
-// away keeps its shelf, waits there, observed once, and is read again once it returns
-// drawn.
+// away keeps its shelf, waits there with the observation it has, and is read again
+// once it returns drawn.
 function gone(el         ) {
   if (el.isConnected) return false;
+  if (surfaces.has(el)) waiting.add(el);
+  else waiting.delete(el);
   sideways.delete(el);
   downwards.delete(el);
   if (queried.delete(el)) queries.unobserve(el);
-  const held = surfaces.has(el);
-  const waited = waiting.has(el);
-  if (!held) waiting.delete(el);
   unwatchReach(el);
-  if (held && !waited) wait(el);
   return true;
 }
 // A box that stands in skipped content keeps what it last wore until it is drawn: measuring

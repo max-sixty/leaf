@@ -74,7 +74,6 @@ import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { setChildren } from "../dom/dom-children.js";
 import { motionPlays } from "../dom/motion.js";
-import { reachSurface } from "../dom/reach.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
@@ -212,8 +211,6 @@ stage.className = "lf-media-viewer-stage";
 const caption = document.createElement("p");
 caption.className = "lf-media-viewer-caption";
 caption.toggleAttribute("data-lf-scroll", true);
-// A long description scrolls in the caption, which the viewer keeps for good.
-reachSurface(caption);
 
 // What the stage says in the image's place, as while a drawing is encoded.
 const stageSays = (words: string) =>

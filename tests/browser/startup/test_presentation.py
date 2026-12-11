@@ -962,6 +962,100 @@ export default defineWidget('lf-reach-probe', Html.component({{
     expect(box).not_to_have_attribute("data-lf-more-before", "")
 
 
+def test_a_box_marked_a_scroller_inside_another_marks_its_edges(browser, serve):
+    """A box inside another scroller that a revision, or the page's own script, marks
+    `lf-scroll` scrolls what it holds sideways, and marks the edge it holds more beyond
+    and starts its own sticky-header slot, though the scroller around it already
+    watches its size."""
+
+    def source(marked):
+        cls = ' class="lf-scroll"' if marked else ""
+        wide = '<span style="display:inline-block;width:320px">Wide</span>'
+        return leaf_page(
+            "Nested scrollers",
+            '<div id="outer" class="lf-scroll" style="width:400px;white-space:nowrap">'
+            f'<div id="revised"{cls} style="width:140px">{wide}</div>'
+            f'<div id="scripted" style="width:140px">{wide}</div>'
+            '<span style="display:inline-block;width:900px">Outer</span></div>',
+        )
+
+    page = open_page(browser, live_url(serve(source(False))))
+    outer = page.locator("#outer")
+    expect(outer).to_have_attribute("data-lf-more-after", "")
+    stamp_page(serve.page_dir, source(True), "mark the inner box a scroller")
+    wait_for_revision(page, 2)
+    page.evaluate(
+        "() => document.getElementById('scripted').classList.add('lf-scroll')"
+    )
+    for inner in ("#revised", "#scripted"):
+        box = page.locator(inner)
+        expect(box).to_have_attribute("data-lf-more-after", "")
+        expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
+def test_a_block_a_revision_stops_scrolling_loses_its_edge_and_slot(browser, serve):
+    """A `pre` a revision takes `lf-scroll` off and clips stops scrolling, so it no
+    longer fades an edge or starts its own sticky-header slot."""
+
+    def source(scrolls):
+        attrs = (
+            ' class="lf-scroll" style="width:200px;white-space:pre"'
+            if scrolls
+            else ' style="width:200px;white-space:pre;overflow:clip"'
+        )
+        return leaf_page(
+            "A block that stops scrolling",
+            f'<pre id="code"{attrs}>{"a long line of code " * 20}</pre>',
+        )
+
+    page = open_page(browser, live_url(serve(source(True))))
+    code = page.locator("#code")
+    expect(code).to_have_attribute("data-lf-more-after", "")
+    expect(code).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    stamp_page(serve.page_dir, source(False), "clip the block")
+    wait_for_revision(page, 2)
+    expect(code).not_to_have_attribute("data-lf-more-after", "")
+    expect(code).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    assert code.evaluate("el => getComputedStyle(el).maskImage") == "none"
+
+
+def test_a_scroller_a_dependency_builds_marks_its_edges(browser, serve):
+    """A widget hands a box its view draws to a dependency, which builds the box that
+    scrolls; the widget marks that box `data-lf-scroll`, since no view of its draws it,
+    and its edges fade as a drawn scroller's do."""
+    module = """import {Component, Effect, Html, Mount, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, widgetProps} from '/runtime/effect-widget.js';
+const Build = Mount.make('BuildScroller', {args: {}}, (node) => Effect.sync(() => {
+  const box = document.createElement('div');
+  box.id = 'built';
+  box.setAttribute('data-lf-scroll', '');
+  box.style.cssText = 'width:200px;overflow-x:auto;white-space:nowrap';
+  box.innerHTML = '<span style="display:inline-block;width:900px">Wide</span>';
+  node.append(box);
+  return Component.noop;
+}));
+export default defineWidget('lf-built', Html.component({
+  name: 'Built', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) => h.div.onMount(Build({}))}));"""
+    entry = {
+        "description": "A box a dependency builds.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Built", '<lf-built id="probe"></lf-built>'),
+            layer_widgets={"lf-built.js": module},
+            layer_registry={"lf-built": entry},
+        ),
+    )
+    built = page.locator("#built")
+    expect(built).to_have_attribute("data-lf-more-after", "")
+    expect(built).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
 def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
     """A page holding one layer widget `tag` whose component draws `view`."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';

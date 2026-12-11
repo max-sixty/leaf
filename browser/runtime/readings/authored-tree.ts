@@ -44,6 +44,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
+import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
   PAGE_OUTPUT_SCOPE,
   sealed,
@@ -228,6 +229,17 @@ type MutableSource = {
   ns?: string | undefined;
 };
 
+// A block the theme scrolls sideways, which the tree draws as a scroll surface its
+// element holds (`drawPlainElement`, and a widget's seat): the page's `lf-scroll` box, a
+// `pre`, a table that lays data out, and a widget that shows its data whole.
+const scrollsAcross = (node: MutableSource, marks: Readonly<Record<string, string>>) =>
+  !node.ns &&
+  (node.tag === "pre" ||
+    (node.tag === "table" && node.attrs.role !== "presentation") ||
+    (marks[kernelMarks.content.attribute] === "data" &&
+      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
+    (node.attrs.class ?? "").split(/\s+/).includes("lf-scroll"));
+
 const isOpaqueTag = (
   element: Element,
   declarations: Readonly<Record<string, WidgetDeclaration | undefined>>,
@@ -348,6 +360,8 @@ export function walkSource(
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
+    else if (scrollsAcross(node, marks))
+      marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
     const childExhibit = inExhibit || Object.hasOwn(marks, "data-lf-exhibit");
     let foundPaneBody = false;
     const frozenChildren: SourceNode[] = node.children.map((child) => {

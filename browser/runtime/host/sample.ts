@@ -43,8 +43,9 @@
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
  * wheel's scroll chains out of a frame (panel/navigation.js, `stepAlong`).
- * Removing a frame retires its realm before releasing the allocation, including on
- * reset and parent departure. Destruction cancels pending admission and queue
+ * Retiring an allocation, on reset, destruction and parent departure included, takes a
+ * frame whose document navigated out of the document and puts it back, which retires
+ * that realm, before releasing the allocation. Destruction cancels pending admission and queue
  * waits; an allocation already in flight is allowed to finish so its returned
  * capability can be released. Lifecycle records enter the interaction stream at
  * these decisions, with a host/allocation identity and the connected document
@@ -128,7 +129,6 @@ import {
 import { keeps } from "../lib/keeps.js";
 import { inputInFrame } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
-import { watchOwner } from "../dom/arrivals.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { exceptionRecord } from "../lib/exception.js";
@@ -790,10 +790,6 @@ export class SampleRuntime extends Context.Service<
         const undress = registerSampleDress(frame, (dress) =>
           activePort()?.postMessage({ type: "dress", detail: dress }),
         );
-        // Destroying stops this watch, which disconnects it as it stops.
-        const lifetime = watchOwner(frame, {
-          disconnect: () => destroyed || void host.destroy(),
-        });
 
         // What a pending call rejects with: the failure that retires the allocation, or
         // else the owner's cancellation.
@@ -1016,13 +1012,12 @@ export class SampleRuntime extends Context.Service<
             window.removeEventListener("message", connect);
             frame.removeEventListener("load", loaded);
             window.removeEventListener("pagehide", departing);
-            signal?.removeEventListener("abort", onAbort);
+            signal.removeEventListener("abort", onAbort);
             room();
             document.removeEventListener("visibilitychange", visibility);
             seen.stop();
             size.disconnect();
             document.removeEventListener("beforetoggle", nativeTransition, true);
-            lifetime();
             unwatch();
             undress();
             near.stop();
@@ -1046,7 +1041,7 @@ export class SampleRuntime extends Context.Service<
         window.addEventListener("pagehide", departing);
         mounted.set(frame, call);
         begin(host.ready).then(land, land);
-        signal?.addEventListener("abort", onAbort, { once: true });
+        signal.addEventListener("abort", onAbort, { once: true });
         return host;
       }
 

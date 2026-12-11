@@ -1149,7 +1149,10 @@ test("deferred document-entry work rejects after root close without creating an 
 
   const frame = document.createElement("iframe");
   const beforeArrivals = arrivalsOutstanding();
-  const settledSample = publicMountSample(frame, { source: "<p>race</p>" }).then(
+  const settledSample = publicMountSample(frame, {
+    source: "<p>race</p>",
+    signal: new AbortController().signal,
+  }).then(
     () => ({ ok: true }),
     (error) => ({ ok: false, error }),
   );
@@ -1500,6 +1503,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   const overlappingFrame = document.createElement("iframe");
   const overlapping = publicMountSample(overlappingFrame, {
     source: "<p>race</p>",
+    signal: new AbortController().signal,
   }).then(
     () => ({ ok: true }),
     (error) => ({ ok: false, error }),
@@ -1528,7 +1532,11 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
 
     const lateFrame = document.createElement("iframe");
     await assert.rejects(
-      () => publicMountSample(lateFrame, { source: "<p>teardown</p>" }),
+      () =>
+        publicMountSample(lateFrame, {
+          source: "<p>teardown</p>",
+          signal: new AbortController().signal,
+        }),
       /Cannot mount sample on a closed document/,
     );
   } finally {

@@ -998,7 +998,6 @@ module-state	browser/runtime/dom/scrolling.ts	started	1
 module-state	browser/runtime/dom/scrolling.ts	starts	1
 module-state	browser/runtime/dom/scrolling.ts	travel	1
 module-state	browser/runtime/dom/scrolling.ts	waiting	1
-module-state	browser/runtime/dom/scrolling.ts	watchedLayout	1
 module-state	browser/runtime/dom/shadow-stage.ts	integration	1
 module-state	browser/runtime/dom/shadow.ts	loading	1
 module-state	browser/runtime/dom/shadow.ts	refusedRoots	1

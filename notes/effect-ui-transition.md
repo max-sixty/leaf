@@ -185,7 +185,9 @@ exempts a boundary only where the census would otherwise count it.
 - **A page script moving a widget's element** (`dom/arrivals.ts`'s
   `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
   when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
-  watch a page script take their element out and put it back, and pause and resume.
+  watch a page script take their element out and put it back: `lf-sample` destroys its
+  child as the element leaves and makes a fresh one as it returns, and `lf-playground`
+  pauses as it returns.
   _Ends:_ the maintainer withdrawing support for a page script moving a widget's
   element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
@@ -377,18 +379,24 @@ change no module in common.
     keys, continuity, landing, the margin) read it in components; the `watchArrivals`
     callers `records/native-content.ts` (links and folds a widget draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
-    holds its header from a Mount, after item 15; and the `watchOwner` callers no other
-    item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
-    `host/sample.ts`'s frame). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
-    marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
-    Leaf didn't draw (the ideal's edges). Item 15 says when `makeSeatLayer`'s
-    `let bound` and the `whileConnected`/`frameFor` callers in `packages/` go. _Test first:_ words
-    drawn from data name the snapshot they show across a keyed revision. _Guides:_
-    `07_browser/10_mounts.ts`.
+    holds its header from a Mount, after item 15. `dom/scrolling.ts`'s `watchLayout`
+    keeps its `watchOwner` release, which hears a box leave the document between
+    scrolls: it follows any box the reader scrolls, which no view need hold, and the
+    release makes a box that leaves and returns a fresh one, so the reader's first
+    scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
+    watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
+    in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
+    Item 15 says when `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor`
+    callers in `packages/` go. _Test first:_ words drawn from data name the snapshot
+    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. The maintainer chose (11 Dec) the most idiomatic
+    that copy functions onto hosts or name an element in an event, as `lf-walk` names
+    the stop `records/walk-position.ts` watches (`watchOwner`): that watch goes once the
+    package's view hands Leaf the stop as a Leaf part whose Mount ends with it, and a
+    part beyond the `<tag>` one is package-interface growth for the maintainer when this
+    item reaches it. The maintainer chose (11 Dec) the most idiomatic
     form for a widget's `<tag>`: each widget draws `<tag>` as the root of the
     `Component.lazy` child that `drawElement` places (`readings/authored-tree.ts`), with
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase

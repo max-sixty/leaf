@@ -7,6 +7,8 @@ from journeys.test_render_sample_delivery import sample_records
 from playwright.sync_api import expect
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
+    holding,
     http_error_console,
     leaf_page,
     open_page,
@@ -218,3 +220,27 @@ def test_sample_release_failure_records_the_retired_allocation(
     )
     page.unroute("**/api/release")
     consume_browser_errors(page, http_error_console(503))
+
+
+def test_samples_taken_out_of_the_page_give_up_their_loading_slots(browser, serve):
+    """Leaf loads three samples at once. A loading sample whose widget a script takes
+    out of the page ends there, so the sample waiting behind it opens without waiting
+    for that widget to come back."""
+    samples = "".join(
+        f'<lf-sample id="s{n}" label="Sample {n}">'
+        f'<template id="t{n}" data-sample><h1>Sample {n}</h1></template></lf-sample>'
+        for n in range(1, 5)
+    )
+    url = serve(leaf_page("Samples", samples))
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    with hold_routes(context, "**/api/samples") as held:
+        page = open_page(browser, url, context=context, upgraded=False)
+        holding(page, held, 3, "three sample allocations")
+        page.evaluate(
+            """templates => templates.forEach(template =>
+              document.getElementById(template).closest('lf-sample').remove())""",
+            [json.loads(route.request.post_data)["template"] for route in held],
+        )
+    remaining = page.locator("lf-sample")
+    expect(remaining).to_have_count(1)
+    _expect_sample_ready(remaining)

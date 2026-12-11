@@ -329,6 +329,10 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return endpoint.json_body(endpoint.source.other_pages())
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
+    if path == "/api/events":
+        # The log as logged, for a reader that folds it itself; a tab reads the
+        # readings `/api/state` makes of it (`served_state.page`).
+        return endpoint.json_body(endpoint.source.events())
     if path == "/api/state":
         # Versions pass through the endpoint's own view, so a preview state
         # agrees with the version it serves.

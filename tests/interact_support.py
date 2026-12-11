@@ -875,6 +875,7 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 ROUTE_ANSWERS = {
     r"/api/news": ("NewsAnswer",),
     r"/api/pages": ("PagesAnswer",),
+    r"/api/events": ("EventsAnswer",),
     r"/api/drafts": ("DraftsAnswer",),
     r"/api/draft": ("DraftWriteAnswer", "Refusal", "LayerAnswer"),
     r"/api/event": ("EventAnswer", "Refusal", "LayerAnswer"),

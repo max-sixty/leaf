@@ -75,24 +75,29 @@ export const emojiChoices =                               (
     emoji: choice,
     inForce: inForce.find((item) => item.emoji === choice) ?? null,
   }));
-// The user's reaction on a message, which its strip draws as a chip.
-const chip = (
-  message                                                 ,
-  thread                          ,
-) => isReaction(message) && message.author === "user" && message.id !== thread.root.id;
+// The user's reaction on a message, a reply, which its strip draws as a chip; a
+// reaction that opens a thread is its comment.
+const chip = (message                                                    ) =>
+  isReaction(message) && message.author === "user" && message.kind === "reply";
 export const turns =
+
+
+
+
+
 
  (thread
 
-
- ) => thread.msgs.filter((message) => !chip(message, thread));
+ ) => thread.msgs.filter((message) => !chip(message));
 // The name for a thread that the log's answer does not change: the user's own attempt
 // where their gesture opened the thread, else the id the log gave it. Anything
 // that has to outlive that transition with the user in it — a reply draft, a
 // margin row — keys itself by this rather than by the id, which changes when the log
 // answers.
-export const threadKey = (thread                                            ) =>
-  thread.root.attempt ?? thread.id;
+export const threadKey = (thread
+
+
+ ) => thread.msgs[0]?.attempt ?? thread.id;
 // The name a message is drawn under, which the log's answer does not change: the
 // user's own attempt for a message this tab sent, else the id the log gave it.
 export const messageKey = (message                                         ) =>
@@ -104,7 +109,6 @@ export const messageKey = (message                                         ) =>
 // can't be another thread's name: an attempt is 32 hex digits (base/ids.js) or one of the
 // server's prefixed ones, and the log's ids are 8 (`event_log.new_event_id`).
 export function threadNames
-
 
 
 
@@ -189,11 +193,7 @@ export function lastChange
 
 
 
- (thread
-
-
-
- ) {
+ (thread                                                                       ) {
   if (thread.resolved) return thread.resolved.seq ?? Infinity;
   let last = -Infinity;
   for (const message of thread.msgs)
@@ -268,7 +268,6 @@ export function foldThreads(
     );
     const copy         = {
       ...thread,
-      root: msgs.find(({ id }) => id === thread.root.id) ?? thread.root,
       msgs,
       ...(reopened ? { resolved: null } : {}),
     };
@@ -297,7 +296,6 @@ export function foldThreads(
     if (gesture.kind === "comment") {
       const thread         = {
         id: gesture.id,
-        root: gesture,
         title: null,
         anchor: gesture.anchor ?? null,
         gone_element: null,
@@ -338,7 +336,6 @@ export function foldThreads(
           pending: true,
         },
       });
-      if (thread.root.id === gesture.message) thread.root = thread.msgs[at] ?? message;
       thread.resolved = null;
     } else if (gesture.kind === "resolve" || gesture.kind === "unresolve") {
       const { localParent, ...settlement } = gesture;
@@ -592,7 +589,7 @@ const threadRecord =
     const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
-      msgs.filter((message) => chip(message, thread) && !message.withdrawing),
+      msgs.filter((message) => chip(message) && !message.withdrawing),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {
@@ -606,8 +603,8 @@ const threadRecord =
         choosing ? (reactionsOn.get(message.id) ?? NONE) : NONE,
       );
     });
-    const root = published.find((message) => message.id === thread.root.id);
-    if (!root) throw new Error(`Thread ${thread.id} has no root message`);
+    // The comment that opened the thread, the first of its messages.
+    const root = published[0] ;
     return {
       id: thread.id,
       key,
@@ -616,7 +613,7 @@ const threadRecord =
       root,
       // What a drawing of the thread shows (`turns`), for a reader that holds only the
       // record, as a package's presentation does.
-      turns: Object.freeze(turns({ msgs: published, root })),
+      turns: Object.freeze(turns({ msgs: published })),
       unread: Object.freeze(unread),
       anchor: thread.anchor,
       gone_element: thread.gone_element,

@@ -1366,12 +1366,19 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
         : { emoji: "👍" }),
     };
     if (!taken) delete mark.text;
-    const source = servedThread([
-      said("opening", 1, "user", null, "Ship it?"),
-      said("answer", 2, "agent", "opening", "Ready."),
-      mark,
-      said("kept", 4, "agent", "mark", "Keeping it."),
-    ]);
+    const [source] = readThreadRecords(
+      [
+        servedThread([
+          said("opening", 1, "user", null, "Ship it?"),
+          said("answer", 2, "agent", "opening", "Ready."),
+          mark,
+          said("kept", 4, "agent", "mark", "Keeping it."),
+        ]),
+      ],
+      NO_DOCUMENT,
+      new Map(),
+      [],
+    );
     const descriptor = (source) => ({
       id: source.id,
       key: source.key,

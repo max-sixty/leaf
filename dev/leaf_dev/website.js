@@ -120,12 +120,13 @@
       record();
       watchApplied();
     });
-    // The page's applied state is the runtime's own reading, which a reply joins when
-    // the page has it, whether or not it draws it.
+    // The page's applied state is the runtime's own reading, which a reply joins, as a
+    // message of its thread, when the page has it, whether or not it draws it.
     const apply = (reading) => {
       const now = Date.now();
-      for (const event of reading.authoritative?.events ?? [])
-        note(found.applied, event.id, now);
+      for (const view of Object.values(reading.authoritative?.browser?.views ?? {}))
+        for (const thread of view.thread.threads)
+          for (const message of thread.msgs) note(found.applied, message.id, now);
       save();
     };
     // A runtime module reads the document when it is evaluated, as the runtime's own

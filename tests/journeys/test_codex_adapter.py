@@ -919,7 +919,7 @@ start_server(live, harness=session_harness())
             token=server_model.host_key(),
         )
         assert status == 200, body
-        comment = json.loads(body)["state"]["events"][-1]
+        comment = json.loads(body)["event"]
 
         wait_for(
             lambda: acknowledged_through(live),

@@ -295,11 +295,10 @@ def capture_script_responses(page: Page):
 
 def activation_url(page_url: str, state: dict) -> str:
     """A canonical private read at the boundary named by passive state."""
-    events = state.get("events") or []
     query = urlencode(
         {
             "revision": state["active"]["revision"],
-            "through_seq": events[-1]["seq"] if events else 0,
+            "through_seq": state["browser"]["basis"]["through_seq"],
         }
     )
     return urljoin(page_url, f"api/view?{query}")

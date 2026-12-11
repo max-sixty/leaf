@@ -1,10 +1,22 @@
 """The state response for one served page, whole; the page server sends a tab that
 holds an earlier reading only what changed since (`tail.py`).
 
+A whole answer carries what a tab needs to draw the current view and reconcile the
+gestures it still has outstanding, and a patch rebuilds that same answer. So it holds
+the readings Python makes of the log, and of the log's events only those a tab reads
+(`tab_events`); on a page open for days the rest is most of the answer. A reader that
+folds the log itself, such as the render check or the agent journey, reads it as
+logged from `GET /api/events`.
+
 `state.schema.json` beside this module declares its shape and is each field's home: a
 field's meaning is its description there. The tests hold real readings to it
 (`interact_support.served_state_error`), and the browser build generates the type the
-runtime and the Worker read it by."""
+runtime and the Worker read it by.
+
+TODO: review the whole mapping from the server to the page to the harness: what each
+reader of a page is sent (the browser's `/api/state`, `/api/news` and `/api/events`;
+the harness's deliveries and `leaf page state`) and how those readings correspond.
+Nobody has looked at it as a whole in a while."""
 
 from typing import NamedTuple
 
@@ -12,6 +24,7 @@ from leaf.base.files import revision_labels
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead
+from leaf.source.registry.kernel import verb_writers
 
 
 class ServedPage(NamedTuple):
@@ -84,7 +97,7 @@ def read_served_page(
         },
         "workflows": work.workflows,
         "browser": browser,
-        "events": context.events,
+        "events": tab_events(context.events),
         **({"preview": preview} if preview else {}),
         # Whoever answers a hosted copy is the host's agent, before its first comment
         # too, not the voice that last wrote the page (`presence.page_agent`).
@@ -95,6 +108,18 @@ def read_served_page(
         ),
     }
     return ServedPage(state, reading, context.data)
+
+
+def tab_events(events: list[dict]) -> list[dict]:
+    """The events of `events` a tab reads (`events` in `state.schema.json`). The
+    agent's replies carry an `attempt` as a retry key, which no tab's gesture names."""
+    counted = verb_writers().keys() | {"undo"}
+    return [
+        event
+        for event in events
+        if event["kind"] in counted
+        or ("attempt" in event and event["author"] != "agent")
+    ]
 
 
 def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:

@@ -51,9 +51,6 @@ lf-diagram {
 .lf-diagram-drawing {
   --lf-focus-box: lf-diagram;
 }
-lf-diagram[data-lf-rendered] > pre {
-  display: none;
-}
 .lf-diagram-drawing > svg {
   flex: none;
 }

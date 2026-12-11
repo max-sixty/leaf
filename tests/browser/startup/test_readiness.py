@@ -1679,8 +1679,9 @@ def test_a_boot_that_fails_after_it_waits_names_the_startup_fault(browser, serve
 
 
 def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
-    """An inline classic script throws, and rejects, at once. Delivery holds it until
-    the runtime has read the page and listens (`revision_delivery._deferred`), so
+    """An inline classic script throws, and rejects, at once. Delivery holds it inside
+    `<template id="lf-source">` until the runtime mounts the page and listens
+    (`revision_delivery.wrap_source_template`, `runHeadScripts`), so
     plain `page check`, which hears what the runtime reports, names each with its
     throw site as it would a module's."""
     url = serve(
@@ -1704,6 +1705,26 @@ def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
     assert any("RangeError: rejected while parsing" in text for text in reports), (
         reports
     )
+
+
+def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
+    browser, serve
+):
+    """Inline classic scripts execute from a blob URL so `document.write()` stays a
+    no-op instead of wiping the mounted Leaf document (`page-behavior.md`)."""
+    url = serve(
+        leaf_page("No write wipe", '<p id="words">Words.</p>').replace(
+            "</main>",
+            "</main><script>document.write('<p id=\"written\">wiped</p>');"
+            " window.afterWrite = true;</script>",
+        )
+    )
+    page = open_page(browser, url)
+    assert page.evaluate("() => window.afterWrite") is True
+    expect(page.locator("#words")).to_have_text("Words.")
+    expect(page.locator("#written")).to_have_count(0)
+    expect(page.locator(".lf-chrome").first).to_be_attached()
+    consume_browser_errors(page, "Failed to execute 'write' on 'Document'")
 
 
 def test_a_page_the_suite_opens_has_read_the_log(browser, serve):

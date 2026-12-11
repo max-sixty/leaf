@@ -1,6 +1,6 @@
 /* Step through an authored sequence of events, drawn by an Effect UI component
- * (runtime/effect-widget.js) from the authored lanes, which stay where the author put
- * them, hidden by the stylesheet while the drawing shows them in their place.
+ * (runtime/effect-widget.js) from the authored lanes, which Seat renders inert until
+ * the module loads and replaces with the drawing.
  *
  * Previous and Next, the Left and Right arrows, Home and End, a row of the step list
  * and a press on a mark all set the step. The step is tab-local view state, the

@@ -11,9 +11,7 @@
  * draw with. The rules for what the diff's view draws are in styles/diff-drawn.css. */
 
 /* The shared source primitive owns pre-upgrade appearance. The rendered diff keeps
- * code typography while its drawing scrolls the evidence, and the `<pre>` the author
- * wrote the patch in stays among its children, unseen once the rendered diff stands in
- * its place (and visible beside `.lf-error` if the diff fails to load or render). */
+ * code typography while its drawing scrolls the evidence. */
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
@@ -26,9 +24,6 @@ lf-diff[data-lf-rendered] {
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
-}
-lf-diff[data-lf-rendered] > pre {
-  display: none !important;
 }
 
 /* CallDiff is literal review evidence rather than a second diagram language. Its

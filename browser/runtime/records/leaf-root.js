@@ -56,8 +56,6 @@ import { reloadAt } from "./history.js";
 
 
 
-const DEFERRED_SCRIPT = "data:text/javascript;charset=utf-8,";
-
 const stripRoots = (
   value        ,
   assetRoots                                        ,
@@ -89,13 +87,6 @@ const unrooted = (
   pageRoot                = null,
 )         => {
   const roots = Array.isArray(assetRoot) ? assetRoot : [assetRoot];
-  if (value.startsWith(DEFERRED_SCRIPT)) {
-    let body = value.slice(DEFERRED_SCRIPT.length).replace(/^(?:%0A)+/, "");
-    for (const raw of roots) {
-      if (raw) body = body.split(encodeURIComponent(raw)).join("%2F");
-    }
-    return DEFERRED_SCRIPT + body;
-  }
   const { out, matched } = stripRoots(value, roots, pageRoot);
   if (!matched) return value;
   try {
@@ -661,6 +652,14 @@ async function runOneScript(spec                 ) {
   live.async = false;
   const isModule = (spec.attrs.type ?? "").trim().toLowerCase() === "module";
   const inlineModule = isModule && !live.src;
+  // Load an inline classic script from a blob URL so the browser raises its
+  // ignore-destructive-writes counter and `document.write()` stays a no-op
+  // (skills/leaf/references/page-behavior.md).
+  const blobUrl =
+    !live.src && !inlineModule
+      ? URL.createObjectURL(new window.Blob([spec.text], { type: "text/javascript" }))
+      : null;
+  if (blobUrl) live.src = blobUrl;
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const token = `${INLINE_SCRIPT_MARK}.${++inlineScriptSeq}`;
@@ -687,16 +686,17 @@ async function runOneScript(spec                 ) {
     window.addEventListener("error", finish, { signal });
     window.addEventListener("unhandledrejection", finish, { signal });
   });
-  const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
-  live.text = inlineModule
-    ? `${mark}?.(true);${spec.text}\n;${mark}?.(false);`
-    : spec.text;
+  if (inlineModule) {
+    const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
+    live.text = `${mark}?.(true);${spec.text}\n;${mark}?.(false);`;
+  }
   document.head.append(live);
   try {
-    if (live.src || inlineModule) await donePromise;
+    await donePromise;
   } finally {
     if (yieldTimer !== null) clearTimeout(yieldTimer);
     lifetime.abort();
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
     if (inlineModule) Reflect.deleteProperty(window, Symbol.for(token));
   }
 }

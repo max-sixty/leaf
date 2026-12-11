@@ -1,5 +1,6 @@
 """Preview and offline export tests."""
 
+import codecs
 import hashlib
 import json
 import re
@@ -32,7 +33,6 @@ from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, rendered, wait_until_ready
-from leaf.source.structure import UTF8_BOM
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -497,7 +497,7 @@ def test_an_export_keeps_utf8(browser, serve, tmp_path):
     serve(source)
     out = tmp_path / "cafe.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
-    assert out.read_text(encoding="utf-8").startswith(UTF8_BOM)
+    assert out.read_bytes().startswith(codecs.BOM_UTF8)
 
     page = browser.new_page()
     page.goto(out.as_uri(), wait_until="load")

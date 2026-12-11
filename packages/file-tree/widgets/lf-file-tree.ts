@@ -165,7 +165,14 @@ const DrawTrees = Mount.makeStream(
                 {
                   id: "files.walk",
                   title: "Move among files and folders",
-                  keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
+                  keys: [
+                    "ArrowUp",
+                    "ArrowDown",
+                    "ArrowLeft",
+                    "ArrowRight",
+                    "Home",
+                    "End",
+                  ],
                 },
               ],
             },
@@ -303,7 +310,9 @@ const DrawTrees = Mount.makeStream(
               send(
                 FileTreeMessage.ChangedFolds({
                   listed: held,
-                  closed: held.filter((folder) => !directory(tree, folder)?.isExpanded()),
+                  closed: held.filter(
+                    (folder) => !directory(tree, folder)?.isExpanded(),
+                  ),
                 }),
               );
             }),
@@ -415,26 +424,24 @@ export const FileTree = Html.component({
         : model.rows === 0
           ? "No matching files."
           : null;
-    return h.div
-      .class("lf-file-tree lf-ui")
-      .children(
-        h.div
-          .class("lf-file-tree-rows")
-          .attr("hidden", files.length ? undefined : "")
-          .onMount(
-            DrawTrees({
-              files,
-              ...(value?.current ? { current: value.current } : {}),
-              label,
-              closed: model.closed,
-            }),
-          ),
-        // The tree's box is chrome, but its message that it holds no files is the page's
-        // words, so a comment can point at it.
-        empty
-          ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-          : null,
-      );
+    return h.div.class("lf-file-tree lf-ui").children(
+      h.div
+        .class("lf-file-tree-rows")
+        .attr("hidden", files.length ? undefined : "")
+        .onMount(
+          DrawTrees({
+            files,
+            ...(value?.current ? { current: value.current } : {}),
+            label,
+            closed: model.closed,
+          }),
+        ),
+      // The tree's box is chrome, but its message that it holds no files is the page's
+      // words, so a comment can point at it.
+      empty
+        ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+        : null,
+    );
   },
 });
 

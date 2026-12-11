@@ -68,7 +68,9 @@ test("the folders the reader closed are kept for the tab, and none closed keeps 
     );
   story({}, (s) => {
     assert.deepEqual(s.model.closed, []);
-    s.send(FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: ["src/"] }))
+    s.send(
+      FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: ["src/"] }),
+    )
       .expectExact(keep(["src/"]))
       .resolve(keep(["src/"]), Component.noop);
     assert.deepEqual(s.model.closed, ["src/"]);

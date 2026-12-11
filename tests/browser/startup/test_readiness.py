@@ -1242,39 +1242,37 @@ def test_a_live_revision_that_rewrites_what_the_user_changed_in_place_keeps_thei
         )
 
 
-# A field a page's script takes away as the page loads from a reload, or draws anew
-# each time it loads.
-SCRIPTED_FIELD = (
-    '<h1>Form</h1><p><label>Who <input id="who" autocomplete="off"></label></p>'
-    "<script>0</script><script>{script}</script>"
-)
-SCRIPTS = {
+# A field the author wrote that a page's script takes away as the page loads from a
+# reload, and one a page's script draws each time the page loads.
+SCRIPTED_FIELDS = {
     "takes away": (
+        '<h1>Form</h1><p><label>Who <input id="who" autocomplete="off"></label></p>'
+        "<script>0</script><script>"
         "if (performance.getEntriesByType('navigation')[0].type === 'reload')"
-        " document.getElementById('who').remove();"
+        " document.getElementById('who').remove();</script>"
     ),
-    "draws anew": (
-        "const fresh = document.createElement('input');"
-        " fresh.id = 'who'; fresh.autocomplete = 'off'; fresh.className = 'drawn';"
-        " document.getElementById('who').replaceWith(fresh);"
+    "draws": (
+        '<h1>Form</h1><p id="line"></p><script>0</script><script>'
+        "document.getElementById('line').innerHTML ="
+        ' \'<label>Who <input id="who" autocomplete="off"></label>\';</script>'
     ),
 }
 
 
-@pytest.mark.parametrize("script", SCRIPTS)
-def test_a_field_a_page_script_takes_away_or_draws_anew_keeps_its_words(
+@pytest.mark.parametrize("script", SCRIPTED_FIELDS)
+def test_a_field_a_page_script_takes_away_or_draws_keeps_its_words(
     browser, serve, script
 ):
     """Words typed into a field come back after the user's reload into the field a page's
-    script draws anew as the page loads, and join the page's own draft where the script
-    takes the field away."""
-    source = leaf_page("Restarted", SCRIPTED_FIELD.replace("{script}", SCRIPTS[script]))
+    script draws as the page loads, after the document first looked for it, and join the
+    page's own draft where the script takes the field away."""
+    source = leaf_page("Restarted", SCRIPTED_FIELDS[script])
     page = open_page(browser, live_url(serve(source)))
     page.get_by_label("Who").fill("Ada")
     page.evaluate("document.activeElement.blur()")
     page.reload()
     wait_until_ready(page)
-    if script == "draws anew":
+    if script == "draws":
         expect(page.get_by_label("Who")).to_have_value("Ada")
     expect(panel_field(page)).to_have_js_property(
         "value", "Who: Ada" if script == "takes away" else ""
@@ -1372,9 +1370,7 @@ def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(
     ).to_be_visible()
     expect(page.locator('[name="who"]')).to_have_value("Grace")
     expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator("#notes p")).to_have_text(
-        ["Notes for Monday", "Two"]
-    )
+    expect(page.locator("#notes p")).to_have_text(["Notes for Monday", "Two"])
     page.wait_for_function(
         f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
     )

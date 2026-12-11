@@ -108,8 +108,6 @@ const ResolvedHostReport = Schema.Struct({
 });
 
 
-const HOST_TOKEN = /^[a-z0-9-]+$/;
-
 const mergeHostReports = (
   tag        ,
   collected                                ,
@@ -123,10 +121,7 @@ const mergeHostReports = (
     if (!report) continue;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
-        if (
-          !name.startsWith(attrPrefix) ||
-          !HOST_TOKEN.test(name.slice(attrPrefix.length))
-        ) {
+        if (!name.startsWith(attrPrefix)) {
           error ??= `MarkHost: host attribute "${name}" must match ${attrPrefix}*`;
           continue;
         }
@@ -137,10 +132,7 @@ const mergeHostReports = (
     }
     if (report.style) {
       for (const [prop, value] of Object.entries(report.style)) {
-        if (
-          !prop.startsWith(stylePrefix) ||
-          !HOST_TOKEN.test(prop.slice(stylePrefix.length))
-        ) {
+        if (!prop.startsWith(stylePrefix)) {
           error ??= `MarkHost: host style property "${prop}" must match ${stylePrefix}*`;
           continue;
         }

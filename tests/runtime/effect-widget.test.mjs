@@ -4174,12 +4174,8 @@ test("MarkHost refuses attrs and styles outside the widget's tag prefix inside t
       view: (h) => contents(h, [MarkHost(h, { key: "host", props: entry.props })]),
     });
     const badTag = registerWidget(`lf-bad-mark-${++tags}`, BadWidget);
-    const errors = [];
     const mounted = mountMarkup(`<${badTag} id="bad-${tags}"></${badTag}>`, {
-      onError: (e) => {
-        e.preventDefault();
-        errors.push(e);
-      },
+      onError: (e) => e.preventDefault(),
     });
     try {
       await settled();

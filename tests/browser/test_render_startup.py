@@ -70,4 +70,6 @@ def test_a_closed_page_reports_closure_calmly(browser, serve):
     expect(page.locator(".lf-fp-leaf")).not_to_have_attribute(
         "data-lf-tone", re.compile(r".+")
     )
+    # Failed reads recur on the page's clock until it closes.
+    page.close()
     consume_browser_errors(page, "net::ERR")

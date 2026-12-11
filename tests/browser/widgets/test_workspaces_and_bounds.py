@@ -1134,6 +1134,8 @@ def test_the_next_line_after_a_scroll_up_leaves_the_reader_where_the_page_put_th
         page.mouse.wheel(0, -300)
     else:
         page.keyboard.press(aim)
+    # Firefox may dispatch the wheel after `mouse.wheel` returns.
+    page.wait_for_function("() => window.firstUpdate")
     update = page.evaluate("() => window.firstUpdate")
     assert update["after"] <= update["before"] + 1, update
 

@@ -937,10 +937,8 @@ const pushes = new Map<HTMLElement, number>();
 let pass = 0;
 let came = new Map<Node, number>();
 
-// Read a stale band when `watchScrolls` hears a scroll into it. Leaf hears its own
-// instant scroll writes in their task (`setScroll`). The browser can paint before
-// delivering a scroll event for a scroll off the main thread, to native focus during
-// rendering, or by another script's write in a frame callback or resize delivery.
+// Read a stale band when `watchScrolls` hears a scroll into it, which may come after the
+// browser has painted that scroll (the header).
 function refreshWindow() {
   const top = scrollY;
   if (

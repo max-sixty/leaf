@@ -730,16 +730,30 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(browserScrolls(moving.box), false);
   assert.equal(readerScrolls(moving.box), false);
-  // Where the browser may have applied the input's scroll before the input was heard,
-  // as Chromium can a wheel's, the input found the box where the page last heard it, so
-  // the end of that scroll ends the reader's sequence.
+  // Where the browser may have applied a wheel's scroll before the wheel was heard, as
+  // Chromium can, a wheel the box moved the way of found it where the page last heard
+  // it, so the end of that scroll ends the reader's sequence.
   moving.box.dispatchEvent(new window.Event("scroll"));
   moving.box.dispatchEvent(new window.Event("scrollend"));
   moving.box.scrollTo({ top: 200 });
-  startReaderScroll(moving.box, true);
+  startReaderScroll(moving.box, { top: 100, left: 0 });
   assert.equal(browserScrolls(moving.box), true);
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(browserScrolls(moving.box), false);
+  // A wheel up can't have carried the box down, so a move down the page has yet to hear
+  // of was a script's, and the wheel found the box where it stands: that move's
+  // `scrollend` ends nothing of the reader's.
+  moving.box.dispatchEvent(new window.Event("scroll"));
+  moving.box.dispatchEvent(new window.Event("scrollend"));
+  moving.box.scrollTo({ top: 260 });
+  startReaderScroll(moving.box, { top: -100, left: 0 });
+  moving.box.dispatchEvent(new window.Event("scroll"));
+  moving.box.dispatchEvent(new window.Event("scrollend"));
+  assert.equal(readerScrolls(moving.box), true);
+  moving.box.scrollTo({ top: 160 });
+  moving.box.dispatchEvent(new window.Event("scroll"));
+  moving.box.dispatchEvent(new window.Event("scrollend"));
+  assert.equal(readerScrolls(moving.box), false);
   // A key's scroll comes after the key, so the key found the box where it stands, even
   // where a script's write put it there unheard: that write's own `scroll` and
   // `scrollend` end nothing of the reader's, and the end of the key's scroll does.

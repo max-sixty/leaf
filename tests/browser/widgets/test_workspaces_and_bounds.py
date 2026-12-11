@@ -1067,73 +1067,68 @@ STREAMED_LOG_PAGE = leaf_page(
     + "</p></div>",
 )
 
-# The page's script moves the log a stream feeds to its end from a frame callback, as
-# a page's "Latest" control or its own follower does, and goes on adding an entry in
-# each frame after it, as a page that batches what arrives into its frames does. The
-# browser tells the page of the move by a `scroll` event at the next rendering update,
-# ahead of that frame's entry, so the page records whether the key the test presses
-# next came before that event, the order the test is about.
-SCRIPT_MOVES_TO_END = """() => new Promise((moved) => {
-  const log = document.getElementById('log');
-  const order = (window.lfOrder = []);
-  log.addEventListener('scroll', () => order.push('scroll'), {once: true});
-  addEventListener('keydown', () => order.push('key'), {capture: true, once: true});
-  window.lfStream = new Promise((done) => {
-    let n = 0;
-    const entry = () => {
-      log.append(Object.assign(document.createElement('p'),
-        {textContent: `Streamed ${n}`}));
-      if (++n < 30) requestAnimationFrame(entry); else done();
-    };
-    requestAnimationFrame(() => {
-      log.scrollTop = log.scrollHeight;
+# The page's own script jumps the log from earlier history to its end, as a "Latest"
+# control does, in the task of the reader's next key or wheel and before Leaf hears that
+# input: its listeners are registered before Leaf's (`open_page`'s `init_script`), so
+# the browser has yet to tell the page of the jump as Leaf hears the input. From the
+# jump on, an entry arrives in each frame, as on a page that batches what arrives into
+# its frames, and the page awaits the last as `lfStream`.
+JUMP_TO_LATEST = """(() => {
+  const jump = () => {
+    if (!window.lfJumpArmed) return;
+    window.lfJumpArmed = false;
+    const log = document.getElementById('log');
+    log.scrollTop = log.scrollHeight;
+    window.lfJumpedTo = log.scrollTop;
+    window.lfStream = new Promise((done) => {
+      let n = 0;
+      const entry = () => {
+        log.append(Object.assign(document.createElement('p'),
+          {textContent: `Streamed ${n}`}));
+        if (++n < 20) requestAnimationFrame(entry); else done();
+      };
       requestAnimationFrame(entry);
-      moved();
     });
-  });
-})"""
+  };
+  addEventListener('keydown', jump, {capture: true});
+  addEventListener('wheel', jump, {capture: true, passive: true});
+})()"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_up_just_after_a_script_moves_a_log_to_its_end_takes_the_reader_up(
-    engine, request, serve
+@pytest.mark.parametrize("aim", ["PageUp", "wheel"])
+def test_a_scroll_up_as_a_script_jumps_a_log_to_its_end_takes_the_reader_up(
+    firefox_browser, serve, aim
 ):
-    """A page's script moves a log a stream feeds to its end, and the reader presses
-    PageUp before the browser has told the page of that move. PageUp takes them a page
-    up from the end, and the entries that stream in after leave them there. Firefox
-    applies a key's scroll a frame or more after the key, and Leaf's keeper of the log's
-    end writes nothing from the key until that scroll ends (dom/scrolling.js,
-    `aimScroll`). Taken as starting where the page last heard the log stand, before the
-    script's move, the key's scroll would end at that move's own `scrollend`, and the
-    keeper's write of the end for the next entry would cancel PageUp. A trial whose key
-    comes after the move's `scroll` event is no case of this, and each run needs one
-    that is."""
+    """A page's script jumps a log a stream feeds from earlier history to its end, and the
+    reader presses PageUp or wheels up before the browser has told the page of the jump.
+    The reader ends above where the jump put them while entries go on arriving. Firefox
+    applies a key's or a wheel's scroll a frame or more after the input, and Leaf's
+    keeper of the log's end writes nothing from the input until that scroll ends
+    (dom/scrolling.js, `aimScroll`). Taken as starting where the page last heard the log
+    stand, before the jump, the input's scroll would end at the jump's own `scrollend`,
+    and the keeper's write of the end for the next entry would cancel it."""
     page = open_page(
-        request.getfixturevalue(engine), live_url(serve(STREAMED_LOG_PAGE))
+        firefox_browser,
+        live_url(serve(STREAMED_LOG_PAGE)),
+        init_script=JUMP_TO_LATEST,
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 900)
     log = page.locator("#log")
     log.focus()
-    room = log.evaluate("log => log.clientHeight")
-    trials = []
-    for _ in range(6):
-        log.evaluate("log => log.scrollTo({top: 20, left: 0, behavior: 'instant'})")
-        scroll_settled(page, "#log")
-        page.evaluate(SCRIPT_MOVES_TO_END)
-        page.keyboard.press("PageUp")
-        page.evaluate("() => window.lfStream")
-        scroll_settled(page, "#log")
-        trials.append(
-            {
-                "short": log.evaluate(
-                    "log => log.scrollHeight - log.clientHeight - log.scrollTop"
-                ),
-                "order": page.evaluate("() => window.lfOrder"),
-            }
-        )
-    assert any(trial["order"][0] == "key" for trial in trials), trials
-    assert all(trial["short"] > room / 2 for trial in trials), trials
+    log.evaluate("log => log.scrollTo({top: 20, left: 0, behavior: 'instant'})")
+    scroll_settled(page, "#log")
+    page.evaluate("() => { window.lfJumpArmed = true; }")
+    if aim == "wheel":
+        box = log.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, -300)
+    else:
+        page.keyboard.press(aim)
+    page.evaluate("() => window.lfStream")
+    scroll_settled(page, "#log")
+    stood = log.evaluate("log => ({top: log.scrollTop, jumped: window.lfJumpedTo})")
+    assert stood["top"] < stood["jumped"] - 100, stood
 
 
 def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(

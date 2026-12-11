@@ -639,11 +639,13 @@ def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, s
     assert hints(during=True) == after
 
 
-# A page's own component whose open shadow root scrolls the links slotted into it, as a
-# carousel or a list a page's script builds does, three of its ten links in view.
+# A page's own component whose open shadow root scrolls what is slotted into it, as a
+# carousel or a list a page's script builds does: a paragraph of prose that fills its
+# box, then ten links.
 SLOTTED_STRIP = leaf_page(
     "slotted links",
     '<h1 id="t">Slotted</h1><div id="strip">'
+    '<p style="margin: 0; block-size: 120px">Prose before the links.</p>'
     + "".join(
         f'<p style="margin: 0; line-height: 40px"><a id="link{n}" href="#t">'
         f"Link {n}</a></p>"
@@ -654,11 +656,13 @@ SLOTTED_STRIP = leaf_page(
 
 
 def test_go_to_follows_the_shadow_scroller_its_slotted_links_scroll_in(browser, serve):
-    """With Go-to armed, the page's own script scrolls a box in its component's shadow
-    tree, carrying the links slotted into it. Once that scroll settles, the map names
-    the links the box now shows and none it carried out of view, as it does after a
-    scroll of the page. The box's scroll events stay inside the shadow tree, so a map
-    that heard only the document's scrolls kept codes for the links it had read."""
+    """With Go-to armed over a component whose shadow tree shows only prose, the page's
+    own script scrolls the component's box to three of the links slotted into it, and
+    later to three others. Once each scroll settles, the map names the links the box
+    then shows and none it carried out of view, as it does after a scroll of the page.
+    The box's scroll events stay inside the shadow tree, so a map that heard only the
+    document's scrolls kept the codes it had read, and one that heard only the trees of
+    the links it had found in view heard nothing here."""
     page = open_page(browser, serve(SLOTTED_STRIP))
     page.evaluate(
         """() => { document.getElementById('strip').attachShadow({mode: 'open'})
@@ -679,14 +683,21 @@ def test_go_to_follows_the_shadow_scroller_its_slotted_links_scroll_in(browser, 
         )
 
     rendered(page)
-    assert named_links() == ["link0", "link1", "link2"]
-    page.evaluate(
-        """() => document.getElementById('strip').shadowRoot
-          .getElementById('box').scrollTop = 6 * 40"""
-    )
-    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="link6"]')).to_have_count(1)
-    rendered(page)
-    assert named_links() == ["link6", "link7", "link8"]
+    assert named_links() == []
+    for top, in_view in [
+        (120, ["link0", "link1", "link2"]),
+        (360, ["link6", "link7", "link8"]),
+    ]:
+        page.evaluate(
+            """top => document.getElementById('strip').shadowRoot
+              .getElementById('box').scrollTop = top""",
+            top,
+        )
+        expect(
+            page.locator(f'{CHIPS}[data-lf-go-to-target="{in_view[0]}"]')
+        ).to_have_count(1)
+        rendered(page)
+        assert named_links() == in_view
 
 
 def test_a_page_target_s_hint_is_never_drawn_on_the_panel(browser, serve):

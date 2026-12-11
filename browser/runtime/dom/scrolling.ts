@@ -317,7 +317,10 @@ export function aimScroll(box: Element, event: Event) {
   if (scrollKeyLast) keyScrolled.add(box);
   else keyScrolled.delete(box);
   const was = readerScrolls(box) ? asked.get(box) : undefined;
-  const { top } = startReaderScroll(box, event instanceof WheelEvent);
+  const { top } = startReaderScroll(
+    box,
+    event instanceof WheelEvent ? { top: event.deltaY, left: event.deltaX } : undefined,
+  );
   // A wheel heads down or up where it moves that way more than across, as a trackpad's
   // scroll down does though it drifts across a little. The keeper's write of the end
   // then costs the reader that drift, and holding the end for it would leave a log

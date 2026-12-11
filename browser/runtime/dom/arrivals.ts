@@ -722,17 +722,20 @@ export function holdScroll(box: Element): (landed?: boolean) => void {
 // sequence, and in Firefox, which applies the key's scroll a frame or more later, a
 // keeper's write of a log's end meanwhile cancelled PageUp.
 //
-// Chromium can apply a wheel's scroll before it dispatches the wheel (`early`), so a
-// wheel found the box where the page last heard it stand (`heardAt`). Read from where
-// the box stands, the wheel's own `scrollend` would end nothing, leaving the box the
-// browser's for the quiet spell after its scroll ended. A move the page has yet to hear
-// of is then the wheel's or layout's, or a script's, whose `scrollend` ends the wheel's
-// sequence before the wheel moves the box. A clamp keeps the box's end where the page
-// last heard it, so its `scrollend` still ends nothing of the reader's.
+// Chromium can apply a wheel's scroll before it dispatches the wheel, so a wheel whose
+// way (`wheel`, its deltas) agrees with the move from where the page last heard the box
+// stand (`heardAt`) to where it stands found the box at the heard offset. Read from
+// where the box stands, that wheel's own `scrollend` would end nothing, leaving the box
+// the browser's for the quiet spell after its scroll ended. A move the wheel can't
+// explain, as a wheel up can't explain a box carried down, is a script's or layout's,
+// and the wheel found the box where it stands, as a key does: in Firefox a log a script
+// had jumped to its end otherwise lost the wheel up to its keeper. A clamp that carries
+// the box up keeps its end where the page last heard it, so its `scrollend` ends
+// nothing of a wheel up either.
 // It returns where the input found the box.
 export function startReaderScroll(
   box: Element,
-  early: boolean = false,
+  wheel?: { top: number; left: number },
 ): {
   top: number;
   left: number;
@@ -740,9 +743,16 @@ export function startReaderScroll(
 } {
   placed.delete(box);
   const now = standing(box);
-  const heard = early ? heardAt.get(box) : undefined;
+  const heard = wheel && heardAt.get(box);
+  const along = (moved: number, by: number) =>
+    !moved || Math.sign(moved) === Math.sign(by);
   const found =
-    heard && (heard.top !== now.top || heard.left !== now.left) ? heard : now;
+    heard &&
+    (heard.top !== now.top || heard.left !== now.left) &&
+    along(now.top - heard.top, wheel.top) &&
+    along(now.left - heard.left, wheel.left)
+      ? heard
+      : now;
   sequenceIn(box).reader = found;
   inSequence(box);
   return found;

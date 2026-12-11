@@ -66,12 +66,7 @@ import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
-import {
-  hearScrollsAround,
-  scrollDrawn,
-  scrolling,
-  watchScrollEnds,
-} from "../../dom/arrivals.js";
+import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { nextFrame } from "../../lib/frame-pass.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
@@ -888,17 +883,13 @@ export function createHintSession<C extends { code: string }>({
 
   // Every way the map is replaced whole puts the user back at its head, with no letters
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
-  // than about the map (dom/arrivals.js, `scrolling`). A member drawn in a shadow tree,
-  // as a link slotted into a page's component is, moves with that tree's scrollers,
-  // whose scroll events stay in the tree, so the map hears them (`hearScrollsAround`)
-  // and is read again when one of their scrolls settles too (`mount`).
+  // than about the map (dom/arrivals.js, `scrolling`).
   function hold(found: C[]) {
     typed.set("");
     walkAt.set(-1);
     stale = false;
     seating = null;
     candidates = found;
-    for (const member of found) hearScrollsAround(identity(member));
     mapped.set(found.filter(kept));
     return found;
   }
@@ -1240,8 +1231,8 @@ export function createHintSession<C extends { code: string }>({
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
   // so the map is read again once the scroll settles and the browser has drawn where it
   // left the page: the runtime's own scroll ends before the update that moves what is
-  // anchored to the page (`arm`). Only while armed: what the page's own repaint door says holds
-  // at every scroll position, no list's membership moving with the page.
+  // anchored to the page (`arm`). Only while armed: what the page's own repaint door
+  // says holds at every scroll position, no list's membership moving with the page.
   function mount() {
     documentRuntime.registry.subscribe(quickShortcutsAtom, () => invalidate());
     watchScrollEnds(() => {

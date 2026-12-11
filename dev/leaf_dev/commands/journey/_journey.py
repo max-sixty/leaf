@@ -47,7 +47,7 @@ A comment's `milestones` are those `leaf-dev logs response-times` reads for it
 target and either end is timed on one clock, the page server's. A website's page
 directory is out of the journey's reach, so there it reads the log the page serves,
 which says nothing of when a revision was published.
-In Chrome the browser also sees the POST's answer and the reply showing, in the
+In Chrome the browser also sees the comment admitted and the reply showing, in the
 floating panel's view of its thread or on its card at its passage, which the page
 records itself (`shown_reply`); `sinceSendMs` reads those from the
 send. Where the journey runs the agent itself, `page_timings` also splits each reply
@@ -140,6 +140,7 @@ from leaf_dev.website import (
     load_presented,
     read_state,
     said,
+    sent_gesture,
 )
 
 # A turn's wait ends at `TURN_PATIENCE` unless the page says a turn is still working on
@@ -506,53 +507,29 @@ def send_comment(
 ) -> dict:
     """Write `text` (`write_comment`), send it, and return the admitted comment."""
     box = write_comment(session, text)
-    return send_written(session, box, text, profile, clock)
+    return send_written(session, box, profile, clock)
 
 
 def send_written(
-    session: Session, box: Locator, text: str, profile: AgentProfile, clock: str | None
+    session: Session, box: Locator, profile: AgentProfile, clock: str | None
 ) -> dict:
-    """Send the comment `text` written in `box` and return it, admitted. The send is
-    timed from `clock`, a page expression returning the time, where one is given;
-    `profile` records it."""
-    page, url = session.page, session.url
+    """Send the comment written in `box` and return it once a state read shows it
+    admitted (`sent_gesture`). The send is timed from `clock`, a page expression
+    returning the time, where one is given; `profile` records it."""
+    page = session.page
     box.focus()
     if clock is not None:
         profile.started = time.monotonic()
         profile.visible_reply_started_ms = page.evaluate(clock)
-    with page.expect_response(
-        lambda response: (
-            response.url.split("?")[0].endswith("/api/event")
-            and response.request.method == "POST"
-            # A bookkeeping send (`seen`, `read`) can go out beside the comment;
-            # only a gesture carries the attempt that names it.
-            and "attempt" in (response.request.post_data_json or {})
-        )
-    ) as response_info:
-        box.press("ControlOrMeta+Enter")
-    posted = response_info.value
-    check(posted.ok, f"{url} rejected the comment ‘{text}’")
-    profile.reference = posted.headers.get("leaf-session-reference")
-    profile.acknowledge()
-    # Read the admitted event from state rather than the intercepted response body,
-    # which Playwright can wait on forever once the page has consumed it.
-    accepted = read_state(
-        session.context.request,
+    comment, read = sent_gesture(
+        page,
         session.state_url,
+        lambda: box.press("ControlOrMeta+Enter"),
         headers=session.headers,
-    ).json()
-    profile.observe(accepted)
-    assert posted.request.post_data_json is not None
-    attempt = posted.request.post_data_json["attempt"]
-    comment = next(
-        (
-            event
-            for event in accepted.get("events", [])
-            if event.get("attempt") == attempt
-        ),
-        None,
     )
-    comment = check(comment, f"{url} did not return the comment ‘{text}’")
+    profile.reference = read.headers.get("leaf-session-reference")
+    profile.acknowledge()
+    profile.observe(read.json())
     profile.event_ids.append(comment["id"])
     if session.after_post is not None:
         session.after_post(comment)
@@ -1398,7 +1375,7 @@ class BrowserEnd:
         def send() -> tuple[str, AgentProfile]:
             profile = AgentProfile()
             profile.ask_count = 1
-            comment = send_written(self.session, box, text, profile, "Date.now()")
+            comment = send_written(self.session, box, profile, "Date.now()")
             return comment["id"], profile
 
         return send

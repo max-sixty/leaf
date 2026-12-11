@@ -87,7 +87,6 @@
    wait over presenting each draw. */
 
 import { registry } from "../../state/registry.js";
-import { reachScrollers } from "../../dom/reach.js";
 import { queryAllUnder } from "../../dom/shadow.js";
 import { closedOver, composedParentNode } from "../../lib/shadow-tree.js";
 import { keeps } from "../../lib/keeps.js";
@@ -172,8 +171,6 @@ export function createDataProjection({ invalidateDom }                          
     queueMicrotask(() => {
       dataPaintQueued = false;
       const shown = [...changedRoots].some((changed) => !closedOver(changed));
-      for (const changed of changedRoots)
-        if (changed.isConnected) reachScrollers(changed);
       changedRoots.clear();
       if (shown) void invalidateDom();
       else if (!closedPaintOwed) {

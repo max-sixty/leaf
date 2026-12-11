@@ -98,6 +98,14 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 .lf-error pre {
   margin: 8px 0 0;
 }
+/* A failed widget's unsent words, beneath its failure (`SeatDrafts`,
+ * runtime/host/widget-seat.js): the user's prose in the box's own face, its line breaks
+ * kept and its long lines wrapped inside the box. */
+.lf-unsent {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* A key badge has one face in the document, in the chrome, and in declared shadow
    trees: a binding's steps, a transient hint code, and a control's binding seat all
    wear it, in a text box, a preview and a menu alike. The user chose this one face

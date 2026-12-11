@@ -2047,8 +2047,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Preview")
                 .attr("aria-labelledby", previewTabId)
                 .attr("data-lf-view", "")
-                .pipe(asReadingRegion({ name: "" }))
-                .attr("data-lf-bound", bound)
+                .pipe(asReadingRegion({ name: "", bound }))
                 .attr("tabindex", isPreview ? "0" : "-1")
                 .children(
                   preview === "html"
@@ -2074,8 +2073,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Source")
                 .attr("aria-labelledby", sourceTabId)
                 .attr("data-lf-view", "")
-                .pipe(asReadingRegion({ name: "" }))
-                .attr("data-lf-bound", bound)
+                .pipe(asReadingRegion({ name: "", bound }))
                 .attr("tabindex", isPreview ? "-1" : "0")
                 .attr(
                   "style",

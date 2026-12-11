@@ -1038,11 +1038,12 @@ test("commentBoundary stays in the layout viewport across visual-viewport change
 test("commentAttachment resolves a bounded block's enclosing scroller and commentBoundary cuts only once at crosses it", async (t) => {
   const { commentAttachment } =
     await import("/runtime/annotations/annotation-overlay/comment-placement.js");
-  const { holdArrivingBounds } = await import("/runtime/readings/bounds.js");
+  const { holdBound } = await import("/runtime/readings/bounds.js");
+  const { registerReadingRegion } =
+    await import("/runtime/readings/reading-regions.js");
   const { carriersOf, enclosingScroller, scrollChainOf, scrollersOf } =
     await import("/runtime/readings/scroll-containers.js");
   const { carried } = await import("/runtime/dom/geometry.js");
-  holdArrivingBounds();
 
   const blockEl = document.createElement("div");
   blockEl.id = "bounded-unit-test";
@@ -1085,10 +1086,17 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   blockEl.checkVisibility = () => true;
   childEl.checkVisibility = () => true;
 
-  // Flush the bound hold so boundedBlockOf(blockEl) knows blockEl.
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Hold the block as the view that draws it does, so boundedBlockOf(blockEl) knows it.
+  const letGo = holdBound(blockEl, "start", (box) =>
+    registerReadingRegion({
+      id: "lf-region:bounded-unit-test:bound",
+      host: blockEl,
+      body: box,
+    }),
+  );
 
   t.after(() => {
+    letGo();
     blockEl.remove();
     if (origDocWidth)
       Object.defineProperty(document.documentElement, "clientWidth", origDocWidth);

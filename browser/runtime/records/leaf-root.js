@@ -33,9 +33,8 @@ import {
 
 } from "../state/registry.js";
 import { holdRendering } from "../base/rendering.js";
-import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
-import { pageLinks } from "./page-markdown.js";
+import { markdownSource } from "./page-markdown.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -107,7 +106,7 @@ const sameMarkup = (held        , value        , roots       ) =>
   unrootedMarkup(held, heldRoots(roots), roots.pageRoot) ===
   unrootedMarkup(value, roots.arriving, roots.pageRoot);
 
-// A declared Markdown body's `<pre>` drawn as its formatted HTML rendering.
+// A declared Markdown body's `<pre>` drawn as the elements its words render to.
 export const markdownBody = (pre         , key        )                       => {
   const holder = pre.parentElement;
   if (pre.localName !== "pre" || !holder) return null;
@@ -117,8 +116,7 @@ export const markdownBody = (pre         , key        )                       =>
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: Object.freeze([]),
-    markup: renderMarkdown(words, pageLinks, false),
+    children: markdownSource(words, key),
   });
 };
 

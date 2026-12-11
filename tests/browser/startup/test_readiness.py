@@ -44,7 +44,6 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.page_code import run_page_code
 from leaf.source.render_checks import asked_again, wait_until_ready
@@ -345,38 +344,6 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
     expect_obligations_answered(page, "1/1")
     expect_panel_offers(page, "blanket:accept", offered=False)
-
-
-def test_comments_wait_for_the_first_log_to_be_renderable(browser, serve):
-    """Receiving state is not readiness while its message renderer is still loading."""
-    url = serve(SHORT_SUGGESTION)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "id": "c1",
-            "author": "user",
-            "text": "A preloaded **comment**",
-        },
-    )
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/vendor/markdown-it.esm.js", lambda route: held.append(route))
-    with page.expect_request("**/vendor/markdown-it.esm.js"):
-        page.goto(url, wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    assert held, "the positive control did not hold the Markdown renderer"
-
-    rows = page.locator(f"{panel_view('threads')} .lf-fp-thread")
-    open_threads(page)
-    expect(rows).to_have_count(0)
-
-    held.pop(0).continue_()
-    wait_until_ready(page)
-    expect(rows).to_have_count(1)
-    view = open_panel_thread(page, "c1")
-    expect(view.locator(".lf-msg-body strong")).to_have_text("comment")
 
 
 def test_an_unavailable_first_poll_releases_a_useful_page(browser, serve):

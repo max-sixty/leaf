@@ -812,7 +812,7 @@ export function createFieldPreview(
   }
 
   // A field that edits a Markdown body in place reads its words as the body does, as a
-  // file (lib/markdown.js, `paintMarkdown`), where a line break among a paragraph's words,
+  // file (lib/markdown.js, `renderMarkdown`), where a line break among a paragraph's words,
   // in a code span or a link's destination as anywhere else, is a space, and only a
   // hard break's is a line. Each such break, with the spaces ending its line and the
   // next line's markers and indent, stands as one space the caret steps over, and
@@ -870,8 +870,8 @@ export function createFieldPreview(
     return found;
   }
 
-  // The draft is read by the renderer that will send it (`loadFieldEditor` awaits
-  // `loadMarkdown`), so the preview styles exactly what the message will: the same
+  // The draft is read by the renderer that will send it (lib/markdown.js), so the
+  // preview styles exactly what the message will: the same
   // constructs, the same links. The styling is taken again when the reading or selection
   // changes, except that non-empty `select.pointer` transactions hold the current
   // decorations during mouse drags so lines do not reflow under the pointer; `mouseup`

@@ -60,7 +60,6 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
         open: false,
         shown: first,
         printing: null,
-        markdown: false,
       });
     },
     { kept: kept(true) },
@@ -74,7 +73,6 @@ test("a notice announcing held news opens onto it rather than closing", () =>
         open: true,
         shown: [row("b"), ...first],
         printing: null,
-        markdown: false,
       });
     },
     { kept: kept(true) },

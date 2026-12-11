@@ -124,11 +124,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress, PRESS } from "/runtime/lib/keys.js";
-import {
-  loadMarkdown,
-  markdownFileFragment,
-  markdownSourceOffset,
-} from "/runtime/lib/markdown.js";
+import { markdownFileFragment, markdownSourceOffset } from "/runtime/lib/markdown.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
@@ -1560,10 +1556,6 @@ class Readings {
     const binding = typeof value === "string" ? null : (value?.key ?? null);
     try {
       if (language) await ensureSyntaxLanguage(language);
-      if (preview === "markdown") {
-        let failure;
-        if (!(await loadMarkdown((error) => (failure = error)))) throw failure;
-      }
       // A document the page shows draws at once; one it doesn't, as in a closed tab,
       // first draws once the page has presented (`drawLater`), and this draw completes
       // without it: the page counts the draws as an arrival. Drawn in page order, a

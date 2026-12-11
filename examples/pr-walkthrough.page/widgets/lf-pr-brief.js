@@ -1,6 +1,6 @@
 /* The review packet draws the forge facts from its bound value. The article's key
- * retains its nodes across updates to the same pull request. Once the Markdown is
- * ready, the committed article reports the exact delivery it drew for comments. */
+ * retains its nodes across updates to the same pull request. The committed article
+ * reports the exact delivery it drew for comments. */
 import {
   Component,
   Effect,
@@ -9,10 +9,9 @@ import {
   Mount,
   Schema,
   Stream,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { loadMarkdown, markdownReady, renderMarkdown } from "/runtime/lib/markdown.js";
+import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 
@@ -41,9 +40,6 @@ const PullRequest = Schema.Struct({
 const Value = Schema.NullOr(PullRequest).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
-const Message = UiSchema.TaggedEnum({
-  Prepared: { value: Value, ready: Schema.Boolean },
-});
 const TONES = new Map([
   ["passed", "ok"],
   ["success", "ok"],
@@ -51,45 +47,18 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// A bound delivery redraws without sending an update message. The Mount starts the
-// parser when a value first arrives and retries on the next delivery after a failure.
-// Its pending task follows the latest delivery through the committed report and code
-// dressing, and leaves with the root.
+// A bound delivery redraws without sending an update message. The Mount reports each
+// delivery the view drew, and holds the page's presentation while its code dresses.
 const Present = Mount.makeStream(
   "PresentPrBrief",
-  { args: { value: Value, drawable: Schema.Boolean } },
+  { args: { value: Value } },
   (/** @type {HTMLElement} */ node, _args, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
+    Stream.mapEffect(changes, ({ value }) =>
+      Effect.sync(() => {
         const host = /** @type {HTMLElement} */ (node.closest("lf-pr-brief"));
-        /** @type {PromiseWithResolvers<void> | undefined} */
-        let pending;
-        yield* Effect.addFinalizer(() => Effect.sync(() => pending?.resolve()));
-
-        return Stream.switchMap(changes, ({ value, drawable }) =>
-          Stream.fromEffect(
-            Effect.gen(function* () {
-              if (!drawable) {
-                if (!pending) {
-                  pending = Promise.withResolvers();
-                  host.dispatchEvent(new PendingTaskEvent(pending.promise));
-                }
-                const ready = yield* Effect.promise(() => loadMarkdown());
-                return Message.Prepared({ value, ready });
-              }
-
-              host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-              const dressed = value ? dressCode(node) : undefined;
-              if (pending) {
-                pending.resolve(dressed);
-                pending = undefined;
-              } else if (dressed) {
-                host.dispatchEvent(new PendingTaskEvent(dressed));
-              }
-              return Component.noop;
-            }),
-          ),
-        );
+        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+        if (value) host.dispatchEvent(new PendingTaskEvent(dressCode(node)));
+        return Component.noop;
       }),
     ),
 );
@@ -100,29 +69,20 @@ const PrBrief = Html.component({
     ...widgetProps,
     value: Schema.optional(Value),
   }),
-  model: Schema.Struct({ ready: Schema.Boolean, failedFor: Value }),
-  message: Message,
+  model: Schema.Null,
+  message: Schema.Never,
 }).make({
-  init: () => ({ ready: markdownReady(), failedFor: null }),
-  update: {
-    Prepared: ($, { ready, value }) =>
-      $.set({ ready, failedFor: ready ? null : value }),
-  },
-  view: (h, model) => {
+  init: () => null,
+  update: {},
+  view: (h) => {
     const value = h.props.value ?? null;
-    // While the parser loads, keep the reserved height. If it fails, show escaped
-    // source for this delivery and let the next delivery attempt the load again.
-    const drawable = !value || model.ready || model.failedFor === value;
-    const drawing = h.div
-      .style({ display: "contents" })
-      .onMount(Present({ value, drawable }));
+    const drawing = h.div.style({ display: "contents" }).onMount(Present({ value }));
     if (!value)
       return drawing.children(
         h.p
           .attr("data-lf-datum", "unavailable")
           .children("Waiting for pull request data."),
       );
-    if (!drawable) return drawing;
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));

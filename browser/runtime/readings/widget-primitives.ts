@@ -56,8 +56,8 @@ export const DrawingScope = Html.component({
 
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,
- *  the failure view while it stands there (`failed`, the try of the widget it stands
- *  for, and the `reason` the widget's code or module threw), `"arrived"` and each
+ *  the failure view while it stands there (`failed`, the view's own number, and the
+ *  `reason` the widget's code or module threw), `"arrived"` and each
  *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
  *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
  *  one producer's landing is never credited to the input that began another's. */
@@ -264,6 +264,8 @@ const fixedElement = (node: SourceElement): SourceElement => {
     : sealed({ ...node, attrs, markup, children: sealed(children) });
 };
 
+let nextFailure = 0;
+
 /** The view that stands in a widget's place while its module failed to load or its
  *  code threw: Leaf's `.lf-error` box beside the widget's authored children, so a
  *  failure never hides authored content. The authored children stay readable, and their
@@ -276,20 +278,20 @@ export const SeatFailure = Html.component({
   name: "leaf/SeatFailure",
   props: Schema.Struct({
     tag: Schema.String,
-    attempt: Schema.Number,
     reason: Schema.Any,
     children: SourceNodes,
   }),
-  model: Schema.Null,
+  // The view's own number, which tells one standing failure from the next.
+  model: Schema.Number,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      report: (_model, props) => ({ failed: props.attempt, reason: props.reason }),
+      report: (model, props) => ({ failed: model, reason: props.reason }),
     },
   },
 }).make({
-  init: () => null,
+  init: () => ++nextFailure,
   update: {},
   view: (h) =>
     contents(h, [

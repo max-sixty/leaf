@@ -843,17 +843,17 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// The failure standing in the seat, which it tells the page of once: the failure view
-// standing for one try of the widget (`SeatInner`'s attempt), or a mark on `<tag>` that
-// Leaf refuses (`MarkHost`). Each lasts while its view or error stands, so a failure
-// that stands across readings is told once, and each try that fails is told, whatever
-// it threw.
+// The failure standing in the seat, which it tells the page of once: a failure view, by
+// its own number, or a mark on `<tag>` that Leaf refuses (`MarkHost`). Each lasts while
+// its view or error stands. A reading that leaves the failure as it was keeps its view,
+// so it is told once, and Effect UI draws a new view for each try that fails, and for
+// each load of the module that fails, whatever it threw.
 const failureStanding = (
   reports                               ,
   hostError               ,
 )                                                            => {
   const view = failureIn(reports);
-  if (view) return { key: `try ${view.failed}`, reason: view.reason };
+  if (view) return { key: `view ${view.failed}`, reason: view.reason };
   return hostError === null ? null : { key: `mark ${hostError}`, reason: hostError };
 };
 
@@ -1265,7 +1265,6 @@ const SeatInner = Html.component({
             ? SeatFailure(h, {
                 props: {
                   tag: node.tag,
-                  attempt: model.attempt,
                   reason: Cause.squash(result.cause),
                   children: authoredChildren,
                 },
@@ -1337,9 +1336,7 @@ const SeatRoot = Html.component({
         !waitingData &&
         !failureIn(reports) &&
         ($.model.rendered || canRenderNow($.reads.external, reports));
-      return rendered !== $.model.rendered || $.model.softFailure
-        ? $.evolve({ rendered: () => rendered, softFailure: () => null })
-        : $;
+      return $.evolve({ rendered, softFailure: null });
     },
     Drawn: ($, { detail }) =>
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),

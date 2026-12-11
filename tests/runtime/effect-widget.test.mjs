@@ -1404,9 +1404,9 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
   }
 });
 
-// A widget that throws what its input asks it to: the input value itself where it names
-// a `cause`, `null` for "null", a new `Error` with one message for any other string but
-// "good", and draws "good". `drawn` counts its views.
+// A widget whose view always throws: the input value itself where it is an object,
+// `null` for "null", and a new `Error` with one message for any other string. `drawn`
+// counts its views.
 let drawn = 0;
 const Thrower = Html.component({
   name: "Thrower",
@@ -1421,8 +1421,7 @@ const Thrower = Html.component({
     const value = h.props.value;
     if (value && typeof value === "object") throw value;
     if (value === "null") throw null;
-    if (value !== "good") throw new Error("cannot draw that");
-    return h.output.children("good");
+    throw new Error("cannot draw that");
   },
 });
 
@@ -1487,6 +1486,62 @@ test("each try of a widget that fails again reports its own failure, though the 
     assert.notEqual(errors[0], errors[1]);
   } finally {
     mountedTree.close();
+  }
+});
+
+// A widget whose module, once it loads, cannot start.
+const Unstartable = Html.component({
+  name: "Unstartable",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => {
+    throw new Error("cannot start");
+  },
+  update: {},
+  view: (h) => h.output.children("started"),
+});
+
+test("each widget of a tag reports the new failure when another seat's mount loads its module again", async () => {
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {Record<string, unknown[]>} */
+  const errors = { first: [], second: [] };
+  const mountOne = (/** @type {"first" | "second"} */ id) =>
+    mountMarkup(`<${tag} id="${tag}-${id}"><p>authored</p></${tag}>`, {
+      onError: (/** @type {Event} */ event) => {
+        errors[id].push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    });
+  const first = mountOne("first");
+  /** @type {ReturnType<typeof mountMarkup> | null} */
+  let second = null;
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(errors.first.length, 1);
+    assert.match(String(errors.first[0]), /module failed to load/);
+
+    // The next seat to mount the tag loads its module again, and this time the module
+    // loads but its component throws as it starts, in both widgets.
+    registerWidget(tag, Unstartable);
+    second = mountOne("second");
+    await whenApplicationPresented();
+    await settled();
+    await settled();
+    assert.equal(errors.second.length, 1);
+    assert.match(String(errors.second[0]), /cannot start/);
+    assert.equal(errors.first.length, 2);
+    assert.match(String(errors.first[1]), /cannot start/);
+    for (const host of [first.host, second.host])
+      assert.match(host.querySelector(".lf-error")?.textContent ?? "", /cannot start/);
+  } finally {
+    second?.close();
+    first.close();
   }
 });
 

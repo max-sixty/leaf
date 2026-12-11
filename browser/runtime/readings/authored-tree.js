@@ -58,7 +58,7 @@ import { computeDeclaredMarks,                      } from "./declared-marks.js"
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush,                    } from "./seat.js";
-import { ReadingRegion, ReadingRegions } from "./reading-regions.js";
+import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
 
@@ -629,7 +629,7 @@ const drawPlainElement = (
   // elements, so a node that changes between the two, as a formula edited into plain
   // code does, is drawn anew rather than patched under the markup a Mount dressed.
   const attrs = mergeSourceAttrs(node, overrides?.attrs);
-  const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+  const region = regionArgs(attrs);
   const element = h
     .el(node.tag)
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
@@ -652,13 +652,11 @@ const drawPlainElement = (
         ? CodeBlock({ markup: node.markup })
         : undefined;
   if (!dressing)
-    return region === undefined
-      ? drawn
-      : drawn.onMount(ReadingRegion({ name: region }));
+    return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {
     key: node.key,
     view: (regions) =>
-      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+      (region === undefined ? drawn : regions.region(drawn, region)).onMount(
         dressing         ,
       )         ,
   });

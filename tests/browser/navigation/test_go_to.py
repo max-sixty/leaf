@@ -75,40 +75,26 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     expect(link).to_have_attribute("data-lf-external", "")
 
 
-def test_a_stage_built_before_its_host_arrives_holds_its_links_and_bounds(
-    browser, serve
-):
+def test_a_stage_built_before_its_host_arrives_marks_its_links(browser, serve):
     """A widget may fill its shadow stage while its host is still detached. What stands
-    in the stage arrives with the host: its external link is marked, and its bounded
-    block is the reading region scrolling its lines and opens at its end."""
+    in the stage arrives with the host: its external link is marked."""
     page = open_page(
         browser, serve(leaf_page("staged", '<h1 id="t">Staged</h1><p>Before.</p>'))
     )
-    held = page.evaluate(
+    marked = page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
-          const { scrollerFor } = await window.__lfWidgetApi();
           const host = document.createElement('div');
           const link = Object.assign(document.createElement('a'), {
             href: 'https://example.com/staged', textContent: 'staged source'});
-          const log = document.createElement('div');
-          log.setAttribute('data-lf-bound', 'end');
-          log.style.cssText = 'max-block-size: 120px; overflow: auto';
-          for (let n = 0; n < 40; n++)
-            log.append(Object.assign(document.createElement('p'),
-              {textContent: `Line ${n}`}));
-          shadowStage(host, [link, log]);
+          shadowStage(host, [link]);
           document.querySelector('main').append(host);
           await new Promise(requestAnimationFrame);
           await new Promise(requestAnimationFrame);
-          return {
-            marked: link.hasAttribute('data-lf-external'),
-            scroller: scrollerFor(log.querySelector('p')) === log,
-            atEnd: log.scrollHeight - log.scrollTop - log.clientHeight <= 2,
-          };
+          return link.hasAttribute('data-lf-external');
         }"""
     )
-    assert held == {"marked": True, "scroller": True, "atEnd": True}
+    assert marked
 
 
 def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):

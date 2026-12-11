@@ -86,7 +86,7 @@ import { afterDraw } from "../readings/effect-root.js";
 import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush,                    } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
-import { ReadingRegions } from "../readings/reading-regions.js";
+import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -1615,14 +1615,14 @@ const SeatRoot = Html.component({
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.
-    const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+    const region = regionArgs(attrs);
     return ReadingRegions(h, {
       view: (regions) => {
         const host = seatElementFor(node.tag)(h)
           .key(node.key)
           .ref(SeatElement)
           .attrs(attrs);
-        return (region === undefined ? host : regions.region(host, { name: region }))
+        return (region === undefined ? host : regions.region(host, region))
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
           .onMount(mount)

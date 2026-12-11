@@ -202,11 +202,11 @@ def rebase_document(
 
     An unavailable address removes the attribute; unavailable executable delivery
     removes script elements. CSS omits only declarations that load unavailable assets.
-    The references are an authored script's `src` and its literal imports, a
-    stylesheet link, every URL `attribute_references` reads, and the URLs of each
-    `style` element and attribute — in the document and in each declarative shadow
-    root it serializes. Authored prose is also the anchorable record, so a
-    route-looking phrase in text stays byte-for-byte what the revision holds.
+    The references are an authored script's `src` and its literal imports, every URL
+    `attribute_references` reads, and the URLs of each `style` element and attribute
+    — in the document and in each declarative shadow root it serializes. Authored
+    prose is also the anchorable record, so a route-looking phrase in text stays
+    byte-for-byte what the revision holds.
 
     `inline_stylesheet`, for a host that embeds its stylesheets, takes a linked
     stylesheet's logical path and returns its CSS, which replaces the link as a
@@ -269,12 +269,10 @@ def rebase_document(
         for name, value in attrs.items():
             if name == "style":
                 delivered = rebase_css(value, "/index.html", address, declarations=True)
-            elif (tag == "script" and name == "src") or (stylesheet and name == "href"):
+            elif tag == "script" and name == "src":
                 delivered = rebase(value)
             else:
-                delivered = rewrite_attribute_references(
-                    tag, attrs, name, value, rebase
-                )
+                delivered = rewrite_attribute_references(tag, name, value, rebase)
             if delivered != value:
                 start, end = span(location.attrs[name])
                 edits.append(

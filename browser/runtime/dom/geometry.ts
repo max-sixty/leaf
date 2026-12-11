@@ -524,7 +524,7 @@ export function headerCuts(item: Element, clips: ClipCache = new Map()) {
 // a reply row's attachment shelf, so every sticky box around `node` is asked, up to
 // `within` where it is given: a reader asking where in one scroller the user is asks only
 // of the boxes that scroller carries, and a sticky box around the scroller, such as a
-// sidebar's block that sticks beside the page and scrolls what it holds, rides with none
+// side list that sticks beside the page and scrolls what it holds, rides with none
 // of that scroller's scrolls.
 //
 // A box standing on its foot line in its own place counts as stuck too: a reply row at

@@ -782,8 +782,8 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     assert any(0 < position < destination for position in frames), frames
     assert all(left <= right for left, right in pairwise(frames)), frames
 
-    # At the document's end the sidebar has ended, and the map has scrolled up with it.
-    # The start row brings the document's title back into view.
+    # At the document's end the title has left the window, and the start row brings it
+    # back into view.
     title = page.locator("main h1")
     assert title.evaluate("node => node.getBoundingClientRect().bottom") < 0
     start.scroll_into_view_if_needed()

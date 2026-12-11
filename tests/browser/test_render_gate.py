@@ -2511,7 +2511,7 @@ def untouched_resize_findings(page):
     """A page opened at its widest and scrolled by no one still shows its place, the
     words at its landing edge (readings/reading-place.js), once the window narrows to a phone's:
     continuity keeps the page's own place, and a region the narrowing carries into the
-    page, as a sidebar's track or a pane stacking under the one before, holds no place
+    page, as a page's own aside or a pane stacking under the one before, holds no place
     of the reader's to take the page to (features/version-continuity.js, `placeFor`). Read on a page of its
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
@@ -4305,7 +4305,7 @@ def test_a_widened_wrapper_that_takes_its_words_off_the_column_is_advised(
 
 def test_the_sweep_reads_each_width_as_a_load_there_shows_it(browser, serve):
     """A width the sweep steps to is read as it settles, not partway through a
-    transition the step started, which no load at that width shows. A sidebar's
+    transition the step started, which no load at that width shows. A column's
     contents map, once the window is wide enough to lay it in the margin, fades its
     labels out at the places they take over the column; a sweep up from a phone's
     window that read them mid-fade would fail the page for words they cover for a

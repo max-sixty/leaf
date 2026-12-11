@@ -446,10 +446,9 @@ def test_an_anchor_written_from_the_mapped_revision_lands_on_the_page(
 
 
 def test_available_space_is_a_generic_package_capacity(browser, serve):
-    """An available surface with no sidebar receives the page room even when it is
-    ordinary compound markup. Diagram's source-sized layout must not be the mechanism
-    that grants the shared capacity. An ordinary prose-adjacent sidebar then withholds
-    its whole side."""
+    """An available surface receives the page room even when it is ordinary compound
+    markup. Diagram's source-sized layout must not be the mechanism that grants the
+    shared capacity."""
     entry = {
         "description": "A project package's compound review surface.",
         "attributes": {
@@ -491,51 +490,18 @@ lf-roomy > section { min-height: 80px; border: 1px solid currentColor; }
     assert abs(at["children"][0] - at["children"][1]) <= 1, at
     assert at["children"][0] > 750, at
     assert root_overflow(page) == 0, at
-    page.close()
-
-    source = leaf_page(
-        "Available package surface with ordinary sidebar",
-        """
-<style>
-lf-roomy { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-lf-roomy > section { min-height: 300px; border: 1px solid currentColor; }
-</style>
-<div class="layout-sidebar"><aside>
-  <p>Reference</p><p>Supporting information</p><p>Helpful link</p>
-  <p>Further notes</p><p>Useful actions</p>
-</aside><div class="layout-column">
-<h1 id="t">Available package surface</h1>
-<lf-roomy id="roomy"><section>One</section><section>Two</section></lf-roomy></div></div>
-""",
-    )
-    page = open_page(browser, serve(source, layer_registry={"lf-roomy": entry}))
-    resized(page, 1726, 900)
-    at = page.evaluate("""() => {
-      const sidebar = document.querySelector('.layout-sidebar > aside').getBoundingClientRect();
-      const surface = document.querySelector('lf-roomy').getBoundingClientRect();
-      return {
-        sidebar: {left: sidebar.left, right: sidebar.right,
-                  top: sidebar.top, bottom: sidebar.bottom},
-        surface: {left: surface.left, right: surface.right,
-                  top: surface.top, bottom: surface.bottom, width: surface.width},
-      };
-    }""")
-    assert at["surface"]["top"] < at["sidebar"]["bottom"], at
-    assert at["surface"]["left"] >= at["sidebar"]["right"] + 23, at
-    assert at["surface"]["width"] > 1080, at
-    assert root_overflow(page) == 0, at
 
 
 def test_named_wide_is_the_evidence_width_of_a_document_layout(browser, serve):
     """`wide` is the shared capped evidence width wherever a block stands on a document
-    page. A sidebar page's body is wider than `--lf-wide` at a large window, so the
-    breakout's growth alone left a named-wide block at the holder's width there. The
-    cap holds an authored occurrence and a package default (a diff) alike, at the
-    page's own `--lf-wide`, while a block that names no width still fills its holder and
-    `available` takes it all. A diff line longer than the cap leaves the diff at the
-    cap and scrolls inside it, so neither the diff nor the page grows to hold it. A
-    workspace states no evidence width, so there both fill their pane as a block that
-    names none does. A narrow window's holder still bounds the wide block."""
+    page. At a large window the column's room past the prose's start edge is wider than
+    `--lf-wide`, so the breakout's growth alone would take a named-wide block to the
+    room's end. The cap holds an authored occurrence and a package default (a diff)
+    alike, at the page's own `--lf-wide`, while a block that names no width still fills
+    its holder. A diff line longer than the cap leaves the diff at the cap and scrolls
+    inside it, so neither the diff nor the page grows to hold it. A workspace states no
+    evidence width, so there both fill their pane as a block that names none does, as
+    `available` does. A narrow window's holder still bounds the wide block."""
     line = '    return format!("{}: {}", self.bracket_name(), self.material.to_string()); // x'
     line = (line + "x" * 200)[:200]
     blocks = f"""
@@ -552,17 +518,14 @@ diff --git a/feeders/mount.py b/feeders/mount.py
 <div id="plain">No width named.</div>
 <div id="available" data-width="available">Available.</div>
 """
-    sidebar_page = leaf_page("Sidebar body", f"<div>{blocks}</div>", layout="sidebar")
+    column_page = leaf_page("Column", blocks)
     workspace_page = leaf_page(
         "Workspace pane",
         f'<lf-pane id="pane" label="Evidence"><div id="holder">{blocks}</div></lf-pane>',
         layout="workspace",
     )
     configured = leaf_page(
-        "Configured width",
-        f"<div>{blocks}</div>",
-        head="<style>:root { --lf-wide: 900px; }</style>",
-        layout="sidebar",
+        "Configured width", blocks, head="<style>:root { --lf-wide: 900px; }</style>"
     )
     measure = """() => Object.fromEntries(
       ['named', 'patch', 'plain', 'available'].map(id => {
@@ -574,7 +537,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
       return text.scrollWidth - text.clientWidth;
     }"""
     for source, cap in (
-        (sidebar_page, "theme"),
+        (column_page, "theme"),
         (workspace_page, None),
         (configured, 900),
     ):
@@ -585,8 +548,14 @@ diff --git a/feeders/mount.py b/feeders/mount.py
             cap = wide_width(page)
             expect(page.locator("#patch")).to_have_attribute("data-lf-rendered", "")
             assert page.evaluate(scrolled) > 0, at
-        assert at["plain"]["width"] > 1080 + 200, at
-        assert at["available"]["width"] == at["plain"]["width"], at
+        if cap:
+            # The room from the prose's start edge to the end of the room `available`
+            # takes is wider than the cap.
+            room = at["available"]["left"] + at["available"]["width"]
+            assert room - at["plain"]["left"] > cap, at
+        else:
+            assert at["plain"]["width"] > 1080 + 200, at
+            assert at["available"]["width"] == at["plain"]["width"], at
         for capped in ("named", "patch"):
             width = cap or at["plain"]["width"]
             assert at[capped]["width"] == pytest.approx(width, abs=1), (capped, at)
@@ -705,17 +674,15 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     """A page Layout's box is `main`, or a child of a `main` that carries none, and its
     parent is the shell it is placed in. A column whose box is a child of `main` takes
     the same column, contents map and breakouts as one on `main`
-    itself, at a width where the shell must shift the column for its sidebar, and a
-    root workspace fills the window. A `main` the
+    itself, and a root workspace fills the window. A `main` the
     page narrows, borders or gives scrollbar gutters is the shell the child column
     measures, so nothing it holds stands past its edges or over its border or gutters."""
     column_body = """
 <h1>Migration plan</h1>
-<div class="layout-sidebar"><aside id="route"><nav aria-label="Route"><a href="#move">Move</a></nav></aside><div class="layout-column">
 <h2 id="move">Move</h2>
 <p>Shift one cohort at a time while keeping the old readers available.</p>
 <div id="room" data-width="available">Available evidence.</div>
-<div style="height: 1200px"></div></div></div>
+<div style="height: 1200px"></div>
 """
     workspace_body = """
 <header><h1>Queue</h1></header>
@@ -736,7 +703,7 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
         inner: [Math.round(rect(main)[0] + main.clientLeft),
                 Math.round(rect(main)[0] + main.clientLeft + main.clientWidth)],
       };
-      for (const id of ['route', 'room', 'contents']) {
+      for (const id of ['room', 'contents']) {
         const node = document.getElementById(id);
         if (node) {
           const style = getComputedStyle(node);
@@ -769,12 +736,13 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     on_main, in_child = measured(column_body, "column", 1160)
     assert without_main(in_child) == without_main(on_main)
     mapped = column_body.replace(
-        '<nav aria-label="Route"><a href="#move">Move</a></nav>',
-        '<lf-toc id="contents"></lf-toc>',
+        "<h1>Migration plan</h1>",
+        '<h1>Migration plan</h1><lf-toc id="contents"></lf-toc>',
     )
     on_main, in_child = measured(mapped, "column", 1440)
-    route, contents = on_main["route"][0], on_main["contents"][0]
-    assert route[0] <= contents[0] and contents[1] <= route[1], on_main
+    # The map stands in the column's start margin.
+    contents, column = on_main["contents"][0], on_main["box"]
+    assert contents[0] < contents[1] <= column[0], on_main
     assert without_main(in_child) == without_main(on_main)
     on_main, in_child = measured(workspace_body, "workspace", 1280)
     assert {
@@ -800,7 +768,7 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     _, in_child = measured(column_body, "column", 1400, head=bordered)
     left, right = in_child["inner"]
     assert left - in_child["main"][0] == 140, in_child
-    for edges in (in_child["box"], in_child["route"][0], in_child["room"][0]):
+    for edges in (in_child["box"], in_child["room"][0]):
         assert left <= edges[0] and edges[1] <= right, in_child
 
 
@@ -846,8 +814,8 @@ def test_sort_film_playback_keeps_the_stage_and_controls_still(browser, serve):
 def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     browser, serve
 ):
-    """A framed holder, a callout, requests its own width on column and sidebar pages:
-    its evidence stays inside that frame, and a wide child alone does not widen it. A
+    """A framed holder, a callout, requests its own width on a column page: its
+    evidence stays inside that frame, and a wide child alone does not widen it. A
     question's section draws no frame, so it takes no width of its own: a wide child stands in the page's flow and the section's box grows
     round it. In a workspace, prose, callouts and option lists keep the reading measure,
     while holders and explicitly bounded cells keep the room their region grants."""
@@ -880,31 +848,6 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
         const box = document.getElementById(id).getBoundingClientRect();
         return [id, {width: Math.round(box.width), left: Math.round(box.left)}];
       }))"""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Sidebar body",
-                f"<aside>Route</aside><div>{body}</div>",
-                layout="sidebar",
-            )
-        ),
-    )
-    resized(page, 1726, 900)
-    at = page.evaluate(measure)
-    edge = at["prose"]["left"]
-    wide = round(wide_width(page))
-    # An option list keeps the measure whatever one option holds: only a box's own
-    # blocks widen it. A question's words keep the prose's edge.
-    for boxed in ("callout", "contained-c", "list"):
-        assert at[boxed] == {"width": 720, "left": edge}, (boxed, at)
-    assert at["ask"]["left"] == edge, at
-    # A granted callout's padding and border fall inside the wide measure.
-    assert at["granted-c"] == {"width": wide, "left": edge}, at
-    # The obligation's box takes in the table it holds, which takes the room it declares.
-    assert at["holds-t"] == {"width": wide, "left": edge}, at
-    assert at["holds"]["left"] == edge and at["holds"]["width"] >= wide, at
-
     # The obligation spans its block wherever the block breaks out. In a list obligation,
     # which stands in from the column, and where the page arranged the obligation, in a
     # grid track, it doesn't grow.
@@ -941,13 +884,17 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
             "'list', 'listed', 'listed-t', 'tracked', 'wrapper', 'wrapped']",
         )
     )
+    wide = round(wide_width(column))
     assert at["holds-t"]["width"] == wide, at
     assert at["holds-t"]["left"] == at["prose"]["left"], at
     assert at["holds"] == at["holds-t"], at
     heading = column.locator("#holds h3").bounding_box()
     assert round(heading["x"]) == at["prose"]["left"], (heading, at)
     assert at["ask"] == at["prose"], at
-    assert at["contained-c"]["width"] == at["prose"]["width"], at
+    # An option list keeps the measure whatever one option holds: only a box's own
+    # blocks widen it.
+    for boxed in ("callout", "contained-c", "list"):
+        assert at[boxed] == at["prose"], (boxed, at)
     assert at["granted-c"]["width"] == wide, at
     assert at["listed"] == at["listed-t"], at
     assert at["listed"]["width"] < at["prose"]["width"], at

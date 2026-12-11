@@ -71,7 +71,7 @@
   }
 
   /* A callout's tint carries its emphasis. Its prose keeps the page's own size, and the
-   * callout keeps the prose measure, including on a wider sidebar page. Its own
+   * callout keeps the prose measure, including in a region wider than the column. Its own
    * data-width requests room for wider evidence inside the frame. */
   .lf-callout {
     --lf-ground: var(--lf-field);

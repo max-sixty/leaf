@@ -22,10 +22,13 @@
         color: var(--lf-muted);
       }
       #path {
+        display: grid;
+        gap: var(--lf-sp-4);
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
         align-items: start;
       }
       #path > section {
+        margin: 0;
         display: grid;
         align-content: start;
         gap: var(--lf-sp-2);
@@ -85,7 +88,7 @@
         past the threshold this page sets for it.
       </p>
 
-      <div id="path" class="layout-tiles" data-width="available">
+      <div id="path" data-width="available">
         <section id="intake">
           <h2>Intake</h2>
           <dl>

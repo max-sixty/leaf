@@ -256,34 +256,3 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
     expect(toc.locator("[data-lf-toc-match]")).to_have_count(0)
-    page.close()
-
-    # Open sidebar outline: head carries matches before the first section and previews them.
-    sidebar = leaf_page(
-        "sidebar search toc",
-        '<header><h1>Title</h1></header><aside id="rail">'
-        '<section><lf-toc id="contents"></lf-toc></section></aside>'
-        f'<div id="body">{sections}</div>',
-        layout="sidebar",
-    )
-    side = open_page(browser, serve(sidebar))
-    resized(side, 1440, 900)
-    rendered(side)
-    side_toc = side.locator("#contents")
-    side.keyboard.press("/")
-    side.get_by_role("searchbox", name="Search page text").fill("copper")
-    expect(side.locator(".lf-page-search-status")).to_have_text("1 of 4")
-    heading = side_toc.locator(".lf-toc-heading")
-    expect(heading).to_have_attribute("data-lf-toc-match", "active")
-    assert preview_parts(heading) == ["Before the first section", "1 match"]
-    expect(side_toc.locator("li").nth(0)).to_have_attribute(
-        "data-lf-toc-match", "match"
-    )
-    expect(side_toc.locator("li").nth(1)).not_to_have_attribute(
-        "data-lf-toc-match", re.compile(".*")
-    )
-    expect(side_toc.locator("li").nth(2)).to_have_attribute(
-        "data-lf-toc-match", "match"
-    )
-    side.keyboard.press("Escape")
-    expect(side_toc.locator("[data-lf-toc-match]")).to_have_count(0)

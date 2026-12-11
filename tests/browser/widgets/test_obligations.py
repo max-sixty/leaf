@@ -84,10 +84,8 @@ ACROSS_OBLIGATION_PAGE = leaf_page(
 
 ACROSS_WIDE_OPTIONS_PAGE = leaf_page(
     "options laid across the wide measure",
-    "<div>"
-    + ACROSS_OBLIGATION.format(id="wide", width=' data-width="wide"', across=" across")
-    + "</div>",
-    layout="sidebar",
+    "<h1>Retention</h1>"
+    + ACROSS_OBLIGATION.format(id="wide", width=' data-width="wide"', across=" across"),
 )
 
 

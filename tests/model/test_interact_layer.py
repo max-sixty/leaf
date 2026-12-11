@@ -5104,7 +5104,7 @@ def test_cli_selection_returns_the_composed_audience_map(instruction_page):
         ("--use", "lf-absent", "unknown instructions vocabulary entry"),
         ("--use", "$data", "unknown instructions vocabulary entry"),
         # A Layout is a class the page's CSS provides; the refusal says where it is.
-        ("--use", "layout-tiles", "page-layout.md describes them"),
+        ("--use", "layout-column", "page-layout.md describes them"),
         ("--contract", "absent", "unknown instructions data contract"),
     ):
         result = runner.invoke(

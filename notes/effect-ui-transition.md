@@ -142,20 +142,14 @@ exempts a boundary only where the census would otherwise count it.
 
 - **A failed entry and the earliest input** (`prepaint.ts`, `bootstrap.ts`,
   `base/document-inputs.ts`): when the entry module fails to load, delivery shows the
-  authored content and a failure notice. Before the root starts, it records the user's
-  input, and recovery's reload hands every control the user changed in the revealed
-  page, and the caret, to the next document, which puts them back into its own revealed
-  page or its root's first draw, through the one checkpoint a running page's reloads use
-  too (`base/document-inputs.ts`). The running app's code in these scripts (the storage
-  bus, root styling, focus predicates, the sample message queue, input fan-out) moves
-  with the composition root. _Ends:_ delivering readable HTML directly retires the
-  reveal. The end state keeps live edits in the current document wherever recovery
-  allows it, importing the entry again in place, and keeps the one checkpoint for a
-  real replacement, a document that changes Leaf's executable. Two limits stand between
-  today and that: WebKit keeps an entry whose static dependency failed to load failed
-  for the document's life (an entry that itself failed imports again in all three
-  engines), and Effect UI's hydration keeps an input's value but puts a box's edited
-  words back to the server's.
+  authored content and a failure notice. The content reads, selects and opens but takes
+  no typing until the page starts, since recovery reloads it: WebKit keeps an entry
+  whose dependency failed to load failed for the document's life. Recovery's reload hands
+  on what an earlier reload carried, which the failed page shows where the reader can
+  copy it. Before the root starts, it records the user's input. The running app's code
+  in these scripts (the storage bus, root styling, focus predicates, the sample message
+  queue, input fan-out) moves with the composition root. _Ends:_ delivering readable
+  HTML directly retires the reveal.
 - **Facts that expire during dispatch** (`dom/press.ts`, `dom/scrolling.ts`,
   `dom/motion.ts`, `dom/geometry.ts`): a scoped native handler captures an event's
   composed path, which is empty once dispatch ends, or suppresses a claimed release

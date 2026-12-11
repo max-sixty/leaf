@@ -41,9 +41,6 @@ _ALLOW_FOCUS = frozenset(
         # A held release stands in for the browser's own press, so it focuses the target
         # as that press does, ringless; `dom/focus.js` reads it as the press's.
         "browser/runtime/annotations/preview.js",
-        # A document whose runtime never started puts the user back in the control a
-        # reload's handoff names, where no reader of their place runs.
-        "browser/runtime/prepaint.js",
     }
 )
 _ALLOW_SCROLL_ASSIGN = frozenset(

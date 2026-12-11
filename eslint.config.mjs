@@ -1667,9 +1667,6 @@ export default [
           // root it renders in, which dom/focus-targets.js, reading through open roots, cannot see.
           "browser/runtime/annotations/editor-view.js",
           "browser/runtime/annotations/composing/text-field.js",
-          // A document whose runtime never started reads the control focus is on as it
-          // hands on the user's edits, where Leaf holds no label press and draws no tree.
-          "browser/runtime/prepaint.js",
         ],
       ],
       "architecture/moves": [

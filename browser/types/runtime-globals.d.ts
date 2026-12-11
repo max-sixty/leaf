@@ -3,72 +3,26 @@ type ControlState =
   | { open: boolean }
   | { checked: boolean }
   | { chosen: string[] }
-  | { value: string }
-  | { markup: string };
-
-/** How a reload names one of the page's controls, by what the page declares of it: its
- * `id`, or else its `name` (`field`), with its `value` for a checkbox or radio, inside its
- * nearest element with an id (`owner`), or else its being the root. */
-interface ControlKey {
-  id?: string;
-  owner?: string;
-  field?: string;
-  value?: string;
-  /** The control's tag. */
-  name: string;
-}
-
-/** A control a reload carries: its key, where it has one, its state, what names it to the
- * reader (`label`), what the author wrote in an editable box (`wrote`), and whether focus
- * was on it, with the caret. */
-interface CarriedControl extends Partial<ControlKey> {
-  state?: ControlState;
-  label?: string;
-  wrote?: string;
-  focus?: boolean;
-  part?: string;
-  caret?: import("../runtime/base/held-place.js").Caret;
-}
-
-/** The page's controls in one reading (`controlsIn`). */
-interface PageControls {
-  readonly list: readonly Element[];
-  key(node: Element): ControlKey | null;
-  find(key: Partial<ControlKey>): Element | null;
-}
+  | { value: string };
 
 /** Document input vocabulary and intent, from the earliest installed owner. */
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
-  /** Where the user is inside a control, which another document can read back. */
-  readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
-  putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
-  controlsIn(
-    root: ParentNode,
-    wrote?: (node: Element) => boolean,
-    byId?: (id: string) => Element | null,
-  ): PageControls;
-  captureControls(
-    controls: PageControls,
-    authored: PageControls,
-    focus: Element | null,
-  ): [Element, CarriedControl][];
-  /** Puts records back, answering where each went and those that went nowhere. */
-  putBack<Record extends CarriedControl>(
-    records: readonly Record[],
-    read: () => PageControls,
-    authored: PageControls,
-    options?: {
-      held?: ReadonlyMap<Record, Element>;
-      putMarkup?: (box: Element, markup: string) => void;
-    },
-  ): { placed: Map<Record, Element>; unplaced: Record[] };
-  wordsOf(records: readonly CarriedControl[]): string;
-  /** What `records` carry of the document itself, without where the user was in it. */
-  documentState(
-    records: readonly CarriedControl[] | null | undefined,
-  ): CarriedControl[];
+  holdsTick(node: Element): node is HTMLInputElement;
+  holdsValue(node: Element): node is HTMLElement & { value: string };
+  /** The state a reload carries for a control (`base/document-inputs.js`). */
+  controlState(node: Element): ControlState | null;
+  /** The words the user left in a field or editable box they typed in, or null. */
+  typed(node: Element): string | null;
+  /** Whether the words the user typed in `node` still stand where they typed them. */
+  stays(node: Element): boolean;
+  /** Forgets the words the user typed in `node`, once they have gone elsewhere. */
+  letGo(node: Element): boolean;
+  /** The words `records` carry, each after its control's label. */
+  wordsOf(
+    records: readonly { state?: ControlState; words?: string; label?: string }[],
+  ): string;
   readonly count: number;
   readonly away: number;
   readonly entered: number;
@@ -163,7 +117,7 @@ interface Window {
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
     readonly handoff: object | null;
     /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handsFocus: boolean;
+    readonly handedFocus: boolean;
     /** Whether the handoff puts the user back where they were, here (prepaint.js). */
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */

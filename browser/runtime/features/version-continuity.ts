@@ -81,7 +81,12 @@ import {
   fragmentTarget,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
-import { focusInPage, inPage, pageDocument } from "../readings/passages.js";
+import {
+  elementById,
+  focusInPage,
+  inPage,
+  pageDocument,
+} from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   blocksOnScreen,
@@ -115,8 +120,14 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { captureCarry, pageControls, restoreCarry } from "../records/carry.js";
-import type { CarryRecord } from "../records/carry.js";
+import {
+  captureCarry,
+  captureTyped,
+  documentState,
+  restoreCarry,
+} from "../records/carry.js";
+import type { CarryRecord, TypedWords } from "../records/carry.js";
+import { keepOnPage } from "../records/draft-resume.js";
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
@@ -125,7 +136,6 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
-import { keepOnPage } from "../records/draft-resume.js";
 import { pendingRestoration, retarget } from "../records/history.js";
 import type { Restoration } from "../records/history.js";
 import { heldThread, replyDestination } from "../records/thread/focus.js";
@@ -164,7 +174,7 @@ export function createVersionContinuity({
   refreshThread: () => unknown;
   captureObligationCurrentLocation: () => string | null;
   restoreObligationCurrentLocation: (currentLocation: string | null) => void;
-  getAuthoredSource: () => Element;
+  getAuthoredSource: () => ParentNode;
   getReloadRevision: () => number | null;
   selectedBase: () => ComparisonBase | null;
   setPendingComparison: (base: ComparisonBase) => void;
@@ -257,15 +267,21 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const { records } = captureCarry(pageDocument(), getAuthoredSource());
-    const content = { comparison: selectedBase(), pointer: pointerAt(), revision };
-    if (!anchoringIsReady())
-      return { ...content, carry: inputs.documentState(records) };
+    const records = [
+      ...captureCarry(pageDocument(), getAuthoredSource()).records,
+      ...captureTyped(pageDocument(), getAuthoredSource()).map(([, typed]) => typed),
+    ];
+    const content = {
+      obligationCurrentLocation: null,
+      comparison: selectedBase(),
+      pointer: pointerAt(),
+      revision,
+    };
+    if (!anchoringIsReady()) return { ...content, carry: documentState(records) };
     return {
       ...content,
-      // Where the user was beyond the controls' focus and caret, which a document
-      // whose runtime never started can't read, and hands on as `null` (prepaint.js).
-      place: { view: { ...captureView(), page: null }, ...captureEditingContinuity() },
+      view: { ...captureView(), page: null },
+      ...captureEditingContinuity(),
       carry: records,
       // The entry the user left, where the handoff's place belongs (`installArrival`).
       entry: window.navigation?.currentEntry?.key ?? null,
@@ -1033,14 +1049,12 @@ export function createVersionContinuity({
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
     // a revision no newer than this one. One from a document whose runtime never
-    // started, which no handoff had come to, names no revision: it carries the controls
-    // the user changed there, and where they acted there, the one focus was on, as all
-    // it knows of where they were (`place` null).
-    type Placed = Extract<
+    // started, which no handoff had come to, names no revision: it carries only the
+    // controls the user changed there.
+    type Handoff = Extract<
       NonNullable<ReturnType<typeof captureHandoff>>,
-      { place: unknown }
+      { view: unknown }
     >;
-    type Handoff = Omit<Placed, "place"> & { place: Placed["place"] | null };
     const handoff = offline
       ? null
       : acceptHandoff(window.lfStorage.handoff as Handoff | null, currentRevision);
@@ -1060,7 +1074,7 @@ export function createVersionContinuity({
       hasEntryRecord: Boolean(restoration?.record),
       hasHandoff: Boolean(handoff),
       handoffPlacesUser: Boolean(handoff && window.lfStorage.placesUser()),
-      handoffHandedFocus: window.lfStorage.handsFocus,
+      handoffHandedFocus: window.lfStorage.handedFocus,
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
       threadId,
@@ -1190,32 +1204,31 @@ export function createVersionContinuity({
           ? captureHandoff()
           : null,
     );
-    // Of what came before, the records naming a control of this page the user hasn't
-    // changed since go back as the document arrives, and again once the page's own
-    // scripts have run (`reapplyCarry`), which may have drawn or taken away a control.
-    // The last of these decides which went nowhere, whose words join the page's own
-    // draft once the page presents (records/carry.js, `restoreCarry`;
-    // records/draft-resume.js, `keepOnPage`).
-    const unchanged = (records: readonly CarryRecord[]) => {
-      const standing = pageControls(pageDocument());
-      return records.filter((record) => {
-        const node = standing.find(record);
-        return !node || !inputs.edited(node);
-      });
-    };
-    const carried = handoff
+    const initialCarry = handoff
       ? placed
         ? handoff.carry
-        : inputs.documentState(handoff.carry)
-      : inputs.documentState(restoration.record?.controls);
-    const putBack = () =>
-      restoreCarry(
-        unchanged(carried),
-        getAuthoredSource(),
-        new Map(),
-        currentIntent.handoff,
+        : documentState(handoff.carry)
+      : (restoration.record?.controls ?? null);
+    // A record is older than what the user has typed since the document arrived into the
+    // control it names, or into the one that stood for it then, as before a page's own
+    // script drew the control anew, so it goes back into neither.
+    const first = new Map(
+      (initialCarry ?? []).map((record) => [
+        record,
+        "id" in record ? elementById(record.id, pageDocument()) : null,
+      ]),
+    );
+    const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
+      records.filter(
+        (record) =>
+          !("id" in record) ||
+          ![first.get(record), elementById(record.id, pageDocument())].some(
+            (node) => node && inputs.edited(node),
+          ),
       );
-    let carry = putBack();
+    const restoreCarryScroll =
+      initialCarry &&
+      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
     // The rest of what the handoff carries of the document comes back here too,
     // whatever becomes of the arrival: the pointer, which is where the user's pointer
     // stands, not where they were in the entry, and stands until it moves (base/pointer.js);
@@ -1230,12 +1243,9 @@ export function createVersionContinuity({
     const landArrival = (returnToRecord: (returnsFocus?: boolean) => Promise<void>) =>
       landContinuity(async () => {
         if (currentIntent()) {
-          // A handoff from a document whose runtime never started puts back only focus
-          // and its caret, which it did as the document arrived (`place` null).
-          const place = placed?.place;
-          if (place) {
-            restoreView(place.view, currentIntent);
-            carry.finish();
+          if (placed) {
+            restoreView(placed.view, currentIntent);
+            restoreCarryScroll?.();
             // A reply being written keeps its session open across the record's return, so
             // the record's claim opens its thread where the session stands, a resolved
             // thread's card included; the words being written go back after that return,
@@ -1244,9 +1254,9 @@ export function createVersionContinuity({
             // Focus on a control of the page's own, with its caret, is the handoff's to
             // put back, which it did as the document arrived (`restoreCarry`), not the
             // record's (records/history.js, `returnTo`).
-            await keepReplySession(place, async () => {
+            await keepReplySession(placed, async () => {
               await returnToRecord(arrival.returnsRecordFocus);
-              await restoreEditingContinuity(place, currentIntent);
+              await restoreEditingContinuity(placed, currentIntent);
             });
           } else await returnToRecord(arrival.returnsRecordFocus);
           // A URL aimed somewhere has already landed there (`landFragment`).
@@ -1261,14 +1271,19 @@ export function createVersionContinuity({
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
           showComparison(handoff.comparison);
-        keepOnPage(inputs.wordsOf(carry.unplaced));
+        // Words the user typed where nothing puts them back in place join the page's own
+        // draft (records/carry.js, `captureTyped`).
+        keepOnPage(
+          inputs.wordsOf((initialCarry ?? []).filter((record) => "words" in record)),
+        );
       });
     return {
       arrival,
       landFragment,
       landArrival,
       reapplyCarry: () => {
-        carry = putBack();
+        if (initialCarry)
+          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
       },
     };
   }

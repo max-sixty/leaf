@@ -1,31 +1,25 @@
-/* Mechanical user state carried across a document replacement, a live revision's or a
- * reload's.
+/* Mechanical user state carried across a live document replacement.
  *
- * The page's controls are named and carried by one owner, which a document whose
- * runtime never started shares (base/document-inputs.js, `captureControls`, `putBack`):
- * each by what the page declares of it, its id, or else its name where nothing else in
- * its nearest named owner declares the same. A field's state (`state`) crosses where it
- * differs from what the author wrote in it, read through the same platform properties on
- * both nodes, since reflected attributes and defaultValue do not provide a consistent
- * baseline, or where the user changed it; an editable box's only where the user changed
- * it, since Leaf's drawing marks what the author wrote in a box. A box's words go back
- * only where its author still wrote what they were written over, and a state goes back
- * only where its control keeps it. What goes nowhere, as from a control nothing names
- * alone, joins the page's own draft (records/draft-resume.js, `keepOnPage`).
- *
- * A record goes back to the node it was read from where the patch retained it, and
- * counts as placed there only where the node still holds its state: a revision that
- * rewrote an edited paragraph in place, or made a field a date input, leaves the record to
- * go back as it would into a node drawn anew, or else to the draft. A select's patch may
- * rebuild its options, so a retained select may take its choice back. Restore matches
- * other records by their identities in the arriving document.
+ * Capture matches live elements to the outgoing authored source by id and tag. Restore
+ * matches those identities in the arriving document and skips nodes the patch retained,
+ * which keep their state, except a select: it holds its choice in its options, which
+ * the patch may rebuild, so a retained select takes its choice back.
  * Generated controls may name a stable `data-lf-carry` key inside their nearest
  * named owner, which must itself match authored markup by id and tag. Another named
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing here.
+ * and drawing. Other unnamed elements and changed tags carry nothing.
  *
+ * Words the user typed in an editor no carry here puts back in place, a box the page
+ * made editable or a field without an id the author wrote, cross as words alone
+ * (`captureTyped`): a reload's arrival moves them to the page's own draft, as does a
+ * live revision that leaves them nowhere they were typed (base/document-inputs.js,
+ * `stays`), once, after which the editor's words are no longer the user's to keep.
+ *
+ * A control's state (`state`) crosses only where it differs from the outgoing authored
+ * node's. Read both nodes through the same platform properties: reflected attributes
+ * and defaultValue do not provide a consistent baseline for these controls.
  * A popover or dialog the browser holds open in its top layer opens again, a dialog
  * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
  * the page. Nonzero inner scroll offsets, focus, and the focused control's caret also
@@ -39,6 +33,9 @@
  * on every revision.
  * Restoring this state creates no event and leaves draft values unsent.
  *
+ * Which state a control carries, and how it goes back, is base/document-inputs.js's
+ * (`controlState`, `putControlState`): contenteditable markup and file-input values
+ * carry none.
  * Modules restore their own stored state, such as tabs and drafts, through their own
  * lifecycles. `features/version.js` and `features/version-continuity.js` own when capture
  * and restoration run for each install, and which records a reload's arrival restores
@@ -49,21 +46,19 @@
  * owner's and its `data-lf-carry` key; or a part of a drawn thread by the thread's id,
  * its reply or a message by the message it draws, or the drawing itself; with the
  * caret. Inside a message, as on the page, a name comes first: an element by its id,
- * and a generated control by its owner's id and its key. An element nothing names is
- * named by its place among the elements like it (dom/focus-targets.js, `likeSelector`) in the
- * nearest holder something names, light tree then shadow root, as an option's mark in
- * the option, or else in the message or the page. That place names it only where the
- * holder is drawn from the same words: a message, whose words are the log's, or the page
- * in the revision the key was read in. A revision's handoff of page elements takes no
- * such place, since it names nothing the arriving revision must hold; the floating
+ * and a generated control by its owner's id and its key. Inside a message, whose words
+ * are the log's, an element nothing names is named by its place among the elements like
+ * it (dom/focus-targets.js, `likeSelector`) in the nearest holder something names, light
+ * tree then shadow root, as an option's mark in the option, or else in the message. On
+ * the page, whose own scripts may reorder or draw anew what the author wrote, a place
+ * names nothing, so such an element stands for its named holder, or for nothing. The floating
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
-import { setRenderedChildren } from "../dom/dom-children.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { deepFocus, likeSelector, readCaret } from "../dom/focus-targets.js";
+import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import {
@@ -78,7 +73,6 @@ import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
-import { runtime } from "../state/context.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 import type { Caret } from "../base/held-place.js";
 
@@ -87,11 +81,36 @@ import type { Caret } from "../base/held-place.js";
 // the host.
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
+const { controlState, holdsTick, holdsValue } = inputs;
+
+// A select takes back the chosen options it still has. Where it has none of them, as
+// after a revision that took the chosen option away, it keeps what it shows. A control
+// already holding the state is left unwritten, since a reload puts the state back
+// twice, around the page's own startup scripts (features/version-continuity.js).
+function putControlState(
+  node: Element,
+  state: NonNullable<ReturnType<typeof controlState>>,
+) {
+  if (node instanceof HTMLDetailsElement && "open" in state) {
+    if (node.open !== state.open) node.open = state.open;
+  } else if (node instanceof HTMLSelectElement && "chosen" in state) {
+    const chosen = new Set(state.chosen);
+    const options = [...node.options];
+    if (chosen.size && !options.some((option) => chosen.has(option.value))) return;
+    for (const option of options)
+      if (option.selected !== chosen.has(option.value))
+        option.selected = chosen.has(option.value);
+  } else if (holdsTick(node) && "checked" in state) {
+    if (node.checked !== state.checked) node.checked = state.checked;
+  } else if (holdsValue(node) && "value" in state && node.value !== state.value)
+    node.value = state.value;
+}
+
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
-// drawing. `at` is an unnamed element's place in its holder, and `revision` the page's
-// as the key was read, which a place in the page needs (the header).
+// drawing. `at` is an unnamed element's place in its holder inside a message (the
+// header).
 export type FocusKey = {
   id?: string;
   name?: string;
@@ -101,7 +120,6 @@ export type FocusKey = {
   on?: "thread" | "message" | "reply";
   message?: string;
   at?: [like: string, nth: number];
-  revision?: number | null;
   caret?: Caret;
 };
 // The elements like `like` that `root` holds, its own shadow tree's after its light
@@ -163,16 +181,14 @@ export function focusKey(active: Element | null): FocusKey | null {
     return withCaret({ thread, on: "message", message, ...named });
   }
   if (!inPage(active)) return null;
-  const key = nameIn(pageDocument(), active);
-  return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
+  const { at, ...named } = nameIn(pageDocument(), active);
+  return at ? (named.id ? named : null) : withCaret(named);
 }
 
 // The element a focus key names now, or null: a thread's part in the drawing of the
 // thread `drawing` finds, its reply, else in the message the key names, or in the
 // drawing where the key names none, the element named there, else at its place there,
-// else the message, else the drawing; a page
-// element by its id or its owner's key, else at its place in its holder while the page
-// shows the key's revision, else that holder.
+// else the message, else the drawing; a page element by its id or its owner's key.
 function focusedBy(
   key: FocusKey,
   drawing: (thread: string) => Element | null,
@@ -200,9 +216,7 @@ function focusedBy(
   const owner = key.id ? elementById(key.id, page) : page;
   if (!owner || (key.name && owner.localName !== key.name)) return null;
   if (key.part !== undefined) return keyedFocus(owner, key);
-  const placed = key.revision === runtime.currentRevision;
-  const target = (placed && key.at && placesIn(owner, key.at[0])[key.at[1]]) || owner;
-  return target === page ? null : target;
+  return owner === page ? null : owner;
 }
 
 // The element `key` names inside `holder` (`nameIn`), as a message or a draft's box:
@@ -245,51 +259,31 @@ function keyedFocus(
   );
 }
 
-// A record names a control as base/document-inputs.js does (`ControlKey`), or another
-// element of the page by its id.
-export type CarryRecord = CarriedControl & {
+// Words the user typed where no carry puts them back in place, after the label of the
+// control they typed them in (`captureTyped`).
+export type TypedWords = { words: string; label?: string };
+export type CarryRecord = {
+  id: string;
+  name: string;
+  state?: ControlState;
   layer?: "modal" | "popover";
+  focus?: boolean;
+  part?: string;
   partName?: string;
   scrollTop?: number;
   scrollLeft?: number;
+  caret?: Caret;
 };
 
-// The page's controls the author wrote in `root`, as base/document-inputs.js names them
-// (`controlsIn`).
-export const pageControls = (root: Element) =>
-  inputs.controlsIn(
-    root,
-    (node) => inPage(node) && authorWrote(node),
-    (id) => elementById(id, root),
-  );
-
-// The page's controls whose state is the user's, and the one `active` is on, with its
-// caret, against what the author wrote in them (`source`; base/document-inputs.js,
-// `captureControls`).
-const controlsOf = (root: Element, source: Element, active: Element | null) =>
-  inputs.captureControls(pageControls(root), inputs.controlsIn(source), active);
-
-// What a reload carries of the page's controls in its entry's record (records/history.js).
-// Focus is read where the browser holds it, as the page goes or hides, when no press
-// holds it.
-export const captureControls = (root: Element, source: Element) =>
-  controlsOf(root, source, deepFocus()).map(([, record]) => record);
-
-// Capture before replacement: the page's controls (`controlsOf`), and the layers the
-// browser holds open, inner scroll offsets and focus on an element the page names by its
-// id or its owner's key that is no control. JSON records can cross a reload; held nodes
-// remain local so an in-place install can skip restoration on the nodes it kept.
-export function captureCarry(root: Element, authored: Element) {
-  const active = focused(readAtom);
-  const controls = controlsOf(root, authored, active);
-  const records: CarryRecord[] = controls.map(([, record]) => record);
-  const held = new Map<CarryRecord, Element>(
-    controls.map(([node, record]) => [record, node]),
-  );
-  // The focused element in whichever tree holds it, a widget's shadow root included,
-  // where it is no control the page names.
-  const key = controls.some(([, record]) => record.focus) ? null : focusKey(active);
+// Capture before replacement. JSON records can cross a reload; held nodes remain local
+// so an in-place install can skip restoration on the nodes it kept. Only a key naming
+// an element by its id or its owner's key carries focus here (the header).
+export function captureCarry(root: ParentNode, authored: ParentNode) {
+  // The focused control in whichever tree holds it, a widget's shadow root included.
+  const key = focusKey(focused(readAtom));
   const focus = key?.id && !key.at && !key.thread ? key : null;
+  const records = [];
+  const held = new Map();
   const regionBodies = new Set(readingRegions().map(({ body }) => body));
   for (const node of root.querySelectorAll("[id]")) {
     if (!inPage(node)) continue;
@@ -298,6 +292,9 @@ export function captureCarry(root: Element, authored: Element) {
     const record: CarryRecord = { id: node.id, name: node.localName };
     if (focus?.id === node.id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
+    const state = controlState(node);
+    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
+      record.state = state;
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -307,63 +304,95 @@ export function captureCarry(root: Element, authored: Element) {
     // Omit identity-only records with no mechanical state to restore.
     if (Object.keys(record).length === 2) continue;
     records.push(record);
-    held.set(record, node);
+    held.set(record.id, node);
   }
   return { records, held };
 }
 
-// An editable box's words go back into the nodes the root drew in it, which later
-// revisions patch, as a message's words are drawn (dom/dom-children.js); markup set
-// whole would leave the root patching nodes the box no longer holds.
-const putMarkup = (box: Element, markup: string) => {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = markup;
-  setRenderedChildren(box, parsed.content.childNodes, { bounded: true });
-};
+// What records carry of the document itself, the state of its controls, which a Back
+// within one document keeps too, without where the user was in it, focus, caret and
+// scroll offsets, which belong to the entry the records were read on
+// (features/version-continuity.js, `installArrival`).
+export const documentState = (
+  records: readonly (CarryRecord | TypedWords)[] | null | undefined,
+): (CarryRecord | TypedWords)[] =>
+  (records ?? []).map((record) =>
+    "id" in record
+      ? { id: record.id, name: record.name, ...(record.state && { state: record.state }) }
+      : record,
+  );
+
+// What names a control to the reader, so words it held read as the answer to its
+// question wherever they are kept: its label, else its name for assistive technology,
+// else its `name`.
+const labelOf = (node: Element) =>
+  (
+    (node as HTMLInputElement).labels?.[0]?.textContent ??
+    node.getAttribute("aria-label") ??
+    node.getAttribute("name")
+  )
+    ?.replace(/\s+/g, " ")
+    .trim() || undefined;
+
+// The editors of the page under `root` the user typed words in that no carry here puts
+// back in place (the header): a box the page made editable, and a field without an id
+// the author wrote (`authored`), as one only a name names or one a script made.
+export const captureTyped = (
+  root: Element,
+  authored: ParentNode,
+): [Element, TypedWords][] =>
+  [root, ...root.querySelectorAll("input, textarea, [contenteditable]")].flatMap(
+    (node) => {
+      const words = inputs.typed(node);
+      if (!words || !inPage(node) || !authorWrote(node)) return [];
+      const inPlace =
+        node.id &&
+        !(node as HTMLElement).isContentEditable &&
+        authored.querySelector(`#${CSS.escape(node.id)}`)?.localName === node.localName;
+      const label = labelOf(node);
+      return inPlace ? [] : [[node, { words, ...(label && { label }) }]];
+    },
+  );
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
-// typing continues while renderers settle, and answer the records that went nowhere
-// (base/document-inputs.js, `putBack`) with the post-layout correction (`finish`).
-// `source` is what the author wrote in the arriving page. A node the replacement kept
-// (`held`) keeps its open layer, scroll and focus, and its state where it still holds
-// it, as a select whose options the patch rebuilt may not. Generated controls become
-// visible after upgrade: their focus joins scroll in that correction, which runs while
-// the install still owns navigation, on the element standing for each record by then:
-// Leaf's root may have drawn the body anew in between (document-root.ts).
+// typing continues while renderers settle. Generated controls become visible after
+// upgrade: their focus joins scroll in the returned post-layout correction, which
+// runs while the install still owns navigation, on the element standing for each
+// record by then: Leaf's root may have drawn the body anew in between
+// (document-root.ts).
+// A kept node keeps its state, apart from a select's choice (the header), and a
+// changed tag is a different control.
 export function restoreCarry(
-  records: readonly CarryRecord[],
-  source: Element,
-  held: ReadonlyMap<CarryRecord, Element> = new Map(),
+  records: readonly (CarryRecord | TypedWords)[] | null | undefined,
+  held: ReadonlyMap<string, Element> = new Map(),
   handoffFocus: (move: () => void) => unknown = (move) => move(),
 ) {
-  const page = pageDocument();
-  const { placed, unplaced } = inputs.putBack(
-    records,
-    () => pageControls(page),
-    inputs.controlsIn(source),
-    { held, putMarkup },
-  );
-  const positions = [...placed].filter(([record]) => !held.get(record)?.isConnected);
-  for (const [record, layer] of positions) {
+  const standing = (record: CarryRecord) => {
+    const node = elementById(record.id, pageDocument());
+    return node?.localName === record.name ? node : null;
+  };
+  const positions: CarryRecord[] = [];
+  for (const record of records ?? []) {
+    if (!("id" in record)) continue;
+    const arrived = standing(record);
+    if (!arrived) continue;
+    const kept = arrived === held.get(record.id);
+    if (record.state && (!kept || arrived instanceof HTMLSelectElement))
+      putControlState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.
-    if (
-      record.layer &&
-      layer instanceof HTMLElement &&
-      nativeLayerKind(layer) !== record.layer
-    ) {
+    if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
+      const layer = arrived as HTMLElement;
       closeNativeLayer(layer);
       showNativeLayer(layer, { modal: record.layer === "modal" });
     }
+    if (!kept) positions.push(record);
   }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.
-  const restoreFocus = (
-    parts: boolean,
-    standing: (record: CarryRecord) => Element | null | undefined,
-  ) =>
+  const restoreFocus = (parts: boolean) =>
     handoffFocus(() => {
-      for (const [record] of positions) {
+      for (const record of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
         const arrived = standing(record);
         const target = arrived && keyedFocus(arrived, record);
@@ -375,23 +404,19 @@ export function restoreCarry(
           );
       }
     });
-  restoreFocus(false, (record) => placed.get(record));
-  return {
-    unplaced,
-    finish: () => {
-      const standing = pageControls(page);
-      for (const [record] of positions) {
-        const arrived = standing.find(record);
-        if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
-        setScroll(arrived, {
-          top: record.scrollTop || arrived.scrollTop,
-          left: record.scrollLeft || arrived.scrollLeft,
-        });
-      }
-      // Initial generated controls have boxes but stay hidden until upgrade
-      // (base.css). Their focus joins the post-layout correction; authored fields
-      // already took focus above so typing can continue while presentation is held.
-      restoreFocus(true, (record) => standing.find(record));
-    },
+  restoreFocus(false);
+  return () => {
+    for (const record of positions) {
+      const arrived = standing(record);
+      if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
+      setScroll(arrived, {
+        top: record.scrollTop || arrived.scrollTop,
+        left: record.scrollLeft || arrived.scrollLeft,
+      });
+    }
+    // Initial generated controls have boxes but stay hidden until upgrade
+    // (base.css). Their focus joins the post-layout correction; authored fields
+    // already took focus above so typing can continue while presentation is held.
+    restoreFocus(true);
   };
 }

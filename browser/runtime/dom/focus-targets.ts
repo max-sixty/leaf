@@ -128,10 +128,30 @@ export const likeSelector = (control: Element) =>
   control.localName +
   [...control.classList].map((name) => `.${CSS.escape(name)}`).join("");
 
-// Where the user is inside an element, or null where the element holds no caret, as a
-// plain triple that can be stored and read back in another document
-// (base/document-inputs.js, `readCaret`).
-export const readCaret = inputs.readCaret;
+// The input types whose selection the platform will answer for. Reading `selectionStart`
+// on any other throws rather than returning null.
+const CARETED = new Set(["text", "search", "url", "tel", "password"]);
+export const holdsCaret = (
+  node: Element,
+): node is
+  | HTMLInputElement
+  | (HTMLElement &
+      Pick<
+        HTMLTextAreaElement,
+        "selectionStart" | "selectionEnd" | "selectionDirection" | "setSelectionRange"
+      >) =>
+  isHTML(node) &&
+  (node.matches(TEXT_BOX) || (isHTML(node, "input") && CARETED.has(node.type)));
+
+// Where the user is inside an element, or null where the element holds no caret. The
+// reading is a plain triple so that it can be stored and read back in another document.
+export function readCaret(node: Element | null): Caret | null {
+  if (!node || !holdsCaret(node)) return null;
+  const { selectionStart, selectionEnd, selectionDirection } = node;
+  if (selectionStart === null || selectionEnd === null || selectionDirection === null)
+    return null;
+  return [selectionStart, selectionEnd, selectionDirection];
+}
 
 // The element holding focus, followed down through every open shadow tree containing it
 // from `at`. A closed tree answers with its host, which is the text field's case: the

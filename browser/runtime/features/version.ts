@@ -71,9 +71,14 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
-import { captureCarry, captureControls, restoreCarry } from "../records/carry.js";
-import { keepSelectionAcross, reloadAt } from "../records/history.js";
+import {
+  captureCarry,
+  captureTyped,
+  documentState,
+  restoreCarry,
+} from "../records/carry.js";
 import { keepOnPage } from "../records/draft-resume.js";
+import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import type { replyDestination } from "../records/thread/focus.js";
@@ -818,6 +823,7 @@ export function createVersionController({
     const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
+    const typed = captureTyped(live, outgoing);
     const restoreSelection = keepSelectionAcross();
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
@@ -895,17 +901,16 @@ export function createVersionController({
           region.disconnect();
         }
         restoreSelection();
-        // A control the revision drew anew, or rewrote in place, takes back what the user
-        // held in it, and words it can't take back join the page's own draft
-        // (records/carry.js).
-        const restored = restoreCarry(
+        restoreCarryScroll = restoreCarry(
           carry.records,
-          source,
           carry.held,
           currentIntent.handoff,
         );
-        restoreCarryScroll = restored.finish;
-        keepOnPage(inputs.wordsOf(restored.unplaced));
+        // Words the user typed that the revision leaves nowhere they typed them join the
+        // page's own draft, once (records/carry.js, `captureTyped`).
+        const displaced = typed.filter(([node]) => !inputs.stays(node));
+        for (const [node] of displaced) inputs.letGo(node);
+        keepOnPage(inputs.wordsOf(displaced.map(([, words]) => words)));
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;
@@ -1073,7 +1078,10 @@ export function createVersionController({
     PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () => captureControls(pageDocument(), authoredSource),
+    captureControls: () => [
+      ...documentState(captureCarry(pageDocument(), authoredSource).records),
+      ...captureTyped(pageDocument(), authoredSource).map(([, words]) => words),
+    ],
     mount,
   };
 }

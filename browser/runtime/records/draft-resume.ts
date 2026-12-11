@@ -68,10 +68,10 @@ function moveToPage(ctx: string) {
   return true;
 }
 
-// Words a reload carried that nothing on the page holds a control for any more, as after
-// a version that took their field away or rewrote their box, join the page's own draft
-// after the words it already holds, as `moveToPage`'s do, and the user hears they were
-// kept (features/version-continuity.js, `installArrival`).
+// Words a reload or a revision carried that nothing on the page holds where the user
+// typed them join the page's own draft after the words it already holds, as
+// `moveToPage`'s do, and the user hears they were kept (records/carry.js,
+// `captureTyped`).
 export function keepOnPage(words: string) {
   if (!words) return;
   const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");

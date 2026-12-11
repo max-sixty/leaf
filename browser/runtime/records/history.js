@@ -522,10 +522,9 @@ async function returnTo(
   const key = record.focus;
   const drawingOf = (id        ) => threadParts?.focusTarget(id, "thread") ?? null;
   // A draft's box opens again where the user stands, by its owner's Resume writing
-  // route, with the user on the box or in its words at their caret, unless the handoff
-  // put them back somewhere newer.
+  // route, with the user on the box or in its words at their caret.
   if (key && "draft" in key) {
-    if (returnsFocus) await draftReturn?.(key, intent);
+    await draftReturn?.(key, intent);
     return;
   }
   const thread = key?.thread === null ? (open?.id ?? null) : key?.thread;
@@ -543,9 +542,8 @@ async function returnTo(
       ? focusByKey({ ...key, thread }            , drawingOf, lands)
       : null;
   // A field's caret is its whole selection, and clearing the document's would
-  // collapse it. Where the handoff put focus back, the caret it put back is the one to
-  // keep, as the record's own may be older than the user's work since.
-  if (focus && (returnsFocus ? key?.caret : readCaret(focus))) return;
+  // collapse it.
+  if (focus && key?.caret) return;
   if (!focus && !record.list) landAtReading();
   const { selection } = record;
   returnSelection(
@@ -801,7 +799,7 @@ let draftReturn
 
 
          = null;
-let readControls                                               = null;
+let readControls                                                              = null;
 
 
 

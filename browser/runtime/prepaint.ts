@@ -98,14 +98,14 @@
     if (!(source instanceof HTMLTemplateElement)) return;
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
+    // The page takes no typing or choices until it starts, since none would reach the
+    // page that does; its links, disclosures and selection still work.
+    for (const field of fragment.querySelectorAll("input, textarea, select"))
+      field.toggleAttribute("disabled", true);
+    for (const box of [document.body, ...fragment.querySelectorAll("[contenteditable]")])
+      if (box.hasAttribute("contenteditable")) box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);
-    // The page as its author wrote it, apart from the document, as a running page holds
-    // it to compare the page's controls with (features/version.js, `captureInitialDocument`).
-    const authored = source.content.ownerDocument.createElement("body");
-    for (const { name, value } of document.body.attributes)
-      authored.setAttribute(name, value);
-    authored.append(source.content);
-    putBack(authored);
+    keepWords(inputs.wordsOf(carried));
   };
   const fault = (
     reason: string,
@@ -285,7 +285,15 @@
   // back on departure or tab hide through `handOnWith`.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  const handoff: { carry?: CarriedControl[]; entry?: unknown } | null = (() => {
+  type Carried = {
+    id?: string;
+    focus?: boolean;
+    part?: string;
+    state?: ControlState;
+    words?: string;
+    label?: string;
+  };
+  const handoff: { carry?: Carried[]; entry?: unknown } | null = (() => {
     const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
@@ -297,86 +305,37 @@
   })();
   const placesUser = () =>
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  // What the document before this one carried of the page's controls: the handoff's, or
-  // where a reload hands none, as the user's own does, the record its entry keeps of
-  // them (records/history.js, `controls`); and the one of them focus was on.
-  const incoming: CarriedControl[] =
+  const handedFocus = Boolean(
+    handoff?.carry?.some((record) => record.focus && record.part === undefined),
+  );
+  // What the document before this one carried: the handoff's, or where a reload hands
+  // none, as the user's own does, the record its entry keeps (records/history.js,
+  // `controls`). A page whose runtime never starts hands it on as it came, apart from
+  // where the user was, once they have acted here (`entry`), until the runtime says what
+  // it hands on (`handOnWith`), and shows the words in it where the user can copy them
+  // (`keepWords`); a page that starts puts them back.
+  const carried: Carried[] =
     handoff?.carry ??
-    (
-      window.navigation?.currentEntry?.getState() as
-        | { controls?: CarriedControl[] }
-        | undefined
-    )?.controls ??
+    (window.navigation?.currentEntry?.getState() as { controls?: Carried[] } | undefined)
+      ?.controls ??
     [];
-  const incomingFocus =
-    incoming.find((record) => record.focus && record.part === undefined) ?? null;
-  // The page's controls as the page a fault revealed holds them, apart from what Leaf
-  // placed there itself (base/document-inputs.js, `controlsIn`).
-  const pageControls = () =>
-    inputs.controlsIn(document.body, (node) => !node.closest("[data-lf-runtime]"));
-  // A document whose runtime never starts hands on, until the runtime says what it hands
-  // on (`handOnWith`), the controls a fault revealed (`revealSource`) whose state is the
-  // user's (base/document-inputs.js, `captureControls`), and the one focus is on, with
-  // the caret; and what came before that nothing here held (`unplaced`). Their input ends
-  // where the handoff it was given puts them back (`place`), as an arrival's does
-  // (features/version-continuity.js), so the handoff then puts them back at this entry and
-  // in that control. Before they act, it hands on what it was given as it came.
-  const handsOn =
-    (authored: PageControls | null, unplaced: readonly CarriedControl[]) => () => {
-      if (inputs.count === inputs.away) return handoff;
-      const captured = authored
-        ? inputs
-            .captureControls(pageControls(), authored, document.activeElement)
-            .map(([, record]) => record)
-        : [];
-      if (!handoff && !captured.length && !unplaced.length) return null;
-      return {
-        ...handoff,
-        place: null,
-        entry: window.navigation?.currentEntry?.key ?? null,
-        carry: [...captured, ...inputs.documentState(unplaced)],
-      };
-    };
-  let handingOn: () => object | null = handsOn(null, incoming);
-  // What came before goes back into the page a fault reveals, as a runtime that started
-  // would put it back (base/document-inputs.js, `putBack`), with focus and its caret
-  // where the handoff puts the user back here, their control took its words back and they
-  // haven't acted since. Words with nowhere to go stay where the user can copy them
-  // (`keepWords`), and go on with what the page hands on.
-  function putBack(source: Element) {
-    const authored = inputs.controlsIn(source);
-    const { placed, unplaced } = inputs.putBack(incoming, pageControls, authored);
-    handingOn = handsOn(authored, unplaced);
-    keepWords(inputs.wordsOf(unplaced));
-    // The entry's own record puts the user back at that entry, as a handoff does where
-    // it was written at it (`placesUser`).
-    const places = handoff ? placesUser() : true;
-    const node = incomingFocus && placed.get(incomingFocus);
-    if (!(node instanceof HTMLElement) || !places || inputs.count !== inputs.away)
-      return;
-    node.focus();
-    if (incomingFocus?.caret) inputs.putCaret(node, incomingFocus.caret);
-  }
-  // Words the user typed that this version of the page holds no control for, after the
-  // notice that the page couldn't start, in a box they can copy them from.
+  let handingOn: () => object | null = () =>
+    handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };
+  // The words a reload carried into a page that couldn't start, after the notice that
+  // says so, in a box the user can copy them from.
   function keepWords(words: string) {
     if (!words) return;
     const kept = document.createElement("label");
     kept.className = "lf-chrome";
     kept.setAttribute("data-lf-runtime", "");
-    kept.setAttribute("contenteditable", "false");
     const box = document.createElement("textarea");
     box.readOnly = true;
     box.value = words;
     box.rows = Math.min(8, words.split("\n").length + 1);
     box.style.display = "block";
     box.style.width = "100%";
-    kept.append("Words you typed that this version of the page has no place for", box);
-    const notice = document.body.querySelector(
-      ':scope > [role="status"][data-lf-runtime]',
-    );
-    if (notice) notice.after(kept);
-    else document.body.prepend(kept);
+    kept.append("What you typed, kept until Leaf starts", box);
+    document.body.prepend(kept);
   }
   const handOn = (value: object | null) =>
     tabStore.set(
@@ -401,7 +360,7 @@
     tabStore,
     handoff,
     placesUser,
-    handsFocus: Boolean(handoff && incomingFocus),
+    handedFocus,
     handOnWith: (next) => {
       handingOn = next;
     },

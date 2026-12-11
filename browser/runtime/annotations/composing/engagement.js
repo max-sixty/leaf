@@ -1,5 +1,7 @@
 /* Compiled from engagement.ts by build/typescript.mjs; edit that file. */ /* User gestures and drafts that a document replacement would discard. */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
+import { inputs } from "../../base/inputs.js";
+import { userCaret } from "../../dom/native-selection.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -28,7 +30,9 @@ export function createEngagement({
 
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
-  // preserving a paragraph alone can still leave its durable quote ambiguous.
+  // preserving a paragraph alone can still leave its durable quote ambiguous. A box of
+  // the page the user is writing in needs kept the element their caret stands in, whose
+  // words a revision would otherwise rewrite under them.
   function midComposition(
     retains                                                = () => false,
   ) {
@@ -38,6 +42,8 @@ export function createEngagement({
     const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(
       (anchor) => anchor !== null,
     );
+    const caret = userCaret()?.element;
+    const writing = caret && active?.contains(caret) ? caret : active;
     const keptPassages =
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
@@ -50,7 +56,11 @@ export function createEngagement({
         !retains(active) &&
         (replyDraft === true ||
           draftOf(active) !== "" ||
-          (replyDraft === null && active.hasAttribute("data-lf-offer"))))
+          (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
+      (active instanceof HTMLElement &&
+        active.isContentEditable &&
+        inputs.typed(active) !== null &&
+        !retains(writing))
     );
   }
 

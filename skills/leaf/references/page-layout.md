@@ -5,11 +5,11 @@
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
 Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
 
-| Class              | The page                                                            |
-| ------------------ | ------------------------------------------------------------------- |
-| `layout-column`    | the reading column, with wide blocks breaking out of it             |
-| `layout-sidebar`   | a body beside its sticky `aside`, with a `header` across both       |
-| `layout-workspace` | a screen filling the window: `header`, one body, `footer`           |
+| Class              | The page                                                      |
+| ------------------ | ------------------------------------------------------------- |
+| `layout-column`    | the reading column, with wide blocks breaking out of it       |
+| `layout-sidebar`   | a body beside its sticky `aside`, with a `header` across both |
+| `layout-workspace` | a screen filling the window: `header`, one body, `footer`     |
 
 One arranges a block's children:
 
@@ -146,7 +146,7 @@ regions, and a direct `footer` sits under the body beside `<aside>`.
 
 The regions stack in source order on narrow windows: place `<aside>` before the body when
 it should read first on narrow screens, and after it otherwise. Beside a board or dashboard
-body, `<aside>` stays compact (`15rem` to `20rem`) and the body fills the rest; beside a
+body, `<aside>` stays compact (`19rem` to `22rem`) and the body fills the rest; beside a
 `layout-column`, the prose stands where a column page's would when the window has room,
 with `<aside>` at the edge. Beside the body, `<aside>` sticks and scrolls when tall;
 stacked, it flows whole with the page.

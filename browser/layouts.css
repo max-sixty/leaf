@@ -427,7 +427,7 @@
     --lf-allocates-space: 1;
     --lf-wide-page: 1;
     --lf-holds-edge: 1;
-    --lf-aside: clamp(15rem, 22%, 20rem);
+    --lf-aside: clamp(19rem, 25%, 22rem);
     --lf-sidebar-column: 0;
     max-inline-size: var(--lf-wide-page-max);
     margin-inline: auto;
@@ -437,8 +437,8 @@
     container-type: inline-size;
   }
   .layout-sidebar:has(
-      > :not(header, footer, aside, style, script, template, [hidden]) ~ aside
-    ) {
+    > :not(header, footer, aside, style, script, template, [hidden]) ~ aside
+  ) {
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--lf-aside));
   }
   /* A document beside its route spans the window on a three-track grid whose outer
@@ -496,10 +496,10 @@
     --lf-free-end: var(--lf-free-start);
   }
   /* Board/dashboard sidebar: open the two-column grid once `.layout-sidebar`'s content
-   * box fits both tracks (48rem = 15rem min aside + 1.5rem gap + 31.5rem body). Keep
+   * box fits both tracks (50rem = 19rem min aside + 1.5rem gap + 29.5rem body). Keep
    * `--lf-track-beside` on `<aside>` alone so descendants in the body or header do not
    * read it. */
-  @container (width >= 48rem) and (not style(--lf-sidebar-column: 1)) {
+  @container (width >= 50rem) and (not style(--lf-sidebar-column: 1)) {
     .layout-sidebar > :not(header, footer) {
       grid-column: auto;
     }
@@ -514,9 +514,10 @@
     }
   }
   /* Column sidebar: open the three-track grid once `.layout-sidebar`'s content box fits
-   * the aside, gap and reading column (61.5rem = 240px + 24px + 720px). `<aside>` keeps
-   * its `--lf-aside` width at its edge so extra room opens between it and the centred
-   * prose for breakouts. */
+   * the default aside, gap and reading column (61.5rem = 240px + 24px + 720px; container
+   * queries cannot read custom properties, so this threshold holds for the default
+   * `--lf-sidebar` and `--lf-col` tokens). `<aside>` keeps its `--lf-aside` width at its
+   * edge so extra room opens between it and the centred prose for breakouts. */
   @container (width >= 61.5rem) {
     .layout-sidebar:has(> .layout-column) > aside {
       grid-column: 1;
@@ -556,7 +557,7 @@
     .layout-sidebar {
       --lf-top-outer: var(--lf-top);
     }
-    @container ((width >= 61.5rem) or ((width >= 48rem) and (not style(--lf-sidebar-column: 1)))) and (not style(--lf-track-scroll-behavior: flow)) {
+    @container ((width >= 61.5rem) or ((width >= 50rem) and (not style(--lf-sidebar-column: 1)))) and (not style(--lf-track-scroll-behavior: flow)) {
       .layout-sidebar > aside {
         position: sticky;
         align-self: start;

@@ -2473,10 +2473,7 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
         '<div id="large" data-width="available" style="font-size: 24px">Large</div>'
     )
     if layout == "sidebar":
-        body = (
-            "<aside><p>Summary.</p></aside>"
-            f"<div class='layout-column'>{body}</div>"
-        )
+        body = f"<aside><p>Summary.</p></aside><div class='layout-column'>{body}</div>"
     source = leaf_page(
         "Font units",
         body,

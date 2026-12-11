@@ -385,10 +385,7 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
     and a direct footer inside the sidebar stands in the body column beside it."""
     follow_ups = "".join(f"<p>Follow-up {n} to check.</p>" for n in range(80))
     body = "".join(f"<p>Body paragraph {n} of the review.</p>" for n in range(200))
-    regions = (
-        f'<aside id="track">{follow_ups}'
-        f'</aside><div id="body">{body}</div>'
-    )
+    regions = f'<aside id="track">{follow_ups}</aside><div id="body">{body}</div>'
     source = (
         leaf_page("sidebar track end", regions, layout="sidebar")
         if shell == "body"

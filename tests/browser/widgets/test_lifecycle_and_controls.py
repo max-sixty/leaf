@@ -213,12 +213,12 @@ export default defineWidget('lf-slow-view', SlowView);
 def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     browser, serve
 ):
-    """A failed widget shows its authored words, link and field for as long as the
-    failure lasts, readable and announced, and its link usable, but nothing in it takes
-    input that the widget's recovery would throw away: not its loose words or its alert
-    where the page around it is editable, its field, a box its author made editable,
-    nor anything drawn where Leaf holds no source to fix it by: a code block's
-    insides, a custom element's, a shadow root's or a frame's."""
+    """A failed widget shows its authored words, link, field and code block for as long
+    as the failure lasts, readable and announced, and its link usable, but nothing in it
+    takes input that the widget's recovery would throw away: not its loose words or its
+    alert where the page around it is editable, its field, a box or code block its
+    author made editable, a field inside a code block, nor anything drawn where Leaf
+    can't see inside: a custom element, a shadow root or a frame."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -277,7 +277,11 @@ export default defineWidget('lf-broken-view', BrokenView);
         )["nodes"]
         if not node.get("ignored") and "role" in node
     }
-    assert {("link", "evidence"), ("StaticText", "See the ")} <= exposed, exposed
+    assert {
+        ("link", "evidence"),
+        ("StaticText", "See the "),
+        ("StaticText", "pre words"),
+    } <= exposed, exposed
     written = broken.inner_text()
     # Where the words of `el` are drawn, read off their text.
     words_at = """el => {
@@ -405,11 +409,17 @@ export default defineWidget('lf-note-view', NoteView);
 """,
         },
     )
-    page = open_page(browser, url)
+    page = browser.new_page()
     view = page.locator("#view")
-    expect(view).to_have_attribute("data-lf-failed", "")
+    # The widget's module arrives only once its input has failed, so it has never drawn.
+    with hold_routes(page, "**/widgets/lf-note-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(view).to_have_attribute("data-lf-failed", "")
+    wait_until_ready(page)
     expect(view.locator(".lf-error")).to_contain_text("cannot be copied")
     expect(view.locator("p")).to_have_text("authored")
+    expect(view.locator("output")).to_have_count(0)
     consume_browser_errors(page, "cannot be copied")
 
     # Every write the page makes from here (tests/write_watch.js).

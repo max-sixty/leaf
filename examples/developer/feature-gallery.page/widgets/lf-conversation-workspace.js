@@ -30,9 +30,11 @@ import {
   defineWidget,
   HoldReading,
   Navigate,
+  ReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { joinMounts } from "/runtime/lib/effect-helpers.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -248,9 +250,15 @@ export const ConversationWorkspace = Html.component({
     const reader = h.section
       .attrs(offerAttributes("section", "reader"))
       .attr("aria-label", "Conversation reader")
-      .attr("data-lf-scroll", "reader")
+      // The reader the gallery's threads open in, and the reading region it scrolls.
       .onMount(
-        PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+        joinMounts(
+          {
+            mount: PrimaryReader,
+            args: { release: model.layout, ready: model.ready },
+          },
+          { mount: ReadingRegion, args: { name: "reader" } },
+        ).pipe(
           Mount.map((event) =>
             event._tag === "Open"
               ? WorkspaceMessage.RequestedThread({
@@ -316,7 +324,7 @@ export const ConversationWorkspace = Html.component({
         h.div.attrs(offerAttributes("div", "body")).children(
           h.aside
             .attrs(offerAttributes("aside", "index"))
-            .attr("data-lf-scroll", "index")
+            .onMount(ReadingRegion({ name: "index" }))
             .children(
               h.div
                 .key("conversations")
@@ -326,7 +334,7 @@ export const ConversationWorkspace = Html.component({
                   h.p.attrs(offerAttributes("p", "counts")).children(counts),
                   h.ul
                     .attrs(offerAttributes("ul"))
-                    .attr("data-lf-scroll", "conversations")
+                    .onMount(ReadingRegion({ name: "conversations" }))
                     .children(
                       threads.map(({ key, label }) =>
                         h.li
@@ -354,7 +362,7 @@ export const ConversationWorkspace = Html.component({
                     h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
                     h.ul
                       .attrs(offerAttributes("ul"))
-                      .attr("data-lf-scroll", name)
+                      .onMount(ReadingRegion({ name }))
                       .children(
                         queues[name].map(({ key, label }) =>
                           h.li

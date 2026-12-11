@@ -15,6 +15,7 @@
    it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws one native
    search field for every scope. Native comment editors retain their caret, words and undo
    history in an `Adopt` seat. */
+import { ReadingRegion } from "../readings/reading-regions.js";
 import {
   settlementView,
   nextUnreadView,
@@ -634,7 +635,16 @@ export const PresentView = Mount.make(
      ,
   ) => {
     const unmount = args.mountView?.(view) ?? null;
-    return Effect.never.pipe(
+    // Each view scrolls a reading region of its own, so a landing inside it scrolls the
+    // view rather than the page beneath the fixed panel; the view's one mount holds it.
+    return Effect.scoped(
+      Mount.run(ReadingRegion, {
+        node: view,
+        args: { name: "panel-view" },
+        send: () => Effect.void,
+      }),
+    ).pipe(
+      Effect.andThen(Effect.never),
       Effect.ensuring(
         Effect.sync(() => {
           unmount?.();
@@ -1018,13 +1028,10 @@ const stageView = (
   selection                                                                ,
 ) => {
   const { body } = stage;
-  // Mark each view with `data-lf-scroll` (readings/reading-regions.js) so a landing
-  // inside it scrolls the view rather than the page beneath the fixed panel.
   const base = h.div
     .key(stage.openingKey)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
-    .attr("data-lf-scroll", "panel-view")
     .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)

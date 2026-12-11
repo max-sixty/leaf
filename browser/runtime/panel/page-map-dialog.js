@@ -71,6 +71,7 @@ import {
 import { noop, strictRef } from "../lib/effect-helpers.js";
 import { closeNativeLayer, nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
 import { holdUserPlace } from "../readings/user-place.js";
+import { ReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
@@ -640,13 +641,17 @@ export const PageMap = Html.component({
         hasEntries,
         first: stops[0] ?? null,
       }),
-      // `data-lf-scroll` registers the list as a reading region hosted by `dialog` so
-      // `holdUserPlace` keeps the user's row still across sheet re-renders.
+      // The list scrolls a reading region hosted by `dialog`, so `holdUserPlace` keeps
+      // the user's row still across sheet re-renders; the walk lands its rows.
       h.div
         .class("lf-page-map-list")
-        .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
-        .attr("data-lf-scroll", "page-map")
-        .children(groups.map((group) => groupView(h, group, headings, query))),
+        .onMount(ReadingRegion({ name: "page-map" }))
+        .children(
+          h.div
+            .class("lf-page-map-rows")
+            .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
+            .children(groups.map((group) => groupView(h, group, headings, query))),
+        ),
       h.p
         .class("lf-rows-empty")
         .attr("role", "status")

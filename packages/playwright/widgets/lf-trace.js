@@ -70,7 +70,7 @@
  * stable disclosure, a reading region whose subject is the checkpoint whose tree it
  * shows: the runtime keeps the reader's place in each checkpoint's tree, and returns
  * them to it as the tree opens or the checkpoint returns
- * (readings/reading-regions.js, `showReadingSubject`). Explicit destination navigation opens
+ * (`ReadingRegion`'s `subject`). Explicit destination navigation opens
  * the disclosure and lands on its destination instead. The disclosure's fold is the
  * browser's, and Leaf keeps it for the tab by the widget's id (`data-lf-open-key`,
  * extending-leaf.md, "Where a widget keeps its state"); the Model follows its `toggle` only
@@ -112,6 +112,7 @@ import {
   Contribute,
   HoldPresentation,
   Kept,
+  ReadingRegion,
   widgetProps,
 
 
@@ -123,7 +124,6 @@ import {
   retainUserIntent,
   scopedMediaUrl,
   scrollIntoView,
-  showReadingSubject,
 } from "/runtime/widget-api.js";
 import {
   actionPress,
@@ -2100,23 +2100,6 @@ const partRank = (element         ) =>
 const isRecording = (value         )                     =>
   typeof value === "object" && value !== null && "archive" in value;
 
-// Saved trees replace each other under their archive phase identity, and the reader's
-// place in each is kept through empty frames and returns. Each committed checkpoint
-// announces the subject switch to reading continuity (`showReadingSubject`).
-const ShowSubject = Mount.make(
-  "ShowTraceTree",
-  { args: { subject: Schema.NullOr(Schema.String) } },
-  (clock             , _initial, changes) =>
-    Effect.gen(function* () {
-      const tree = clock.closest("details");
-      if (!tree) return Component.noop;
-      yield* Stream.runForEach(changes, ({ subject }) =>
-        Effect.sync(() => showReadingSubject(tree, subject)),
-      );
-      return Component.noop;
-    }),
-);
-
 // The gesture behind a moment chosen from the Moments list, captured as its visit
 // starts. The travel waits for the moment's capture to stand, as a delayed completion
 // does (dom/user-intent.js), and then tells `update` whether that gesture is still the
@@ -3258,16 +3241,19 @@ function draw(
             tabindex: "0",
             role: "group",
             "aria-label": "Selected point details",
-            "data-lf-scroll": "point-details",
           })
+          .onMount(ReadingRegion({ name: "point-details" }))
           .children(
             h.details
               .ref(TreeRef)
               .class("lf-trace-tree")
               .attrs({
-                "data-lf-scroll": "saved-elements",
                 "data-lf-open-key": id ? `trace-tree:${id}` : undefined,
               })
+              // The tree shows one checkpoint's saved elements at a time, so it names
+              // the checkpoint as its subject, and continuity keeps the reader's place
+              // in each.
+              .onMount(ReadingRegion({ name: "saved-elements", subject: treeScope }))
               .on("toggle", ({ newState }) =>
                 Message.ToggledTree({ open: newState === "open" }),
               )
@@ -3275,7 +3261,6 @@ function draw(
                 h.summary.class("lf-disclosure-marker").children("Saved elements"),
                 h.p
                   .class("lf-trace-tree-clock")
-                  .onMount(ShowSubject({ subject: treeScope }))
                   .children(
                     tree && treePoint
                       ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`

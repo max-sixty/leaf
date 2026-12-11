@@ -8,6 +8,7 @@ import {
   Effect,
   Equivalence,
   Html,
+  Mount,
   Queue,
   Schema,
   Stream,
@@ -60,3 +61,46 @@ const Contents = Html.component({
  *  wrapper element in the DOM and no casts at the call site. */
 export const contents =      (h             , children                    )        =>
   Contents(h         , { slots: { content: children          } })         ;
+
+/** A mount to run, as its factory and the args the latest draw gave it. */
+
+
+
+
+const MountJobRef = strictRef          (
+  (value)                    => typeof value === "object" && value !== null,
+);
+// The definition a Scene names the joined mount by (`joinMounts`).
+export const JoinedMounts = Mount.makeStream(
+  "leaf/JoinedMounts",
+  { args: { first: MountJobRef, second: MountJobRef } },
+  (node         , { first, second }, changes) =>
+    Stream.callback                 ((queue) =>
+      Effect.forEach(
+        [first, second],
+        (job, at) =>
+          Mount.run(job.mount, {
+            node,
+            args: job.args,
+            changes: Stream.map(
+              changes,
+              (next) => (at ? next.second : next.first).args,
+            ),
+            send: (result) =>
+              Effect.sync(() => {
+                if (!Component.isNoop(result)) Queue.offerUnsafe(queue, result);
+              }),
+          }),
+        { concurrency: "unbounded", discard: true },
+      ),
+    ),
+);
+/** Works around Effect: an element takes one mount, and Effect UI composes none.
+ *  Leaf needs two jobs on one node where both are its own, as a widget's contributed
+ *  keys and the reading region its box scrolls. `onMount` throws on a second mount
+ *  (effect/src/ui/View.ts:1717), and Effect UI offers no way to run two, so this runs
+ *  both with `Mount.run` and forwards what each sends but `Component.noop`, which ends
+ *  a mount that reports nothing. Removed by an Effect UI way to
+ *  compose mounts on one element. */
+export const joinMounts = (first          , second          ) =>
+  JoinedMounts({ first, second });

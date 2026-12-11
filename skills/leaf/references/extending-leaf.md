@@ -263,9 +263,12 @@ close.
 
 ### Reading regions, sticky headers, motion, and notices
 
-Declare `reading-role: pane` or mark scroll boxes `data-lf-scroll="NAME"` (unique per
-`id`'d host) so Leaf restores reading position and resets `--lf-top: 0px; --lf-top-covered:
-0px`. Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
+Declare `reading-role: pane`, or mount `ReadingRegion({ name })` from
+`/runtime/effect-widget.js` on a box the widget scrolls (a name unique within the
+nearest element with an `id`; `data-lf-scroll-host="NAME"` on a box around it makes
+that box the host), so Leaf keeps the reading position across revisions and resets
+`--lf-top: 0px; --lf-top-covered: 0px`. A region that shows one subject of several in
+turn passes it as `subject`. Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
 var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),
 clip cards with `overflow: clip`, and give scrolled author content passing under sticky
 headers `isolation: isolate` so its z-indexes stay below the header. Animate with CSS

@@ -50,13 +50,14 @@ import {
   Contribute,
   defineWidget,
   drawSource,
+  ReadingRegion,
   viewsOf,
   widgetProps,
   type DrawnKeys,
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
+import { contents, joinMounts } from "/runtime/lib/effect-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -1201,10 +1202,19 @@ export const TabSet = Html.component({
       .attr("aria-label", label || undefined)
       .attr("aria-orientation", model.vertical ? "vertical" : undefined)
       .attr("data-lf-page-views", root ? "" : undefined)
-      .attr("data-lf-scroll", side && model.holds ? "list" : "")
       .attr("data-lf-root-header", flow && !side ? "" : undefined)
       .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-      .onMount(Contribute({ keys: tabKeys(panels, openId, side, model) }))
+      // The keys the strip contributes, and, as a drawer that holds more tabs than it
+      // shows, the reading region its list scrolls.
+      .onMount(
+        joinMounts(
+          { mount: Contribute, args: { keys: tabKeys(panels, openId, side, model) } },
+          {
+            mount: ReadingRegion,
+            args: { name: side && model.holds ? "list" : "" },
+          },
+        ),
+      )
       .children(
         Edge(h, "start"),
         tabs,

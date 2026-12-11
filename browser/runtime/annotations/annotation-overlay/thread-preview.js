@@ -178,6 +178,7 @@ import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
+import { holdReadingRegion } from "../../readings/reading-regions.js";
 import { move } from "../../dom/dom-move.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
@@ -271,6 +272,8 @@ const isFunction = (value         )                                         =>
 
 /** Mechanical placement and transcript bookkeeping for one open conversation, keyed by
  *  `threadKey`. Semantic card state lives in `cardIntent` and derives via `resolveCard`. */
+
+
 
 
 
@@ -1113,7 +1116,8 @@ export function createThreadPreview({
     if (transcript === active.transcript) return;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
-    keeps(transcript, "data-lf-scroll", "margin-thread");
+    active.region?.();
+    active.region = holdReadingRegion(transcript, "margin-thread");
     active.end?.stop();
     active.end = followEnd(
       transcript,
@@ -1171,6 +1175,8 @@ export function createThreadPreview({
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
     placementDriver.supersede();
+    active.region?.();
+    active.region = null;
     if (active.transcript) keeps(active.transcript, "data-lf-scroll", null);
     active.end?.stop();
     active.held?.dispose();
@@ -1596,6 +1602,7 @@ export function createThreadPreview({
       view: null,
       held: null,
       transcript: null,
+      region: null,
       end: null,
       side: commentPlacement(),
       reading: null,

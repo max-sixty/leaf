@@ -63,6 +63,7 @@ import { afterDraw } from "../readings/effect-root.js";
 import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush, type SeatFlushHook } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
+import { ReadingRegion } from "../readings/reading-regions.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -747,6 +748,7 @@ const SeatHostMount = Mount.makeStream(
       holdArrived: Schema.Boolean,
       failureCause: FailureCauseRef,
       hasSoftFailure: Schema.Boolean,
+      region: Schema.String,
     },
   },
   (hostNode: unknown, initial, changes) =>
@@ -1002,6 +1004,18 @@ const SeatHostMount = Mount.makeStream(
               clearHighlights(activeHost);
             }),
         );
+
+        // A widget whose host its marks make a reading region's body, as a pane's body
+        // or a workspace's part, holds the region from its one mount.
+        if (initial.region)
+          yield* Effect.forkScoped(
+            Mount.run(ReadingRegion, {
+              node: activeHost,
+              args: { name: initial.region },
+              changes: Stream.map(changes, ({ region }) => ({ name: region })),
+              send: () => Effect.void,
+            }),
+          );
 
         let seenFirst = false;
         yield* Stream.runForEach(
@@ -1293,6 +1307,7 @@ const SeatRoot = Html.component({
       holdArrived,
       failureCause: model.failureCause,
       hasSoftFailure: softFailure !== null,
+      region: attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface] ?? "",
     });
     const inner = SeatInner(h, {
       key: "inner",

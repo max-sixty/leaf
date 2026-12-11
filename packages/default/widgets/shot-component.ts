@@ -89,6 +89,7 @@ import {
   Contribute,
   Kept,
   widgetProps,
+  ReadingRegion,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
@@ -459,28 +460,41 @@ const WatchLayout = Mount.make(
     }),
 );
 
+// The stage's one mount: it measures the room the stage leaves the toolbar, and holds
+// the capture's reading region, which the stage scrolls.
 const ShotSurface = Mount.makeStream("WatchShotSurface", {}, (stage: HTMLElement) =>
-  listenEvents<Msg>((send, signal) => {
-    const host = shotOf(stage);
-    const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
-    const caption =
-      stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
-      toolbar?.querySelector<HTMLElement>(".lf-shotcap");
-    const measure = frameFor(stage, () => {
-      if (toolbar && caption)
-        send(
-          Message.RoomMeasured({
-            room: measureRoom(host, stage, toolbar, caption),
-          }),
-        );
-    });
-    const size = sizeObserver(measure);
-    size.observe(stage);
-    if (toolbar) size.observe(toolbar);
-    window.addEventListener("resize", measure, { passive: true, signal });
-    measure();
-    return () => size.disconnect();
-  }),
+  Stream.merge(
+    Stream.drain(
+      Stream.fromEffect(
+        Mount.run(ReadingRegion, {
+          node: stage,
+          args: { name: "capture" },
+          send: () => Effect.void,
+        }),
+      ),
+    ),
+    listenEvents<Msg>((send, signal) => {
+      const host = shotOf(stage);
+      const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
+      const caption =
+        stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
+        toolbar?.querySelector<HTMLElement>(".lf-shotcap");
+      const measure = frameFor(stage, () => {
+        if (toolbar && caption)
+          send(
+            Message.RoomMeasured({
+              room: measureRoom(host, stage, toolbar, caption),
+            }),
+          );
+      });
+      const size = sizeObserver(measure);
+      size.observe(stage);
+      if (toolbar) size.observe(toolbar);
+      window.addEventListener("resize", measure, { passive: true, signal });
+      measure();
+      return () => size.disconnect();
+    }),
+  ),
 );
 const Viewport = Html.ref("shot-viewport", "div");
 // A second finger must not start a drag or steal focus from the primary contact's
@@ -918,7 +932,6 @@ export const Shot = Html.component({
             ...generated,
             tabindex: "0",
             role: "region",
-            "data-lf-scroll": "capture",
             "aria-label": `Screenshot comparison — ${alt}`,
             "aria-description": shown.reading?.description,
           })
@@ -990,11 +1003,19 @@ function shotFrame(
   alt: string,
   stacked: boolean,
 ) {
-  const frame = h.div.class("lf-shotframe").attrs({
+  const base = h.div.class("lf-shotframe").attrs({
     ...generated,
     "data-lf-state": side,
     "data-lf-scroll-host": side,
   });
+  // The panes scroll together at actual size side by side; the before frame holds that,
+  // since each viewport's own mount holds its reading region.
+  const frame =
+    side === "before" && model.view === "pair" && model.scale === "actual"
+      ? base.onMount(
+          SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
+        )
+      : base;
   return (
     model.view === "slider"
       ? frame.on("click", ({ button, alt: altKey, ctrl, meta, shift }) =>
@@ -1046,15 +1067,9 @@ function shotViewport(
       ...generated,
       role: "region",
       "aria-label": `${labels[side]} — ${alt}`,
-      "data-lf-scroll": side,
-    });
-  const paired =
-    side === "before" && pair && model.scale === "actual"
-      ? viewport.onMount(
-          SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
-        )
-      : viewport;
-  return paired.children(
+    })
+    .onMount(ReadingRegion({ name: side }));
+  return viewport.children(
     h.a
       .class("lf-shotimage lf-shot-open")
       .attrs({

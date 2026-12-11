@@ -40,7 +40,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { joinMounts, strictRef, type MountJob } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -55,6 +55,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
+import { ReadingRegion } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
   attrs: Readonly<Record<string, string>>;
@@ -590,24 +591,34 @@ const drawPlainElement = (
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
   // code does, is drawn anew rather than patched under the markup a Mount dressed.
+  const attrs = mergeSourceAttrs(node, overrides?.attrs);
   let element = h
     .el(node.tag)
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
-    .attrs(mergeSourceAttrs(node, overrides?.attrs))
+    .attrs(attrs)
     .prop("lfSourceNode" as never, node as never);
-  if (node.shadow)
-    element = element.onMount(DeclaredShadow(node.shadow) as never) as never;
-  if (node.opaque)
-    return element.onMount(OpaqueMount({ markup: node.markup ?? "" }) as never);
-  if (node.markup !== undefined) {
+  if (node.markup !== undefined && !node.opaque)
     element = element.prop("innerHTML" as never, node.markup as never);
-    return node.tag === "template"
-      ? element
-      : element.onMount(CodeBlock({ markup: node.markup }) as never);
-  }
-  return element.children(
-    overrides?.children !== undefined
-      ? (overrides.children as never)
-      : drawNodes(h, node.children),
-  );
+  else if (!node.opaque)
+    element = element.children(
+      overrides?.children !== undefined
+        ? (overrides.children as never)
+        : drawNodes(h, node.children),
+    );
+  // The one mount the element takes: the job its markup needs, the reading region its
+  // marks or a widget's overrides name, or both.
+  const job: MountJob | null = node.shadow
+    ? { mount: DeclaredShadow, args: node.shadow }
+    : node.opaque
+      ? { mount: OpaqueMount, args: { markup: node.markup ?? "" } }
+      : node.markup !== undefined && node.tag !== "template"
+        ? { mount: CodeBlock, args: { markup: node.markup } }
+        : null;
+  const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+  const mount = region
+    ? job
+      ? joinMounts(job, { mount: ReadingRegion, args: { name: region } })
+      : ReadingRegion({ name: region })
+    : job && job.mount(job.args);
+  return mount ? element.onMount(mount as never) : element;
 };

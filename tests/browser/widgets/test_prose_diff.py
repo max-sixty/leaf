@@ -428,10 +428,11 @@ ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
 def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     browser, serve, subtests
 ):
-    """A revision draws each element it keeps in the node it had, so the link the reader
-    is on keeps its words, its focus and its place among the links, whether a paragraph
-    arrives before it, its own paragraph changes, or a copy of its paragraph appears;
-    and a focused link or button never stays focused while it turns into another."""
+    """A revision draws each element it knows by identity in the node it had, so the
+    link the reader is on keeps its words, its focus and its place among the links when
+    a paragraph or a copy of its own arrives before it. Where its block changed, the
+    diff can't tell which new element it is, so the focus falls back: a focused link or
+    button never stays focused while it turns into another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -487,12 +488,16 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 2]
 
     with subtests.test("its own paragraph gains words"):
-        assert focus_through(
+        # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
+        # place, so the focus falls back rather than guess which paragraph it was.
+        same, _, href, _ = focus_through(
             [ALPHA, BRAVO, CHARLIE],
             "Alpha",
             [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
             lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
-        ) == [True, *bravo, 1]
+        )
+        assert not same
+        assert href != "https://example.com/Charlie"
 
     with subtests.test("a copy of its paragraph arrives before it"):
         assert focus_through(
@@ -503,14 +508,26 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 4]
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
-        # Bravo's paragraph no longer matches itself, and the gap now holds two
-        # paragraphs for its one, so which is Bravo's would be a guess: both draw anew,
-        # and the focus leaves rather than following a link to Charlie.
+        # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
+        # would be a guess: both draw anew, and the focus leaves rather than following
+        # a link to Charlie.
         same, _, href, _ = focus_through(
             [ALPHA, BRAVO],
             "Alpha",
             [ALPHA, CHARLIE, link("Bravo", " See revised guidance.")],
             lambda: expect(diff.get_by_text("See revised guidance.")).to_be_visible(),
+        )
+        assert not same
+        assert href != "https://example.com/Charlie"
+
+    with subtests.test("as many paragraphs arrive as leave, its own reworded"):
+        # Equal counts say nothing of which is which: the link that would lead to
+        # Charlie is a new node, and the focus leaves.
+        same, _, href, _ = focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [link("Bravo", " Revised."), CHARLIE],
+            lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
         )
         assert not same
         assert href != "https://example.com/Charlie"
@@ -521,10 +538,10 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             f"<button>Show {name}{words}</button></form>"
         )
 
-    with subtests.test("a form arrives before its own as its button is reworded"):
-        # The same hazard for any element, not links alone: a button kept in focus
-        # would submit Charlie's form.
-        write_text("links-after", document(form("bravo")))
+    def press_through(original, updated):
+        """Show forms `original`, Tab onto Bravo's button, show `updated`, and say
+        whether the same node keeps focus and which form it would submit."""
+        write_text("links-after", document(*original))
         bravo_button = diff.get_by_role("button", name="Show bravo", exact=True)
         expect(bravo_button).to_be_visible()
         bravo_button.focus()
@@ -532,13 +549,27 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         page.keyboard.press("Tab")
         expect(bravo_button).to_be_focused()
         page.evaluate("() => { globalThis.focusedButton = document.activeElement; }")
-        write_text("links-after", document(form("charlie"), form("bravo", " notes")))
+        write_text("links-after", document(*updated))
         expect(diff.get_by_role("button", name="Show bravo notes")).to_be_visible()
-        same, action = page.evaluate(
+        return page.evaluate(
             """() => {
               const focused = document.activeElement;
               return [focused === globalThis.focusedButton, focused.form?.action ?? null];
             }"""
+        )
+
+    # The same hazard for any element, not links alone: a button kept in focus would
+    # submit Charlie's form.
+    with subtests.test("a form arrives before its own as its button is reworded"):
+        same, action = press_through(
+            [form("bravo")], [form("charlie"), form("bravo", " notes")]
+        )
+        assert not same
+        assert action != "https://example.com/charlie"
+
+    with subtests.test("as many forms arrive as leave, its own reworded"):
+        same, action = press_through(
+            [form("bravo"), form("delta")], [form("charlie"), form("bravo", " notes")]
         )
         assert not same
         assert action != "https://example.com/charlie"

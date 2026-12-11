@@ -190,35 +190,28 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
-// The elements of each tag in `elements`, in order.
-const runsByTag = (elements                          ) => {
-  const runs = new Map                         ();
-  for (const el of elements) {
-    let run = runs.get(el.tag);
-    if (!run) runs.set(el.tag, (run = []));
-    run.push(el);
-  }
-  return runs;
-};
-
 /** Match incoming sibling `SourceElement`s (`after`) against previous siblings (`before`):
  *  1. Compatible authored `id` + tag
  *  2. Unique identical unrooted markup signature (forms anchor boundaries)
  *  3. Within each interval bounded by monotonically increasing anchors: duplicate
  *     identical signatures, first at the interval's two ends and then in order, then,
- *     within the gaps those leave, same-`name` form controls, then same-tag elements by
- *     position where the gap holds as many of the tag on each side. Interval bounding
- *     ensures removing an earlier unnamed control never steals the DOM node (or typed
- *     words) of a later surviving control across unchanged siblings, and that no
- *     pairing inside an interval crosses another, which would move nodes whose order
- *     never changed. Where a gap holds more of a tag on one side, which new element
- *     stands for which old one is a guess, and a wrong guess keeps a node, and the
- *     focus in it, while it becomes another element, such as a link or a button that
- *     leads elsewhere; so those are drawn anew, and the focus falls back. */
+ *     within the gaps those leave, same-`name`
+ *     form controls, then positional same-tag pairing. Interval bounding ensures
+ *     removing an earlier unnamed control never steals the DOM node (or typed words) of
+ *     a later surviving control across unchanged siblings, and that no pairing inside
+ *     an interval crosses another, which would move nodes whose order never changed.
+ *
+ *  Positional pairing is a guess, which a page's own revision makes for the words a
+ *  user typed into the fields it rewrites. Without `byPosition` it is skipped, so only
+ *  an element's identity keeps its node, and one the guess would have kept is drawn
+ *  anew: a reading that replaces another holds no typed words, and a guess there would
+ *  keep a focused link or button while it turned into another (records/page-markdown.js,
+ *  `markdownSource`). */
 export function matchSourceElements(
   before                       ,
   after                       ,
   roots       ,
+  byPosition = true,
 )                                    {
   const prevEls = before.filter((n)                     => typeof n !== "string");
   const nextEls = after.filter((n)                     => typeof n !== "string");
@@ -376,19 +369,11 @@ export function matchSourceElements(
     for (const [gapPrev, next] of gaps) {
       if (!gapPrev.length || !next.length) continue;
       // 3b. Same tag + `name` attribute (named form controls without `id`), then
-      // 3c. same tag by position, where the gap holds as many of the tag on each side.
+      // 3c. positional same-tag pairing.
       pairBy(gapPrev, next, (el) =>
         el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
       );
-      const prevRuns = runsByTag(gapPrev.filter((el) => !used.has(el)));
-      for (const [tag, run] of runsByTag(next.filter((el) => !matched.has(el)))) {
-        const prevRun = prevRuns.get(tag);
-        if (prevRun?.length !== run.length) continue;
-        run.forEach((el, at) => {
-          matched.set(el, prevRun[at] );
-          used.add(prevRun[at] );
-        });
-      }
+      if (byPosition) pairBy(gapPrev, next, (el) => el.tag);
     }
   };
 
@@ -405,13 +390,15 @@ export function matchSourceElements(
 
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
- *  unchanged subtrees. */
+ *  unchanged subtrees, pairing siblings by position unless `byPosition` is false
+ *  (`matchSourceElements`). */
 export function reviseSource(
   held                       ,
   incoming                       ,
   roots       ,
+  byPosition = true,
 )                        {
-  const matches = matchSourceElements(held, incoming, roots);
+  const matches = matchSourceElements(held, incoming, roots, byPosition);
   return sealed(
     incoming.map((node) => {
       if (typeof node === "string") return node;
@@ -430,7 +417,7 @@ export function reviseSource(
       const children =
         node.markup !== undefined || node.opaque
           ? node.children
-          : reviseSource(prior.children, node.children, roots);
+          : reviseSource(prior.children, node.children, roots, byPosition);
       return sealed({
         ...node,
         key: prior.key,

@@ -278,7 +278,9 @@ close.
   scroll an inner element instead of the host, keeping a header or toggle outside the
   scroller, put `data-lf-bound-box` on that element; Leaf moves the bound and
   `--lf-holds-height: 1` onto it. With `"bound": "end"`, Leaf opens at the bottom and
-  follows new entries automatically.
+  follows new entries automatically. A box the widget draws that holds a bound of its
+  own, as each reading of a document does, states it with `asReadingRegion`
+  (`h.div.pipe(asReadingRegion({ name: "", bound: "end" }))`).
 - **Definite height**: gate filling and internal column scroll on
   `@container style(--lf-full-height: 1)` rather than `100vh`, `innerHeight`, or
   `getBoundingClientRect()` (`--lf-full-height` does not inherit, so forward it through

@@ -28,7 +28,6 @@ import { buildPageSource } from "./runtime/records/leaf-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
-import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
   chromeSheet,
   marksSheet,
@@ -164,7 +163,6 @@ async function boot() {
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
     if (!(await prepareDocument(initialDocument, layerClient))) return;
-    holdArrivingBounds();
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render

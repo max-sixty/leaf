@@ -25,7 +25,6 @@ from interact_support import (
     check,
     check_findings,
     claim_page,
-    command_notes,
     comment,
     fetch,
     found,
@@ -353,7 +352,7 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
     # A standalone group with neither `label` nor opening heading is advised; an unnamed
     # group holding an asking widget is already refused by `unnamed-question` so it is
     # not reported a second time as `unnamed-group`, and one named by its opening heading
-    # gets neither `unnamed-group` nor `unnamed-card`.
+    # gets nothing.
     from leaf.records.markup_checks.instances import instance_errors
 
     bare_findings = instance_errors(
@@ -545,9 +544,10 @@ def test_shipped_widget_purposes_live_in_their_descriptions():
 
 
 def test_a_widget_takes_the_attributes_any_element_takes():
-    """`class` and `style`, the page's styling hooks, and the attributes that describe
-    any element and record nothing, stand on a widget as on any element; Leaf's own
-    `data-lf-` namespace and `hidden` still meet its schema."""
+    """HTML's global attributes, which describe any element and record nothing, stand
+    on a widget as on any element; Leaf's own `data-lf-` namespace, `hidden` and
+    `inert` still meet its schema, as an attribute HTML doesn't give every element
+    does."""
     registry = incoming_registry(SHIPPED_PACKAGES)
 
     def refused(attributes):
@@ -574,10 +574,14 @@ def test_a_widget_takes_the_attributes_any_element_takes():
         'title="Route" lang="en" dir="ltr" aria-describedby="route-note"'
         ' data-group="routing" data-test_id="r.1"'
     )
-    assert refused('data-lf-said="x"') == [
-        ("attribute-schema", "additionalProperties", [])
-    ]
-    assert refused("hidden") == [("attribute-schema", "additionalProperties", [])]
+    assert not refused(
+        'role="radio" tabindex="0" translate="no" spellcheck="false" accesskey="r"'
+        ' itemprop="route" slot="pick" onclick="pick()"'
+    )
+    for attributes in ('data-lf-said="x"', "hidden", "inert", 'colspan="2"'):
+        assert refused(attributes) == [
+            ("attribute-schema", "additionalProperties", [])
+        ], attributes
 
 
 def test_a_message_refuses_a_playground_preset_without_an_id(
@@ -627,28 +631,6 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
         "<lf-playground-preset>",
         keyword="required",
     )
-
-
-def test_a_message_admits_an_option_that_leads_with_a_strong_and_no_label(page_dir):
-    """An option with no `label` that leads with a <strong> is a compact option the
-    registry allows. A message holding it is admitted as written, and its command
-    advises a `label` beside its result, as `page check` does on a page."""
-    published(page_dir)
-    noted = command_notes(
-        "thread",
-        "create",
-        page_dir,
-        "--text",
-        '<lf-group id="ask" label="Which?">\n<h2 id="ask-h">Which?</h2>'
-        '<lf-options id="pick"><lf-option id="a"><strong>A</strong> first.</lf-option>'
-        '<lf-option id="b"><strong>B</strong> second.</lf-option></lf-options></lf-group>',
-        "--title",
-        "Agent thread",
-    )
-    assert [(f.code, f.at) for f in noted] == [
-        ("unnamed-card", "<lf-option id=a>"),
-        ("unnamed-card", "<lf-option id=b>"),
-    ]
 
 
 def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):

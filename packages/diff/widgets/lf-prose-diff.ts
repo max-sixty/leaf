@@ -77,7 +77,7 @@ function readingOf(
   if (doc === null) return null;
   if (held?.doc === doc) return held;
   const reading = markdownFileFragment(textOf(doc), pageLinks);
-  return { doc, nodes: markdownSource(reading, side, held?.nodes) };
+  return { doc, nodes: markdownSource(reading, held?.nodes ?? side) };
 }
 
 type ProsePart = SourceElement | ProseFold;

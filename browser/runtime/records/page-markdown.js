@@ -61,18 +61,20 @@ const WITHOUT_ROOTS = { held: null, arriving: null }         ;
  * dressing their code as it dresses the author's. The reading is an inert fragment: a
  * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup Python reads
  * for passages (`leaf.source.passages.markdown_markup`), or a file's with its HTML
- * (the default package's `/widgets/markdown-file.js`, `markdownFileFragment`). Each
- * element is keyed by its place after `key`. Given the reading this one replaces
- * (`previous`), each element the new reading keeps takes the key of the one it stands
- * for, as the page's own revisions match (`reviseSource`), and each other a key no
- * element has held: so an element in focus stays the one it was across an insertion
- * before it, an edit inside its block or a copy of its block. */
+ * (the default package's `/widgets/markdown-file.js`, `markdownFileFragment`).
+ *
+ * `from` is a first reading's key, after which each element is keyed by its place, or
+ * the reading this one replaces. Then each element the new reading keeps takes the key
+ * of the one it stands for, as the page's own revisions match (`reviseSource`), and
+ * each other a key no element has held: so an element in focus stays the one it was
+ * across an insertion before it, an edit inside its block or a copy of its block, and a
+ * link that would lead elsewhere is a new node. */
 export function markdownSource(
   reading                  ,
-  key        ,
-  previous                        ,
+  from                                ,
 )                        {
-  if (previous) return reviseSource(previous, walkSource(reading), WITHOUT_ROOTS);
+  if (typeof from !== "string")
+    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS);
   let at = 0;
-  return walkSource(reading, { keyOf: () => `${key}/${at++}` });
+  return walkSource(reading, { keyOf: () => `${from}/${at++}` });
 }

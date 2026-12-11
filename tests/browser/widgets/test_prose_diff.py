@@ -430,7 +430,8 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
 ):
     """A revision draws each element it keeps in the node it had, so the link the reader
     is on keeps its words, its focus and its place among the links, whether a paragraph
-    arrives before it, its own paragraph changes, or a copy of its paragraph appears."""
+    arrives before it, its own paragraph changes, or a copy of its paragraph appears;
+    and a focused node never stays focused while it turns to lead elsewhere."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -500,3 +501,16 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             [ALPHA, BRAVO, BRAVO, CHARLIE, BRAVO],
             lambda: expect(bravos).to_have_count(3),
         ) == [True, *bravo, 4]
+
+    with subtests.test("a paragraph arrives before it as its own gains words"):
+        # Bravo's paragraph no longer matches itself, so its place pairs it with the
+        # newcomer's; the link that would then lead to Charlie is a new node, and the
+        # focus leaves rather than following it there.
+        same, _, href, _ = focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [ALPHA, CHARLIE, link("Bravo", " See revised guidance.")],
+            lambda: expect(diff.get_by_text("See revised guidance.")).to_be_visible(),
+        )
+        assert not same
+        assert href != "https://example.com/Charlie"

@@ -235,7 +235,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, and uncrossed duplicate pairing", () => {
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and a link turned elsewhere", () => {
   const declarations = {
     "lf-sample": { exhibit: true },
     "lf-options": {},
@@ -321,6 +321,38 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     },
   );
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
+
+  // 8. A link that a paragraph paired by its place would turn to another destination is
+  // a new node, so focus on it never moves somewhere the reader didn't choose; one that
+  // keeps its destination keeps its node, and so does one whose root alone moved.
+  const link = (name, words = "") =>
+    `<p>See <a href="https://example.com/${name}">${name}</a>.${words}</p>`;
+  const lBefore = parseNodes(`<h2>Links</h2>${link("Bravo")}<p>End.</p>`);
+  const lRev = reviseSource(
+    lBefore,
+    parseNodes(
+      `<h2>Links</h2>${link("Charlie")}${link("Bravo", " Revised.")}<p>End.</p>`,
+    ),
+    { held: "/r1", arriving: "/r2" },
+  );
+  const elementsOf = (nodes) => nodes.filter((n) => typeof n !== "string");
+  const anchorKey = (nodes, at) => elementsOf(elementsOf(nodes)[at].children)[0].key;
+  assert.equal(elementsOf(lRev)[1].key, keysOf(lBefore)[1]);
+  assert.notEqual(anchorKey(lRev, 1), anchorKey(lBefore, 1));
+  const kRev = reviseSource(
+    lBefore,
+    parseNodes(`<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`),
+    {
+      held: "/r1",
+      arriving: "/r2",
+    },
+  );
+  assert.equal(anchorKey(kRev, 1), anchorKey(lBefore, 1));
+  const rooted = (root) =>
+    parseNodes(`<p><a href="${root}/page/notes.html">Notes from ${root}</a>.</p>`);
+  const rBefore = rooted("/r1");
+  const rRev = reviseSource(rBefore, rooted("/r2"), { held: "/r1", arriving: "/r2" });
+  assert.equal(anchorKey(rRev, 0), anchorKey(rBefore, 0));
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

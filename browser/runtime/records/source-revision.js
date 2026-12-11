@@ -158,10 +158,18 @@ export function sameSource(
   return true;
 }
 
-export const drawnAnew = (before               , after               )          => {
+export const drawnAnew = (
+  before               ,
+  after               ,
+  roots       ,
+)          => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
+  // A link that leads somewhere else is another link: kept, its node and the focus in
+  // it would carry the reader where they never chose, as an element paired by its
+  // place beside a new one would.
+  if (!sameValue(before.attrs.href ?? "", after.attrs.href ?? "", roots)) return true;
   // Adding, removing, or changing a declarative shadow root's configuration requires
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
@@ -395,7 +403,7 @@ export function reviseSource(
       const prior = matches.get(node);
       if (!prior) return node;
       if (sameSource(prior, node, roots)) return prior;
-      if (drawnAnew(prior, node)) return sealed({ ...node, key: freshKey() });
+      if (drawnAnew(prior, node, roots)) return sealed({ ...node, key: freshKey() });
       // Keep prior attribute spelling when only the revision's delivery root changed
       // so untouched images/media never reload.
       const attrs                         = {};

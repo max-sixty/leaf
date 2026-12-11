@@ -333,16 +333,25 @@ const revealWritingArea = (held         , input         , reply                )
   bringBackSurfaceOf(held, "instant");
   keepInBand(reply && fitsWhole(reply) ? reply : input);
 };
-// A rewrite opening in its message shows the message whole, its head with Cancel and
-// Save above the words, where the band holds it, and otherwise the line its caret stands
-// on, where the next key types. A reply row pinned at the scroller's foot covers what
-// stands behind it, so the box's foot clears it too.
-export function revealEditor(message         , caretLine         ) {
+// A rewrite keeps its message in view whole, from its head with Discard and Save to the
+// field's frame under the words, where the message fits the band. A taller one shows
+// `caretLine`, the line its caret stands on, where the next key types. Opening the
+// rewrite lands it (`revealEditor`), and each key that grows it keeps the message's
+// foot in the band, as a reply row's is kept (`followBoxGrowth`); there a taller
+// rewrite leaves its caret to the field, which keeps it in view itself. A reply row
+// pinned at the scroller's foot covers what stands behind it, so the landing clears it
+// too.
+function showRewrite(
+  message         ,
+  caretLine                ,
+  land                              ,
+) {
   const held = message.closest(THREAD);
   if (!held) return;
   bringBackSurfaceOf(held, "instant");
   const target = fitsWhole(message) ? message : caretLine;
-  scrollIntoView(target, { block: "nearest", behavior: "instant" });
+  if (!target) return;
+  land(target);
   const reply = replyRowOf(held, held);
   const pinned = pinnedReply(reply);
   if (!pinned) return;
@@ -351,14 +360,23 @@ export function revealEditor(message         , caretLine         ) {
     target.getBoundingClientRect().bottom + margin - pinned.getBoundingClientRect().top;
   if (over > 0) moveScrollerBy(scrollerFor(pinned), over);
 }
+export const revealEditor = (message         , caretLine         ) =>
+  showRewrite(message, caretLine, (target) =>
+    scrollIntoView(target, { block: "nearest", behavior: "instant" }),
+  );
 export function followBoxGrowth(input         ) {
   const held = input.closest(THREAD);
   if (!held) return;
   const reply = replyRowOf(held, input);
   // A box standing in the transcript rather than its reply row, as a rewrite stands in
-  // its message, keeps its caret in view itself: aimed at the whole box, a landing here
-  // pulled a long one's top into view on every key.
-  if (!reply) return;
+  // its message, keeps the message whole in view while it fits, and otherwise only its
+  // caret: a landing aimed at a box taller than the band would pull its top into view
+  // on every key.
+  if (!reply) {
+    const message = input.closest(".lf-msg");
+    if (message) showRewrite(message, null, keepInBand);
+    return;
+  }
   // A separate transcript gives up height rather than being covered by the editor, and
   // keeps the words at its end beside the box itself (dom/scrolling.js, `followEnd`).
   if (separateTranscript(held)) {

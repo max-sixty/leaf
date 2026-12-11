@@ -286,6 +286,8 @@ export const landingRoom = (where: Destination, until?: Element) =>
 
 // The same room for `where` shown as `shown`, the box it or its ring stands in. The
 // boxes clipping a range start at the element holding it, and an element's at its parent.
+// The window's room leaves out the cover `shown` stands in, as the floating panel covers
+// none of the thread its view shows.
 function roomAround(shown: Destination, where: Destination, until?: Element) {
   const holder = placeHolder(shown);
   const regions = new Map<Element, Element | null>();
@@ -295,7 +297,7 @@ function roomAround(shown: Destination, where: Destination, until?: Element) {
     previous = box;
   }
   const across = placeBox(shown);
-  let { width, height } = shownWindow({ across });
+  let { width, height } = shownWindow({ across, item: holder });
   for (
     let box = shown instanceof Range ? holder : renderedParent(shown);
     box instanceof Element;

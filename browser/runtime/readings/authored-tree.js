@@ -26,6 +26,7 @@
      `element.setHTMLUnsafe(markup)`, never diffed inside.
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
+
 import {
   Atom,
   AtomRegistry,
@@ -553,6 +554,9 @@ const drawText = (h               , text        ) =>
 
 
 
+
+
+
 export function drawSource     (
   h             ,
   target                                    ,
@@ -567,14 +571,14 @@ export function drawSource     (
   return drawElement(at, target                 , overrides);
 }
 
-const drawChildren = (h               , nodes                       ) =>
-  nodes.map((node) =>
-    typeof node === "string" ? node : drawElement(h, node),
-  )         ;
-
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
-export const drawNodes =      (h             , nodes                       )        =>
-  drawChildren(h                 , nodes);
+export const drawNodes =      (
+  h             ,
+  nodes                       ,
+)                     =>
+  nodes.map((node) =>
+    typeof node === "string" ? node : drawElement(h                 , node),
+  )         ;
 
 const drawElement = (
   h               ,
@@ -590,11 +594,11 @@ const drawElement = (
   return drawPlainElement(h, node, overrides);
 };
 
-// The reading region an element's marks or a widget's overrides name. An element with
-// no mount of its own holds it from a `ReadingRegion` mount. One that dresses its
-// markup or shadow root from a mount holds it from the `region` part of a
-// `ReadingRegions` instance of its own, whose layer a revision adds or removes without
-// touching that mount.
+// The reading region an element's marks or a widget's overrides name, which its
+// attributes draw. An element with no mount of its own holds it from a `ReadingRegion`
+// mount. One that a mount dresses, its markup or its shadow root, holds it from the
+// `region` part of a `ReadingRegions` instance of its own, whose layer a revision adds
+// or removes without touching that mount.
 const drawPlainElement = (
   h               ,
   node               ,
@@ -610,43 +614,31 @@ const drawPlainElement = (
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
     .attrs(attrs)
     .prop("lfSourceNode"         , node         );
-  const dressed =
-    node.shadow !== undefined ||
-    node.opaque ||
-    (node.markup !== undefined && node.tag !== "template");
-  if (!dressed) {
-    const held =
-      region === undefined ? element : element.onMount(ReadingRegion({ name: region }));
-    if (node.markup !== undefined)
-      return held.prop("innerHTML"         , node.markup         );
-    return held.children(
-      overrides?.children !== undefined
-        ? (overrides.children         )
-        : drawChildren(h, node.children),
-    );
-  }
+  const drawn = node.opaque
+    ? element
+    : node.markup !== undefined
+      ? element.prop("innerHTML"         , node.markup         )
+      : element.children(
+          overrides?.children !== undefined
+            ? (overrides.children         )
+            : drawNodes(h, node.children),
+        );
+  const dressing = node.opaque
+    ? OpaqueMount({ markup: node.markup ?? "" })
+    : node.shadow
+      ? DeclaredShadow(node.shadow)
+      : node.markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup: node.markup })
+        : undefined;
+  if (!dressing)
+    return region === undefined
+      ? drawn
+      : drawn.onMount(ReadingRegion({ name: region }));
   return ReadingRegions(h, {
     key: node.key,
-    view: (regions) => {
-      let held =
-        region === undefined ? element : regions.region(element, { name: region });
-      if (node.shadow)
-        held = held.onMount(DeclaredShadow(node.shadow)         )         ;
-      if (node.opaque)
-        return held.onMount(
-          OpaqueMount({ markup: node.markup ?? "" })         ,
-        )         ;
-      if (node.markup !== undefined) {
-        held = held.prop("innerHTML"         , node.markup         );
-        return node.tag === "template"
-          ? held
-          : (held.onMount(CodeBlock({ markup: node.markup })         )         );
-      }
-      return held.children(
-        overrides?.children !== undefined
-          ? (overrides.children         )
-          : drawChildren(h, node.children),
-      )         ;
-    },
+    view: (regions) =>
+      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+        dressing         ,
+      )         ,
   });
 };

@@ -26,6 +26,7 @@
      `element.setHTMLUnsafe(markup)`, never diffed inside.
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
+import type { View } from "effect/ui";
 import {
   Atom,
   AtomRegistry,
@@ -547,7 +548,10 @@ export function drawSource<Msg>(
   target: SourceElement,
   overrides?: DrawOverrides,
 ): never;
-export function drawSource<Msg>(h: Html.H<Msg>, target: readonly SourceNode[]): never;
+export function drawSource<Msg>(
+  h: Html.H<Msg>,
+  target: readonly SourceNode[],
+): View.Children<Msg>;
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode,
@@ -567,14 +571,14 @@ export function drawSource<Msg>(
   return drawElement(at, target as SourceElement, overrides);
 }
 
-const drawChildren = (h: Html.H<never>, nodes: readonly SourceNode[]) =>
-  nodes.map((node) =>
-    typeof node === "string" ? node : drawElement(h, node),
-  ) as never;
-
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
-export const drawNodes = <Msg>(h: Html.H<Msg>, nodes: readonly SourceNode[]): never =>
-  drawChildren(h as Html.H<never>, nodes);
+export const drawNodes = <Msg>(
+  h: Html.H<Msg>,
+  nodes: readonly SourceNode[],
+): View.Children<Msg> =>
+  nodes.map((node) =>
+    typeof node === "string" ? node : drawElement(h as Html.H<never>, node),
+  ) as never;
 
 const drawElement = (
   h: Html.H<never>,
@@ -590,11 +594,11 @@ const drawElement = (
   return drawPlainElement(h, node, overrides);
 };
 
-// The reading region an element's marks or a widget's overrides name. An element with
-// no mount of its own holds it from a `ReadingRegion` mount. One that dresses its
-// markup or shadow root from a mount holds it from the `region` part of a
-// `ReadingRegions` instance of its own, whose layer a revision adds or removes without
-// touching that mount.
+// The reading region an element's marks or a widget's overrides name, which its
+// attributes draw. An element with no mount of its own holds it from a `ReadingRegion`
+// mount. One that a mount dresses, its markup or its shadow root, holds it from the
+// `region` part of a `ReadingRegions` instance of its own, whose layer a revision adds
+// or removes without touching that mount.
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
@@ -610,43 +614,31 @@ const drawPlainElement = (
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
     .attrs(attrs)
     .prop("lfSourceNode" as never, node as never);
-  const dressed =
-    node.shadow !== undefined ||
-    node.opaque ||
-    (node.markup !== undefined && node.tag !== "template");
-  if (!dressed) {
-    const held =
-      region === undefined ? element : element.onMount(ReadingRegion({ name: region }));
-    if (node.markup !== undefined)
-      return held.prop("innerHTML" as never, node.markup as never);
-    return held.children(
-      overrides?.children !== undefined
-        ? (overrides.children as never)
-        : drawChildren(h, node.children),
-    );
-  }
+  const drawn = node.opaque
+    ? element
+    : node.markup !== undefined
+      ? element.prop("innerHTML" as never, node.markup as never)
+      : element.children(
+          overrides?.children !== undefined
+            ? (overrides.children as never)
+            : drawNodes(h, node.children),
+        );
+  const dressing = node.opaque
+    ? OpaqueMount({ markup: node.markup ?? "" })
+    : node.shadow
+      ? DeclaredShadow(node.shadow)
+      : node.markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup: node.markup })
+        : undefined;
+  if (!dressing)
+    return region === undefined
+      ? drawn
+      : drawn.onMount(ReadingRegion({ name: region }));
   return ReadingRegions(h, {
     key: node.key,
-    view: (regions) => {
-      let held =
-        region === undefined ? element : regions.region(element, { name: region });
-      if (node.shadow)
-        held = held.onMount(DeclaredShadow(node.shadow) as never) as never;
-      if (node.opaque)
-        return held.onMount(
-          OpaqueMount({ markup: node.markup ?? "" }) as never,
-        ) as never;
-      if (node.markup !== undefined) {
-        held = held.prop("innerHTML" as never, node.markup as never);
-        return node.tag === "template"
-          ? held
-          : (held.onMount(CodeBlock({ markup: node.markup }) as never) as never);
-      }
-      return held.children(
-        overrides?.children !== undefined
-          ? (overrides.children as never)
-          : drawChildren(h, node.children),
-      ) as never;
-    },
+    view: (regions) =>
+      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+        dressing as never,
+      ) as never,
   });
 };

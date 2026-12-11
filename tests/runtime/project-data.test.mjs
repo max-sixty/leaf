@@ -6,7 +6,8 @@ import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { elementReading } from "/runtime/readings/passages.js";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 

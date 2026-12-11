@@ -24,6 +24,10 @@ export const strictRef =    (guard                                ) =>
 export const callbackRef =                                          () =>
   strictRef   ((value)             => typeof value === "function");
 
+/** Strict-reference schema for live DOM elements passed through components. */
+export const elementRef = () =>
+  strictRef         ((value)                   => value instanceof Element);
+
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting
  *  an observer or cancelling a scheduled render). */
@@ -41,9 +45,7 @@ export const listenEvents =      (
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
 
-/** Several nodes drawn where a view would draw one, without adding a wrapper element:
- *  `Contents(h, { slots: { content: [...] } })`. */
-export const Contents = Html.component({
+const Contents = Html.component({
   name: "leaf/Contents",
   model: Schema.Null,
   message: Schema.Never,

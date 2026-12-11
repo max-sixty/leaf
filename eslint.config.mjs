@@ -402,6 +402,7 @@ const runtimeLayers = [
       "threads.js",
       "stage-integration.js",
       "age.js",
+      "document-root.js",
     ],
   },
   { name: "Floating panel, page dialogs and page keys", paths: ["panel/"] },

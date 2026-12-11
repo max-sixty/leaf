@@ -167,11 +167,10 @@ def _serve_contributor(serve, source=CONTRIBUTOR_PAGE):
 def _field_values(playground):
     return playground.evaluate("""root => {
       const values = {};
-      const ownForm = root.querySelector(':scope > form.lf-playground-split');
       const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
         .filter(el => {
           const form = el.closest('form');
-          return !(form && form !== ownForm && root.contains(form));
+          return !(form && root.contains(form));
         });
       for (const el of controls) {
         const name = el.name;
@@ -879,7 +878,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     resized(page, 900, 500)
     panel = page.locator(".lf-floating-panel")
     playground = page.locator("#short-config")
-    preview = playground.locator(".lf-playground-preview-body")
+    preview = playground.locator(".lf-playground-stage")
     expect(
         playground.get_by_role("button", name="Suggested window")
     ).to_be_in_viewport()
@@ -987,7 +986,7 @@ def test_the_wheel_takes_a_short_workspace_to_its_playgrounds_send(
     submit = playground.get_by_role("button", name="Use these settings")
     expect(submit).not_to_be_in_viewport(ratio=1)
     region = playground.locator(
-        ".lf-playground-preview-body" if over == "stage" else ".lf-playground-presets"
+        ".lf-playground-stage" if over == "stage" else ".lf-playground-presets"
     )
     region.evaluate("body => { body.scrollTop = body.scrollHeight; }")
     box = region.bounding_box()
@@ -1101,7 +1100,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     controls = playground.locator(
         ".lf-playground-controls-region > .lf-playground-asides"
     )
-    preview = playground.locator(".lf-playground-preview-body")
+    preview = playground.locator(".lf-playground-stage")
     presets = playground.get_by_role("group", name="Presets")
     actions = playground.locator(".lf-playground-actions")
     reading = """async () => {
@@ -1109,7 +1108,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const {readingRegionFor} = leaf;
       const playground = document.querySelector('#notification-playground');
       const controls = playground.querySelector('.lf-playground-controls-region > .lf-playground-asides');
-      const preview = playground.querySelector('.lf-playground-preview-body');
+      const preview = playground.querySelector('.lf-playground-stage');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
       const railBox = playground.querySelector('.lf-playground-rail').getBoundingClientRect();
@@ -1644,10 +1643,12 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     tools = playground.locator("#tile-tools")
     save = playground.locator(".tile-save")
     expect(save).to_have_text("Keep this size")
+    expect(save).to_have_attribute("data-lf-room", "Keep this size\nUndo choice")
     expect(
         playground.locator(".lf-playground-rail, .lf-playground-actions")
     ).to_have_count(0)
     assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
+    save_width = save.bounding_box()["width"]
 
     playground.get_by_role("button", name="Grow").click()
     with sending(page, "the tile size"):
@@ -1658,6 +1659,7 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
         "instruction": "Make tiles 3 units.",
     }
     expect(save).to_have_text("Undo choice")
+    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
 
     # The playground's digit presses the page's button: here it withdraws the choice.
     save.focus()
@@ -1665,6 +1667,7 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
         page.keyboard.press("1")
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == choice["id"]
     expect(save).to_have_text("Keep this size")
+    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
     expect(tools).to_have_attribute("data-size", "3")
 
     reset = playground.get_by_role("button", name="Reset", exact=True)
@@ -1678,6 +1681,34 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     playground.get_by_role("button", name="Grow").click()
     page.keyboard.press("Alt+0")
     expect(tools).to_have_attribute("data-size", "2")
+
+    # A page-authored submit button with inner markup preserves its nodes on mount,
+    # switches to Undo choice while chosen, and restores its authored markup on undo.
+    rich_page = PAGE_ACTIONS_PAGE.replace(
+        '<button type="submit" class="tile-save">Keep this size</button>',
+        '<button type="submit" class="tile-save">'
+        '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
+        '<circle cx="6" cy="6" r="5"></circle></svg>'
+        '<span class="tile-label">Keep this size</span></button>',
+    )
+    page = open_page(
+        browser,
+        serve(
+            rich_page,
+            layer_registry=TILE_TOOL_REGISTRY,
+            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
+        ),
+    )
+    rich_save = page.locator("#tile-config .tile-save")
+    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
+    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
+    with sending(page, "the rich-button choice"):
+        rich_save.click()
+    expect(rich_save).to_have_text("Undo choice")
+    with sending(page, "the rich-button withdrawal"):
+        rich_save.click()
+    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
+    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
 
 
 def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve):

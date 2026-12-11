@@ -128,8 +128,9 @@ header lists what it credits.
   controls in view (`records/thread/reply-landing.js`). Owners:
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
-  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI tree
-  directly into `<body>`. Each widget renders inside a `Seat` that loads its module via
+  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root
+  over `<html>` (`head: false`) drawing the authored `<body>` and `.lf-chrome`. Each widget
+  renders inside a `Seat` that loads its module via
   `Component.lazy` (showing `inert` authored children while the module or initial page
   data loads) and swaps in the widget once ready.
 - **A widget grows with its content** and keeps its visible geometry as its state
@@ -546,10 +547,11 @@ old owners keep deciding leaves an adapter between them that a later step has to
 
 Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`
-(`runtime/effect-widget.js`); one that draws nothing has no module, and `AuthoredTree`
-sets its declared marks on the element. Leaf draws the page as one Effect UI tree rooted
-directly in `<body>` (`runtime/records/leaf-root.js`, `runtime/readings/authored-tree.js`),
-and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
+(`runtime/effect-widget.js`); one that draws nothing has no module, and `drawNodes`
+sets its declared marks on the element. Leaf draws the document from one Effect UI root
+over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
+`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
+source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
 its module lazily via `Component.lazy` (showing `inert` authored children while the
 module or initial page data loads), and wraps its inner view. Every

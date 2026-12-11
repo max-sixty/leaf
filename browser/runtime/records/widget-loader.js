@@ -1,12 +1,10 @@
-/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial single-tree page mount +
-   presentation. */
+/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
 import { Component } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
 import { dressCode } from "../readings/code-dressing.js";
-import { afterDraw } from "../readings/effect-root.js";
 import {
   wrapSeatedBox,
 
@@ -27,7 +25,7 @@ import { revealLayer, sameLayer } from "../transport/layer-client.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
-import { buildPageSource, mountPage, runHeadScripts } from "./leaf-root.js";
+import { runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent, watchQuietWords } from "./native-content.js";
 import { loadDeclaredMarkdown } from "./page-markdown.js";
 import { stageAuthoredStates } from "./projection/authored.js";
@@ -92,7 +90,6 @@ export function warmWidgetModules(scope       ) {
 
 
 
-
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source, and prepare Markdown/shadow dependencies before mount. */
 export async function prepareDocument(captured               ) {
@@ -115,15 +112,6 @@ export async function prepareDocument(captured               ) {
   });
   drawDescriptors(descriptors);
   return true;
-}
-
-/** Remove `<template id="lf-source">`, warm declared widget modules in parallel, and
- *  mount the single `AuthoredTree` directly into `document.body`. */
-export async function mountInitialDocument(captured               ) {
-  warmWidgetModules(captured.fragment);
-  captured.template?.remove();
-  mountPage(buildPageSource(captured.fragment));
-  await afterDraw(() => {});
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
@@ -155,7 +143,7 @@ export async function upgradeWidgets({
   // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
   // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
   // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
-  // outside `AuthoredTree`.
+  // outside `LeafDocument`.
   if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
   reachScrollers(scope);

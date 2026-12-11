@@ -10,7 +10,7 @@
  * Single-tree Effect UI architecture:
  * - Reads recording views directly from `props.children` (`SourceNode[]`) and draws
  *   them declaratively inside `<div class="lf-trace-compare-views" data-lf-authored>`
- *   with `data-lf-view`, `hidden`, and `aria-label` on each `<lf-trace>`.
+ *   with `data-lf-view` and `hidden`.
  * - Synchronizes sibling `<lf-trace>` widgets purely through `TraceCompareShare`
  *   (no imperative element properties or DOM custom events). */
 import {
@@ -257,39 +257,13 @@ const Observe = Mount.makeStream(
     ),
 );
 
-const containsTrace = (node               )          =>
-  node.tag === "lf-trace" ||
-  node.children.some((child) => typeof child !== "string" && containsTrace(child));
-
-const drawWithTraceLabel = (h             , node            )          => {
-  if (typeof node === "string") return node;
-  if (node.tag === "lf-trace") {
-    return drawSource(
-      h,
-      node,
-      node.attrs.label ? { attrs: { "aria-label": node.attrs.label } } : undefined,
-    );
-  }
-  if (!containsTrace(node)) return drawSource(h, node);
-  return drawSource(h, node, {
-    children: node.children.map((child) => drawWithTraceLabel(h, child)),
+const drawComparedView = (h             , view               , shown         ) =>
+  drawSource(h, view, {
+    attrs: {
+      "data-lf-view": "",
+      hidden: shown ? undefined : "",
+    },
   });
-};
-
-const drawComparedView = (h             , view               , shown         ) => {
-  const viewAttrs = {
-    "data-lf-view": "",
-    hidden: shown ? undefined : "",
-    ...(view.tag === "lf-trace" && view.attrs.label
-      ? { "aria-label": view.attrs.label }
-      : {}),
-  };
-  if (view.tag === "lf-trace") return drawSource(h, view, { attrs: viewAttrs });
-  return drawSource(h, view, {
-    attrs: viewAttrs,
-    children: view.children.map((child) => drawWithTraceLabel(h, child)),
-  });
-};
 
 export const TraceComparison = Html.component({
   name: "TraceComparison",

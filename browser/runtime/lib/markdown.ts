@@ -23,15 +23,19 @@ import { alignText } from "./text-alignment.js";
 import type { DOMPurify } from "dompurify";
 import type { MarkdownIt, StateCore, StateInline, Token } from "markdown-it";
 
-/** How a host writes the links and pictures a reading admits. `link(href)` gives
- * attributes for a link's opening tag, an `href` among them taking the written one's
+/** How a host writes the links and pictures a reading admits. `link(href, children)` gives
+ * attributes for a link's opening tag, receiving the link's text and child tag names so a
+ * host can classify media-only or empty links; an `href` among them takes the written one's
  * place. `picture(image)` gives the node to write for an image the reading built: the
  * image, changed or not, or an element holding it. The image stands in an inert
  * document, where the browser fetches nothing, so `picture` makes any element it adds
  * in `image.ownerDocument`: one from the live `document` would adopt the image there and
  * fetch its source. Only the markup of what `picture` returns is kept. */
 export type MarkdownLinks = {
-  link?: (href: string) => Record<string, string> | undefined;
+  link?: (
+    href: string,
+    children?: readonly (string | { readonly tag: string })[],
+  ) => Record<string, string> | undefined;
   picture?: (image: HTMLImageElement) => Element;
 };
 
@@ -121,11 +125,18 @@ export async function markdownFileFragment(
 ): Promise<DocumentFragment> {
   const parsed = document.createElement("template");
   parsed.innerHTML = await renderFile(text);
-  for (const link of parsed.content.querySelectorAll("a[href]"))
+  for (const link of parsed.content.querySelectorAll("a[href]")) {
+    const children: (string | { readonly tag: string })[] = [];
+    for (const node of link.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) children.push(node.textContent ?? "");
+      else if (node.nodeType === Node.ELEMENT_NODE)
+        children.push({ tag: (node as Element).localName });
+    }
     for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href") as string) ?? {},
+      links.link?.(link.getAttribute("href") as string, children) ?? {},
     ))
       link.setAttribute(name, value);
+  }
   // An image of an HTML `<picture>` stays its own, since its sources choose among
   // themselves only while it stands in the `<picture>`.
   const picture = links.picture;
@@ -500,7 +511,12 @@ export function markdownSourceOffset(
       // word never lands in a tag's attribute or a comment. A caret where markup
       // stands between two characters takes the side of the text it is in: the next
       // character's at a text's start, else the previous one's.
-      const drawn = token.type === "html_block" && htmlText(source.slice(begin, to));
+      const drawn =
+        token.type === "html_block"
+          ? htmlText(source.slice(begin, to))
+          : placed.spelled?.length
+            ? spelledText(source, begin, to, placed.spelled)
+            : false;
       const text = drawn ? drawn.text : source.slice(begin, to);
       const place = (index: number) =>
         begin +
@@ -514,13 +530,8 @@ export function markdownSourceOffset(
       let index = 0;
       let tokenAt = start;
       for (const run of alignText(text, words, characters, Infinity)) {
-        // A caret before an escaped first character stands before its backslash, which
-        // a key there would split from the character.
-        if (run.kind === "delete") {
-          if (aim === tokenAt && placed.spelled?.some(([a]) => a === place(index)))
-            return place(index);
-          index += run.text.length;
-        } else {
+        if (run.kind === "delete") index += run.text.length;
+        else {
           if (aim <= tokenAt + run.text.length)
             return place(index + (run.kind === "same" ? aim - tokenAt : 0));
           tokenAt += run.text.length;
@@ -533,6 +544,41 @@ export function markdownSourceOffset(
     sourceEnd = to;
   }
   return sourceEnd;
+}
+
+// The words an inline token draws once its escapes and entities (`placed.spelled`)
+// resolve, with each drawn character's start and end offset from `begin`, so aligning
+// `words` against source never matches a character inside an entity's spelling (as the
+// `s` in `sparkjoy&rsquo;s` would against `&rsquo;`).
+function spelledText(
+  source: string,
+  begin: number,
+  to: number,
+  spelled: readonly [number, number, string][],
+): { text: string; starts: number[]; ends: number[] } {
+  let text = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let at = begin;
+  const plain = (until: number) => {
+    for (; at < until; at++) {
+      text += source.charAt(at);
+      starts.push(at - begin);
+      ends.push(at + 1 - begin);
+    }
+  };
+  for (const [a, b, shown] of spelled) {
+    if (a < at || b > to) continue;
+    plain(a);
+    for (let i = 0; i < shown.length; i++) {
+      text += shown.charAt(i);
+      starts.push(a - begin);
+      ends.push(b - begin);
+    }
+    at = b;
+  }
+  plain(to);
+  return { text, starts, ends };
 }
 
 // How a span of HTML source reads: markup, which draws no words (a comment, a tag, whose
@@ -1042,12 +1088,34 @@ export function makeMarkdown(
   // pass. Entities and escapes are text there, just as they are in document prose.
   markdown.renderer.rules.text_special = (tokens, at) =>
     markdown.utils.escapeHtml(parserItem(tokens, at).content);
+  const linkChildren = (tokens: readonly NativeToken[], openAt: number) => {
+    const children: (string | { readonly tag: string })[] = [];
+    let depth = 1;
+    for (let i = openAt + 1; i < tokens.length && depth > 0; i++) {
+      const inner = parserItem(tokens, i);
+      if (inner.type === "link_open") depth++;
+      else if (inner.type === "link_close") depth--;
+      else if (inner.type === "image")
+        children.push(
+          admittedUrl(inner.attrGet("src")) !== null ? { tag: "img" } : inner.content,
+        );
+      else if (inner.type === "text" || inner.type === "text_special")
+        children.push(inner.content);
+      else if (inner.type === "code_inline") children.push({ tag: "code" });
+      else if (inner.type === "hardbreak") children.push({ tag: "br" });
+      else if (inner.type === "html_inline") {
+        const tag = /^<([a-z][\w-]*)/i.exec(inner.content)?.[1]?.toLowerCase();
+        if (tag) children.push({ tag });
+      } else if (inner.nesting === 1 && inner.tag) children.push({ tag: inner.tag });
+    }
+    return children;
+  };
   markdown.renderer.rules.link_open = (tokens, at, options, env, renderer) => {
     const token = parserItem(tokens, at);
     const href = token.lfSource?.url;
     if (href === null || href === undefined) return "";
-    for (const [name, value] of Object.entries(linksOf(env)?.link?.(href) ?? {}))
-      token.attrSet(name, value);
+    const attrs = linksOf(env)?.link?.(href, linkChildren(tokens, at));
+    for (const [name, value] of Object.entries(attrs ?? {})) token.attrSet(name, value);
     return renderer.renderToken(tokens, at, options);
   };
   markdown.renderer.rules.link_close = (tokens, at, options, _env, renderer) => {

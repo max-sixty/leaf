@@ -446,7 +446,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
 
     page = open_page(browser, serve(named_source("code-comparison")))
     resized(page, 1280, 540)
-    preview = page.locator("#code-comparison-playground .lf-playground-preview-body")
+    preview = page.locator("#code-comparison-playground .lf-playground-stage")
     assert preview.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(preview).to_have_attribute("data-lf-more-below", "")
     assert cue(page, preview) > 100

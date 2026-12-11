@@ -3317,9 +3317,11 @@ function draw(
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
   const hold = picture.pending && model.viewportWidth !== 0 && HoldPresentation(h, {});
+  const frameLabel = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   const frame = h.div
     .class("lf-trace-frame")
     .attr("data-lf-gen", "1")
+    .attrs(frameLabel ? { role: "region", "aria-label": frameLabel } : {})
     .children(hold, body);
   return quoted
     ? frame

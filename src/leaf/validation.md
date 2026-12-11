@@ -27,9 +27,9 @@ child pass, and `records/markup_checks/`, the markup rules either applies; these
 the decisions behind them:
 
 - Page code may be any script, classic or module, inline or a file, with its literal
-  local import graph under `/page/`. Delivery defers a classic script and drops
-  `async` (`revision_delivery._deferred`), so every script runs after the runtime has
-  read the page and while it listens for errors. Anything on another server is named
+  local import graph under `/page/`. Delivery holds scripts inside `<head>` and `<body>`
+  in `<template id="lf-source">` until the runtime has read the page and listens for
+  errors (`wrap_source_template`, `runHeadScripts`). Anything on another server is named
   by its http(s) URL and loaded as written.
 - The runtime, theme, page identity and declarations about the whole document (a
   `<base>`, an http-equiv `<meta>`, an import map) belong to delivery, which inserts

@@ -102,7 +102,7 @@ from leaf.source.revision_artifact import (
     read_revision,
 )
 from leaf.source.runtime_selection import executing
-from leaf.source.structure import UTF8_BOM, SourceDocument
+from leaf.source.structure import SourceDocument
 
 ResourceReader = Callable[[str], Resource]
 
@@ -483,7 +483,7 @@ def export_document(
     # enters the HTML parser, so no consumer can fetch an unresolved reference.
     package = json_script(
         {
-            "document": composed.removeprefix(UTF8_BOM),
+            "document": composed,
             "prefix": inliner.prefix,
             "resources": {
                 token: {
@@ -639,7 +639,7 @@ def cmd_export(
         html = static_document(html)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    out.write_text(html, encoding="utf-8-sig")
     return {
         "file": str(out),
         "version": version,

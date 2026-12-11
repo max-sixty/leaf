@@ -570,16 +570,14 @@
       );
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
-  // clamps at the editor's end; Effect UI's controlled-input value setter restores
-  // `scrollLeft` and `scrollTop` after restoring selection on a focused input (such as
-  // Escape clearing a focused search box), including when both offsets are zero; and a
+  // clamps at the editor's end; Effect UI's own internal writes (`keepingScroll`, controlled
+  // input selection restore) run inside `vendor/effect-ui.js` (Leaf's `HtmlCommand`
+  // scrolls go through `dom/scrolling.js`, whose frame sits on the stack); and a
   // landing or a glide stops a scroll the browser drives, which this watch can't see
   // (dom/arrivals.js, `stopWhereItStands`).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
-    (by, box) =>
-      /vendor\/effect-ui\.js:/.test(by[0]) &&
-      (box.localName === "input" || box.localName === "textarea"),
+    (by) => /vendor\/effect-ui\.js:/.test(by[0]),
     (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.
@@ -597,7 +595,7 @@
     if (
       box.scrollLeft === scrollLeft &&
       box.scrollTop === scrollTop &&
-      !EXPECTED_SCROLLS.some((expected) => expected(by, box))
+      !EXPECTED_SCROLLS.some((expected) => expected(by))
     ) {
       const finding = { code: "unmoved-scroll", node: place(box), how, by };
       const key = JSON.stringify(finding);

@@ -60,6 +60,7 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
+  pageBodyAttributesAtom,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -143,6 +144,14 @@ function authoredAttributes(root         ) {
   return attributes;
 }
 
+export function sourceAttributes(root         )                                   {
+  const attributes                     = [];
+  for (const { name, value } of root.attributes) {
+    if (!name.startsWith("data-lf-")) attributes.push([name, value]);
+  }
+  return Object.freeze(Object.fromEntries(attributes));
+}
+
 const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
   (node.localName === "title" ||
@@ -159,7 +168,7 @@ function captureInitialDocument() {
   const tpl = body.querySelector                     (":scope > template#lf-source");
   const inert = document.implementation.createHTMLDocument("");
   const source              = inert.createElement("body");
-  for (const [name, value] of authoredAttributes(body))
+  for (const [name, value] of Object.entries(sourceAttributes(body)))
     source.setAttribute(name, value);
   const scripts = tpl
     ? extractExecutableScripts(tpl.content)
@@ -194,10 +203,8 @@ function captureInitialDocument() {
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
-    authoredBodyAttributes: authoredAttributes(source),
     source,
     fragment,
-    template: tpl,
     scripts,
   };
 }
@@ -412,7 +419,7 @@ const comparisonHandle = documentRuntime.makeHandle("version comparison");
 
 const currentVersionSource = ()                => readPageSource(readAtom);
 
-// The live elements this version's source drew (`AuthoredTree` / `drawSource` stamps
+// The live elements this version's source drew (`drawNodes` / `drawSource` stamps
 // `.lfSourceNode` on every drawn authored element).
 export function servedElements() {
   const served = new Set         ();
@@ -723,7 +730,6 @@ export function createVersionController({
   let {
     authoredHeadNodes,
     authoredHtmlAttributes,
-    authoredBodyAttributes,
     source: authoredSource,
   } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
@@ -860,11 +866,6 @@ export function createVersionController({
           doc.documentElement,
           authoredHtmlAttributes,
         );
-        authoredBodyAttributes = replaceAuthoredAttributes(
-          document.body,
-          source,
-          authoredBodyAttributes,
-        );
         keeps(
           document.documentElement,
           "data-lf-layout",
@@ -874,6 +875,10 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
+          documentRuntime.registry.set(
+            pageBodyAttributesAtom,
+            sourceAttributes(source),
+          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);

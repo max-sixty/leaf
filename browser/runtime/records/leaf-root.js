@@ -1,31 +1,25 @@
-/* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body drawn as one Effect UI tree (`readings/authored-tree.ts`),
-   reconciling incoming `Source` revisions directly by key and reference equality, and
-   running authored scripts into `<head>` after first commit.
+/* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
+   document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
+   incoming `Source` revisions directly by key and reference equality, and running
+   authored scripts into `<head>` after first commit.
 
-   Delivery emits `<template id="lf-source">` as `<body>`'s single child, holding all
-   authored body markup plus executable `<head>` scripts. Boot walks that template into
-   immutable `SourceNode[]`, removes the template, mounts `AuthoredTree` directly into
-   `<body>` (no wrapper node, no body wipe, no pre-boot carry), waits for rendered widget
-   modules, and runs extracted authored scripts in `<head>` with `async = false` while
-   holding `pageReadiness`.
-
-   Revisions match incoming `SourceNode[]` directly against the live `SourceNode[]`
-   (`reviseSource`), preserving unchanged subtree references (`Equal.byReferenceUnsafe`)
-   and logical resource URLs (stripping `assetRoot` / `pageRoot` + unquoting) so untouched
-   images never reload. Compare and `retains` locate live elements via `.lfSourceNode`
-   rather than maintaining `SourcePairs` or `bind` walks. */
-import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+   Walks `<template id="lf-source">.content` or detached revision HTML into immutable
+   `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
+   the live tree (`reviseSource`) preserving unchanged subtree references
+   (`Equal.byReferenceUnsafe`) and logical resource URLs (stripping `assetRoot` /
+   `pageRoot` + unquoting) so untouched images never reload, and runs extracted
+   `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
+   `retains` locate live elements via `.lfSourceNode` rather than maintaining
+   `SourcePairs` or `bind` walks. */
 import {
   freshKey,
-  mountPageTree,
   walkSource,
 
 } from "../readings/authored-tree.js";
+import { readAtom } from "../base/state-atom.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  pageSourceAtom,
   readPageSource,
   sealed,
 
@@ -42,7 +36,6 @@ import { holdRendering } from "../base/rendering.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { pageLinks } from "./page-markdown.js";
-import { reloadAt } from "./history.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -55,8 +48,6 @@ import { reloadAt } from "./history.js";
 
 
 
-
-const DEFERRED_SCRIPT = "data:text/javascript;charset=utf-8,";
 
 const stripRoots = (
   value        ,
@@ -89,13 +80,6 @@ const unrooted = (
   pageRoot                = null,
 )         => {
   const roots = Array.isArray(assetRoot) ? assetRoot : [assetRoot];
-  if (value.startsWith(DEFERRED_SCRIPT)) {
-    let body = value.slice(DEFERRED_SCRIPT.length).replace(/^(?:%0A)+/, "");
-    for (const raw of roots) {
-      if (raw) body = body.split(encodeURIComponent(raw)).join("%2F");
-    }
-    return DEFERRED_SCRIPT + body;
-  }
   const { out, matched } = stripRoots(value, roots, pageRoot);
   if (!matched) return value;
   try {
@@ -536,14 +520,6 @@ export function retains(
   return node !== at;
 }
 
-// ---------- the page root ----------
-
-/** Mount the single `AuthoredTree` directly into `document.body` from `nodes`. */
-export function mountPage(nodes                       ) {
-  documentRuntime.registry.set(pageSourceAtom, nodes);
-  mountPageTree(document.body, () => reloadAt(new URL(location.href)));
-}
-
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
  *  page shows now. Effect UI keeps an element whose source node keeps its key, and the
  *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
@@ -661,6 +637,14 @@ async function runOneScript(spec                 ) {
   live.async = false;
   const isModule = (spec.attrs.type ?? "").trim().toLowerCase() === "module";
   const inlineModule = isModule && !live.src;
+  // Load an inline classic script from a blob URL so the browser raises its
+  // ignore-destructive-writes counter and `document.write()` stays a no-op
+  // (skills/leaf/references/page-behavior.md).
+  const blobUrl =
+    !live.src && !inlineModule
+      ? URL.createObjectURL(new window.Blob([spec.text], { type: "text/javascript" }))
+      : null;
+  if (blobUrl) live.src = blobUrl;
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const token = `${INLINE_SCRIPT_MARK}.${++inlineScriptSeq}`;
@@ -687,16 +671,17 @@ async function runOneScript(spec                 ) {
     window.addEventListener("error", finish, { signal });
     window.addEventListener("unhandledrejection", finish, { signal });
   });
-  const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
-  live.text = inlineModule
-    ? `${mark}?.(true);${spec.text}\n;${mark}?.(false);`
-    : spec.text;
+  if (inlineModule) {
+    const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
+    live.text = `${mark}?.(true);${spec.text}\n;${mark}?.(false);`;
+  }
   document.head.append(live);
   try {
-    if (live.src || inlineModule) await donePromise;
+    await donePromise;
   } finally {
     if (yieldTimer !== null) clearTimeout(yieldTimer);
     lifetime.abort();
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
     if (inlineModule) Reflect.deleteProperty(window, Symbol.for(token));
   }
 }

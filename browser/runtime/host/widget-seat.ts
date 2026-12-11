@@ -1,4 +1,4 @@
-/* Leaf page widget `Seat` host installed on `AuthoredTree` (`readings/authored-tree.ts`).
+/* Leaf page widget `Seat` host rendered by `drawNodes` (`readings/authored-tree.ts`).
 
    Every declared tag with a widget module renders through one shared `Seat`:
    - Draws the outer `<tag>` once on first render (with authored attributes, declared
@@ -1320,7 +1320,7 @@ const SeatedRoot = Component.provide(SeatRoot, {
   layer: (identity) => makeSeatLayer(identity),
 });
 
-/** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
+/** Shared `Seat` component rendered by `drawNodes` for every declared widget tag. */
 const Seat = Html.component({
   name: "leaf/Seat",
   props: SeatFeature.props,

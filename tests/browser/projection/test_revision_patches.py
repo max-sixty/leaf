@@ -30,16 +30,19 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser, serve):
     """Authored `html` and `body` attributes both revisions write stay where they are.
 
-    A body class taken off and put back restyles the whole document, so a revision
-    that changes only the page's words writes nothing to either root. An empty custom
-    property reads back as "", and stays declared all the same. A shorthand written
-    with `var()` reads back as "" longhand by longhand, and arrives whole all the same,
-    whether the author wrote it or a script wrote it beside the author's own; and the
-    author's text still ends the attribute, so a `calc(` it leaves open closes there."""
+    `<html>` merges attribute deltas (`replaceAuthoredAttributes`), while `<body>`
+    reconciles through Effect UI like every other drawn element. A revision that changes
+    only the page's words writes nothing to either root and keeps script classes and
+    styles on `<body>`; an empty custom property reads back as "" and stays declared.
+    When a revision rewrites `<body>`'s authored `class` or `style`, the new attribute
+    replaces what was there (dropping script-added classes and `var()` shorthand
+    inline styles), and an unclosed `calc(` still closes at the end of the author's
+    text."""
     empty = '<body class="live-second" data-live-body="second" style="--live-body: 2'
     page = open_page(
         browser, live_url(serve(LIVE_V2.replace(empty, f"{empty}; --live-empty: ")))
     )
+    page.evaluate("document.body.style.borderTop = '2px solid var(--lf-ink)'")
     page.evaluate(
         """() => {
           window.__lfRootWrites = [];
@@ -68,9 +71,9 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     expect(page).to_have_title("Live again")
     assert page.evaluate("window.__lfRootWrites") == []
     assert page.evaluate("[...document.body.style].includes('--live-empty')")
+    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "2px"
 
-    # A revision newly declaring an empty property or a `var()` shorthand puts it on.
-    page.evaluate("document.body.style.borderTop = '2px solid var(--lf-ink)'")
+    # A revision rewriting `body`'s authored `style` replaces the attribute cleanly.
     (serve.page_dir / "index.html").write_text(
         LIVE_V2.replace(
             "<title>Live second</title>", "<title>Live more</title>"
@@ -84,7 +87,6 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     expect(page).to_have_title("Live more")
     assert page.evaluate("[...document.body.style].includes('--live-added')")
     assert page.evaluate("getComputedStyle(document.body).outlineWidth") == "5px"
-    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "2px"
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
 
 
@@ -147,6 +149,42 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     assert page.evaluate(
         "window.heldChrome === document.querySelector(':root > .lf-chrome')"
     )
+
+
+def test_body_keeps_authored_lf_scroll_class_across_load_and_revisions(browser, serve):
+    """Authored `lf-` classes on `<body>` (such as `lf-scroll`) survive both the
+    document root's initial body draw and later live revisions, and the initial
+    authored body is drawn once on startup rather than torn down and redrawn."""
+    first = leaf_page("Scroll body", '<p id="words">Initial words.</p>').replace(
+        "<body>", '<body class="lf-scroll before">'
+    )
+    page = open_page(
+        browser,
+        live_url(serve(first)),
+        init_script="""
+          window.__lfWordInsertions = 0;
+          new MutationObserver((records) => {
+            for (const record of records) {
+              for (const node of record.addedNodes) {
+                if (!(node instanceof Element)) continue;
+                if (node.id === "words" || node.querySelector("#words"))
+                  window.__lfWordInsertions += 1;
+              }
+            }
+          }).observe(document, { childList: true, subtree: true });
+        """,
+    )
+    expect(page.locator("#words")).to_have_text("Initial words.")
+    assert page.evaluate("window.__lfWordInsertions") == 1
+    expect(page.locator("body")).to_have_class("lf-scroll before")
+
+    second = first.replace(
+        'class="lf-scroll before"', 'class="lf-scroll after"'
+    ).replace("Initial words.", "Revised words.")
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page.locator("#words")).to_have_text("Revised words.")
+    expect(page.locator("body")).to_have_class("lf-scroll after")
 
 
 def test_a_revision_brings_its_page_layout_to_the_body(browser, serve):

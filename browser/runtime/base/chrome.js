@@ -4,13 +4,16 @@
  * this order at insertion lets foreground chips anchor to newly created margin rows
  * without moving the foreground's live editors or embedded browsing contexts. */
 
-// The permanent home of the chrome's private rules, mounted after `body`, where it
-// stacks over every box the page writes (base.css). A native modal seated inside
-// an authored popover carries another instance of this styling scope for its opening
-// (dom/layer-stack.js). A div, not a lf-* element — the render gate reads an
+// The permanent home of the chrome's private rules, riding inside the drawn `.lf-chrome`
+// after `body`, where it stacks over every box the page writes (base.css). A native modal
+// seated inside an authored popover carries another instance of this styling scope for its
+// opening (dom/layer-stack.js). A div, not a lf-* element — the render gate reads an
 // lf-* ancestor as "inside a widget", and the runtime's layer is inside none.
 export const chromeRoot = document.createElement("div");
 chromeRoot.className = "lf-chrome";
+// Imperative chrome rides inside the chrome root the document's root draws
+// (document-root.js), taking no box of its own, so its children stand where they stood.
+chromeRoot.style.display = "contents";
 
 // The foreground: the floating panel, the hint layers and the chrome's own dialogs and
 // popovers, over the margin's rows. A plain box, which the accessibility tree exposes

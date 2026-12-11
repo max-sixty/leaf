@@ -17,6 +17,7 @@ import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage,                     } from "../lib/failure.js";
 import { drawSource, SourceNodes } from "./authored-tree.js";
 import { sealed,                                     } from "../state/page-source.js";
+import { upgrades } from "../state/registry.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -251,9 +252,9 @@ const FRAMES = new Set(["iframe", "object", "embed"]);
 
 // The attribute a failure view sets on an element so it takes no input the widget's
 // recovery would replace: `inert` where Leaf can't see what the element draws (a custom
-// element, which may draw its own shadow root, or a frame's document), `disabled` on a
-// field, which keeps it visible and announced, and `contenteditable="false"` on a box
-// the author made editable.
+// element no seat draws, which may draw its own shadow root, or a frame's document),
+// `disabled` on a field, which keeps it visible and announced, and
+// `contenteditable="false"` on a box the author made editable.
 const fixFor = (
   tag        ,
   editable                           ,
@@ -285,9 +286,12 @@ const fixedMarkup = (markup        )         => {
 // declared shadow root's host inert, so none takes input the widget's recovery would
 // replace, while the rest of its prose, links and fields stay readable, usable where
 // they are links, and announced. The host itself takes no typing either (`SeatRoot`).
+// A widget Leaf seats stands as it is: its own seat draws it, live, and answers for its
+// own loading and failure.
 const fixedSource = (nodes                       )                        =>
   nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
 const fixedElement = (node               )                => {
+  if (!node.opaque && upgrades(node.tag)) return node;
   const fix = node.shadow
     ? (["inert", ""]         )
     : fixFor(node.tag, node.attrs.contenteditable);

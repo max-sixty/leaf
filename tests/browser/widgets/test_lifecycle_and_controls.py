@@ -332,18 +332,16 @@ export default defineWidget('lf-broken-view', BrokenView);
     assert page.evaluate("location.hash") == "#evidence"
 
 
-def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recovers(
-    browser, serve
-):
-    """A widget whose module has arrived but whose input failed before it drew shows
-    the failure beside its authored words, and once the input recovers it draws at
-    once, without passing through the loading view that waits for code it already
-    has."""
+def open_failed_note(browser, serve, authored):
+    """A page whose `lf-note-view#view`, holding `authored`, fails before it ever draws:
+    the note it reads from `lf-note-source#source` can't be copied until the source's
+    Mend button is pressed, and the view's module arrives only once that failure has
+    shown. Returns the page and the view."""
     url = serve(
         leaf_page(
             "Recovered input",
             '<h1>Recovered input</h1><lf-note-source id="source"></lf-note-source>'
-            '<lf-note-view id="view" for="source"><p>authored</p></lf-note-view>',
+            f'<lf-note-view id="view" for="source">{authored}</lf-note-view>',
         ),
         layer_registry={
             "lf-note-source": {
@@ -351,6 +349,11 @@ def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recover
                 "attributes": {"properties": {}, "required": ["id"]},
                 "content": "empty",
                 "outputs": {"note": {"contract": "text-document"}},
+            },
+            "lf-answer": {
+                "description": "A question the user answers in a word or a press.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
             },
             "lf-note-view": {
                 "description": "A view of a note another widget holds.",
@@ -388,6 +391,27 @@ const NoteSource = Html.component({
 });
 export default defineWidget('lf-note-source', NoteSource);
 """,
+            "lf-answer.js": """
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const Msg = UiSchema.TaggedEnum({ Answered: {} });
+const Answer = Html.component({
+  name: 'Answer',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Boolean,
+  message: Msg,
+}).make({
+  init: () => false,
+  update: { Answered: () => true },
+  view: (h, answered) =>
+    h.div.children(
+      h.input.class('words').attr('aria-label', 'Words'),
+      h.button.on('click', Msg.Answered()).children('Answer'),
+      answered ? h.output.children('answered') : null,
+    ),
+});
+export default defineWidget('lf-answer', Answer);
+""",
             "lf-note-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
@@ -411,16 +435,49 @@ export default defineWidget('lf-note-view', NoteView);
     )
     page = browser.new_page()
     view = page.locator("#view")
-    # The widget's module arrives only once its input has failed, so it has never drawn.
     with hold_routes(page, "**/widgets/lf-note-view.js") as held:
         page.goto(url, wait_until="commit")
         holding(page, held, 1, "the widget's module")
         expect(view).to_have_attribute("data-lf-failed", "")
     wait_until_ready(page)
     expect(view.locator(".lf-error")).to_contain_text("cannot be copied")
-    expect(view.locator("p")).to_have_text("authored")
     expect(view.locator("output")).to_have_count(0)
     consume_browser_errors(page, "cannot be copied")
+    return page, view
+
+
+def test_a_widget_inside_a_failed_widget_stays_live(browser, serve):
+    """A widget its seat draws inside a failed widget's authored words is the user's to
+    use for as long as the failure lasts: announced, answerable and taking their words,
+    as it is anywhere else on the page."""
+    page, view = open_failed_note(browser, serve, '<lf-answer id="nested"></lf-answer>')
+    nested = view.locator("#nested")
+    expect(nested).to_have_attribute("data-lf-rendered", "")
+    expect(nested).not_to_have_attribute("inert", "")
+    exposed = {
+        (node["role"]["value"], node.get("name", {}).get("value"))
+        for node in page.context.new_cdp_session(page).send(
+            "Accessibility.getFullAXTree"
+        )["nodes"]
+        if not node.get("ignored") and "role" in node
+    }
+    assert ("button", "Answer") in exposed, exposed
+    nested.get_by_role("button", name="Answer").click()
+    expect(nested.locator("output")).to_have_text("answered")
+    nested.get_by_label("Words").click()
+    page.keyboard.type("typed")
+    expect(nested.get_by_label("Words")).to_have_value("typed")
+
+
+def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recovers(
+    browser, serve
+):
+    """A widget whose module has arrived but whose input failed before it drew shows
+    the failure beside its authored words, and once the input recovers it draws at
+    once, without passing through the loading view that waits for code it already
+    has."""
+    page, view = open_failed_note(browser, serve, "<p>authored</p>")
+    expect(view.locator("p")).to_have_text("authored")
 
     # Every write the page makes from here (tests/write_watch.js).
     page.evaluate("window.lfWrites = []")

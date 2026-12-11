@@ -16,7 +16,7 @@ import {
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage, type FailureDetails } from "../lib/failure.js";
 import { drawSource, SourceNodes } from "./authored-tree.js";
-import type { SourceNode } from "../state/page-source.js";
+import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -230,10 +230,12 @@ export const renderFailureBox = <
   failure: FailureDetails,
   mount?: Mount.Issued<MountMsg, never, Element>,
 ) => {
+  // The box takes no typing where the page around it is editable.
   const baseBox = h.div
     .class("lf-error")
     .attr("data-lf-gen", "1")
-    .attr("role", "alert");
+    .attr("role", "alert")
+    .attr("contenteditable", "false");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return errorBox.children(
     failure.message,
@@ -241,10 +243,39 @@ export const renderFailureBox = <
   );
 };
 
+// The controls HTML gives a value the user enters, which `disabled` takes out of use.
+const FIELDS = new Set(["input", "textarea", "select"]);
+
+// Authored children as a failure view shows them: each field disabled and each box
+// the author made editable made fixed, so none takes input the widget's recovery would
+// replace, while prose, links and fields stay readable, usable where they are links,
+// and announced. The host itself takes no typing either (`SeatRoot`).
+const fixedSource = (nodes: readonly SourceNode[]): readonly SourceNode[] =>
+  nodes.map((node) =>
+    typeof node === "string" || node.opaque || node.markup !== undefined
+      ? node
+      : fixedElement(node),
+  );
+const fixedElement = (node: SourceElement): SourceElement => {
+  const editable =
+    Object.hasOwn(node.attrs, "contenteditable") &&
+    node.attrs.contenteditable !== "false";
+  const attrs = FIELDS.has(node.tag)
+    ? { ...node.attrs, disabled: "" }
+    : editable
+      ? { ...node.attrs, contenteditable: "false" }
+      : node.attrs;
+  const children = fixedSource(node.children);
+  return attrs === node.attrs &&
+    children.every((child, i) => child === node.children[i])
+    ? node
+    : sealed({ ...node, attrs: Object.freeze(attrs), children: sealed(children) });
+};
+
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. The authored children
- *  take no focus or typing, which the widget's recovery would replace, while the box
- *  beside them stays live for the user and their screen reader. */
+ *  stay readable and their links usable, by pointer, keyboard and screen reader, and
+ *  none takes input that the widget's recovery would replace. */
 export const renderFailureWithAuthored = <
   Msg,
   MountMsg extends Msg | Component.Noop = Component.Noop,
@@ -257,7 +288,7 @@ export const renderFailureWithAuthored = <
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   return contents(h, [
-    ...authoredChildren.map((child) => drawSource(h, child, { attrs: { inert: "" } })),
+    ...(drawSource(h, fixedSource(authoredChildren)) as unknown[]),
     renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
   ]);
 };

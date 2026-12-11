@@ -24,6 +24,7 @@
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
+  AsyncResult,
   Atom,
   Cause,
   Command,
@@ -34,6 +35,7 @@ import {
   Html,
   Layer,
   Mount,
+  Option,
   Queue,
   Schema,
   Stream,
@@ -173,7 +175,7 @@ export function replaySeat(host: Element): Promise<void> | null {
 type BoundInputEntry = Readonly<{
   property: string;
   bound: boolean;
-  atom: Atom.Atom<ReturnType<ReturnType<typeof seatInputReader>>> | null;
+  atom: Atom.Atom<AsyncResult.AsyncResult<DataSnapshot | null, unknown>> | null;
 }>;
 
 type UnitOriginMarks = Readonly<{
@@ -291,9 +293,15 @@ type SeatInputKey = Readonly<{
   attrs: Readonly<Record<string, string>>;
 }>;
 
+// A failed reading keeps the binding's last success (`AsyncResult`'s
+// `previousSuccess`), so a widget already drawing keeps drawing that value beside the
+// failure while its other inputs keep coming.
 const seatInputAtom = Atom.family(({ scope, tag, input, attrs }: SeatInputKey) => {
   const reader = seatInputReader(tag, scope, attrs, input);
-  return Atom.make((get) => reader(get));
+  return Atom.make((get) => {
+    const read = reader(get);
+    return read.ok ? Effect.succeed(read.snapshot) : Effect.fail(read.error);
+  });
 });
 
 const boundInputsFor = (
@@ -379,12 +387,9 @@ const seatExternalAtom = Atom.family(
       let inputError: unknown = null;
       for (const entry of boundInputs) {
         if (!entry.bound || !entry.atom) continue;
-        // A failed input gives the value its binding last delivered, so a widget
-        // already drawing keeps drawing it beside the failure, and its other inputs
-        // keep coming.
         const read = get(entry.atom);
-        if (!read.ok) inputError ??= read.error;
-        const snapshot = read.snapshot ?? null;
+        if (AsyncResult.isFailure(read)) inputError ??= Cause.squash(read.cause);
+        const snapshot = Option.getOrNull(AsyncResult.value(read));
         const value = snapshot ? snapshot.value : null;
         if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
@@ -682,10 +687,7 @@ const SoftFailureRecord = Schema.NullOr(
 const SeatMsg = UiSchema.TaggedEnum({
   PresentationChanged: {},
   BoxFailed: { cause: Schema.Any },
-  ExternalChanged: {
-    waitingData: Schema.Boolean,
-    hasInputError: Schema.Boolean,
-  },
+  ExternalChanged: { waitingData: Schema.Boolean },
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
@@ -1042,14 +1044,8 @@ const SeatHostMount = Mount.makeStream(
               currentHoldArrived = holdArrived;
               currentHasSoftFailure = hasSoftFailure;
               if (seenFirst && ext !== prevExt) {
-                if (ext.waitingData || ext.inputError !== null || prevHasSoftFailure) {
-                  emit(
-                    SeatMsg.ExternalChanged({
-                      waitingData: ext.waitingData,
-                      hasInputError: ext.inputError !== null,
-                    }),
-                  );
-                }
+                if (ext.waitingData || prevHasSoftFailure)
+                  emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               }
               recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
               if (status === "rendered") reportedError = null;
@@ -1186,7 +1182,6 @@ const canRenderNow = (
 ) =>
   !failed &&
   !ext.waitingData &&
-  ext.inputError === null &&
   reports.includes("mounted") &&
   presentedHolds(reports).length === 0;
 
@@ -1241,7 +1236,7 @@ const SeatRoot = Html.component({
         rendered: () => false,
         failureCause: () => cause,
       }),
-    ExternalChanged: ($, { waitingData, hasInputError }) => {
+    ExternalChanged: ($, { waitingData }) => {
       if (waitingData) {
         return $.evolve({
           failed: () => false,
@@ -1250,7 +1245,6 @@ const SeatRoot = Html.component({
           softFailure: () => null,
         });
       }
-      if (hasInputError) return $.evolve({ softFailure: () => null });
       const rendered =
         !$.model.failed &&
         ($.model.rendered ||
@@ -1292,11 +1286,17 @@ const SeatRoot = Html.component({
       (ext.inputError !== null && mounted
         ? { message: failureMessage(node.tag, ext.inputError), source: "" }
         : null);
+    // A failed input fails a widget that has drawn nothing yet. One whose view stands
+    // keeps drawing, with what the user did in it, and the failure stands beside it.
+    const inputFailureView = ext.inputError !== null && !mounted;
     // Until the widget draws, nothing in it takes focus or typing, which the draw would
-    // replace; a failure shown in its place stays where the user and their reader find it.
+    // replace. A failure view shown in its place stays readable and usable, and takes
+    // no typing where the page around it is editable (`renderFailureWithAuthored`).
     const loading = box === "loading" && status !== "failed";
+    const failureView = model.failed || inputFailureView;
     const seatMarks: Record<string, string | undefined> = {
       ...(loading ? { inert: "" } : {}),
+      ...(failureView ? { contenteditable: "false" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": status === "failed" ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
@@ -1329,18 +1329,15 @@ const SeatRoot = Html.component({
       failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
-    // A failed input fails a widget that has drawn nothing yet. One whose view stands
-    // keeps drawing, with what the user did in it, and the failure stands beside it.
-    const inner =
-      ext.inputError !== null && !mounted
-        ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
-        : SeatInner(h, {
-            key: "inner",
-            props: { ext },
-            onEmit: {
-              Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-            },
-          });
+    const inner = inputFailureView
+      ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
+      : SeatInner(h, {
+          key: "inner",
+          props: { ext },
+          onEmit: {
+            Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
+          },
+        });
     const softFailureBox = failure ? renderFailureBox(h, failure).key("failure") : null;
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the

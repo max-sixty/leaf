@@ -651,7 +651,9 @@ test("a widget whose view or update fails keeps its authored children beside .lf
     event.stopPropagation();
   };
   const mountedTree = mountMarkup(
-    `<${brokenTag} id="broken-${tags}">loose words<p>authored</p></${brokenTag}>`,
+    `<${brokenTag} id="broken-${tags}">loose words<p>authored</p>` +
+      `<p><a href="#evidence">Evidence</a> <textarea>notes</textarea></p>` +
+      `<div class="box" contenteditable="true">box words</div></${brokenTag}>`,
   );
   mountedTree.host.addEventListener("error", onError);
   try {
@@ -662,15 +664,19 @@ test("a widget whose view or update fails keeps its authored children beside .lf
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw/);
-    // The authored words read as written but take no focus or typing, which the
-    // widget's recovery would replace, while its alert stays live.
-    assert.equal(el.hasAttribute("inert"), false);
-    assert.equal(el.querySelector("p")?.hasAttribute("inert"), true);
+    // The authored words, link and field stay readable, usable and announced, and
+    // nothing takes input the widget's recovery would replace: the field is disabled,
+    // the author's editable box fixed, and the host and alert fixed where the page
+    // around them is editable.
+    assert.equal(el.querySelector("[inert]"), null);
+    assert.equal(el.querySelector("a")?.getAttribute("href"), "#evidence");
+    assert.equal(el.querySelector("textarea")?.hasAttribute("disabled"), true);
+    assert.equal(el.querySelector(".box")?.getAttribute("contenteditable"), "false");
+    assert.equal(el.getAttribute("contenteditable"), "false");
     assert.equal(
-      el.querySelector('[data-lf-authored="text"]')?.hasAttribute("inert"),
-      true,
+      el.querySelector(".lf-error")?.getAttribute("contenteditable"),
+      "false",
     );
-    assert.equal(el.querySelector(".lf-error")?.closest("[inert]"), null);
   } finally {
     mountedTree.host.removeEventListener("error", onError);
     mountedTree.close();
@@ -1144,6 +1150,65 @@ test("a widget whose module is still loading when its input fails draws no view 
   } finally {
     mountedTree.close();
     delete globalThis[Symbol.for("leaf.test.heldJotting")];
+  }
+});
+
+test("a widget whose input fails while it first draws is rendered once its last hold lets go and the input recovers", async () => {
+  produced.value = "first";
+  const drawing = createStateAtom(true);
+  // A widget that shows its `note` input and holds its first presentation while
+  // `drawing` says it is still drawing.
+  const HeldNote = Html.component({
+    name: "HeldNote",
+    props: Schema.Struct({ ...widgetProps, note: Schema.optional(Schema.String) }),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { drawing: shared(drawing, "held-note-drawing") },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      h.div.children(
+        h.span.class("note").children(h.props.note ?? ""),
+        h.reads.drawing ? HoldPresentation(h, {}) : null,
+      ),
+  });
+  const producerTag = registerWidget(
+    `lf-effect-${++tags}`,
+    NoteProducer,
+    PRODUCES_NOTE,
+  );
+  const consumerTag = registerWidget(`lf-effect-${++tags}`, HeldNote, READS_NOTE);
+  const pid = `held-prod-${tags}`;
+  const mountedTree = mountMarkup(
+    `<${producerTag} id="${pid}"></${producerTag}>` +
+      `<${consumerTag} id="held-${tags}" for="${pid}"></${consumerTag}>`,
+    { onError: (/** @type {Event} */ event) => event.stopPropagation() },
+  );
+  const consumer = () => mountedTree.host.querySelector(consumerTag);
+  try {
+    await settled();
+    assert.equal(consumer().querySelector(".note")?.textContent, "first");
+    assert.equal(consumer().hasAttribute("data-lf-rendered"), false);
+
+    // The input fails, then the widget's last hold lets go while it is failed.
+    produced.value = { bad: () => {} };
+    /** @type {HTMLButtonElement} */ (
+      mountedTree.host.querySelector(`#${pid} .set-prod`)
+    ).click();
+    await settled();
+    assert.equal(consumer().hasAttribute("data-lf-failed"), true);
+    drawing.set(false);
+    await settled();
+    assert.equal(consumer().hasAttribute("data-lf-failed"), true);
+
+    // Once the input recovers, the drawn widget is rendered.
+    await produce(mountedTree.host, pid, "recovered");
+    assert.equal(consumer().querySelector(".note")?.textContent, "recovered");
+    assert.equal(consumer().hasAttribute("data-lf-failed"), false);
+    assert.equal(consumer().hasAttribute("data-lf-rendered"), true);
+  } finally {
+    mountedTree.close();
   }
 });
 

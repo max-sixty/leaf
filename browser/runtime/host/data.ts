@@ -35,15 +35,9 @@ export type DataSnapshot =
   | (SourceReading & { source: string; origin: DataOrigin })
   | (OutputReading & { source?: never; revision?: never; origin: DataOrigin });
 
-// A failed reading carries the snapshot its binding last delivered, which a widget
-// already drawing keeps drawing beside the failure.
 export type InputReading =
   | { readonly ok: true; readonly snapshot: DataSnapshot | null }
-  | {
-      readonly ok: false;
-      readonly error: unknown;
-      readonly snapshot?: DataSnapshot | null;
-    };
+  | { readonly ok: false; readonly error: unknown };
 
 type Supplied = Extract<InputReading, { ok: true }>;
 const NOTHING: Supplied = Object.freeze({ ok: true, snapshot: null });
@@ -226,10 +220,9 @@ export function seatInputReader(
       : null;
   let reported: DataSnapshot | null = null;
   let copied: { store: DataSnapshot; reading: Supplied } | null = null;
-  let delivered: Supplied = NOTHING;
   return (get) => {
     const reading = bound ? get(bound) : NOTHING;
-    if (!reading.ok) return { ...reading, snapshot: delivered.snapshot };
+    if (!reading.ok) return reading;
     const store = reading.snapshot;
     const incompatible = store && store.contract !== declaration.contract;
     if (incompatible && reported !== store) {
@@ -239,14 +232,13 @@ export function seatInputReader(
           `<${tag}> input ${input} requires ${declaration.contract}`,
       );
     }
-    if (incompatible || !store || !Object.hasOwn(store, "value"))
-      return (delivered = NOTHING);
+    if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
     if (store !== copied?.store) {
       const snapshot = structuredClone(store);
       copied = { store, reading: { ok: true, snapshot } };
       const { value } = snapshot;
       if (value !== null && typeof value === "object") supplied.set(value, snapshot);
     }
-    return (delivered = copied.reading);
+    return copied.reading;
   };
 }

@@ -29,10 +29,18 @@ page command or Escape step takes its place in `register.js`'s `STACK`,
 `PAGE_COMMANDS` or `RUNG_LADDER`.
 
 Every key in Leaf's runtime and its packages' widgets is declared
-(`test_the_register_is_the_only_way_a_key_enters_the_runtime`). A page's own code may
+(`test_the_register_is_the_only_way_a_key_enters_the_runtime`), except a key an Effect
+UI view answers only on its own element, in that element's `keydown` handler, as
+Effect UI's guides answer a field's keys, as the command reference's search and rows
+answer ↑, ↓, Enter and `?`. Such
+a key is no command, so nothing lists it. A page's own code may
 answer a key itself, with a listener on its own element that prevents it. That key
 works while focus is in the element, but gets none of what a declared row gets, and the
 command reference still lists Leaf's own command for it there.
+
+The command reference lists only what works where `?` was pressed: the rows of the
+scopes the user stands in there, innermost first, so a scope's commands appear once the
+user is in it (`panel/page-keys/command-reference.js`).
 
 ## Scope resolution
 

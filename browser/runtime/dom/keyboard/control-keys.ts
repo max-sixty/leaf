@@ -93,27 +93,31 @@ function doors() {
 }
 /** The presses that open a scope, each spelled as a key chip spells it: the steps of
  * the command whose press enters it (`opens`), or null where no command opens it. */
-export function doorSteps(scope: Scope): string[] | null {
+export function doorSteps(scope: Scope, get: AtomRead = readAtom): string[] | null {
   const entry = doors().find(({ opened }) => opened === scope);
-  return entry ? commandSteps(entry.door.id) : null;
+  return entry ? commandSteps(entry.door.id, get) : null;
 }
-const stepsBefore = (scope: Scope | null | undefined): readonly string[] =>
-  (scope && doorSteps(scope)) ?? word(readAtom, scope?.sequence) ?? [];
+const stepsBefore = (
+  scope: Scope | null | undefined,
+  get: AtomRead,
+): readonly string[] =>
+  (scope && doorSteps(scope, get)) ?? word(get, scope?.sequence) ?? [];
 // The presses that reach a row, each spelled as a key chip spells it: a step is one
 // press, so a label's own words never split into steps.
-const stepsIn = (scope: Scope, row: Command): string[] =>
-  [...stepsBefore(scope), labelOf(readAtom, row)].filter(Boolean);
+const stepsIn = (scope: Scope, row: Command, get: AtomRead): string[] =>
+  [...stepsBefore(scope, get), labelOf(get, row)].filter(Boolean);
 
 /** The complete shortcut one command advertises, each press a step as a key chip
  * spells it, for a presentation that draws a command as words with its keys
- * (base/page-controls.js, a row's `shortcut`). Empty for a command no key reaches. Resolved by
+ * (base/page-controls.js, a row's `shortcut`), read through `get`, as the quick
+ * shortcuts preference stands there. Empty for a command no key reaches. Resolved by
  * command id rather than by row identity: a scope may carry another owner's command as a
  * row of its own — a `g` destination wraps the declaration it stands for — and the
  * shortcut the user presses is the one that scope prefixes. */
-export function commandSteps(id: string): string[] {
+export function commandSteps(id: string, get: AtomRead = readAtom): string[] {
   for (const scope of pageScopes().filter((scope) => scope !== ELEMENTS))
     for (const row of scope.rows)
-      if (row.id === id && bindings(readAtom, row).length) return stepsIn(scope, row);
+      if (row.id === id && bindings(get, row).length) return stepsIn(scope, row, get);
   return [];
 }
 

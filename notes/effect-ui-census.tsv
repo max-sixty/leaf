@@ -60,7 +60,7 @@ atom-read	browser/runtime/panel/floating-panel.ts	createFloatingPanel	11
 atom-read	browser/runtime/panel/menu-controller.ts	createMenuController	2
 atom-read	browser/runtime/panel/navigation.ts	stepThread	1
 atom-read	browser/runtime/panel/navigation.ts	walkStops	3
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	showCommandReference	1
+atom-read	browser/runtime/panel/page-keys/command-reference.ts	withQuick	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	1
 atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	14
 atom-read	browser/runtime/panel/queue-walk.ts	createQueueWalk	6
@@ -128,7 +128,6 @@ chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	cre
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/annotations/preview.ts	mountFace	1
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 chrome-root	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
@@ -887,7 +886,6 @@ setter	browser/runtime/dom/repaint.ts	mountRepaint	1
 setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
-setter	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 setter	browser/runtime/panel/page-keys/page.ts	declareCurrentLocation	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
 setter	browser/runtime/records/current-target.ts	holdPagePlace	1

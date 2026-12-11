@@ -1580,8 +1580,9 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     # would have retracted the one that replaced it.
     assert answers["redeclared"] == {"framed": "F9", "registered": True}, answers
 
-    # Help merges instances with the same title for presentation. Repeated keys there
-    # belong to separate focus locations, so they are not a conflict in either scope.
+    # Help lists what works where the user stands: on the first control, its own
+    # command, not the second control's. Repeated keys belong to separate focus
+    # locations, so they are not a conflict in either scope.
     page.evaluate(
         """async () => {
           const { setContributedCommands } = await window.__lfCheckApi();
@@ -1608,11 +1609,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     expect(page.get_by_role("dialog", name="Command reference")).to_be_visible()
     search = page.get_by_role("combobox", name="Search commands")
     search.fill("work only the second")
-    page.keyboard.press("ArrowDown")
-    page.keyboard.press("Enter")
-    expect(page.locator(".lf-command-reference-meta")).to_have_text(
-        "Available on the second control"
-    )
+    expect(page.locator(".lf-command-reference .lf-rows-empty")).to_be_visible()
     search.fill("work first")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
@@ -1739,12 +1736,9 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
         )
         page.keyboard.press("?")
         reference = page.locator(".lf-command-reference")
-        expect(reference.get_by_role("option", name="Run outer F2")).to_have_attribute(
-            "data-lf-available", "false"
-        )
-        expect(reference.get_by_role("option", name="Run outer F3")).to_have_attribute(
-            "data-lf-available", "true"
-        )
+        # The outer F2 the inner scope takes doesn't work here, so it isn't listed.
+        expect(reference.get_by_role("option", name="Run outer F2")).to_have_count(0)
+        expect(reference.get_by_role("option", name="Run outer F3")).to_have_count(1)
         page.keyboard.press("Escape")
 
         page.keyboard.press("F3")
@@ -1755,6 +1749,8 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
     """The reference has no synthetic generic-control command. Specialized controls
     such as a board grip still declare the Space meaning that belongs to their widget."""
     page = open_page(browser, serve(BOARD_PAGE))
+    grip = page.locator("lf-board .lf-grip").first
+    grip.focus()
     page.keyboard.press("?")
     help_el = page.locator(".lf-command-reference")
     expect(help_el).not_to_contain_text("On a control")
@@ -1764,8 +1760,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
     page.keyboard.press("Escape")
 
     # And the key does what the reference says it does.
-    grip = page.locator("lf-board .lf-grip").first
-    grip.focus()
+    expect(grip).to_be_focused()
     page.keyboard.press(" ")
     expect(page.locator(".lf-lift")).to_have_count(1)
     page.keyboard.press("Escape")

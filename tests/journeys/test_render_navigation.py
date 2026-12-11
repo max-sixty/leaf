@@ -36,7 +36,6 @@ from render_harness import (
     PREVIEW,
     RELEASE_FOCUS,
     all_pages_offered,
-    command_reference_rows,
     expect_obligations_answered,
     expect_open_threads,
     expect_panel_says,
@@ -531,7 +530,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     # Disabling the key makes the command actionable even from the text field where
     # that key was previously reserved for typing.
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
-    expect(comment).to_have_attribute("data-lf-available", "true")
+    expect(comment).to_have_count(1)
     page.get_by_role("button", name="Close the command reference").click()
     page.locator("body").focus()
     settings()
@@ -1382,44 +1381,16 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     resized(page, 1280, 800)
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")
 
+    # The reference opened on the page lists Go-to's door, `g`, and not the filters and
+    # hints that work only once it is armed (`?` puts the sequence away as it opens).
     page.keyboard.press("?")
-    goto = command_reference_rows(page, "Go to")
-    filters = goto.locator(
-        '[role=option][data-lf-command^="navigation.target.filter."]'
-    )
-    assert filters.evaluate_all(
-        """rows => rows.map(row => ({
-          command: row.dataset.lfCommand,
-          keys: [...row.querySelectorAll('kbd')].map(key => key.textContent),
-          action: row.querySelector('.lf-command-reference-title-words').textContent,
-        }))"""
-    ) == [
-        {
-            "command": "navigation.target.filter.margin-entries",
-            "keys": ["g", "m"],
-            "action": "Show only visible margin entries",
-        },
-        {
-            "command": "navigation.target.filter.threads",
-            "keys": ["g", "t"],
-            "action": "Show only visible threads",
-        },
-        {
-            "command": "navigation.target.filter.hyperlinks",
-            "keys": ["g", "h"],
-            "action": "Show only visible hyperlinks",
-        },
-        {
-            "command": "navigation.target.filter.folds",
-            "keys": ["g", "f"],
-            "action": "Show only visible folds",
-        },
-    ]
-    expect(filters.locator(".lf-command-reference-description")).to_have_count(0)
-    target_help = goto.locator('[role=option][data-lf-command="navigation.target"]')
-    expect(target_help.locator("kbd")).to_have_text(["g", "letters"])
-    expect(target_help).to_contain_text("Visible target")
-    expect(target_help).not_to_contain_text("filter first")
+    reference = page.locator(".lf-command-reference")
+    expect(
+        reference.locator('[role=option][data-lf-command="navigation.go-to.open"] kbd')
+    ).to_have_text("g")
+    expect(
+        reference.locator('[data-lf-command^="navigation.target.filter."]')
+    ).to_have_count(0)
     page.keyboard.press("Escape")
 
     page.keyboard.press("g")
@@ -1605,16 +1576,9 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     expect_open_threads(page, 3)
     resized(page, 1280, 800)
 
-    # The complete reference shows each command once, preferring an executable intrinsic
-    # route over its contextual Go-to route. Keep identities across all sections so that
-    # a command such as Align current item can be covered by its permanent page route.
+    # The reference opened on the page shows each Go-to destination it lists by the
+    # complete route that reaches it, as Align current item's `g z`.
     page.keyboard.press("?")
-    goto = command_reference_rows(page, "Go to")
-    reference_commands = set(
-        page.locator(
-            ".lf-command-reference [role=option][data-lf-command]"
-        ).evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
-    )
     alignment = page.locator(
         '.lf-command-reference [role=option][data-lf-command="reading.align.top"]'
     )
@@ -1622,14 +1586,17 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     # Alignment has a page-level route even when no reading item stands while
     # the reference opens from chrome.
     expect(alignment.locator(".lf-binding-sequence > kbd")).to_have_text(["g", "z"])
-    overlaps = goto.locator("[role=option][data-lf-command]").evaluate_all(
+    overlaps = page.locator(
+        ".lf-command-reference [role=option][data-lf-command]:not([hidden] *)"
+    ).evaluate_all(
         """rows => rows.flatMap(row => {
-          const key = row.querySelector('.lf-command-reference-key')
-            .firstElementChild.getBoundingClientRect();
+          const key = row.querySelector('.lf-command-reference-key').firstElementChild;
+          if (!key) return [];
+          const keys = key.getBoundingClientRect();
           const action = row.querySelector('.lf-command-reference-action')
             .getBoundingClientRect();
-          const across = Math.min(key.right, action.right) - Math.max(key.left, action.left);
-          const down = Math.min(key.bottom, action.bottom) - Math.max(key.top, action.top);
+          const across = Math.min(keys.right, action.right) - Math.max(keys.left, action.left);
+          const down = Math.min(keys.bottom, action.bottom) - Math.max(keys.top, action.top);
           const amount = Math.min(across, down);
           return amount > 0.5 ? [{command: row.dataset.lfCommand, amount}] : [];
         })"""
@@ -1637,26 +1604,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     assert overlaps == [], f"a complete route overlaps its action: {overlaps}"
     page.keyboard.press("Escape")
 
-    # Armed, the live Go to register's commands are all in the complete reference.
     page.keyboard.press("g")
-    live_commands = set(
-        page.evaluate(
-            """async () => {
-              const {pageScopes, live, commandPresentations, readAtom} =
-                await window.__lfCheckApi();
-              const scope = pageScopes().find(scope => scope.rows?.some(
-                row => row.id === 'navigation.target'));
-              return scope.rows.filter(row => live(readAtom, row)).flatMap(row =>
-                commandPresentations(readAtom, row).map(({id}) => id));
-            }"""
-        )
-    )
-    assert live_commands, "the page must contribute live Go to commands"
-    assert live_commands <= reference_commands, (
-        f"live Go to commands missing from the complete reference: "
-        f"{sorted(live_commands - reference_commands)}"
-    )
-    assert "navigation.panel.leaves" not in reference_commands
     expect(page.locator(CHIPS).first).to_be_visible()
     # The chips are the eye's copy of the Go-to sequence; a user who cannot see them is
     # told the window opened and what it holds.

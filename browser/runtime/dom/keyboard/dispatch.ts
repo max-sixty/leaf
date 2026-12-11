@@ -146,10 +146,9 @@ type MatchedCommand = {
   entry: CommandEntry;
 };
 
-// The two questions a scope answers, named apart because the surfaces ask them apart: the
-// reference lists a scope the page *has* and filters its rows by liveness only where the user
-// is in it, while the dispatcher wants both at once. Spelled `!x || x()`
-// in three places before, which is a rule written three times and named nowhere.
+// The two questions a scope answers: whether the page *has* it, and whether the user is
+// in it. Spelled `!x || x()` in three places before, which is a rule written three
+// times and named nowhere.
 const pageHas = scopeAvailable;
 type Rooted = { at?: Scope["at"]; root?: Scope["root"]; el?: Element };
 // Each scope's root read once by one walk, since a root may be a thunk over the whole

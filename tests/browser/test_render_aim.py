@@ -2173,6 +2173,10 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"]')
     ).to_have_count(0)
+    # A keyless gesture row keeps its keycap.
+    expect(
+        reference.locator('[role=option][data-lf-command="design.mode.comment"] kbd')
+    ).to_have_text("click")
     page.keyboard.press("Escape")
     expect_design_mode(page)
 

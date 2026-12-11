@@ -1,19 +1,21 @@
 /* What the command reference does with what the user does in it
-   (panel/page-keys/command-reference.js): the search narrows the catalog an opening
-   captured, ↑ and ↓ choose among the commands it shows, and a press runs a command
-   that can run from where the user is or says where one can. What the catalog holds,
-   and what a picked command does, are the owner's, used in a browser
+   (panel/page-keys/command-reference.js): an opening starts on its words, the search
+   narrows the catalog it read, ↑ and ↓ choose among the commands it shows, and a press
+   closes it and runs a command from where the user stood. What the catalog holds, and
+   what a picked command does, are a browser's to show
    (tests/browser/navigation/test_command_reference.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
+import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import {
+  CloseReference,
   CommandReference,
   PlaceWalk,
   WireSearch,
-  ShowTop,
 } from "/runtime/panel/page-keys/command-reference.js";
 
 /** @param {string} id @param {string} title @param {object} [facts] */
@@ -26,56 +28,73 @@ const entry = (id, title, facts = {}) => ({
   keySequence: null,
   description: "",
   actionable: true,
-  available: true,
-  unavailableMessage: "Available in a thread",
   bindingForms: [],
   directWords: `${id} ${title}`.toLowerCase(),
   familyWords: `${id} ${title}`.toLowerCase(),
   title,
   ...facts,
 });
-const entries = [
+/** @param {ReturnType<typeof entry>[]} listed */
+const catalogOf = (listed) => {
+  const entries = listed.map((one, order) => ({ ...one, order }));
+  return {
+    total: entries.length,
+    entries,
+    sections: [
+      {
+        id: "section-0",
+        title: "On this page",
+        words: "on this page",
+        order: 0,
+        entries,
+      },
+    ],
+  };
+};
+const on = catalogOf([
   entry("page.next", "Next section"),
-  entry("thread.resolve", "Resolve", { available: false }),
+  entry("browser.caret", "Caret browsing", { actionable: false }),
   entry("page.align", "Align", { description: "Align the page" }),
-].map((one, order) => ({ ...one, order }));
-const catalog = Equal.byReferenceUnsafe({
-  total: entries.length,
-  entries,
-  sections: [
-    {
-      id: "section-0",
-      title: "On this page",
-      words: "on this page",
-      order: 0,
-      entries,
-    },
-  ],
+]);
+const off = catalogOf([entry("page.next", "Next section")]);
+/** @param {object} [facts] */
+const opening = (facts = {}) => ({
+  key: 1,
+  catalogs: { on, off },
+  query: "",
+  notice: null,
+  close: false,
+  origin: null,
+  returnTo: null,
+  ...facts,
 });
-const props = { catalog, quick: false };
 
-/** @template T @param {(s: any) => T} steps @returns {T} */
-const story = (steps) =>
+/** @template T @param {(s: any) => T} steps @param {object} [facts] @returns {T} */
+const story = (steps, facts = {}) =>
   Effect.gen(function* () {
-    return steps(yield* Story.make(CommandReference, props));
+    const s = yield* Story.make(CommandReference, { opening: opening(facts) });
+    s.shared(QuickShortcuts, true);
+    return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("an opening starts on its words, with the user in the search", () =>
-  story((s) => {
-    s.send({ _tag: "Opened", fresh: true, query: "al", notice: null, close: false });
-    assert.deepEqual(s.model, {
-      query: "al",
-      selectedCommandId: null,
-      metaOverride: null,
-      walked: 0,
-    });
-    s.expectExact(ShowTop, HtmlCommand.Focus)
-      .resolve(ShowTop, undefined)
-      .resolve(HtmlCommand.Focus, { found: true });
-  }));
+test("an opening starts on its words and notice, with the user in the search", () =>
+  story(
+    (s) => {
+      assert.deepEqual(s.model, {
+        query: "al",
+        selectedCommandId: null,
+        metaOverride: "That command is no longer available",
+        walked: 0,
+        closing: false,
+      });
+      s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+    },
+    { query: "al", notice: "That command is no longer available" },
+  ));
 
 test("↓ from the search chooses the first command and says it, leaving the user typing", () =>
   story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Stepped", step: 1, from: null });
     assert.equal(s.model.selectedCommandId, "page.next");
     assert.equal(s.model.metaOverride, "Next section · ⏎ activate");
@@ -85,7 +104,8 @@ test("↓ from the search chooses the first command and says it, leaving the use
     s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, {
       found: true,
     });
-    s.send({ _tag: "Stepped", step: 1, from: "thread.resolve" });
+    // From a command, ↓ skips what the reference can't run and moves the user on.
+    s.send({ _tag: "Stepped", step: 1, from: "page.next" });
     assert.equal(s.model.selectedCommandId, "page.align");
     assert.equal(s.model.metaOverride, "Align the page · ⏎ activate");
     s.expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
@@ -95,6 +115,7 @@ test("↓ from the search chooses the first command and says it, leaving the use
 
 test("words that filter the chosen command away clear the choice", () =>
   story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
       HtmlCommand.ScrollIntoView,
       { found: true },
@@ -107,29 +128,79 @@ test("words that filter the chosen command away clear the choice", () =>
 
 test("clearing the search empties the query and returns focus to the search input", () =>
   story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Searched", query: "align" });
-    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
-      HtmlCommand.ScrollIntoView,
-      { found: true },
-    );
     s.send({ _tag: "ClearedSearch" });
     assert.equal(s.model.query, "");
     assert.equal(s.model.metaOverride, null);
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
   }));
 
-test("a command that can't run from here says where it can; one that can is picked", () =>
+test("a press closes the reference and runs the command from where the user stood", () =>
   story((s) => {
-    s.send({ _tag: "PressedCommand", id: "thread.resolve" });
-    assert.equal(s.model.metaOverride, "Available in a thread");
+    s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "PressedCommand", id: "page.align" });
-    s.emitted({ _tag: "Picked", id: "page.align" });
+    assert.equal(s.model.closing, true);
+    s.expectExact(CloseReference).keepPending(CloseReference);
+    assert.deepEqual(s.pending[0].command.args, {
+      land: null,
+      run: "page.align",
+      returnTo: null,
+    });
+    // A second press while it closes runs nothing.
+    s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
+    s.resolve(CloseReference, { _tag: "Closed" });
+    s.emitted({ _tag: "RequestedClose" });
+  }));
+
+test("Escape, Close or the backdrop closes it once, handing the user back", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "Dismissed" }).keepPending(CloseReference);
+    s.send({ _tag: "Dismissed" }).expectExact(CloseReference);
+    assert.deepEqual(s.pending[0].command.args, {
+      land: null,
+      run: null,
+      returnTo: null,
+    });
+    s.resolve(CloseReference, { _tag: "Closed" });
+    s.emitted({ _tag: "RequestedClose" });
+  }));
+
+test("an opening that keeps the user's passage starts them on Close", () =>
+  story(
+    (s) => {
+      s.expectExact(HtmlCommand.Focus);
+      assert.match(JSON.stringify(s.pending[0].command), /CommandReference\.close/);
+      s.resolve(HtmlCommand.Focus, { found: true });
+    },
+    { close: true },
+  ));
+
+test("the quick shortcuts preference shows the other catalog the opening read", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "Stepped", step: -1, from: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    assert.equal(s.model.selectedCommandId, "page.align");
+    s.shared(QuickShortcuts, false);
+    // The choice the other catalog no longer shows leaves Enter the first command shown.
+    s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
+    assert.equal(s.pending[0].command.args.run, "page.next");
+    s.resolve(CloseReference, { _tag: "Closed" });
+    s.emitted({ _tag: "RequestedClose" });
   }));
 
 test("the commands shown stand first, the chosen one the results' one Tab stop", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CommandReference, props);
-    const ids = ["page.next", "thread.resolve", "page.align"];
+    const s = yield* HtmlScene.make(CommandReference, { opening: opening() });
+    s.shared(QuickShortcuts, true);
+    const ids = ["page.next", "page.align"];
+    s.resolve(HtmlCommand.Focus, { found: true });
+    // Escape stands in the register, beside the preview over it.
+    s.mounted(DeclareKeys);
     s.expectMount(WireSearch({ selected: null }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
     // Each command stands in a group of its own, which the search shows or hides.
@@ -152,64 +223,36 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     ];
     assert.deepEqual(rows(), [
       ["page.next", "shown", "0"],
-      ["thread.resolve", "shown", "-1"],
+      ["browser.caret", "shown", null],
       ["page.align", "shown", "-1"],
       ["empty", "hidden", null],
     ]);
     // The chosen command takes the stop, and the search names it.
-    s.given({
+    const model = {
       query: "",
       selectedCommandId: "page.align",
       metaOverride: null,
       walked: 0,
-    });
+      closing: false,
+    };
+    s.given(model).mounted(DeclareKeys);
     s.expectMount(WireSearch({ selected: "page.align" }));
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "-1"],
-      ["thread.resolve", "shown", "-1"],
+      ["browser.caret", "shown", null],
       ["page.align", "shown", "0"],
       ["empty", "hidden", null],
     ]);
     // Words that filter it away give the stop to the first command shown, and the rows
     // they hide stand after it, kept.
-    s.given({
-      query: "next",
-      selectedCommandId: "page.align",
-      metaOverride: null,
-      walked: 0,
-    });
+    s.given({ ...model, query: "next" }).mounted(DeclareKeys);
     s.expectMount(WireSearch({ selected: null }));
     s.expectMount(PlaceWalk({ ids: ["page.next"], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "0"],
-      ["thread.resolve", "hidden", "-1"],
+      ["browser.caret", "hidden", null],
       ["page.align", "hidden", "-1"],
       ["empty", "hidden", null],
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
-
-test("a catalog captured again keeps the choice where it still shows it", () =>
-  story((s) => {
-    // ↑ from the search chooses the last command.
-    s.send({ _tag: "Stepped", step: -1, from: null }).resolve(
-      HtmlCommand.ScrollIntoView,
-      { found: true },
-    );
-    s.send({ _tag: "ToggledQuickShortcuts", checked: false });
-    s.emitted({ _tag: "ToggledQuickShortcuts", checked: false });
-    s.send({ _tag: "PressedCommand", id: null });
-    s.emitted({ _tag: "Picked", id: "page.align" });
-    // A catalog that no longer shows it leaves Enter the first command shown.
-    const kept = entries.filter((one) => one.id !== "page.align");
-    s.props({
-      catalog: {
-        total: 2,
-        entries: kept,
-        sections: [{ ...catalog.sections[0], entries: kept }],
-      },
-      quick: true,
-    });
-    s.send({ _tag: "PressedCommand", id: null });
-    s.emitted({ _tag: "Picked", id: "page.next" });
-  }));

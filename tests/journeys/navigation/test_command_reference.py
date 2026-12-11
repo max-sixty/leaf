@@ -12,14 +12,14 @@ from leaf_dev.browser import PANEL_THREAD
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_the_reference_runs_available_commands_and_explains_the_rest(browser, serve):
+def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serve):
     """The reference is the command register made usable, not a second list of prose.
 
-    Search narrows that register, arrows choose a result, and Enter runs it through the
-    same scoped command route as its key. A command outside the user's current scope
-    stays selectable, but explains the scope it needs instead of closing and doing
-    nothing. Stable command IDs are exposed on the results so words can change without
-    breaking this route or tooling built on it."""
+    Search narrows what works where `?` was pressed, arrows choose a result, and Enter
+    runs it through the same scoped command route as its key. A command that works only
+    in another scope is listed once the user stands in it. Stable command IDs are
+    exposed on the results so words can change without breaking this route or tooling
+    built on it."""
     # Go-to's kind filters need a visible page target.
     page_with_target = NOTED_PAGE.replace(
         '<p id="p2">', '<a href="#p1">Jump to the first passage</a><p id="p2">'
@@ -96,7 +96,7 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     assert not [
         key for key in geometry["keys"] if key["outside"] > 0.5 or key["covers"]
     ], geometry
-    search.fill("space")
+    search.fill("d")
     matches = help_el.locator(
         ".lf-command-reference-binding-matches [role=option][data-lf-command]:visible"
     ).evaluate_all(
@@ -140,13 +140,6 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     assert not any(row["binding"].startswith("g ") for row in ranked[first_other:]), (
         ranked
     )
-    search.fill("g t")
-    assert (
-        help_el.locator("[role=option][data-lf-command]:visible").first.get_attribute(
-            "data-lf-command"
-        )
-        == "navigation.target.filter.threads"
-    )
     search.fill("g T")
     assert (
         help_el.locator("[role=option][data-lf-command]:visible").first.get_attribute(
@@ -163,56 +156,11 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
         "Threads · g · ⏎ activate"
     )
-    search.fill("Tab")
-    tab_matches = help_el.locator(
-        ".lf-command-reference-binding-matches [role=option][data-lf-command]:visible"
-    ).evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
-    assert "page.search.match.next" in tab_matches, tab_matches
-    search.fill("w")
-    w_results = help_el.locator("[role=option][data-lf-command]:visible").evaluate_all(
-        "rows => rows.map(row => row.dataset.lfCommand)"
-    )
-    assert w_results.index("draw.mode.exit") < w_results.index("page.down"), w_results
-    w_matches = help_el.locator(
-        ".lf-command-reference-binding-matches [role=option][data-lf-command]:visible"
-    ).evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
-    assert "draw.mode.exit" in w_matches, w_matches
-    assert w_results.index("page.down") >= len(w_matches), w_results
-
-    search.fill("r resolve")
-    result = help_el.locator(
-        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
-    )
-    expect(result).to_have_count(1)
-    expect(result).to_have_attribute("data-lf-command", "thread.resolution.resolve")
-    expect(search).to_have_attribute("aria-haspopup", "listbox")
-    page.keyboard.press("ArrowDown")
-    expect(search).to_be_focused()
-    expect(result).to_have_attribute("data-lf-selected", "true")
-    expect(result).to_have_attribute("aria-selected", "true")
-    page.keyboard.type("!")
-    expect(search).to_have_value("r resolve!")
-    expect(help_el.locator(".lf-rows-empty")).to_be_visible()
-    page.keyboard.press("Backspace")
-    page.keyboard.press("ArrowDown")
-    expect(result).to_have_attribute("data-lf-selected", "true")
-    page.keyboard.press("Enter")
-    expect(help_el).to_be_visible()
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        "Available in a thread"
-    )
-    search.fill("reaction.cancel")
-    cancel_reaction = help_el.locator(
-        '.lf-command-reference-command[data-lf-command="reaction.cancel"]'
-    )
-    page.keyboard.press("ArrowDown")
-    expect(search).to_be_focused()
-    expect(cancel_reaction).to_have_attribute("data-lf-selected", "true")
-    page.keyboard.press("Enter")
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        "Available with reactions open"
-    )
-
+    # A command that works only somewhere else, as a thread's Resolve or the reaction
+    # palette's Cancel, isn't listed where it doesn't.
+    for query in ("thread.resolution.resolve", "reaction.cancel"):
+        search.fill(query)
+        expect(help_el.locator(".lf-rows-empty")).to_be_visible()
     page.keyboard.press("Escape")
     page.keyboard.press("?")
     # The shared description names both directions, so its words match both rows.
@@ -228,10 +176,25 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     page.keyboard.press("Enter")
     # The last thread, which has no card on the page, opens in the panel.
     expect(page.locator(PANEL_THREAD)).to_be_focused()
+    # In the thread, its Resolve is listed, and a press runs it there.
     page.keyboard.press("?")
     search.fill("r resolve")
+    result = help_el.locator(
+        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
+    )
+    expect(result).to_have_count(1)
+    expect(search).to_have_attribute("aria-haspopup", "listbox")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
+    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
+    # Words that show nothing leave Enter nothing to press, and taking them back
+    # chooses again.
+    page.keyboard.type("!")
+    expect(search).to_have_value("r resolve!")
+    expect(help_el.locator(".lf-rows-empty")).to_be_visible()
+    page.keyboard.press("Backspace")
+    page.keyboard.press("ArrowDown")
     expect(result).to_have_attribute("data-lf-selected", "true")
     page.keyboard.press("Enter")
     expect(help_el).to_be_hidden()

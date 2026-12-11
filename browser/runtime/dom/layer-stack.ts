@@ -106,9 +106,7 @@ import { keeps } from "../lib/keeps.js";
 // A host styles its own chrome when a modal carries it into another shadow tree.
 // Layer ordering and native opening need no stylesheet from the page.
 let styleChrome: ((root: ShadowRoot) => void) | null = null;
-export function installLayerStyleIntegration(
-  style: (root: ShadowRoot) => void,
-) {
+export function installLayerStyleIntegration(style: (root: ShadowRoot) => void) {
   styleChrome = style;
 }
 // Chrome carried into `layer`, as a modal into an authored popover or a preview into
@@ -253,8 +251,7 @@ function closing(event: ToggleEvent) {
 }
 
 HTMLDialogElement.prototype.showModal = function () {
-  const entry =
-    nativeLayerKind(this) !== "modal" ? pushNativeLayer(this) : null;
+  const entry = nativeLayerKind(this) !== "modal" ? pushNativeLayer(this) : null;
   try {
     return nativeDialogShowModal.call(this);
   } finally {

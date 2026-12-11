@@ -13,6 +13,7 @@ from render_harness import (
     command_reference_rows,
     leaf_page,
     open_page,
+    open_threads,
     panel_control,
     panel_menu,
     panel_view,
@@ -114,27 +115,22 @@ def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, s
 
 
 def test_a_first_keyboard_opening_wires_the_references_close_control(browser, serve):
-    """A first render's retained Close invokes the command its Escape key names."""
+    """A first opening's Close closes it, and names the Escape that does the same. The
+    catalog is read where `?` was pressed, before the dialog takes focus, so it lists
+    the page's commands and none of the reference's own keys, which work only inside
+    it."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_have_attribute("open", "")
     expect(reference).to_be_visible()
-    # The catalog is captured before the native dialog opens and takes focus. Its
-    # own instructions must still appear on that first opening.
-    for command in ["next", "previous", "activate"]:
-        expect(
-            reference.locator(
-                f'[data-lf-command="command.reference.command.{command}"].lf-command-reference-row'
-            )
-        ).to_have_count(1)
     expect(
-        reference.locator(
-            '[data-lf-command="command.reference.close"].lf-command-reference-row'
-        )
-    ).to_have_count(1)
+        reference.locator('[data-lf-command="command.reference.close"]')
+    ).to_have_count(0)
+    close = page.get_by_role("button", name="Close the command reference")
+    expect(close).to_have_attribute("aria-keyshortcuts", "Escape")
     page.get_by_role("combobox", name="Search commands").fill("comment")
-    page.get_by_role("button", name="Close the command reference").click()
+    close.click()
     expect(reference).to_be_hidden()
 
 
@@ -184,23 +180,14 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(opener).to_be_focused()
     panel_control(page, "keyboard").click()
     expect(search).to_be_focused()
+    # Opened from the page, it lists no command of a control the user isn't on, nor the
+    # palette of reactions that isn't open.
     for command in [
         "test.projected-only",
         "response.reaction.choose",
-        "response.move",
-        "response.activate",
         "response.close",
     ]:
-        expect(
-            help_el.locator(
-                f'.lf-command-reference-command[data-lf-command="{command}"]'
-            )
-        ).to_have_count(1)
-
-    # The reference advertises the whole palette even while its controls are closed.
-    expect(
-        help_el.locator('[role=option][data-lf-command="response.reaction.choose"] kbd')
-    ).to_have_text("1–6")
+        expect(help_el.locator(f'[data-lf-command="{command}"]')).to_have_count(0)
 
     # Tab is the browser's in the modal: it walks the reference and out to the browser's
     # own interface on its way round, never onto the page beneath.
@@ -243,6 +230,12 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     page_control.click()
     page.keyboard.press("?")
     expect(search).to_be_focused()
+    # Opened on the control, it lists the control's command.
+    expect(
+        help_el.locator(
+            '.lf-command-reference-command[data-lf-command="test.projected-only"]'
+        )
+    ).to_have_count(1)
     page.mouse.click(2, 2)
     expect(help_el).to_be_hidden()
     expect(page_control).to_be_focused()
@@ -393,7 +386,7 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
     reference = page.locator(".lf-command-reference")
     search = page.get_by_role("combobox", name="Search commands")
     result = reference.locator(
-        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
+        '.lf-command-reference-command[data-lf-command="thread.next"]'
     )
     page.evaluate(
         """() => {
@@ -401,23 +394,23 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
             '.lf-command-reference-search');
           window.__commandReferenceResults = document.querySelector(
             '.lf-command-reference-results');
-          window.__resolutionCommandKeys = document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence');
-          window.__resolutionCommandFirstKey = window.__resolutionCommandKeys.querySelector(
+          window.__nextCommandKeys = document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence');
+          window.__nextCommandFirstKey = window.__nextCommandKeys.querySelector(
             'kbd');
         }"""
     )
 
-    search.fill("rresolve")
+    search.fill("tnext")
     search.evaluate("input => input.setSelectionRange(1, 1)")
     page.keyboard.type(" ")
-    expect(search).to_have_value("r resolve")
+    expect(search).to_have_value("t next")
     assert search.evaluate("input => input.selectionStart") == 2
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
     expect(result).to_have_attribute("data-lf-selected", "true")
 
-    search.fill("r")
+    search.fill("t")
     expect(result).to_have_attribute("data-lf-selected", "true")
     expect(result).to_have_attribute("tabindex", "0")
     row = result
@@ -432,23 +425,23 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
             '.lf-command-reference-search') &&
           window.__commandReferenceResults === document.querySelector(
             '.lf-command-reference-results') &&
-          window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
-          window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
+          window.__nextCommandKeys === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence') &&
+          window.__nextCommandFirstKey === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence kbd')"""
     )
 
     search.fill("no command has these words")
     expect(reference.locator(".lf-rows-empty")).to_be_visible()
     assert search.evaluate("input => input.ariaActiveDescendantElement") is None
-    search.fill("r resolve")
+    search.fill("t next")
     expect(result).to_have_attribute("data-lf-selected", "false")
     assert page.evaluate(
         """() =>
-          window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
-          window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
+          window.__nextCommandKeys === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence') &&
+          window.__nextCommandFirstKey === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence kbd')"""
     )
 
 
@@ -556,7 +549,9 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
 </lf-options></lf-group>""",
     )
 
+    # Read where the user stands on the page's first open option group.
     def read_options_section(page):
+        page.keyboard.press("m")
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         return page.evaluate(
@@ -596,21 +591,14 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
         cmd.startswith("option.choose-") or cmd in {"option.write", "option.done"}
         for cmd, _, _ in multi_catalog["rows"]
     ), multi_catalog["rows"]
-    assert ["option.reach", "Move to an option", ["⇥"]] in multi_catalog["rows"]
     assert "While answering" not in multi_catalog["headings"]
     assert "On a reaction" not in multi_catalog["headings"]
 
-    # Keyless label rows across the reference keep their keycaps.
+    # A keyless label row keeps its keycap.
     reference = multi.locator(".lf-command-reference")
-    for command, chip in [
-        ("option.reach", "⇥"),
-        ("aim.comment", re.compile(r"^(⌥|Alt) click$")),
-        ("design.mode.comment", "click"),
-        ("draw.mode.stroke", "drag"),
-    ]:
-        expect(
-            reference.locator(f'[role=option][data-lf-command="{command}"] kbd')
-        ).to_have_text(chip)
+    expect(
+        reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
+    ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
     expect(
         reference.locator('[role=option][data-lf-command="option.choose"]')
     ).to_have_attribute("aria-disabled", "true")
@@ -643,7 +631,7 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
     # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
-    # and preserving keyless gesture chips (`⇥`, `⌥ click`). The group opens with its
+    # and preserving the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
     page.keyboard.press("?")
@@ -670,9 +658,6 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     )
     assert headings_quick_off == headings, (headings, headings_quick_off)
     expect(choose.locator("kbd")).to_have_count(0)
-    expect(
-        reference.locator('[role=option][data-lf-command="option.reach"] kbd')
-    ).to_have_text("⇥")
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
@@ -704,20 +689,17 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 
 
 def test_the_reference_reads_the_same_way_twice(browser, serve):
-    """A widget registers its scope at upgrade, and the set the reference walks is
-    insertion-ordered, so read in that order the sections would come out in whatever
-    order the modules happened to finish in, which differs between two reads of the same
-    build. A reference whose headings move between loads is one a user cannot learn the
-    shape of, and any assertion on it flakes rather than fails.
-
-    So the widgets' sections read in the order the page holds them. Asserted twice over:
-    the same page loaded twice gives the same list, and that list is the document's own
-    order rather than any order at all — a stable-but-wrong order would pass the first
-    check alone."""
+    """A widget registers its scope at upgrade, in whatever order the modules happen to
+    finish in. A reference whose headings moved between loads is one a user could not
+    learn the shape of, and any assertion on it would flake rather than fail. So its
+    sections read in the order the user stands in them, innermost first: opened on a
+    tab, the tab's section leads, and the same page loaded twice lists the same
+    headings."""
     url = serve(CONTROL_LABEL_PAGE)
     seen = []
     for _ in range(2):
         page = open_page(browser, url)
+        page.get_by_role("tab", name="Winter feeders").focus()
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         seen.append(
@@ -728,16 +710,19 @@ def test_the_reference_reads_the_same_way_twice(browser, serve):
         page.close()
 
     assert seen[0] == seen[1], f"the reference reordered between loads: {seen}"
-    assert "On a tab" in seen[0], seen[0]
+    assert seen[0][0] == "On a tab", seen[0]
 
 
 def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
     """Read once for the leaf's menu and once for the open view, the floating panel's
-    section would list ↑ ↓ Home End twice under the same words. One walk over the open
-    view's list, the menu's among them and Versions' Compare buttons too, lists each
-    walk key once, beside the ← → that turn the panel's tabs and the ← → that cross a
-    version row to its Compare."""
-    page = open_page(browser, serve(LONG_PAGE))
+    section would list ↑ ↓ Home End twice under the same words. Opened on a row of the
+    open view's list, one walk over that list lists each walk key once, beside the ← →
+    that turn the panel's tabs."""
+    page = open_page(browser, serve(NOTED_PAGE, comments=2))
+    open_threads(page)
+    row = page.locator(f"{panel_view('threads')} .lf-fp-thread").first
+    row.focus()
+    expect(row).to_be_focused()
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
     rows = page.evaluate(
@@ -745,6 +730,7 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
           const listed = []; let inside = false;
           for (const row of document.querySelectorAll(
             '.lf-command-reference h3, .lf-command-reference [role=option]')) {
+            if (row.closest('[hidden]')) continue;
             if (row.matches('h3')) { inside = row.textContent === 'In the floating panel'; continue; }
             if (!inside || !row.dataset.lfCommand) continue;
             listed.push([
@@ -757,16 +743,14 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
         }"""
     )
     assert [(command, title) for command, _, title in rows] == [
+        ("panel.floating.threads.find", "Find a thread"),
         ("panel.floating.rows.previous", "Previous row"),
         ("panel.floating.rows.next", "Next row"),
         ("panel.floating.rows.first", "First row"),
         ("panel.floating.rows.last", "Last row"),
         ("panel.floating.tabs", "Move through the tabs"),
-        ("panel.floating.versions.column", "Switch between version and Compare"),
     ], rows
-    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →", "← →"], (
-        rows
-    )
+    assert [keys for _, keys, _ in rows] == ["/", "↑", "↓", "home", "end", "← →"], rows
 
 
 def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, serve):

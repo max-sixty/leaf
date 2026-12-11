@@ -871,18 +871,6 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
         }"""
     )
 
-    # The source scope keeps its intrinsic presentation in the global reference.
-    page.keyboard.press("?")
-    page.keyboard.press("?")
-    inspect_reference = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
-    )
-    expect(inspect_reference.locator("kbd")).to_have_text("I")
-    expect(inspect_reference.locator(".lf-binding-sequence")).to_have_attribute(
-        "aria-label", "I"
-    )
-    page.keyboard.press("Escape")
-
     inspect = page.get_by_role("button", name="Inspect")
     page.keyboard.press("m")
     expect(page.locator("#sug")).to_be_focused()
@@ -942,14 +930,17 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
     page.keyboard.press("3")
     expect(inspect).to_have_attribute("data-activated", "1")
 
-    # The complete reference preserves the command's keycap override while its
-    # contextual and intrinsic bindings still refer to one command identity.
+    # On the command's own control, the reference keeps the command's keycap override
+    # while its contextual and intrinsic bindings still refer to one command identity.
     page.keyboard.press("?")
     page.keyboard.press("?")
     focused_inspect = page.locator(
         '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
     )
     expect(focused_inspect.locator("kbd")).to_have_text("I")
+    expect(focused_inspect.locator(".lf-binding-sequence")).to_have_attribute(
+        "aria-label", "I"
+    )
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):

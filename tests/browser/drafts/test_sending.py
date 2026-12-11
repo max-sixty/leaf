@@ -102,7 +102,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     )
     draft = page.locator("#draft-ops")
     sent = "The first save still owns this body."
-    draft.locator(".lf-draft-body").dblclick()
+    draft_control(page, "edit", "draft-ops").click()
     write(draft.locator("leaf-text"), sent)
     press_draft_control(page, "save", "draft-ops")
     expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
@@ -1214,7 +1214,7 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
         box = page.locator("#note leaf-text")
         saves = ("Words first saved.", words)
         for saved in saves:
-            page.locator("#note .lf-draft-body").click()
+            draft_control(page, "edit", "note").click()
             write(box, saved)
             with sending(page, "the edit"):
                 press_draft_control(page, "save", "note")

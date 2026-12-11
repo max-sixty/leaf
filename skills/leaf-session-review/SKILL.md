@@ -43,7 +43,8 @@ leaf session-review --days 14
 ## Step 2: Read primary transcripts and page logs
 
 Never propose changes from aggregate numbers alone. Open the linked transcripts and
-page files (`events.jsonl`, `observations.jsonl`, `index.html`, `deliveries/*.json`) to
+page files (`events.jsonl`, `observations.jsonl`, `index.html`, `deliveries/*.json`;
+use `leaf page interactions` when `observations/` holds rotated archives) to
 see what was in context and how the user reacted. When the window holds many candidates,
 fan out transcript reading to parallel subagents with exact session and page paths.
 
@@ -73,7 +74,8 @@ human) from genuinely `unopened` pages (zero lifetime visits or actions).
 
 Two practical notes when opening raw logs:
 
-- `events.jsonl` keys records by `.kind`; `observations.jsonl` keys by `.type` (mostly
+- `events.jsonl` keys records by `.kind`; `observations.jsonl` (or `leaf page interactions`,
+  which includes rotated chunks under `observations/`) keys by `.type` (mostly
   high-frequency browser pointer, scroll, and resource rows, so filter by `.type`, e.g.
   `leaf_command` with `.refused`, `turn_end_check` with `.usage`, `fork_outcome`,
   `render_pass`).

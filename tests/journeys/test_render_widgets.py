@@ -1997,7 +1997,7 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
     page = open_page(browser, serve(source))
     live = page.frame_locator("#card-sample iframe")
     live.locator("#sample-beta").click()
-    live.locator("#sample-draft .lf-draft-body").click()
+    live.locator('#sample-draft [data-lf-draft-action="edit"]').click()
     editor = live.locator("#sample-draft leaf-text")
     write(editor, "Edited sample draft")
     frame = page.locator("#card-sample iframe")

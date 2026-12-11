@@ -125,8 +125,8 @@ def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, on
     second = open_page(browser, url, context=one_user)
     first_draft = first.locator("#draft-ops")
     second_draft = second.locator("#draft-ops")
-    first_draft.locator(".lf-draft-body").dblclick()
-    second_draft.locator(".lf-draft-body").dblclick()
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
+    second_draft.locator('[data-lf-draft-action="edit"]').click()
     text = "One absolute edit from the shared draft generation."
     write(first_draft.locator("leaf-text"), text)
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", text)
@@ -756,8 +756,8 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     current = open_page(browser, url, context=one_user)
     stale_draft = stale.locator("#draft-ops")
     current_draft = current.locator("#draft-ops")
-    stale_draft.locator(".lf-draft-body").dblclick()
-    current_draft.locator(".lf-draft-body").dblclick()
+    stale_draft.locator('[data-lf-draft-action="edit"]').click()
+    current_draft.locator('[data-lf-draft-action="edit"]').click()
     old = "The older edit visible in the stale tab."
     newer = "The newer edit the server now holds."
     write(stale_draft.locator("leaf-text"), old)
@@ -769,7 +769,7 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     cancel_draft(stale)
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", newer)
     assert stored_draft_text(current, "widget:edit:draft-ops") == newer
-    stale_draft.locator(".lf-draft-body").dblclick()
+    stale_draft.locator('[data-lf-draft-action="edit"]').click()
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", newer)
 
 
@@ -782,8 +782,8 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     current = open_page(browser, url, context=one_user)
     stale_draft = stale.locator("#draft-ops")
     current_draft = current.locator("#draft-ops")
-    stale_draft.locator(".lf-draft-body").dblclick()
-    current_draft.locator(".lf-draft-body").dblclick()
+    stale_draft.locator('[data-lf-draft-action="edit"]').click()
+    current_draft.locator('[data-lf-draft-action="edit"]').click()
     field = stale_draft.locator("leaf-text")
     writes = []
     stale.route("**/api/draft", lambda route: writes.append(route))

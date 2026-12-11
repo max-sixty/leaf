@@ -2050,7 +2050,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     expect(page.locator("#ro-numbers")).to_have_attribute("open", "")
     assert not option.evaluate(picked), "opening the disclosure answered the question"
 
-    page.locator("#ro-note .lf-draft-body").dblclick()
+    page.locator('#ro-note [data-lf-draft-action="edit"]').click()
     expect(page.locator("#ro-note leaf-text")).to_be_visible()
     assert not option.evaluate(picked), (
         "opening the draft's editor answered the question"

@@ -1,6 +1,10 @@
 /* Compiled from keys.ts by build/typescript.mjs; edit that file. */ /* The keys a control answers, read from the control: what activates a button, the
-   press a control claims for itself, and the arrows that step back and ahead along a
-   row of controls in its text direction. */
+   press a control claims for itself, platform modifier detection, passive modifier
+   observation, and the arrows that step back and ahead along a row of controls in its
+   text direction. */
+
+// Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
+export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 // What activates a focused button, stated once because it is the platform's fact and not
 // any one row's. A link is the case that keeps this honest: Enter follows an <a> and
@@ -31,3 +35,26 @@ export const plainPress = (event            ) =>
 // recalculate style for those writes, several times a comment on a page of diffs.
 export const rowArrows = (node         )                   =>
   node.matches(":dir(rtl)") ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
+
+// Observe whether a modifier state holds without claiming keys: reads keydown and keyup
+// passively in capture (before a focused field stops keys at its host) and clears when
+// the window loses focus or the tab hides, both of which steal keyup.
+export function watchModifier(
+  held                                   ,
+  onChange                       ,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const read = (event               ) => onChange(held(event));
+  addEventListener("keydown", read, { capture: true, signal });
+  addEventListener("keyup", read, { capture: true, signal });
+  addEventListener("blur", () => onChange(false), { signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) onChange(false);
+    },
+    { signal },
+  );
+  return () => controller.abort();
+}

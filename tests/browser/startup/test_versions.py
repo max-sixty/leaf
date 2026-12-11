@@ -152,7 +152,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
     expect(page.locator("#card-x[data-lf-user-override]")).to_have_count(1)
 
     draft = page.locator("#draft-ops")
-    draft.locator(".lf-draft-body").dblclick()
+    draft.locator('[data-lf-draft-action="edit"]').click()
     write(draft.locator("leaf-text"), DRAFT_EDITED)
     press_draft_control(page, "save", "draft-ops")
     expect(page.locator("#draft-ops[data-lf-user-override]")).to_have_count(1)

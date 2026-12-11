@@ -605,8 +605,10 @@ export const standingFor = (at                ) => {
 function pressedScroller(event              , path               ) {
   if (event.button !== 0) return null;
   for (const at of path) {
-    if (!isElement(at) || at === document.body || at === document.documentElement)
-      return null;
+    // A shadow root in the path stands between a widget's or formula's content and
+    // its host, which may sit in the box the user pressed in.
+    if (!isElement(at)) continue;
+    if (at === document.body || at === document.documentElement) return null;
     if (at.matches(PRESS_FOCUSES)) return null;
     if (hasNativeFocus(at) && userScrolls(at)) return at;
   }

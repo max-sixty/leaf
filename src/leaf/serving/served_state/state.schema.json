@@ -224,7 +224,7 @@
           "anyOf": [{ "$ref": "#/$defs/Browser" }, { "type": "null" }]
         },
         "events": {
-          "description": "The log, as logged: a message's text is Markdown the page's vendored runtime renders, an agent's with the HTML its writer's gate validated. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps. An export's reading is folded from less of it (`exporting._page_log`).",
+          "description": "The events of the log a tab reads, as logged (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the gesture a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
           "type": "array",
           "items": { "$ref": "#/$defs/Event" }
         },
@@ -1396,7 +1396,6 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "root": { "$ref": "#/$defs/Message" },
         "title": { "type": ["string", "null"] },
         "anchor": { "$ref": "#/$defs/Anchor" },
         "gone_element": {
@@ -1415,7 +1414,13 @@
             { "type": "null" }
           ]
         },
-        "msgs": { "type": "array", "items": { "$ref": "#/$defs/Message" } },
+        "msgs": {
+          "description": "The thread's messages in log order, the first the comment that opened it, whose id is the thread's.",
+          "type": "array",
+          "prefixItems": [{ "$ref": "#/$defs/Message" }],
+          "items": { "$ref": "#/$defs/Message" },
+          "minItems": 1
+        },
         "resolved": {
           "description": "What closed the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
           "anyOf": [
@@ -1464,7 +1469,6 @@
       },
       "required": [
         "id",
-        "root",
         "title",
         "anchor",
         "gone_element",
@@ -1513,7 +1517,7 @@
           "items": { "$ref": "#/$defs/Change" }
         },
         "events": {
-          "description": "The events logged after that reading's `through_seq`.",
+          "description": "The events a whole answer's `events` holds that were logged after that reading's `through_seq`.",
           "type": "array",
           "items": { "$ref": "#/$defs/Event" }
         }
@@ -1779,6 +1783,11 @@
       },
       "required": ["written", "store", "version", "record"],
       "additionalProperties": false
+    },
+    "EventsAnswer": {
+      "description": "The answer `GET /api/events` gives: the page's log as logged, for a reader that folds it itself, such as the render check or the agent journey. A tab reads the readings an `/api/state` answer makes of it instead.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/Event" }
     },
     "PagesAnswer": {
       "description": "The answer `GET /api/pages` gives: the machine's other live pages, in title order (`presence.neighbor_reading`). It holds no consistency with the page's own reading. A capture, such as an export or a render check's, lists none.",

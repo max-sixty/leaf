@@ -109,7 +109,7 @@ atom-read	browser/runtime/records/undo.ts	gestureWords	2
 atom-read	browser/runtime/records/undo.ts	placeOf	1
 atom-read	browser/runtime/records/undo.ts	writtenIn	2
 atom-read	browser/runtime/records/widget-descriptors.ts	widgetDescriptorFor	1
-atom-read	browser/runtime/state/context.ts	runtime	16
+atom-read	browser/runtime/state/context.ts	runtime	15
 atom-read	browser/runtime/state/context.ts	serverReachable	1
 atom-read	browser/runtime/state/context.ts	shownActive	2
 atom-read	browser/runtime/state/page-search.ts	publishPageSearch	1

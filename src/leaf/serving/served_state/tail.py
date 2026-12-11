@@ -10,8 +10,8 @@ this process still remembers that reading the answer carries `since`, naming it,
 place of the reading:
 
 - `patch`: the changes from the held reading to this one;
-- `events`: the events logged after the held reading's `through_seq`, since the log
-  only grows.
+- `events`: those of the whole answer's `events` logged after the held reading's
+  `through_seq`, since the log only grows.
 
 So an answer costs what changed since the tab's reading, however many records the
 page holds and however long a thread runs: a reply sends its message and the fields

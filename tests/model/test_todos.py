@@ -2337,7 +2337,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
             for thread in served_thread(page_state(page_dir)["browser"])["threads"]
             if thread["id"] == root["id"]
         ]
-        assert kept["root"]["withdrawn"]["was"] == "👍"
+        assert kept["msgs"][0]["withdrawn"]["was"] == "👍"
         # The thread stays a thread, so the agent may attach more work to it.
         append_command(page_dir, {**task, "title": "Check on a tablet"})
         assert opened["id"] in {

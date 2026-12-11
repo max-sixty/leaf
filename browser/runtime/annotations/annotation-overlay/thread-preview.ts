@@ -187,7 +187,6 @@ import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
-import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -1637,7 +1636,7 @@ export function createThreadPreview({
       items.findIndex((item) => item.id === threadItem),
     );
     const selected = items[selectedIndex] ?? items[0];
-    const selectedKey = threadKey(selected.thread);
+    const selectedKey = selected.thread.key;
     const prevIntent = cardIntent.peek();
     const beforeControl =
       openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });

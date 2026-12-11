@@ -391,7 +391,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
             },
             {"Leaf-Layer": state["layer"]["generation"]},
         )
-        assert accepted["state"]["events"][-1]["text"] == "Try this here"
+        assert accepted["event"]["text"] == "Try this here"
         assert read_events(published) == []
         assert harness.attached == []
 
@@ -553,10 +553,8 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             "ts": reply["ts"],
             "seq": reply["seq"],
         }
-        served, _ = get(f"{root}/examples/decision/api/state")
-        failures = [
-            event for event in json.loads(served)["events"] if "failure" in event
-        ]
+        served, _ = get(f"{root}/examples/decision/api/events")
+        failures = [event for event in json.loads(served) if "failure" in event]
         assert [event["id"] for event in failures] == [reply["id"]]
         assert journey.turn_failed(failures)
         assert journey.deployment_answer(failures, comment["id"]) is None

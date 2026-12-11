@@ -13,7 +13,7 @@ const threadItem = (id, key = id, attempt = undefined) => ({
   kind: "comment",
   thread: {
     id,
-    root: { id, ...(attempt ? { attempt } : {}) },
+    key: attempt ?? id,
     resolved: false,
   },
 });

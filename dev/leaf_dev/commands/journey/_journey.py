@@ -573,12 +573,13 @@ def await_turn(
     while True:
         current = end.state()
         profile.observe(current)
+        events = end.events()
         replies = [
             event
-            for event in current.get("events", [])
+            for event in events
             if event.get("kind") == "reply" and event.get("parent") == comment["id"]
         ]
-        answer = deployment_answer(current.get("events", []), comment["id"])
+        answer = deployment_answer(events, comment["id"])
         active = current["active"]
         # The turn may publish a checkpoint first, so read the document for the
         # marker rather than taking the first new revision.
@@ -603,14 +604,13 @@ def await_turn(
     return TurnReading(current, published, replies, answer)
 
 
-def await_title(end: HttpEnd | BrowserEnd, thread: str, state: dict) -> None:
-    """Read the page until it titles `thread` or `TITLE_PATIENCE` passes. The page
-    server names a thread beside the agent's turn rather than within it, so the
+def await_title(end: HttpEnd | BrowserEnd, thread: str) -> None:
+    """Read the page's log until it titles `thread` or `TITLE_PATIENCE` passes. The
+    page server names a thread beside the agent's turn rather than within it, so the
     title can land after the reply that ended the turn."""
     deadline = time.monotonic() + TITLE_PATIENCE
-    while title(state["events"], thread) is None and time.monotonic() < deadline:
+    while title(end.events(), thread) is None and time.monotonic() < deadline:
         end.pause(1)
-        state = end.state()
 
 
 def ask_until_answered(end: HttpEnd | BrowserEnd, marker: str) -> AgentAsks:
@@ -699,7 +699,7 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     published, answer = check_turn_answered(
         end.url, marker, turn, asks, revision, found
     )
-    await_title(end, answer["parent"], turn.state)
+    await_title(end, answer["parent"])
     comment = end.reading(
         profile, end.timings()[answer["responds"]]["milestones"], answer
     )
@@ -1217,6 +1217,10 @@ class HttpEnd:
     def state(self) -> dict:
         return PageClient(self.url).state()
 
+    def events(self) -> list[dict]:
+        """The page's log."""
+        return read_events(self.page)
+
     def source(self, active: dict) -> str:
         """The `active` revision's authored source."""
         return revision_path(self.page, active["revision"]).read_text()
@@ -1290,6 +1294,14 @@ class BrowserEnd:
         return read_state(
             self.session.context.request,
             self.session.state_url,
+            headers=self.session.headers,
+        ).json()
+
+    def events(self) -> list[dict]:
+        """The page's log, as its server serves it (`GET /api/events`)."""
+        return read_state(
+            self.session.context.request,
+            urljoin(self.url, "api/events"),
             headers=self.session.headers,
         ).json()
 
@@ -1401,13 +1413,15 @@ class BrowserEnd:
         clock."""
         if self.page is not None:
             return input_rows(self.page, datetime.now().astimezone(), records)
-        state = self.state()
+        # The log first, so the server's clock reads no earlier than its last event.
+        events = self.events()
+        now = datetime.fromisoformat(self.state()["now"])
         with tempfile.TemporaryDirectory() as served:
             log = Path(served)
             (log / "events.jsonl").write_text(
-                "".join(json.dumps(event) + "\n" for event in state["events"])
+                "".join(json.dumps(event) + "\n" for event in events)
             )
-            return input_rows(log, datetime.fromisoformat(state["now"]), records)
+            return input_rows(log, now, records)
 
     def reading(self, profile: AgentProfile, milestones: dict, answer: dict) -> dict:
         """A comment's reading: its milestones on the page server's clock, and from

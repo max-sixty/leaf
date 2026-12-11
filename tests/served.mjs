@@ -25,7 +25,7 @@ function served(kind, changes) {
 // A thread holding `msgs`, opened by the first of them: nobody's turn, nothing unread,
 // until `changes` say otherwise.
 export const servedThread = (msgs, changes = {}) =>
-  served("thread", { id: msgs[0].id, root: msgs[0], msgs, ...changes });
+  served("thread", { id: msgs[0].id, msgs, ...changes });
 
 // A workflow for a message the agent has not picked up yet.
 export const servedWorkflow = (changes = {}) => served("workflow", changes);

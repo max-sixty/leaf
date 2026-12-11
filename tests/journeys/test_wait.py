@@ -70,7 +70,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
             data=json.dumps({"kind": "comment", "revision": 1, "text": text}).encode(),
         )
         assert status == 200, body
-        return json.loads(body)["state"]["events"][-1]["seq"]
+        return json.loads(body)["event"]["seq"]
 
     def messages(session_id):
         try:

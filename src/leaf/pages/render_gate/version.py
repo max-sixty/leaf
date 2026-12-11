@@ -211,6 +211,7 @@ def _render_page(
                 complete=True,
             )
         state = served_here("/api/state").json()
+        log = served_here("/api/events").json()
         markup = unwrap_source_template(served_here(urlsplit(url).path).text())
         # Every replay check is bounded by immutable revision.
         # A stamped URL resolves through the stamp map; an exact source preview
@@ -268,7 +269,7 @@ def _render_page(
         errors=errors,
         registry=registry,
         declarations=declarations,
-        state=state,
+        log=log,
         markup=markup,
         here=here,
         replayed=replayed,

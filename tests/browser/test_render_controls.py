@@ -707,8 +707,8 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     expect(choice).to_have_attribute("aria-checked", "false")
     assert (
         page.request.get(
-            child.evaluate("new URL('api/state', document.baseURI).href")
-        ).json()["events"]
+            child.evaluate("new URL('api/events', document.baseURI).href")
+        ).json()
         == []
     )
     page.unroute(event_url)

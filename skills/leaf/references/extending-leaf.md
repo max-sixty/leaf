@@ -157,9 +157,10 @@ children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js
 `drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
 the reading face inside a generated box). Draw Markdown the widget holds, such as a body
 record's words, as the page draws a `"markdown"` body with
-`drawSource(h, markdownSource(words, key))`, where `key` prefixes its elements' keys;
-`markdownSource(words, key, { html: true })` reads the words as a Markdown file with
-the HTML its author wrote, as a file's preview reads it.
+`drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`
+(`runtime/lib/markdown.js`), where `key` prefixes its elements' keys; a file with the
+HTML its author wrote reads as a file's preview reads it with `markdownFileFragment`
+(`runtime/lib/markdown-file.js`) in place of `markdownBodyFragment`.
 Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a

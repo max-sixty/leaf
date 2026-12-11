@@ -308,7 +308,7 @@ def markdown_dialect(message: bool, html: bool = False):
 
 def markdown_markup(source: str) -> str:
     """A Markdown body (`content: markdown`) as the browser draws it, read as
-    a file (records/page-markdown.js, `markdownSource`), as inert markup for passage
+    a file (lib/markdown.js, `markdownBodyFragment`), as inert markup for passage
     reading."""
     return markdown_dialect(False).render(source)
 
@@ -316,7 +316,7 @@ def markdown_markup(source: str) -> str:
 @lru_cache(maxsize=16)
 def file_words(text: str) -> str:
     """The words a Markdown file's preview shows, collapsed: the file read as Markdown
-    with the HTML its author wrote (lib/markdown.js, `markdownFileFragment`). The
+    with the HTML its author wrote (lib/markdown-file.js, `markdownFileFragment`). The
     preview's sanitizer takes out script, whose words this keeps. Cached, since each
     thread on a bound file asks of the same text."""
     return collapse(_rendered_words(markdown_dialect(False, html=True).render(text)))

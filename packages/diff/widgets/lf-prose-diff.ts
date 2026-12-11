@@ -6,14 +6,14 @@
  * same bindings `lf-diff` accepts), so a prose diff can compare two snapshots or follow
  * a live editor (`lf-file-editor` / `lf-draft`) with no new data contract.
  *
- * The view reads each text as a Markdown file with its HTML (`markdownSource`), diffs
- * the two readings into Source (`diffProse`), folds long unchanged stretches into
- * native `<details>` (`foldProse`) and draws the result as the page draws Source
- * (`drawSource`), which dresses whole code blocks and formulas. It builds all of that
- * again only when the texts or the folds change (`h.lazy`). Which folds stand open is
- * the Model's: Expand all or Collapse all sets every fold, and the reader's own
- * toggles turn single ones from that, by the fold's name, so a fold keeps its state as
- * the texts change elsewhere. */
+ * The view reads each text as a Markdown file with its HTML (`markdownFileFragment`)
+ * into Source (`markdownSource`), diffs the two readings (`diffProse`) and folds long
+ * unchanged stretches (`foldProse`), again only when a text changes (`h.lazy`).
+ * `FoldedProse` draws the result as the page draws Source (`drawSource`), which
+ * dresses whole code blocks and formulas, beneath its toolbar, and owns which folds
+ * stand open: the reader's toggles and Expand all or Collapse all, which sets the folds
+ * it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
+ * change makes or brings back arrives closed. */
 
 import {
   Component,
@@ -30,9 +30,12 @@ import {
   drawSource,
   markdownSource,
   widgetProps,
+  type SourceElement,
 } from "/runtime/effect-widget.js";
+import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
+import { markdownFileFragment } from "/runtime/lib/markdown-file.js";
 import { counted } from "/runtime/lib/words.js";
 import type { DataTextDocument } from "../../../browser/types/contract.js";
 import { diffProse, foldProse, type ProseFold } from "./prose-diff.js";
@@ -45,32 +48,141 @@ function nameOf(doc: DataTextDocument): string | null {
   return typeof doc === "string" ? null : doc.name;
 }
 
+/** A text's reading as Source, keyed after `side`. A code block's Source holds its
+ * markup whole, beyond the diff's reach, so the ids in it go first, as a file's preview
+ * takes them out: a second copy would repeat them, and a file's anchor would stand
+ * before the page's own. */
+function readingOf(doc: DataTextDocument, side: string) {
+  const reading = markdownFileFragment(textOf(doc), pageLinks);
+  for (const named of reading.querySelectorAll("pre [id], pre a[name]")) {
+    named.removeAttribute("id");
+    if (named.localName === "a") named.removeAttribute("name");
+  }
+  return markdownSource(reading, side);
+}
+
 const TextDocument = strictRef(
   (value: unknown): value is DataTextDocument =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
 
-const ProseDiffProps = Schema.Struct({
-  ...widgetProps,
-  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-  afterText: Schema.optional(Schema.NullOr(TextDocument)),
-});
+type ProsePart = SourceElement | ProseFold;
 
-const ProseDiffModel = Schema.Struct({
-  // Each fold stands open while `unfolded` holds, unless the reader turned it.
-  unfolded: Schema.Boolean,
-  turned: Schema.Array(Schema.String),
-});
-type ProseDiffModel = typeof ProseDiffModel.Type;
+const ProseParts = strictRef((value: unknown): value is readonly ProsePart[] =>
+  Array.isArray(value),
+);
 
-export const ProseDiffMessage = UiSchema.TaggedEnum({
+const foldsOf = (parts: readonly ProsePart[]) =>
+  parts.filter((part): part is ProseFold => "fold" in part);
+
+export const FoldedProseMessage = UiSchema.TaggedEnum({
   ToggledFold: { fold: Schema.String, open: Schema.Boolean },
-  ClickedToggleAll: { open: Schema.Boolean },
+  ClickedToggleAll: {},
+  ChangedParts: {},
 });
-type ProseDiffMessage = typeof ProseDiffMessage.Type;
+type FoldedProseMessage = typeof FoldedProseMessage.Type;
 
-const isOpen = (model: ProseDiffModel, fold: string) =>
-  model.unfolded !== model.turned.includes(fold);
+const drawPart = (h: Html.H<FoldedProseMessage>, part: ProsePart, open: boolean) =>
+  "fold" in part
+    ? h.details
+        .key(part.fold)
+        .class("lf-prose-diff-fold")
+        .open(open)
+        .on("toggle", ({ open }) =>
+          FoldedProseMessage.ToggledFold({ fold: part.fold, open }),
+        )
+        .children(
+          h.summary
+            .class("lf-prose-diff-fold-summary lf-disclosure-marker")
+            .children(counted(part.count, "unchanged section")),
+          h.div.class("lf-prose-diff-fold-body").children(drawSource(h, part.nodes)),
+        )
+    : drawSource(h, part);
+
+/** The diff's toolbar and body, given what the texts' comparison made of them, with
+ * which folds stand open (`open`, by name). */
+export const FoldedProse = Html.component({
+  name: "FoldedProse",
+  props: Schema.Struct({
+    title: Schema.NullOr(Schema.String),
+    changedBlocks: Schema.Number,
+    parts: ProseParts,
+  }),
+  model: Schema.Struct({ open: Schema.Array(Schema.String) }),
+  message: FoldedProseMessage,
+}).make({
+  init: () => ({ open: [] }),
+  // A fold no longer shown is forgotten, so it arrives closed if it comes back.
+  onPropsChange: (props, previous) =>
+    props.parts === previous.parts ? undefined : FoldedProseMessage.ChangedParts(),
+  update: {
+    ToggledFold: ($, { fold, open }) =>
+      open === $.model.open.includes(fold)
+        ? $
+        : $.evolve({
+            open: open
+              ? [...$.model.open, fold]
+              : $.model.open.filter((name) => name !== fold),
+          }),
+    ClickedToggleAll: ($) => {
+      const folds = foldsOf($.props.parts).map((part) => part.fold);
+      const expand = folds.some((fold) => !$.model.open.includes(fold));
+      return $.evolve({ open: expand ? folds : [] }).run(
+        Announce.make({
+          words: `${expand ? "Expanded" : "Collapsed"} all unchanged sections`,
+        }),
+      );
+    },
+    ChangedParts: ($) => {
+      const shown = new Set(foldsOf($.props.parts).map((part) => part.fold));
+      const open = $.model.open.filter((fold) => shown.has(fold));
+      return open.length === $.model.open.length ? $ : $.evolve({ open });
+    },
+  },
+  view: (h, { open }) => {
+    const { title, changedBlocks, parts } = h.props;
+    const folds = foldsOf(parts);
+    const expand = folds.some((fold) => !open.includes(fold.fold));
+    return contents(h, [
+      h.div
+        .key("head")
+        .class("lf-prose-diff-head")
+        .children(
+          h.div
+            .class("lf-prose-diff-title")
+            .children(
+              title ? h.code.class("lf-prose-diff-name").children(title) : null,
+              h.span
+                .class("lf-prose-diff-summary")
+                .children(
+                  changedBlocks === 0
+                    ? "No changes"
+                    : counted(changedBlocks, "changed block"),
+                ),
+            ),
+          folds.length > 0
+            ? actionPress(
+                h,
+                "symbol",
+                "lf-prose-diff-toggle",
+                folds.length === 1
+                  ? `${expand ? "Expand" : "Collapse"} unchanged section`
+                  : `${expand ? "Expand" : "Collapse"} all ${folds.length} unchanged sections`,
+                { action: expand ? "expand-all" : "collapse-all" },
+              ).on("click", FoldedProseMessage.ClickedToggleAll())
+            : null,
+        ),
+      h.div
+        .key("body")
+        .class("lf-prose-diff-body lf-markdown-body")
+        .children(
+          parts.map((part) =>
+            h.lazy(drawPart, part, "fold" in part && open.includes(part.fold)),
+          ),
+        ),
+    ]);
+  },
+});
 
 // The text a seat's stamp names (host/widget-seat.js, `handleDrawn`), reported to the
 // seat as the view draws it, as lf-diff does. The report rises from the view's own
@@ -88,24 +200,10 @@ const ReportDrawn = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-const drawFold = (h: Html.H<ProseDiffMessage>, fold: ProseFold, open: boolean) =>
-  h.details
-    .key(fold.fold)
-    .class("lf-prose-diff-fold")
-    .open(open)
-    .on("toggle", ({ open }) => ProseDiffMessage.ToggledFold({ fold: fold.fold, open }))
-    .children(
-      h.summary
-        .class("lf-prose-diff-fold-summary lf-disclosure-marker")
-        .children(counted(fold.count, "unchanged section")),
-      h.div.class("lf-prose-diff-fold-body").children(drawSource(h, fold.nodes)),
-    );
-
 const drawProseDiff = (
-  h: Html.H<ProseDiffMessage>,
+  h: Html.H<never>,
   before: DataTextDocument | null,
   after: DataTextDocument | null,
-  model: ProseDiffModel,
 ) => {
   const frame = h.div
     .class("lf-prose-diff-frame")
@@ -120,82 +218,35 @@ const drawProseDiff = (
       h.div.key("body").class("lf-prose-diff-body lf-markdown-body"),
     );
   const { blocks, changedBlocks } = diffProse(
-    markdownSource(textOf(before), "before", { html: true }),
-    markdownSource(textOf(after), "after", { html: true }),
+    readingOf(before, "before"),
+    readingOf(after, "after"),
   );
-  const parts = foldProse(blocks);
-  const folds = parts.filter((part): part is ProseFold => "fold" in part);
-  const expand = folds.some((fold) => !isOpen(model, fold.fold));
-  const title = nameOf(after) || nameOf(before);
   return frame.children(
-    h.div
-      .key("head")
-      .class("lf-prose-diff-head")
-      .children(
-        h.div
-          .class("lf-prose-diff-title")
-          .children(
-            title ? h.code.class("lf-prose-diff-name").children(title) : null,
-            h.span
-              .class("lf-prose-diff-summary")
-              .children(
-                changedBlocks === 0
-                  ? "No changes"
-                  : counted(changedBlocks, "changed block"),
-              ),
-          ),
-        folds.length > 0
-          ? actionPress(
-              h,
-              "symbol",
-              "lf-prose-diff-toggle",
-              folds.length === 1
-                ? `${expand ? "Expand" : "Collapse"} unchanged section`
-                : `${expand ? "Expand" : "Collapse"} all ${folds.length} unchanged sections`,
-              { action: expand ? "expand-all" : "collapse-all" },
-            ).on("click", ProseDiffMessage.ClickedToggleAll({ open: expand }))
-          : null,
-      ),
-    h.div
-      .key("body")
-      .class("lf-prose-diff-body lf-markdown-body")
-      .children(
-        parts.map((part) =>
-          "fold" in part
-            ? drawFold(h, part, isOpen(model, part.fold))
-            : drawSource(h, part),
-        ),
-      ),
+    FoldedProse(h, {
+      key: "diff",
+      props: {
+        title: nameOf(after) || nameOf(before),
+        changedBlocks,
+        parts: foldProse(blocks),
+      },
+    }),
   );
 };
 
 export const ProseDiff = Html.component({
   name: "ProseDiff",
-  props: ProseDiffProps,
-  model: ProseDiffModel,
-  message: ProseDiffMessage,
+  props: Schema.Struct({
+    ...widgetProps,
+    beforeText: Schema.optional(Schema.NullOr(TextDocument)),
+    afterText: Schema.optional(Schema.NullOr(TextDocument)),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
 }).make({
-  init: () => ({ unfolded: false, turned: [] }),
-  update: {
-    ToggledFold: ($, { fold, open }) => {
-      const turned = $.model.turned.includes(fold);
-      return open === ($.model.unfolded !== turned)
-        ? $
-        : $.evolve({
-            turned: turned
-              ? $.model.turned.filter((name) => name !== fold)
-              : [...$.model.turned, fold],
-          });
-    },
-    ClickedToggleAll: ($, { open }) =>
-      $.evolve({ unfolded: open, turned: [] }).run(
-        Announce.make({
-          words: `${open ? "Expanded" : "Collapsed"} all unchanged sections`,
-        }),
-      ),
-  },
-  view: (h, model) =>
-    h.lazy(drawProseDiff, h.props.beforeText ?? null, h.props.afterText ?? null, model),
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.lazy(drawProseDiff, h.props.beforeText ?? null, h.props.afterText ?? null),
 });
 
 export default defineWidget("lf-prose-diff", ProseDiff);

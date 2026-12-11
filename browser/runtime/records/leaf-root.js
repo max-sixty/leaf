@@ -34,7 +34,8 @@ import {
 } from "../state/registry.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
-import { markdownSource } from "./page-markdown.js";
+import { markdownBodyFragment } from "../lib/markdown.js";
+import { markdownSource, pageLinks } from "./page-markdown.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -116,7 +117,7 @@ export const markdownBody = (pre         , key        )                       =>
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: markdownSource(words, key),
+    children: markdownSource(markdownBodyFragment(words, pageLinks), key),
   });
 };
 

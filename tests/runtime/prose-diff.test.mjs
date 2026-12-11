@@ -2,103 +2,62 @@
    change between two Markdown texts: reflows that draw no change, tables that keep
    their columns, formatting and link-target marks, sentences replaced whole, blocks
    only one text holds, code diffed by line, formulas and pictures diffed whole, and
-   long unchanged stretches folded. Each case draws the widget from two texts and reads
-   what it drew; the browser suite holds raw HTML in a file, which this DOM's sanitizer
-   reads differently, and the reader's presses on the folds
-   (tests/browser/widgets/test_prose_diff.py). A story holds which folds stand open as
-   the reader turns them. */
+   long unchanged stretches folded. Each case mounts the widget's component with its
+   two texts and reads what it drew; one draws it from a page's data, as Leaf delivers
+   it, for the stamp naming the text it shows. A story holds which folds stand open as
+   the reader turns them. The browser suite holds raw HTML in a file, which this DOM's
+   sanitizer reads differently, a focus kept across an edit, and the reader's presses
+   on the folds (tests/browser/widgets/test_prose_diff.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
-import { Announce, widgetProps } from "/runtime/effect-widget.js";
+import { Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Announce } from "/runtime/effect-widget.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
-import { defineTestWidget } from "./test-widgets.mjs";
-import "./boot.mjs";
 import temml from "/vendor/temml.esm.js";
+import { mountTree } from "./mount-tree.mjs";
 import {
+  FoldedProse,
+  FoldedProseMessage,
   ProseDiff,
-  ProseDiffMessage,
 } from "../../packages/diff/widgets/lf-prose-diff.js";
+import diffPackage from "../../packages/diff/registry.json" with { type: "json" };
 
-// The texts a drawn diff compares, by the name its `before` and `after` attributes
-// give, each kept as one value so a redraw passes the widget the same one.
-/** @type {Map<string, string>} */
-const texts = new Map();
-let named = 0;
-
-const ProseDiffProbe = Html.component({
-  name: "ProseDiffProbe",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    ProseDiff(h, {
-      key: "pd",
-      props: {
-        id: "pd",
-        beforeText: texts.get(h.props.attrs?.before ?? "") ?? null,
-        afterText: texts.get(h.props.attrs?.after ?? "") ?? null,
-      },
-    }),
-});
-adoptRegistry({
-  "lf-prose-diff": { content: "data" },
-  $modules: { "lf-prose-diff": true },
-});
-defineTestWidget("lf-prose-diff", ProseDiffProbe);
-
-/** @param {string | null} before @param {string | null} after */
-const source = (before, after) => {
-  const name = (/** @type {string | null} */ text) => {
-    if (text === null) return "";
-    const key = `text-${++named}`;
-    texts.set(key, text);
-    return key;
-  };
-  const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-prose-diff id="pd" before="${name(before)}" after="${name(after)}"></lf-prose-diff>`;
-  return walkSource(tpl.content);
-};
-
-const settled = async () => {
-  await afterDraw(() => {});
-  await whenApplicationPresented();
-  await afterDraw(() => {});
-};
+let mounted = 0;
 
 /** Draw the diff from `before` to `after`, and read what it drew.
  * @param {string} before @param {string} after */
 async function drawDiff(before, after) {
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, source(before, after));
-  await settled();
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(ProseDiff, { beforeText: before, afterText: after }, host, {
+      key: `prose-diff-${++mounted}`,
+    }).pipe(Scope.provide(scope)),
+  );
+  await afterDraw(() => {});
   const read = () => ({
     body: /** @type {HTMLElement} */ (host.querySelector(".lf-prose-diff-body")),
     summary: host.querySelector(".lf-prose-diff-summary")?.textContent,
     toggle: host.querySelector(".lf-prose-diff-toggle")?.getAttribute("aria-label"),
     waiting: host.querySelector(".lf-prose-diff-empty")?.textContent,
-    rendered: host.querySelector("lf-prose-diff")?.hasAttribute("data-lf-rendered"),
   });
   return {
     ...read(),
-    read,
     /** @param {string | null} nextBefore @param {string | null} nextAfter */
     revise: async (nextBefore, nextAfter) => {
-      tree.revise(source(nextBefore, nextAfter));
-      await settled();
+      root.setProps({ beforeText: nextBefore, afterText: nextAfter });
+      await afterDraw(() => {});
       return read();
     },
     close: () => {
-      tree.close();
+      Effect.runSync(Scope.close(scope, Exit.void));
       host.remove();
     },
   };
@@ -116,7 +75,7 @@ async function withDiff(before, after, check) {
   }
 }
 
-/** The tag, class and words of each element `selector` finds under `root`.
+/** The words of each element `selector` finds under `root`.
  * @param {ParentNode} root @param {string} selector */
 const marks = (root, selector) =>
   [...root.querySelectorAll(selector)].map((el) => el.textContent);
@@ -583,7 +542,6 @@ test("a picture changes whole by its source, and one whose words alone change is
 test("texts taken away and given back draw the diff again", () =>
   withDiff("Before text\n", "After text\n", async (drawn) => {
     assert.equal(drawn.summary, "1 changed block");
-    assert.equal(drawn.rendered, true);
 
     const cleared = await drawn.revise("Before text\n", null);
     assert.equal(cleared.waiting, "Waiting for before and after text.");
@@ -595,28 +553,97 @@ test("texts taken away and given back draw the diff again", () =>
     assert.deepEqual(marks(again.body, "ins"), ["After text"]);
   }));
 
-test("Expand all sets every fold, and a reader's toggle turns one from that", () =>
+let delivered = 0;
+/** Set each source's text on the page's data, as Leaf delivers it.
+ * @param {Record<string, string>} texts */
+const deliver = async (texts) => {
+  delivered++;
+  acceptData(
+    {
+      version: `prose-${delivered}`,
+      sources: Object.fromEntries(
+        Object.entries(texts).map(([name, text]) => [
+          name,
+          {
+            contract: "text-document",
+            revision: `${name}-${delivered}`,
+            value: { name: "README.md", text },
+          },
+        ]),
+      ),
+    },
+    delivered,
+  );
+  await notifyDataSubscribers();
+  await afterDraw(() => {});
+};
+
+test("a diff drawn from the page's data names the text it shows", async () => {
+  adoptRegistry({ ...diffPackage, $modules: { "lf-prose-diff": true } });
+  await deliver({ "before-doc": "Before text\n", "after-doc": "After text\n" });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<lf-prose-diff id="pd" before="before-doc" after="after-doc"></lf-prose-diff>';
+  const tree = mountTree(host, walkSource(template.content));
+  try {
+    await afterDraw(() => {});
+    await whenApplicationPresented();
+    await afterDraw(() => {});
+    const diff = host.querySelector("lf-prose-diff");
+    assert.equal(
+      diff?.querySelector(".lf-prose-diff-summary")?.textContent,
+      "1 changed block",
+    );
+    assert.equal(diff?.getAttribute("data-lf-source"), "after-doc");
+    assert.equal(diff?.getAttribute("data-lf-source-revision"), "after-doc-1");
+
+    await deliver({ "before-doc": "Before text\n", "after-doc": "Later text\n" });
+    await whenApplicationPresented();
+    await afterDraw(() => {});
+    assert.deepEqual(marks(diff ?? document, "ins"), ["Later text"]);
+    assert.equal(diff?.getAttribute("data-lf-source-revision"), "after-doc-2");
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("Expand all opens the folds shown, a reader's toggle turns one, and a fold the diff drops is forgotten", () =>
   Effect.gen(function* () {
-    const s = yield* Story.make(ProseDiff, { beforeText: "a\n", afterText: "b\n" });
-    const { ToggledFold, ClickedToggleAll } = ProseDiffMessage;
+    const fold = (/** @type {string} */ name) => ({ fold: name, count: 3, nodes: [] });
+    const parts = [fold("intro"), fold("outro")];
+    const given = (/** @type {object[]} */ shown) => ({
+      title: null,
+      changedBlocks: 1,
+      parts: shown,
+    });
+    const s = yield* Story.make(FoldedProse, given(parts));
+    const { ToggledFold, ClickedToggleAll } = FoldedProseMessage;
 
     s.send(ToggledFold({ fold: "intro", open: true }));
-    assert.deepEqual(s.model, { unfolded: false, turned: ["intro"] });
+    assert.deepEqual(s.model, { open: ["intro"] });
     // The toggle a fold sends as the view opens it changes nothing.
     s.send(ToggledFold({ fold: "intro", open: true }));
-    assert.deepEqual(s.model, { unfolded: false, turned: ["intro"] });
+    assert.deepEqual(s.model, { open: ["intro"] });
 
-    s.send(ClickedToggleAll({ open: true }))
+    // With one fold closed, the toggle opens every fold shown, and then closes them.
+    s.send(ClickedToggleAll())
       .expectExact(Announce.make({ words: "Expanded all unchanged sections" }))
       .resolve(Announce, Component.noop);
-    assert.deepEqual(s.model, { unfolded: true, turned: [] });
-    s.send(ToggledFold({ fold: "intro", open: false }));
-    assert.deepEqual(s.model, { unfolded: true, turned: ["intro"] });
-    s.send(ToggledFold({ fold: "intro", open: true }));
-    assert.deepEqual(s.model, { unfolded: true, turned: [] });
-
-    s.send(ClickedToggleAll({ open: false }))
+    assert.deepEqual(s.model, { open: ["intro", "outro"] });
+    s.send(ClickedToggleAll())
       .expectExact(Announce.make({ words: "Collapsed all unchanged sections" }))
       .resolve(Announce, Component.noop);
-    assert.deepEqual(s.model, { unfolded: false, turned: [] });
+    assert.deepEqual(s.model, { open: [] });
+
+    // A fold the texts stop showing is forgotten, so it comes back closed, and one they
+    // keep stays as the reader left it.
+    s.send(ToggledFold({ fold: "intro", open: true }));
+    s.send(ToggledFold({ fold: "outro", open: true }));
+    s.props(given([fold("intro")]));
+    assert.deepEqual(s.model, { open: ["intro"] });
+    s.props(given(parts));
+    assert.deepEqual(s.model, { open: ["intro"] });
   }).pipe(Effect.scoped, Effect.runSync));

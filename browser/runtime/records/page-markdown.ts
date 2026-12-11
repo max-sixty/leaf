@@ -1,11 +1,11 @@
 /* Markdown on a Leaf page: how the page writes the links and pictures the library's
-   dialect renders (lib/markdown.js), and a Markdown body (`content: markdown`) as the
-   page's own Source data (`markdownSource`), which the authored tree draws as it draws
-   what the author wrote. The dialect itself reads nothing of the page's. */
+   dialect renders (lib/markdown.js), and a reading of Markdown, such as a Markdown
+   body's (`content: markdown`), as the page's own Source data (`markdownSource`), which
+   the authored tree draws as it draws what the author wrote. The dialect itself reads
+   nothing of the page's. */
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
-import { markdownFileFragment, renderMarkdown } from "../lib/markdown.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import type { MarkdownLinks } from "../lib/markdown.js";
@@ -52,24 +52,30 @@ export const pageLinks: MarkdownLinks = {
   },
 };
 
-/** A Markdown body's words as the page's Source: the elements the dialect's reading of
- * a file writes (`renderMarkdown`), walked as the author's markup is (`walkSource`), so
- * the authored tree draws them, dressing their code as it dresses the author's. Python
- * reads the same markup for passages (`leaf.source.passages.markdown_markup`), so the
- * words drawn are the words it reads. With `html`, the words are a Markdown file read
- * with the HTML its author wrote, as a file's preview reads it (`markdownFileFragment`),
- * which Python doesn't read. Each element is keyed by its place after `key`, so the
- * same words drawn again keep every element, and edited words keep those before the
- * edit. */
+/** A Markdown reading's elements as Source, walked as the author's markup is
+ * (`walkSource`), so a view draws them as the page draws what the author wrote,
+ * dressing their code as it dresses the author's. The reading is an inert fragment: a
+ * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup Python reads
+ * for passages (`leaf.source.passages.markdown_markup`), or a file's with its HTML
+ * (lib/markdown-file.js, `markdownFileFragment`). Each block is keyed after `key` by
+ * its markup and the identical blocks before it, and each element in a block by its
+ * place there, so a block an edit leaves keeps its elements wherever the edit falls,
+ * and an element in focus stays the one it was. Keys are unique among siblings, which
+ * is what drawing them asks. */
 export function markdownSource(
-  words: string,
+  reading: DocumentFragment,
   key: string,
-  { html = false }: { readonly html?: boolean } = {},
 ): readonly SourceNode[] {
+  const blocks = new Map<string, number>();
   let at = 0;
-  const keyOf = () => `${key}/${at++}`;
-  if (html) return walkSource(markdownFileFragment(words, pageLinks), { keyOf });
-  const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(words, pageLinks, false);
-  return walkSource(parsed.content, { keyOf });
+  return walkSource(reading, {
+    keyOf: (element) => {
+      if (element.parentNode !== reading) return `${key}/${at++}`;
+      at = 0;
+      const markup = element.outerHTML;
+      const seen = (blocks.get(markup) ?? 0) + 1;
+      blocks.set(markup, seen);
+      return `${key}#${seen}:${markup}`;
+    },
+  });
 }

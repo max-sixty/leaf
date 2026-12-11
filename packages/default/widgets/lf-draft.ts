@@ -50,6 +50,7 @@ import {
   scrollIntoView,
   onCurrentLocation,
   onPressAway,
+  pageLinks,
   readAtom,
 } from "/runtime/widget-api.js";
 import {
@@ -71,7 +72,11 @@ import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { markdownSourceOffset, markdownWords } from "/runtime/lib/markdown.js";
+import {
+  markdownBodyFragment,
+  markdownSourceOffset,
+  markdownWords,
+} from "/runtime/lib/markdown.js";
 
 type Editor = HTMLElementTagNameMap["leaf-text"];
 type Caret = [number, number];
@@ -617,7 +622,9 @@ const drawBody = (h: Html.H<DraftMsg>, saved: string) =>
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .children(drawSource(h, markdownSource(saved, "md")));
+    .children(
+      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), "md")),
+    );
 
 // The editor on its own box, fed Leaf's reading and the Model, and reporting what the
 // user does.

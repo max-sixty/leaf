@@ -281,20 +281,14 @@ Run the old installer.
 
 </details>
 
+<pre><a id="install" name="install">npm install</a></pre>
+
 ![Old](/media/{OLD_PICTURE})
 """
 
-HTML_AFTER = f"""<h2 id="setup">Setup</h2>
-
-<details>
-<summary>Installing</summary>
-
-Run the new installer.
-
-</details>
-
-![New](/media/{NEW_PICTURE})
-"""
+HTML_AFTER = HTML_BEFORE.replace("old installer", "new installer").replace(
+    f"![Old](/media/{OLD_PICTURE})", f"![New](/media/{NEW_PICTURE})"
+)
 
 
 def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
@@ -304,7 +298,8 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         leaf_page(
             "Prose diff folds",
             '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
-            '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>',
+            '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
+            '<p id="install">The page\'s own install notes.</p>',
         )
     )
     for name, text in [
@@ -372,8 +367,13 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             "2 changed blocks"
         )
         expect(body.locator(":scope > h2")).to_have_text("Setup")
-        # Ids would repeat the page's own, and each other across the two sides.
-        expect(body.locator("[id]")).to_have_count(0)
+        # Ids, a code block's among them, would repeat the page's own, and each other
+        # across the two sides: the page's place keeps its name.
+        expect(body.locator("[id], a[name]")).to_have_count(0)
+        expect(page.locator("[id='install']")).to_have_text(
+            "The page's own install notes."
+        )
+        expect(body.locator("pre a")).to_have_text("npm install")
         # A disclosure the change reaches opens to show it.
         details = body.locator(":scope > details")
         expect(details).to_have_attribute("open", "")
@@ -387,3 +387,47 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             opener = body.locator(f"{mark}.lf-prose-diff-media > button.lf-media-open")
             expect(opener).to_have_attribute("aria-label", words)
             expect(opener).to_have_attribute("data-lf-media-url", f"/media/{name}")
+
+
+def links(*names: str) -> str:
+    """A list of documents, each a paragraph linking to one of `names`."""
+    lines = [f"Consult [{name}](https://example.com/{name})." for name in names]
+    return "\n\n".join(["List of documents.", *lines, "End."]) + "\n"
+
+
+def test_a_link_in_focus_stays_itself_as_a_paragraph_arrives_before_it(browser, serve):
+    """A revision draws each block it leaves in the node it had, so the link the reader
+    is on keeps its words and its focus rather than taking the arriving paragraph's."""
+    url = serve(
+        leaf_page(
+            "Prose diff focus",
+            '<lf-prose-diff id="links-diff" before="links-before" after="links-after"></lf-prose-diff>',
+        )
+    )
+
+    def write_text(name, text):
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+
+    write_text("links-before", links())
+    write_text("links-after", links("Alpha", "Bravo"))
+    page = open_page(browser, live_url(url))
+    diff = page.locator("#links-diff")
+    diff.get_by_role("link", name="Alpha").focus()
+    page.keyboard.press("Tab")
+    expect(diff.get_by_role("link", name="Bravo")).to_be_focused()
+    page.evaluate("() => { globalThis.focusedLink = document.activeElement; }")
+
+    write_text("links-after", links("Alpha", "Charlie", "Bravo"))
+    expect(diff.get_by_role("link", name="Charlie")).to_be_visible()
+    assert page.evaluate(
+        """() => {
+          const focused = document.activeElement;
+          return [
+            focused === globalThis.focusedLink,
+            focused.textContent,
+            focused.getAttribute("href"),
+          ];
+        }"""
+    ) == [True, "Bravo", "https://example.com/Bravo"]

@@ -5,21 +5,20 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, which a view draws as the page's Source data
-   (records/page-markdown.js, `markdownSource`), and `inlineMarkdownFragment` and
-   `markdownFileFragment` return a fragment. Each is safe for any source, since it
+   A renderer returns an HTML string, and `markdownBodyFragment` and
+   `inlineMarkdownFragment` return an inert fragment, which a view walks into Source
+   (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
-   raw HTML, and `markdownFileFragment`, which keeps a file's HTML but its script. A
-   destination the reading doesn't admit leaves its words and no link. The caller passes
-   `links` (`MarkdownLinks`), which say how to write each link and picture the reading
-   admits: `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`,
-   from `/runtime/widget-api.js`.
+   raw HTML; a file's reading with its HTML is `markdown-file.js`'s. A destination the
+   reading doesn't admit leaves its words and no link. The caller passes `links`
+   (`MarkdownLinks`), which say how to write each link and picture the reading admits:
+   `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`, from
+   `/runtime/widget-api.js`.
 
-   The parser and a file's sanitizer load with this module, so every reading is a
-   function of its source, ready the first time a view draws it. */
+   The parser loads with this module, so every reading is a function of its source,
+   ready the first time a view draws it. */
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
-import { DOMPurify } from "/vendor/purify.esm.js";
 import type { MarkdownIt, StateCore, StateInline, Token } from "markdown-it";
 
 /** How a host writes the links and pictures a reading admits. `link(href, children)` gives
@@ -64,7 +63,8 @@ export type TokenSource = {
   aligns?: string[];
 };
 
-const escapeHtml = (text: string) =>
+/** `text` as markup that reads as those words. */
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // `message` picks the reading. A message keeps each line break its writer typed, and
@@ -92,55 +92,15 @@ export const renderMarkdown = (
 // Markdown.
 export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
   (authored ??= makeMarkdown(true, true)).render(text, { links });
-// A Markdown file with the HTML its author wrote, so a README's folds, pictures, styles
-// and centred headers draw. DOMPurify's defaults take out what would run script, which
-// would act as the user on the page, and elements HTML doesn't define, such as Leaf's
-// widgets, whose controls would act for the page. A `data-` attribute goes
-// too, since Leaf's own marks are spelled so, and a file's would speak for Leaf. Only a
-// file's preview reads a file so. A draft's body shows a tag as the words that spell
-// it, since the server draws a body too (`leaf.source.passages.markdown_markup`) and
-// has no sanitizer. The host's `links` apply after the sanitizer, to each link and
-// picture of the file's HTML as of its Markdown, so what they add is the host's. The
-// rest of a file's HTML draws in the page's own tree, so a hostile file can still
-// restyle or cover the page, with a `<style>` or a fixed box, point a `<label for>` at
-// a page control, or take the tab elsewhere with a form, as a link can. Only a
-// document of its own would stop that, and comments couldn't reach inside one; a list
-// of tags to forbid would stop some of it and leave the rest, as GitHub's did.
-export function markdownFileFragment(
+// A Markdown body's reading (`renderMarkdown`, a file's, showing each tag as the words
+// that spell it) as an inert fragment, which the page and a draft walk into Source
+// (records/page-markdown.js, `markdownSource`).
+export function markdownBodyFragment(
   text: string,
   links: MarkdownLinks,
 ): DocumentFragment {
-  const parser = (fileHtml ??= makeMarkdown(false, true));
-  const env = { links: {} };
-  const tokens = parser.parse(text, env);
-  const markup = parser.renderer.render(tokens, parser.options, env);
   const parsed = document.createElement("template");
-  parsed.innerHTML = tokens.some(holdsHtml)
-    ? DOMPurify.sanitize(markup, { ALLOW_DATA_ATTR: false })
-    : markup;
-  for (const link of parsed.content.querySelectorAll("a[href]")) {
-    const children: (string | { readonly tag: string })[] = [];
-    for (const node of link.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) children.push(node.textContent ?? "");
-      else if (node.nodeType === Node.ELEMENT_NODE)
-        children.push({ tag: (node as Element).localName });
-    }
-    for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href") as string, children) ?? {},
-    ))
-      link.setAttribute(name, value);
-  }
-  // An image of an HTML `<picture>` stays its own, since its sources choose among
-  // themselves only while it stands in the `<picture>`.
-  const picture = links.picture;
-  if (picture)
-    for (const image of parsed.content.querySelectorAll("img")) {
-      if (image.parentElement?.localName === "picture") continue;
-      // `picture` may move the image into what it returns, so that takes its place.
-      const place = image.ownerDocument.createTextNode("");
-      image.before(place);
-      place.replaceWith(picture(image));
-    }
+  parsed.innerHTML = renderMarkdown(text, links, false);
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
@@ -309,8 +269,8 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
   placed.token.type === type;
 
 /** @param message the reading (`renderMarkdown`)
- * @param html whether the reading keeps the source's HTML (`markdownFileFragment`)
- *   rather than showing its tags as words */
+ * @param html whether the reading keeps the source's HTML (markdown-file.js,
+ *   `markdownFileFragment`) rather than showing its tags as words */
 export function placedMarkdownTokens(
   source: string,
   message: boolean = true,
@@ -451,9 +411,10 @@ export function placedMarkdownTokens(
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
 // holds the rendering of `source`, read as a Markdown file, and `html` says which
-// rendering: one that keeps the file's HTML (`markdownFileFragment`), or one that shows
-// its tags as words (`renderMarkdown`). Placement parses the source as that rendering
-// did, so the HTML's words, and the Markdown it wraps, stand in the order drawn.
+// rendering: one that keeps the file's HTML (markdown-file.js, `markdownFileFragment`),
+// or one that shows its tags as words (`renderMarkdown`). Placement parses the source
+// as that rendering did, so the HTML's words, and the Markdown it wraps, stand in the
+// order drawn.
 export function markdownSourceOffset(
   body: HTMLElement,
   source: string,
@@ -922,11 +883,6 @@ function inlineFormulas(state: StateCore) {
   }
 }
 
-const holdsHtml = (token: NativeToken): boolean =>
-  token.type === "html_block" ||
-  token.type === "html_inline" ||
-  Boolean(token.children?.some(holdsHtml));
-
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`), which
 // passages.py reads the same (`markdown_dialect`).
 export function makeMarkdown(message: boolean, html: boolean = false) {
@@ -1112,7 +1068,6 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
 let messageParser: MarkdownIt | undefined;
 let fileParser: MarkdownIt | undefined;
 let authored: MarkdownIt | undefined;
-let fileHtml: MarkdownIt | undefined;
 const dialect = (message: boolean) =>
   message
     ? (messageParser ??= makeMarkdown(true))

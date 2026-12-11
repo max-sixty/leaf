@@ -14,7 +14,9 @@
  * images show both old and new versions. A block the diff keeps is the text's own
  * Source, without ids, which would repeat across the two sides and the page's own. A
  * block it rebuilds keeps the attributes of its later version, and the key of the
- * version it stands for, so a redraw of the same texts keeps every element. */
+ * version it stands for, and an element it rebuilds inside a block the key of the
+ * element it stands for, so an element a change leaves keeps its node, and its focus,
+ * wherever the change falls (`markdownSource` keys a block by its markup). */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import {
@@ -22,6 +24,7 @@ import {
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
+import { escapeHtml } from "/runtime/lib/markdown.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -49,7 +52,13 @@ export type ProseFold = {
 
 type Attrs = Readonly<Record<string, string>>;
 
-type InlineFrame = { readonly tag: string; readonly attrs: Attrs };
+/** An inline element words stand in: its tag, the attributes a rebuilt copy keeps, and
+ * its key. */
+type InlineFrame = {
+  readonly tag: string;
+  readonly attrs: Attrs;
+  readonly key: string;
+};
 
 type InlineAtom = {
   readonly text: string;
@@ -291,7 +300,7 @@ function flattenInlineNodes(nodes: readonly SourceNode[]): InlineAtom[] {
     const attrs: Record<string, string> = {};
     for (const name of PRESERVED_INLINE_ATTRS)
       if (Object.hasOwn(node.attrs, name)) attrs[name] = node.attrs[name]!;
-    const inner = [...stack, { tag: node.tag, attrs }];
+    const inner = [...stack, { tag: node.tag, attrs, key: node.key }];
     for (const child of node.children) walk(child, inner);
   };
   for (const node of nodes) walk(node, []);
@@ -333,10 +342,10 @@ function isMediaOnly(pieces: readonly InlineAtom[]): boolean {
 }
 
 /** The nodes for `pieces`, each run of one formatting stack inside that stack rebuilt,
- * keyed by `next` among the run's siblings. */
+ * keyed by `keyFor`. */
 function styledAtoms(
   pieces: readonly InlineAtom[],
-  next: () => string,
+  keyFor: (of?: string) => string,
   attrChanged: boolean = false,
 ): SourceNode[] {
   const out: SourceNode[] = [];
@@ -353,13 +362,13 @@ function styledAtoms(
     );
     for (let s = stack.length - 1; s >= 0; s--) {
       const frame = stack[s]!;
-      inner = [element(frame.tag, next(), frame.attrs, inner)];
+      inner = [element(frame.tag, keyFor(frame.key), frame.attrs, inner)];
     }
     if (attrChanged) {
       const className = isMediaOnly(pieces)
         ? "lf-prose-diff-attr lf-prose-diff-media"
         : "lf-prose-diff-attr";
-      out.push(element("span", next(), { class: className }, inner));
+      out.push(element("span", keyFor(), { class: className }, inner));
     } else {
       out.push(...inner);
     }
@@ -409,9 +418,15 @@ function diffInlineNodes(
   const aText = aAtoms.map((atom) => atom.text).join("");
   const runs = sentenceFirst ? alignInlineText(bText, aText) : alignText(bText, aText);
 
-  // Rebuilt nodes are keyed by their order, apart from the text's own keys.
-  let made = 0;
-  const next = () => `~${made++}`;
+  // A rebuilt element takes the key of the element it stands for, counted, since a run
+  // that splits its words makes more than one copy; a mark the diff adds takes its
+  // order. So the elements of words a change leaves keep their keys wherever it falls.
+  const made = new Map<string, number>();
+  const keyFor = (of = "") => {
+    const count = (made.get(of) ?? 0) + 1;
+    made.set(of, count);
+    return `${of}~${count}`;
+  };
   const children: SourceNode[] = [];
   let bPos = 0;
   let aPos = 0;
@@ -442,7 +457,7 @@ function diffInlineNodes(
         const styleDiffers =
           bp.key !== ap.key && (Boolean(piece.node) || piece.text.trim().length > 0);
         if (styleDiffers) changed = true;
-        children.push(...styledAtoms([piece], next, styleDiffers));
+        children.push(...styledAtoms([piece], keyFor, styleDiffers));
         bOff += take;
         aOff += take;
         if (bOff >= bp.text.length) {
@@ -466,9 +481,9 @@ function diffInlineNodes(
       children.push(
         element(
           kind,
-          next(),
+          keyFor(),
           isMediaOnly(slice) ? { class: "lf-prose-diff-media" } : {},
-          styledAtoms(slice, next),
+          styledAtoms(slice, keyFor),
         ),
       );
       if (removed) bPos += len;
@@ -489,24 +504,13 @@ function wordSimilarity(left: string, right: string): number {
   return (2 * shared) / (leftWords.size + rightWords.size);
 }
 
-const escapeText = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** A code block diffed by line. Its Source holds its markup whole, as the page draws
- * code, so its lines are dressed as any code block's are. */
+/** A code block that changed (`sameBlock` says which did): a formula on either side
+ * whole, and code by line. Its Source holds its markup whole, as the page draws code,
+ * so its lines are dressed as any code block's are. */
 function diffPre(before: SourceElement, after: SourceElement): ProseDiffBlock {
+  if (isMathPre(before) || isMathPre(after)) return replaceWholeBlock(before, after);
   const bText = sourceText(before);
   const aText = sourceText(after);
-  const bMath = isMathPre(before);
-  const aMath = isMathPre(after);
-  if (bMath || aMath) {
-    if (bMath && aMath && sameMathSource(bText, aText)) {
-      return { changed: false, node: bare(after) };
-    }
-    return replaceWholeBlock(before, after);
-  }
-  if (bText === aText) return { changed: false, node: bare(after) };
-
   const changes = diffArrays(bText.split(/(?<=\n)/), aText.split(/(?<=\n)/), {
     maxEditLength: MAX_EDIT_LENGTH,
   });
@@ -522,7 +526,7 @@ function diffPre(before: SourceElement, after: SourceElement): ProseDiffBlock {
   const lines = runs
     .filter(([, text]) => text)
     .map(([kind, text]) =>
-      kind ? `<${kind}>${escapeText(text)}</${kind}>` : escapeText(text),
+      kind ? `<${kind}>${escapeHtml(text)}</${kind}>` : escapeHtml(text),
     )
     .join("");
   return {
@@ -925,15 +929,6 @@ export function diffProse(
   };
 }
 
-function foldKeyHash(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(36);
-}
-
 /** What the fold shows or hides: a top-level block, or an item of a top-level list, so
  * an unchanged list beside a change shows its nearest item rather than all of them. */
 type FoldUnit = {
@@ -988,15 +983,15 @@ function unitNodes(units: readonly FoldUnit[]): SourceElement[] {
   return out;
 }
 
-/** Group unchanged runs away from changes into folds, keeping `context` unchanged units
- * beside every change and folding only runs of at least `minFold` hidden units. Each
- * fold is named by its first block, so a fold keeps its name as the texts change
- * elsewhere. */
+/** Group unchanged runs away from changes into folds, keeping one unchanged unit beside
+ * every change and folding only runs of three or more. Each fold is named by its first
+ * block's fingerprint and the folds before it of the same, so a fold keeps its name as
+ * the texts change elsewhere. */
 export function foldProse(
   blocks: readonly ProseDiffBlock[],
-  context: number = 1,
-  minFold: number = 3,
 ): readonly (SourceElement | ProseFold)[] {
+  const context = 1;
+  const minFold = 3;
   if (!blocks.some((block) => block.changed)) return blocks.map((block) => block.node);
 
   const units = foldUnits(blocks);
@@ -1009,7 +1004,7 @@ export function foldProse(
   }
 
   const parts: (SourceElement | ProseFold)[] = [];
-  const seenFoldKeys = new Map<string, number>();
+  const folded = new Map<string, number>();
   let shown = 0;
   let i = 0;
   while (i < units.length) {
@@ -1025,13 +1020,11 @@ export function foldProse(
       continue;
     }
     parts.push(...unitNodes(units.slice(shown, i)));
-    const firstNode = units[i]!.node;
-    const fp = blockFingerprint(firstNode);
-    const baseKey = `${firstNode.tag}:${fp.length}:${foldKeyHash(fp)}`;
-    const seen = (seenFoldKeys.get(baseKey) ?? 0) + 1;
-    seenFoldKeys.set(baseKey, seen);
+    const fingerprint = blockFingerprint(units[i]!.node);
+    const seen = (folded.get(fingerprint) ?? 0) + 1;
+    folded.set(fingerprint, seen);
     parts.push({
-      fold: seen === 1 ? baseKey : `${baseKey}#${seen}`,
+      fold: `${seen}:${fingerprint}`,
       count,
       nodes: unitNodes(units.slice(i, j)),
     });

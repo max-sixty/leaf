@@ -407,8 +407,14 @@ for (const file of modules) {
   const imported = new Map();
   for (const statement of program.body)
     if (statement.type === "ImportDeclaration")
-      for (const { local, imported: name } of statement.specifiers)
-        if (name) imported.set(local.name, name.name ?? name.value);
+      for (const specifier of statement.specifiers)
+        if (specifier.type === "ImportSpecifier")
+          imported.set(
+            specifier.local.name,
+            specifier.imported.type === "Identifier"
+              ? specifier.imported.name
+              : specifier.imported.value,
+          );
   const canonical = (node) =>
     node.type === "Identifier"
       ? (imported.get(node.name) ?? node.name)
@@ -690,7 +696,12 @@ for (const file of modules) {
     if (changes(reference)) return true;
     if (node.parent?.type !== "CallExpression" || node.parent.callee !== node)
       return false;
-    const fn = def.type === "FunctionName" ? def.node : def.node.init;
+    const fn =
+      def.type === "FunctionName"
+        ? def.node
+        : def.node.type === "VariableDeclarator"
+          ? def.node.init
+          : null;
     if (!fn || !ANY_FUNCTION.has(fn.type) || seen.has(fn)) return false;
     seen.add(fn);
     let found = false;
@@ -720,7 +731,11 @@ for (const file of modules) {
     if (def?.type !== "ClassName") continue;
     let found = false;
     for (const member of def.node.body.body)
-      if (member.kind !== "constructor" && member.value)
+      if (
+        member.type !== "StaticBlock" &&
+        !(member.type === "MethodDefinition" && member.kind === "constructor") &&
+        member.value
+      )
         walk(member.value, (node) => {
           const target =
             node.type === "AssignmentExpression"
@@ -736,9 +751,12 @@ for (const file of modules) {
   }
 
   // Whether `name` there is bound to an object literal, whose fields are no element's.
-  const recordAt = (identifier) =>
-    identifier &&
-    referenceOf(identifier)?.resolved?.defs[0]?.node.init?.type === "ObjectExpression";
+  const recordAt = (identifier) => {
+    const node = identifier && referenceOf(identifier)?.resolved?.defs[0]?.node;
+    return (
+      node?.type === "VariableDeclarator" && node.init?.type === "ObjectExpression"
+    );
+  };
 
   walk(program, (node) => {
     // `impure-component`: a write to module state or a reach for the browser's globals,

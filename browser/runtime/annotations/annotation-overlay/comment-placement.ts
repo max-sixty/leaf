@@ -382,16 +382,18 @@ export function commentAttachment({
   const near = attachmentClearance(target, point);
   if (!near) return null;
   const { element, extent } = near;
-  const context = point ?? passage?.contextNode ?? target;
+  const first = passage?.attachment;
+  // A passage whose words are hidden (`!first`, as inside an open draft) has no drawn
+  // box to anchor to, so `context` falls back to `target` along with `row` and `column`.
+  const words = first ? passage?.contextNode : null;
+  const context = point ?? words ?? target;
   // Quoted words read the way their text's element declares, which sets the edge of
   // their first line they start at.
-  const words = passage?.contextNode;
   const holder = words?.nodeType === Node.TEXT_NODE ? words.parentElement : words;
   const direction: Direction =
     holder instanceof Element && getComputedStyle(holder).direction === "rtl"
       ? "rtl"
       : "ltr";
-  const first = passage?.attachment;
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
   return {
@@ -778,7 +780,9 @@ export const attachedEdge = (side: Side): "top" | "foot" =>
    retains that hold. The placement owns its carried inline offset, of the edge it holds
    from the passage's column, else `extent`'s left edge, which a scroll that clips
    `clear` still carries with its content. That column moves with quoted
-   words even when their scrollport stays still. Every landing owns the same offset, on
+   words even when their scrollport stays still. When a quoted passage hides or returns
+   while its element stays drawn (as an open draft does), both held offsets rebase
+   between the passage's and the element's origins so the surface stays still. Every landing owns the same offset, on
    every side, so renewing placement follows the attachment native motion carries: a
    surface under words near a line's end, whose place the boundary held short of them,
    crosses a log scrolled sideways with them as one beside them does. `keeps` supplied
@@ -856,9 +860,13 @@ export function commentPlacement() {
   // with it, so words carried across their place's middle by a sideways scroll never
   // swap it.
   let holds: "left" | "right" | null = null;
+  // Whether held offsets use the passage or element origin, plus the passage's last
+  // offset from the element's origin for rebasing when quoted words hide or return.
+  let origin: { passage: boolean; dx: number; dy: number } | null = null;
   const forget = () => {
     side = null;
     holds = null;
+    origin = null;
     input = null;
     opened = null;
     reopened = false;
@@ -1450,6 +1458,21 @@ export function commentPlacement() {
           input: inputs.count,
           starts: startsUnder(context ?? element, scroller),
         };
+      if (clear) {
+        const elementLine =
+          side === "bottom" ? clear.bottom : side === "top" ? clear.top : extent.top;
+        const hasPassage = column !== null;
+        if (origin && origin.passage !== hasPassage) {
+          const sx = hasPassage ? -(column - extent.left) : origin.dx;
+          const sy = hasPassage ? -(row - elementLine) : origin.dy;
+          if (carriedInline !== null) carriedInline += sx;
+          const spot = held ?? initialHold;
+          if (spot) spot.top += sy;
+        }
+        origin = hasPassage
+          ? { passage: true, dx: column - extent.left, dy: row - elementLine }
+          : { passage: false, dx: 0, dy: 0 };
+      }
       return {
         side,
         fresh,

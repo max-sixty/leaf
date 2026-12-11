@@ -11,9 +11,12 @@
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
      scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
      updates never re-render `<tag>` or touch focus.
-   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy` (showing `inert`
-     authored children while waiting for the module or initial page data, and Leaf's
-     failure box beside authored children on load, input, or render failure).
+   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy`, showing the
+     authored children in an `inert` `<tag>` while waiting for the module or initial page
+     data, and Leaf's failure box beside authored children on a load or render failure.
+     A failed input fails a widget that has not drawn the same way, and stands beside
+     the view of one that has, which keeps drawing the value that input's binding last
+     delivered (`host/data.ts`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -376,15 +379,16 @@ const seatExternalAtom = Atom.family(
       let inputError: unknown = null;
       for (const entry of boundInputs) {
         if (!entry.bound || !entry.atom) continue;
+        // A failed input gives the value its binding last delivered, so a widget
+        // already drawing keeps drawing it beside the failure, and its other inputs
+        // keep coming.
         const read = get(entry.atom);
-        if (!read.ok) {
-          inputError ??= read.error;
-          continue;
-        }
-        const value = read.snapshot ? read.snapshot.value : null;
+        if (!read.ok) inputError ??= read.error;
+        const snapshot = read.snapshot ?? null;
+        const value = snapshot ? snapshot.value : null;
         if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
-        primitiveSnapshots.push([entry.property, value, read.snapshot]);
+        primitiveSnapshots.push([entry.property, value, snapshot]);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
@@ -1073,9 +1077,10 @@ const SeatHostMount = Mount.makeStream(
     ),
 );
 
-// While a widget loads, its authored children stand inert, with every view but the
-// open one hidden as the loaded widget will hide them.
-const drawInertAuthored = <Msg>(
+// While a widget loads, its authored children show as written, with every view but the
+// open one hidden as the loaded widget will hide them, inside the inert `<tag>`
+// (`SeatRoot`).
+const drawLoadingAuthored = <Msg>(
   h: Html.H<Msg>,
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
@@ -1085,15 +1090,16 @@ const drawInertAuthored = <Msg>(
   return contents(
     h,
     authoredChildren.map((child) => {
-      if (typeof child === "string") return drawSource(h, child);
-      const isMember =
-        memberSelector &&
-        activeView !== undefined &&
-        matchesSourceSelector(child, memberSelector);
-      if (!isMember) return drawSource(h, child, { attrs: { inert: "" } });
+      if (
+        typeof child === "string" ||
+        !memberSelector ||
+        activeView === undefined ||
+        !matchesSourceSelector(child, memberSelector)
+      )
+        return drawSource(h, child);
       const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
       return drawSource(h, child, {
-        attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "", inert: "" },
+        attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
       });
     }),
   );
@@ -1124,13 +1130,11 @@ const SeatInner = Html.component({
   view: (h) => {
     const { ext } = h.props;
     const { node, authoredChildren } = ext;
-    if (ext.inputError !== null)
-      return renderFailureWithAuthored(h, node.tag, ext.inputError, authoredChildren);
     const Target = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Target.preload().catch(() => {});
-        return drawInertAuthored(h, node, authoredChildren, ext.activeView);
+        return drawLoadingAuthored(h, node, authoredChildren, ext.activeView);
       }
       const kept = h.reads.kept;
       return Target(h, {
@@ -1163,7 +1167,7 @@ const SeatInner = Html.component({
                 authoredChildren,
                 FailedMount({ cause: result.cause }),
               )
-            : drawInertAuthored(h, node, authoredChildren, ext.activeView),
+            : drawLoadingAuthored(h, node, authoredChildren, ext.activeView),
       });
     };
     return registry[node.tag]?.outputs
@@ -1246,12 +1250,7 @@ const SeatRoot = Html.component({
           softFailure: () => null,
         });
       }
-      if (hasInputError) {
-        return $.evolve({
-          rendered: () => false,
-          softFailure: () => null,
-        });
-      }
+      if (hasInputError) return $.evolve({ softFailure: () => null });
       const rendered =
         !$.model.failed &&
         ($.model.rendered ||
@@ -1272,10 +1271,11 @@ const SeatRoot = Html.component({
     const reports = h.reads.presentation;
     const host = h.reads.host;
     const hostError = host.error;
+    const mounted = reports.includes("mounted");
     const box: SeatBoxPhase =
       model.failed || hostError !== null
         ? "failed"
-        : reports.includes("mounted") && !ext.waitingData
+        : mounted && !ext.waitingData
           ? "settled"
           : "loading";
     const holdPresented = presentedHolds(reports);
@@ -1286,7 +1286,17 @@ const SeatRoot = Html.component({
         ? { message: failureMessage(node.tag, hostError), source: "" }
         : null);
     const status = hostError !== null ? "failed" : seatStatus(model, ext);
+    // A failed input beside the view the widget keeps drawing (`SeatInner`).
+    const failure =
+      softFailure ??
+      (ext.inputError !== null && mounted
+        ? { message: failureMessage(node.tag, ext.inputError), source: "" }
+        : null);
+    // Until the widget draws, nothing in it takes focus or typing, which the draw would
+    // replace; a failure shown in its place stays where the user and their reader find it.
+    const loading = box === "loading" && status !== "failed";
     const seatMarks: Record<string, string | undefined> = {
+      ...(loading ? { inert: "" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": status === "failed" ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
@@ -1319,16 +1329,19 @@ const SeatRoot = Html.component({
       failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
-    const inner = SeatInner(h, {
-      key: "inner",
-      props: { ext },
-      onEmit: {
-        Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-      },
-    });
-    const softFailureBox = softFailure
-      ? renderFailureBox(h, softFailure).key("soft-failure")
-      : null;
+    // A failed input fails a widget that has drawn nothing yet. One whose view stands
+    // keeps drawing, with what the user did in it, and the failure stands beside it.
+    const inner =
+      ext.inputError !== null && !mounted
+        ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
+        : SeatInner(h, {
+            key: "inner",
+            props: { ext },
+            onEmit: {
+              Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
+            },
+          });
+    const softFailureBox = failure ? renderFailureBox(h, failure).key("failure") : null;
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.

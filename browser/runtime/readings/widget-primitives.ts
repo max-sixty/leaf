@@ -242,7 +242,9 @@ export const renderFailureBox = <
 };
 
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
- *  load, input, or runtime failure never hides authored content. */
+ *  load, input, or runtime failure never hides authored content. The authored children
+ *  take no focus or typing, which the widget's recovery would replace, while the box
+ *  beside them stays live for the user and their screen reader. */
 export const renderFailureWithAuthored = <
   Msg,
   MountMsg extends Msg | Component.Noop = Component.Noop,
@@ -255,7 +257,7 @@ export const renderFailureWithAuthored = <
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   return contents(h, [
-    ...(drawSource(h, authoredChildren) as unknown[]),
+    ...authoredChildren.map((child) => drawSource(h, child, { attrs: { inert: "" } })),
     renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
   ]);
 };

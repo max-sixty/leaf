@@ -138,6 +138,72 @@ export default defineWidget('lf-source-stage', SourceStage);
     assert drawings == references
 
 
+def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
+    """A widget's authored words read while its module loads, but nothing in them takes
+    the user's focus or typing, which the widget's first draw would take away: not the
+    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
+    where the page around it is editable."""
+    url = serve(
+        leaf_page(
+            "Loading widget",
+            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
+            "<p>card words</p></lf-slow-view>"
+            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
+            "</lf-slow-view></div>",
+        ),
+        layer_registry={
+            "lf-slow-view": {
+                "description": "A view whose module the test holds.",
+                "attributes": {
+                    "properties": {"tabindex": {"type": "string"}},
+                    "required": ["id"],
+                },
+                "content": "markup",
+            }
+        },
+        layer_widgets={
+            "lf-slow-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+const SlowView = Html.component({
+  name: 'SlowView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+});
+export default defineWidget('lf-slow-view', SlowView);
+"""
+        },
+    )
+    page = browser.new_page()
+    card = page.locator("#card")
+    loose = page.locator("#loose")
+    # Where the words of `el` are drawn, read off their text: loose words stand in a
+    # span with no box of its own.
+    words_at = """el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getClientRects()[0];
+      return [box.left + 2, box.top + box.height / 2];
+    }"""
+    with hold_routes(page, "**/widgets/lf-slow-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(loose).to_contain_text("loose words")
+        page.mouse.click(*card.evaluate(words_at))
+        assert not card.evaluate("el => el.contains(document.activeElement)")
+        page.mouse.click(*loose.evaluate(words_at))
+        page.keyboard.type("typed")
+        assert loose.text_content() == "loose words"
+    wait_until_ready(page)
+    expect(loose).to_have_attribute("data-lf-rendered", "")
+    expect(card).to_have_attribute("data-lf-rendered", "")
+
+
 def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     """One rule, read off the marker `offer` already writes, rather than each widget
     deciding for itself whether the user can press what it drew.

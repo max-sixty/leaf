@@ -541,19 +541,20 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-const drawText = (h               , text        ) =>
+const drawText = (h               , text        , overrides                ) =>
   /\S/.test(text)
     ? h.span
-        .attr("data-lf-authored", "text")
+        .attrs({ "data-lf-authored": "text", ...overrides?.attrs })
         .style({ display: "contents" })
         .children(text)
     : text;
 
-/** Draw one `SourceElement` (with optional attribute/children overrides) or a
+/** Draw one `SourceNode` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
- *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
- *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
- *  coalesces with adjacent generated strings. */
+ *  get `<span data-lf-authored="text" style="display: contents">`, which takes a string's
+ *  attribute overrides, so direct authored text placed beside widget-drawn text inside
+ *  `<tag>` stays structurally authored and never coalesces with adjacent generated
+ *  strings. */
 
 
 
@@ -574,7 +575,7 @@ export function drawSource     (
   overrides                ,
 )          {
   const at = h                 ;
-  if (typeof target === "string") return drawText(at, target);
+  if (typeof target === "string") return drawText(at, target, overrides);
   if (Array.isArray(target))
     return (target                         ).map((node) =>
       typeof node === "string" ? drawText(at, node) : drawElement(at, node),

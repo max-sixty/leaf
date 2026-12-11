@@ -137,8 +137,8 @@ Delivery wraps authored body markup and executable scripts inside `<template id=
 and `boot()` in `../leaf.js` mounts the document's one Effect UI root over `<html>`
 drawing `<body>` and `.lf-chrome`, while the floating panel mounts inside chrome without
 moving the page. Declared widget modules warm in
-parallel and load via `Component.lazy` inside `Seat` (showing `inert` authored children
-while the module or initial page data loads), then authored `<script>` tags run in
+parallel and load via `Component.lazy` inside `Seat` (showing authored children in an
+inert `<tag>` while the module or initial page data loads), then authored `<script>` tags run in
 document order inside `<head>`. Comments and drawing work
 from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
 "Connection and Effect lifetimes", says how a module keeps work off the presentation

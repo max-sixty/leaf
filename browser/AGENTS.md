@@ -131,8 +131,8 @@ header lists what it credits.
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root
   over `<html>` (`head: false`) drawing the authored `<body>` and `.lf-chrome`. Each widget
   renders inside a `Seat` that loads its module via
-  `Component.lazy` (showing `inert` authored children while the module or initial page
-  data loads) and swaps in the widget once ready.
+  `Component.lazy` (showing its authored children in an inert `<tag>` while the module
+  or initial page data loads) and swaps in the widget once ready.
 - **A widget grows with its content** and keeps its visible geometry as its state
   updates. It scrolls inside itself only where its task needs a region kept in view
   while its contents move, or for a live stream, and then declares
@@ -553,7 +553,7 @@ over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` af
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
 source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
-its module lazily via `Component.lazy` (showing `inert` authored children while the
+its module lazily via `Component.lazy` (inert, showing its authored children, while the
 module or initial page data loads), and wraps its inner view. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`

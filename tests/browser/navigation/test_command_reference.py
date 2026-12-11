@@ -1383,14 +1383,16 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     expect(page.locator("#external")).not_to_have_attribute("open", "")
 
 
+@pytest.mark.parametrize("updates", [False, True], ids=["plain", "page-updates-entry"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_going_back_under_the_reference_lands_where_going_back_does(
-    request, serve, engine
+    request, serve, engine, updates
 ):
     """Going back in the browser's history while the reference stands moves the user
     to the place they came from, so the reference closes once the step has gone
     through, and the step shows the earlier thread at its address, as it does with no
-    reference open. No pick then runs a command meant for the place they left."""
+    reference open. No pick then runs a command meant for the place they left, also
+    where the page's own handler updates the entry as the step goes."""
     url = serve(NOTED_PAGE)
     first, second = (
         append_carried_log_record(
@@ -1400,6 +1402,15 @@ def test_going_back_under_the_reference_lands_where_going_back_does(
         for text in ("The first thought.", "The second thought.")
     )
     page = open_page(request.getfixturevalue(engine), url)
+    if updates:
+        # Once the step back has committed, while Leaf still lands it.
+        page.evaluate(
+            """() => navigation.addEventListener('currententrychange', (event) => {
+              if (event.navigationType === 'traverse')
+                queueMicrotask(() => navigation.updateCurrentEntry(
+                  { state: navigation.currentEntry.getState() }));
+            })"""
+        )
     open_panel_thread(page, first)
     reference = page.locator(".lf-command-reference")
     shown = page.locator(PANEL_THREAD)

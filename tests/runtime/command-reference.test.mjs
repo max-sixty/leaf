@@ -75,6 +75,7 @@ const opening = (facts = {}, read = {}) => ({
   captured: {
     ...readings,
     origin: null,
+    entry: null,
     close: false,
     ...read,
   },
@@ -172,6 +173,7 @@ test("a press closes the reference and runs the declaration it listed, from wher
       run: "page.align",
       place: toolbar,
       returnTo: null,
+      entry: null,
     });
     // A second press while it closes runs nothing.
     s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
@@ -189,6 +191,7 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
       run: null,
       place: null,
       returnTo: null,
+      entry: null,
     });
     s.resolve(CloseReference, Component.noop);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });

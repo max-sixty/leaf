@@ -39,11 +39,12 @@
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
    runs there in the same task, only where its id still reaches a declaration on the
-   place it was listed for; one that doesn't opens the reference again, saying so. A
-   navigation under the reference that goes through, as the browser's Back, moves the
-   place it lists for, so it closes and leaves the navigation to place the user, a rare
-   path the user takes in at a glance. The dialog's `close` event,
-   whether the reference closed it or the browser did, ends the opening.
+   place it was listed for; one that doesn't opens the reference again, saying so. The
+   reference describes the history entry it opened on: once a navigation under it, as
+   the browser's Back, settles on another, it closes and leaves the navigation to place
+   the user, a rare path the user takes in at a glance, and a pick made after the entry
+   changed runs nothing. The dialog's `close` event, whether the reference closed it or
+   the browser did, ends the opening.
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
    line under the search shows it in place of the title for the row ↑↓ chooses, so the
@@ -572,9 +573,9 @@ const HeldSchema = strictRef<WorkingPlace>(
  *  they stood (`returnTo`), and what the reference read as it opened (`captured`): with
  *  quick shortcuts on and off, the catalog and the place each listed command runs on
  *  (`places`, dispatch.js, `pressReading`); where the user stood (`origin`), which a
- *  picked command runs from, and whether a
- *  passage the user holds keeps the selection (`close`, which starts them on Close
- *  rather than in the search). */
+ *  picked command runs from; the history entry they stood on (`entry`), which the
+ *  reference describes; and whether a passage the user holds keeps the selection
+ *  (`close`, which starts them on Close rather than in the search). */
 const ReferenceOpeningSchema = Schema.Struct({
   key: Schema.Number,
   query: Schema.String,
@@ -586,11 +587,15 @@ const ReferenceOpeningSchema = Schema.Struct({
       on: ReadingSchema,
       off: ReadingSchema,
       origin: Schema.NullOr(ElementRefSchema),
+      entry: Schema.NullOr(Schema.String),
       close: Schema.Boolean,
     }),
   ),
 });
 export type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
+
+// The key of the history entry the user stands on, which a navigation changes.
+const entryKey = () => window.navigation.currentEntry?.key ?? null;
 
 /** The reference's opening while it stands open, null while it doesn't. The document's
  *  root draws `CommandReference` from it (document-root.js). */
@@ -661,8 +666,8 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   ToggledQuickShortcuts: { checked: Schema.Boolean },
   // Escape, Close or a press on the backdrop.
   Dismissed: {},
-  // A navigation under the reference took the user to another place.
-  Navigated: {},
+  // A navigation under the reference settled, on the history entry `entry`.
+  Navigated: { entry: Schema.NullOr(Schema.String) },
   // The dialog closed: by the draw that closes it, or by the browser itself.
   Closed: {},
 });
@@ -706,7 +711,9 @@ export class CaptureReference extends UiCommand.Service<CaptureReference>()(
  *  Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
  *  its id still reaches a declaration on `place`, the place it was listed for; one that
- *  doesn't opens the reference again, saying so. */
+ *  doesn't opens the reference again, saying so. Where the user no longer stands on
+ *  `entry`, the history entry the reference opened on, a navigation has placed them
+ *  since: it closes, running nothing and handing nothing back. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
   {
@@ -715,6 +722,7 @@ export class CloseReference extends UiCommand.Service<CloseReference>()(
       run: Schema.NullOr(Schema.String),
       place: Schema.NullOr(PlaceSchema),
       returnTo: Schema.NullOr(ElementRefSchema),
+      entry: Schema.NullOr(Schema.String),
     },
   },
 ) {}
@@ -749,6 +757,7 @@ export const commandReferenceLayer = Layer.mergeAll(
               on,
               off,
               origin: at && at !== document.body ? at : null,
+              entry: entryKey(),
               close: Boolean(pageSelection()),
             },
           });
@@ -758,19 +767,20 @@ export const commandReferenceLayer = Layer.mergeAll(
   CloseReference.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      return ({ land, run, place, returnTo }) =>
+      return ({ land, run, place, returnTo, entry }) =>
         Effect.gen(function* () {
           const refs = yield* Renderer.Refs;
           const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
+          const stays = entryKey() === entry;
           closeLayer(
             () => {
               if (currentLocationIn((atom) => registry.get(atom), dialog))
                 blurFocused();
               repaint();
             },
-            () => handBack(land),
+            () => stays && handBack(land),
           );
-          if (run !== null && !executeCommand(run, place ?? undefined))
+          if (stays && run !== null && !executeCommand(run, place ?? undefined))
             registry.update(
               referenceOpening,
               opening({
@@ -1072,6 +1082,7 @@ export const CommandReference = Html.component({
           run: entry.id,
           place: places.get(entry.id) ?? null,
           returnTo: returnTo ?? captured.origin,
+          entry: captured.entry,
         }),
       );
     },
@@ -1085,47 +1096,40 @@ export const CommandReference = Html.component({
       return $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
-            CloseReference.make({ land: back, run: null, place: null, returnTo: back }),
+            CloseReference.make({
+              land: back,
+              run: null,
+              place: null,
+              returnTo: back,
+              entry: captured?.entry ?? null,
+            }),
           );
     },
     // The navigation has placed the user, so the reference hands nothing back: closing
     // the modal returns focus to the control they stood on before it opened, as the
     // platform does.
-    Navigated: ($) => ($.model.closing ? $.model : $.evolve({ closing: true })),
+    Navigated: ($, { entry }) =>
+      $.model.closing || entry === $.props.opening.captured?.entry
+        ? $.model
+        : $.evolve({ closing: true }),
     // The dialog's `close`, which the draw that closes it brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
   },
-  // The reference lists what works where it opened, so a navigation under it, as the
-  // browser's Back, which moves the user to another place, closes it, rather than leave
-  // a pick to run on a place they have left. It closes once the navigation has gone
-  // through and its handlers have run, so they place the user with the page free of the
-  // modal. One the page cancels leaves the user where they were, and so does a replace
-  // or an update of the entry they stand on, which Leaf makes as they read; each keeps
-  // it.
+  // The reference lists what works on the history entry it opened on (`entry`), so a
+  // navigation under it that leaves the user on another, as the browser's Back, closes
+  // it, rather than leave a pick to run on a place they have left. It closes once the
+  // navigation has settled and its handlers have run, so they place the user with the
+  // page free of the modal. One the page cancels, or a replace or an update of the entry
+  // the user stands on, which Leaf makes as they read, leaves them on it and keeps the
+  // reference.
   subscriptions: () => [
     Subscription.make("CommandReference.navigated", [], () =>
       listenEvents<Msg>((send, signal) => {
-        let moving = false;
-        const { navigation } = window;
-        navigation.addEventListener(
-          "currententrychange",
-          ({ navigationType }) => {
-            moving = navigationType !== null && navigationType !== "replace";
-          },
-          { signal },
-        );
-        navigation.addEventListener(
-          "navigatesuccess",
-          () => {
-            if (moving) send(CommandReferenceMessage.Navigated());
-            moving = false;
-          },
-          { signal },
-        );
-        navigation.addEventListener("navigateerror", () => (moving = false), {
-          signal,
-        });
+        const settled = () =>
+          send(CommandReferenceMessage.Navigated({ entry: entryKey() }));
+        window.navigation.addEventListener("navigatesuccess", settled, { signal });
+        window.navigation.addEventListener("navigateerror", settled, { signal });
       }),
     ),
   ],

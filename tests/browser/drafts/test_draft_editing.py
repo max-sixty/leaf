@@ -669,8 +669,10 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
 # One line per inline shaping or external-mark mechanism: external links and bare
 # autolinks before punctuation (two external links on one paragraph also cover typing
 # inside the second without splitting its mark), kerning across hidden link/strike/escape
-# delimiters, HTML entities, and media-only or empty external links.
+# delimiters, HTML entities, media-only or empty external links, and an empty ATX heading.
 GLYPH_PARITY_DRAFT = """Opening anchor line.
+
+##
 
 External links: [P](https://example.com)., [sparkjoy](https://github.com/max-sixty/sparkjoy), which continues, and https://example.com/T. end.
 
@@ -690,12 +692,14 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
     """Every visible grapheme — letters and punctuation alike — keeps its position and
     advance width across view and edit mode on both Chromium and Firefox, covering
     external links before punctuation, hidden delimiter and entity kerning, media-only
-    and empty external links, and typing inside one of two external links on a line."""
+    and empty external links, empty ATX headings, trailing backslashes before bare
+    lines, and truthful carets at the end of revealed external links."""
     url = serve(
         leaf_page(
             "Draft glyph parity",
             "<h1>Draft glyph parity</h1>"
-            f'<lf-draft id="parity"><pre>{html.escape(GLYPH_PARITY_DRAFT)}</pre></lf-draft>',
+            f'<lf-draft id="parity"><pre>{html.escape(GLYPH_PARITY_DRAFT)}</pre></lf-draft>'
+            '<lf-draft id="bare-slash"><pre> \n- line\\\n  </pre></lf-draft>',
         )
     )
     context = request.getfixturevalue(engine).new_context()
@@ -706,52 +710,74 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
     )
     page = open_page(None, url, context=context, init_script=MARGIN_EDITOR_ROOTS)
 
+    for draft_id in ("bare-slash", "parity"):
+        draft = page.locator(f"#{draft_id}")
+        draft.locator(".lf-draft-body img").evaluate_all(
+            "images => Promise.all(images.map(image => image.decode()))"
+        )
+        rendered(page)
+        drawn = draft.evaluate(DRAWN_GLYPHS)
+        saved_boxes = draft.evaluate(DRAFT_BOXES)
+
+        draft.hover()
+        draft_control(page, "edit", draft_id).click()
+        editor = draft.locator("leaf-text")
+        expect(editor).to_be_focused()
+        page.wait_for_function(
+            "draft => [...window.marginEditorRoots.get(draft.querySelector("
+            "'leaf-text')).querySelectorAll('img.lf-md-picture')].every(i => i.complete)",
+            arg=draft.element_handle(),
+        )
+        rendered(page)
+        reopened_end = draft.evaluate(DRAWN_GLYPHS)
+        opened_boxes = draft.evaluate(DRAFT_BOXES)
+        editor.evaluate("field => field.setSelectionRange(0, 0)")
+        rendered(page)
+        reopened_start = draft.evaluate(DRAWN_GLYPHS)
+
+        assert drawn["glyphs"]
+        assert moved_glyphs(drawn, reopened_end, reopened_start) == []
+        # `bare-slash` ends with a whitespace-only line (`"  "`), which collapses in
+        # saved HTML while the editor keeps a row for the caret.
+        assert (
+            draft_box_parity_diffs(
+                saved_boxes,
+                opened_boxes,
+                check_height=draft_id != "bare-slash",
+            )
+            == []
+        )
+        if draft_id != "parity":
+            page.keyboard.press("Escape")
+            rendered(page)
+
     draft = page.locator("#parity")
-    draft.locator(".lf-draft-body img").evaluate_all(
-        "images => Promise.all(images.map(image => image.decode()))"
-    )
-    rendered(page)
-    drawn = draft.evaluate(DRAWN_GLYPHS)
-    saved_boxes = draft.evaluate(DRAFT_BOXES)
-
-    draft_control(page, "edit", "parity").click()
     editor = draft.locator("leaf-text")
-    expect(editor).to_be_focused()
-    page.wait_for_function(
-        "draft => [...window.marginEditorRoots.get(draft.querySelector("
-        "'leaf-text')).querySelectorAll('img.lf-md-picture')].every(i => i.complete)",
-        arg=draft.element_handle(),
-    )
-    rendered(page)
-    reopened_end = draft.evaluate(DRAWN_GLYPHS)
-    opened_boxes = draft.evaluate(DRAFT_BOXES)
-    editor.evaluate("field => field.setSelectionRange(0, 0)")
-    rendered(page)
-    reopened_start = draft.evaluate(DRAWN_GLYPHS)
-
-    assert drawn["glyphs"]
-    assert moved_glyphs(drawn, reopened_end, reopened_start) == []
-    assert draft_box_parity_diffs(saved_boxes, opened_boxes) == []
-
-    # Typing inside the second of two external links on one paragraph keeps one
-    # `part="lf-external-mark"` span per external link and a truthful caret.
-    marks_before = draft.evaluate(
+    # Every non-empty external link draws one mark while the caret is away or inside
+    # its words; only at the exact end of its words (where Firefox would draw the caret
+    # after `::after`) does its mark hide so the caret stays truthful on both engines.
+    mark_count = (
         "d => window.marginEditorRoots.get(d.querySelector('leaf-text'))"
         ".querySelectorAll('[part=\"lf-external-mark\"]').length"
     )
-    pos = editor.evaluate("field => field.value.indexOf('sparkjoy') + 7")
-    editor.evaluate("(field, at) => field.setSelectionRange(at, at)", pos)
+    marks_away = draft.evaluate(mark_count)
+    inside = editor.evaluate("field => field.value.indexOf('sparkjoy') + 7")
+    editor.evaluate("(field, at) => field.setSelectionRange(at, at)", inside)
     rendered(page)
+    assert draft.evaluate(mark_count) == marks_away
     assert caret_truthful_probe(page, draft) is None
-    page.keyboard.type("Z")
+    for offset in (
+        "field => field.value.indexOf('sparkjoy') + 'sparkjoy'.length",
+        "field => field.value.indexOf('https://example.com/T') + 'https://example.com/T'.length",
+    ):
+        pos = editor.evaluate(offset)
+        editor.evaluate("(field, at) => field.setSelectionRange(at, at)", pos)
+        rendered(page)
+        assert draft.evaluate(mark_count) == marks_away - 1
+        assert caret_truthful_probe(page, draft) is None
+    editor.evaluate("field => field.setSelectionRange(0, 0)")
     rendered(page)
-    assert (
-        draft.evaluate(
-            "d => window.marginEditorRoots.get(d.querySelector('leaf-text'))"
-            ".querySelectorAll('[part=\"lf-external-mark\"]').length"
-        )
-        == marks_before
-    )
+    assert draft.evaluate(mark_count) == marks_away
     page.keyboard.press("Escape")
 
 

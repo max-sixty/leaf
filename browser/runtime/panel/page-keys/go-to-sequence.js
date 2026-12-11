@@ -718,6 +718,21 @@ export function createGoToSequence({
           candidate.kind === "Field"
             ? fieldAnchor(member, rect)
             : (drawnBox(face ?? member, rect) ?? rect);
+        // The chip hangs off this corner, so the user must see it too: a cover can leave a
+        // wide member's middle in view and hide where its words and chip stand. Asked a
+        // step in, inside a round member's shape, no more than 8px so a tall field is
+        // asked near its corner.
+        const step = Math.min(
+          8,
+          0.3 * Math.min(rect.right - rect.left, rect.bottom - rect.top),
+        );
+        const corner = {
+          left,
+          top,
+          right: Math.min(left + 2 * step, rect.right),
+          bottom: Math.min(top + 2 * step, rect.bottom),
+        };
+        if (!placement.exposes(member, corner, candidate.exposure)) continue;
         seen.add(member);
         const named = namedKey(member, candidate.presses);
         found.push({ ...candidate, order, rect, at: { left, top }, named });

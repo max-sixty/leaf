@@ -202,6 +202,59 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
     expect(prepare).to_be_in_viewport()
 
 
+def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
+    """A wide control or field whose start corner sits beneath a covering surface wears
+    no Go-to chip on top of that surface, even while its centre stays uncovered; a round
+    control with no inner words over non-ancestor content keeps its chip, and widening
+    the window clear of the cover restores the wide targets' chips."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "covered chip corners",
+                """
+<h1>Covered chip corners</h1>
+<lf-toc id="contents"></lf-toc>
+<section>
+  <h2>First</h2>
+  <details><summary id="wide-fold">Settled</summary><p>Detail.</p></details>
+  <input id="wide-field" type="text" placeholder="Add another option..." />
+  <div class="stage">
+    <p class="under">Underlying prose beneath the round control's corner.</p>
+    <button id="round-btn" type="button" aria-label="Choose"></button>
+  </div>
+</section>
+<div style="height: 700px"></div>
+<section><h2>Second</h2><p>More prose.</p></section>
+""",
+                head="""<style>
+  #wide-fold { display: block; width: 100%; }
+  #wide-field { display: block; width: 100%; box-sizing: border-box; }
+  .stage { position: relative; margin-top: 12px; }
+  .under { margin: 0; padding: 12px; }
+  #round-btn {
+    position: absolute; top: 4px; right: 12px;
+    width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  }
+</style>""",
+                layout="column",
+            )
+        ),
+    )
+    resized(page, 960, 760)
+    page.keyboard.press("g")
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-kind="Link"]')).to_have_count(3)
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="round-btn"]')).to_have_count(1)
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(0)
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(0)
+
+    page.keyboard.press("Escape")
+    resized(page, 1440, 900)
+    page.keyboard.press("g")
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
+
+
 def test_generated_hints_fit_the_visible_screen(browser, serve):
     """Every opaque route's chip fits at viewport edges, including one cut by the
     window's top. A link showing one pixel at the foot, where the panel's band leaves

@@ -2136,6 +2136,7 @@ function checkStepInvariants({
     // Deleting a selection that cuts partway through markup follows source/first-block rules.
     if (info.selected) return;
     // Check R3: exact non-whitespace character + format conservation.
+    let trailingBreak = false;
     if (!sameStream(streamBefore, streamAfter)) {
       const diff = streamDiff(streamBefore, streamAfter);
       const autolinkChanged =
@@ -2149,7 +2150,7 @@ function checkStepInvariants({
         sameChars(streamBefore, streamAfter) &&
         diff.inserted.every((c) => c.fmt === "pre");
       // Trailing `\\\n` at EOF renders literal `\` until Return resolves the break (`field-editor-reading.ts`).
-      const trailingBreak =
+      trailingBreak =
         was.endsWith("\\\n") &&
         diff.inserted.length === 0 &&
         diff.removed.length === 1 &&
@@ -2178,8 +2179,13 @@ function checkStepInvariants({
         );
       }
     }
-    // Check R5: shown caret offset unchanged (Return inside an inline span/heading may move past it).
-    if (posBefore !== posAfter && !info.inInlineSpan && !info.isHeadingLine) {
+    // Check R5: shown caret offset unchanged (Return inside an inline span/heading may move past it;
+    // resolving a trailing `\\\n` drops its previously literal `\`).
+    if (
+      posBefore !== (trailingBreak ? posAfter + 1 : posAfter) &&
+      !info.inInlineSpan &&
+      !info.isHeadingLine
+    ) {
       recordFailure(
         `R5 ${key} caret offset`,
         `${label}: before=${posBefore} after=${posAfter} now=${JSON.stringify(now)}`,
@@ -2238,7 +2244,7 @@ function checkStepInvariants({
           `${label}: removed=${JSON.stringify(diff.removed)} inserted=${JSON.stringify(diff.inserted)} now=${JSON.stringify(now)}`,
         );
       }
-      if (posAfter !== posBefore + 1 && !besidePunct) {
+      if (posAfter !== (trailingBreak ? posBefore : posBefore + 1) && !besidePunct) {
         recordFailure("R5 type-word caret", `${label}: ${posBefore} -> ${posAfter}`);
       }
     } else if (

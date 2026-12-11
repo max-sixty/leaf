@@ -3262,7 +3262,11 @@ _CARET_PROBE = """async (draft, { phase, lineFrom = null, col = 0 } = {}) => {
       node = node.childNodes[offset];
       offset = 0;
     }
-    if (node.nodeType === 3 && offset < node.data.length) {
+    if (
+      node.nodeType === 3 &&
+      offset < node.data.length &&
+      view.posAtDOM(node, offset) === pos
+    ) {
       const range = document.createRange();
       range.setStart(node, offset);
       range.setEnd(node, offset + 1);
@@ -3465,7 +3469,18 @@ DRAWN_GLYPHS = """async (draft) => {
       ]);
     }
   }
-  return { glyphs, scroll: editor?.scrollTop ?? 0, reveals };
+  const lines = editor ? [...root.querySelectorAll('.cm-line')] : [];
+  const firstHeight = lines[0]?.getBoundingClientRect().height ?? 0;
+  const lastHeight = lines.at(-1)?.getBoundingClientRect().height ?? 0;
+  const caretHeight = caretLine?.getBoundingClientRect().height ?? 0;
+  return {
+    glyphs,
+    scroll: editor?.scrollTop ?? 0,
+    reveals,
+    firstHeight,
+    lastHeight,
+    caretHeight,
+  };
 }"""
 
 
@@ -3479,12 +3494,20 @@ def moved_glyphs(drawn, reopened_end, reopened_start):
     line-end punctuation even when no word follows it."""
     pos_tolerance = 0.35
     width_tolerance = 0.15
+    # Revealing inline markup on line 0 during `reopened_start` can wrap (or unwrap)
+    # line 0 compared to its unrevealed height in `reopened_end`, shifting every later
+    # line uniformly by that height change.
+    start_shift = (
+        reopened_start["caretHeight"] - reopened_end["firstHeight"]
+        if reopened_start["caretHeight"]
+        else 0.0
+    )
     end_map = {
-        at: (glyph, left, top, width, aside, reopened_end["scroll"])
+        at: (glyph, left, top, width, aside, reopened_end["scroll"], 0.0)
         for glyph, at, left, top, width, aside in reopened_end["glyphs"]
     }
     start_map = {
-        at: (glyph, left, top, width, aside, reopened_start["scroll"])
+        at: (glyph, left, top, width, aside, reopened_start["scroll"], start_shift)
         for glyph, at, left, top, width, aside in reopened_start["glyphs"]
     }
     moved = []
@@ -3503,8 +3526,8 @@ def moved_glyphs(drawn, reopened_end, reopened_start):
                 (glyph, at, [round(x, 2), round(y, 2), round(w, 2)], "missing")
             )
             continue
-        _, left, top, width, aside, scroll = match
-        top += scroll
+        _, left, top, width, aside, scroll, shift = match
+        top += scroll - shift
         if not aside and (
             abs(left - x) > pos_tolerance
             or abs(top - y) > pos_tolerance

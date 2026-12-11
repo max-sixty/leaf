@@ -184,6 +184,12 @@ leaf-text.lf-fab-input,
 .lf-msg-text blockquote[data-lf-gap] {
   padding-block: 0;
 }
+/* An empty ATX heading (`#` or `##`) draws as one heading-height row in the
+   rewrite field; keep that height in the rendered message so opening a rewrite
+   moves nothing (matching `draft.css`). */
+.lf-msg-text :is(h1, h2, h3, h4, h5, h6):empty {
+  min-block-size: 1lh;
+}
 /* A block of HTML an agent wrote stands a line below what it follows, as the blank line
    it is written after would stand a Markdown block, so a table between two paragraphs
    stands as far from each. */

@@ -139,7 +139,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 }
 /* The mark after a link that leaves the page, on the page and in a field, where it
    follows the link's words on their last line
-   (annotations/composing/field-editor-preview.js, `externalMark`). It is the padding
+   (annotations/composing/field-editor-preview.js, `externalLink`). It is the padding
    of an empty inline box at the link's end. Line breaks fall between characters, and an empty inline box
    adds none, so the mark stays on the line of the link's last character; an
    inline-block would allow a break on each side of it (CSS Text 3, "Line Breaking

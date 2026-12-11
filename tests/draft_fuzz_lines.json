@@ -46,5 +46,16 @@
   "# A ![link](/long-target) B",
   ">     A\n>     \n>     B",
   "> - Item\n>\n>       A\n>       \n>       B",
-  "https://foo.net/a/b tail"
+  "https://foo.net/a/b tail",
+  "See [sparkjoy](https://example.com/sj), now.",
+  "T[o](#sec) and [replay](#sec), then [P](#sec).",
+  "~~stray~~, and V\\. with y\\, here.",
+  "V&rsquo;s &ldquo;A&rdquo;, T&rsquo;s.",
+  "> Quoted *y*, end.",
+  "## [sparkjoy](https://example.com), sub",
+  "| [sparkjoy](https://example.com), | 42 |",
+  "- [x] done with [sparkjoy](https://example.com),",
+  "Rate $`\\alpha`$, next.",
+  "https://example.com/way, tail",
+  "See [![alt](/p.png)](https://example.com), tail."
 ]

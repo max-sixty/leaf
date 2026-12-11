@@ -18,7 +18,7 @@ import {
   formulasReady,
   loadFormulas,
 } from "../../readings/formulas.js";
-import { opensElsewhere } from "../../base/links.js";
+import { hasExternalMarkContent, opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
@@ -222,28 +222,32 @@ export function createFieldPreview(
       return false;
     }
   }
-  // The mark after a link that leaves the page, which the page's rule draws through
-  // the part (surfaces.css) after the link's words on their last line, as the page
-  // draws it after the link's last character. A widget would stand in a box of its
-  // own, and the buffer CodeMirror puts after it lets Chromium hang the mark past the
-  // line's end where the page wraps the link onto the next line. It and the link's
-  // mark are inclusive so that each wraps a character an entity names at the words'
-  // ends (`Spelled`), whose replacement a mark that ends at its end would stop inside.
-  const externalMark = Decoration.mark({
-    class: "lf-external-mark",
+  // External links combine `.lf-md-link` and `part="lf-external-mark"` into one mark
+  // decoration on their last line. Keeping them in one mark avoids overlapping
+  // equal-side marks that CodeMirror can invert and split when another link precedes
+  // it on the same line, and lets the icon inherit `.lf-md-link`'s colour. Both
+  // `link` and `externalLink` are inclusive so they wrap trailing `Spelled` entities.
+  const externalLink = Decoration.mark({
+    class: "lf-md-link",
     attributes: { part: "lf-external-mark" },
     inclusive: true,
   });
-  // The character an entity names, where the message shows it.
+  // The character an entity names, where the message shows it. An entity widget
+  // (`noBuffer: true`) reveals its source whenever the caret touches either end, so it
+  // omits CodeMirror's `cm-widgetBuffer` images (which break kerning on pairs like
+  // `“A”` and `V’s`); file-mode soft-break joints (`Spelled(" ")`) stay beside the
+  // caret and keep their buffers.
   class Spelled extends WidgetType {
 
 
-    constructor(shown        ) {
+
+    constructor(shown        , noBuffer          = false) {
       super();
       this.shown = shown;
+      this.noBuffer = noBuffer;
     }
     eq(other         ) {
-      return other.shown === this.shown;
+      return other.shown === this.shown && other.noBuffer === this.noBuffer;
     }
     toDOM() {
       const words = document.createElement("span");
@@ -378,7 +382,21 @@ export function createFieldPreview(
       if (deco === hide && state.doc.sliceString(from, to).includes("\n")) deco = dim;
       out.push(deco.range(from, to));
     };
-    for (const placement of placed) {
+    // Whether a link takes the external mark, by the view's rule (`base/links.ts`).
+    const linkHasWords = (at        , limit        ) => {
+      const children                               = [];
+      for (let i = at + 1; i < placed.length && placed[i] .from < limit; i++) {
+        const inner = placed[i] ;
+        if (inner.token.type === "image" && inner.words === "")
+          children.push({ tag: "img" });
+        else if (inner.token.type === "text") children.push(inner.words ?? "");
+        else if (inner.token.type !== "softbreak" && inner.token.type !== "hardbreak")
+          children.push({ tag: inner.token.type });
+      }
+      return hasExternalMarkContent(children);
+    };
+    for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
+      const placement = placed[placedIndex] ;
       const { token, from, to, content, spelled, words: said } = placement;
       const item = items.get(placement);
       if (!DRAWN.has(token.type)) continue;
@@ -401,7 +419,8 @@ export function createFieldPreview(
         if (state.doc.sliceString(a, b).endsWith(shown))
           add(a, b - shown.length, revealed ? dim : hide);
         else if (revealed) add(a, b, dim);
-        else out.push(Decoration.replace({ widget: new Spelled(shown) }).range(a, b));
+        else
+          out.push(Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b));
       }
       const words                               =
         token.type === "code_inline" ? shownSpan(state, placement) : content;
@@ -427,10 +446,12 @@ export function createFieldPreview(
           token.type === "link_open" &&
           typeof token.lfSource?.url === "string"
         ) {
-          add(words[0], words[1], link);
-          if (opensElsewhere(token.lfSource.url)) {
-            const last = state.doc.lineAt(words[1]).from;
-            add(Math.max(words[0], last), words[1], externalMark);
+          if (opensElsewhere(token.lfSource.url) && linkHasWords(placedIndex, words[1])) {
+            const last = Math.max(words[0], state.doc.lineAt(words[1]).from);
+            add(words[0], last, link);
+            add(last, words[1], externalLink);
+          } else {
+            add(words[0], words[1], link);
           }
         }
         add(from, words[0], syntax);

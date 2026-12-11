@@ -500,7 +500,12 @@ export function markdownSourceOffset(
       // word never lands in a tag's attribute or a comment. A caret where markup
       // stands between two characters takes the side of the text it is in: the next
       // character's at a text's start, else the previous one's.
-      const drawn = token.type === "html_block" && htmlText(source.slice(begin, to));
+      const drawn =
+        token.type === "html_block"
+          ? htmlText(source.slice(begin, to))
+          : placed.spelled?.length
+            ? spelledText(source, begin, to, placed.spelled)
+            : false;
       const text = drawn ? drawn.text : source.slice(begin, to);
       const place = (index: number) =>
         begin +
@@ -514,13 +519,8 @@ export function markdownSourceOffset(
       let index = 0;
       let tokenAt = start;
       for (const run of alignText(text, words, characters, Infinity)) {
-        // A caret before an escaped first character stands before its backslash, which
-        // a key there would split from the character.
-        if (run.kind === "delete") {
-          if (aim === tokenAt && placed.spelled?.some(([a]) => a === place(index)))
-            return place(index);
-          index += run.text.length;
-        } else {
+        if (run.kind === "delete") index += run.text.length;
+        else {
           if (aim <= tokenAt + run.text.length)
             return place(index + (run.kind === "same" ? aim - tokenAt : 0));
           tokenAt += run.text.length;
@@ -533,6 +533,41 @@ export function markdownSourceOffset(
     sourceEnd = to;
   }
   return sourceEnd;
+}
+
+// The words an inline token draws once its escapes and entities (`placed.spelled`)
+// resolve, with each drawn character's start and end offset from `begin`, so aligning
+// `words` against source never matches a character inside an entity's spelling (as the
+// `s` in `sparkjoy&rsquo;s` would against `&rsquo;`).
+function spelledText(
+  source: string,
+  begin: number,
+  to: number,
+  spelled: readonly [number, number, string][],
+): { text: string; starts: number[]; ends: number[] } {
+  let text = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let at = begin;
+  const plain = (until: number) => {
+    for (; at < until; at++) {
+      text += source.charAt(at);
+      starts.push(at - begin);
+      ends.push(at + 1 - begin);
+    }
+  };
+  for (const [a, b, shown] of spelled) {
+    if (a < at || b > to) continue;
+    plain(a);
+    for (let i = 0; i < shown.length; i++) {
+      text += shown.charAt(i);
+      starts.push(a - begin);
+      ends.push(b - begin);
+    }
+    at = b;
+  }
+  plain(to);
+  return { text, starts, ends };
 }
 
 // How a span of HTML source reads: markup, which draws no words (a comment, a tag, whose

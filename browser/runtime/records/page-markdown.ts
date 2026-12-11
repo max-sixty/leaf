@@ -2,6 +2,7 @@
    dialect renders (lib/markdown.js), and the passes that render the words the composed
    registry declares Markdown. The dialect itself reads nothing of the page's. */
 import { opensElsewhere } from "../base/links.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { describeFailure } from "../lib/exception.js";
 import { loadMarkdown, markdownReady, paintMarkdown } from "../lib/markdown.js";
@@ -16,13 +17,15 @@ import type { WidgetDeclaration } from "../../types/contract.js";
  * (media.js, `scopedMediaUrl`), and its picture is a press that opens the media viewer.
  * Markdown can't say where a link opens, so a link that leaves the page opens in a new
  * tab, and the page, and the thread the reader followed the link from, stay open where
- * they were. */
+ * they were. External links carry `data-lf-external` in the rendered HTML rather than
+ * waiting for `watchNativeContent`, so Chromium shapes trailing text beside the `::after`
+ * mark on first layout instead of keeping stale kerning across it. */
 export const pageLinks: MarkdownLinks = {
   link: (href) =>
     isCanonicalMediaUrl(href)
       ? { href: scopedMediaUrl(href) }
       : opensElsewhere(href)
-        ? { target: "_blank" }
+        ? { target: "_blank", [RUNTIME_PAINT_ATTRIBUTE.external]: "" }
         : undefined,
   picture: (image) => {
     const href = image.getAttribute("src");

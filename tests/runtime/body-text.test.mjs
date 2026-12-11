@@ -136,6 +136,21 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
         source,
       );
   }
+  // Characters adjacent to an entity map past the entity's spelling rather than matching
+  // letters inside it (such as `s` inside `&rsquo;`).
+  {
+    const source = "sparkjoy&rsquo;s &ldquo;A&rdquo;";
+    const body = document.createElement("div");
+    paintMarkdown(body, source);
+    const node = body.querySelector("p").firstChild;
+    assert.equal(node.data, "sparkjoy\u2019s \u201cA\u201d");
+    assert.equal(markdownSourceOffset(body, source, node, 8, false), 8);
+    assert.equal(markdownSourceOffset(body, source, node, 9, false), 15);
+    assert.equal(markdownSourceOffset(body, source, node, 10, false), 16);
+    assert.equal(markdownSourceOffset(body, source, node, 12, false), 24);
+    assert.equal(markdownSourceOffset(body, source, node, 13, false), 25);
+    assert.equal(markdownSourceOffset(body, source, node, 14, false), 32);
+  }
 });
 
 test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds its source", async () => {

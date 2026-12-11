@@ -656,6 +656,59 @@ test("stages put one inside another in one task are looked in once", () => {
   document.body.replaceChildren();
 });
 
+// A widget may move a row out of itself, strip its marks and give it other words, all
+// in one task, into a container that stands or one it makes for it. The widget the row
+// left is presented again, so a comment on the row leaves the words it no longer
+// holds, and two such rows from two widgets ask for one presentation.
+test("rows moved out of their widgets, stripped and rewritten in one task present those widgets once", async () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  let presented = 0;
+  createDataProjection({
+    invalidateDom() {
+      presented += 1;
+    },
+  });
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  for (const into of ["standing", "made"]) {
+    document.body.innerHTML =
+      '<main><lf-marked id="one"></lf-marked><lf-marked id="two"></lf-marked>' +
+      '<div id="plain"></div></main>';
+    const widgets = [...document.querySelectorAll("lf-marked")];
+    const rows = widgets.map((widget) => {
+      const row = document.createElement("p");
+      row.textContent = `Row of ${widget.id}`;
+      mark(row, datumMarks("a", null));
+      widget.append(row);
+      return row;
+    });
+    await tick();
+    document.body.setAttribute("data-lf-presented", "");
+    presented = 0;
+    const plain = document.querySelector("#plain");
+    for (const row of rows) {
+      const container =
+        into === "made" ? plain.appendChild(document.createElement("div")) : plain;
+      container.append(row);
+      row.removeAttribute("data-lf-datum");
+      row.removeAttribute("data-lf-projection");
+      row.textContent = "Other words";
+    }
+    await tick();
+    assert.deepEqual(
+      {
+        found: widgets.map((widget) => projectedDatum(widget, "a")),
+        presented,
+      },
+      { found: [null, null], presented: 1 },
+      into,
+    );
+    document.body.removeAttribute("data-lf-presented");
+  }
+  document.body.replaceChildren();
+});
+
 // The page presents a draw it shows at once. Draws in boxes the reader hasn't opened,
 // such as the documents in a page's closed tabs, which draw one a task once the page has
 // presented, are presented together once the page's arrivals land, and the page reads

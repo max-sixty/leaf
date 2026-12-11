@@ -1981,20 +1981,28 @@ const pageVersion = version(catchUpReading);
 // comes or goes, as itself or among what came or went, the declared shadow stages
 // there included (`dataUnder`).
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
-// Where `node`, come or gone, changed a widget's data: the widgets under it, itself
-// included, whose tags declare bound data, found in one visit of its tree and the
-// declared stages under it; null where it holds no item at all.
-function dataUnder(node: Element) {
+// Where `node`, come or gone, changed a widget's data, found in one visit of its tree
+// and the declared stages under it: the widgets under it, itself included, whose tags
+// declare bound data, and every place anything under it came or went (`moved`); null
+// where it holds no item and nothing under it was one as the batch began, as an item
+// whose marks the batch changed (`marked`) may have been.
+function dataUnder(
+  node: Element,
+  moved: ReadonlyMap<Element, readonly Node[]>,
+  marked: ReadonlySet<Node>,
+) {
   let holds = false;
-  const owners: Element[] = [];
+  const places: Node[] = [];
   treesUnder(node, (element) => {
     holds ||=
-      element.hasAttribute("data-lf-datum") &&
-      element.hasAttribute("data-lf-projection");
-    if (registry[element.localName]?.inputs) owners.push(element);
+      marked.has(element) ||
+      (element.hasAttribute("data-lf-datum") &&
+        element.hasAttribute("data-lf-projection"));
+    if (registry[element.localName]?.inputs) places.push(element);
+    places.push(...(moved.get(element) ?? []));
     return stageOf(element);
   });
-  return holds ? owners : null;
+  return holds ? places : null;
 }
 // What holds `node` in the trees the data walk enters: its parent, or the host of the
 // declared stage it tops.
@@ -2051,9 +2059,11 @@ function hear(records: readonly MutationRecord[]) {
   let renaming = false;
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
-  // Where a widget's data items changed, and the elements that came or went with each
-  // place they came or went, a move both, which may hold some (`dataUnder`).
+  // Where a widget's data items changed, the items whose marks changed, and the
+  // elements that came or went with each place they came or went, a move both, which
+  // may hold some (`dataUnder`).
   const data = new Set<Node>();
+  const marked = new Set<Node>();
   const cameOrWent = new Map<Element, Node[]>();
   for (const record of records) {
     const { target } = record;
@@ -2061,12 +2071,17 @@ function hear(records: readonly MutationRecord[]) {
     if (
       record.type === "attributes" &&
       DATA_ATTRIBUTES.includes(record.attributeName ?? "")
-    )
+    ) {
       data.add(at);
+      marked.add(at);
+    }
     if (record.type === "childList")
-      for (const node of [...record.addedNodes, ...record.removedNodes])
-        if (isElement(node))
-          cameOrWent.set(node, [...(cameOrWent.get(node) ?? []), at]);
+      for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (!isElement(node)) continue;
+        const places = cameOrWent.get(node);
+        if (places) places.push(at);
+        else cameOrWent.set(node, [at]);
+      }
     if (renames(record) && !leafSurface(target)) renaming = true;
     if (
       renames(record) &&
@@ -2131,12 +2146,12 @@ function hear(records: readonly MutationRecord[]) {
   markSlots(arrived);
   // Looked under from the highest of them, across the stages the walk enters, so a
   // batch of nodes put one inside another costs what it holds rather than its square.
-  // The widgets under the highest, whose own changes it covers, changed too.
+  // The widgets under the highest, and the places what it covers came or went, changed
+  // too.
   const within = overOneOf(new Set(cameOrWent.keys()), dataParent);
-  for (const [node, ats] of cameOrWent) {
-    const owners = within(node) ? null : dataUnder(node);
-    if (!owners) continue;
-    for (const at of [...ats, ...owners]) data.add(at);
+  for (const node of cameOrWent.keys()) {
+    const places = within(node) ? null : dataUnder(node, cameOrWent, marked);
+    for (const place of places ?? []) data.add(place);
   }
   for (const batch of [addedIds, removedIds]) {
     if (!batch.size) continue;

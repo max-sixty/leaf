@@ -93,31 +93,27 @@ function doors() {
 }
 /** The presses that open a scope, each spelled as a key chip spells it: the steps of
  * the command whose press enters it (`opens`), or null where no command opens it. */
-function doorSteps(scope       , get          )                  {
+function doorSteps(scope       )                  {
   const entry = doors().find(({ opened }) => opened === scope);
-  return entry ? commandSteps(entry.door.id, get) : null;
+  return entry ? commandSteps(entry.door.id) : null;
 }
-const stepsBefore = (
-  scope                          ,
-  get          ,
-)                    =>
-  (scope && doorSteps(scope, get)) ?? word(get, scope?.sequence) ?? [];
+const stepsBefore = (scope                          )                    =>
+  (scope && doorSteps(scope)) ?? word(readAtom, scope?.sequence) ?? [];
 // The presses that reach a row, each spelled as a key chip spells it: a step is one
 // press, so a label's own words never split into steps.
-const stepsIn = (scope       , row         , get          )           =>
-  [...stepsBefore(scope, get), labelOf(get, row)].filter(Boolean);
+const stepsIn = (scope       , row         )           =>
+  [...stepsBefore(scope), labelOf(readAtom, row)].filter(Boolean);
 
 /** The complete shortcut one command advertises, each press a step as a key chip
  * spells it, for a presentation that draws a command as words with its keys
- * (base/page-controls.js, a row's `shortcut`), read through `get`, as the quick
- * shortcuts preference stands there. Empty for a command no key reaches. Resolved by
+ * (base/page-controls.js, a row's `shortcut`). Empty for a command no key reaches. Resolved by
  * command id rather than by row identity: a scope may carry another owner's command as a
  * row of its own — a `g` destination wraps the declaration it stands for — and the
  * shortcut the user presses is the one that scope prefixes. */
-export function commandSteps(id        , get           = readAtom)           {
+export function commandSteps(id        )           {
   for (const scope of pageScopes().filter((scope) => scope !== ELEMENTS))
     for (const row of scope.rows)
-      if (row.id === id && bindings(get, row).length) return stepsIn(scope, row, get);
+      if (row.id === id && bindings(readAtom, row).length) return stepsIn(scope, row);
   return [];
 }
 

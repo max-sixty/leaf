@@ -24,6 +24,7 @@ from render_harness import (
     tab_onto,
 )
 
+from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
@@ -1300,21 +1301,6 @@ def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
     assert many <= 8 * few + 8, (few, many)
 
 
-def test_going_back_under_the_reference_closes_it(browser, serve):
-    """The reference lists what works where it opened. Going back in the browser's
-    history while it stands moves the user somewhere else, so it closes, and no pick
-    can run a command meant for the place they left."""
-    page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
-    page.wait_for_url(re.compile(r"#second$"))
-    reference = page.locator(".lf-command-reference")
-    page.keyboard.press("?")
-    expect(reference).to_be_visible()
-    page.go_back()
-    page.wait_for_url(re.compile(r"#first$"))
-    expect(reference).to_be_hidden()
-
-
 def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
     """A row whose label names keys the quick shortcuts preference turns off shows the
     keys left to it, there and on opening again."""
@@ -1395,3 +1381,126 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     expect(reference).to_be_hidden()
     page.keyboard.press("Escape")
     expect(page.locator("#external")).not_to_have_attribute("open", "")
+
+
+def test_going_back_under_the_reference_lands_where_going_back_does(browser, serve):
+    """Going back in the browser's history while the reference stands moves the user
+    to the place they came from, so the reference closes and the step back lands them
+    as it would have with no reference open: the earlier thread shown, and focus where
+    that step puts it. No pick then runs a command meant for the place they left."""
+    url = serve(NOTED_PAGE)
+    first, second = (
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": text},
+        )["id"]
+        for text in ("The first thought.", "The second thought.")
+    )
+    page = open_page(browser, url)
+    open_panel_thread(page, first)
+    # From the reply box, Tab reaches a control beside it, where `t` is a key.
+    rendered(page)
+    page.keyboard.press("Tab")
+    reference = page.locator(".lf-command-reference")
+
+    def back_from_the_second(reference_open):
+        page.keyboard.press("t")
+        expect(
+            page.locator(f'{PANEL_THREAD}[data-lf-thread="{second}"]')
+        ).to_be_visible()
+        rendered(page)
+        if reference_open:
+            page.keyboard.press("?")
+            expect(reference).to_be_visible()
+        page.go_back()
+        expect(
+            page.locator(f'{PANEL_THREAD}[data-lf-thread="{first}"]')
+        ).to_be_visible()
+        expect(reference).to_be_hidden()
+        rendered(page)
+        return page.evaluate(
+            """() => {
+              const at = document.activeElement;
+              const views = [...document.querySelectorAll('.lf-fp-view')]
+                .filter((view) => view.checkVisibility())
+                .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null]);
+              return [location.search, views, at?.tagName ?? null,
+                at?.className ?? null, at?.closest('.lf-fp-view')?.dataset.lfThread ?? null];
+            }"""
+        )
+
+    plain = back_from_the_second(False)
+    under = back_from_the_second(True)
+    assert under == plain, (under, plain)
+    assert [event["kind"] for event in events_model.read_events(serve.page_dir)].count(
+        "resolve"
+    ) == 0
+
+
+def test_a_command_shows_the_key_that_presses_its_control_from_further_out(
+    browser, serve
+):
+    """A control that declares its press with no key of its own, inside a box that binds
+    the same press of that control to F8, lists the command with F8: pressing F8 there
+    presses the control, as picking the row does."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const box = document.createElement('div');
+          const button = document.createElement('button');
+          button.id = 'pressed';
+          button.textContent = 'Pressed';
+          window.ran = [];
+          button.addEventListener('click', () => window.ran.push('pressed'));
+          box.append(button);
+          document.querySelector('main').prepend(box);
+          setContributedCommands(box, { title: 'Outer box', rows: [
+            { id: 'test.press', keys: ['F8'], title: 'Press it', control: button },
+          ] });
+          setContributedCommands(button, { title: 'On the control', rows: [
+            { id: 'test.press', title: 'Press it', control: button },
+          ] });
+          button.focus();
+        }"""
+    )
+    page.keyboard.press("F8")
+    assert page.evaluate("() => window.ran") == ["pressed"]
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(
+        reference.locator('[role=option][data-lf-command="test.press"] kbd')
+    ).to_have_text(["F8"])
+    page.get_by_role("option", name=re.compile(r"^Press it\b")).click()
+    expect(reference).to_be_hidden()
+    assert page.evaluate("() => window.ran") == ["pressed", "pressed"]
+
+
+def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
+    browser, serve
+):
+    """A step back the page cancels leaves the user where they were, so the reference
+    stays open with the words typed into its search."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    page.evaluate(
+        """() => {
+          window.cancelled = 0;
+          navigation.addEventListener('navigate', (event) => {
+            if (event.navigationType === 'traverse' && event.cancelable) {
+              window.cancelled += 1;
+              event.preventDefault();
+            }
+          });
+        }"""
+    )
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("thread")
+    page.evaluate("() => history.back()")
+    page.wait_for_function("() => window.cancelled > 0")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    expect(search).to_have_value("thread")
+    assert page.evaluate("() => location.hash") == "#second"

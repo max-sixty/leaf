@@ -930,14 +930,15 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
     expect(inspect).to_have_attribute("data-activated", "1")
 
     # On the command's own control, the reference shows the one key of the command's
-    # own that still works there; once the nearer declaration goes, both work, and it
+    # own that still works there, beside the obligation's digit, which presses the same
+    # control; once the nearer declaration goes, both of its own keys work, and it
     # wears the command's keycap override for them, its contextual and intrinsic
     # bindings still one command identity.
     page.keyboard.press("?")
     focused_inspect = page.locator(
         '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
     )
-    expect(focused_inspect.locator("kbd")).to_have_text("y")
+    expect(focused_inspect.locator("kbd")).to_have_text(["y", "3"])
     page.keyboard.press("Escape")
     expect(page.locator(".lf-command-reference")).to_be_hidden()
     page.evaluate(
@@ -948,10 +949,7 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
     )
     inspect.focus()
     page.keyboard.press("?")
-    expect(focused_inspect.locator("kbd")).to_have_text("I")
-    expect(focused_inspect.locator(".lf-binding-sequence")).to_have_attribute(
-        "aria-label", "I"
-    )
+    expect(focused_inspect.locator("kbd")).to_have_text(["I", "3"])
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):

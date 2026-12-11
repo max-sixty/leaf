@@ -89,6 +89,8 @@ atom-read	browser/runtime/dom/keyboard/control-keys.ts	paintedReaching	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	reachingNow	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	saying	5
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	spoken	1
+atom-read	browser/runtime/dom/keyboard/control-keys.ts	stepsBefore	1
+atom-read	browser/runtime/dom/keyboard/control-keys.ts	stepsIn	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	answerCloseRequest	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	dispatchKey	6
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	executeCommand	1

@@ -867,7 +867,8 @@ export function executeCommand(id: string, attachment?: object) {
  *  runs for it here, with the place that declaration is attached to (`attachment`: the
  *  element its scope stands on, or the scope where it stands on none), which a pick
  *  hands back to run on that place alone. `doors` holds the presses that reach a
- *  command no key of its own reaches here, through a door whose key does. */
+ *  command no key of its own reaches here, through a door whose key does, and
+ *  `presses` each key's press by the id of the command it runs. */
 export function pressReading(get: AtomRead) {
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
@@ -964,5 +965,10 @@ export function pressReading(get: AtomRead) {
     }
   };
   for (const [binding, won] of winners) if (won) open(won.declaredRow, [binding]);
-  return { scopes, byId, doors };
+  // Each key whose press runs a command, by the command's id.
+  const presses = new Map<string, { binding: string; runs: Invocation }[]>();
+  for (const [binding, runs] of winners)
+    if (runs)
+      presses.set(runs.id, [...(presses.get(runs.id) ?? []), { binding, runs }]);
+  return { scopes, byId, doors, presses };
 }

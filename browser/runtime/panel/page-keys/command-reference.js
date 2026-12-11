@@ -40,8 +40,9 @@
    A command pressed closes the reference, hands the user back to where they stood and
    runs there in the same task, only where its id still reaches a declaration on the
    place it was listed for; one that doesn't opens the reference again, saying so. A
-   navigation under the reference, as the browser's Back, moves the place it lists for,
-   so it closes, a rare path the user takes in at a glance. The dialog's `close` event,
+   navigation under the reference that goes through, as the browser's Back, moves the
+   place it lists for, so it closes and leaves the navigation to place the user, a rare
+   path the user takes in at a glance. The dialog's `close` event,
    whether the reference closed it or the browser did, ends the opening.
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
@@ -85,6 +86,7 @@ import {
   commandBinding,
   contextBindings,
   allBindings,
+  commandElement,
   declaredBindings,
   descriptionOf,
   titleOf,
@@ -235,8 +237,11 @@ const runsFromHere = (get          , row         , route                     ) =
 
 // One way the catalog could list a command: a row of a scope the user stands in, with
 // the keys of it that work there (`keys`), whether those are every key it declares
-// (`whole`), and for a command no key of its own reaches, the presses through a door that
-// do (`door`).
+// (`whole`), the keys of another declaration that press the same control (`others`),
+// and for a command no key of its own reaches, the presses through a door that do
+// (`door`).
+
+
 
 
 
@@ -289,6 +294,19 @@ function captureCatalog(get          , quick         ) {
             ? landed !== null && landed !== "unclaimed" && landed.id === id
             : landed !== null;
         });
+        // A key another declaration of the command binds, whose press presses the
+        // control this one does, presses it from here too.
+        const control = commandElement(get, row, route);
+        const others =
+          actionable && control
+            ? (reading.presses.get(id) ?? [])
+                .filter(
+                  ({ runs }) =>
+                    runs.declaredRow !== row &&
+                    commandElement(get, runs.row, runs.entry.route) === control,
+                )
+                .map(({ binding }) => binding)
+            : [];
         // A row the reference can't run is listed for a key that works, or for the
         // gesture it names in place of one.
         if (!actionable && (declared.length ? !keys.length : route !== null)) continue;
@@ -299,6 +317,8 @@ function captureCatalog(get          , quick         ) {
           sectionTitle,
           keys,
           whole: keys.length === own.length,
+          others,
+          keyless: !declared.length,
           door: declared.length ? [] : (reading.doors.get(row.id) ?? []),
           actionable,
         });
@@ -344,24 +364,39 @@ function captureCatalog(get          , quick         ) {
 
 // What the catalog says of one listed command: its title, its keys and the words the
 // search matches. A row all of whose keys work wears its own label for them, as `← →`;
-// one only some of whose keys work shows those. A command with no key of its own may
-// still be a door's destination, as `g T` opens Threads, and shows the presses that reach
-// it from here, none where the door's own key is typed, as in a field.
+// one only some of whose keys work shows those; and a key of another declaration that
+// presses the same control stands beside them as one more way. A command with no key of
+// its own may still be a door's destination, as `g T` opens Threads, and shows the
+// presses that reach it from here, none where the door's own key is typed, as in a
+// field.
 function referenceEntry(
   get          ,
-  { id, row, route, sectionTitle, keys, whole, door, actionable }           ,
+  {
+    id,
+    row,
+    route,
+    sectionTitle,
+    keys,
+    whole,
+    others,
+    keyless,
+    door,
+    actionable,
+  }           ,
   quick         ,
 )                                    {
   const title = listedTitle(titleOf(get, route ?? row));
   const description = descriptionOf(get, route?.description ? route : row);
   const keyed = { ...row, keys };
-  const declared = allBindings(get, row).length > 0;
-  const ownSteps =
+  const rowSteps =
     keys.length && !whole
       ? [keys.map(spell)]
-      : keys.length || !declared
+      : keys.length || keyless
         ? completeRowKeySteps(keyed, keys.length ? route : null, quick)
         : [];
+  const ownSteps = !others.length
+    ? rowSteps
+    : [...rowSteps.slice(0, -1), [...(rowSteps.at(-1) ?? []), ...others.map(spell)]];
   const doorKeys = door.map(spell);
   const keySteps = ownSteps.length ? ownSteps : doorKeys.map((step) => [step]);
   const steps = keySteps.map(stepText);
@@ -376,13 +411,13 @@ function referenceEntry(
     sequenceControl: Boolean(row.sequenceControl),
     steps,
     keySequence: steps.length
-      ? keySequenceModel(referenceKeySteps(route, keySteps, keys))
+      ? keySequenceModel(referenceKeySteps(route, keySteps, [...keys, ...others]))
       : null,
     title,
     description,
     actionable,
     bindingForms: [
-      ...keys.map((binding) => ({
+      ...[...keys, ...others].map((binding) => ({
         display: spell(binding),
         spoken: spokenBinding(binding),
       })),
@@ -633,6 +668,8 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   ToggledQuickShortcuts: { checked: Schema.Boolean },
   // Escape, Close or a press on the backdrop.
   Dismissed: {},
+  // A navigation under the reference took the user to another place.
+  Navigated: {},
   // The dialog closed: by the draw that closes it, or by the browser itself.
   Closed: {},
 });
@@ -688,6 +725,15 @@ export class CloseReference extends UiCommand.Service                ()(
     },
   },
 ) {}
+
+// Let go of the control the closing modal handed focus back to, leaving the user
+// standing nowhere for a navigation to place.
+const LetGo = UiCommand.make("CommandReference.letGo", {}, () =>
+  Effect.sync(() => {
+    blurFocused();
+    return Component.noop;
+  }),
+);
 
 /** The reference's Commands, which read the register and set the opening through the
  *  registry of the document they run in. The document's root provides it
@@ -1058,22 +1104,29 @@ export const CommandReference = Html.component({
             CloseReference.make({ land: back, run: null, place: null, returnTo: back }),
           );
     },
+    // The navigation places the user, as it would with no reference open: closing the
+    // modal hands focus back to the control the user stood on before it opened, as the
+    // platform does, so the reference lets go of it, and the navigation, which takes a
+    // user standing nowhere as its own, lands them.
+    Navigated: ($) =>
+      $.model.closing ? $.model : $.evolve({ closing: true }).run(LetGo.make()),
     // The dialog's `close`, which the draw that closes it brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
   },
-  // The reference lists what works where it opened, so a navigation under it, as the
-  // browser's Back, which moves the user to another place, closes it and hands them
-  // back, rather than leave a pick to run on a place they have left. Only a replace of
-  // the entry they stand on, which Leaf makes as they read, keeps it.
+  // The reference lists what works where it opened, so a navigation under it that
+  // goes through, as the browser's Back, which moves the user to another place, closes
+  // it, rather than leave a pick to run on a place they have left. One the page cancels
+  // leaves the user where they were, and so does a replace or an update of the entry
+  // they stand on, which Leaf makes as they read; each keeps it.
   subscriptions: () => [
     Subscription.make("CommandReference.navigated", [], () =>
       listenEvents     ((send, signal) =>
         window.navigation.addEventListener(
-          "navigate",
-          (event) => {
-            if (event.navigationType !== "replace")
-              send(CommandReferenceMessage.Dismissed());
+          "currententrychange",
+          ({ navigationType }) => {
+            if (navigationType !== null && navigationType !== "replace")
+              send(CommandReferenceMessage.Navigated());
           },
           { signal },
         ),

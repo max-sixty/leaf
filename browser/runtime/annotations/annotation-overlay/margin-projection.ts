@@ -477,7 +477,7 @@ export function createMarginProjection({
   // always was.
   function syncReadingRelation(control: Element, choice: Choice | null | undefined) {
     if (choice?.kind === "comment") {
-      keeps(control, "aria-controls", preview()?.id ?? THREAD_CARD);
+      keeps(control, "aria-controls", THREAD_CARD);
       keeps(control, "aria-expanded", card.opener(readAtom) === control);
       return;
     }

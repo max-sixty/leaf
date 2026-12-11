@@ -152,6 +152,7 @@ export async function mountSample(
           return runtime.mountSample(frame, options, landing && landing.resolve);
         }),
         entry.scope,
+        { startImmediately: true },
       ).pipe(Effect.flatMap(Fiber.await)),
     );
     options.signal?.throwIfAborted();

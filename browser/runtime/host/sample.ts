@@ -139,46 +139,19 @@ import type {
   SampleCall,
   SampleCommands,
   SampleCrop,
+  SampleHost,
   SampleId,
   SampleListeners,
   SampleMethod,
+  SampleMountOptions,
   SampleNotices,
   SampleReady,
   SampleResult,
+  SampleRuntimeService,
 } from "../base/sample-protocol.js";
 import type { ServedSampleAnswer } from "../../types/contract.js";
 
-export type SampleMountOptions = (
-  | { template: string; source?: never }
-  | { source: string; template?: never }
-) & {
-  window?: boolean;
-  signal?: AbortSignal;
-};
-
-export type SampleHost = {
-  ready: Promise<SampleReady>;
-  reset: () => Promise<SampleReady>;
-  setWindow: (value: boolean) => Promise<SampleCommands["window"]["result"]>;
-  on: <K extends keyof SampleNotices>(
-    type: K,
-    callback: (detail: SampleNotices[K]) => unknown,
-  ) => () => void;
-  restoreCurrentLocation: () => Promise<boolean>;
-  showThread: (
-    id: string,
-    options: { signal: AbortSignal; surface?: "page" | "panel" },
-  ) => Promise<boolean>;
-  destroy: () => Promise<unknown>;
-};
-
-export type SampleRuntimeService = Readonly<{
-  mountSample: (
-    frame: HTMLIFrameElement,
-    options: SampleMountOptions,
-    landed?: (() => void) | null,
-  ) => SampleHost;
-}>;
+export type { SampleHost, SampleMountOptions, SampleRuntimeService };
 type SampleRecordDetail = {
   reloading?: boolean;
   operation?: "release";
@@ -1090,8 +1063,7 @@ export function ensureSampleRuntime(
   entry: DocumentEntry,
 ): Effect.Effect<SampleRuntimeService> {
   return Effect.suspend(() => {
-    if (entry.sampleRuntime)
-      return entry.sampleRuntime as Effect.Effect<SampleRuntimeService>;
+    if (entry.sampleRuntime) return entry.sampleRuntime;
     return Effect.cached(
       Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
         Effect.provide(

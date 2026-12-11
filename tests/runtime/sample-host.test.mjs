@@ -636,3 +636,35 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
   for (const host of hosts) await host.destroy();
   assert.equal(arrivalsOutstanding(), 0);
 });
+
+test("publicMountSample declares its arrival synchronously before whenArrived resolves", async (t) => {
+  const { frame } = setupFrame(t);
+  const allocationGate = Promise.withResolvers();
+  fetchHandler = async (url) => {
+    if (url.includes("api/samples")) {
+      await allocationGate.promise;
+      return jsonResponse({ url: "/s/arrived/", page: "p-arrived" });
+    }
+    if (url.includes("api/release")) return jsonResponse({});
+    return new Response(null, { status: 404 });
+  };
+
+  assert.equal(arrivalsOutstanding(), 0);
+  const mounting = publicMountSample(frame, { template: "demo" });
+  let arrived = false;
+  const waiting = whenArrived().then(() => {
+    arrived = true;
+  });
+  assert.ok(arrivalsOutstanding() >= 1);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(arrived, false);
+
+  const host = await mounting;
+  allocationGate.resolve();
+  await host.ready.catch(() => {});
+  await host.destroy();
+  await waiting;
+  assert.equal(arrived, true);
+  assert.equal(arrivalsOutstanding(), 0);
+});

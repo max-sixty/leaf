@@ -19,6 +19,7 @@ import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 
 
 
+
 // One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
 // Layers) context per document for unported imperative callers (`getService`) and
 // standalone `mountChrome` roots.
@@ -33,15 +34,19 @@ const baseDocumentLayer = (doc          ) =>
 /** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
  *  without publishing into `documentEntries` (used to acquire an optional mounting
  *  environment before committing the root entry once). */
-export function buildDocumentBaseLayer              (
+export function buildDocumentBaseLayer                         (
   doc          ,
-  layer                                              ,
+  layer                                                  ,
   scope                 ,
   memoMap               ,
 )                                                                       {
   return Effect.runSync(
     Layer.buildWithMemoMap(
-      layer.pipe(Layer.provideMerge(baseDocumentLayer(doc))),
+      layer.pipe(
+        Layer.provideMerge(
+          baseDocumentLayer(doc)                                              ,
+        ),
+      ),
       memoMap,
       scope,
     ),
@@ -101,17 +106,7 @@ export function openDocumentLayer              (
 )                                                                       {
   if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
-  const built = Effect.runSync(
-    Layer.buildWithMemoMap(
-      layer.pipe(
-        Layer.provideMerge(
-          baseDocumentLayer(doc)                                              ,
-        ),
-      ),
-      memoMap,
-      scope,
-    ),
-  )                                                                        ;
+  const built = buildDocumentBaseLayer(doc, layer, scope, memoMap);
   createEntry(doc, scope, built, memoMap);
   return built;
 }

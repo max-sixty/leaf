@@ -1109,6 +1109,7 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
 test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+  const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
   const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
   let closeA = () => Promise.resolve();
   let closeB = () => Promise.resolve();
@@ -1146,10 +1147,13 @@ test("deferred document-entry work rejects after root close without creating an 
   assert.ok(entryA);
 
   const frame = document.createElement("iframe");
+  const beforeArrivals = arrivalsOutstanding();
   const settledSample = publicMountSample(frame, { source: "<p>race</p>" }).then(
     () => ({ ok: true }),
     (error) => ({ ok: false, error }),
   );
+  // `mountSample` starts its scoped fiber immediately so arrivals register synchronously.
+  assert.ok(arrivalsOutstanding() > beforeArrivals);
 
   await closeA();
   closeA = () => Promise.resolve();
@@ -1562,16 +1566,18 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  const registeredNames = [];
-  const devTags = [];
+  const registeredPaths = [];
+  const mountedPaths = [];
   const devEnvLayer = Layer.succeedContext(
     Context.make(MessageLog, {
       enabled: true,
-      record: (entry) => devTags.push(entry._tag),
+      record: (entry) => {
+        if (entry._tag === "Mounted") mountedPaths.push(entry.path);
+      },
     }).pipe(
       Context.add(BrowserHost.Controllables, {
         register: (root) => {
-          registeredNames.push(root.rootName ?? root.name ?? "root");
+          registeredPaths.push(root.path);
           return () => {};
         },
       }),
@@ -1608,8 +1614,8 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
 
   // Constructing application + overlay must never publish documentEntries or mount chrome early.
   assert.equal(captureDocumentEntry(document), null);
-  assert.equal(registeredNames.length, 0);
-  assert.equal(devTags.length, 0);
+  assert.deepEqual(registeredPaths, []);
+  assert.deepEqual(mountedPaths, []);
 
   const baseAndEnv = Context.merge(coreContext, envContext);
   closeDocument = await mountDocument(
@@ -1619,7 +1625,7 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
   );
   const publishedEntry = captureDocumentEntry(document);
   assert.ok(publishedEntry);
-  assert.equal(registeredNames.length, 1);
+  assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
 
   chromeRoot.append(chromeForeground);
   const chrome = app.mountChrome();
@@ -1628,11 +1634,15 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
 
   assert.equal(captureDocumentEntry(document), publishedEntry);
   assert.ok(
-    registeredNames.length >= 3,
-    "FloatingPanelView and MarginCard must register under the single DevTools entry",
+    registeredPaths.some((path) => path.startsWith("/FloatingPanelView")),
+    `FloatingPanelView must register under the single DevTools entry, got ${JSON.stringify(registeredPaths)}`,
   );
   assert.ok(
-    devTags.filter((tag) => tag === "Mounted").length >= 3,
-    "MarginCard must log Mounted into DevTools",
+    registeredPaths.some((path) => path.startsWith("/MarginCard")),
+    `MarginCard must register under the single DevTools entry, got ${JSON.stringify(registeredPaths)}`,
+  );
+  assert.ok(
+    mountedPaths.some((path) => path.startsWith("/MarginCard")),
+    `MarginCard must log Mounted into DevTools, got ${JSON.stringify(mountedPaths)}`,
   );
 });

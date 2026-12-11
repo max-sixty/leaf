@@ -10,13 +10,14 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
+import type { SampleRuntimeService } from "./sample-protocol.js";
 
 type DocumentContext = Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler>;
 export type DocumentEntry = {
   readonly scope: Scope.Closeable;
   readonly memoMap: Layer.MemoMap;
   context: DocumentContext;
-  sampleRuntime?: Effect.Effect<unknown>;
+  sampleRuntime?: Effect.Effect<SampleRuntimeService>;
 };
 
 // One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
@@ -33,15 +34,19 @@ const baseDocumentLayer = (doc: Document) =>
 /** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
  *  without publishing into `documentEntries` (used to acquire an optional mounting
  *  environment before committing the root entry once). */
-export function buildDocumentBaseLayer<A, E = never>(
+export function buildDocumentBaseLayer<A, E = never, R = never>(
   doc: Document,
-  layer: Layer.Layer<A, E, AtomRegistry.AtomRegistry>,
+  layer: Layer.Layer<A, E, AtomRegistry.AtomRegistry | R>,
   scope: Scope.Closeable,
   memoMap: Layer.MemoMap,
 ): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A> {
   return Effect.runSync(
     Layer.buildWithMemoMap(
-      layer.pipe(Layer.provideMerge(baseDocumentLayer(doc))),
+      layer.pipe(
+        Layer.provideMerge(
+          baseDocumentLayer(doc) as Layer.Layer<AtomRegistry.AtomRegistry | R>,
+        ),
+      ),
       memoMap,
       scope,
     ),
@@ -101,17 +106,7 @@ export function openDocumentLayer<A, R = never>(
 ): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A> {
   if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
-  const built = Effect.runSync(
-    Layer.buildWithMemoMap(
-      layer.pipe(
-        Layer.provideMerge(
-          baseDocumentLayer(doc) as Layer.Layer<AtomRegistry.AtomRegistry | R>,
-        ),
-      ),
-      memoMap,
-      scope,
-    ),
-  ) as Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A>;
+  const built = buildDocumentBaseLayer(doc, layer, scope, memoMap);
   createEntry(doc, scope, built, memoMap);
   return built;
 }

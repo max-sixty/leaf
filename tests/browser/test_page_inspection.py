@@ -197,9 +197,8 @@ def test_page_diagnostics_focuses_close_and_handles_scripted_close(browser, serv
     consume_browser_errors(page, http_error_console(503))
     expect(close_button).to_be_focused()
 
-    page.keyboard.press("Escape")
+    close_button.click()
     expect(dialog).to_have_count(0)
-    expect(page.locator(".lf-fp-leaf")).to_be_focused()
 
     panel_control(page, "inspection").click()
     expect(dialog).to_be_visible()

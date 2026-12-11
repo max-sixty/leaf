@@ -648,8 +648,6 @@ export const PageInspectionNoDeps = Html.component({
       closing: false,
     }).run(CaptureOpening.make({ intent: $.props.intent })),
   update: {
-    // Focus Close via Command rather than `[autofocus]` so cross-origin `<lf-sample>`
-    // iframes also land focus cleanly without Chromium blocking autofocus.
     Captured: ($, { opening }) =>
       $.evolve({ opening }).run(HtmlCommand.focus(CloseRef, noop)),
     CaptureCancelled: ($) => $.emit(PageInspectionEvents.RequestedClose()),

@@ -104,6 +104,24 @@ const copies = (s) => {
   return s.expectMount(reportCopied);
 };
 
+/** Start a `PageInspectionNoDeps` story past initial capture and Close focus. */
+const openStory = (intent = () => true) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(PageInspectionNoDeps, { intent });
+    story.expectExact(CaptureOpening);
+    assert.equal(story.model.opening, null);
+    story
+      .resolve(
+        CaptureOpening,
+        PageInspectionMessage.Captured({ opening: makeOpening() }),
+      )
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true })
+      .keepPending("source");
+    assert.notEqual(story.model.opening, null);
+    return story;
+  });
+
 /** @template T @param {object} overrides @param {(s: any) => T} steps @returns {T} */
 const scene = (overrides, steps) =>
   Effect.gen(function* () {
@@ -121,18 +139,7 @@ const scene = (overrides, steps) =>
 
 test("opening runs CaptureOpening before drawing dialog, focuses Close, and cancels if intent expired", () =>
   Effect.gen(function* () {
-    const opened = yield* Story.make(PageInspectionNoDeps, { intent: () => true });
-    opened.expectExact(CaptureOpening);
-    assert.equal(opened.model.opening, null);
-    opened
-      .resolve(
-        CaptureOpening,
-        PageInspectionMessage.Captured({ opening: makeOpening() }),
-      )
-      .expectExact(HtmlCommand.Focus)
-      .resolve(HtmlCommand.Focus, { found: true });
-    opened.keepPending("source");
-    assert.notEqual(opened.model.opening, null);
+    yield* openStory();
 
     const cancelled = yield* Story.make(PageInspectionNoDeps, { intent: () => false });
     cancelled
@@ -155,32 +162,16 @@ test("close and show-on-page route through commands and ChromeRoot error boundar
   Effect.gen(function* () {
     const target = document.createElement("p");
     const intent = () => true;
-    const closeStory = yield* Story.make(PageInspectionNoDeps, { intent });
+    const closeStory = yield* openStory(intent);
     closeStory
-      .expectExact(CaptureOpening)
-      .resolve(
-        CaptureOpening,
-        PageInspectionMessage.Captured({ opening: makeOpening() }),
-      )
-      .expectExact(HtmlCommand.Focus)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .keepPending("source")
       .send(PageInspectionMessage.Dismissed())
       .expectExact(CloseDialog)
       .resolve(CloseDialog, PageInspectionMessage.DialogClosed())
       .emitted(PageInspectionEvents.RequestedClose());
 
-    const showStory = yield* Story.make(PageInspectionNoDeps, { intent });
+    const showStory = yield* openStory(intent);
     const observation = { at: "#target" };
     showStory
-      .expectExact(CaptureOpening)
-      .resolve(
-        CaptureOpening,
-        PageInspectionMessage.Captured({ opening: makeOpening() }),
-      )
-      .expectExact(HtmlCommand.Focus)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .keepPending("source")
       .send(PageInspectionMessage.PressedShow({ observation }))
       .expectExact(CheckShowTarget)
       .resolve(

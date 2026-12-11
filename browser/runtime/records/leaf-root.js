@@ -3,18 +3,14 @@
    incoming `Source` revisions directly by key and reference equality, and running
    authored scripts into `<head>` after first commit.
 
-   Delivery emits `<template id="lf-source">` as `<body>`'s single child, holding all
-   authored body markup plus executable `<head>` scripts. Boot walks that template into
-   immutable `SourceNode[]`, sets `pageSourceAtom` + `pageBodyAttributesAtom` before
-   `mountDocument` draws `<body>` and `.lf-chrome` (removing the parsed body with its
-   template), waits for rendered widget modules, and runs extracted authored scripts in
-   `<head>` with `async = false` while holding `pageReadiness`.
-
-   Revisions match incoming `SourceNode[]` directly against the live `SourceNode[]`
-   (`reviseSource`), preserving unchanged subtree references (`Equal.byReferenceUnsafe`)
-   and logical resource URLs (stripping `assetRoot` / `pageRoot` + unquoting) so untouched
-   images never reload. Compare and `retains` locate live elements via `.lfSourceNode`
-   rather than maintaining `SourcePairs` or `bind` walks. */
+   Walks `<template id="lf-source">.content` or detached revision HTML into immutable
+   `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
+   the live tree (`reviseSource`) preserving unchanged subtree references
+   (`Equal.byReferenceUnsafe`) and logical resource URLs (stripping `assetRoot` /
+   `pageRoot` + unquoting) so untouched images never reload, and runs extracted
+   `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
+   `retains` locate live elements via `.lfSourceNode` rather than maintaining
+   `SourcePairs` or `bind` walks. */
 import {
   freshKey,
   walkSource,

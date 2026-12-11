@@ -26,9 +26,7 @@ The move is finished when:
   and the module state named in the generator's `named` list. The bundled-widgets item
   extends it to `packages/` when it starts.
 - One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
-  siblings under `<html>`, and opening a surface adds no root (mounting over `<html>`
-  makes Effect UI DevTools Time-travel pause throw `HierarchyRequestError` on
-  `container.after(copy)` and blank the page until reload). Each `<lf-age>`'s small root
+  siblings under `<html>`, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in a
   module of its own.
@@ -268,5 +266,6 @@ in the second implementer's session, Markdown as data first.
 Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond
-(4.2.x), and `HtmlSubscription.keySequences` giving two nested components' key to the
-inner one whichever had focus.
+(4.2.x), `HtmlSubscription.keySequences` giving two nested components' key to the
+inner one whichever had focus, and DevTools Time-travel pause throwing on `<html>`
+(`browser/runtime/document-root.ts`).

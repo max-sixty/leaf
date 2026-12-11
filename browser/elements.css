@@ -440,9 +440,12 @@ lf-suggestion[data-lf-state]
  * A pane's body is such a place where the author centres it with an `auto` inline
  * margin, since a grid item with one takes its width from what it holds. So a body
  * fills the pane's width (`stretch`), and its own `max-inline-size` and margins place
- * it there, as a block's do in flow. An element the browser sizes by what it shows,
- * such as an image, a video or a control, holds no widget, so as a whole body it is no
- * container and keeps its own size, up to the pane's width less its inset. */
+ * it there, as a block's do in flow. An element that draws (HTML's embedded content
+ * less `picture` and `math`, the set `lib/shown-box.js` reads as `DRAWING`) holds no
+ * widget and takes its width from what it shows, which a container's inline size
+ * ignores. So as a whole body it is no container and keeps its own size, up to the
+ * pane's width less its inset. A form control needs no such answer: the grid stretches
+ * it as it does a block. */
 :where([data-lf-reading-role="pane"]) > :not(header, footer) {
   container-type: inline-size;
   /* Firefox lacks `stretch` in the inline axis (browser/browser-support.md, "A pane's
@@ -451,20 +454,7 @@ lf-suggestion[data-lf-state]
   inline-size: stretch;
 }
 :where([data-lf-reading-role="pane"])
-  > :is(
-    img,
-    video,
-    audio,
-    canvas,
-    iframe,
-    embed,
-    object,
-    svg,
-    input,
-    select,
-    textarea,
-    button
-  ) {
+  > :is(audio, canvas, embed, iframe, img, object, svg, video) {
   container-type: revert-layer;
   inline-size: revert-layer;
   /* Firefox lacks `stretch` (above). */

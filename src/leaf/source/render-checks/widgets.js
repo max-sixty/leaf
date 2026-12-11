@@ -149,8 +149,9 @@ export const drawnVisuals = (declarations) =>
 // attribute as a verb's record form (`selected`, `status`), which is what makes the write
 // a statement the log's fold, the state gate and construction-linked inspection can all read.
 // Everything else it needs to mark goes where the module's own words go — the chrome it
-// built, in the platform's vocabulary (aria-*, role, hidden, tabindex) or under data-*,
-// which is the layer's and a widget's alike.
+// built, or one of HTML's global attributes (`globalAttributes`, the pattern
+// `structure.GLOBAL_ATTRIBUTES` holds), data-* among them, which is the layer's and a
+// widget's alike.
 //
 // A record of a verb only a thread can post (no version carries a thread's markup, so
 // none could honor it) or of which way this tab last left a disclosure (which no
@@ -159,28 +160,13 @@ export const drawnVisuals = (declarations) =>
 // to report (`relativeReplays`), and one that holds still breaks no reading.
 //
 // Deduped and reported per tag and attribute, because one mistake is on every instance.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
-export function undeclaredAttrs(declarations) {
-  // What a module may write without declaring: the platform's own vocabulary for
-  // what a control is and how it behaves, and the data-* namespace the runtime and
-  // the widgets both paint in. `class` and `style` are the same kind of fact — a
-  // look, not a state a version could carry — and `title`, `lang` and `dir`, which
-  // the page may write on any element (`markup_checks/instances.py`), describe one.
-  // `part` is a look too: the runtime gives a box in a widget's shadow tree a part
-  // to anchor or focus it from the document (dom/css-anchors.js, dom/focus.js).
-  const painted = /^(?:data-|aria-)/;
-  const platform = new Set([
-    "role",
-    "class",
-    "style",
-    "title",
-    "lang",
-    "dir",
-    "autofocus",
-    "hidden",
-    "tabindex",
-    "part",
-  ]);
+/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations
+ *  @param {string} globalAttributes */
+export function undeclaredAttrs(declarations, globalAttributes) {
+  // Beside HTML's global attributes, `part`, which the runtime gives a box in a
+  // widget's shadow tree to anchor or focus it from the document (dom/css-anchors.js,
+  // dom/focus.js).
+  const global = new RegExp(`^(?:${globalAttributes}|part)$`);
   const all = openRoots(document);
   const found = [];
   for (const [tag, entry] of Object.entries(declarations)) {
@@ -189,7 +175,7 @@ export function undeclaredAttrs(declarations) {
     for (const root of all)
       for (const el of root.querySelectorAll(tag))
         for (const a of el.attributes)
-          if (!painted.test(a.name) && !platform.has(a.name) && !(a.name in properties))
+          if (!global.test(a.name) && !(a.name in properties))
             found.push({ code: "undeclared-attr", at: locate(el), tag, attr: a.name });
   }
   return found;

@@ -472,7 +472,9 @@ const SetMood = Mount.make(
   {{ args: {{}} }},
   (node) =>
     Effect.sync(() => {{
-      node.closest('{tag}')?.setAttribute('mood', 'calm');
+      const host = node.closest('{tag}');
+      host?.setAttribute('mood', 'calm');
+      host?.setAttribute('translate', 'no');
       return Component.noop;
     }}),
 );
@@ -500,8 +502,9 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     browser, serve
 ):
     """A module that writes an attribute its declaration doesn't name is told, since no
-    version can carry it. A declaration that opens its attribute schema admits
-    attributes it doesn't name, so the gate has nothing to say of the same write."""
+    version can carry it, unless HTML gives the attribute to every element, as it gives
+    `translate`. A declaration that opens its attribute schema admits attributes it
+    doesn't name, so the gate has nothing to say of the same write."""
     boxes = {tag: element_declaration(tag) for tag in ("lf-shut-box", "lf-open-box")}
     boxes["lf-open-box"]["attributes"]["additionalProperties"] = True
     reading = render_gate_model.render_version(

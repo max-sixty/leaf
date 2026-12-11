@@ -34,6 +34,7 @@ from leaf.source.registry.kernel import kernel_marks
 from leaf.source.registry.schema import json_validator, schema_reading
 from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
+    GLOBAL_ATTRIBUTES,
     SourceDocument,
     element_attrs,
     enclosing_widgets,
@@ -55,9 +56,20 @@ _NATIVE_COMMANDS = frozenset(
     }
 )
 
-_GLOBAL_ATTRIBUTE = re.compile(
-    r"class|style|title|lang|dir|autofocus|aria-[a-z]+|data-(?!lf-).+"
-)
+_GLOBAL_ATTRIBUTE = re.compile(GLOBAL_ATTRIBUTES)
+
+
+def _outside_schema(name: str) -> bool:
+    """Whether an attribute a widget's entry doesn't declare stands outside its schema:
+    one of HTML's global attributes, which describe an element as on any other and
+    record nothing a version carries. Leaf's own `data-lf-` namespace stays Leaf's, and
+    `hidden` and `inert` still meet the schema, since either could hide what the widget
+    asks of the user."""
+    return (
+        _GLOBAL_ATTRIBUTE.fullmatch(name) is not None
+        and name not in ("hidden", "inert")
+        and not name.startswith("data-lf-")
+    )
 
 
 def message_settlement_advice(parser, registry: dict) -> list[Finding]:
@@ -145,14 +157,9 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         # The element validates as the instance built from its attributes:
         # values as strings, flag attributes as True. HTML's two flag spellings
         # (bare and ="") both mean true; a literal value on a flag stays a string
-        # so it fails loudly rather than silently meaning true. HTML's global
-        # attributes that say nothing a widget records stand outside every schema
-        # unless the entry declares one: `class` and `style` are the page's styling
-        # hooks (the runtime sets its own classes and custom properties beside the
-        # author's, and Leaf's own `lf-` classes are refused as markers), and `title`,
-        # `lang`, `dir`, `aria-*` and the page's own `data-*` describe the element as
-        # on any other. `data-lf-*` stays Leaf's; `hidden` and `inert` still validate,
-        # since either could hide what the widget asks of the user.
+        # so it fails loudly rather than silently meaning true. An attribute the
+        # entry doesn't declare meets its schema unless it stands outside every
+        # schema (`_outside_schema`).
         attributes = entry["attributes"]
         props = attributes.get("properties", {})
         required = list(attributes.get("required") or ())
@@ -160,7 +167,7 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         instance = {}
         for name, value in rec["attrs"].items():
             if name in AUTHORED_ALLOCATIONS or (
-                name not in props and _GLOBAL_ATTRIBUTE.fullmatch(name)
+                name not in props and _outside_schema(name)
             ):
                 continue
             prop = props.get(name)

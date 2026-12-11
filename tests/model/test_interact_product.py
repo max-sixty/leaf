@@ -545,9 +545,10 @@ def test_shipped_widget_purposes_live_in_their_descriptions():
 
 
 def test_a_widget_takes_the_attributes_any_element_takes():
-    """`class` and `style`, the page's styling hooks, and the attributes that describe
-    any element and record nothing, stand on a widget as on any element; Leaf's own
-    `data-lf-` namespace and `hidden` still meet its schema."""
+    """HTML's global attributes, which describe any element and record nothing, stand
+    on a widget as on any element; Leaf's own `data-lf-` namespace, `hidden` and
+    `inert` still meet its schema, as an attribute HTML doesn't give every element
+    does."""
     registry = incoming_registry(SHIPPED_PACKAGES)
 
     def refused(attributes):
@@ -574,10 +575,14 @@ def test_a_widget_takes_the_attributes_any_element_takes():
         'title="Route" lang="en" dir="ltr" aria-describedby="route-note"'
         ' data-group="routing" data-test_id="r.1"'
     )
-    assert refused('data-lf-said="x"') == [
-        ("attribute-schema", "additionalProperties", [])
-    ]
-    assert refused("hidden") == [("attribute-schema", "additionalProperties", [])]
+    assert not refused(
+        'role="radio" tabindex="0" translate="no" spellcheck="false" accesskey="r"'
+        ' itemprop="route" slot="pick" onclick="pick()"'
+    )
+    for attributes in ('data-lf-said="x"', "hidden", "inert", 'colspan="2"'):
+        assert refused(attributes) == [
+            ("attribute-schema", "additionalProperties", [])
+        ], attributes
 
 
 def test_a_message_refuses_a_playground_preset_without_an_id(

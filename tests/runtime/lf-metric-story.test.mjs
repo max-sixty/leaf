@@ -20,7 +20,7 @@ import monitoring from "../../packages/monitoring/registry.json" with { type: "j
 
 /** A metric's props: its attributes, and the reading under its key that Leaf passes it.
  *  @param {Record<string, string>} attrs @param {object | null} reading */
-const props = (attrs, reading) => ({ attrs: { source: "ferry", ...attrs }, reading });
+const props = (attrs, reading) => ({ attrs: { source: "orders", ...attrs }, reading });
 /** @param {Record<string, string>} attrs @param {object | null} reading @param {(s: any) => void} body */
 const scene = (attrs, reading, body) =>
   Effect.gen(function* () {
@@ -60,8 +60,8 @@ test(
       at({ value: 9.52, unit: "%" });
       s.expect(figure).toHaveText("9.52%");
       // Three significant figures, whole numbers from 100 up, and `digits` fixes them.
-      at({ value: 585130.4, unit: "tokens/min" });
-      s.expect(figure).toHaveText("585,130 tokens/min");
+      at({ value: 9493.2, unit: "queries/s" });
+      s.expect(figure).toHaveText("9,493 queries/s");
       at({ value: 126.5, unit: "/min" });
       s.expect(figure).toHaveText("127/min");
       at({ value: 99.97, unit: "%" });
@@ -107,30 +107,30 @@ const whole = (value) => new Intl.NumberFormat().format(value);
 
 test("a bar fills to its max and a sparkline draws the series, each in the reading's tone", () => {
   const bar = Locator.className("lf-metric-bar");
-  const limits = { key: "busy", view: "bar", max: "16", warn: "12" };
+  const limits = { key: "pool", view: "bar", max: "16", warn: "12" };
   scene(limits, { value: 12 }, (s) => {
     s.expect(bar).toHaveAttributes({
-      "aria-label": `busy: ${whole(12)} of ${whole(16)}`,
+      "aria-label": `pool: ${whole(12)} of ${whole(16)}`,
       "data-lf-tone": "warn",
       style: /--lf-metric-fill:\s*0\.75/,
     });
     // Past its full scale the bar stays full, and says how far past.
     s.props(props(limits, { value: 20 }));
     s.expect(bar).toHaveAttributes({
-      "aria-label": `busy: ${whole(20)} of ${whole(16)}`,
+      "aria-label": `pool: ${whole(20)} of ${whole(16)}`,
       style: /--lf-metric-fill:\s*1\b/,
     });
     // Without a value it is no empty bar, which would read as zero.
     s.props(props(limits, { value: null }));
     s.expect(bar).toHaveAttributes({
-      "aria-label": "busy: no data",
+      "aria-label": "pool: no data",
       "data-lf-none": "",
     });
   });
   const series = { value: 12, series: [4, 8, null, 12, null, 6] };
-  scene({ key: "busy", view: "spark", warn: "12" }, series, (s) => {
+  scene({ key: "pool", view: "spark", warn: "12" }, series, (s) => {
     s.expect(Locator.className("lf-metric-spark")).toHaveAttributes({
-      "aria-label": `busy: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
+      "aria-label": `pool: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
       "data-lf-tone": "warn",
     });
     // Oldest first, a unit apart, from the series' top (0) to its bottom (1). The pen
@@ -149,7 +149,7 @@ const setSource = async (value) => {
   acceptData(
     {
       version: `metric-${++polls}`,
-      sources: { ferry: { contract: "metrics", revision: `rev-${polls}`, value } },
+      sources: { orders: { contract: "metrics", revision: `rev-${polls}`, value } },
     },
     polls,
   );
@@ -180,9 +180,9 @@ test("a poll redraws only the metrics whose reading it changed, and a steady pol
   const template = document.createElement("template");
   template.innerHTML =
     ["a", "b", "c"]
-      .map((key) => `<lf-metric source="ferry" key="${key}"></lf-metric>`)
+      .map((key) => `<lf-metric source="orders" key="${key}"></lf-metric>`)
       .join("") +
-    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>';
+    '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>';
   const tree = mountTree(host, walkSource(template.content));
   const shown = () =>
     [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
@@ -260,10 +260,10 @@ test("a value set on the source redraws each metric bound to a key it changes, a
   document.body.append(host);
   const template = document.createElement("template");
   template.innerHTML =
-    '<lf-metric source="ferry" key="p95" warn="3"></lf-metric>' +
-    '<lf-metric source="ferry" key="p95" view="bar" max="5" warn="3"></lf-metric>' +
-    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>' +
-    '<lf-metric source="ferry" view="age"></lf-metric>';
+    '<lf-metric source="orders" key="p95" warn="3"></lf-metric>' +
+    '<lf-metric source="orders" key="p95" view="bar" max="5" warn="3"></lf-metric>' +
+    '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>' +
+    '<lf-metric source="orders" view="age"></lf-metric>';
   const tree = mountTree(host, walkSource(template.content));
   const drawn = () =>
     [...host.querySelectorAll("lf-metric > *")].map((node) => [
@@ -326,9 +326,9 @@ test("a failed source empties every metric bound to it, says why once, and draws
   document.body.append(host);
   const template = document.createElement("template");
   template.innerHTML =
-    '<lf-metric id="a" source="ferry" key="a"></lf-metric>' +
-    '<lf-metric id="b" source="ferry" key="b"></lf-metric>' +
-    '<lf-metric source="ferry" view="age"></lf-metric>';
+    '<lf-metric id="a" source="orders" key="a"></lf-metric>' +
+    '<lf-metric id="b" source="orders" key="b"></lf-metric>' +
+    '<lf-metric source="orders" view="age"></lf-metric>';
   const tree = mountTree(host, walkSource(template.content));
   const shown = () =>
     [...host.querySelectorAll("lf-metric > *")].map((node) =>
@@ -337,12 +337,12 @@ test("a failed source empties every metric bound to it, says why once, and draws
   const told = () =>
     readAtom(errorsAtom)
       .map(({ message }) => message)
-      .filter((message) => message.includes("ferry"));
+      .filter((message) => message.includes("orders"));
   const fail = async (error) => {
     acceptData(
       {
         version: `metric-${++polls}`,
-        sources: { ferry: { contract: "metrics", revision: `rev-${polls}`, error } },
+        sources: { orders: { contract: "metrics", revision: `rev-${polls}`, error } },
       },
       polls,
     );
@@ -359,7 +359,7 @@ test("a failed source empties every metric bound to it, says why once, and draws
     await fail("feed offline");
     assert.deepEqual(shown(), ["no data", "no data", "no data"]);
     assert.equal(host.querySelectorAll(".lf-error").length, 0);
-    assert.deepEqual(told(), ["data source ferry: feed offline"]);
+    assert.deepEqual(told(), ["data source orders: feed offline"]);
     assert.equal(host.querySelector("#a > *"), figure, "the metric stays drawn");
 
     await setSource({ at: "2026-12-10T19:50:52Z", metrics });
@@ -381,7 +381,7 @@ test("comparing versions marks a metric whose key changed, as it marks one whose
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true }, $decisions: {} });
   const painted = (attrs) => {
     const template = document.createElement("template");
-    template.innerHTML = `<p>Signature check <lf-metric id="m" ${attrs}></lf-metric></p>`;
+    template.innerHTML = `<p>Write latency <lf-metric id="m" ${attrs}></lf-metric></p>`;
     return paintedSource(walkSource(template.content), new Map());
   };
   // The live element each compared block stands for, found by its id.
@@ -392,15 +392,24 @@ test("comparing versions marks a metric whose key changed, as it marks one whose
     changedSince(painted(before), painted(after), new Map()).changed.size;
   try {
     assert.equal(
-      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p95"'),
+      changes(
+        'source="orders" key="checkout_write_p95"',
+        'source="orders" key="checkout_write_p95"',
+      ),
       0,
     );
     assert.equal(
-      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p50"'),
+      changes(
+        'source="orders" key="checkout_write_p95"',
+        'source="orders" key="checkout_write_p50"',
+      ),
       1,
     );
     assert.equal(
-      changes('source="ferry" key="verify_p95"', 'source="ship" key="verify_p95"'),
+      changes(
+        'source="orders" key="checkout_write_p95"',
+        'source="orders-replica" key="checkout_write_p95"',
+      ),
       1,
     );
   } finally {

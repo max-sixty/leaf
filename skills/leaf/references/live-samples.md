@@ -156,7 +156,8 @@ credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
 `mountSample`'s `window` option and the host it returns). Reset
 starts a fresh child from the same source, and aborting the signal destroys the child;
-removing the iframe alone does not.
+removing the iframe alone does not, and a frame removed while it loads also keeps one of
+the page's three loading slots, so later samples on the page wait.
 
 `ready` resolves after Leaf upgrades the interface and rejects if startup fails.
 It does not establish that the generated widget meets the user's request.

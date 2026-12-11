@@ -502,24 +502,29 @@ export const MarkHost = Component.define({
   update: {},
 });
 
+let nextHold = 0;
+
 /** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
- *  `"presented"`, default) or deferred arrival (`"arrived"`). */
+ *  `"presented"`, default) or deferred arrival (`"arrived"`). Each mounted
+ *  `"presented"` hold is a rendering hold of its own, so a widget whose work different
+ *  inputs can begin places one keyed hold per piece of work. */
 export const HoldPresentation = Component.define({
   name: "HoldPresentation",
   props: Schema.Struct({
     until: Schema.optional(Schema.Literals(["presented", "arrived"])),
   }),
-  model: Schema.Null,
+  model: Schema.Number,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
       optional: true,
-      report: (_, props) => props.until ?? "presented",
+      report: (model, props) =>
+        props.until === "arrived" ? ("arrived"         ) : { presented: model },
     },
   },
 }).logic({
-  init: () => null,
+  init: () => ++nextHold,
   update: {},
 });
 

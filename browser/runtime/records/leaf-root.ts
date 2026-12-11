@@ -555,73 +555,20 @@ export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
 
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
-type LateListener = {
-  target: EventTarget;
-  type: string;
-  listener: EventListenerOrEventListenerObject;
-};
-
-const eventAlreadySaid = (target: EventTarget, type: string) =>
-  type === "DOMContentLoaded"
-    ? (target === document || target === window) && document.readyState !== "loading"
-    : type === "load" && target === window && document.readyState === "complete";
-
 /** Run extracted authored scripts in document order inside `<head>` with `async = false`
  *  after the initial tree commits, holding `pageReadiness` until each script has started
- *  and completed its synchronous prefix (without deadlocking on a module's top-level
- *  `await` for a later script or `DOMContentLoaded`), and delivering `DOMContentLoaded`
- *  / `load` once to listeners registered after the document has already said them. */
+ *  and completed its synchronous prefix, without deadlocking on a module's top-level
+ *  `await` for a later script. A script hears no `DOMContentLoaded` or `load` the
+ *  document said before it ran, so it checks `document.readyState`, as a script a page
+ *  adds late does anywhere. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   if (!scripts.length) return;
   const releaseHold = holdRendering();
-  let running = false;
-  let owed: LateListener[] = [];
-  const docAdd = document.addEventListener;
-  const winAdd = window.addEventListener;
-  const wrapAdd = (
-    orig: EventTarget["addEventListener"],
-  ): EventTarget["addEventListener"] =>
-    function (
-      this: EventTarget,
-      type: string,
-      listener: EventListenerOrEventListenerObject | null,
-      options?: boolean | AddEventListenerOptions,
-    ) {
-      orig.call(this, type, listener, options);
-      if (running && listener && eventAlreadySaid(this, type))
-        owed.push({ target: this, type, listener });
-    };
-  const deliverOwed = () => {
-    const late = owed;
-    owed = [];
-    for (const { target, type, listener } of late) {
-      const event = new Event(type);
-      try {
-        if (typeof listener === "function") listener.call(target, event);
-        else listener.handleEvent(event);
-      } catch (error) {
-        reportError(error);
-      }
-    }
-  };
-  document.addEventListener = wrapAdd(docAdd);
-  window.addEventListener = wrapAdd(winAdd);
   try {
     // Allow microtasks from initial tree commit to settle first.
     await afterDraw(() => {});
-    for (const spec of scripts) {
-      running = true;
-      try {
-        await runOneScript(spec);
-      } finally {
-        running = false;
-      }
-      deliverOwed();
-    }
+    for (const spec of scripts) await runOneScript(spec);
   } finally {
-    document.addEventListener = docAdd;
-    window.addEventListener = winAdd;
-    deliverOwed();
     releaseHold("settle");
   }
 }

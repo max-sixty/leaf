@@ -201,7 +201,7 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     s.resolve(HtmlCommand.Focus, { found: true });
     // Escape stands in the register, beside the preview over it.
     s.mounted(DeclareKeys);
-    s.expectMount(WireSearch({ selected: null }));
+    s.expectMount(WireSearch({ selected: null, anyShown: true }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
     // Each command stands in a group of its own, which the search shows or hides.
     const rows = () => [
@@ -236,7 +236,7 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
       closing: false,
     };
     s.given(model).mounted(DeclareKeys);
-    s.expectMount(WireSearch({ selected: "page.align" }));
+    s.expectMount(WireSearch({ selected: "page.align", anyShown: true }));
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "-1"],
@@ -247,7 +247,7 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     // Words that filter it away give the stop to the first command shown, and the rows
     // they hide stand after it, kept.
     s.given({ ...model, query: "next" }).mounted(DeclareKeys);
-    s.expectMount(WireSearch({ selected: null }));
+    s.expectMount(WireSearch({ selected: null, anyShown: true }));
     s.expectMount(PlaceWalk({ ids: ["page.next"], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "0"],

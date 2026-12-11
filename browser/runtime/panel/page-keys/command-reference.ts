@@ -22,12 +22,13 @@
    user types (`projectCommandReference`) and keys every row by its command, under one
    parent, so filtering and promotion reorder the rows rather than drawing them again.
 
-   Its keys are its own elements' (`keydown` on the search and on each command): ↑ and
-   ↓ choose, Enter in the search presses the chosen command, and `?` on a command puts
-   the user back in the search. Escape is Close's row in the register, behind the
-   preview standing over the reference (`REFERENCE_ESCAPE`), and a press on the
-   backdrop is the dialog's `cancel`; either closes it and hands the user back
-   (`CloseReference`). A command pressed closes the reference, hands the user back to
+   ↑ and ↓ choose a command and Enter in the search presses it. On a command, ↑ and ↓
+   are its own `keydown`'s, and so is `?`, which puts the user back in the search. In
+   the search they are rows of the register standing on the field (`searchKeys`), since
+   Leaf reads a key typed into its own fields at the field, after any handler of the
+   view's. Escape is Close's row in the register, behind the preview standing over the
+   reference (`REFERENCE_ESCAPE`), and a press on the backdrop is the dialog's
+   `cancel`; either closes it and hands the user back (`CloseReference`). A command pressed closes the reference, hands the user back to
    where they stood and resolves its id afresh there, in the same task, so no newer
    input can reinterpret it; one that no longer runs there opens the reference again
    with that said.
@@ -53,6 +54,7 @@ import {
   HtmlCommand,
   Mount,
   Option,
+  Queue,
   Renderer,
   Schema,
   Stream,
@@ -108,7 +110,13 @@ import { elementRef, noop } from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
 import { commandSteps, doorSteps } from "../../dom/keyboard/control-keys.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { DeclareKeys, settleKeys, type DrawnScope } from "../../dom/keyboard/scopes.js";
+import {
+  DeclareKeys,
+  settleKeys,
+  standKeys,
+  type DeclaredKeys,
+  type DrawnScope,
+} from "../../dom/keyboard/scopes.js";
 import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import {
@@ -775,35 +783,79 @@ export const CloseReference = UiCommand.make(
       return CommandReferenceMessage.Closed();
     }),
 );
-
 // The search: Leaf's search field (`asSearchField`), whose combobox relations to the
 // results and the chosen command's row are element references read once each draw
-// commits (`Renderer.Refs`).
-export const WireSearch = Mount.make(
+// commits (`Renderer.Refs`). Its keys stand on the field while the words show a
+// command (`searchKeys`), stood here since the field takes this one Mount.
+export const WireSearch = Mount.makeStream(
   "WireSearch",
-  { args: { selected: Schema.NullOr(Schema.String) } },
+  {
+    args: { selected: Schema.NullOr(Schema.String), anyShown: Schema.Boolean },
+  },
   (
     search: HTMLInputElement,
     _args: unknown,
-    changes: Stream.Stream<{ selected: string | null }>,
+    changes: Stream.Stream<{ selected: string | null; anyShown: boolean }>,
   ) =>
-    Effect.gen(function* () {
-      asSearchField(search);
-      const refs = yield* Renderer.Refs;
-      const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
-      if (results) search.ariaControlsElements = [results];
-      yield* Stream.runForEach(changes, ({ selected }) =>
-        Effect.gen(function* () {
-          const row = selected
-            ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
-            : null;
-          if (search.ariaActiveDescendantElement !== row)
-            search.ariaActiveDescendantElement = row;
-        }),
-      );
-      return Component.noop;
-    }),
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        asSearchField(search);
+        const refs = yield* Renderer.Refs;
+        const send = (message: Msg) => void Queue.offerUnsafe(queue, message);
+        const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
+        if (results) search.ariaControlsElements = [results];
+        let withdraw = () => {};
+        let stood = false;
+        yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
+        yield* Stream.runForEach(changes, ({ selected, anyShown }) =>
+          Effect.gen(function* () {
+            const row = selected
+              ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
+              : null;
+            if (search.ariaActiveDescendantElement !== row)
+              search.ariaActiveDescendantElement = row;
+            if (anyShown === stood) return;
+            stood = anyShown;
+            withdraw();
+            withdraw = anyShown ? standKeys(search, searchKeys, send) : () => {};
+          }),
+        );
+      }),
+    ),
 );
+
+// ↑, ↓ and Enter choose and press a command while the words show one; otherwise they
+// move the caret, as in any field. Leaf reads a key typed into its own fields at the
+// field (base/field-keys.js), so these stand on the field itself, ahead of its typing,
+// and its keys reach Leaf once.
+const searchKeys: DeclaredKeys<Msg> = (field, send) => ({
+  at: field,
+  title: null,
+  rows: [
+    {
+      id: "command.reference.command.next",
+      keys: ["ArrowDown"],
+      title: "choose next",
+      repeat: true,
+      travels: true,
+      run: () => send(CommandReferenceMessage.Stepped({ step: 1, from: null })),
+    },
+    {
+      id: "command.reference.command.previous",
+      keys: ["ArrowUp"],
+      title: "choose previous",
+      repeat: true,
+      travels: true,
+      run: () => send(CommandReferenceMessage.Stepped({ step: -1, from: null })),
+    },
+    {
+      id: "command.reference.command.activate",
+      keys: ["Enter"],
+      title: "activate",
+      run: () => send(CommandReferenceMessage.PressedCommand({ id: null })),
+    },
+  ],
+});
 
 // Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
 // among the commands the search shows, once the draw that chose it has committed, and
@@ -1149,27 +1201,9 @@ export const CommandReference = Html.component({
                   .on("input", ({ value: query }) =>
                     CommandReferenceMessage.Searched({ query }),
                   )
-                  // ↑, ↓ and Enter choose and press a command while the words show one;
-                  // otherwise they move the caret, as in any field.
-                  .on(
-                    "keydown",
-                    (key) => {
-                      if (!anyShown) return undefined;
-                      const step = stepOf(key);
-                      if (step)
-                        return CommandReferenceMessage.Stepped({
-                          step,
-                          from: null,
-                        });
-                      if (key.key === "Enter" && unmodified(key))
-                        return CommandReferenceMessage.PressedCommand({
-                          id: null,
-                        });
-                      return undefined;
-                    },
-                    { preventDefault: true },
-                  )
-                  .onMount(WireSearch({ selected: shown.selectedCommandId })),
+                  .onMount(
+                    WireSearch({ selected: shown.selectedCommandId, anyShown }),
+                  ),
               onClear: CommandReferenceMessage.ClearedSearch(),
             }),
             h.div

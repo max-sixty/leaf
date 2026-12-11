@@ -192,19 +192,8 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
         },
     }
     module = """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-
-const ReportDrawn = Mount.make(
-  'test/FeedDrawn',
-  { args: { value: Schema.Any } },
-  (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        node.closest('lf-feed')?.dispatchEvent(new CustomEvent('drawn', { detail: { value } }));
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Feed = Html.component({
   name: 'Feed',
@@ -219,7 +208,7 @@ const Feed = Html.component({
     const rows = value?.rows ?? [];
     return h.div
       .style({ display: 'contents' })
-      .onMount(ReportDrawn({ value }))
+      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
       .children(
         ...rows.map((row) =>
           h.p
@@ -492,33 +481,22 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
 const DerivedMsg = UiSchema.TaggedEnum({ Show: { rows: Schema.Array(Row) } });
 
-const DerivedHost = Mount.makeStream(
-  'test/DerivedHost',
-  { args: { rows: Schema.Any } },
-  (node, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        const host = node.closest('lf-derived');
-        if (!host) return;
-        window.lfDerived = {
-          show(rows) {
-            Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
-          },
-        };
-        const emit = (rows) =>
-          host.dispatchEvent(new CustomEvent('drawn', { detail: { value: rows } }));
-        emit(initial.rows);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ rows }) =>
-          Effect.sync(() => emit(rows)),
-        );
-      }),
-    ),
+const DerivedHost = Mount.makeStream('test/DerivedHost', {}, () =>
+  Stream.callback((queue) =>
+    Effect.sync(() => {
+      window.lfDerived = {
+        show(rows) {
+          Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
+        },
+      };
+    }),
+  ),
 );
 
 const Derived = Html.component({
@@ -539,8 +517,12 @@ const Derived = Html.component({
   view: (h, model) =>
     h.div
       .style({ display: 'contents' })
-      .onMount(DerivedHost({ rows: model.rows }))
+      .onMount(DerivedHost())
       .children(
+        h.span
+          .key('data')
+          .attr('hidden', '')
+          .onMount(DrawnData({ origin: null, marked: JSON.stringify(model.rows) })),
         ...model.rows.map(({ key, value }) =>
           h.p
             .key(key)

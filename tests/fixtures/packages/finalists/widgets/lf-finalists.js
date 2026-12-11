@@ -4,8 +4,8 @@
 // `for` names, again whenever that widget reports a new shortlist or a revision replaces
 // it. Each Drop is an invoker command to that widget, which owns the picks:
 // `command="--toggle"` with the candidate's key as the button's value.
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
 const Candidate = Schema.Struct({
@@ -14,24 +14,6 @@ const Candidate = Schema.Struct({
   picked: Schema.Boolean,
 });
 const Shortlist = Schema.NullOr(Schema.Struct({ candidates: Schema.Array(Candidate) }));
-const ShortlistIdentity = Shortlist.pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
-
-const ReportDrawn = Mount.make(
-  "ReportFinalistsDrawn",
-  { args: { value: ShortlistIdentity } },
-  (node, _args, changes) => {
-    const host = node.closest("lf-finalists");
-    return Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        // Name the value these rows show, so a comment on a row follows its
-        // candidate across new values. Nothing listens on a page without Leaf.
-        host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
 
 const Finalists = Html.component({
   name: "Finalists",
@@ -77,9 +59,11 @@ const Finalists = Html.component({
                 ),
             ),
           );
+    // Name the value these rows show, so a comment on a row follows its candidate
+    // across new values.
     return h.div
       .style({ display: "contents" })
-      .onMount(ReportDrawn({ value }))
+      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
       .children(content);
   },
 });

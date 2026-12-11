@@ -17,13 +17,18 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Kept, defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  DrawnData,
+  Kept,
+  defineWidget,
+  drawSource,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   DISK_CRIT,
   DISK_WARN,
   Delivered,
-  ReportDrawn,
   LAG_CRIT,
   LAG_STEP,
   LAG_WARN,
@@ -206,7 +211,7 @@ const Shards = Html.component({
         h.span
           .key("drawn")
           .attr("hidden", "")
-          .onMount(ReportDrawn({ property: "metrics", value: readings, shown: "" })),
+          .onMount(DrawnData({ origin: h.props.origins?.metrics ?? null })),
         head,
         rows,
         axis(h, lag),

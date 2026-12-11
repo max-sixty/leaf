@@ -1335,7 +1335,7 @@ def test_a_large_diff_filters_and_navigates_lazy_files(browser, serve):
     }
     assert all(
         origin["source"] == "review-patch"
-        and origin["input"] == "document"
+        and origin["contract"] == "unified-diff"
         and origin["revision"] == refreshed_revision
         for origin in origins
     ), "file and lazy-line datums must retain the revision that built their manifest"

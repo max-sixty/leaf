@@ -914,46 +914,61 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
     module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { keeps, keepsText } from '/runtime/lib/keeps.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
-const MountQuoteSubject = Mount.make(
-  'test/QuoteSubject',
-  { args: { words: Schema.String } },
-  (node, initial) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-quote-subject');
-      if (!host) return Component.noop;
-      const p = document.createElement('p');
-      p.setAttribute('data-lf-datum', 'plan');
-      p.setAttribute('data-lf-identity', 'plan');
-      node.replaceChildren(p);
-      host.show = (label, words) => {
-        host.label = label;
-        host.words = words;
-        keeps(p, 'data-lf-datum-label', label);
-        keepsText(p, words);
-        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: words } }));
-      };
-      window.quoteSubject = host;
-      host.show('Old plan', initial.words);
-      return Component.noop;
-    }),
+const Message = UiSchema.TaggedEnum({
+  Show: { label: Schema.String, words: Schema.String },
+});
+
+// `show(label, words)` on the element draws the subject anew under the same identity.
+const AttachShow = Mount.makeStream('test/QuoteSubjectShow', {}, (node) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const host = node.closest('lf-quote-subject');
+        if (host) {
+          host.show = (label, words) =>
+            Queue.offerUnsafe(queue, Message.Show({ label, words }));
+          window.quoteSubject = host;
+        }
+        return host;
+      }),
+      (host) =>
+        Effect.sync(() => {
+          if (host) delete host.show;
+        }),
+    ),
+  ),
 );
 
 const QuoteSubject = Html.component({
   name: 'QuoteSubject',
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ label: Schema.String, words: Schema.String }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
+  init: ($) => ({ label: 'Old plan', words: $.props.attrs?.['data-words'] ?? '' }),
+  update: {
+    Show: ($, { label, words }) => $.evolve({ label, words }),
+  },
+  view: (h, model) =>
     h.div
       .style({ display: 'contents' })
-      .onMount(MountQuoteSubject({ words: h.props.attrs?.['data-words'] ?? '' })),
+      .onMount(AttachShow())
+      .children(
+        h.p
+          .attr('data-lf-datum', 'plan')
+          .attr('data-lf-identity', 'plan')
+          .attr('data-lf-datum-label', model.label)
+          .onMount(
+            DrawnData({
+              origin: h.props.origins?.value ?? null,
+              marked: `${model.label}\\n${model.words}`,
+            }),
+          )
+          .children(model.words),
+      ),
 });
 
 export default defineWidget('lf-quote-subject', QuoteSubject);

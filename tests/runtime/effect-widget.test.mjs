@@ -4730,7 +4730,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
   }
 });
 
-test("Seat shows soft failures from PendingTaskEvent rejections and drawn projection mismatches", async () => {
+test("Seat shows a soft failure from a PendingTaskEvent rejection until valid data clears it", async () => {
   const MountReject = Html.component({
     name: "MountReject",
     props: Schema.Struct({
@@ -4764,12 +4764,8 @@ test("Seat shows soft failures from PendingTaskEvent rejections and drawn projec
   });
   const src = `soft-direct-${tags}`;
   await pushData({ [src]: "reject" });
-  const errors = [];
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
-    onError: (/** @type {Event} */ event) => {
-      errors.push(/** @type {ErrorEvent} */ (event).error);
-      event.stopPropagation();
-    },
+    onError: (/** @type {Event} */ event) => event.stopPropagation(),
   });
   try {
     await whenApplicationPresented();
@@ -4779,24 +4775,13 @@ test("Seat shows soft failures from PendingTaskEvent rejections and drawn projec
     assert.equal(el.hasAttribute("data-lf-failed"), true);
     assert.match(el.querySelector(".lf-error")?.textContent ?? "", /task failed/);
 
-    // Valid data clears the PendingTaskEvent soft failure, then a mismatched `drawn`
-    // payload fails soft directly and reports an `error` event.
+    // Valid data clears the PendingTaskEvent soft failure.
     await pushData({ [src]: "ok" });
     await whenApplicationPresented();
     await settled();
     assert.equal(el.hasAttribute("data-lf-failed"), false);
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
-
-    el.dispatchEvent(
-      new CustomEvent("drawn", { bubbles: true, detail: { value: "unexpected" } }),
-    );
-    await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /drew a value Leaf did not set/,
-    );
-    assert.equal(errors.length, 1);
+    assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     mountedTree.close();
   }

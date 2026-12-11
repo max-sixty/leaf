@@ -126,6 +126,7 @@ import {
   Contribute,
   declare,
   defineWidget,
+  DrawnData,
   drawSource,
   HoldPresentation,
   Kept,
@@ -2119,14 +2120,9 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path             ) => {
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-/** A value compared as itself: a source by its identity, a text by its words. */
-const Itself = strictRef((_value)                    => true);
-// What Leaf hears of a drawing it can't read itself, once the draw has committed:
-// each new failure as the element's `error`, and the value the datums were drawn from
-// (`drawn`, extending-leaf.md, "Verbs, `state`, obligations, and bound data"), said only
-// once every wanted file is drawn from its current parse (`marked`), so Leaf stamps the
-// marks with the value they show. `Seat` owns `data-lf-rendered` and `data-lf-failed`
-// on `<lf-diff>`.
+// What Leaf hears of a drawing it can't read itself, once the draw has committed: each
+// new failure as the element's `error`. `Seat` owns `data-lf-rendered` and
+// `data-lf-failed` on `<lf-diff>`.
 const Refusal = Schema.Struct({
   key: Schema.String,
   message: Schema.String,
@@ -2138,9 +2134,6 @@ const Present = Mount.makeStream(
     args: {
       refusal: Schema.NullOr(Refusal),
       failures: Schema.Array(Failure),
-      marked: Schema.NullOr(Schema.String),
-      value: Itself,
-      compared: Schema.Boolean,
     },
   },
   (foot                , args, changes) =>
@@ -2158,17 +2151,6 @@ const Present = Mount.makeStream(
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
-          if (
-            next.marked !== null &&
-            (previous?.marked !== next.marked || previous.value !== next.value)
-          )
-            host.dispatchEvent(
-              new CustomEvent("drawn", {
-                detail: next.compared
-                  ? { afterText: next.value }
-                  : { value: next.value ?? null },
-              }),
-            );
           previous = next;
         };
         show(args);
@@ -3099,19 +3081,30 @@ function view(h   , props           , model           ) {
                     }
                   : null,
                 failures: failed ? [] : failuresOf(props, derived),
-                marked: derived.settled
-                  ? joined(
-                      derived.entries.map(
-                        ({ path, source, current, expandedKey: expKey }) =>
-                          `${path}\t${current && "serial" in source ? `${source.serial}\t${expKey}` : ""}`,
-                      ),
-                    )
-                  : null,
-                value: compared ? props.afterText : (props.value ?? null),
-                compared,
               }),
             )
             .children(
+              // The datums name the value they were drawn from, once every wanted
+              // file is drawn from its current parse (`marked`), so Leaf stamps the
+              // marks with the value they show.
+              h.span
+                .key("data")
+                .attr("hidden", "")
+                .onMount(
+                  DrawnData({
+                    origin:
+                      (compared ? props.origins?.afterText : props.origins?.value) ??
+                      null,
+                    marked: derived.settled
+                      ? joined(
+                          derived.entries.map(
+                            ({ path, source, current, expandedKey: expKey }) =>
+                              `${path}\t${current && "serial" in source ? `${source.serial}\t${expKey}` : ""}`,
+                          ),
+                        )
+                      : null,
+                  }),
+                ),
               places
                 .filter((place) => place.path === null)
                 .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),

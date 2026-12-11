@@ -1,5 +1,5 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
+   `Contribute`, `DrawnData`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
    `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
@@ -9,6 +9,7 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
   Renderer,
   Schema,
@@ -44,7 +45,9 @@ import {
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
-import { reportFailure } from "./lib/failure.js";
+import { failSoft, reportFailure } from "./lib/failure.js";
+import { WidgetProjection } from "./host/app-services.js";
+import { dataOwner } from "./records/projection/data.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
@@ -59,7 +62,7 @@ import {
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
-import type { WidgetState } from "../types/domain.js";
+import type { DataOrigin, WidgetState } from "../types/domain.js";
 
 export {
   Announce,
@@ -81,6 +84,7 @@ export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
+export type { DataOrigin };
 export { sourceDataBody, sourceText };
 export type { WidgetState };
 
@@ -106,7 +110,20 @@ export const widgetProps = {
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
+  // Where each declared input's value came from, under the input's property, for
+  // `DrawnData` to name with what the widget draws from the value.
+  origins: Schema.optional(
+    strictRef((value: unknown): value is Readonly<Record<string, DataOrigin | null>> =>
+      isRecord(value),
+    ),
+  ),
 };
+
+// An origin as a widget received it, compared as itself: one reading's origin is one
+// object (`DataOrigin`).
+const OriginRef = Schema.NullOr(
+  strictRef((value: unknown): value is DataOrigin => isRecord(value)),
+);
 
 /** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
  *  widgets do not repeat `data-lf-authored` wrappers by hand. */
@@ -503,6 +520,55 @@ export const MarkHost = Component.define({
   init: () => null,
   update: {},
 });
+
+/** Mount on any element of a widget's view that draws data: Leaf makes the items the
+ *  widget marks as data (`data-lf-datum`) ones a comment, a link or `ComposeThread`
+ *  can stand on, naming where the value they show came from. `origin` is that value's
+ *  origin as the widget received it beside the value (`h.props.origins[property]`),
+ *  kept with the value where the widget draws it later, or null for items no bound
+ *  value supplied. A widget that marks one value's items over several draws, such as a
+ *  file's lines as the file opens, names which items a draw marks in `marked`, and
+ *  gives `null` until it has drawn them, which leaves the items as Leaf last stamped
+ *  them. Leaf stamps the items once the flush that drew them has run, its Mounts
+ *  included, so a Mount that writes items itself needs nothing more. A mark Leaf
+ *  refuses, such as a key drawn twice, fails the widget softly and leaves none of its
+ *  items data (records/projection/data.js). */
+export const DrawnData = Mount.make(
+  "leaf/DrawnData",
+  {
+    args: {
+      origin: OriginRef,
+      marked: Schema.optional(Schema.NullOr(Schema.String)),
+    },
+  },
+  (node: Element, initial, changes) =>
+    Effect.gen(function* () {
+      // A story draws a widget with no page to stamp.
+      const projection = yield* Effect.serviceOption(WidgetProjection);
+      if (Option.isNone(projection)) return Component.noop;
+      let drawn = initial;
+      let stamped: typeof initial | null = null;
+      const stamp = () => {
+        if (drawn === stamped || drawn.marked === null) return;
+        stamped = drawn;
+        const root = dataOwner(node);
+        if (!root) return;
+        try {
+          projection.value.projectMarked(root, drawn.origin);
+        } catch (error) {
+          failSoft(root, error);
+        }
+      };
+      stamp();
+      yield* Renderer.onFlush({ after: stamp });
+      yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+        Effect.sync(() => {
+          drawn = next;
+        }),
+      );
+      return Component.noop;
+    }),
+);
 
 let nextHold = 0;
 

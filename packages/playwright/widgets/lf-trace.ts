@@ -110,6 +110,7 @@ import {
   declare,
   defineWidget,
   Contribute,
+  DrawnData,
   HoldPresentation,
   Kept,
   asReadingRegion,
@@ -1971,7 +1972,7 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
 // and revealed from the index; and, once each draw that changes the drawn data commits,
-// the value it shows (`drawn`) and the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
+// the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
 // for stands in the page, as Viewer's image does once its pixels commit, or once the
 // point it names is drawn with no capture pending and nothing will mark the datum, as
 // where its image failed to load. A later reveal, a playhead that moves on from the
@@ -2071,9 +2072,6 @@ const ConnectTrace = Mount.makeStream(
             previous.marked === shown.marked
           )
             return;
-          host.dispatchEvent(
-            new CustomEvent("drawn", { detail: { value: shown.value ?? null } }),
-          );
           host.dispatchEvent(
             new CustomEvent("lf-layout", { bubbles: true, composed: true }),
           );
@@ -2891,6 +2889,8 @@ function draw(
             h.div
               .class("lf-trace-heading")
               .attr("hidden", trace ? undefined : "")
+              // The parts' datums name the recording they show, as each draw marks them.
+              .onMount(DrawnData({ origin: props.origins?.value ?? null, marked }))
               .children(
                 h.div
                   .class("lf-trace-toolbar")

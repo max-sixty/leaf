@@ -1,6 +1,6 @@
 /* The review packet draws the forge facts from its bound value. The article's key
- * retains its nodes across updates to the same pull request. The committed article
- * reports the exact delivery it drew for comments. */
+ * retains its nodes across updates to the same pull request. The article names where
+ * the value it shows came from, for comments. */
 import {
   Component,
   Effect,
@@ -10,7 +10,7 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
@@ -35,8 +35,7 @@ const PullRequest = Schema.Struct({
   checks: Schema.Record(Schema.String, Schema.String),
 });
 
-// Identical fields can come from different deliveries. Leaf stamps each article with
-// the source revision that supplied the object passed to its drawn event.
+// Identical fields can come from different deliveries, so each is compared as itself.
 const Value = Schema.NullOr(PullRequest).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
@@ -47,17 +46,15 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// A bound delivery redraws without sending an update message. The Mount reports each
-// delivery the view drew, and holds the page's presentation while its code dresses.
+// A bound delivery redraws without sending an update message. The Mount holds the
+// page's presentation while its code dresses each delivery the view drew.
 const Present = Mount.makeStream(
   "PresentPrBrief",
   { args: { value: Value } },
   (/** @type {HTMLElement} */ node, _args, changes) =>
     Stream.mapEffect(changes, ({ value }) =>
       Effect.sync(() => {
-        const host = /** @type {HTMLElement} */ (node.closest("lf-pr-brief"));
-        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-        if (value) host.dispatchEvent(new PendingTaskEvent(dressCode(node)));
+        if (value) node.dispatchEvent(new PendingTaskEvent(dressCode(node)));
         return Component.noop;
       }),
     ),
@@ -77,9 +74,15 @@ const PrBrief = Html.component({
   view: (h) => {
     const value = h.props.value ?? null;
     const drawing = h.div.style({ display: "contents" }).onMount(Present({ value }));
+    const named = h.span
+      .key("data")
+      .attr("hidden", "")
+      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }));
     if (!value)
       return drawing.children(
+        named,
         h.p
+          .key("waiting")
           .attr("data-lf-datum", "unavailable")
           .children("Waiting for pull request data."),
       );
@@ -87,6 +90,7 @@ const PrBrief = Html.component({
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
     return drawing.children(
+      named,
       h.article
         .key(identity)
         .class("pr-brief")

@@ -85,7 +85,7 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -93,14 +93,13 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const SurfaceControl = Mount.makeStream(
-  'ReportTestSurfaceDrawn',
+  'TestSurfaceControl',
   { args: {} },
   (node) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const host = node.closest('lf-test-surface');
         if (!host) return;
-        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
         Object.defineProperty(host, 'seated', {
           configurable: true,
           set(seated) {
@@ -127,6 +126,7 @@ const TestSurface = Html.component({
       .style({ display: 'contents' })
       .onMount(SurfaceControl({}))
       .children(
+        h.span.key('data').attr('hidden', '').onMount(DrawnData({ origin: null })),
         ['first', 'second'].map((key) =>
           h.section
             .key(key)
@@ -556,7 +556,7 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -564,12 +564,11 @@ const Message = UiSchema.TaggedEnum({
   Compose: {},
 });
 
-const MoveSeatControl = Mount.makeStream('ReportMoveSeatDrawn', { args: {} }, (node) =>
+const MoveSeatControl = Mount.makeStream('MoveSeatControl', { args: {} }, (node) =>
   Stream.callback((queue) =>
     Effect.gen(function* () {
       const host = node.closest('lf-test-seat');
       if (!host) return;
-      host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
       Object.defineProperty(host, 'side', {
         configurable: true,
         set(side) {
@@ -598,7 +597,10 @@ const MoveSeat = Html.component({
       .style({ display: 'block', height: '360px', overflow: 'auto' })
       .onMount(MoveSeatControl({}))
       .children(
-        h.p.key('label').children('Source row'),
+        h.p
+          .key('label')
+          .onMount(DrawnData({ origin: null }))
+          .children('Source row'),
         h.button.key('open').class('open-compose').on('click', Message.Compose()).children('Comment'),
         ...(['a', 'b']).map((name) =>
           h.div

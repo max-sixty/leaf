@@ -314,7 +314,7 @@ NAMED = (
     ("effect-widget.ts", "declare HoldReading.rememberedBy"),
     ("readings/passages.ts", "elementById"),
     ("lib/failure.ts", "failSoft placesFailure"),
-    ("host/widget-seat.ts", "SeatHostMount.publishOutputs SeatHostMount.handleDrawn"),
+    ("host/widget-seat.ts", "SeatHostMount.publishOutputs"),
     ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
     ("lib/controls.ts", "offer offerAction"),

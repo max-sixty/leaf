@@ -448,7 +448,6 @@ dom-read	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	namedParts	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	wordsOf	6
 dom-read	packages/diff/widgets/lf-call-diff.ts	FollowFolds	4
-dom-read	packages/diff/widgets/lf-call-diff.ts	ReportDrawn	2
 dom-read	packages/diff/widgets/lf-diff.ts	Connect	6
 dom-read	packages/diff/widgets/lf-diff.ts	FindStep	7
 dom-read	packages/diff/widgets/lf-diff.ts	FocusRow	1
@@ -464,7 +463,6 @@ dom-read	packages/diff/widgets/lf-diff.ts	headerOf	1
 dom-read	packages/diff/widgets/lf-diff.ts	headsIn	1
 dom-read	packages/diff/widgets/lf-diff.ts	lineFromNode	3
 dom-read	packages/diff/widgets/lf-diff.ts	pathSizes	3
-dom-read	packages/diff/widgets/lf-prose-diff.ts	ReportDrawn	1
 dom-read	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 dom-read	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-read	packages/diff/widgets/prose-diff.ts	bareMarkup	1
@@ -1488,7 +1486,6 @@ named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory
 named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watch	1
 named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watchers	1
 named	browser/runtime/features/contribution-controls.ts	materializeContributionControls	1
-named	browser/runtime/host/widget-seat.ts	SeatHostMount.handleDrawn	1
 named	browser/runtime/host/widget-seat.ts	SeatHostMount.publishOutputs	1
 named	browser/runtime/host/widget-seat.ts	makeSeatLayer.bound	1
 named	browser/runtime/lib/controls.ts	offer	1
@@ -1604,7 +1601,6 @@ service-bridge	browser/runtime/host/http-api.ts	fetchConnection	1
 service-bridge	browser/runtime/host/leaf-services.ts	leafServices	1
 service-bridge	browser/runtime/host/llm-api.ts	generate	1
 service-bridge	browser/runtime/host/widget-seat.ts	inputFailure	2
-service-bridge	browser/runtime/host/widget-seat.ts	projectDrawn	1
 service-bridge	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 service-bridge	browser/runtime/panel/field-controller.ts	createFieldController	3
 service-bridge	browser/runtime/panel/menu-controller.ts	createMenuController	3

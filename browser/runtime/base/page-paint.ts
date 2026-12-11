@@ -22,8 +22,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   dataVersion: "data-lf-data-version",
   source: "data-lf-source",
   sourceRevision: "data-lf-source-revision",
-  // A data widget that has reported a draw (records/projection/data.js, `projectMarked`), so
-  // its source stamps say which revision it shows (readings/anchor-resolution.js).
+  // A data widget whose draw Leaf has stamped (records/projection/data.js,
+  // `projectMarked`), so its source stamps say which revision it shows
+  // (readings/anchor-resolution.js).
   drawReported: "data-lf-draw-reported",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",

@@ -21,7 +21,9 @@
      by the child's `onFailure`, tries the widget again under a new key once what it
      would draw changes. A failed input gives the widget no value, so it stays drawn,
      with what the user did in it, and shows no old value as current, and the page says
-     once why the input failed (`inputFailure`).
+     once why the input failed (`inputFailure`). Beside each input's value under its
+     property, the widget gets where the value came from under `origins`, which it
+     gives `DrawnData` with the data it draws from that value (effect-widget.js).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -105,7 +107,6 @@ import {
   unitOriginsAtom,
 
 } from "../records/projection/authored.js";
-import { WidgetProjection } from "./app-services.js";
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
@@ -122,7 +123,6 @@ import {
   inputBinding,
   registry,
   upgrades,
-
 
 } from "../state/registry.js";
 import {
@@ -153,7 +153,6 @@ import {
   joinDataDelivery,
   seatInput,
 
-
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
 
@@ -161,18 +160,6 @@ import { leafServicesLayer } from "./leaf-services.js";
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
 // Keyed by a DOM `PendingTaskEvent`'s promise.
-
-// Where a value a seat passed came from: the binding it was read through and its
-// snapshot there.
-
-// The values a seat passed under each property and the delivery each came in: its
-// primitive values in the order it passed them, and its object values, kept only while
-// the objects live. A drawn value is matched under the property the report names, so
-// a value another input supplied is one Leaf did not set there, and a value that came
-// through an earlier binding names that binding.
-
-
-
 
 
 
@@ -197,8 +184,6 @@ export function replaySeat(host         )                       {
 
 // An input the component reads under `property`, and the reading markup binds it to,
 // or null where markup binds it to nothing.
-
-
 
 
 
@@ -320,7 +305,7 @@ const boundInputsFor = (
       if (!decl.property) return [];
       const binding = inputBinding(decl, input, node.attrs, meta);
       const atom = binding && seatInput(node.tag, input, binding, outputScope);
-      return [{ input, property: decl.property, binding, atom }];
+      return [{ property: decl.property, atom }];
     },
   );
 
@@ -379,7 +364,7 @@ const seatExternalAtom = Atom.family(
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps                          = {};
-      const sentReadings                                                  = [];
+      const dataOrigins                                    = {};
       let inputFailed = false;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
@@ -393,13 +378,7 @@ const seatExternalAtom = Atom.family(
         const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
         inputProps[entry.property] = value;
-        sentReadings.push([
-          entry.property,
-          value,
-          reading?.snapshot && entry.binding
-            ? { binding: entry.binding, snapshot: reading.snapshot }
-            : null,
-        ]);
+        dataOrigins[entry.property] = value === null ? null : (reading?.origin ?? null);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
@@ -422,8 +401,7 @@ const seatExternalAtom = Atom.family(
         settlement,
         activeView,
         inputProps: Object.freeze(inputProps),
-        boundInputs,
-        sentReadings,
+        dataOrigins: Object.freeze(dataOrigins),
         inputFailed,
         waitingData,
         quietWords,
@@ -518,93 +496,7 @@ function createSeatFocusHook()                {
   };
 }
 
-// ---------- Drawn provenance projection ----------
-
-function recordSent(
-  history             ,
-  entries                                                          ,
-) {
-  for (const [property, value, delivery] of entries) {
-    if (value === null || !delivery) continue;
-    let sent = history.get(property);
-    if (!sent)
-      history.set(property, (sent = { primitives: new Map(), objects: new WeakMap() }));
-    if (typeof value === "object") sent.objects.set(value, delivery);
-    else {
-      sent.primitives.delete(value);
-      sent.primitives.set(value, delivery);
-    }
-  }
-}
-
-function projectDrawn(
-  host         ,
-  detail                         ,
-  inputs                            ,
-  history             ,
-) {
-  const named = inputs.filter(({ property }) => Object.hasOwn(detail, property));
-  const entry = named[0];
-  if (!entry || named.length !== 1 || Object.keys(detail).length !== 1) {
-    throw new Error(
-      `<${host.localName}> drawn must name one bound property (${inputs
-        .map(({ property }) => property)
-        .join(", ")}) with the value it drew`,
-    );
-  }
-  const { input, property } = entry;
-  const value = detail[property];
-  const sent = history.get(property);
-  let delivery                             ;
-  if (value === null) delivery = null;
-  else if (typeof value === "object") delivery = sent?.objects.get(value);
-  else if (sent?.primitives.has(value)) {
-    for (const candidate of sent.primitives.keys()) {
-      if (candidate === value) break;
-      sent.primitives.delete(candidate);
-    }
-    delivery = sent.primitives.get(value);
-  }
-  // An input markup binds to nothing passes the widget no value, and what it draws
-  // there comes from no source.
-  if (delivery === undefined && !entry.binding) delivery = null;
-  if (delivery === undefined) {
-    throw new Error(
-      `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
-    );
-  }
-  const projection = getService(WidgetProjection, host.ownerDocument);
-  if (delivery === null) {
-    projection.projectMarked(host, null);
-    return;
-  }
-  // The binding the drawn value came through names the place it read, which each
-  // datum's own path extends.
-  const { binding, snapshot } = delivery;
-  const at = binding.path.length > 0 ? { path: binding.path } : {};
-  projection.projectMarked(
-    host,
-    "derived" in snapshot
-      ? { origin: { derived: snapshot.derived, ...at } }
-      : {
-          source: binding.source ,
-          revision: snapshot.revision,
-          origin: {
-            input,
-            source: binding.source ,
-            contract: binding.contract,
-            revision: snapshot.revision,
-            ...at,
-          },
-        },
-  );
-}
-
 // ---------- Per-seat service, host mount, and components ----------
-
-
-
-
 
 
 
@@ -638,10 +530,6 @@ class PublishOutputs extends Command.Service                ()(
   "leaf/SeatPublishOutputs",
   { args: { reports: Schema.Array(Schema.Any) } },
 ) {}
-
-class ProjectDrawn extends Command.Service              ()("leaf/SeatProjectDrawn", {
-  args: { detail: Schema.Any, sent: Schema.Any },
-}) {}
 
 // A seat's identity and the presentation region it claims: the widget's own, by its
 // id and drawing, where it has an id outside an exhibit, else one only this seat names.
@@ -755,16 +643,6 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
           });
       }),
     ),
-    ProjectDrawn.toLayer(({ detail, sent }) =>
-      Effect.sync(() => {
-        bound?.handleDrawn(
-          detail && typeof detail === "object"
-            ? (detail                           )
-            : {},
-          sent                                   ,
-        );
-      }),
-    ),
     DispatchWidgetEvent.toLayer(({ event }) =>
       Effect.sync(() => {
         bound?.host.dispatchEvent(
@@ -795,7 +673,6 @@ const SeatMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, or the marks it sets on `<tag>`, changed.
   PresentationChanged: {},
   ExternalChanged: { waitingData: Schema.Boolean },
-  Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
 });
@@ -891,13 +768,11 @@ const ReportFailure = Command.make(
     }),
 );
 
-// Custom element bindings per widget tag so `drawn` events attach declaratively during
-// element creation, before any child mount runs.
+// Custom element bindings per widget tag, which type the properties `Seat` sets on it.
 const makeSeatElement = (tag        ) =>
   Html.customElement({
     tag: tag                         ,
     properties: { lfSourceNode: Schema.Any, lfWidgetHost: Schema.Boolean },
-    events: { drawn: Schema.Unknown },
   });
 const seatElements = new Map                                            ();
 const seatElementFor = (tag        ) => {
@@ -938,7 +813,6 @@ const SeatHostMount = Mount.makeStream(
         let disposed = false;
         let lastOutputs                                           = null;
         let producer                                                = null;
-        const sentHistory              = new Map();
         const tasks = new Map
 
 
@@ -947,7 +821,6 @@ const SeatHostMount = Mount.makeStream(
         const initialNode = initial.ext.node;
         const initialId = initialNode.attrs.id ?? "";
         const decl = registry[initialNode.tag];
-        const hasInputs = Boolean(decl?.inputs && Object.keys(decl.inputs).length > 0);
 
         const publishOutputs = (reports                    ) => {
           if (disposed) return false;
@@ -968,24 +841,6 @@ const SeatHostMount = Mount.makeStream(
           producer.publish(merged);
           for (const capture of activeOutputCaptures) capture();
           return true;
-        };
-
-        const handleDrawn = (
-          detail                         ,
-          sent                                 ,
-        ) => {
-          if (disposed || !hasInputs) return;
-          // The widget can report a draw of the inputs this commit gave it before the
-          // post-commit `changes` stream below has recorded them.
-          recordSent(sentHistory, sent);
-          try {
-            projectDrawn(activeHost, detail, currentExt.boundInputs, sentHistory);
-          } catch (error) {
-            if (!disposed) {
-              emit(SeatMsg.SoftFailed(failureDetails(activeHost, error)));
-              reportFailure(activeHost, error);
-            }
-          }
         };
 
         // A `pending-task` holds the seat's region and the page's rendering until it
@@ -1036,11 +891,7 @@ const SeatHostMount = Mount.makeStream(
                 activeHost,
               );
             }
-            const detach = seatHost.attach({
-              host: activeHost,
-              publishOutputs,
-              handleDrawn,
-            });
+            const detach = seatHost.attach({ host: activeHost, publishOutputs });
             // The seat holds its claims while the element stands in the document, and
             // takes them up again, in the task that brings it back, once it returns.
             seatHost.connect(activeHost.isConnected);
@@ -1093,7 +944,6 @@ const SeatHostMount = Mount.makeStream(
                 (ext.waitingData || prevHasSoftFailure)
               )
                 emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
-              recordSent(sentHistory, ext.sentReadings);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.
               if (prevStatus !== "rendered" && status === "rendered") {
@@ -1344,6 +1194,7 @@ const widgetPropsOf = (
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
+  ...(Object.keys(ext.dataOrigins).length > 0 && { origins: ext.dataOrigins }),
   ...ext.inputProps,
 });
 
@@ -1520,8 +1371,6 @@ const SeatRoot = Html.component({
         ($.model.rendered || canRenderNow($.reads.external, reports));
       return $.evolve({ rendered, softFailure: null });
     },
-    Drawn: ($, { detail }) =>
-      $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),
     SoftFailed: ($, { message, source }) =>
       $.evolve({ softFailure: () => ({ message, source, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),
@@ -1626,7 +1475,6 @@ const SeatRoot = Html.component({
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
           .onMount(mount)
-          .on("drawn", (detail) => SeatMsg.Drawn({ detail }))
           .children(quiet, inner, softFailureBox);
       },
     });

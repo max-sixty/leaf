@@ -13,7 +13,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { keepsHidden } from "/runtime/lib/keeps.js";
 
@@ -27,34 +27,15 @@ const RunValue = Schema.NullOr(
     cases: Schema.Array(CaseItem),
   }),
 );
-const RunIdentity = RunValue.pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
-
-const ReportDrawn = Mount.makeStream(
-  "ReportTestReviewDrawn",
-  {
-    args: {
-      value: RunIdentity,
-      target: Schema.NullOr(Schema.String),
-    },
-  },
-  (node, _args, changes) => {
-    const host = node.closest("lf-test-review");
-    /** @type {unknown} */
-    let lastValue = Symbol("unset");
-    return changes.pipe(
-      Stream.tap(({ value }) =>
-        Effect.sync(() => {
-          if (value === lastValue) return;
-          lastValue = value;
-          host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-        }),
-      ),
+// Shows the first case once the shown one leaves the run.
+const ShowTarget = Mount.makeStream(
+  "TestReviewShowTarget",
+  { args: { target: Schema.NullOr(Schema.String) } },
+  (_node, _args, changes) =>
+    changes.pipe(
       Stream.map(({ target }) => target),
       Stream.filter((target) => target !== null),
-    );
-  },
+    ),
 );
 
 // Own `hidden="until-found"` in one place so `beforematch` hides leaving siblings
@@ -122,12 +103,12 @@ const TestReview = Html.component({
     const target = shown !== model.shown ? shown : null;
     return h.div
       .style({ display: "contents" })
-      .onMount(
-        ReportDrawn({ value, target }).pipe(
-          Mount.map((id) => Message.ShowCase({ id })),
-        ),
-      )
+      .onMount(ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))))
       .children(
+        h.span
+          .key("data")
+          .attr("hidden", "")
+          .onMount(DrawnData({ origin: h.props.origins?.value ?? null })),
         cases.map(({ id, title }, index) => {
           const active = id === shown;
           return h.article

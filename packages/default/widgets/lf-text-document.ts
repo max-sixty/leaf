@@ -53,16 +53,17 @@
  * once the document has drawn: the figure and its caption, the lf-tabs set and its two
  * panels, the listing's `pre` and `code`, an HTML preview's frame and the text it
  * loads, and the press under the readings with its count, from the Model. The Model
- * holds the value the readings last drew (`drawn`), what the reader did and what the
- * page measured of what they see: whether they asked for the whole document (`all`),
- * whether the reading shown runs past its bound (`overflows`), and the height the
- * Source tab keeps (`previewBlock`). Leaf requires the words a widget shows and the
- * marks naming their value to change together (records/projection/data.js), and a new
- * value's rows are ready only once the readings have loaded its grammar and rendered
- * its preview. So the caption, the count, the marks and the frame's text are the drawn
- * value's: once its rows are ready, the readings say the value (`Drew`), and write the
- * rows in the draw that names it (`follow`), before the browser paints. One Mount on
- * the figure (`Readings`) does the rest, since what it writes the renderer can't draw:
+ * holds the value the readings last drew (`drawn`) and where it came from (`origin`),
+ * what the reader did and what the page measured of what they see: whether they asked
+ * for the whole document (`all`), whether the reading shown runs past its bound
+ * (`overflows`), and the height the Source tab keeps (`previewBlock`). Leaf requires
+ * the words a widget shows and the marks naming their value to change together
+ * (records/projection/data.js), and a new value's rows are ready only once the readings
+ * have loaded its grammar and rendered its preview. So the caption, the count, the
+ * marks, the origin they name (`DrawnData`) and the frame's text are the drawn value's:
+ * once its rows are ready, the readings say the value (`Drew`), and write the rows in
+ * the draw that names it (`follow`), before the browser paints. One Mount on the
+ * figure (`Readings`) does the rest, since what it writes the renderer can't draw:
  *
  * - The listing's rows, in `code`, which the view gives no children. A new text keeps
  *   the row of each line it leaves, with the selection and colour on it, and rewrites
@@ -77,8 +78,8 @@
  *   measures it tells `update`, which the view draws.
  *
  * It also tracks once the first drawing stands (`Seat` owns `data-lf-rendered` on the
- * host), says each drawing once the view names it (`drawn`, `settle`), waits for the
- * frame to load each text (`followFrame`), and declares the parts a link reaches
+ * host), measures each drawing once the view names it (`settle`), waits for the frame
+ * to load each text (`followFrame`), and declares the parts a link reaches
  * (`lfElementsFor`). */
 import {
   Command,
@@ -98,12 +99,14 @@ import {
   Contribute,
   declare,
   defineWidget,
+  DrawnData,
   drawSource,
   HoldPresentation,
   Navigate,
   ReadingRegions,
   viewsOf,
   widgetProps,
+  type DataOrigin,
   type DrawnKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -972,19 +975,26 @@ function drawLater(readings: Readings, args: ReadingArgs, rendering: number) {
   });
 }
 
-// What the drawing reads: the value to draw, compared as itself, since Leaf names the
-// snapshot that supplied a drawing by the value it set (`drawn`); the value the view
-// names now, which the Model holds, undefined until the first draw (`Drew`); the
-// preview's kind; the language the source is coloured in; the element's id, which the
-// preview's links to its places name; and whether `for` names a widget whose file the
-// preview may edit.
+// What the drawing reads: the value to draw, compared as itself, and where it came
+// from, which the view names with the value once it draws it (`DrawnData`); the value
+// the view names now, which the Model holds, undefined until the first draw (`Drew`);
+// the preview's kind; the language the source is coloured in; the element's id, which
+// the preview's links to its places name; and whether `for` names a widget whose file
+// the preview may edit.
 const Value = strictRef(
   (value: unknown): value is DocumentValue =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
+const Origin = Schema.NullOr(
+  strictRef(
+    (origin: unknown): origin is DataOrigin =>
+      typeof origin === "object" && origin !== null,
+  ),
+);
 const Drawn = Schema.UndefinedOr(Schema.NullOr(Value));
 const ReadingArgs = Schema.Struct({
   value: Schema.NullOr(Value),
+  origin: Origin,
   drawn: Drawn,
   preview: Schema.NullOr(Schema.String),
   language: Schema.NullOr(Schema.String),
@@ -998,7 +1008,7 @@ const TabKey = Schema.Literals(["preview", "source"]);
 type TabKey = typeof TabKey.Type;
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
-  Drew: { value: Schema.NullOr(Value) },
+  Drew: { value: Schema.NullOr(Value), origin: Origin },
   Settled: { value: Schema.NullOr(Value) },
   PressedMore: {},
   HeldSource: { block: Schema.String },
@@ -1501,13 +1511,12 @@ class Readings {
   }
   seen: ReadingArgs | null = null;
 
-  // The view names the value `show` drew, in the task that drew it: Leaf stamps its
-  // marks with that value's revision (`drawn`), in the turn its marks name it, and the
-  // drawing is measured with its caption and count in place (`measure`). The `show`
-  // waiting for that value is done.
+  // The view names the value `show` drew, in the task that drew it, and its origin,
+  // which Leaf stamps on the marks once the draw has run (`DrawnData`), and the drawing
+  // is measured with its caption and count in place (`measure`). The `show` waiting for
+  // that value is done.
   settle(value: DrawnValue) {
     if (value === undefined || this.signal.aborted) return;
-    this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
     this.measure();
     if (this.#waiting?.value === value) {
       this.#waiting.done();
@@ -1595,7 +1604,7 @@ class Readings {
           this.#waiting?.done();
           this.#waiting = { value, write, done };
         });
-        this.send(TextDocumentMessage.Drew({ value }));
+        this.send(TextDocumentMessage.Drew({ value, origin: args.origin }));
         await named;
       }
       if (rendering !== this.rendering) return;
@@ -1874,6 +1883,8 @@ export const TextDocument = Html.component({
   }),
   model: Schema.Struct({
     drawn: Drawn,
+    // Where the value the view names came from.
+    origin: Origin,
     settled: Drawn,
     all: Schema.Boolean,
     overflows: Schema.Boolean,
@@ -1885,6 +1896,7 @@ export const TextDocument = Html.component({
 }).make({
   init: () => ({
     drawn: undefined,
+    origin: null,
     settled: undefined,
     all: false,
     overflows: false,
@@ -1893,7 +1905,8 @@ export const TextDocument = Html.component({
     focusedTab: null,
   }),
   update: {
-    Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
+    Drew: ($, { value, origin }) =>
+      value === $.model.drawn ? $ : $.evolve({ drawn: value, origin }),
     Settled: ($, { value }) =>
       value === $.model.settled ? $ : $.evolve({ settled: value }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
@@ -1927,7 +1940,7 @@ export const TextDocument = Html.component({
   // value to draw next goes to the readings.
   view: (
     h,
-    { drawn, settled, all, overflows, previewBlock, activeTab, focusedTab },
+    { drawn, origin, settled, all, overflows, previewBlock, activeTab, focusedTab },
   ) => {
     const id = h.props.id ?? "";
     const attrs = h.props.attrs ?? {};
@@ -2092,6 +2105,7 @@ export const TextDocument = Html.component({
       .onMount(
         ReadingsMount({
           value,
+          origin: h.props.origins?.value ?? null,
           drawn,
           preview,
           language,
@@ -2100,9 +2114,14 @@ export const TextDocument = Html.component({
         }),
       )
       .children(
-        h.figcaption.children(
-          shownValue === null ? (named ? `${named} · no data` : "No data") : named,
-        ),
+        h.figcaption
+          // The marks name the value the view names, once it has drawn one.
+          .onMount(
+            DrawnData({ origin, marked: drawn === undefined ? null : undefined }),
+          )
+          .children(
+            shownValue === null ? (named ? `${named} · no data` : "No data") : named,
+          ),
         readings,
         more,
       );

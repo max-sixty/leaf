@@ -1,15 +1,7 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
-import {
-  Component,
-  Effect,
-  Equivalence,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
 const Worktree = Schema.Struct({
   branch: Schema.String,
@@ -26,22 +18,6 @@ const Worktree = Schema.Struct({
   diff: Schema.optional(Schema.String),
 });
 const Snapshot = Schema.NullOr(Schema.Record(Schema.String, Worktree));
-const SnapshotIdentity = Snapshot.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-
-const ReportDrawn = Mount.make(
-  "ReportTestTreeDrawn",
-  { args: { value: SnapshotIdentity } },
-  (node, _args, changes) => {
-    const host = node.closest("lf-test-tree");
-    return Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
 
 const TestTree = Html.component({
   name: "TestTree",
@@ -64,7 +40,7 @@ const TestTree = Html.component({
       .attr("data-lf-datum", id)
       .attr("data-lf-identity", present ? id : undefined)
       .attr("data-lf-origin-path", present ? JSON.stringify([id]) : undefined)
-      .onMount(ReportDrawn({ value: view }))
+      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
       .children(
         h.summary.children("Worktree evidence"),
         record

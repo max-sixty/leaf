@@ -390,13 +390,11 @@ change no module in common.
     drawn with no value for it. What remains before a widget draws its own `<tag>` is
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
-    rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
-    themselves. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
-    `lf-prose-diff`, `lf-text-document`, `lf-trace`) reads its inputs' per-key readings
-    (`host/data.ts`) once it is ported, and draws a datum's provenance with its value.
-    `Seat`'s value history retires with the last of them, and so does the scan that
-    stamps provenance after paint (`records/projection/data.ts`), once item 4's readings
-    take its anchor index and DOM invalidation. A comment on a datum is outdated only
+    rejection); the loading and failure views then draw `<tag>` themselves. Each widget
+    that draws data names the origin of the value it shows with `DrawnData`, from the
+    origin its input's reading carries (`host/data.ts`, `DataOrigin`); the scan that
+    stamps provenance after the draw (`records/projection/data.ts`) retires once item 4's
+    readings take its anchor index and DOM invalidation. A comment on a datum is outdated only
     when the value at its place changed, not when its source moved on, which keeps a
     comment exact across polls of other keys and across a reload. The mechanism is open:
     a digest per place that the server also computes, or placement that compares the

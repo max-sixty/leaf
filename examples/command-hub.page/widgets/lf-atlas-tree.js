@@ -1,7 +1,7 @@
 /* Native details owns disclosure. The component draws the worktree snapshot and
- * datum marks together, then reports the exact supplied snapshot after commit so
- * Leaf can stamp its provenance. `HoldReading` keeps visible evidence in place until
- * its reader scrolls away or asks the plan to show the latest. */
+ * datum marks together, naming where the snapshot came from (`DrawnData`) so Leaf
+ * can stamp its provenance. `HoldReading` keeps visible evidence, and its origin, in
+ * place until its reader scrolls away or asks the plan to show the latest. */
 import {
   Effect,
   Equivalence,
@@ -11,7 +11,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  DrawnData,
+  HoldReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Worktree = Schema.Struct({
   branch: Schema.String,
@@ -36,23 +41,33 @@ const worktree = (value, id) =>
   value && Object.hasOwn(value, id) ? (value[id] ?? null) : null;
 
 const Message = UiSchema.TaggedEnum({
-  SnapshotRead: { value: Snapshot, pending: Schema.Boolean },
+  SnapshotRead: { value: Snapshot, origin: Schema.Any, pending: Schema.Boolean },
   ShowLatest: {},
 });
 
+// Holds the snapshot shown with where it came from, so the evidence on screen names the
+// snapshot it shows.
 const HoldSnapshot = HoldReading(
-  { id: Schema.String, value: SnapshotIdentity, release: Schema.Number },
   {
-    current: ({ value }) => value,
+    id: Schema.String,
+    value: SnapshotIdentity,
+    origin: Schema.Any,
+    release: Schema.Number,
+  },
+  {
+    current: ({ value, origin }) => ({ value, origin }),
     release: ({ release }) => release,
     // A shared source can change other worktrees without moving this one.
     moves: (shown, current, { id }) =>
-      JSON.stringify(worktree(shown, id)) !== JSON.stringify(worktree(current, id)),
+      JSON.stringify(worktree(shown.value, id)) !==
+      JSON.stringify(worktree(current.value, id)),
   },
 );
 
-const ReportDrawn = Mount.makeStream(
-  "ReportAtlasWorktree",
+// Tells the plan the worktree's reading changed, and hears its request to show the
+// latest.
+const SyncWorktree = Mount.makeStream(
+  "SyncAtlasWorktree",
   {
     args: {
       id: Schema.String,
@@ -63,9 +78,8 @@ const ReportDrawn = Mount.makeStream(
   (summary, _args, changes) => {
     const host = /** @type {HTMLElement} */ (summary.closest("lf-atlas-tree"));
     const reports = changes.pipe(
-      Stream.tap(({ value }) =>
+      Stream.tap(() =>
         Effect.sync(() => {
-          host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
           host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
         }),
       ),
@@ -87,18 +101,24 @@ export const AtlasTree = Html.component({
   }),
   model: Schema.Struct({
     value: Snapshot,
+    origin: Schema.Any,
     pending: Schema.Boolean,
     release: Schema.Number,
   }),
   message: Message,
 }).make({
-  init: ($) => ({ value: $.props.value ?? null, pending: false, release: 0 }),
+  init: ($) => ({
+    value: $.props.value ?? null,
+    origin: $.props.origins?.value ?? null,
+    pending: false,
+    release: 0,
+  }),
   update: {
-    SnapshotRead: ($, { value, pending }) =>
-      $.evolve({ value: pending ? $.model.value : value, pending }),
+    SnapshotRead: ($, { value, origin, pending }) =>
+      pending ? $.evolve({ pending }) : $.evolve({ value, origin, pending }),
     ShowLatest: ($) => $.evolve({ release: $.model.release + 1 }),
   },
-  view: (h, { value, pending, release }) => {
+  view: (h, { value, origin, pending, release }) => {
     const { id } = h.props;
     const record = worktree(value, id);
     return h.details
@@ -108,16 +128,23 @@ export const AtlasTree = Html.component({
       .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
       .attr("data-atlas-pending", pending ? "" : undefined)
       .onMount(
-        HoldSnapshot({ id, value: h.props.value ?? null, release }).pipe(
+        HoldSnapshot({
+          id,
+          value: h.props.value ?? null,
+          origin: h.props.origins?.value ?? null,
+          release,
+        }).pipe(
           Mount.map(({ shown, pending }) =>
-            Message.SnapshotRead({ value: shown, pending }),
+            Message.SnapshotRead({ ...shown, pending }),
           ),
         ),
       )
       .children(
         h.summary
-          .onMount(ReportDrawn({ id, value, pending }))
-          .children("Worktree evidence"),
+          .onMount(SyncWorktree({ id, value, pending }))
+          .children(
+            h.span.onMount(DrawnData({ origin })).children("Worktree evidence"),
+          ),
         record
           ? [
               h.dl

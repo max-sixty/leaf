@@ -7,8 +7,10 @@
    - projected external or derived data is in `says` and not in `wrote`.
 
    A widget whose tag declares `inputs` names the items it drew from its bound value
-   with plain attributes, and Leaf stamps them (`projectMarked`) once the widget
-   reports the value it drew (host/widget-seat.js, `handleDrawn`):
+   with plain attributes, and Leaf stamps them (`projectMarked`) in the task that drew
+   them, from the origin the widget's view gives `DrawnData` (effect-widget.js) beside
+   them: where the value they show came from, which `Seat` hands the widget with the
+   value (`origins`, host/widget-seat.js):
 
    - `data-lf-datum`, the key: a non-empty string unique within the seat, which core
      never interprets;
@@ -26,11 +28,13 @@
    owns its nodes and their marks, removing a mark from a node it keeps that no longer
    shows data; this owner never changes layout. It validates the marks, and writes the
    stamp that makes them readable data rather than authored prose: the seat's and each
-   datum's source and revision, and the datum's origin, the snapshot's origin with the
-   mark's path. A stamp without a snapshot, for words no bound value supplied, carries
-   neither. The widget commits visible words and their marks synchronously together,
-   before awaiting any later resource settlement. Accepted data alone does not change
-   the provenance of words still showing an earlier snapshot.
+   datum's source and revision, and the datum's origin, the value's origin with the
+   mark's path. A stamp without an origin, for words no bound value supplied, carries
+   neither. A draw whose marks it refuses, as one that draws a key twice, leaves none
+   of the widget's items data, so a comment finds no copy of an item to guess at. The
+   widget commits visible words, their marks and the origin it names together, before
+   awaiting any later resource settlement, so accepted data alone does not change the
+   provenance of words still showing an earlier value.
 
    This identity contract is experimental and open to change as more producers establish
    what persists through a replacement.
@@ -71,8 +75,8 @@
    The application constructs this owner with its semantic invalidation command.
    Each instance batches changed roots until the next microtask; the renderer never
    imports application coordination to discover how a changed datum is presented.
-   host/widget-seat.js, which may not import the application, stamps a widget's marks
-   through the `WidgetProjection` service (host/app-services.ts), which the application
+   `DrawnData`, which may not import the application, stamps a widget's marks through
+   the `WidgetProjection` service (host/app-services.ts), which the application
    provides with this owner's `projectMarked`.
 
    A stamp inside a closed box (`closedOver`), such as a tab nobody opened, is presented
@@ -86,6 +90,7 @@
    comparison, can make that wait longer than the documents' draws. The user chose that
    wait over presenting each draw. */
 
+import type { DataOrigin } from "../../../types/domain.js";
 import { registry } from "../../state/registry.js";
 import { queryAllUnder } from "../../dom/shadow.js";
 import { closedOver, composedParentNode } from "../../lib/shadow-tree.js";
@@ -103,7 +108,9 @@ const projectedDescendants = (root: Element) =>
     (element) => element.getAttribute("data-lf-projection") === root.id,
   );
 
-const markOwner = (node: Element) => {
+/** The widget whose data `node` is part of: the nearest element up the composed tree,
+ *  `node` aside, whose tag declares bound data. */
+export const dataOwner = (node: Element) => {
   for (let at = composedParentNode(node); at; at = composedParentNode(at))
     if (at instanceof Element && registry[at.localName]?.inputs) return at;
   return null;
@@ -113,7 +120,7 @@ const markOwner = (node: Element) => {
 // stamp's refusals reduce to emptiness, duplicates and a malformed path.
 const markedDatums = (root: Element) =>
   queryAllUnder(root, "[data-lf-datum]")
-    .filter((node) => markOwner(node) === root)
+    .filter((node) => dataOwner(node) === root)
     .map((node) => ({
       node,
       key: node.getAttribute("data-lf-datum") ?? undefined,
@@ -141,20 +148,8 @@ const originPath = (who: string, key: string, text: string) => {
     throw new TypeError(
       `${who} datum ${key} data-lf-origin-path must be a JSON array of field names and indices`,
     );
-  return path;
+  return path as (string | number)[];
 };
-
-/** Where a drawn value came from, which a stamp writes as `data-lf-origin`: the input,
- * source, contract and revision a source's value came through, or the widgets whose
- * output it is, and the place in that value the input read, where not the whole of it
- * (host/widget-seat.js, `projectDrawn`, builds it). */
-export type DataOrigin = (
-  | { input: string; source: string; contract: string; revision: string }
-  | { derived: readonly { widget: string }[] }
-) & { path?: readonly (string | number)[] };
-/** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
- * `InputSnapshot`): the source and revision it came from, and its origin. */
-type DrawnSnapshot = { source?: string; revision?: string; origin: DataOrigin };
 
 export function createDataProjection({ invalidateDom }: { invalidateDom: () => void }) {
   let dataPaintQueued = false;
@@ -183,39 +178,31 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
     });
   }
 
-  /** Stamp the items a widget marked under `root` with the snapshot that supplied the
-   *  value it drew, or null for words no bound value supplied; host/widget-seat.js has
-   *  matched the value to the snapshot. */
-  function projectMarked(root: Element, snapshot: DrawnSnapshot | null) {
+  /** Stamp the items a widget marked under `root` with the origin of the value it
+   *  drew them from, or null for words no bound value supplied. */
+  function projectMarked(root: Element, origin: DataOrigin | null) {
     if (!root.id)
       throw new TypeError(`<${root.localName}> needs an id to name its drawn data`);
     // Readers of the widget's data find it afresh once the stamp ends, however it ends:
     // one a write of it woke, as a datum's own attribute callback is, read a stamp half
-    // made, and a duplicate key cuts one short (readings/anchor-resolution.js,
-    // `dataStamped`).
+    // made (readings/anchor-resolution.js, `dataStamped`), and a refused draw leaves the
+    // widget no data at all.
     try {
-      stamp(root, snapshot);
+      stamp(root, origin);
     } finally {
       dataStamped(root);
+      applyProjection(root);
     }
-    applyProjection(root);
   }
 
-  function stamp(root: Element, snapshot: DrawnSnapshot | null) {
-    const who = `<${root.localName} id=${root.id}>`;
-    const stampBasis = (node: Element) => {
-      keeps(node, PAGE_PAINT_ATTRIBUTE.source, snapshot?.source ?? null);
-      keeps(node, PAGE_PAINT_ATTRIBUTE.sourceRevision, snapshot?.revision ?? null);
-    };
-    stampBasis(root);
-    keeps(root, PAGE_PAINT_ATTRIBUTE.drawReported, "");
-    const projected = projectedDescendants(root);
-    const keys = new Set();
-    const identities = new Set();
-    const nodes = new Set();
-    for (const { node, key, label, identity, path } of markedDatums(root)) {
-      // A key and an identity become a comment's anchor, so a duplicate would let a
-      // comment follow an unrelated datum.
+  // Each marked item and the place in the value it shows, once every mark can anchor a
+  // comment to one datum: a duplicate key or identity would let a comment follow an
+  // unrelated datum.
+  function validated(who: string, marked: ReturnType<typeof markedDatums>) {
+    const keys = new Set<string>();
+    const identities = new Set<string>();
+    return marked.map((datum) => {
+      const { key, identity, path } = datum;
       if (!key) throw new TypeError(`${who} keys must be non-empty strings`);
       if (keys.has(key)) throw new Error(`${who} received duplicate key ${key}`);
       keys.add(key);
@@ -226,7 +213,43 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
           throw new Error(`${who} received duplicate identity ${identity}`);
         identities.add(identity);
       }
-      nodes.add(node);
+      return {
+        ...datum,
+        key,
+        place: path === undefined ? undefined : originPath(who, key, path),
+      };
+    });
+  }
+
+  function stamp(root: Element, origin: DataOrigin | null) {
+    const who = `<${root.localName} id=${root.id}>`;
+    const source = origin && "source" in origin ? origin : null;
+    const stampBasis = (node: Element) => {
+      keeps(node, PAGE_PAINT_ATTRIBUTE.source, source?.source ?? null);
+      keeps(node, PAGE_PAINT_ATTRIBUTE.sourceRevision, source?.revision ?? null);
+    };
+    stampBasis(root);
+    keeps(root, PAGE_PAINT_ATTRIBUTE.drawReported, "");
+    const projected = projectedDescendants(root);
+    let marked: ReturnType<typeof validated> = [];
+    let refusal: unknown = null;
+    try {
+      marked = validated(who, markedDatums(root));
+    } catch (error) {
+      refusal = error;
+    }
+    const nodes = new Set(marked.map(({ node }) => node));
+    for (const node of projected)
+      if (!nodes.has(node)) {
+        node.removeAttribute("data-lf-projection");
+        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.source);
+        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.sourceRevision);
+        node.removeAttribute("data-lf-origin");
+        unmirror(node);
+      }
+    if (refusal !== null) throw refusal;
+
+    for (const { node, label, place } of marked) {
       if (label !== undefined) {
         const prior = mirrored.get(node);
         if (
@@ -242,30 +265,16 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
       stampBasis(node);
       // The emitter knows which part of the value it drew. Keep that construction
       // fact, never recover a source path by interpreting its opaque key or words.
-      const origin = snapshot?.origin
+      const drawn = origin
         ? {
-            ...snapshot.origin,
-            ...(path === undefined
+            ...origin,
+            ...(place === undefined
               ? {}
-              : {
-                  path: [
-                    ...(snapshot.origin.path ?? []),
-                    ...originPath(who, key, path),
-                  ],
-                }),
+              : { path: [...(origin.path ?? []), ...place] }),
           }
         : null;
-      keeps(node, "data-lf-origin", origin === null ? null : JSON.stringify(origin));
+      keeps(node, "data-lf-origin", drawn === null ? null : JSON.stringify(drawn));
     }
-
-    for (const node of projected)
-      if (!nodes.has(node)) {
-        node.removeAttribute("data-lf-projection");
-        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.source);
-        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.sourceRevision);
-        node.removeAttribute("data-lf-origin");
-        unmirror(node);
-      }
   }
 
   function unmirror(node: Element) {

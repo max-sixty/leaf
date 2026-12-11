@@ -1132,7 +1132,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
           ? datums.length > 0 &&
             basis.getAttribute("data-lf-identity") === anchor.identity
           : basis.getAttribute("data-lf-source-revision") === anchor.source_revision));
-    // A widget that has yet to report a draw shows no revision at all, as a closed tab's
+    // A widget whose draw Leaf has yet to stamp shows no revision at all, as a closed tab's
     // document does until it draws after presentation (lf-text-document.js,
     // `drawLater`), so an anchor on its data stands on the widget, not on earlier data.
     if (

@@ -15,19 +15,16 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Kept, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  DrawnData,
+  Kept,
+  declare,
+  defineWidget,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import {
-  Delivered,
-  ReportDrawn,
-  SHARDS,
-  clock,
-  icon,
-  lane,
-  median,
-  secs,
-} from "../orders.js";
+import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { field: Schema.Literals(["view", "client", "shard"]), value: Schema.String },
@@ -214,10 +211,9 @@ const Log = Html.component({
         .key("drawn")
         .attr("hidden", "")
         .onMount(
-          ReportDrawn({
-            property: "log",
-            value: log ?? null,
-            shown: list.map((i) => i.key).join(" "),
+          DrawnData({
+            origin: h.props.origins?.log ?? null,
+            marked: list.map((i) => i.key).join(" "),
           }),
         ),
       h.span.key("reveal").attr("hidden", "").onMount(Reveal({})),

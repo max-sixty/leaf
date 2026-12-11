@@ -94,7 +94,7 @@ exports only `default` and any documented Effect UI share keys its children impo
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `origins` in
 `/runtime/effect-widget.js`), each declared input directly on `h.props` (under the
 input's `property`, which it needs to reach the component), Model, `h.queries`, and
 Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
@@ -203,12 +203,16 @@ bound to a value shares it, so Leaf freezes it: derive from it rather than chang
 
 For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and
 `data-lf-identity`. The rows become data that a thread, a link or
-`ComposeThread({ datum })` finds only once the widget reports each draw: dispatch
-`new CustomEvent("drawn", { detail: { [property]: value } })` on `<tag>`, naming one input
-that has a `property` and the value the view drew, or `null` for rows no bound value
-supplied. Leaf stamps the rows with the source and revision that value came from, and
-its place where the widget selects one. A poll that leaves the value as it was keeps
-that revision, so comments on the rows stay placed.
+`ComposeThread({ datum })` finds only once the view names where the value they show came
+from: give any element of the view the Mount `DrawnData({ origin })`, with the origin
+Leaf hands the widget beside the value, `h.props.origins[property]`, or `null` for rows
+no bound value supplied. A widget that draws a value later than it receives it keeps
+the value's origin with it. Leaf stamps the rows with the source and revision the value
+came from, and its place where the widget selects one, once the draw has run. A widget
+that marks one value's rows over several draws, such as a diff's lines as each file
+opens, also passes `marked`, a key naming which rows the draw marks, or `null` until it
+has drawn them. A poll that leaves the value as it was keeps its origin, so comments on
+the rows stay placed.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

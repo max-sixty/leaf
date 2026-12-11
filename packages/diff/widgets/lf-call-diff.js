@@ -31,12 +31,10 @@
  * the row itself rather than its location link (effect-widget.js), and a folded
  * destination opens to show it, since the user's place outweighs a fold made before
  * the row arrived. A row moved without focus leaves its destination's fold as it was.
- * After each commit the root says the
- * value it drew (`drawn`, host/widget-seat.js), so Leaf stamps the rows' datum marks
- * with that value's snapshot. */
+ * The frame names where the value it draws came from (`DrawnData`), so Leaf stamps
+ * the rows' datum marks with that value's snapshot as they are drawn. */
 import {
   Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -50,6 +48,7 @@ import {
 import {
   Announce,
   defineWidget,
+  DrawnData,
   Navigate,
   asReadingRegion,
   widgetProps,
@@ -233,20 +232,6 @@ const ReadExpand = Command.make(
     }),
 );
 
-// After each commit, the element says the value it drew (`Seat` owns `data-lf-rendered`).
-const ReportDrawn = Mount.make(
-  "ReportDrawn",
-  { args: { value: Schema.NullOr(Document) } },
-  (node             , _args, changes) =>
-    Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        const element = node.parentElement?.closest("lf-call-diff");
-        if (!element) return;
-        element.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
 // and opens the destination root when a new capture moves the user's focused row into a
 // folded root. The mount keeps the datum key of the row the user is on as they move, not
@@ -334,7 +319,7 @@ export const CallDiff = Html.component({
     const frame = h.div
       .attr("data-lf-gen", "1")
       .style({ display: "contents" })
-      .onMount(ReportDrawn({ value }));
+      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }));
     if (!value)
       return frame.children(
         h.div

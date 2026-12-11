@@ -122,7 +122,7 @@ where a package answers with the browser's own call instead.
 | Whether a place is already shown, which every nearest landing asks first, and the room a landing has  | `readings/landing-scroll.js` `alreadyShown`, `landingRoom`                             |
 | Bring something into view without scrolling the page around it, or only inside one box (its `within`) | `readings/landing-scroll.js` `scrollIntoView` (_lint_)                                 |
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
-| Set a box's offset outright; a package calls the browser's `scrollTo`, heard there, with a `behavior` | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
+| Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
 | Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
 | Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/layer-stack.js`, as each popover opens or closes                                  |

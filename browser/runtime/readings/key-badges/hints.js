@@ -66,7 +66,12 @@ import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
-import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
+import {
+  hearScrollsAround,
+  scrollDrawn,
+  scrolling,
+  watchScrollEnds,
+} from "../../dom/arrivals.js";
 import { nextFrame } from "../../lib/frame-pass.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
@@ -883,13 +888,17 @@ export function createHintSession                            ({
 
   // Every way the map is replaced whole puts the user back at its head, with no letters
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
-  // than about the map (dom/arrivals.js, `scrolling`).
+  // than about the map (dom/arrivals.js, `scrolling`). A member drawn in a shadow tree,
+  // as a link slotted into a page's component is, moves with that tree's scrollers,
+  // whose scroll events stay in the tree, so the map hears them (`hearScrollsAround`)
+  // and is read again when one of their scrolls settles too (`mount`).
   function hold(found     ) {
     typed.set("");
     walkAt.set(-1);
     stale = false;
     seating = null;
     candidates = found;
+    for (const member of found) hearScrollsAround(identity(member));
     mapped.set(found.filter(kept));
     return found;
   }
@@ -909,7 +918,7 @@ export function createHintSession                            ({
     );
   }
 
-  // The map stands on the scene arming draws. A scroll a script has just written, as
+  // The map stands on the scene arming draws. A scroll the runtime has just written, as
   // `g` writes landing the glides under way, leaves a box anchored to what it moved where
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
@@ -1230,8 +1239,8 @@ export function createHintSession                            ({
 
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
   // so the map is read again once the scroll settles and the browser has drawn where it
-  // left the page: a script's scroll ends before the update that moves what is anchored
-  // to the page (`arm`). Only while armed: what the page's own repaint door says holds
+  // left the page: the runtime's own scroll ends before the update that moves what is
+  // anchored to the page (`arm`). Only while armed: what the page's own repaint door says holds
   // at every scroll position, no list's membership moving with the page.
   function mount() {
     documentRuntime.registry.subscribe(quickShortcutsAtom, () => invalidate());

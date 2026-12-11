@@ -730,24 +730,38 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(browserScrolls(moving.box), false);
   assert.equal(readerScrolls(moving.box), false);
-  // Where the browser applied the input's scroll before the input was heard, as
-  // Chromium can a wheel's, the input found the box where the page last heard it, so
+  // Where the browser may have applied the input's scroll before the input was heard,
+  // as Chromium can a wheel's, the input found the box where the page last heard it, so
   // the end of that scroll ends the reader's sequence.
   moving.box.dispatchEvent(new window.Event("scroll"));
   moving.box.dispatchEvent(new window.Event("scrollend"));
   moving.box.scrollTo({ top: 200 });
-  startReaderScroll(moving.box);
+  startReaderScroll(moving.box, true);
   assert.equal(browserScrolls(moving.box), true);
   moving.box.dispatchEvent(new window.Event("scrollend"));
   assert.equal(browserScrolls(moving.box), false);
+  // A key's scroll comes after the key, so the key found the box where it stands, even
+  // where a script's write put it there unheard: that write's own `scroll` and
+  // `scrollend` end nothing of the reader's, and the end of the key's scroll does.
+  moving.box.scrollTo({ top: 100 });
+  startReaderScroll(moving.box);
+  moving.box.dispatchEvent(new window.Event("scroll"));
+  moving.box.dispatchEvent(new window.Event("scrollend"));
+  assert.equal(readerScrolls(moving.box), true);
+  moving.box.scrollTo({ top: 40 });
+  moving.box.dispatchEvent(new window.Event("scroll"));
+  moving.box.dispatchEvent(new window.Event("scrollend"));
+  assert.equal(readerScrolls(moving.box), false);
   moving.box.remove();
 });
 
-test("a write made with the browser's own call is a script's placement as it is made", async () => {
-  // A plain box of this document, which stands wherever it is written here: the calls
-  // are the document's own, with nothing stated on the box in their place.
+test("the runtime's own write is heard as it is made, and another script's by its events", () => {
   const box = document.createElement("div");
   document.body.append(box);
+  Object.defineProperties(box, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 400 },
+  });
   /** @type {(Element | null)[]} */
   const told = [];
   /** @type {Element[]} */
@@ -759,70 +773,27 @@ test("a write made with the browser's own call is a script's placement as it is 
   const scroll = () => box.dispatchEvent(new window.Event("scroll"));
   const end = () => box.dispatchEvent(new window.Event("scrollend"));
   try {
+    // Another script's write is told by the `scroll` event the browser sends for it,
+    // from which the box is the browser's, and its `scrollend` ends the scroll. Nothing
+    // waits for it to be drawn.
     const drawn = scrollDrawn();
     box.scrollTop = 40;
-    assert.deepEqual(told, [box], "the write went untold");
-    assert.notEqual(scrollDrawn(), drawn, "nothing waits for the write to be drawn");
-    // The browser's own events for the write follow it: at its `scroll` the box stands
-    // where a script put it, and its `scrollend` ends the scroll the write started.
-    scroll();
-    assert.equal(browserScrolls(box), false, "the write read as the browser's motion");
-    end();
-    assert.deepEqual(ended, [box]);
-    // A write that leaves the box where it stands is no placement, and starts no scroll.
-    told.length = 0;
-    box.scrollTo({ top: 40 });
-    end();
     assert.deepEqual(told, []);
-    assert.deepEqual(ended, [box]);
-    // One call is one write, though the document makes it of others: `scrollBy` here
-    // sets `scrollTop`.
-    box.scrollBy({ top: 10 });
-    box.scrollLeft = 5;
-    assert.deepEqual(told, [box, box]);
-    assert.deepEqual([box.scrollTop, box.scrollLeft], [50, 5]);
-    end();
-    // A write into a scroll the browser drives is told, and leaves the box the browser's.
     scroll();
-    assert.equal(browserScrolls(box), true);
-    told.length = 0;
-    box.scrollTop = 70;
     assert.deepEqual(told, [box]);
-    assert.equal(browserScrolls(box), true, "the write took the box from the browser");
+    assert.equal(browserScrolls(box), true);
+    assert.equal(scrollDrawn(), drawn);
     end();
-    // A failure in what hears a write never reaches the writer, whose call made the
-    // move; it reaches the window's error channel once the call has returned.
-    /** @type {string[]} */
-    const reported = [];
-    const report = (/** @type {ErrorEvent} */ event) => reported.push(event.message);
-    window.addEventListener("error", report);
-    const consoleError = console.error;
-    console.error = () => {};
-    const failing = watchScrolls(() => {
-      throw new Error("a listener failed");
-    });
-    try {
-      box.scrollTop = 80;
-      assert.equal(box.scrollTop, 80);
-      assert.deepEqual(reported, []);
-      await new Promise((resolve) => setTimeout(resolve));
-      assert.equal(reported.length, 1, JSON.stringify(reported));
-      assert.match(reported[0], /a listener failed/);
-    } finally {
-      failing();
-      window.removeEventListener("error", report);
-      console.error = consoleError;
-    }
-    end();
-    // The runtime's own writer records its write itself, once.
+    assert.deepEqual(ended, [box]);
+    // The runtime's own write is told as it is made, the box stays the runtime's at the
+    // write's own events, and readers of the whole scene wait for it to be drawn.
     told.length = 0;
     ended.length = 0;
-    Object.defineProperties(box, {
-      clientHeight: { value: 100 },
-      scrollHeight: { value: 400 },
-    });
     setScroll(box, { top: 90 });
     assert.deepEqual(told, [box]);
+    assert.notEqual(scrollDrawn(), null);
+    scroll();
+    assert.equal(browserScrolls(box), false);
     end();
     assert.deepEqual(ended, [box]);
   } finally {

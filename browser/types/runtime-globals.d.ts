@@ -6,69 +6,62 @@ type ControlState =
   | { value: string }
   | { markup: string };
 
-/** How a reload names one of the page's controls: by its `id`, or else by its place
- * (`at`) among the controls like it whose nearest element with an id is `owner`, in the
- * source `revision` the place was read in. */
+/** How a reload names one of the page's controls, by what the page declares of it: its
+ * `id`, or else its `name` (`field`), with its `value` for a checkbox or radio, inside its
+ * nearest element with an id (`owner`), or else its being the root. */
 interface ControlKey {
   id?: string;
   owner?: string;
-  at?: [like: string, nth: number];
-  revision?: number | null;
+  field?: string;
+  value?: string;
   /** The control's tag. */
   name: string;
 }
 
-/** A control a reload carries: its key, its state, what names it to the reader
- * (`label`), what the author wrote in an editable box (`wrote`), and whether focus was
- * on it, with the caret. */
-interface CarriedControl extends ControlKey {
+/** A control a reload carries: its key, where it has one, its state, what names it to the
+ * reader (`label`), what the author wrote in an editable box (`wrote`) and the box's words
+ * as they read (`words`), and whether focus was on it, with the caret. */
+interface CarriedControl extends Partial<ControlKey> {
   state?: ControlState;
   label?: string;
-  wrote?: number;
+  wrote?: string;
+  words?: string;
   focus?: boolean;
   part?: string;
   caret?: import("../runtime/base/held-place.js").Caret;
 }
 
-/** The page's controls in one reading, and how a reload names each (`controlsIn`). */
+/** The page's controls in one reading (`controlsIn`). */
 interface PageControls {
   readonly list: readonly Element[];
-  key(node: Element): ControlKey;
-  find(key: ControlKey, byId: (id: string) => Element | null): Element | null;
+  key(node: Element): ControlKey | null;
+  find(key: Partial<ControlKey>): Element | null;
 }
 
 /** Document input vocabulary and intent, from the earliest installed owner. */
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
-  /** The state a reload carries for a control (`base/document-inputs.js`). */
-  controlState(node: Element): ControlState | null;
-  putControlState(
-    node: Element,
-    state: ControlState,
-    putMarkup?: (box: Element, markup: string) => void,
-  ): void;
   /** Where the user is inside a control, which another document can read back. */
   readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
   putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
-  /** What an editable box's author wrote in it, as a number two documents compare. */
-  wroteIn(box: Element): number;
   controlsIn(
     root: ParentNode,
-    revision: number | null,
     wrote?: (node: Element) => boolean,
+    byId?: (id: string) => Element | null,
   ): PageControls;
   captureControls(
     controls: PageControls,
+    authored: PageControls,
     focus: Element | null,
-    authoredIn: (box: Element) => number | null,
-  ): CarriedControl[];
-  placeControls(
+  ): [Element, CarriedControl][];
+  /** Puts records back, answering those that went nowhere. */
+  putBack(
     records: readonly CarriedControl[],
-    controls: PageControls,
-    byId: (id: string) => Element | null,
-    authoredIn: (box: Element) => number | null,
-  ): { placed: [Element, CarriedControl][]; unplaced: CarriedControl[] };
+    read: () => PageControls,
+    authored: PageControls,
+    putMarkup?: (box: Element, markup: string) => void,
+  ): CarriedControl[];
   wordsOf(records: readonly CarriedControl[]): string;
   /** What `records` carry of the document itself, without where the user was in it. */
   documentState(

@@ -45,6 +45,7 @@
 import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { inputs } from "../base/inputs.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
@@ -72,6 +73,7 @@ import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
 import { captureCarry, captureControls, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
+import { keepOnPage } from "../records/draft-resume.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import type { replyDestination } from "../records/thread/focus.js";
@@ -893,11 +895,16 @@ export function createVersionController({
           region.disconnect();
         }
         restoreSelection();
-        restoreCarryScroll = restoreCarry(
+        // A control the revision drew anew takes back what the user held in it, and words
+        // it can't take back join the page's own draft (records/carry.js).
+        const restored = restoreCarry(
           carry.records,
+          source,
           carry.held,
           currentIntent.handoff,
         );
+        restoreCarryScroll = restored.finish;
+        keepOnPage(inputs.wordsOf(restored.unplaced));
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;

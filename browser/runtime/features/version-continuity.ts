@@ -115,13 +115,7 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import {
-  captureBesideControls,
-  captureControls,
-  placeCarried,
-  restoreCarry,
-  standingIn,
-} from "../records/carry.js";
+import { captureCarry, pageControls, restoreCarry } from "../records/carry.js";
 import type { CarryRecord } from "../records/carry.js";
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -263,10 +257,7 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const records = [
-      ...captureControls(pageDocument(), getAuthoredSource()),
-      ...captureBesideControls(pageDocument(), getAuthoredSource()),
-    ];
+    const { records } = captureCarry(pageDocument(), getAuthoredSource());
     const content = { comparison: selectedBase(), pointer: pointerAt(), revision };
     if (!anchoringIsReady())
       return { ...content, carry: inputs.documentState(records) };
@@ -1199,29 +1190,27 @@ export function createVersionContinuity({
           ? captureHandoff()
           : null,
     );
-    const unchanged = (records: readonly CarryRecord[] | null | undefined) => {
-      const standing = standingIn(pageDocument());
-      return (records ?? []).filter((record) => {
-        const node = standing(record);
+    // Of what came before, the records naming a control of this page the user hasn't
+    // changed since go back, and the words of the rest join the page's own draft once the
+    // page presents (records/carry.js, `restoreCarry`; records/draft-resume.js,
+    // `keepOnPage`).
+    const unchanged = (records: readonly CarryRecord[]) => {
+      const standing = pageControls(pageDocument());
+      return records.filter((record) => {
+        const node = standing.find(record);
         return !node || !inputs.edited(node);
       });
     };
-    // Of what came before, the records still naming a control of this page go back, and
-    // the words of the rest join the page's own draft once the page presents
-    // (records/carry.js, `placeCarried`; records/draft-resume.js, `keepOnPage`).
-    const { placed: initialCarry, unplaced } = placeCarried(
-      unchanged(
-        handoff
-          ? placed
-            ? handoff.carry
-            : inputs.documentState(handoff.carry)
-          : inputs.documentState(restoration.record?.controls),
-      ),
-      pageDocument(),
-      getAuthoredSource(),
+    const carried = unchanged(
+      handoff
+        ? placed
+          ? handoff.carry
+          : inputs.documentState(handoff.carry)
+        : inputs.documentState(restoration.record?.controls),
     );
-    const restoreCarryScroll = restoreCarry(
-      initialCarry,
+    const { unplaced, finish: restoreCarryScroll } = restoreCarry(
+      carried,
+      getAuthoredSource(),
       new Map(),
       currentIntent.handoff,
     );
@@ -1277,7 +1266,12 @@ export function createVersionContinuity({
       landFragment,
       landArrival,
       reapplyCarry: () =>
-        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff),
+        restoreCarry(
+          unchanged(carried.filter((record) => !unplaced.includes(record))),
+          getAuthoredSource(),
+          new Map(),
+          currentIntent.handoff,
+        ),
     };
   }
 

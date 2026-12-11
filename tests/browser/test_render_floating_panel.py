@@ -4283,6 +4283,16 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
     assert max(channel[1] for channel in extrema if isinstance(channel, tuple)) <= 8
 
 
+def control_ink(shot, box, colour, inset):
+    """`colour`'s ink box in the screenshot `shot` among the pixels of the control at
+    `box` that lie `inset` px inside its edges (outside, where negative)."""
+    left, top = box["x"] + inset, box["y"] + inset
+    right = box["x"] + box["width"] - inset
+    bottom = box["y"] + box["height"] - inset
+    found = ink_box(shot.crop((left, top, right, bottom)), near(colour))
+    return found and (found[0] + left, found[1] + top, found[2] + left, found[3] + top)
+
+
 def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     """Pointer and keyboard folds finish with a visible mark at the control's
     centre, inside its keyboard ring. Motion sampling is a probe journey
@@ -4296,10 +4306,6 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     leaf = page.locator(".lf-fp-leaf")
     colours = mark_colours(leaf)
-    # Authored words can share the mark's colour; only the panel's pixels count.
-    page.locator("#title").evaluate(
-        "(node, colour) => node.style.color = colour", f"rgb{colours['mark']}"
-    )
 
     for route, action in ROUTES:
         if action == ".lf-fp-minimize":
@@ -4322,21 +4328,19 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
             "data-lf-rest", "mark" if action in (".", ".lf-fp-minimize") else "row"
         )
         box = leaf.bounding_box()
-        top = page.viewport_size["height"] - 70
-        pixels = (
-            Image.open(BytesIO(page.screenshot()))
-            .convert("RGB")
-            .crop((0, top, page.viewport_size["width"], page.viewport_size["height"]))
-        )
-        box["y"] -= top
-        mark = ink_box(pixels, near(colours["mark"]))
+        shot = Image.open(BytesIO(page.screenshot())).convert("RGB")
+        # Only the control's own pixels count. The row's words beside it, and the
+        # ring's anti-aliased edge, can share the mark's colour, as they do while no
+        # session holds the page and the mark has no tone. The ring stands on the
+        # control's edge (`--lf-ring-at`), the mark well inside it.
+        mark = control_ink(shot, box, colours["mark"], 4)
         assert mark is not None, (route, action)
         mark_center = ((mark[0] + mark[2]) / 2, (mark[1] + mark[3]) / 2)
         assert mark_center == pytest.approx(
             (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), abs=2
         ), (route, action, mark, box)
         if route == "keyboard":
-            ring = ink_box(pixels, near(colours["ring"]))
+            ring = control_ink(shot, box, colours["ring"], -8)
             assert ring is not None, action
             assert ring[0] <= mark[0] < mark[2] <= ring[2], (action, mark, ring)
             assert ring[1] <= mark[1] < mark[3] <= ring[3], (action, mark, ring)

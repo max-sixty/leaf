@@ -63,8 +63,8 @@ import {
 } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
-import { raiseError } from "../transport/errors.js";
-import { reportPageError } from "../transport/layer-client.js";
+import { Errors } from "../transport/errors.js";
+import { LayerClient } from "../transport/layer-client.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawSource,
@@ -93,7 +93,8 @@ import {
   unitOriginsAtom,
 
 } from "../records/projection/authored.js";
-import { getService, WidgetProjection } from "./app-services.js";
+import { WidgetProjection } from "./app-services.js";
+import { getService } from "../base/document-context.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
@@ -333,8 +334,8 @@ const seatIdentity = (node               , drawing               )              
 // last reader letting go clears it.
 const inputFailure = Atom.family((words        ) =>
   Atom.make((get) => {
-    get.addFinalizer(raiseError(words).clear);
-    reportPageError(words);
+    get.addFinalizer(getService(Errors).raiseError(words).clear);
+    getService(LayerClient).reportPageError(words);
   }),
 );
 
@@ -558,15 +559,16 @@ function projectDrawn(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
+  const projection = getService(WidgetProjection, host.ownerDocument);
   if (delivery === null) {
-    getService(WidgetProjection, host.ownerDocument).projectMarked(host, null);
+    projection.projectMarked(host, null);
     return;
   }
   // The binding the drawn value came through names the place it read, which each
   // datum's own path extends.
   const { binding, snapshot } = delivery;
   const at = binding.path.length > 0 ? { path: binding.path } : {};
-  getService(WidgetProjection, host.ownerDocument).projectMarked(
+  projection.projectMarked(
     host,
     "derived" in snapshot
       ? { origin: { derived: snapshot.derived, ...at } }

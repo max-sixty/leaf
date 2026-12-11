@@ -79,9 +79,10 @@ import {
   MAX_DRAWING_STROKES,
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { announce } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { Box } from "../../base/box.js";
@@ -245,7 +246,7 @@ export function createDrawingController({
     refreshAim();
     // The words say what the mode does, and the register the keys that leave it (`saying`).
     if (spoken)
-      announce(
+      getService(Notifications).announce(
         on
           ? () =>
               `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${saying([...DRAW_MODE.rows, BACK_OUT])}`
@@ -432,7 +433,7 @@ export function createDrawingController({
   function dropStroke() {
     stroke = null;
     shiftDrawingPaint();
-    announce("Stroke canceled. Draw mode is still on.");
+    getService(Notifications).announce("Stroke canceled. Draw mode is still on.");
   }
 
   function begin(event: PointerEvent) {
@@ -461,11 +462,11 @@ export function createDrawingController({
     const source = target && resolveDrawingFrame(target.element, reference);
     const frame = source && elementFrame(source);
     if (!target || !frame) {
-      raiseError("Draw on or beside something on the page.");
+      getService(Errors).raiseError("Draw on or beside something on the page.");
       return;
     }
     if (held && held.strokes.length >= MAX_DRAWING_STROKES) {
-      raiseError(
+      getService(Errors).raiseError(
         `A drawing holds ${MAX_DRAWING_STROKES} strokes. Undo a stroke, or send or remove this drawing to start another.`,
       );
       return;
@@ -511,12 +512,14 @@ export function createDrawingController({
     stroke = null;
     if (completed.invalid) {
       shiftDrawingPaint();
-      announce("Stroke canceled because its page element changed.");
+      getService(Notifications).announce(
+        "Stroke canceled because its page element changed.",
+      );
       return;
     }
     if (completed.distance < MIN_GESTURE || completed.points.length < 2) {
       shiftDrawingPaint();
-      announce("Drag to draw; a click leaves no mark.");
+      getService(Notifications).announce("Drag to draw; a click leaves no mark.");
       return;
     }
     // Read at the release: a draft settled mid-stroke leaves this stroke to start a
@@ -531,7 +534,7 @@ export function createDrawingController({
     session = { anchor: completed.anchor };
     lastDrawn.set({ anchor: completed.anchor });
     openAnchoredDrawing(completed.anchor, drawing);
-    announce(
+    getService(Notifications).announce(
       held
         ? "Stroke added to the drawing."
         : "Drawing captured. Draw more strokes, add words, or send it.",
@@ -561,7 +564,7 @@ export function createDrawingController({
   function undoStroke(anchor: Anchor | undefined = undoTarget(readAtom)?.anchor) {
     const held = anchor && heldDrawing(anchor);
     if (!held) {
-      announce("No stroke to undo.");
+      getService(Notifications).announce("No stroke to undo.");
       return;
     }
     const target = targetOf(anchor);
@@ -578,7 +581,7 @@ export function createDrawingController({
           ? captured(strokes, frame, anchor, held.frame)
           : { ...unread, strokes },
     );
-    announce(
+    getService(Notifications).announce(
       strokes.length
         ? `Stroke undone; ${strokes.length} left.`
         : "Last stroke undone; drawing removed.",
@@ -588,7 +591,7 @@ export function createDrawingController({
   function removeDrawing(anchor: Anchor) {
     if (!heldDrawing(anchor)) return;
     replaceDrawing(anchor, null);
-    announce("Drawing removed.");
+    getService(Notifications).announce("Drawing removed.");
   }
 
   function cancel(event: PointerEvent) {

@@ -2,6 +2,7 @@
    newest: after a newer gesture, once that one is taken back. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { wireInput } from "/runtime/annotations/composing/input.js";
 import {

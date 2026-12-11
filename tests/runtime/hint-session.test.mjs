@@ -24,8 +24,12 @@ import {
   reflectFirstScopes,
   reflectKeys,
 } from "/runtime/dom/keyboard/scopes.js";
+import { AtomRegistry, Layer } from "/vendor/effect-ui.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
-  gestureReading,
+  Notifications,
+  gestureAtom,
   liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
@@ -51,6 +55,16 @@ let sessions = 0;
 
 function hintMap(t, names) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(
+    provideDocumentLayer(
+      document,
+      Notifications.layer.pipe(
+        Layer.provide(
+          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        ),
+      ),
+    ),
+  );
   const layer = document.createElement("div");
   document.body.append(layer);
   const links = new Map();
@@ -302,7 +316,7 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
     leafSays(" shortcut"),
   ]);
   assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut");
-  assert.equal(gestureReading().moment, "error");
+  assert.equal(readAtom(gestureAtom).moment, "error");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
   assert.deepEqual(map.taken, []);

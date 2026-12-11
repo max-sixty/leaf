@@ -44,11 +44,11 @@ import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
 import {
-  getService,
   ThreadActions,
 
 
 } from "./host/app-services.js";
+import { getService } from "./base/document-context.js";
 import { byRenderedOrder } from "./lib/shadow-tree.js";
 
 

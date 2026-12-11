@@ -55,7 +55,8 @@ import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
-import { notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts, pageFiling } from "../records/thread/placement.js";
@@ -1082,7 +1083,7 @@ export function createAnnotationInventory({
     // The account goes to the bottom notice rather than to the live region alone:
     // a Change margin entry's target is usually already on screen, so the scroll moves nothing
     // and a press that only announced was, to a sighted user, a press that did nothing.
-    notice(account);
+    getService(Notifications).notice(account);
   }
 
   return Object.freeze({

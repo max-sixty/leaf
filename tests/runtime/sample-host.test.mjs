@@ -13,10 +13,19 @@ const entry = document.createElement("script");
 entry.setAttribute("data-lf-entry", "");
 document.head.append(canonical, entry);
 
-const { mountSample } = await import("/runtime/host/sample.js");
+const { Effect } = await import("/vendor/effect-ui.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { captureDocumentEntry, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
 const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
+provideDocumentLayer(document, coreServicesLayer);
+const sampleRuntime = await Effect.runPromise(
+  ensureSampleRuntime(captureDocumentEntry(document)),
+);
+const mountSample = (frame, options) => sampleRuntime.mountSample(frame, options);
 markPagePresented();
 await whenArrived();
 
@@ -625,5 +634,37 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
   // Release remaining HEAD gates and clean up all hosts.
   for (const gate of headGates.values()) gate.resolve();
   for (const host of hosts) await host.destroy();
+  assert.equal(arrivalsOutstanding(), 0);
+});
+
+test("publicMountSample declares its arrival synchronously before whenArrived resolves", async (t) => {
+  const { frame } = setupFrame(t);
+  const allocationGate = Promise.withResolvers();
+  fetchHandler = async (url) => {
+    if (url.includes("api/samples")) {
+      await allocationGate.promise;
+      return jsonResponse({ url: "/s/arrived/", page: "p-arrived" });
+    }
+    if (url.includes("api/release")) return jsonResponse({});
+    return new Response(null, { status: 404 });
+  };
+
+  assert.equal(arrivalsOutstanding(), 0);
+  const mounting = publicMountSample(frame, { template: "demo" });
+  let arrived = false;
+  const waiting = whenArrived().then(() => {
+    arrived = true;
+  });
+  assert.ok(arrivalsOutstanding() >= 1);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(arrived, false);
+
+  const host = await mounting;
+  allocationGate.resolve();
+  await host.ready.catch(() => {});
+  await host.destroy();
+  await waiting;
+  assert.equal(arrived, true);
   assert.equal(arrivalsOutstanding(), 0);
 });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -20,7 +21,8 @@ import {
   replySessionsAtom,
 } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
-import { tickClock } from "/runtime/state/presence.js";
+import { Presence } from "/runtime/state/presence.js";
+import { getService } from "/runtime/base/document-context.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   applicationState,
@@ -532,7 +534,7 @@ test("a held reply a seat shows says its age as time passes", async () => {
       message?.querySelector(":scope > .lf-msg-head > .lf-msg-meta > time"),
     );
     now += 2 * 60_000;
-    await tickClock((message) => {
+    await getService(Presence).tickClock((message) => {
       throw new Error(message);
     });
     await turns();

@@ -1,7 +1,6 @@
-/* Compiled from app-services.ts by build/typescript.mjs; edit that file. */ /* The Leaf application's narrow Effect services, provided via `Layer` in
-   `application.ts` and resolved via `getService` until the single root provides them. */
+/* Compiled from app-services.ts by build/typescript.mjs; edit that file. */ /* The Leaf application's Effect service tags (`Context.Service`), provided by
+   `application.ts` (and `tests/runtime/boot.mjs`) at the composition root. */
 import { Context } from "/vendor/effect-ui.js";
-import { documentContextFor } from "../readings/effect-root.js";
 
 
 
@@ -98,8 +97,3 @@ export class WidgetProjection extends Context.Service
 export class MarginLayout extends Context.Service                          ()(
   "leaf/MarginLayout",
 ) {}
-
-export const getService =       (
-  service                   ,
-  doc           = document,
-)    => Context.getUnsafe(documentContextFor(doc), service);

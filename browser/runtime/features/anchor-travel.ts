@@ -85,7 +85,8 @@ import {
   targetSegments,
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
-import { announce, notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import {
   landingNode,
   type LandingTarget,
@@ -554,7 +555,7 @@ export function createAnchorTravel({
       throw new TypeError("navigateToDatum key must be a non-empty string");
     let source = referencedElement(caller, attribute, from);
     if (!source) {
-      if (missing) notice(missing);
+      if (missing) getService(Notifications).notice(missing);
       return false;
     }
 
@@ -569,7 +570,7 @@ export function createAnchorTravel({
     if (!mayArrive()) return false;
     source = referencedElement(caller, attribute, from);
     if (!source) {
-      if (missing) notice(missing);
+      if (missing) getService(Notifications).notice(missing);
       return false;
     }
     const destination = addressedElements(source, key)[0] ?? null;
@@ -577,7 +578,7 @@ export function createAnchorTravel({
     if (!destination) {
       // An absent address is no destination: keep the departure and its history,
       // rather than landing on the containing widget as if the request succeeded.
-      if (missing) notice(missing);
+      if (missing) getService(Notifications).notice(missing);
       return false;
     }
     departure.plan({ place: destination, element: source });
@@ -598,8 +599,8 @@ export function createAnchorTravel({
       { intent: mayArrive, departure },
     );
     if (mayArrive()) {
-      if (arrived && success) announce(success);
-      else if (!arrived && missing) notice(missing);
+      if (arrived && success) getService(Notifications).announce(success);
+      else if (!arrived && missing) getService(Notifications).notice(missing);
     }
     return arrived;
   }

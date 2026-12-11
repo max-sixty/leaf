@@ -17,11 +17,16 @@
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
    UI draws here as a child of `ChromeRoot`. */
 import {
+  AtomRegistry,
   Cause,
   Command,
   Component,
+  Context,
   Effect,
+  Exit,
+  Fiber,
   Html,
+  Layer,
   Mount,
   Schema,
   Scope,
@@ -38,12 +43,21 @@ import { describeFailure } from "./lib/exception.js";
 import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
+import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
-import { runtime } from "./state/context.js";
+import { DocumentConfig, runtime } from "./state/context.js";
+import { Presence } from "./state/presence.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
+import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
-import { raiseError } from "./transport/errors.js";
+import { Errors } from "./transport/errors.js";
+import { openDocumentLayer } from "./base/document-context.js";
+import { leafHttpLayer } from "./transport/http.js";
+import { InteractionLog } from "./transport/interaction-log.js";
+import { LayerClient } from "./transport/layer-client.js";
+import { Notifications } from "./transport/notifications.js";
+import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
@@ -68,17 +82,22 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   AboutFailed: { error: Schema.Unknown },
 });
 
-export const ReportAboutError = Command.make(
+export class ReportAboutError extends Command.Service                  ()(
   "Chrome.aboutError",
   { args: { error: Schema.Unknown, report: Schema.Boolean } },
-  ({ error, report }) =>
-    Effect.sync(() => {
-      raiseError(
-        `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
-      );
-      if (report) reportError(error);
-      return Component.noop;
-    }),
+) {}
+
+const reportAboutErrorLayer = ReportAboutError.toLayer(
+  Effect.gen(function* () {
+    const errors = yield* Errors;
+    return ({ error, report }) =>
+      Effect.sync(() => {
+        errors.raiseError(
+          `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
+        );
+        if (report) reportError(error);
+      });
+  }),
 );
 
 export const ShowOnPage = Command.make(
@@ -103,6 +122,14 @@ export const ShowOnPage = Command.make(
     }),
 );
 
+/** Works around Effect: `Component.lazy` notifies no parent when its module load fails.
+ *  Leaf needs `ChromeRoot` to close About and add an Errors menu row on a failed import
+ *  (`AboutView`), rather than rendering an error card inside About chrome. Effect UI's
+ *  `Component.lazy` routes child failures to `onFailure`, but a failed `load()` only reaches
+ *  the pure `fallback` callback (`effect/src/ui/Component.ts`), which cannot run Effects or
+ *  emit parent messages. So the `Failure` fallback mounts a hidden node carrying `Mount`
+ *  to emit `ChromeMessage.AboutLoadFailed`. Removed when `Component.lazy` notifies on load
+ *  failures or About keeps load errors in place. */
 const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
 
 export const ChromeRoot = Html.component({
@@ -179,18 +206,83 @@ const LeafDocument = Html.component({
     ]),
 });
 
-/** Mounts the document's root over `<html>`, removing the body the document parsed and
- *  reloading if the root itself fails. */
-export function mountDocument() {
-  const parsed = document.body;
-  Effect.runSync(
-    mountRoot(LeafDocument, {}, document.documentElement, {
-      key: "document",
-      fallback: (_failure, h) => {
-        queueMicrotask(() => reloadAt(new URL(location.href)));
-        return h.span;
-      },
-    }).pipe(Scope.provide(Scope.makeUnsafe())),
+const coreFoundationLayer = Layer.mergeAll(
+  DocumentConfig.layer,
+  leafHttpLayer,
+  Presence.layer,
+  Traffic.layer,
+);
+const coreTelemetryLayer = Layer.mergeAll(
+  InteractionLog.layer,
+  Notifications.layer,
+  LiveLeaves.layer,
+).pipe(Layer.provideMerge(coreFoundationLayer));
+const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
+const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+
+/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
+ *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+ *  compose above this core at the document root or test boot layer. */
+export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
+
+/** Load and acquire an optional mounting environment inside `scope` (shared across
+ *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
+ *  layer errors report via `onError` without tearing down core startup. */
+export async function acquireEnvironment                        (
+  scope                 ,
+  memoMap               ,
+  coreContext                                            ,
+  loadLayer                                                                        ,
+  onError                          ,
+)                                       {
+  const exit = await Effect.runPromise(
+    Effect.forkIn(
+      Effect.gen(function* () {
+        const layer = yield* loadLayer;
+        return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
+          Effect.provide(coreContext),
+        );
+      }),
+      scope,
+      { startImmediately: true },
+    ).pipe(Effect.flatMap(Fiber.await)),
   );
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (Cause.hasInterruptsOnly(exit.cause)) return null;
+  onError(Cause.squash(exit.cause));
+  return Context.empty()                        ;
+}
+
+/** Mounts the document's root over `<html>` inside one composition Scope, publishing the
+ *  complete context once before removing the body the document parsed, and reloading if
+ *  the root fails. */
+export async function mountDocument   (
+  rootLayer                                                           ,
+  scope                  = Scope.makeUnsafe(),
+  memoMap                = Layer.makeMemoMapUnsafe(),
+)                               {
+  const parsed = document.body;
+  const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  try {
+    const docContext = openDocumentLayer(
+      document,
+      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      scope,
+      memoMap,
+    );
+    await Effect.runPromise(
+      mountRoot(LeafDocument, {}, document.documentElement, {
+        key: "document",
+        fallback: (_failure, h) => {
+          queueMicrotask(() => reloadAt(new URL(location.href)));
+          return h.span;
+        },
+      }).pipe(Effect.provideContext(docContext), Scope.provide(scope)),
+    );
+  } catch (error) {
+    await close().catch(() => {});
+    throw error;
+  }
   parsed?.remove();
+  return close;
 }

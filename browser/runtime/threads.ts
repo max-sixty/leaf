@@ -44,11 +44,11 @@ import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
 import {
-  getService,
   ThreadActions,
   type PageThreadsReading,
   type RegionThreadsReading,
 } from "./host/app-services.js";
+import { getService } from "./base/document-context.js";
 import { byRenderedOrder } from "./lib/shadow-tree.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
 import type { PrimaryCollection } from "./records/thread/primary-reader.js";

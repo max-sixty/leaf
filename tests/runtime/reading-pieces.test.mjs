@@ -10,6 +10,7 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import "./boot.mjs";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { ownName } from "/runtime/readings/addressable-names.js";

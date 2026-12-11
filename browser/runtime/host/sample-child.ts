@@ -8,6 +8,7 @@ import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
 import { sizeObserver } from "../lib/frame-pass.js";
+import { setRuntimeRootAttribute } from "../state/root-state.js";
 import type {
   ChildStatus,
   SampleCommands,
@@ -142,7 +143,7 @@ if (child) {
     height = bodyHeight();
     registerSampleCommand("window", ({ window: asWindow }) => {
       child.settings.window = asWindow;
-      window.lfRootState.setRuntimeRootAttribute(
+      setRuntimeRootAttribute(
         document.documentElement,
         "data-lf-sample-block",
         asWindow ? null : "",

@@ -192,6 +192,14 @@
     return import(moduleUrl.href);
   }
 
+  async function layerClient() {
+    const [{ getService }, { LayerClient }] = await Promise.all([
+      runtimeModule("check-api"),
+      runtimeModule("transport/layer-client"),
+    ]);
+    return getService(LayerClient);
+  }
+
   const api = {
     identity() {
       const script = serverScript();
@@ -210,11 +218,11 @@
     },
     async observeCrossTabActivation() {
       activationCount = 0;
-      const client = await runtimeModule("transport/layer-client");
+      const client = await layerClient();
       client.onSessionActive(() => activationCount++);
     },
     async activateSession(activation) {
-      const client = await runtimeModule("transport/layer-client");
+      const client = await layerClient();
       const response = await fetch(activation, {
         headers: client.layerHeaders(),
         signal: window.AbortSignal.timeout(30_000),

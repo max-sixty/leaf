@@ -2,46 +2,33 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 import type { SemanticDocument } from "./semantic-application.js";
 
-// ---------- which address this document is ----------
-// Which version a document is comes from its served `lf-version` marker
-// (`document-identity.js`), and where another version is from that version's `url` in
-// the state reading, which the server addresses at the page root. Neither is read off
-// this path.
-const PAGE_PATH = location.pathname;
-// The live root follows the active revision in place; a virtual version address
-// (`versions/vN.html`) stays pinned to its mapped revision.
-export const LIVE_ROOT = PAGE_PATH.endsWith("/");
-// Which page this document belongs to. The server declares the page's root in the
-// canonical link it adds to every document it serves, the live root and each version
-// address alike, and every page operation resolves against it. An interactive export
-// has no server and no link, so no root: the file is the page.
-export const PAGE_ROOT =
-  document.querySelector<HTMLLinkElement>('link[rel="canonical"][data-lf-runtime]')
-    ?.href ?? null;
-// How a server delivered this document: the runtime script it adds to every document it
-// serves (http.py) names the layer and release the document belongs to, the runtime it
-// runs where no release names one (`runtime_selection.py`), the probe its source
-// answers, and a keyed transport's share address. An interactive export carries
-// no such script. Its own marker (`offlineMarker` below) shares `data-lf-entry`, the
-// seam a harness finds either delivery by, and `data-lf-layer`, the generation it was
-// captured at.
-const served = document.querySelector<HTMLScriptElement>(
-  "script[data-lf-runtime][data-lf-server]",
-);
-const offlineMarker = document.querySelector<HTMLScriptElement>(
-  'script[type="application/json"][data-lf-runtime][data-lf-offline]',
-);
-export const DELIVERY = Object.freeze({
-  layer: (served ?? offlineMarker)?.dataset.lfLayer,
-  release: served?.dataset.lfRelease,
-  runtime: served?.dataset.lfRuntimeIdentity,
-  probe: served?.dataset.lfProbe,
-});
+export type DocumentDelivery = Readonly<{
+  layer: string | undefined;
+  release: string | undefined;
+  runtime: string | undefined;
+  probe: string | undefined;
+}>;
+
+export type DocumentConfigShape = Readonly<{
+  liveRoot: boolean;
+  pageRoot: string | null;
+  delivery: DocumentDelivery;
+  shareRoot: string | undefined;
+  annotationMode: AuthoredAllocations["data-annotations"];
+  offlineInteractive: boolean;
+  pageUrl: (path: string) => string;
+  runtimeModule: (path: string) => string;
+  runtimeResource: (path: string) => string;
+  isOfflineMediaUrl: (url: string) => boolean;
+  offlineState: () => Promise<any>;
+}>;
+
 // Where a delivered document's captured layer is addressed. The entry names an
 // immutable address for what the document runs, which a page server shares among
 // revisions that differ only in their document; the registry probe may instead name
@@ -53,10 +40,7 @@ export const layerRoot = (doc: Document | DocumentFragment | Element) => {
   );
   return entry?.dataset.lfEntry?.replace(/leaf\.js$/, "") ?? "";
 };
-// A keyed transport declares its share address even on a cookie-authorized reload.
-// Samples and the public website have no share address. Preserve the current
-// version path, query and passage while taking access from the transport's URL.
-export const SHARE_ROOT = served?.dataset.lfShareUrl;
+
 export function shareUrl(root: string) {
   const url = new URL(root);
   url.pathname = location.pathname;
@@ -67,73 +51,111 @@ export function shareUrl(root: string) {
   return url.href;
 }
 
-// Code may be shared by several documents, including a sample and its parent.
-// Page operations belong to the document's declared root, never to the module's asset
-// URL.
-export const pageUrl = (path: string) => new URL(path, PAGE_ROOT ?? undefined).href;
+/** Read a document's mechanical delivery and addressing configuration from its DOM markers. */
+export function readDocumentConfig(doc: Document = document): DocumentConfigShape {
+  const pagePath = doc.location?.pathname ?? location.pathname;
+  const liveRoot = pagePath.endsWith("/");
+  const pageRoot =
+    doc.querySelector<HTMLLinkElement>('link[rel="canonical"][data-lf-runtime]')
+      ?.href ?? null;
+  const served = doc.querySelector<HTMLScriptElement>(
+    "script[data-lf-runtime][data-lf-server]",
+  );
+  const offlineMarker = doc.querySelector<HTMLScriptElement>(
+    'script[type="application/json"][data-lf-runtime][data-lf-offline]',
+  );
+  const delivery: DocumentDelivery = Object.freeze({
+    layer: (served ?? offlineMarker)?.dataset.lfLayer,
+    release: served?.dataset.lfRelease,
+    runtime: served?.dataset.lfRuntimeIdentity,
+    probe: served?.dataset.lfProbe,
+  });
+  const shareRoot = served?.dataset.lfShareUrl;
+  type Allocations = AuthoredAllocations;
+  const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
+    doc.body?.getAttribute(name) as Allocations[A] | null;
+  const annotationMode: Allocations["data-annotations"] =
+    allocation("data-annotations") ?? "overlay";
+  const servedLayerRoot = layerRoot(doc);
+  const offlinePayload = offlineMarker
+    ? JSON.parse(offlineMarker.textContent || "null")
+    : null;
+  const offlineInteractive = offlinePayload !== null;
+  const offlineMediaUrls: ReadonlySet<string> = new Set(
+    offlinePayload
+      ? Object.entries(offlinePayload.resources as Record<string, string>)
+          .filter(([path]) => path.startsWith("/media/"))
+          .map(([, url]) => url)
+      : [],
+  );
+  const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
+  const isOfflineMediaUrl = (url: string) => {
+    if (!offlineMediaUrls.size) return false;
+    const hash = url.indexOf("#");
+    return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
+  };
+  const offlineState = async () => {
+    if (!offlineInteractive) return null;
+    const state = structuredClone(offlinePayload.state);
+    const { body } = await fetch(offlinePayload.data);
+    const values = await new Response(
+      (body as ReadableStream<BufferSource>).pipeThrough(
+        new globalThis.DecompressionStream("gzip"),
+      ),
+    ).json();
+    for (const [source, value] of Object.entries(values))
+      state.data.sources[source].value = value;
+    return state;
+  };
+  const runtimeModule = (path: string) =>
+    offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
+  const runtimeResource = (path: string) => {
+    if (!offlineInteractive)
+      return servedLayerRoot
+        ? new URL(`.${path}`, new URL(servedLayerRoot, doc.baseURI)).href
+        : path;
+    const located = new URL(path, doc.baseURI);
+    const resource = offlinePayload.resources[located.pathname];
+    if (typeof resource !== "string")
+      throw new Error(`Leaf's interactive export is missing ${path}`);
+    return resource + located.hash;
+  };
+  return Object.freeze({
+    liveRoot,
+    pageRoot,
+    delivery,
+    shareRoot,
+    annotationMode,
+    offlineInteractive,
+    pageUrl,
+    runtimeModule,
+    runtimeResource,
+    isOfflineMediaUrl,
+    offlineState,
+  });
+}
 
-const offlinePayload = offlineMarker
-  ? JSON.parse(offlineMarker.textContent || "null")
-  : null;
-// This declaration participates in executable identity: changing it replaces this
-// document realm rather than switching initialized physical owners in place.
-type Allocations = AuthoredAllocations;
-/** A page-wide allocation `body` states (`$authored`), or null where it states none. */
-const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
-  document.body.getAttribute(name) as Allocations[A] | null;
-export const annotationMode: Allocations["data-annotations"] =
-  allocation("data-annotations") ?? "overlay";
+// Read once for legacy synchronous imports; root Layers compose `DocumentConfig.layer`.
+const initialConfig = readDocumentConfig(document);
 
-export const offlineInteractive = offlinePayload !== null;
-const offlineMediaUrls: ReadonlySet<string> = new Set(
-  offlinePayload
-    ? Object.entries(offlinePayload.resources as Record<string, string>)
-        .filter(([path]) => path.startsWith("/media/"))
-        .map(([, url]) => url)
-    : [],
-);
-export const isOfflineMediaUrl = (url: string) => {
-  if (!offlineMediaUrls.size) return false;
-  const hash = url.indexOf("#");
-  return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
-};
-// The captured reading with its sources' values, as a served page's state answer
-// brings them. An export holds the values outside its reading, as one gzipped JSON
-// object keyed by source (`exporting.py`) at the address the payload names. Each read
-// decodes its own copy, as each answer from a server is one, so the runtime holds no
-// decoded copy beside the reading it accepted.
-export const offlineState = async () => {
-  if (!offlineInteractive) return null;
-  const state = structuredClone(offlinePayload.state);
-  const { body } = await fetch(offlinePayload.data);
-  const values = await new Response(
-    (body as ReadableStream<BufferSource>).pipeThrough(
-      new globalThis.DecompressionStream("gzip"),
-    ),
-  ).json();
-  for (const [source, value] of Object.entries(values))
-    state.data.sources[source].value = value;
-  return state;
-};
-export const runtimeModule = (path: string) =>
-  offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
-// A layer file by its rooted path in the page directory (`/icon.svg`,
-// `/widgets/lf-tabs.js`), at the address this document's layer is served from
-// (`layerRoot`); a document nothing declared one for takes the layer at its own root.
-const servedLayerRoot = layerRoot(document);
-export const runtimeResource = (path: string) => {
-  if (!offlineInteractive)
-    return servedLayerRoot
-      ? new URL(`.${path}`, new URL(servedLayerRoot, document.baseURI)).href
-      : path;
-  const located = new URL(path, document.baseURI);
-  const resource = offlinePayload.resources[located.pathname];
-  if (typeof resource !== "string")
-    throw new Error(`Leaf's interactive export is missing ${path}`);
-  // A resource query does not change captured bytes; fragments retain native URL
-  // meaning (for example an SVG symbol or a recording's start time).
-  return resource + located.hash;
-};
+export class DocumentConfig extends Context.Service<
+  DocumentConfig,
+  DocumentConfigShape
+>()("leaf/DocumentConfig") {
+  static readonly layer = Layer.succeed(DocumentConfig, initialConfig);
+}
+
+// ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------
+export const LIVE_ROOT = initialConfig.liveRoot;
+export const PAGE_ROOT = initialConfig.pageRoot;
+export const DELIVERY = initialConfig.delivery;
+export const SHARE_ROOT = initialConfig.shareRoot;
+export const pageUrl = initialConfig.pageUrl;
+export const annotationMode = initialConfig.annotationMode;
+export const offlineInteractive = initialConfig.offlineInteractive;
+export const isOfflineMediaUrl = initialConfig.isOfflineMediaUrl;
+export const runtimeModule = initialConfig.runtimeModule;
+export const runtimeResource = initialConfig.runtimeResource;
 
 // Each part of the root the runtime reads, through its own selection (`selectPart`),
 // which a reader follows through `get` (`runtimeAtoms`), and the getters of `runtime`

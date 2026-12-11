@@ -1897,7 +1897,13 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
           window.__lfThreadsApi = () => entry('runtime/threads.js');
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
-          window.__lfClientApi = () => entry('runtime/transport/layer-client.js');
+          window.__lfClientApi = async () => {
+            const [{ getService }, { LayerClient }] = await Promise.all([
+              entry('runtime/check-api.js'),
+              entry('runtime/transport/layer-client.js'),
+            ]);
+            return getService(LayerClient);
+          };
           window.__lfLibImport = name => entry(`runtime/lib/${name}`);
           window.__lfVendorImport = name => entry(`vendor/${name}`);
         })();""",

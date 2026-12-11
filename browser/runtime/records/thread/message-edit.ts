@@ -125,11 +125,12 @@ import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { keys } from "../../dom/keyboard/scopes.js";
-import { announce, notice } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import {
   createStateAtom,
@@ -429,7 +430,9 @@ export function attachRewriteEditor(
   // Words kept over the user's own edit still sending name it by its pending id, which
   // is no change of anyone else's.
   if (keptOver && keptOver !== base && !keptOver.startsWith(PENDING))
-    raiseError(`This message changed since this edit began. It now says: “${said()}”`);
+    getService(Errors).raiseError(
+      `This message changed since this edit began. It now says: “${said()}”`,
+    );
   const input = offer(TEXT_FIELD);
   input.name = "edit";
   const cancel = offerAction("symbol", "lf-msg-control lf-msg-edit-cancel", undefined, {
@@ -483,7 +486,7 @@ export function attachRewriteEditor(
     // with the message's old words before the paint that takes it away.
     stop();
     closeRewrite(id, { discard });
-    if (says) announce(says);
+    if (says) getService(Notifications).announce(says);
   };
   const finishClose = (
     discard: boolean,
@@ -491,7 +494,7 @@ export function attachRewriteEditor(
     says: string | null,
   ) => {
     stop();
-    if (says) announce(says);
+    if (says) getService(Notifications).announce(says);
     onClose({ discard, fallbackLand });
   };
   const close = () => {
@@ -503,7 +506,7 @@ export function attachRewriteEditor(
   const keep = () => {
     if (unchanged()) return close();
     finishClose(false, false, null);
-    notice("Edit kept");
+    getService(Notifications).notice("Edit kept");
   };
   const wired = wireInput(input, {
     // The field shows its hint only once emptied, when saving deletes the message.

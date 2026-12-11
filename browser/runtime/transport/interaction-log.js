@@ -3,22 +3,29 @@
    Every observation is bounded; oversized content records an omission. Rows carry
    the document's monotonic clock and visibility. A session names
    one document lifetime, so only rows in that session share a browser clock. */
-import { Effect, Schedule, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  Context,
+  Effect,
+  FiberHandle,
+  HttpClient,
+  Layer,
+  Schedule,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
-import { DELIVERY, PAGE_ROOT } from "../state/context.js";
+import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
 import { objectIds, randomId } from "../base/ids.js";
-
-// A document with no declared root has no server to record to: an interactive export,
-// or a file opened on its own.
-const url = PAGE_ROOT !== null ? new URL("api/interaction", PAGE_ROOT).href : null;
-const root = PAGE_ROOT !== null ? new URL(PAGE_ROOT).pathname.replace(/\/$/, "") : "";
-const session = randomId();
+import { executeHttp } from "./http.js";
 
 
-const queue                      = [];
+
+
+
+
+
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
 // yield first; the remaining sequence gaps make any loss visible to a reader.
 const MAX_PENDING_ENTRIES = 512;
@@ -46,12 +53,12 @@ class InteractionPostError extends Schema.TaggedError
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
-let nextSequence = 0;
-let inFlightCount = 0;
-const flushHandle = documentRuntime.makeHandle("interaction log flush");
+/** Fields seen as password fields, whatever their type now. */
+const secretFields = new WeakSet();
+const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/user-view", "/api/pages"]);
 
 const timestamp = () => new Date().toISOString();
-const pagePath = (pathname        ) =>
+const pagePathFor = (root        , pathname        ) =>
   pathname === root || pathname === `${root}/`
     ? "/"
     : pathname.startsWith(`${root}/`)
@@ -82,7 +89,10 @@ function targetValue(target                         ) {
   return {};
 }
 
-function describe(event                                                     ) {
+function describe(
+  root        ,
+  event                                                     ,
+) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
   const entry              = {
@@ -169,7 +179,7 @@ function describe(event                                                     ) {
     entry.selection = selection?.toString() ?? "";
   }
   if (["hashchange", "popstate", "pageshow", "pagehide"].includes(event.type))
-    entry.location = `${pagePath(location.pathname)}${location.hash}`;
+    entry.location = `${pagePathFor(root, location.pathname)}${location.hash}`;
   if (event.type === "resize") entry.viewport = [window.innerWidth, window.innerHeight];
   if (event.type === "visibilitychange") entry.visibility = document.visibilityState;
   if (["beforetoggle", "toggle"].includes(event.type) && target instanceof Element)
@@ -192,250 +202,281 @@ function describe(event                                                     ) {
   return entry;
 }
 
-/** Fields seen as password fields, whatever their type now. */
-const secretFields = new WeakSet();
+const noopRecord = (_type        , _detail                          = {}) => {};
 
-function schedule() {
-  if (url === null || !queue.length) return;
-  flushHandle.run(
+export class InteractionLog extends Context.Service
+
+
+ ()("leaf/InteractionLog") {
+  static          layer = Layer.effect(
+    InteractionLog,
     Effect.gen(function* () {
-      while (queue.length > 0) {
-        yield* Effect.sleep(250);
-        if (!queue.length) break;
-        yield* flushOnce(url).pipe(Effect.retry(Schedule.spaced(2000)), Effect.ignore);
-      }
-    }),
-    { onlyIfMissing: true },
-  );
-}
+      const config = yield* DocumentConfig;
+      const http = yield* HttpClient.HttpClient;
+      // A document with no declared root has no server to record to: an interactive
+      // export, or a file opened on its own.
+      if (config.pageRoot === null) return { record: noopRecord };
 
-function append(row                   ) {
-  if (queue.length >= MAX_PENDING_ENTRIES) {
-    let evict = queue.findIndex(
-      (entry, index) => index >= inFlightCount && entry.repetitive,
-    );
-    if (evict < 0) {
-      if (row.repetitive) return;
-      evict = inFlightCount;
-      if (evict >= queue.length) return;
-    }
-    queue.splice(evict, 1);
-  }
-  queue.push(row);
-}
+      const url = new URL("api/interaction", config.pageRoot).href;
+      const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");
+      const session = randomId();
+      const queue                      = [];
+      let nextSequence = 0;
+      let inFlightCount = 0;
 
-function enqueue(entry             ) {
-  if (url === null) return;
-  const common = {
-    observed_at: timestamp(),
-    monotonic_ms: performance.now(),
-    visibility: document.visibilityState,
-    sequence: ++nextSequence,
-  };
-  let body = JSON.stringify({ ...entry, ...common });
-  let bytes = encoder.encode(body).length;
-  // Keep large drafts in their editor and semantic log. This diagnostic records
-  // their omission, using the original observation's identity and clocks.
-  if (bytes > 40_000) {
-    body = JSON.stringify({
-      ...common,
-      type: "interaction_omitted",
-      originalType: entry.type,
-      bytes,
-      reason: "record_exceeds_limit",
-    });
-    bytes = encoder.encode(body).length;
-  }
-  append({ body, bytes, repetitive: repetitive.has(entry.type) });
-  schedule();
-}
-
-function batch(start        , maxBytes        ) {
-  const prefix = `{"session":${JSON.stringify(session)},"entries":[`;
-  let bytes = encoder.encode(prefix).length + 2;
-  let count = 0;
-  for (const row of queue.slice(start, start + 100)) {
-    const size = row.bytes + (count ? 1 : 0);
-    if (count && bytes + size > maxBytes) break;
-    bytes += size;
-    count++;
-  }
-  return {
-    count,
-    body: `${prefix}${queue
-      .slice(start, start + count)
-      .map((row) => row.body)
-      .join(",")}]}`,
-  };
-}
-
-function post(
-  body        ,
-  destination        ,
-  keepalive         ,
-  signal              ,
-) {
-  // Beacon always includes credentials; explicit fetch semantics also work from
-  // an opaque sample, whose capability URL is its authority rather than cookies.
-  return fetch(destination, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-    credentials: "same-origin",
-    keepalive,
-    ...(signal ? { signal } : {}),
-  });
-}
-
-const flushOnce = (destination        )                               =>
-  Effect.suspend(() => {
-    const { count, body } = batch(0, 100_000);
-    if (!count) return Effect.void;
-    inFlightCount = count;
-    return Effect.gen(function* () {
-      // Tied to the document: if the page leaves first, the closeout sends the oldest
-      // of these entries again, and the 64 KiB a page may keep in flight past leaving
-      // stays free for the user's gestures (`postEvent`, layer-client.js).
-      const response = yield* Effect.tryPromise((signal) =>
-        post(body, destination, false, signal),
+      const runFlush = yield* FiberHandle.makeRuntime                    ().pipe(
+        Effect.map(unhandledRunner),
       );
-      if (response.status >= 400 && response.status < 500) {
-        // A rejected batch cannot become valid by retrying. Its sequence gap is
-        // visible in later batches, and the console carries the immediate fault.
-        console.error(
-          `Leaf interaction log rejected ${count} records: ${response.status}`,
-        );
-        queue.splice(0, count);
-        return;
+      const runKeepalive = yield* FiberHandle.makeRuntime                    ().pipe(
+        Effect.map(unhandledRunner),
+      );
+
+      function append(row                   ) {
+        if (queue.length >= MAX_PENDING_ENTRIES) {
+          let evict = queue.findIndex(
+            (entry, index) => index >= inFlightCount && entry.repetitive,
+          );
+          if (evict < 0) {
+            if (row.repetitive) return;
+            evict = inFlightCount;
+            if (evict >= queue.length) return;
+          }
+          queue.splice(evict, 1);
+        }
+        queue.push(row);
       }
-      if (!response.ok)
-        return yield* new InteractionPostError({ status: response.status });
-      queue.splice(0, count);
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          inFlightCount = 0;
-        }),
-      ),
-    );
-  });
 
-export function recordInteraction(type        , detail                          = {}) {
-  enqueue({ type, ...detail });
-}
+      function batch(start        , maxBytes        ) {
+        const prefix = `{"session":${JSON.stringify(session)},"entries":[`;
+        let bytes = encoder.encode(prefix).length + 2;
+        let count = 0;
+        for (const row of queue.slice(start, start + 100)) {
+          const size = row.bytes + (count ? 1 : 0);
+          if (count && bytes + size > maxBytes) break;
+          bytes += size;
+          count++;
+        }
+        return {
+          count,
+          body: `${prefix}${queue
+            .slice(start, start + count)
+            .map((row) => row.body)
+            .join(",")}]}`,
+        };
+      }
 
-if (url !== null) {
-  // Input values, selected text and keyboard input go in the page's trace, for
-  // debugging (`interaction_log.py` records the choice).
-  for (const type of [
-    "pointerdown",
-    "pointerup",
-    "pointermove",
-    "pointerover",
-    "pointerout",
-    "pointerenter",
-    "pointerleave",
-    "pointercancel",
-    "click",
-    "auxclick",
-    "dblclick",
-    "contextmenu",
-    "wheel",
-    "keydown",
-    "keyup",
-    "beforeinput",
-    "input",
-    "compositionstart",
-    "compositionupdate",
-    "compositionend",
-    "change",
-    "copy",
-    "cut",
-    "paste",
-    "submit",
-    "reset",
-    "invalid",
-    "focusin",
-    "focusout",
-    "scroll",
-    "selectionchange",
-    "visibilitychange",
-    "dragstart",
-    "drag",
-    "dragend",
-    "dragenter",
-    "dragover",
-    "dragleave",
-    "drop",
-    "touchstart",
-    "touchmove",
-    "touchend",
-    "touchcancel",
-    "beforetoggle",
-    "toggle",
-    "cancel",
-    "close",
-  ]) {
-    document.addEventListener(type, (event) => enqueue(describe(event)), true);
-  }
-  for (const type of [
-    "pageshow",
-    "pagehide",
-    "hashchange",
-    "popstate",
-    "resize",
-    "online",
-    "offline",
-    "fullscreenchange",
-  ]) {
-    window.addEventListener(type, (event) => enqueue(describe(event)), true);
-  }
-  document.addEventListener("lf-command-invoked", (event) =>
-    enqueue({ ...event.detail, type: "command" }),
-  );
-  const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/user-view", "/api/pages"]);
-  const observer = new window.PerformanceObserver((list) => {
-    for (const resource of list.getEntries()) {
-      if (!(resource instanceof PerformanceResourceTiming)) continue;
-      if (resource.name.startsWith(url)) continue;
-      const resourceUrl = new URL(resource.name);
-      // Freshness checks, neighbor-list updates, and view heartbeats are transport
-      // housekeeping; failures are explained by the server diagnostic. Logging each
-      // request would turn quiet clocks into a diagnostic feedback loop.
-      if (HOUSEKEEPING_PATHS.has(pagePath(resourceUrl.pathname))) continue;
-      enqueue({
-        type: "resource",
-        path: pagePath(resourceUrl.pathname),
-        initiator: resource.initiatorType,
-        durationMs: resource.duration,
-        // WebKit has no responseStatus.
-        responseStatus: resource.responseStatus ?? null,
-        transferSize: resource.transferSize,
+      // Beacon always includes credentials; explicit fetch semantics also work from
+      // an opaque sample, whose capability URL is its authority rather than cookies.
+      const post = (body        , keepalive         ) =>
+        executeHttp(
+          url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+            credentials: "same-origin",
+            keepalive,
+          },
+          (response) => Effect.succeed({ status: response.status, ok: response.ok }),
+        ).pipe(Effect.provideService(HttpClient.HttpClient, http));
+
+      const flushOnce = ()                               =>
+        Effect.suspend(() => {
+          const { count, body } = batch(0, 100_000);
+          if (!count) return Effect.void;
+          inFlightCount = count;
+          return Effect.gen(function* () {
+            // Tied to the document: if the page leaves first, the closeout sends the
+            // oldest of these entries again, and the 64 KiB a page may keep in flight
+            // past leaving stays free for the user's gestures (`postEvent`,
+            // layer-client.js).
+            const response = yield* post(body, false);
+            if (response.status >= 400 && response.status < 500) {
+              // A rejected batch cannot become valid by retrying. Its sequence gap is
+              // visible in later batches, and the console carries the immediate fault.
+              console.error(
+                `Leaf interaction log rejected ${count} records: ${response.status}`,
+              );
+              queue.splice(0, count);
+              return;
+            }
+            if (!response.ok)
+              return yield* new InteractionPostError({ status: response.status });
+            queue.splice(0, count);
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                inFlightCount = 0;
+              }),
+            ),
+          );
+        });
+
+      function schedule() {
+        if (!queue.length) return;
+        runFlush(
+          Effect.gen(function* () {
+            while (queue.length > 0) {
+              yield* Effect.sleep(250);
+              if (!queue.length) break;
+              yield* flushOnce().pipe(
+                Effect.retry(Schedule.spaced(2000)),
+                Effect.ignore,
+              );
+            }
+          }),
+          { onlyIfMissing: true },
+        );
+      }
+
+      function enqueue(entry             ) {
+        const common = {
+          observed_at: timestamp(),
+          monotonic_ms: performance.now(),
+          visibility: document.visibilityState,
+          sequence: ++nextSequence,
+        };
+        let body = JSON.stringify({ ...entry, ...common });
+        let bytes = encoder.encode(body).length;
+        // Keep large drafts in their editor and semantic log. This diagnostic records
+        // their omission, using the original observation's identity and clocks.
+        if (bytes > 40_000) {
+          body = JSON.stringify({
+            ...common,
+            type: "interaction_omitted",
+            originalType: entry.type,
+            bytes,
+            reason: "record_exceeds_limit",
+          });
+          bytes = encoder.encode(body).length;
+        }
+        append({ body, bytes, repetitive: repetitive.has(entry.type) });
+        schedule();
+      }
+
+      const record = (type        , detail                          = {}) => {
+        enqueue({ type, ...detail });
+      };
+
+      const onCapture = (event       ) => enqueue(describe(root, event));
+      const onCommandInvoked = (event                                      ) =>
+        enqueue({ ...event.detail, type: "command" });
+      const onPageHide = () => {
+        // Keep the in-flight entries in the queue until their fetch is acknowledged.
+        // A closeout may duplicate a batch, identified by session and sequence. It is
+        // one batch of up to 32,000 bytes, or a single record of up to 40,000, so a
+        // gesture the page sends after it, as a playground does on Firefox's pagehide,
+        // still fits in the 64 KiB a page may keep in flight past leaving. Entries past
+        // that batch leave with the page.
+        if (queue.length)
+          runKeepalive(post(batch(0, 32_000).body, true).pipe(Effect.ignore), {
+            onlyIfMissing: true,
+          });
+      };
+
+      // Input values, selected text and keyboard input go in the page's trace, for
+      // debugging (`interaction_log.py` records the choice).
+      const signal = yield* Effect.abortSignal;
+      for (const type of [
+        "pointerdown",
+        "pointerup",
+        "pointermove",
+        "pointerover",
+        "pointerout",
+        "pointerenter",
+        "pointerleave",
+        "pointercancel",
+        "click",
+        "auxclick",
+        "dblclick",
+        "contextmenu",
+        "wheel",
+        "keydown",
+        "keyup",
+        "beforeinput",
+        "input",
+        "compositionstart",
+        "compositionupdate",
+        "compositionend",
+        "change",
+        "copy",
+        "cut",
+        "paste",
+        "submit",
+        "reset",
+        "invalid",
+        "focusin",
+        "focusout",
+        "scroll",
+        "selectionchange",
+        "visibilitychange",
+        "dragstart",
+        "drag",
+        "dragend",
+        "dragenter",
+        "dragover",
+        "dragleave",
+        "drop",
+        "touchstart",
+        "touchmove",
+        "touchend",
+        "touchcancel",
+        "beforetoggle",
+        "toggle",
+        "cancel",
+        "close",
+      ]         )
+        document.addEventListener(type, onCapture, { capture: true, signal });
+      for (const type of [
+        "pageshow",
+        "pagehide",
+        "hashchange",
+        "popstate",
+        "resize",
+        "online",
+        "offline",
+        "fullscreenchange",
+      ]         )
+        window.addEventListener(type, onCapture, { capture: true, signal });
+      document.addEventListener("lf-command-invoked", onCommandInvoked, { signal });
+      window.addEventListener("pagehide", onPageHide, { capture: true, signal });
+
+      const observer = new window.PerformanceObserver((list) => {
+        for (const resource of list.getEntries()) {
+          if (!(resource instanceof PerformanceResourceTiming)) continue;
+          if (resource.name.startsWith(url)) continue;
+          const resourceUrl = new URL(resource.name);
+          // Freshness checks, neighbor-list updates, and view heartbeats are transport
+          // housekeeping; failures are explained by the server diagnostic. Logging each
+          // request would turn quiet clocks into a diagnostic feedback loop.
+          if (HOUSEKEEPING_PATHS.has(pagePathFor(root, resourceUrl.pathname))) continue;
+          enqueue({
+            type: "resource",
+            path: pagePathFor(root, resourceUrl.pathname),
+            initiator: resource.initiatorType,
+            durationMs: resource.duration,
+            // WebKit has no responseStatus.
+            responseStatus: resource.responseStatus ?? null,
+            transferSize: resource.transferSize,
+          });
+        }
       });
-    }
-  });
-  observer.observe({ type: "resource", buffered: true });
-  enqueue({
-    type: "session_start",
-    location: `${pagePath(location.pathname)}${location.hash}`,
-    // What this document runs, which its resource paths name only as one identity:
-    // a later revision or another runtime is why a tab reloaded.
-    revision: servedRevision,
-    runtime: DELIVERY.runtime ?? null,
-    viewport: [window.innerWidth, window.innerHeight],
-    userAgent: navigator.userAgent,
-  });
-  window.addEventListener(
-    "pagehide",
-    () => {
-      // Keep the in-flight entries in the queue until their fetch is acknowledged.
-      // A closeout may duplicate a batch, identified by session and sequence. It is
-      // one batch of up to 32,000 bytes, or a single record of up to 40,000, so a
-      // gesture the page sends after it, as a playground does on Firefox's pagehide,
-      // still fits in the 64 KiB a page may keep in flight past leaving. Entries past
-      // that batch leave with the page.
-      if (queue.length) void post(batch(0, 32_000).body, url, true).catch(() => {});
-    },
-    true,
+      observer.observe({ type: "resource", buffered: true });
+
+      yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
+
+      enqueue({
+        type: "session_start",
+        location: `${pagePathFor(root, location.pathname)}${location.hash}`,
+        // What this document runs, which its resource paths name only as one identity:
+        // a later revision or another runtime is why a tab reloaded.
+        revision: servedRevision,
+        runtime: config.delivery.runtime ?? null,
+        viewport: [window.innerWidth, window.innerHeight],
+        userAgent: navigator.userAgent,
+      });
+
+      return { record };
+    }),
   );
 }

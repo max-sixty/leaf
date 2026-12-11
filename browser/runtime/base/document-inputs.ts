@@ -70,39 +70,13 @@
     const details = summary instanceof HTMLElement ? summary.parentElement : null;
     if (details instanceof HTMLDetailsElement) noteChange(details);
   };
-  // The runtime and its typing checks ask the same question of a control's role.
-  // A select takes letters without being a text editor: they step its choice. An
-  // option takes only the letters its list types ahead with (dom/keyboard/text-entry.js).
   const textField = "leaf-text";
   const textBox = `textarea, ${textField}`;
-  const typedTypes = new Set([
-    "text",
-    "search",
-    "url",
-    "tel",
-    "email",
-    "password",
-    "number",
-    "date",
-    "time",
-    "datetime-local",
-    "month",
-    "week",
-  ]);
-  const typesText: DocumentInputs["typesText"] = (node) =>
-    node instanceof Element &&
-    (node.matches(textBox) ||
-      node.getAttribute("role") === "textbox" ||
-      node.getAttribute("role") === "searchbox" ||
-      (node instanceof HTMLElement && node.isContentEditable) ||
-      (node instanceof HTMLInputElement && typedTypes.has(node.type)));
-  const takesLetters: DocumentInputs["takesLetters"] = (node) =>
-    typesText(node) || (node instanceof Element && node.localName === "select");
-  // The state a reload carries for a control and puts back (records/carry.js; prepaint.js,
-  // `handingOn`), each where the control holds it: whether a disclosure is open; the
-  // tick of a checkbox or radio; the values of the options chosen in a select, several
-  // where it takes `multiple`; and the words in a text box or in an input other than a
-  // file input, whose value only the browser sets.
+  // The state a reload carries for a control (prepaint.js, `handingOn`; records/carry.js),
+  // each where the control holds it: whether a disclosure is open; the tick of a
+  // checkbox or radio; the values of the options chosen in a select, several where it
+  // takes `multiple`; and the words in a text box or in an input other than a file input,
+  // whose value only the browser sets.
   const holdsTick = (node: Element): node is HTMLInputElement =>
     node instanceof HTMLInputElement &&
     (node.type === "checkbox" || node.type === "radio");
@@ -121,32 +95,12 @@
     if (holdsValue(node)) return { value: node.value };
     return null;
   };
-  // A select takes back the chosen options it still has. Where it has none of them, as
-  // after a revision that took the chosen option away, it keeps what it shows. A control
-  // already holding the state is left unwritten, since a reload puts the state back
-  // twice, around the page's own startup scripts (features/version-continuity.js).
-  const putControlState: DocumentInputs["putControlState"] = (node, state) => {
-    if (node instanceof HTMLDetailsElement && "open" in state) {
-      if (node.open !== state.open) node.open = state.open;
-    } else if (node instanceof HTMLSelectElement && "chosen" in state) {
-      const chosen = new Set(state.chosen);
-      const options = [...node.options];
-      if (chosen.size && !options.some((option) => chosen.has(option.value))) return;
-      for (const option of options)
-        if (option.selected !== chosen.has(option.value))
-          option.selected = chosen.has(option.value);
-    } else if (holdsTick(node) && "checked" in state) {
-      if (node.checked !== state.checked) node.checked = state.checked;
-    } else if (holdsValue(node) && "value" in state && node.value !== state.value)
-      node.value = state.value;
-  };
   const state: DocumentInputs = {
     textField,
     textBox,
-    typesText,
-    takesLetters,
+    holdsTick,
+    holdsValue,
     controlState,
-    putControlState,
     get count() {
       return inputs;
     },

@@ -218,15 +218,19 @@ change no module in common.
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
    three buses. Every owner the runtime still builds at import or runs by hand becomes
    a Layer the one root provides (`Component.provide`), and background work runs in
-   Effect scopes: `base/effect-runtime.ts`, `readings/effect-root.ts`
-   (`documentContexts`), `state/context.ts`, `state/registry.ts`, `state/presence.ts`,
-   `transport/`, the background owners in `host/`, and the running app's code in the
-   boot scripts (see "Kept outside Effect UI"). `FetchHttpClient` passes a
-   provided `RequestInit` such as `keepalive: true` to `fetch`
-   (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a `pagehide`
-   draft that way in Chromium and Firefox, so delivery moves too. The state feed and
-   delivery become services the root provides, which item 18 replaces. _Test first:_ a
-   gesture's Commands run in the task that handles it. _Guides:_
+   Effect scopes; what remains is moving `StateFeed` reading and admission under a
+   root-owned stream (`receiveState`), retiring the remaining `documentEntries` /
+   `getService` callers, `base/effect-runtime.ts`, `state/context.ts`,
+   `state/registry.ts`, remaining module configuration and state (`anchoringReady`,
+   `host/sample-child.ts` `commands`, `base/reading-continuity.ts`,
+   `dom/page-modes.ts`, `base/page-controls.ts`, `panel/page-keys/touch-controls.ts`,
+   `state/tab-store.ts`, `state/widget-reading.ts`), remaining raw `fetch` callers,
+   and the running app's code in the boot scripts (see "Kept outside Effect UI").
+   `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
+   `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
+   `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
+   feed and delivery become services the root provides, which item 18 replaces.
+   _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was

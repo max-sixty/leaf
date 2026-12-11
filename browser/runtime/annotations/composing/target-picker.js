@@ -50,7 +50,8 @@ import {
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
-import { announce, notice } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications } from "../../transport/notifications.js";
 import {
   beginWalk,
   walkPosition,
@@ -338,7 +339,7 @@ export function createTargetPicker({
     searchPanel.present();
     if (on) {
       hints.arm((found) =>
-        announce(
+        getService(Notifications).announce(
           () =>
             `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys()}`,
         ),
@@ -370,7 +371,7 @@ export function createTargetPicker({
     searchPanel.present();
     if (on) {
       publishSearch();
-      announce("Search the page.");
+      getService(Notifications).announce("Search the page.");
     } else {
       clearMatches();
       clearSearchPaint();
@@ -379,7 +380,9 @@ export function createTargetPicker({
       // Search may have travelled to a match, so the map the user comes back to is read
       // again rather than being the one search covered.
       hints.invalidate();
-      announce(() => `Choose a target — press an element. ${choosingKeys()}`);
+      getService(Notifications).announce(
+        () => `Choose a target — press an element. ${choosingKeys()}`,
+      );
     }
     armChanged();
     repaint();
@@ -651,7 +654,7 @@ export function createTargetPicker({
     }
     if (stillFinding(active, direction)) {
       publishSearch();
-      return notice("Searching");
+      return getService(Notifications).notice("Searching");
     }
     const selected = cycledRow(found, found[active], direction);
     active = found.indexOf(selected);
@@ -660,7 +663,9 @@ export function createTargetPicker({
     const query = matchesFor;
     const said =
       beginWalk("page-search", "Match", () => matchWalkPosition(query)) ?? matchPlace();
-    announce(`${said}: ${sentence(matchDescription(selected))}`);
+    getService(Notifications).announce(
+      `${said}: ${sentence(matchDescription(selected))}`,
+    );
     repaint();
   }
 
@@ -690,7 +695,7 @@ export function createTargetPicker({
     closeTargetPicker();
     releaseFocus();
     commentOnTarget(target);
-    announce(`Chosen ${target.label}.`);
+    getService(Notifications).announce(`Chosen ${target.label}.`);
   }
 
   function chooseMatch() {
@@ -703,7 +708,9 @@ export function createTargetPicker({
     setTargetPicker(false);
     const said = landOnMatch(segments, repeatedSearch.query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
-    announce(() => `${match} ${saying([REPEAT_PAGE_SEARCH, ...commentRows()])}`);
+    getService(Notifications).announce(
+      () => `${match} ${saying([REPEAT_PAGE_SEARCH, ...commentRows()])}`,
+    );
   }
 
   function landOnMatch(segments       , query        ) {
@@ -735,28 +742,31 @@ export function createTargetPicker({
     if (!hasRows(found)) {
       repeatedSearch = null;
       active = -1;
-      notice(`No matches left for “${repetition.query}”`);
+      getService(Notifications).notice(`No matches left for “${repetition.query}”`);
       return repaint();
     }
     const from = Math.min(index, found.length - 1);
-    if (stillFinding(from, direction)) return notice("Searching");
+    if (stillFinding(from, direction))
+      return getService(Notifications).notice("Searching");
     const selected = cycledRow(found, found[from], direction);
     active = found.indexOf(selected);
     repetition.index = active;
     showMatch();
     const said = landOnMatch(selected, repetition.query);
-    announce(`${said}: ${sentence(matchDescription(selected))}`);
+    getService(Notifications).announce(
+      `${said}: ${sentence(matchDescription(selected))}`,
+    );
   }
 
   function back() {
     if (pageSearchOpen(readAtom)) {
       if (searchReturnsToHints.peek()) return setPageSearch(false);
       closeTargetPicker(true);
-      announce("Page search closed.");
+      getService(Notifications).announce("Page search closed.");
       return;
     }
     closeTargetPicker(true);
-    announce("Target picker closed.");
+    getService(Notifications).announce("Target picker closed.");
   }
 
   // The picker's hints stand in `hintRoot`; page search hides them while open.
@@ -947,7 +957,7 @@ export function createTargetPicker({
     runKey: (binding) =>
       repeatedSearch
         ? repeatSearch(binding === "n" ? 1 : -1)
-        : notice("No search to repeat"),
+        : getService(Notifications).notice("No search to repeat"),
   };
 
   // Escape takes back a typed hint letter, one at a time, before it closes the picker,

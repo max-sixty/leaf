@@ -47,11 +47,11 @@ import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { clampedRow, type Scope } from "../dom/keyboard/bindings.js";
 import { innermostStance } from "../dom/keyboard/dispatch.js";
 import {
-  answerStep,
   answeringStepAtom,
-  gesture,
+  Notifications,
   type FieldPress,
 } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { afterScript } from "../base/rendering.js";
 import { repaint } from "../dom/repaint.js";
 import {
@@ -176,8 +176,9 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
   walking = walk;
-  answerStep();
-  gesture("walk");
+  const notifications = getService(Notifications);
+  notifications.answerStep();
+  notifications.gesture("walk");
   repaint();
 }
 

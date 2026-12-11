@@ -10,6 +10,20 @@ canonical.href = "https://leaf.test/pages/feed/";
 document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested request.
 globalThis.fetch = async () => new Response(null, { status: 204 });
+const { Layer } = await import("/vendor/effect-ui.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { CommandDispatch, PageNavigation, ThreadActions } =
+  await import("/runtime/host/app-services.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+provideDocumentLayer(
+  document,
+  Layer.mergeAll(
+    coreServicesLayer,
+    Layer.succeed(ThreadActions, /** @type {any} */ ({})),
+    Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
+    Layer.succeed(PageNavigation, /** @type {any} */ ({})),
+  ),
+);
 const { generate } = await import("/runtime/host/llm-api.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 
@@ -27,7 +41,7 @@ test("generation returns the host answer at the page's address without publishin
     durationMs: 123,
   };
   const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
-    assert.equal(url, "https://leaf.test/pages/feed/api/llm");
+    assert.equal(String(url), "https://leaf.test/pages/feed/api/llm");
     assert.equal(init.method, "POST");
     assert.deepEqual(JSON.parse(init.body), request);
     return new Response(JSON.stringify(answer));

@@ -1350,7 +1350,9 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
         "iOS reconnect stall"
     )
     page.mouse.move(1, 1)
-    page.evaluate("() => window.lfStorage.userStore.set('lf-on-me-grouping', 'place')")
+    page.evaluate(
+        "async () => (await window.__lfCheckApi()).userStore.set('lf-on-me-grouping', 'place')"
+    )
     page.locator(".lf-fp-leaf").click()
     card = page.locator(".lf-fp-on-item").filter(
         has_text="Should this wait for the vendor's release?"

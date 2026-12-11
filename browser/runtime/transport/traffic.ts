@@ -32,54 +32,68 @@
    every state received applied. A gesture's state is received before its attempt leaves
    `pending`, and a bookkeeping post's in the task that counts its `acked`, so no paint
    between them satisfies all three. */
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 
-const ledger: {
-  sends: number;
-  acked: number;
-  asked: number;
-  heard: number;
-  received: number;
-  applied: number;
-  pending: string[];
-} = {
-  sends: 0,
-  acked: 0,
-  asked: 0,
-  heard: 0,
-  received: 0,
-  applied: 0,
-  pending: [],
-};
+export type TrafficKey = "sends" | "acked" | "asked" | "heard" | "received" | "applied";
 
-function paint() {
-  setRuntimeRootAttribute(
-    document.documentElement,
-    PAGE_PAINT_ATTRIBUTE.traffic,
-    JSON.stringify(ledger),
-  );
-}
-
-export function countTraffic(
-  key: "sends" | "acked" | "asked" | "heard" | "received" | "applied",
-) {
-  ledger[key] += 1;
-  paint();
-}
-
-/** Paint `pending` from the published sending attempts, the ledger's only writer of it.
- *     A selection calls its listener at once and then whenever the attempts change; the
- *     first reading, before any send, paints nothing. */
-export function watchPendingTraffic(sending: {
+export type TrafficPending = Readonly<{
   subscribe: (listener: (attempts: readonly string[]) => void) => () => void;
-}) {
-  let first = true;
-  return sending.subscribe((attempts) => {
-    const initial = first;
-    first = false;
-    if (initial && !attempts.length) return;
-    ledger.pending = [...attempts];
-    paint();
-  });
+}>;
+
+export type TrafficService = Readonly<{
+  count: (key: TrafficKey) => void;
+  watchPending: (sending: TrafficPending) => () => void;
+}>;
+
+function createTraffic(): TrafficService {
+  const ledger: {
+    sends: number;
+    acked: number;
+    asked: number;
+    heard: number;
+    received: number;
+    applied: number;
+    pending: string[];
+  } = {
+    sends: 0,
+    acked: 0,
+    asked: 0,
+    heard: 0,
+    received: 0,
+    applied: 0,
+    pending: [],
+  };
+
+  function paint() {
+    setRuntimeRootAttribute(
+      document.documentElement,
+      PAGE_PAINT_ATTRIBUTE.traffic,
+      JSON.stringify(ledger),
+    );
+  }
+
+  return {
+    count(key) {
+      ledger[key] += 1;
+      paint();
+    },
+    watchPending(sending) {
+      let first = true;
+      return sending.subscribe((attempts) => {
+        const initial = first;
+        first = false;
+        if (initial && !attempts.length) return;
+        ledger.pending = [...attempts];
+        paint();
+      });
+    },
+  };
+}
+
+export class Traffic extends Context.Service<Traffic, TrafficService>()(
+  "leaf/Traffic",
+) {
+  static readonly layer = Layer.sync(Traffic, createTraffic);
 }

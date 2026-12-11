@@ -21,7 +21,8 @@
    that reads it repaints when it changes. */
 import {                createStateAtom } from "../../base/state-atom.js";
 import { tabStore } from "../../state/tab-store.js";
-import { notice } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications } from "../../transport/notifications.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
@@ -53,7 +54,7 @@ export function chooseThreadsInPanel(on         , back               ) {
   if (!wouldChoose(on)) return;
   keep(on);
   const stands = (get          ) => get(inPanel.atom) === on;
-  notice(on ? IN_PANEL : BESIDE_PASSAGES, {
+  getService(Notifications).notice(on ? IN_PANEL : BESIDE_PASSAGES, {
     press: {
       action: on ? "show-on-page" : "open-in-panel",
       command: "thread.move",

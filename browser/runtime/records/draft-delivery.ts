@@ -20,7 +20,8 @@
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { deliveryReloading, flushDeliveryReload } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
+import { LayerClient } from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -157,8 +158,8 @@ export async function sendDraft<T>(
 ): Promise<T | null> {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (deliveryReloading()) {
-    flushDeliveryReload();
+  if (getService(LayerClient).deliveryReloading()) {
+    getService(LayerClient).flushDeliveryReload();
     return null;
   }
   const flight = send(current.attempt, current.payload);
@@ -206,8 +207,8 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (deliveryReloading()) {
-    flushDeliveryReload();
+  if (getService(LayerClient).deliveryReloading()) {
+    getService(LayerClient).flushDeliveryReload();
     return null;
   }
   const untouched = retainUserIntent({ source: document.documentElement });
@@ -252,7 +253,7 @@ export function sendMessage(
       activePlace.context === sentPlace.context
     )
       keepWritingPlace(previousPlace);
-    if (!sent && !deliveryReloading())
+    if (!sent && !getService(LayerClient).deliveryReloading())
       onceUnmasked(current.attempt, () => untouched.handoff(back));
   });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };

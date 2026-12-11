@@ -21,11 +21,12 @@
    follows only what the reading read. Code that reads once, outside a reactive query (as
    a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
    form without `get` is the runtime's own. */
-import { Context, Option } from "/vendor/effect-ui.js";
+import { Cause, Context, Effect, Exit, Fiber, Option } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { documentContextFor } from "./readings/effect-root.js";
 import { MarginLayout } from "./host/app-services.js";
+import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
+import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
@@ -128,18 +129,39 @@ export { leafEditorView } from "./annotations/editor-view.js";
 // waits for it, or the gesture whose rendering showed the frame owns its fit. The host
 // says when that drawing is in (host/sample.js, `landed`).
 export async function mountSample(
-  frame: Parameters<typeof import("./host/sample.js").mountSample>[0],
-  options: Parameters<typeof import("./host/sample.js").mountSample>[1],
-): Promise<ReturnType<typeof import("./host/sample.js").mountSample>> {
+  frame: HTMLIFrameElement,
+  options: SampleMountOptions,
+): Promise<SampleHost> {
   options.signal?.throwIfAborted();
+  const entry = captureDocumentEntry(frame.ownerDocument ?? document);
+  if (!entry) throw new Error("Cannot mount sample on a closed document");
   const landing: PromiseWithResolvers<void> | null =
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
   try {
     // The page counts the sample's arrival from here; the host counts it once it starts.
-    const owner = await deferredArrival(import("./host/sample.js"));
+    const exit = await Effect.runPromise(
+      Effect.forkIn(
+        Effect.gen(function* () {
+          const { ensureSampleRuntime } = yield* Effect.promise(() =>
+            deferredArrival(import("./host/sample.js")),
+          );
+          options.signal?.throwIfAborted();
+          const runtime = yield* ensureSampleRuntime(entry);
+          options.signal?.throwIfAborted();
+          return runtime.mountSample(frame, options, landing && landing.resolve);
+        }),
+        entry.scope,
+        { startImmediately: true },
+      ).pipe(Effect.flatMap(Fiber.await)),
+    );
     options.signal?.throwIfAborted();
-    return owner.mountSample(frame, options, landing && landing.resolve);
+    if (Exit.isFailure(exit)) {
+      throw Cause.hasInterruptsOnly(exit.cause)
+        ? new Error("Cannot mount sample on a closed document")
+        : Cause.squash(exit.cause);
+    }
+    return exit.value;
   } catch (error) {
     landing?.resolve();
     throw error;

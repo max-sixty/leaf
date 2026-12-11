@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Layer } from "/vendor/effect-ui.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import {
   dispatchKey,
   escapeInvocation,
@@ -20,7 +21,8 @@ import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import {
-  gestureReading,
+  Notifications,
+  gestureAtom,
   liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
@@ -28,6 +30,15 @@ import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+
+test.beforeEach((t) => {
+  t.after(
+    provideDocumentLayer(
+      document,
+      Layer.merge(Notifications.layer, documentRuntime.layer),
+    ),
+  );
+});
 
 applicationState.setPhase("ready");
 
@@ -136,7 +147,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
-  assert.equal(gestureReading().moment, "error");
+  assert.equal(readAtom(gestureAtom).moment, "error");
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "No g Z shortcut");
 

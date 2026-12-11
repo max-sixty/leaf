@@ -27,7 +27,8 @@ import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { raiseError } from "../../transport/errors.js";
+import { Errors } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 
@@ -98,7 +99,9 @@ export function createPassageSelection({
           intent,
         });
         if (!restored && intent())
-          raiseError("That selected passage is unavailable on this version");
+          getService(Errors).raiseError(
+            "That selected passage is unavailable on this version",
+          );
       },
     }           ,
   };

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers";
 
+import "./boot.mjs";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
 import { walkPosition } from "/runtime/records/walk-position.js";
 

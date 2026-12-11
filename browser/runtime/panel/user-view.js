@@ -4,22 +4,25 @@
    An unallocated document has no view to report; normal observation resumes when
    its viewport has room. A document id is deliberately not stored: duplicated tabs
    must never share a lease. */
-import { Effect, Schedule } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  Effect,
+  FiberHandle,
+  FiberSet,
+  HttpClient,
+  Layer,
+  Schedule,
+} from "/vendor/effect-ui.js";
 import { describeFailure } from "../lib/exception.js";
 import { pageIdentity } from "../state/page-identity.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
-import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
+import { DocumentConfig, offlineInteractive, runtime } from "../state/context.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../dom/geometry.js";
 import { randomId } from "../base/ids.js";
-import {
-  layerHeaders,
-  onSessionActive,
-  reportCarried,
-  sessionIsActive,
-} from "../transport/layer-client.js";
+import { executeHttp } from "../transport/http.js";
+import { LayerClient } from "../transport/layer-client.js";
 import { onMotionPreferenceChange, reducedMotion } from "../dom/motion.js";
 import { pageReadiness } from "../readings/presentation.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import { tagsDeclaring } from "../state/registry.js";
@@ -143,105 +146,137 @@ export async function readCurrentUserView() {
   };
 }
 
-export function observeUserView() {
-  if (offlineInteractive) return;
-  const pendingHandle = documentRuntime.makeHandle("user view report");
-  let checks                                       = null;
-  let checkedBasis                = null;
-  let lastSent                = null;
-
-  function send(view             , keepalive = false) {
-    // Optional context has no delivery obligation. A failed report expires at the
-    // server; the next observation replaces it rather than queuing old geometry.
-    void fetch(pageUrl("api/user-view"), {
-      method: "POST",
-      headers: layerHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ ...view, checks }),
-      keepalive,
-      ...(keepalive ? {} : { signal: globalThis.AbortSignal.timeout(REPORT_MS) }),
-    }).catch(() => {});
-  }
-
-  function report({ inspect = false, keepalive = false } = {}) {
-    // A public website visitor has no private page until they act. Optional
-    // observations cannot start a container merely to collect context.
-    if (!sessionIsActive()) return;
-    if (!Number.isInteger(runtime.currentRevision)) return;
-    const view = context();
-    if (!view) return;
-    // The checks walk everything the browser draws, so they are read again for a new
-    // revision, window or scheme, and otherwise only by the heartbeat. A change in
-    // state, such as an option the user picks, reaches them at the next heartbeat, as a
-    // disclosure the user opens does, rather than costing every gesture a walk of the
-    // page. They keep the log position they were read at, so `matches_view` says when
-    // they lag it.
-    const basis = JSON.stringify([
-      view.revision,
-      view.viewport,
-      view.visual_viewport,
-      view.shown_window,
-      view.color_scheme,
-    ]);
-    if (
-      view.visible &&
-      pageReadiness() === null &&
-      (inspect || basis !== checkedBasis)
-    ) {
-      if (reading) {
-        checks = readChecks(view, reading);
-        checkedBasis = basis;
-      } else if (!loading) {
-        loadReading()
-          .then(schedule)
-          .catch(() => {
-            // No checks is explicit in context; retry on the next report.
-            loading = null;
-          });
-      }
-    }
-    // A change that leaves the reading as it stood sends nothing; the heartbeat keeps
-    // it live.
-    const said = JSON.stringify({ ...view, sequence: null, checks });
-    if (!inspect && !keepalive && said === lastSent) return;
-    lastSent = said;
-    send(view, keepalive);
-  }
-
-  function schedule() {
-    pendingHandle.run(
-      Effect.sleep(QUIET_MS).pipe(Effect.andThen(Effect.sync(() => report()))),
+export const userViewLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const config = yield* DocumentConfig;
+    if (config.offlineInteractive) return;
+    const layerClient = yield* LayerClient;
+    const runPending = yield* FiberHandle.makeRuntime                    ().pipe(
+      Effect.map(unhandledRunner),
     );
-  }
+    const runHttpFork = yield* FiberSet.makeRuntime                       ().pipe(
+      Effect.map(unhandledRunner),
+    );
+    let checks                                       = null;
+    let checkedBasis                = null;
+    let lastSent                = null;
 
-  document.addEventListener("visibilitychange", () => {
-    pendingHandle.clear();
-    report({ keepalive: document.visibilityState === "hidden" });
-  });
-  window.addEventListener("pagehide", () => {
-    if (!sessionIsActive()) return;
-    const view = context();
-    if (view) send({ ...view, visible: false }, true);
-  });
-  onSessionActive(schedule);
-  watchSemantic(() => {
-    if (document.visibilityState !== "hidden") schedule();
-  });
-  watchRoom(schedule);
-  window.addEventListener("pageshow", schedule);
-  onMotionPreferenceChange(schedule);
-  for (const preference of [darkPreference, coarsePointer])
-    preference.addEventListener("change", schedule);
-  const runHeartbeat = Effect.sync(() => {
-    if (document.visibilityState !== "hidden") report({ inspect: true });
-  }).pipe(
-    Effect.catchDefect((defect) =>
-      Effect.sync(() => reportCarried(defect, "user view heartbeat")),
-    ),
-  );
-  documentRuntime.fork(
-    Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)).pipe(Effect.asVoid),
-    "user view heartbeat",
-  );
-  // Let the presented frame paint before importing or measuring checks.
-  schedule();
-}
+    function send(view             , keepalive = false) {
+      // Optional context has no delivery obligation. A failed report expires at the
+      // server; the next observation replaces it rather than queuing old geometry.
+      const post = executeHttp(
+        config.pageUrl("api/user-view"),
+        {
+          method: "POST",
+          headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ...view, checks }),
+          keepalive,
+        },
+        () => Effect.void,
+      );
+      runHttpFork(
+        (keepalive ? post : post.pipe(Effect.timeout(REPORT_MS))).pipe(Effect.ignore),
+      );
+    }
+
+    function report({ inspect = false, keepalive = false } = {}) {
+      // A public website visitor has no private page until they act. Optional
+      // observations cannot start a container merely to collect context.
+      if (!layerClient.sessionIsActive()) return;
+      if (!Number.isInteger(runtime.currentRevision)) return;
+      const view = context();
+      if (!view) return;
+      // The checks walk everything the browser draws, so they are read again for a new
+      // revision, window or scheme, and otherwise only by the heartbeat. A change in
+      // state, such as an option the user picks, reaches them at the next heartbeat, as a
+      // disclosure the user opens does, rather than costing every gesture a walk of the
+      // page. They keep the log position they were read at, so `matches_view` says when
+      // they lag it.
+      const basis = JSON.stringify([
+        view.revision,
+        view.viewport,
+        view.visual_viewport,
+        view.shown_window,
+        view.color_scheme,
+      ]);
+      if (
+        view.visible &&
+        pageReadiness() === null &&
+        (inspect || basis !== checkedBasis)
+      ) {
+        if (reading) {
+          checks = readChecks(view, reading);
+          checkedBasis = basis;
+        } else if (!loading) {
+          loadReading()
+            .then(schedule)
+            .catch(() => {
+              // No checks is explicit in context; retry on the next report.
+              loading = null;
+            });
+        }
+      }
+      // A change that leaves the reading as it stood sends nothing; the heartbeat keeps
+      // it live.
+      const said = JSON.stringify({ ...view, sequence: null, checks });
+      if (!inspect && !keepalive && said === lastSent) return;
+      lastSent = said;
+      send(view, keepalive);
+    }
+
+    function schedule() {
+      runPending(
+        Effect.sleep(QUIET_MS).pipe(Effect.andThen(Effect.sync(() => report()))),
+      );
+    }
+
+    const onVisibility = () => {
+      runPending(Effect.void);
+      report({ keepalive: document.visibilityState === "hidden" });
+    };
+    const onPageHide = () => {
+      if (!layerClient.sessionIsActive()) return;
+      const view = context();
+      if (view) send({ ...view, visible: false }, true);
+    };
+    const onSemantic = () => {
+      if (document.visibilityState !== "hidden") schedule();
+    };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    document.addEventListener("visibilitychange", onVisibility, { signal });
+    window.addEventListener("pagehide", onPageHide, { signal });
+    window.addEventListener("pageshow", schedule, { signal });
+    for (const preference of [darkPreference, coarsePointer])
+      preference.addEventListener("change", schedule, { signal });
+    const stopActive = layerClient.onSessionActive(schedule);
+    const stopSemantic = watchSemantic(onSemantic);
+    const stopRoom = watchRoom(schedule);
+    const stopMotion = onMotionPreferenceChange(schedule);
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        listeners.abort();
+        stopActive();
+        stopSemantic();
+        stopRoom();
+        stopMotion();
+      }),
+    );
+
+    const runHeartbeat = Effect.sync(() => {
+      if (document.visibilityState !== "hidden") report({ inspect: true });
+    }).pipe(
+      Effect.catchDefect((defect) =>
+        Effect.sync(() => layerClient.reportCarried(defect, "user view heartbeat")),
+      ),
+    );
+    yield* Effect.forkScoped(
+      Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)).pipe(
+        Effect.ignoreCause({ log: "Unhandled" }),
+      ),
+    );
+    // Let the presented frame paint before importing or measuring checks.
+    schedule();
+  }),
+);

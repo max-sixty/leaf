@@ -5,7 +5,8 @@
    a frame runs only when the test runs the callbacks the page asked the browser for. */
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import test from "node:test";
+import test, { after } from "node:test";
+import "./boot.mjs";
 import { servedState, servedThread } from "../served.mjs";
 
 /** @type {FrameRequestCallback[]} */
@@ -20,9 +21,24 @@ async function frame() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const { Context, Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
+const { documentContextFor } = await import("/runtime/base/document-context.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
-const { createStateApplication } = await import("/runtime/host/state-application.js");
+const { StateApplication } = await import("/runtime/host/state-application.js");
+
+const scope = Scope.makeUnsafe();
+after(() => Effect.runSync(Scope.close(scope, Exit.void)));
+/** @param {any} options */
+const makeStateApplication = (options) =>
+  Context.get(
+    Effect.runSync(
+      Layer.buildWithScope(StateApplication.layer(options), scope).pipe(
+        Effect.provide(documentContextFor(document)),
+      ),
+    ),
+    StateApplication,
+  );
 
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -31,7 +47,7 @@ applicationState.captureDocument({
   authored: new Map(),
   descriptors: new Map(),
 });
-const application = createStateApplication({
+const application = makeStateApplication({
   prepareActivation: async () => null,
   accountPending: () => {},
 });
@@ -135,7 +151,7 @@ test("concurrent state admissions serialize and release the permit on failure", 
   const events = [];
   const gate = Promise.withResolvers();
   let calls = 0;
-  const serialized = createStateApplication({
+  const serialized = makeStateApplication({
     prepareActivation: async (state) => {
       const id = ++calls;
       return {

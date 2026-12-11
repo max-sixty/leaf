@@ -84,4 +84,33 @@ export type ParentNotice =
         | ({ id: number; visible: true } & Box);
     };
 export type ParentMessage = CompleteUnion<SampleRequest | ParentNotice>;
+export type SampleMountOptions = (
+  | { template: string; source?: never }
+  | { source: string; template?: never }
+) & {
+  window?: boolean;
+  signal?: AbortSignal;
+};
+export type SampleHost = {
+  ready: Promise<SampleReady>;
+  reset: () => Promise<SampleReady>;
+  setWindow: (value: boolean) => Promise<SampleCommands["window"]["result"]>;
+  on: <K extends keyof SampleNotices>(
+    type: K,
+    callback: (detail: SampleNotices[K]) => unknown,
+  ) => () => void;
+  restoreCurrentLocation: () => Promise<boolean>;
+  showThread: (
+    id: string,
+    options: { signal: AbortSignal; surface?: "page" | "panel" },
+  ) => Promise<boolean>;
+  destroy: () => Promise<unknown>;
+};
+export type SampleRuntimeService = Readonly<{
+  mountSample: (
+    frame: HTMLIFrameElement,
+    options: SampleMountOptions,
+    landed?: (() => void) | null,
+  ) => SampleHost;
+}>;
 export {};

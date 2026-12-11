@@ -94,21 +94,28 @@
 
    The comment over the store below says where it came from. */
 
-import { Effect, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { offlineInteractive, pageUrl } from "../state/context.js";
 import {
-  admitResponse,
-  layerHeaders,
-  takeLeafUnload,
-} from "../transport/layer-client.js";
+  Context,
+  Effect,
+  FiberHandle,
+  FiberMap,
+  FiberSet,
+  HttpClient,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
+import { DocumentConfig } from "../state/context.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { executeHttp } from "../transport/http.js";
+import { getService } from "../base/document-context.js";
+import { Notifications } from "../transport/notifications.js";
 import { writingStore } from "../state/storage.js";
 import { tabStore } from "../state/tab-store.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
-import { notice } from "../transport/notifications.js";
 import {
   createStateAtom,
   invalidate,
@@ -347,13 +354,19 @@ function adopt(
     const text = retiredOpening ? mine.text : bothWords(record.text, mine.text);
     const held = bothWords(record.held, mine.held);
     if (text !== record.text || held !== (record.held ?? "")) {
-      draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
-      saveDraft(
-        ctx,
-        text,
-        mine.payload ?? (retiredOpening ? undefined : record.payload),
-        held || null,
-      );
+      draftCache.set(ctx, {
+        ...copy,
+        record: createDraftRecord(
+          ctx,
+          text,
+          mine.payload ?? (retiredOpening ? undefined : record.payload),
+          held || null,
+        ),
+        stored: record.attempt,
+        store,
+        version,
+        durable: false,
+      });
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
       return true;
@@ -380,11 +393,16 @@ class DraftTransferError extends Schema.TaggedError
 
  ()("DraftTransferError", { message: Schema.String }) {}
 
+
+
+
+
+
+
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its first look.
 let heard                                            = { store: null, version: 0 };
-const draftsReadHandle = documentRuntime.makeHandle("drafts read");
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
 // been taken before a write this document's answer already told it of. Pending words
@@ -395,7 +413,10 @@ const draftsReadHandle = documentRuntime.makeHandle("drafts read");
 // started a store of its own, has a version that orders nothing here. Its words, or
 // its settlement, go to this store, with permission to replace a generation this
 // document knows (`replaces`). On a conflict the answer carries the newer draft.
-function hearReading({ store, version, drafts }               ) {
+function hearReading(
+  { store, version, drafts }               ,
+  flushWrites            ,
+) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
   const news           = [];
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
@@ -428,180 +449,217 @@ function hearReading({ store, version, drafts }               ) {
     if (adopt(ctx, recordOf(incoming), store, incoming?.version ?? version))
       news.push(ctx);
   }
-  writeWaiting();
+  flushWrites();
   for (const ctx of news) tellRecord(ctx);
 }
-// What a look at the server heard of the drafts: their store and its version, which
-// moves with every write. Another store, or a later version of this one, is read
-// again, though a store at version 0 holds no drafts to read. A look that reaches the
-// server also sends on the words waiting for it.
-export function hearDrafts({ store, version }            ) {
-  writeWaiting();
-  if (store === heard.store && version <= heard.version) return;
-  if (version === 0) return hearReading({ store, version, drafts: {} });
-  readDrafts();
-}
 
-const readDraftsOnce                      = Effect.gen(function* () {
-  const response = yield* Effect.tryPromise((signal) =>
-    fetch(pageUrl("api/drafts"), { headers: layerHeaders(), signal }),
-  );
-  if (!admitResponse(response))
-    return yield* new DraftTransferError({
-      message: "drafts belong to another delivery",
-    });
-  if (!response.ok)
-    return yield* new DraftTransferError({
-      message: `drafts returned HTTP ${response.status}`,
-    });
-  const payload = (yield* Effect.tryPromise(() => response.json()))                 ;
-  yield* Effect.sync(() => hearReading(payload));
-}).pipe(Effect.ignore);
-
-function readDrafts() {
-  draftsReadHandle.run(readDraftsOnce, { onlyIfMissing: true });
-}
-
-// The writes of each draft go to the server one at a time: words typed while one is
-// out wait behind it, the latest in place of any that waited before them, so a
-// keystroke costs this document a map write and the server a request for each answer
-// it gives. An exported page has no server, so its drafts last as long as its tab.
-const writing = new Set        ();
-/** @param expect the generations the write may replace, null for none */
-async function postDraft(
-  context        ,
-  expect                   ,
-  record             ,
-  keepalive          = false,
-  signal              ,
-) {
-  const response = await fetch(pageUrl("api/draft"), {
-    method: "POST",
-    headers: layerHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({
-      context,
-      expect: expect.filter((attempt) => attempt !== null),
-      record,
-    }),
-    keepalive,
-    ...(signal ? { signal } : {}),
-  });
-  if (!admitResponse(response))
-    throw new DraftTransferError({
-      message: "draft answer belongs to another delivery",
-    });
-  if (!response.ok)
-    throw new DraftTransferError({
-      message: `draft write returned HTTP ${response.status}`,
-    });
-  return (await response.json())                    ;
-}
-function writeDraft(ctx        ) {
-  const initial = draftCache.get(ctx);
-  if (!initial || initial.durable || writing.has(ctx) || offlineInteractive) return;
-  documentRuntime.fork(
-    Effect.gen(function* () {
-      for (;;) {
-        const copy = draftCache.get(ctx);
-        if (!copy || copy.durable || offlineInteractive) return;
-        const sent = copy.record;
-        writing.add(ctx);
-        draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, sent.attempt]) });
-        const answer = yield* Effect.tryPromise((signal) =>
-          postDraft(ctx, [copy.stored], sent, false, signal),
-        ).pipe(Effect.orElseSucceed(() => null));
-        if (!answer) return;
-        heardWrite(ctx, sent, answer);
-      }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          writing.delete(ctx);
-        }),
-      ),
-    ),
-    "draft write",
-  );
-}
-const writeWaiting = () => {
-  for (const ctx of draftCache.keys()) writeDraft(ctx);
-};
-// A page going away sends the words still waiting again, in requests the browser
-// finishes after it (`keepalive`, which carries only a small body), since leaving may
-// cancel a write already out, often before this listener runs. The server may have
-// taken that write all the same, or another whose answer never came back, so each
-// resend names every generation this document wrote since it last heard an answer
-// (`ours`) beside the one it knew the server held: whichever the server holds, the
-// newest words replace it.
-//
-// A reload can be served its drafts before those writes land, and the words typed on
-// arrival would then go over an older generation than the resend's and lose to it. It
-// can also be served them before a write this page then heard the server take, since
-// the reload asks for its document before this page goes away. So the page also
-// leaves in the tab, for each draft, the generations its writes that may still land
-// carry or name (`inherited` included), and its copy of the draft, taken or still
-// waiting (`WAITING_DRAFTS`), and its reload starts from them (`takeWaitingDrafts`).
-// The reload shows the newest words at once, a served generation older than the copy
-// gives way to it by version, a store that replaced the copy's takes its words
-// (`hearReading`), and the words it has yet to send go over any of those writes,
-// whichever lands and when (`superseded`), so the words typed after the reload stand. A generation this document is sending leaves its
-// generations but not its copy, since only the server's answer says whether the log
-// took those words.
-//
-// Words or a drawing no write is carrying (`holdsWork`), as after one failed while the
-// server was out of reach, or on an exported page, which has no server, go with the
-// document. So leaving asks first, through the browser's own prompt, and the user says
-// whether they still want them (SOUL.md, "Leaf drops words the user typed only when it
-// knows they no longer want them"). Keeping them in the browser past the tab instead
-// would need the store to know every write it ever took, or a late replay brings back
-// words sent, cancelled or written over elsewhere. Work a write is carrying needs no
-// prompt, since the resend above takes it on. A reload the user asks for asks too,
-// though its tab keeps the work for it, since the prompt can't tell a reload from a
-// close. The prompt a reload Leaf asks for raises asks nothing (transport/layer-client.js,
-// `takeLeafUnload`): it is no close, and after a server restarted under another Leaf,
-// which refuses this document's writes, every word typed since would otherwise put the
-// prompt in front of a reload the user never asked for.
-addEventListener("beforeunload", (event) => {
-  if (takeLeafUnload()) return;
-  const stranded = [...draftCache].some(
-    ([ctx, { durable }]) =>
-      !durable && !writing.has(ctx) && holdsWork(unsettledDraftRecord(ctx)),
-  );
-  if (stranded) event.preventDefault();
-});
 const WAITING_DRAFTS = "lf-drafts-waiting";
-addEventListener("pagehide", () => {
-  if (offlineInteractive) return;
-  const waiting                           = [];
-  for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
-    const copy = draftCache.get(ctx);
-    const earlier = [...(inherited.get(ctx) ?? [])];
-    if (!copy) {
-      if (earlier.length) waiting.push([ctx, { attempts: earlier, copy: null }]);
-      continue;
-    }
-    const { record, stored, store, version, durable } = copy;
-    const left =
-      sentAttempts.get(ctx) === record.attempt
-        ? null
-        : { record, stored, store, version, durable };
-    if (durable) {
-      waiting.push([ctx, { attempts: earlier, copy: left }]);
-      continue;
-    }
-    draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, record.attempt]) });
-    const unanswered = [...copy.ours, ...earlier];
-    void postDraft(ctx, [stored, ...unanswered], record, true).catch(() => {});
-    waiting.push([
-      ctx,
-      {
-        attempts: [...unanswered, record.attempt, ...(stored ? [stored] : [])],
-        copy: left,
-      },
-    ]);
-  }
-  tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
-});
+
+export class Drafts extends Context.Service                       ()("leaf/Drafts") {
+  static          layer = Layer.effect(
+    Drafts,
+    Effect.gen(function* () {
+      const config = yield* DocumentConfig;
+      const layerClient = yield* LayerClient;
+      const runRead = yield* FiberHandle.makeRuntime
+
+
+
+       ().pipe(Effect.map(unhandledRunner));
+      const writeMap = yield* FiberMap.make        ();
+      const runWrite = yield* FiberMap.runtime(writeMap)                       ().pipe(
+        Effect.map(unhandledKeyedRunner),
+      );
+      const runPageHide = yield* FiberSet.makeRuntime                       ().pipe(
+        Effect.map(unhandledRunner),
+      );
+
+      const readDraftsOnce                                                    =
+        Effect.gen(function* () {
+          const payload = yield* executeHttp(
+            config.pageUrl("api/drafts"),
+            { headers: layerClient.layerHeaders() },
+            (response) =>
+              Effect.gen(function* () {
+                if (!layerClient.admitResponse(response)) {
+                  return yield* new DraftTransferError({
+                    message: "drafts belong to another delivery",
+                  });
+                }
+                if (!response.ok) {
+                  return yield* new DraftTransferError({
+                    message: `drafts returned HTTP ${response.status}`,
+                  });
+                }
+                return (yield* Effect.tryPromise(() =>
+                  response.json(),
+                ))                 ;
+              }),
+          );
+          yield* Effect.sync(() => hearReading(payload, flushWaiting));
+        }).pipe(Effect.ignore);
+
+      const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
+      const readDraftsFresh = () => runRead(readDraftsOnce);
+
+      /** @param expect the generations the write may replace, null for none */
+      const postDraft = (
+        context        ,
+        expect                   ,
+        record             ,
+        keepalive          = false,
+      )                                                                  =>
+        executeHttp(
+          config.pageUrl("api/draft"),
+          {
+            method: "POST",
+            headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({
+              context,
+              expect: expect.filter((attempt) => attempt !== null),
+              record,
+            }),
+            keepalive,
+          },
+          (response) =>
+            Effect.gen(function* () {
+              if (!layerClient.admitResponse(response)) {
+                return yield* new DraftTransferError({
+                  message: "draft answer belongs to another delivery",
+                });
+              }
+              if (!response.ok) {
+                return yield* new DraftTransferError({
+                  message: `draft write returned HTTP ${response.status}`,
+                });
+              }
+              return (yield* Effect.tryPromise(() =>
+                response.json(),
+              ))                    ;
+            }),
+        );
+
+      // The writes of each draft go to the server one at a time: words typed while one is
+      // out wait behind it, the latest in place of any that waited before them, so a
+      // keystroke costs this document a map write and the server a request for each answer
+      // it gives. An exported page has no server, so its drafts last as long as its tab.
+      const writeDraftInLayer = (ctx        ) => {
+        const initial = draftCache.get(ctx);
+        if (!initial || initial.durable || config.offlineInteractive) return;
+        runWrite(
+          ctx,
+          Effect.gen(function* () {
+            for (;;) {
+              const copy = draftCache.get(ctx);
+              if (!copy || copy.durable || config.offlineInteractive) return;
+              const sent = copy.record;
+              draftCache.set(ctx, {
+                ...copy,
+                ours: new Set([...copy.ours, sent.attempt]),
+              });
+              const answer = yield* postDraft(ctx, [copy.stored], sent, false).pipe(
+                Effect.orElseSucceed(() => null),
+              );
+              if (!answer) return;
+              heardWrite(ctx, sent, answer, readDraftsFresh, flushWaiting);
+            }
+          }),
+          { onlyIfMissing: true },
+        );
+      };
+
+      function flushWaiting() {
+        for (const ctx of draftCache.keys()) writeDraftInLayer(ctx);
+      }
+
+      // What a look at the server heard of the drafts: their store and its version, which
+      // moves with every write. Another store, or a later version of this one, is read
+      // again, though a store at version 0 holds no drafts to read. A look that reaches the
+      // server also sends on the words waiting for it.
+      const hearDraftsInLayer = ({ store, version }            ) => {
+        flushWaiting();
+        if (store === heard.store && version <= heard.version) return;
+        if (version === 0)
+          return hearReading({ store, version, drafts: {} }, flushWaiting);
+        readDraftsInLayer();
+      };
+
+      const onBeforeUnload = (event                   ) => {
+        if (layerClient.takeLeafUnload()) return;
+        const stranded = [...draftCache].some(
+          ([ctx, { durable }]) =>
+            !durable &&
+            !FiberMap.hasUnsafe(writeMap, ctx) &&
+            holdsWork(unsettledDraftRecord(ctx)),
+        );
+        if (stranded) event.preventDefault();
+      };
+
+      const onPageHide = () => {
+        if (config.offlineInteractive) return;
+        const waiting                           = [];
+        for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
+          const copy = draftCache.get(ctx);
+          const earlier = [...(inherited.get(ctx) ?? [])];
+          if (!copy) {
+            if (earlier.length) waiting.push([ctx, { attempts: earlier, copy: null }]);
+            continue;
+          }
+          const { record, stored, store, version, durable } = copy;
+          const left =
+            sentAttempts.get(ctx) === record.attempt
+              ? null
+              : { record, stored, store, version, durable };
+          if (durable) {
+            waiting.push([ctx, { attempts: earlier, copy: left }]);
+            continue;
+          }
+          draftCache.set(ctx, {
+            ...copy,
+            ours: new Set([...copy.ours, record.attempt]),
+          });
+          const unanswered = [...copy.ours, ...earlier];
+          runPageHide(
+            postDraft(ctx, [stored, ...unanswered], record, true).pipe(Effect.ignore),
+          );
+          waiting.push([
+            ctx,
+            {
+              attempts: [...unanswered, record.attempt, ...(stored ? [stored] : [])],
+              copy: left,
+            },
+          ]);
+        }
+        tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
+      };
+
+      addEventListener("beforeunload", onBeforeUnload);
+      addEventListener("pagehide", onPageHide);
+
+      // The drafts start from the copies the page this tab reloaded left waiting
+      // (`takeWaitingDrafts`), then those the document was served with (`lf-drafts`), heard
+      // as any reading is (`hearReading`). A document served without them, as a release's
+      // or an export's, hears them at its first look, or has none.
+      takeWaitingDrafts();
+      const served = document.getElementById("lf-drafts")?.textContent;
+      if (served) hearReading(JSON.parse(served)                 , flushWaiting);
+      else flushWaiting();
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener("beforeunload", onBeforeUnload);
+          window.removeEventListener("pagehide", onPageHide);
+        }),
+      );
+
+      return {
+        readDrafts: readDraftsInLayer,
+        hearDrafts: hearDraftsInLayer,
+        writeDraft: writeDraftInLayer,
+      };
+    }),
+  );
+}
 // What the page this tab reloaded left waiting, taken once. Any other arrival in the
 // tab, such as a return through history, may have newer drafts of its own.
 function takeWaitingDrafts() {
@@ -633,6 +691,8 @@ function heardWrite(
   ctx        ,
   sent             ,
   { written, settled, store, version, record }                  ,
+  onReadNeeded            ,
+  flushWrites            ,
 ) {
   const acknowledged = written || settled === true;
   if (acknowledged && !inherited.get(ctx)?.has(sent.attempt)) inherited.delete(ctx);
@@ -642,8 +702,7 @@ function heardWrite(
   if (!copy || (copy.store === store && copy.version > version)) return;
   // A newer read may have skipped this context while its write was pending; start a
   // fresh read that supersedes any older read still in flight.
-  if (store === heard.store && heard.version > version)
-    draftsReadHandle.run(readDraftsOnce);
+  if (store === heard.store && heard.version > version) onReadNeeded();
   const held = recordOf(record);
   const own =
     written || (settled && !held) || Boolean(held && replaces(ctx, copy, held.attempt));
@@ -670,6 +729,7 @@ function heardWrite(
     durable: copy.durable || (acknowledged && copy.record === sent),
     ours: new Set(),
   });
+  flushWrites();
   if (putAway) tellRecord(ctx);
 }
 
@@ -824,7 +884,7 @@ const keepDraft = (ctx        , record             ) => {
     durable: false,
     ours: copy?.ours ?? new Set(),
   });
-  writeDraft(ctx);
+  getService(Drafts).writeDraft(ctx);
 };
 // Every settlement is an ownership claim, whether it follows Send, Cancel or a widget
 // action. It settles only the generation it names, and the server takes it only over
@@ -841,21 +901,27 @@ export const settleDraft = (ctx        , attempt        ) => {
   keepDraft(ctx, record);
   return record;
 };
+const createDraftRecord = (
+  ctx        ,
+  text        ,
+  payload               ,
+  held                ,
+)              => {
+  const previous = rawDraftRecord(ctx);
+  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
+  return {
+    attempt: randomId(),
+    text,
+    ...(payload === undefined ? {} : { payload }),
+    ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
+  };
+};
 export const saveDraft = (
   ctx        ,
   text        ,
   payload               ,
   held                            = carriedHeld(ctx),
-) => {
-  const previous = rawDraftRecord(ctx);
-  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
-  return keepDraft(ctx, {
-    attempt: randomId(),
-    text,
-    ...(payload === undefined ? {} : { payload }),
-    ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
-  });
-};
+) => keepDraft(ctx, createDraftRecord(ctx, text, payload, held));
 // A reply a refusal handed back to the draft whose message opened its thread
 // (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and
 // whatever moves the draft moves the reply with it (`moveDraft`). A generation in
@@ -1066,7 +1132,9 @@ export const RESUME_WRITING              = {
   stands: (get) => get(hasWritingPlace.atom),
 };
 export function noticeDraftKept() {
-  notice("Draft kept", { press: writingPlace && RESUME_WRITING });
+  getService(Notifications).notice("Draft kept", {
+    press: writingPlace && RESUME_WRITING,
+  });
 }
 
 const storeWritingPlace = () =>
@@ -1110,12 +1178,3 @@ export const atEnd = (ctx        )        => {
   const end = (activeDraftRecord(ctx)?.text ?? "").length;
   return [end, end];
 };
-
-// The drafts start from the copies the page this tab reloaded left waiting
-// (`takeWaitingDrafts`), then those the document was served with (`lf-drafts`), heard
-// as any reading is (`hearReading`); every later change reaches the list through the
-// maps. A document served without them, as a release's or an export's, hears them at
-// its first look, or has none.
-takeWaitingDrafts();
-const served = document.getElementById("lf-drafts")?.textContent;
-if (served) hearReading(JSON.parse(served)                 );

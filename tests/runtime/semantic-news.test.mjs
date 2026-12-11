@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 
 import {
   combineSemanticNews,
@@ -574,8 +575,23 @@ test("news is ordered by when each message last moved", () => {
 });
 
 test("held producer batches preserve interrupted news and merge later arrivals", async (t) => {
-  const { NOTICE_MS, answerStep, notice, noticeReadingAtom, liveEl } =
+  const { AtomRegistry, Layer } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { getService, provideDocumentLayer } =
+    await import("/runtime/base/document-context.js");
+  const { Notifications, NOTICE_MS, noticeReadingAtom, liveEl } =
     await import("/runtime/transport/notifications.js");
+  t.after(
+    provideDocumentLayer(
+      document,
+      Notifications.layer.pipe(
+        Layer.provide(
+          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        ),
+      ),
+    ),
+  );
+  const { answerStep, notice } = getService(Notifications);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
   const announcements = [];
@@ -667,16 +683,20 @@ test("a reading's news gives the leaf one moment, its most pressing", () => {
 });
 
 test("a notice of the user's own command, and an error about no field, each give the leaf a moment", async (t) => {
-  const { notice, gestureReading } =
+  const { getService } = await import("/runtime/base/document-context.js");
+  const { Notifications, gestureAtom } =
     await import("/runtime/transport/notifications.js");
-  const { dismissErrors, raiseError } = await import("/runtime/transport/errors.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { Errors } = await import("/runtime/transport/errors.js");
+  const { notice } = getService(Notifications);
+  const { dismissErrors, raiseError } = getService(Errors);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
   const moments = [];
   const step = (run) => {
-    const before = gestureReading().beat;
+    const before = readAtom(gestureAtom).beat;
     run();
-    const after = gestureReading();
+    const after = readAtom(gestureAtom);
     if (after.beat !== before) moments.push(after.moment);
   };
   // The user's own command, and the same words again.

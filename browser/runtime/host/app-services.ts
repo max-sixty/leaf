@@ -1,7 +1,6 @@
-/* The Leaf application's narrow Effect services, provided via `Layer` in
-   `application.ts` and resolved via `getService` until the single root provides them. */
+/* The Leaf application's Effect service tags (`Context.Service`), provided by
+   `application.ts` (and `tests/runtime/boot.mjs`) at the composition root. */
 import { Context } from "/vendor/effect-ui.js";
-import { documentContextFor } from "../readings/effect-root.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
@@ -98,8 +97,3 @@ export class WidgetProjection extends Context.Service<
 export class MarginLayout extends Context.Service<MarginLayout, () => void>()(
   "leaf/MarginLayout",
 ) {}
-
-export const getService = <I, S>(
-  service: Context.Key<I, S>,
-  doc: Document = document,
-): S => Context.getUnsafe(documentContextFor(doc), service);

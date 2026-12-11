@@ -94,9 +94,10 @@ import {
   presentDocument,
   readApplication,
 } from "../state/semantic-state.js";
-import { raiseError } from "../transport/errors.js";
-import { reportPageError } from "../transport/layer-client.js";
-import { gesture, notice } from "../transport/notifications.js";
+import { Errors } from "../transport/errors.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
   buildChangeRedline,
@@ -580,7 +581,7 @@ export function showComparison(base: ComparisonBase) {
           // A notice about the comparison, which the page field's standing words say as it
           // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
           // they don't, as on the folded leaf, and while this comparison stands.
-          notice(
+          getService(Notifications).notice(
             n
               ? `${counted(n, "change")} since ${base.name}`
               : `No changes since ${base.name}`,
@@ -591,7 +592,11 @@ export function showComparison(base: ComparisonBase) {
       Effect.asVoid,
       Effect.catch(() =>
         clearComparison().pipe(
-          Effect.andThen(Effect.sync(() => raiseError(`Couldn't load ${base.name}`))),
+          Effect.andThen(
+            Effect.sync(() =>
+              getService(Errors).raiseError(`Couldn't load ${base.name}`),
+            ),
+          ),
         ),
       ),
       Effect.tapDefect(() => clearComparison()),
@@ -624,7 +629,7 @@ export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
   if (readAtom(selectedBaseAtom) === null) return;
   setDiff(false);
   if (spoken)
-    notice("Changes hidden", {
+    getService(Notifications).notice("Changes hidden", {
       about: "comparison",
       stands: (get) => !get(comparisonBaseAtom),
     });
@@ -915,8 +920,10 @@ export function createVersionController({
           const current = paintedSource(readPageSource(readAtom), widgets);
           for (const block of changedSince(outgoingSource, current).changed)
             backgroundFlash(block);
-          notice(`Updated to ${target.label}`, { background: true });
-          gesture("version");
+          getService(Notifications).notice(`Updated to ${target.label}`, {
+            background: true,
+          });
+          getService(Notifications).gesture("version");
         }),
     };
   }
@@ -995,7 +1002,10 @@ export function createVersionController({
       incomingNodes = buildPageSource(source);
     } catch (error) {
       forceActivation = false;
-      reportPageError(error, `revision ${target.revision} failed to load`);
+      getService(LayerClient).reportPageError(
+        error,
+        `revision ${target.revision} failed to load`,
+      );
       return null;
     }
     return {

@@ -13,17 +13,25 @@ canonical.rel = "canonical";
 canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/page/";
 document.head.append(canonical);
+// A canonical page also posts diagnostic interactions outside the tested requests.
+globalThis.fetch = async () => new Response(null, { status: 204 });
+
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const restoreServices = provideDocumentLayer(document, coreServicesLayer);
 
 const { Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { dismissError, errorsAtom } = await import("/runtime/transport/errors.js");
+const { getService } = await import("/runtime/base/document-context.js");
+const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
 const { changesSince, endComparison, selectedBaseAtom, showComparison } =
   await import("/runtime/features/version.js");
 
 const clearErrors = () => {
+  const { dismissError } = getService(Errors);
   for (const error of readAtom(errorsAtom)) dismissError(error.id);
 };
 
@@ -216,5 +224,6 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
 });
 
 after(() => {
+  restoreServices();
   documentRuntime.close();
 });

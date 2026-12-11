@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   createAnnotationInventory,
@@ -465,7 +466,9 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { sameFields } = await import("/runtime/base/snapshot.js");
-  const { clockNow, tickClock } = await import("/runtime/state/presence.js");
+  const { Presence } = await import("/runtime/state/presence.js");
+  const { getService } = await import("/runtime/base/document-context.js");
+  const presence = getService(Presence);
   const { wordsText } = await import("/runtime/base/voice.js");
   const base = Date.parse("2026-11-16T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
@@ -485,7 +488,7 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
   };
   const tick = async (ms) => {
     t.mock.timers.tick(ms);
-    await tickClock((reason) => {
+    await presence.tickClock((reason) => {
       throw reason;
     });
   };
@@ -502,7 +505,7 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
       obligations: { all: [todo], user: [] },
     };
     const [item] = entryFor(inventory.collect(reading), "task").items;
-    const line = () => wordsText(inventory.sourceItem(item).says(clockNow()));
+    const line = () => wordsText(inventory.sourceItem(item).says(presence.clockNow()));
     assert.equal(line(), "Checked in just now · Fix the parser");
     await tick(60_000);
     assert.equal(line(), "Checked in 1m ago · Fix the parser");

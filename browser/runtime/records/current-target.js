@@ -70,7 +70,8 @@ import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { onUserInput } from "../dom/focus-targets.js";
-import { announce,                 } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
+import { Notifications,                 } from "../transport/notifications.js";
 import { beginWalk, walkPositionLabel } from "./walk-position.js";
 
 import {
@@ -528,7 +529,7 @@ export function stepWalk                ({
     return Promise.resolve(false);
   }
   const report = (stop   ) => {
-    announce(
+    getService(Notifications).announce(
       beginWalk(walk, position.noun, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,

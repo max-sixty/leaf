@@ -69,18 +69,14 @@ import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-c
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
-import {
-  errorOver,
-  errorsAtom,
-  passErrors,
-  passErrorsAt,
-} from "../transport/errors.js";
+import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
   type FieldPress,
-  notice,
+  Notifications,
   noticeReadingAtom,
 } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_ON_ME } from "./queue-walk.js";
 import { stanceWords, statusContextAtom } from "./page-keys/status-context.js";
@@ -658,7 +654,7 @@ export function createFieldController({
           when: (get) => !stanceHolds(get),
           run: () => {
             if (errorOver(readAtom, input)) {
-              passErrorsAt(input);
+              getService(Errors).passErrorsAt(input);
               return;
             }
             if (sync.value().trim()) {
@@ -669,7 +665,7 @@ export function createFieldController({
             }
             const saved = latestSavedPageDraft();
             if (!saved) {
-              notice("No saved drafts");
+              getService(Notifications).notice("No saved drafts");
               return;
             }
             void resumeDraft(saved, { travel: false });
@@ -841,7 +837,7 @@ export function createFieldController({
   // list, read before the edit changes what it could say. The user chose this.
   field.addEventListener(
     "beforeinput",
-    () => passErrors(sayable().map((error) => error.id)),
+    () => getService(Errors).passErrors(sayable().map((error) => error.id)),
     { capture: true },
   );
 

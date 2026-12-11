@@ -21,6 +21,7 @@ import test from "node:test";
 import v8 from "node:v8";
 import vm from "node:vm";
 
+import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { kept } from "/runtime/state/kept.js";

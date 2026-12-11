@@ -155,9 +155,17 @@ class ClaudeCodeHarness(EnvironmentHarness):
         (`claude_code_turn`): a turn id Leaf holds closed never reopens
         (`sessions.advance_turn`), and what an earlier turn under the prompt was
         handed must not read as handed into this one
-        (`delivery.handed_into_turn`)."""
+        (`delivery.handed_into_turn`).
+
+        A SessionStart names no turn. One after a compaction carries the
+        `prompt_id` the compaction ran under, such as a `/compact`'s own (measured
+        at 2.1.345), though no turn runs and no Stop follows. Taken as a turn, it
+        would stay open, and the next prompt would open its turn after one that
+        ended unseen. That ends the session's run of work (`sessions.advance_turn`)
+        and drops every start its background work still carries
+        (`activity.start_holds`)."""
         prompt = payload.get("prompt_id")
-        if not prompt:
+        if not prompt or payload.get("hook_event_name") == "SessionStart":
             return payload
 
         record = session_record(payload.get("session_id") or "")

@@ -2535,8 +2535,7 @@
     if (
       aim.event.type === "keydown" &&
       (!aim.event.defaultPrevented ||
-        (caretKeys.includes(aim.event.key) &&
-          Reflect.get(window, Symbol.for("leaf.inputs"))?.typesText(aim.node)))
+        (caretKeys.includes(aim.event.key) && checkTypesText?.(aim.node)))
     ) {
       rendering.aim = null;
       return;
@@ -2810,6 +2809,7 @@
       );
     }
   };
+  let checkTypesText = null;
   const connectContinuity = () => {
     if (
       continuityAttached ||
@@ -2824,7 +2824,8 @@
     // could not complete from its failed load (`render_harness.py`,
     // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
     void window.__lfCheckApi().then(
-      ({ watchReadingContinuity, readingIsContinuous }) => {
+      ({ typesText, watchReadingContinuity, readingIsContinuous }) => {
+        checkTypesText = typesText;
         if (!readingIsContinuous()) onContinuity(false);
         watchReadingContinuity(onContinuity);
       },

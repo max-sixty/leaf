@@ -71,14 +71,18 @@ window.lfStorage.tabStore = {
 };
 import { servedState } from "../served.mjs";
 
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const {
+  Drafts,
   PAGE_DRAFT,
   clearDraft,
   currentWritingPlace,
   draftHasContent,
   draftsWaiting,
-  hearDrafts,
   holdReply,
   isSavedPageDraft,
   latestSavedPageDraft,
@@ -663,7 +667,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  hearDrafts({ store: "store", version: version + 5 });
+  getService(Drafts).hearDrafts({ store: "store", version: version + 5 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
@@ -696,4 +700,82 @@ test("latestSavedPageDraft orders saved panel drafts most-recent-first", async (
   clearDraft(firstCtx);
   assert.equal(latestSavedPageDraft(), null);
   await writesSettled();
+});
+
+test("stalled draft read and write response bodies abort on supersession or close while pagehide keeps keepalive", async (t) => {
+  const realFetch = globalThis.fetch;
+  /** @type {AbortSignal[]} */
+  const readSignals = [];
+  /** @type {AbortSignal[]} */
+  const writeSignals = [];
+  /** @type {boolean[]} */
+  const keepalives = [];
+  const readStarted = Promise.withResolvers();
+  const readAborted = Promise.withResolvers();
+  const writeStarted = Promise.withResolvers();
+  const writeAborted = Promise.withResolvers();
+  const stalledJson = (started, signal, aborted) => {
+    signal?.addEventListener("abort", () => aborted.resolve(), { once: true });
+    return new Response(
+      new globalThis.ReadableStream(
+        {
+          pull() {
+            started.resolve();
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/drafts") {
+      if (init?.signal) readSignals.push(init.signal);
+      return stalledJson(readStarted, init?.signal, readAborted);
+    }
+    if (path === "/api/draft") {
+      keepalives.push(Boolean(init?.keepalive));
+      if (init?.signal) writeSignals.push(init.signal);
+      if (!init?.keepalive)
+        return stalledJson(writeStarted, init?.signal, writeAborted);
+      return Response.json({
+        written: true,
+        store: "store",
+        version,
+        record: null,
+      });
+    }
+    return new Response(null, { status: 204 });
+  };
+
+  const restore = provideDocumentLayer(document, coreServicesLayer);
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    restore();
+  });
+
+  const drafts = getService(Drafts);
+  drafts.readDrafts();
+  await readStarted.promise;
+  assert.equal(readSignals.length, 1);
+  assert.equal(readSignals[0].aborted, false);
+
+  // A stalled ordinary draft write must abort alongside the stalled read when their
+  // layer closes, while a pagehide draft write still sends with `keepalive: true`.
+  saveDraft("comment:stalled-body", "typed words");
+  await writeStarted.promise;
+  assert.equal(writeSignals.length, 1);
+  assert.equal(writeSignals[0].aborted, false);
+  assert.equal(keepalives[0], false);
+
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(keepalives.at(-1), true);
+
+  restore();
+  await Promise.all([readAborted.promise, writeAborted.promise]);
+  assert.equal(readSignals[0].aborted, true);
+  assert.equal(writeSignals[0].aborted, true);
+  clearDraft("comment:stalled-body");
 });

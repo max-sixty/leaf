@@ -22,7 +22,8 @@ import {                createStateAtom } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { repaint } from "../dom/repaint.js";
 import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
-import { holdingError } from "../transport/errors.js";
+import { Errors,                    } from "../transport/errors.js";
+import { getService } from "../base/document-context.js";
 
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
@@ -364,9 +365,9 @@ const currentPickerInputs = ()               => ({
 // The agent's latest save failing its check is an error the user should see wherever
 // they are (transport/errors.js), held while the page shows the last one that passed; Versions
 // says what the check found.
-const holdFailedSave = holdingError();
+let holdFailedSave                                                   = null;
 export function paintPicker(model = pickerModel(currentPickerInputs())) {
-  holdFailedSave(
+  (holdFailedSave ??= getService(Errors).holdingError())(
     model.latest.failed
       ? "Latest edit not shown: it failed its check (see Versions)"
       : null,

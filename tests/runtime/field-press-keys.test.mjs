@@ -4,6 +4,7 @@
    follows the page as it is presented. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -14,7 +15,8 @@ import {
   documentChangesAtom,
   presentDocument,
 } from "/runtime/state/semantic-state.js";
-import { notice } from "/runtime/transport/notifications.js";
+import { getService } from "/runtime/base/document-context.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 
 applicationState.setPhase("ready");
 
@@ -58,7 +60,7 @@ test("the field offers a notice's press once the page it reads lets the command 
   });
   // About the version the page shows, which the field says itself unless the notice
   // offers a press it can make.
-  notice("Version 2 is the latest", {
+  getService(Notifications).notice("Version 2 is the latest", {
     about: "version",
     press: { action: "react", command: "reaction.open", stands: () => true },
   });

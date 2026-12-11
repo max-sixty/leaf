@@ -145,6 +145,7 @@
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
+import { userStore } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -342,12 +343,12 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// Backed by the user store (`window.lfStorage.userStore`).
+// Backed by the user store (`state/storage.js`).
 const QUICK_KEY = "lf-quick-keyboard-shortcuts";
 const quickShortcutsWritable = Atom.writable(
-  () => window.lfStorage.userStore.get(QUICK_KEY) !== "false",
+  () => userStore.get(QUICK_KEY) !== "false",
   (ctx, on: boolean) => {
-    window.lfStorage.userStore.set(QUICK_KEY, String(on));
+    userStore.set(QUICK_KEY, String(on));
     ctx.setSelf(on);
   },
 ).pipe(Atom.keepAlive);

@@ -537,8 +537,11 @@ def panel_errors(page: Page) -> None:
     the field, so it waits unseen in the Errors list."""
     page.evaluate("""async () => {
         const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const {raiseError, passErrors} = await import(
-            new URL('runtime/transport/errors.js', new URL(boot, location.href)));
+        const [{getService}, {Errors}] = await Promise.all([
+            import(new URL('runtime/check-api.js', new URL(boot, location.href))),
+            import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
+        ]);
+        const {raiseError, passErrors} = getService(Errors);
         passErrors([raiseError('That writing place is unavailable').id]);
     }""")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
@@ -2562,9 +2565,11 @@ def error_about(page: Page, box: str) -> None:
     """An error about the composer `box` names, standing over its words."""
     page.locator(f"{box} leaf-text").evaluate("""async (subject) => {
         const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const {raiseError} = await import(
-            new URL('runtime/transport/errors.js', new URL(boot, location.href)));
-        raiseError('That writing place is unavailable', {subject});
+        const [{getService}, {Errors}] = await Promise.all([
+            import(new URL('runtime/check-api.js', new URL(boot, location.href))),
+            import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
+        ]);
+        getService(Errors).raiseError('That writing place is unavailable', {subject});
     }""")
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 

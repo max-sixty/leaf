@@ -45,7 +45,8 @@ import {
 import { offer, offerAction } from "../lib/controls.js";
 import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
-import { raiseError } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
+import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
 import { chromeRoot } from "../base/chrome.js";
 import { anchorPlacement } from "../records/thread/anchor-placement.js";
@@ -329,7 +330,7 @@ export function createAnchorControls({
     const href = event.target.closest(MSG_REF)?.getAttribute("href");
     if (href == null || fragmentTarget(href)) return;
     event.preventDefault();
-    raiseError(missingReference(fragmentId(href)));
+    getService(Errors).raiseError(missingReference(fragmentId(href)));
   };
 
   function mount() {

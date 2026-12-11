@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");

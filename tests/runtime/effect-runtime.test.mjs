@@ -2,22 +2,34 @@
    and shared `AtomRegistry` wiring into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import {
   Atom,
+  Command,
+  Component,
+  Context,
   Effect,
   Exit,
+  FiberSet,
   Html,
+  Layer,
+  Scheduler,
   Schema,
   Scope,
   Subscription,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   createDocumentRuntime,
   documentRuntime,
   documentRuntimeFor,
 } from "/runtime/base/effect-runtime.js";
-import { watchReadingContinuity } from "/runtime/base/reading-continuity.js";
+import {
+  completeReadingReturn,
+  readingReturn,
+  watchReadingContinuity,
+} from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   PAGE_CONTROL_RANK,
@@ -32,7 +44,17 @@ import {
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
-import { tickClock } from "/runtime/state/presence.js";
+import {
+  documentContextFor,
+  getService,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
+import { sinceSeenLayer } from "/runtime/host/since-seen.js";
+import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
+import { Presence } from "/runtime/state/presence.js";
+import { tabStore } from "/runtime/state/tab-store.js";
+import { servedState } from "../served.mjs";
+import "./boot.mjs";
 import { userChoice, userStore } from "/runtime/state/storage.js";
 import {
   documentStage,
@@ -548,8 +570,8 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
 
   const initial = documentRuntime.registry.get(statusEntryAtom);
   assert.ok(initial !== null);
-  await tickClock(() => {});
-  await tickClock(() => {});
+  await getService(Presence).tickClock(() => {});
+  await getService(Presence).tickClock(() => {});
   assert.equal(notifications, 0);
 });
 
@@ -655,4 +677,127 @@ test("userChoice reads the store again only for a write to its own key", (t) => 
   userStore.set("lf-test-user-choice-other", null);
   userStore.set(key, "list");
   assert.deepEqual(asked, [key]);
+});
+
+test("background service layers use MixedScheduler('async') while mountRoot keeps MixedScheduler('sync')", async (t) => {
+  const doc = document.implementation.createHTMLDocument("schedulers");
+  class ProbeService extends Context.Service()("test/ProbeService") {}
+  const events = [];
+  let serviceMode = "";
+  const probeLayer = Layer.effect(
+    ProbeService,
+    Effect.gen(function* () {
+      serviceMode = (yield* Scheduler.Scheduler).executionMode;
+      const runFork = yield* FiberSet.makeRuntime();
+      return {
+        run: () =>
+          runFork(
+            Effect.yieldNow.pipe(
+              Effect.andThen(Effect.sync(() => events.push("service"))),
+            ),
+          ),
+      };
+    }),
+  );
+  t.after(provideDocumentLayer(doc, probeLayer));
+  getService(ProbeService, doc).run();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(serviceMode, "async");
+  assert.deepEqual(events, []);
+  await setImmediate();
+  assert.deepEqual(events, ["service"]);
+
+  let uiMode = "";
+  const UiSync = Command.make("UiSync", {}, () =>
+    Effect.gen(function* () {
+      uiMode = (yield* Scheduler.Scheduler).executionMode;
+      yield* Effect.yieldNow;
+      events.push("ui");
+    }).pipe(Effect.as(Component.noop)),
+  );
+  const Msg = UiSchema.TaggedEnum({ Go: {} });
+  const UiProbe = Html.component({
+    name: "UiSchedulerProbe",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Msg,
+  }).make({
+    init: () => null,
+    update: {
+      Go: ($) => $.run(UiSync.make({})),
+    },
+    view: (h) => h.button.on("click", Msg.Go()).children("go"),
+  });
+  const scope = Scope.makeUnsafe();
+  t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
+  const box = doc.createElement("div");
+  await Effect.runPromise(
+    mountRoot(UiProbe, {}, box, { key: "ui-probe" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
+  );
+  box.querySelector("button").click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(uiMode, "sync");
+  assert.deepEqual(events, ["service", "ui"]);
+});
+
+test("sinceSeenLayer ignores a window blur into a same-page frame before the next task", async (t) => {
+  completeReadingReturn(readingReturn());
+  let windowFocused = true;
+  const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
+  document.hasFocus = () => windowFocused;
+  tabStore.set("lf-seen-handoff", null);
+  t.after(() => {
+    tabStore.set("lf-seen-handoff", null);
+    if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
+    else delete (/** @type {any} */ (document).hasFocus);
+  });
+
+  const seenMarks = [];
+  t.after(
+    provideDocumentLayer(
+      document,
+      sinceSeenLayer({ markSeen: (rev) => seenMarks.push(rev) }).pipe(
+        Layer.provide(
+          Layer.succeed(DocumentConfig, {
+            ...readDocumentConfig(document),
+            liveRoot: true,
+          }),
+        ),
+      ),
+    ),
+  );
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...applicationState.peek().document,
+    revision: 1,
+    registry: {},
+    authored: new Map(),
+    descriptors: new Map(),
+  });
+  applicationState.adopt(servedState({ taken: 1 }));
+
+  // Blurring into an in-page frame leaves focus on this window after the blur microtask;
+  // `runBlur` must yield a full task rather than calling `leave()` on a microtask.
+  windowFocused = false;
+  window.dispatchEvent(new window.Event("blur"));
+  queueMicrotask(() => {
+    windowFocused = true;
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  await setImmediate();
+  assert.deepEqual(seenMarks, []);
+  assert.equal(tabStore.get("lf-seen-handoff"), null);
+
+  // A blur whose focus stays outside the page records `leave()` after the yield.
+  windowFocused = false;
+  window.dispatchEvent(new window.Event("blur"));
+  await setImmediate();
+  assert.deepEqual(seenMarks, [1]);
+  assert.equal(JSON.parse(tabStore.get("lf-seen-handoff")).revision, 1);
 });

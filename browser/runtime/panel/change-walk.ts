@@ -47,8 +47,9 @@ import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
 import { listWalkPosition } from "../records/walk-position.js";
+import { getService } from "../base/document-context.js";
 
 // Where a change stands in the page's order.
 const start = (change: Change) => change.at;
@@ -137,7 +138,7 @@ export function createChangeWalk() {
         runKey: (binding) =>
           comparisonChanges(readAtom).length
             ? step(binding === "h" ? 1 : -1)
-            : notice("No changes marked", {
+            : getService(Notifications).notice("No changes marked", {
                 stands: (get) => !get(comparisonChangesAtom).length,
               }),
       },

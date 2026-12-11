@@ -48,7 +48,11 @@ const { stored } = window.lfStorage;
 export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The delivery declares a child page's private user scope. Bootstrap reads the
 // same fact before this module loads; neither derives it from the viewed revision.
-export const userStore = window.lfStorage.userStore;
+export const userStore = stored(
+  () => localStorage,
+  "local",
+  document.documentElement.dataset.lfUserScope ?? "",
+);
 
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of

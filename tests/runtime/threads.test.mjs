@@ -19,8 +19,8 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { provideDocumentLayer } from "/runtime/readings/effect-root.js";
 import { ThreadActions } from "/runtime/host/app-services.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,

@@ -6,22 +6,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Exit,
+  Layer,
+  Scope,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   NOTICE_MS,
-  answerStep,
+  Notifications,
   answeringStepAtom,
-  gesture,
   gestureAtom,
-  gestureReading,
   liveEl,
-  notice,
   noticeReadingAtom,
-  setNoticeContext,
 } from "/runtime/transport/notifications.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+
+/** @type {ReturnType<typeof getService<typeof Notifications>>} */
+let notifications;
+test.beforeEach((t) => {
+  t.after(
+    provideDocumentLayer(
+      document,
+      Notifications.layer.pipe(
+        Layer.provide(
+          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        ),
+      ),
+    ),
+  );
+  notifications = getService(Notifications);
+});
+const notice = (...args) => notifications.notice(...args);
+const answerStep = () => notifications.answerStep();
+const setNoticeContext = (active) => notifications.setNoticeContext(active);
+const gesture = (moment) => notifications.gesture(moment);
 
 const press = {
   action: "show-changes",
@@ -208,7 +232,7 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   t.after(() => window.happyDOM.cancelAsync());
 
   const transitions = [];
-  const dispose = documentRuntimeFor(document).registry.subscribe(
+  const dispose = documentRuntime.registry.subscribe(
     answeringStepAtom,
     (active) => {
       transitions.push(active);
@@ -233,7 +257,7 @@ test("answeringStepAtom and gestureAtom are read-only and publish synchronously 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   assert.equal(Atom.isWritable(answeringStepAtom), false);
   assert.equal(Atom.isWritable(gestureAtom), false);
-  const { registry } = documentRuntimeFor(document);
+  const { registry } = documentRuntime;
   const seenSteps = [];
   const stopStep = registry.subscribe(answeringStepAtom, (active) => {
     seenSteps.push(active);
@@ -247,8 +271,8 @@ test("answeringStepAtom and gestureAtom are read-only and publish synchronously 
 });
 
 test("gestureAtom notifies document-registry subscribers on repeated identical moments with distinct beats", async (t) => {
-  const { registry } = documentRuntimeFor(document);
-  const startBeat = gestureReading().beat;
+  const { registry } = documentRuntime;
+  const startBeat = readAtom(gestureAtom).beat;
   const seen = [];
   const stop = registry.subscribe(gestureAtom, (next) => {
     seen.push(next);
@@ -259,29 +283,58 @@ test("gestureAtom notifies document-registry subscribers on repeated identical m
   gesture("notice");
   gesture("walk");
 
-  assert.deepEqual(seen, [
+  const expectedSeen = [
     { moment: "notice", beat: startBeat + 1 },
     { moment: "notice", beat: startBeat + 2 },
     { moment: "walk", beat: startBeat + 3 },
-  ]);
-  assert.deepEqual(gestureReading(), { moment: "walk", beat: startBeat + 3 });
+  ];
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
 
-  // An isolated document keeps its own gesture beat alive across idle turns without
-  // subscribers, and resets cleanly when its DocumentRuntime closes.
-  const otherDoc = document.implementation.createHTMLDocument("other");
-  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
-  gesture("error", otherDoc);
-  await setImmediate();
-  assert.deepEqual(gestureReading(otherDoc), { moment: "error", beat: 1 });
-  assert.equal(seen.length, 3);
-  documentRuntimeFor(otherDoc).close();
-  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
+  // An isolated Notifications layer scope keeps its own registry's gesture, notice, and
+  // stepping atoms independent from A's panel and leaves A's intact when closed.
+  const isolatedScope = Scope.makeUnsafe();
+  const isolatedCtx = Effect.runSync(
+    Layer.buildWithScope(
+      Notifications.layer.pipe(Layer.provideMerge(AtomRegistry.layer)),
+      isolatedScope,
+    ),
+  );
+  const isolated = Context.get(isolatedCtx, Notifications);
+  const isolatedRegistry = Context.get(isolatedCtx, AtomRegistry.AtomRegistry);
+  const isolatedSeen = [];
+  t.after(
+    isolatedRegistry.subscribe(gestureAtom, (next) => {
+      isolatedSeen.push(next);
+    }),
+  );
+
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: null, beat: 0 });
+  isolated.gesture("error");
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: "error", beat: 1 });
+  isolated.notice("Isolated notice", { announce: false });
+  isolated.answerStep();
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: "notice", beat: 2 });
+  assert.equal(isolatedRegistry.get(answeringStepAtom), true);
+  assert.equal(readAtom(answeringStepAtom), false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
+
+  Effect.runSync(Scope.close(isolatedScope, Exit.void));
+  assert.deepEqual(isolatedSeen, [
+    { moment: "error", beat: 1 },
+    { moment: "notice", beat: 2 },
+    { moment: null, beat: 0 },
+  ]);
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
 });
 
 test("retiring notices with premise watches leaves no extra registry nodes behind", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
-  const { registry } = documentRuntimeFor(document);
+  const { registry } = documentRuntime;
   const valid = createStateAtom(true);
   t.after(() => valid.dispose());
   notice("Warm", { stands: (get) => get(valid.atom) });
@@ -294,4 +347,37 @@ test("retiring notices with premise watches leaves no extra registry nodes behin
   }
   await setImmediate();
   assert.equal(registry.getNodes().size, baseline);
+});
+
+test("overlapping announcements deliver each announcement instead of cancelling the earlier one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  liveEl.replaceChildren();
+
+  const spoken = [];
+  const observer = new MutationObserver(() => {
+    const words = liveEl.textContent;
+    if (words) spoken.push(words);
+  });
+  observer.observe(liveEl, { childList: true, subtree: true });
+  t.after(() => observer.disconnect());
+
+  notifications.announce("First");
+  t.mock.timers.tick(10);
+  notifications.announce("Second");
+  t.mock.timers.tick(20);
+  await setImmediate();
+  t.mock.timers.tick(10);
+  await setImmediate();
+  assert.deepEqual(spoken, ["First", "Second"]);
+
+  spoken.length = 0;
+  notifications.announce("Same update");
+  t.mock.timers.tick(10);
+  notifications.announce("Same update");
+  t.mock.timers.tick(20);
+  await setImmediate();
+  t.mock.timers.tick(10);
+  await setImmediate();
+  assert.deepEqual(spoken, ["Same update", "Same update"]);
 });

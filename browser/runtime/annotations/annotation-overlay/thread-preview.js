@@ -238,7 +238,7 @@ import {
   showReturnTurn,
 } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { mountChrome,                 } from "../../readings/effect-root.js";
 import {
   resolveCard,
 
@@ -710,6 +710,7 @@ export function createThreadPreview({
     const at = focused(get);
     return (
       at !== null &&
+      preview !== null &&
       under(at, preview) &&
       Boolean(visibleOpener(get)) &&
       stopsBeside(get, preview, at, side).length === 0
@@ -764,10 +765,10 @@ export function createThreadPreview({
   };
   const isMoving = () => running !== null;
   const contentScrollH = () =>
-    previewList.scrollHeight + (session?.transcript?.scrollHeight ?? 0);
+    (previewList?.scrollHeight ?? 0) + (session?.transcript?.scrollHeight ?? 0);
   const cardMotion = {
     suspendForFit(roomH        ) {
-      if (!running) return;
+      if (!running || !preview) return;
       if (
         Math.abs(contentScrollH() - running.scrollH) <= 1 &&
         Math.abs(elementBorderFrame(preview).width - running.width) <= 1 &&
@@ -778,6 +779,7 @@ export function createThreadPreview({
     },
     play(card         , scaleY        , from         ) {
       clearMotion();
+      if (!preview || !face || !previewList) return;
       const toH = elementBorderFrame(face).height;
       const listH = elementBorderFrame(previewList).height;
       if (toH <= 0 || listH <= 0) return;
@@ -881,7 +883,7 @@ export function createThreadPreview({
     ),
   );
   function presentThread(input                    ) {
-    if (!input) return;
+    if (!input || !previewList) return;
     const { shown, context, title } = input;
     const active = session && session.threadKey === shown.threadKey ? session : null;
     if (!active) return;
@@ -897,7 +899,7 @@ export function createThreadPreview({
       () => {
         if (session !== active) return Promise.resolve();
         presentThread(readAtom(threadInputAtom));
-        return cardView.committed();
+        return cardView ? cardView.committed() : Promise.resolve();
       },
     );
     const candidate = active.held.prepare({
@@ -909,7 +911,9 @@ export function createThreadPreview({
     const view =
       active.view ??
       (active.view = new ThreadView(threadCommands, drawn, {
-        embedded: { committed: () => cardView.committed() },
+        embedded: {
+          committed: () => (cardView ? cardView.committed() : Promise.resolve()),
+        },
       }));
     view.setOutlets({
       line: () => ({
@@ -938,7 +942,7 @@ export function createThreadPreview({
     });
     Atom.batch(() => {
       view.present(drawn);
-      candidate.commit(cardView.committed());
+      candidate.commit(cardView ? cardView.committed() : Promise.resolve());
       activeViewAtom.set(view);
     });
   }
@@ -979,69 +983,14 @@ export function createThreadPreview({
 
   const host = document.createElement("div");
   host.className = "lf-margin-card-host";
-  const cardView = mountChrome(MarginCard, host, cardPropsAtom, {
-    keep: { standIns: [() => session?.view?.standIn() ?? null] },
-    onEmit: (event) => {
-      switch (event._tag) {
-        case "FadedOut":
-          disposeFadingView();
-          if (!previewOpen()) {
-            placementDriver.stop();
-            for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
-          }
-          invalidate(cardDrawn);
-          break;
-        case "EmittedThread":
-          if (session?.threadKey === event.threadKey) session.view?.heard(event.event);
-          break;
-        case "TypedInput":
-          cardMotion.cancel();
-          break;
-        case "FaceResized": {
-          const active = session;
-          if (
-            !active ||
-            !preview.hasAttribute("data-lf-thread-placement") ||
-            preview.hasAttribute("data-lf-carried") ||
-            cardMotion.active()
-          )
-            return;
-          placeNow(active, true);
-          break;
-        }
-        case "ReplyMoved":
-          scheduleThreadPreviewPosition();
-          break;
-        case "SurfaceDrawn":
-          invalidate(cardDrawn);
-          break;
-        case "GripReady":
-          carryPlaced = event.placed              ;
-          break;
-        case "GripDropped": {
-          const active = session;
-          if (!active) return;
-          if (event.box) {
-            active.width = event.box.width;
-            active.side.adopt({
-              box: event.box,
-              placement: { ...active.side.capture(), moved: true },
-            });
-          }
-          cardMotion.cancel();
-          placeThreadPreview();
-          break;
-        }
-      }
-    },
-  });
-
-  const preview = host.firstElementChild               ;
-  const face = preview.lastElementChild               ;
-  const previewList = face.firstElementChild               ;
+  let cardView                                       = null;
+  let preview                     = null;
+  let face                     = null;
+  let previewList                     = null;
+  let placementDriver                                              = null;
 
   const shadowReach = () => {
-    const style = getComputedStyle(preview);
+    const style = getComputedStyle(preview );
     const drop = Number.parseFloat(style.getPropertyValue("--lf-raise-3-drop")) || 0;
     const blur = Number.parseFloat(style.getPropertyValue("--lf-raise-3-blur")) || 0;
     return drop + 2 * blur;
@@ -1084,9 +1033,10 @@ export function createThreadPreview({
       title: "into the thread card",
       repeat: true,
       runFromCommandReference: false,
-      when: (get          ) => onOpener(get) && cardStops(get, preview).length > 0,
+      when: (get          ) =>
+        Boolean(preview) && onOpener(get) && cardStops(get, preview ).length > 0,
       run: () => {
-        const [target] = tabStops(preview);
+        const [target] = preview ? tabStops(preview) : [];
         if (target) focusDestination(target, "step");
       },
     },
@@ -1101,10 +1051,13 @@ export function createThreadPreview({
         const target = onOpener(get) ? visibleOpener(get) : null;
         return (
           target !== null &&
+          preview !== null &&
           under(stopsBeside(get, chromeRoot, target, -1).at(-1), preview)
         );
       },
-      run: () => focusDestination(preview, "return"),
+      run: () => {
+        if (preview) focusDestination(preview, "return");
+      },
     },
   ];
 
@@ -1120,15 +1073,10 @@ export function createThreadPreview({
     );
   }
 
-  const placementDriver = floatingPlacement({
-    floating: preview,
-    update: () => scheduleThreadPreviewPosition(),
-  });
-
   // A placement lands in the microtasks after the Effect UI draw commits, before paint.
   const placedThreadPreview = (active                  ) => {
     active.positionResult ??= Promise.withResolvers();
-    void cardView.committed().then(() => {
+    void (cardView?.committed() ?? Promise.resolve()).then(() => {
       if (session === active) placeNow(active);
     });
     return active.positionResult.promise;
@@ -1142,6 +1090,8 @@ export function createThreadPreview({
     const active = session;
     if (
       !active ||
+      !preview ||
+      !placementDriver ||
       preview.hasAttribute("data-lf-carried") ||
       !placementDriver.resized()
     )
@@ -1155,11 +1105,11 @@ export function createThreadPreview({
     active                  ,
     clearHeightCap = false,
   ) {
-    placementDriver.supersede();
+    placementDriver?.supersede();
     cancelRender(active.positionFrame);
     active.positionFrame = 0;
     active.side.forget();
-    if (clearHeightCap) preview.style.removeProperty("max-height");
+    if (clearHeightCap) preview?.style.removeProperty("max-height");
     if (active === session) cardAway.set(false);
   }
   function retireSession({ disposeView = true }                            = {}) {
@@ -1169,7 +1119,7 @@ export function createThreadPreview({
     if (!active) return;
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
-    placementDriver.supersede();
+    placementDriver?.supersede();
     active.end?.stop();
     active.held?.dispose();
     if (disposeView) {
@@ -1178,7 +1128,7 @@ export function createThreadPreview({
       disposeFadingView();
       fadingView = active.view;
     }
-    preview.style.removeProperty("visibility");
+    preview?.style.removeProperty("visibility");
   }
 
   function keptLine(side      ) {
@@ -1201,7 +1151,7 @@ export function createThreadPreview({
 
   const underReply = () =>
     previewList
-      .querySelector(".lf-thread-reply .lf-compose-field")
+      ?.querySelector(".lf-thread-reply .lf-compose-field")
       ?.getBoundingClientRect().height ?? 0;
 
   function endNewsMoves(active                  ) {
@@ -1225,22 +1175,23 @@ export function createThreadPreview({
     delivered         ,
     ownLine         ,
   ) {
-    if (delivered && preview.style.getPropertyValue("width") !== layoutPx(room)) {
+    const cardEl = preview ;
+    if (delivered && cardEl.style.getPropertyValue("width") !== layoutPx(room)) {
       scheduleThreadPreviewPosition();
-      return preview.getBoundingClientRect().height;
+      return cardEl.getBoundingClientRect().height;
     }
-    preview.style.setProperty("width", layoutPx(room));
+    cardEl.style.setProperty("width", layoutPx(room));
     const transcript = active.transcript;
-    const height = elementBorderFrame(preview).height;
+    const height = elementBorderFrame(cardEl).height;
     if (reading?.keepTop && transcript)
       cap = Math.min(
         cap,
         height + Math.max(0, scrollLimit(transcript) - reading.scroll),
       );
-    const worn = parseFloat(preview.style.getPropertyValue("max-height"));
+    const worn = parseFloat(cardEl.style.getPropertyValue("max-height"));
     const scrolls = (box                ) =>
       Boolean(box && box.scrollHeight > box.clientHeight + 0.5);
-    const overflow = [transcript, ...previewList.querySelectorAll(REPLY_BOX)].some(
+    const overflow = [transcript, ...previewList .querySelectorAll(REPLY_BOX)].some(
       scrolls,
     );
     const fits = !(worn >= 0) || cap < height - 0.5 || (overflow && cap > height + 0.5);
@@ -1256,7 +1207,7 @@ export function createThreadPreview({
     if (delivered) {
       if (fits || shares) scheduleThreadPreviewPosition();
     } else {
-      if (fits) preview.style.setProperty("max-height", layoutPx(cap));
+      if (fits) cardEl.style.setProperty("max-height", layoutPx(cap));
       if (shares)
         transcript?.style.setProperty(
           "max-height",
@@ -1269,7 +1220,7 @@ export function createThreadPreview({
       // post-paint ResizeObserver delivery does not pull a first-unread landing to the end.
       active.end?.check();
     }
-    return preview.getBoundingClientRect().height;
+    return cardEl.getBoundingClientRect().height;
   }
 
   function showArrival(
@@ -1341,19 +1292,30 @@ export function createThreadPreview({
     const active = session;
     const shown = readAtom(shownCardAtom);
     const control = openerControl(readAtom);
-    if (!active || !shown || active.threadKey !== shown.threadKey || !control)
+    const cardEl = preview;
+    const listEl = previewList;
+    const driver = placementDriver;
+    if (
+      !active ||
+      !shown ||
+      active.threadKey !== shown.threadKey ||
+      !control ||
+      !cardEl ||
+      !listEl ||
+      !driver
+    )
       return false;
     const { entry } = shown;
     const thread = shown.item.thread;
-    const placement = placementDriver.begin();
+    const placement = driver.begin();
     let reading                 = null;
     const stillCurrent = () =>
       session === active &&
-      placementDriver.current(placement) &&
+      driver.current(placement) &&
       Boolean(openerControl(readAtom));
     const { element, place } = threadCardPlace(entry, thread, control);
     const watch = (ui                                        ) =>
-      placementDriver.watch(
+      driver.watch(
         element,
         {
           contextElement: element,
@@ -1374,9 +1336,9 @@ export function createThreadPreview({
       );
     if (!place) {
       const withhold = () => {
-        if (preview.style.visibility !== "hidden") {
-          active.withheldFocus = holdFocus(preview);
-          preview.style.visibility = "hidden";
+        if (cardEl.style.visibility !== "hidden") {
+          active.withheldFocus = holdFocus(cardEl);
+          cardEl.style.visibility = "hidden";
         }
         cardAway.set(true);
         void floatingUi().then((ui) => stillCurrent() && watch(ui));
@@ -1457,8 +1419,8 @@ export function createThreadPreview({
               active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
             const outgrown = () =>
               !held.writing &&
-              standsTall(preview.querySelectorAll(".lf-msg-text:not([hidden] *)"));
-            const stoodNarrow = Math.abs(preview.offsetWidth - narrow) < 0.5;
+              standsTall(cardEl.querySelectorAll(".lf-msg-text:not([hidden] *)"));
+            const stoodNarrow = Math.abs(cardEl.offsetWidth - narrow) < 0.5;
             if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
             const measure = () =>
               measureThreadCard(
@@ -1509,7 +1471,7 @@ export function createThreadPreview({
           rises,
         });
         watch(ui);
-        return placementDriver.position(
+        return driver.position(
           ui.computePosition,
           commentReference(place, reference),
           { placement, middleware },
@@ -1526,12 +1488,12 @@ export function createThreadPreview({
         if (anew) active.followed = true;
         const region = boundary.cut;
         const reach = region ? shadowReach() : 0;
-        placementDriver.stand(position);
+        driver.stand(position);
         carryPlaced?.();
-        keeps(preview, "data-lf-thread-placement", THREAD_SIDES[side]);
-        const card = placementDriver.clientBox(position);
+        keeps(cardEl, "data-lf-thread-placement", THREAD_SIDES[side]);
+        const card = driver.clientBox(position);
         if (anew && active.sent) cardMotion.play(card, scale.y, active.sent.field);
-        preview.style.removeProperty("visibility");
+        cardEl.style.removeProperty("visibility");
         if (region) {
           const cuts = {
             "--lf-cut-top": (region.top - card.top) / scale.y,
@@ -1540,20 +1502,20 @@ export function createThreadPreview({
             "--lf-cut-left": (region.left - card.left) / scale.x,
           };
           for (const [edge, cut] of Object.entries(cuts))
-            preview.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
-        } else for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
+            cardEl.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
+        } else for (const edge of CUT_EDGES) cardEl.style.removeProperty(edge);
         active.withheldFocus?.();
         active.withheldFocus = null;
         cardAway.set(card.bottom <= boundary.top || card.top >= boundary.bottom);
         if (!active.view?.answering)
-          keepThreadLanding(previewList.querySelector(".lf-page-thread"));
-        const placedFor = elementBorderFrame(face).height;
+          keepThreadLanding(listEl.querySelector(".lf-page-thread"));
+        const placedFor = elementBorderFrame(face ).height;
         void active.view?.settled().then(() => {
           if (
             stillCurrent() &&
-            !preview.hasAttribute("data-lf-carried") &&
+            !cardEl.hasAttribute("data-lf-carried") &&
             !cardMotion.active() &&
-            Math.abs(elementBorderFrame(face).height - placedFor) > 0.5
+            Math.abs(elementBorderFrame(face ).height - placedFor) > 0.5
           )
             placeNow(active, true);
         });
@@ -1569,7 +1531,7 @@ export function createThreadPreview({
 
   function scheduleThreadPreviewPosition() {
     const active = session;
-    if (!active || active.positionFrame || preview.hasAttribute("data-lf-carried"))
+    if (!active || active.positionFrame || preview?.hasAttribute("data-lf-carried"))
       return;
     active.positionFrame = nextRender(() => {
       active.positionFrame = 0;
@@ -1604,8 +1566,8 @@ export function createThreadPreview({
     };
     session = created;
     cardAway.set(false);
-    preview.style.removeProperty("width");
-    preview.style.removeProperty("max-height");
+    preview?.style.removeProperty("width");
+    preview?.style.removeProperty("max-height");
     if (origin) created.side.adopt(origin);
     return created;
   }
@@ -1698,13 +1660,13 @@ export function createThreadPreview({
         forgetThreadPreviewPlacement(active, clearHeightCap);
     }
     cardIntent.set(next);
-    void cardView.committed().then(() => {
+    void (cardView?.committed() ?? Promise.resolve()).then(() => {
       if (session === active) placeThreadPreview();
     });
   }
 
   function focusThread() {
-    void cardView.send(MarginCardMessage.FocusThread());
+    void cardView?.send(MarginCardMessage.FocusThread());
   }
 
   function close() {
@@ -1720,6 +1682,7 @@ export function createThreadPreview({
   }
 
   function focusTarget(name        , { part = null }                        = {}) {
+    if (!previewList) return null;
     const id = threadIdNamed(name, readAtom(threadStateAtom));
     const thread = drawnThreadsWithId(previewList, id)[0];
     return thread ? threadFocusDestination(thread, { part, message: name }) : null;
@@ -1727,7 +1690,76 @@ export function createThreadPreview({
 
   function mount(onDismiss            ) {
     dismiss = onDismiss;
-    declareOffFlowSurface(preview, {
+    const view = mountChrome(MarginCard, host, cardPropsAtom, {
+      keep: { standIns: [() => session?.view?.standIn() ?? null] },
+      onEmit: (event) => {
+        switch (event._tag) {
+          case "FadedOut":
+            disposeFadingView();
+            if (!previewOpen()) {
+              placementDriver?.stop();
+              if (preview)
+                for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
+            }
+            invalidate(cardDrawn);
+            break;
+          case "EmittedThread":
+            if (session?.threadKey === event.threadKey)
+              session.view?.heard(event.event);
+            break;
+          case "TypedInput":
+            cardMotion.cancel();
+            break;
+          case "FaceResized": {
+            const active = session;
+            if (
+              !active ||
+              !preview?.hasAttribute("data-lf-thread-placement") ||
+              preview.hasAttribute("data-lf-carried") ||
+              cardMotion.active()
+            )
+              return;
+            placeNow(active, true);
+            break;
+          }
+          case "ReplyMoved":
+            scheduleThreadPreviewPosition();
+            break;
+          case "SurfaceDrawn":
+            invalidate(cardDrawn);
+            break;
+          case "GripReady":
+            carryPlaced = event.placed              ;
+            break;
+          case "GripDropped": {
+            const active = session;
+            if (!active) return;
+            if (event.box) {
+              active.width = event.box.width;
+              active.side.adopt({
+                box: event.box,
+                placement: { ...active.side.capture(), moved: true },
+              });
+            }
+            cardMotion.cancel();
+            placeThreadPreview();
+            break;
+          }
+        }
+      },
+    });
+    const cardEl = host.firstElementChild               ;
+    const cardFace = cardEl.lastElementChild               ;
+    const cardList = cardFace.firstElementChild               ;
+    cardView = view;
+    preview = cardEl;
+    face = cardFace;
+    previewList = cardList;
+    placementDriver = floatingPlacement({
+      floating: cardEl,
+      update: () => scheduleThreadPreviewPosition(),
+    });
+    declareOffFlowSurface(cardEl, {
       standing: standingThreadPreview,
       bringBack: (behavior) => {
         const shown = readAtom(shownCardAtom);
@@ -1742,7 +1774,9 @@ export function createThreadPreview({
   }
 
   return {
-    element: preview,
+    get element() {
+      return preview;
+    },
     isOpen: previewOpen,
     intent: () => cardIntent.peek(),
     preparing: () => Boolean(session?.preparing),
@@ -1753,7 +1787,7 @@ export function createThreadPreview({
     // (`threadAt`).
     accompanied: (get          ) => {
       const shown = get(shownCardAtom);
-      if (!shown || get(cardAway.atom)) return null;
+      if (!shown || !previewList || get(cardAway.atom)) return null;
       return (
         [...drawnThreadsWithId(previewList, shown.threadId)].find(
           (thread) => thread.getBoundingClientRect().height > 0,
@@ -1768,7 +1802,7 @@ export function createThreadPreview({
     place: () => placeThreadPreview(),
     schedulePosition: scheduleThreadPreviewPosition,
     focusTarget,
-    thread: () => previewList.querySelector             (".lf-page-thread"),
+    thread: () => previewList?.querySelector             (".lf-page-thread") ?? null,
     replying: () =>
       under(focused(readAtom), preview) &&
       Boolean(closestAcross(focused(readAtom), REPLY_BOX)),

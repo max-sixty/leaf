@@ -62,7 +62,8 @@
 
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
-import { raiseError } from "../../transport/errors.js";
+import { getService } from "../../base/document-context.js";
+import { Errors } from "../../transport/errors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 
 
@@ -148,7 +149,7 @@ export function createThreadAddress({
     return async () => {
       if (!intent()) return false;
       if (!threadNamed(id, readAtom(threadStateAtom))) {
-        raiseError(`Thread ${id} is unavailable`);
+        getService(Errors).raiseError(`Thread ${id} is unavailable`);
         return false;
       }
       // Where the user stands, moving no scroller: a passage the page no longer shows
@@ -178,7 +179,7 @@ export function createThreadAddress({
       if (!intent()) return null;
       const thread = threadNamed(id, readAtom(threadStateAtom));
       if (!thread) {
-        raiseError(`Thread ${id} is unavailable`);
+        getService(Errors).raiseError(`Thread ${id} is unavailable`);
         return null;
       }
       const reply =

@@ -21,6 +21,7 @@ async function bodySource(source) {
 
 // A Markdown body as the page draws it.
 async function drawnBody(source) {
+  await import("./boot.mjs");
   const { mountTree } = await import("./mount-tree.mjs");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
   const body = document.createElement("div");
@@ -727,6 +728,7 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
 });
 
 test("a Markdown body edited from a formula into plain code draws the code's words", async () => {
+  await import("./boot.mjs");
   const { mountTree } = await import("./mount-tree.mjs");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
   const body = document.createElement("div");

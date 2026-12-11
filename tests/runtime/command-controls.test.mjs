@@ -19,7 +19,12 @@ import {
   paintedReaching,
   saying,
 } from "../../browser/runtime/dom/keyboard/control-keys.js";
-import { liveEl } from "../../browser/runtime/transport/notifications.js";
+import { AtomRegistry, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
+import {
+  Notifications,
+  liveEl,
+} from "../../browser/runtime/transport/notifications.js";
 import {
   activeRows,
   checked,
@@ -2183,6 +2188,15 @@ test("a key is named beside a row only while its press would run the row", (t) =
   assert.equal(activeCommandBinding(readAtom, ["fixture.top"]), null);
   // A widget's announcement that gives the rows is heard with the same keys after its
   // words, read as the words are said.
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(
+    Layer.buildWithScope(Notifications.layer, scope).pipe(
+      Effect.provide(
+        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      ),
+    ),
+  );
+  t.after(() => Effect.runSync(Scope.close(scope, Exit.void)));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   window.dispatchEvent(
     new CustomEvent("lf-announce", { detail: { words: "Card grabbed", rows } }),

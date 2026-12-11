@@ -292,12 +292,37 @@ onUserInput((event) => {
 export const caretAtKey = (get: AtomRead, node: Element) =>
   get(keyCarets.atom)?.get(node) ?? null;
 
+// The runtime and its typing checks ask the same question of a control's role.
+// A select takes letters without being a text editor: they step its choice. An
+// option takes only the letters its list types ahead with (dom/keyboard/text-entry.js).
+const TYPED_INPUT_TYPES = new Set([
+  "text",
+  "search",
+  "url",
+  "tel",
+  "email",
+  "password",
+  "number",
+  "date",
+  "time",
+  "datetime-local",
+  "month",
+  "week",
+]);
+
 // Where a printed key becomes text in the box.
-export const typesText = inputs.typesText;
+export const typesText = (node: EventTarget | null | undefined) =>
+  isElement(node) &&
+  (node.matches(TEXT_BOX) ||
+    node.getAttribute("role") === "textbox" ||
+    node.getAttribute("role") === "searchbox" ||
+    (isHTML(node) && node.isContentEditable) ||
+    (isHTML(node, "input") && TYPED_INPUT_TYPES.has(node.type)));
 
 // Where a printed key is the control's: a text box, or a select, whose letters step its
 // choice.
-export const takesLetters = inputs.takesLetters;
+export const takesLetters = (node: EventTarget | null | undefined) =>
+  typesText(node) || (isElement(node) && node.localName === "select");
 
 // Radio, range and select controls own their arrow navigation before a containing
 // widget. Custom controls expose the same role at their focused element as the native

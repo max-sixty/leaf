@@ -18,12 +18,8 @@ import { actionName } from "../lib/icon-paths.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
-import {
-  dismissError,
-  dismissErrors,
-  errorsAtom,
-  seeErrors,
-} from "../transport/errors.js";
+import { getService } from "../base/document-context.js";
+import { Errors, errorsAtom } from "../transport/errors.js";
 
 
 
@@ -341,7 +337,7 @@ export function createMenuController({
     switch (event._tag) {
       case "PressedErrors":
         open({ view: "errors", errors: readAtom(errorsAtom) });
-        seeErrors();
+        getService(Errors).seeErrors();
         return;
       case "PressedGroup": {
         const group = GROUPS.find((candidate) => candidate.name === event.name);
@@ -454,8 +450,8 @@ export function createMenuController({
     }
     const { id } = event;
     replaceErrorsRoute(id);
-    if (id === null) dismissErrors();
-    else dismissError(id);
+    if (id === null) getService(Errors).dismissErrors();
+    else getService(Errors).dismissError(id);
   }
 
   return {

@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 
 import {
   activityFacts,
@@ -16,7 +17,8 @@ import {
   statusModel,
 } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { tickClock } from "/runtime/state/presence.js";
+import { Presence } from "/runtime/state/presence.js";
+import { getService } from "/runtime/base/document-context.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`activity.py`): the agent at
@@ -57,7 +59,7 @@ const said = (activity) => {
 // Each test at `NOW`, which the clock reads at its tick.
 test.beforeEach((t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  return tickClock((message) => {
+  return getService(Presence).tickClock((message) => {
     throw new Error(message);
   });
 });

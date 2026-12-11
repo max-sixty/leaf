@@ -26,7 +26,8 @@
    reach the page's existing asynchronous error channel. */
 import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
-import { reportPageError } from "../../transport/layer-client.js";
+import { LayerClient } from "../../transport/layer-client.js";
+import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
@@ -315,7 +316,9 @@ export function createThreadPresentation({
       void replyHold
         .finish(restorePlace)
         .then(returnToPage)
-        .catch((error) => reportPageError(error, `Reply continuation failed`));
+        .catch((error) =>
+          getService(LayerClient).reportPageError(error, `Reply continuation failed`),
+        );
       yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
     }).pipe(
       Effect.onError((cause) =>

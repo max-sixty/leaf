@@ -23,6 +23,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  Layer,
   Mount,
   Option,
   Query,
@@ -33,13 +34,13 @@ import {
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
 import { callbackRef, contents, elementRef, noop } from "../lib/effect-helpers.js";
-import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
+import { offlineInteractive, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
 import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
-import { requestJson, sessionIsActive } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -128,15 +129,21 @@ class InspectSource extends Query.Service               ()(
   },
 ) {}
 
-const inspectSource = InspectSource.toLayer(({ revision }) =>
-  Effect.tryPromise({
-    try: (signal) =>
-      requestJson              (
-        pageUrl(`api/inspect?revision=${revision}`),
-        { signal },
-        "Page diagnostics",
-      ),
-    catch: (error) => `Source inspection unavailable: ${describeFailure(error)}`,
+const inspectSource = InspectSource.toLayer(
+  Effect.gen(function* () {
+    const layerClient = yield* LayerClient;
+    return ({ revision }) =>
+      layerClient
+        .requestJsonEffect              (
+          layerClient.pageUrl(`api/inspect?revision=${revision}`),
+          {},
+          "Page diagnostics",
+        )
+        .pipe(
+          Effect.mapError(
+            (error) => `Source inspection unavailable: ${describeFailure(error)}`,
+          ),
+        );
   }),
 );
 
@@ -196,47 +203,55 @@ const ReportRef = Html.ref("PageInspection.report", "pre");
 // The whole report's id, which the head's copy copies from.
 const REPORT = "lf-inspection-report";
 
-export const CaptureOpening = Command.make(
+export class CaptureOpening extends Command.Service                ()(
   "CaptureOpening",
-  { args: { intent: IntentSchema } },
-  ({ intent }) =>
-    Effect.promise(async () => {
-      const resolver = offlineInteractive
-        ? null
-        : await import("/checks/locate.js").catch(() => null);
-      const view = await readCurrentUserView();
-      if (!intent()) return PageInspectionMessage.CaptureCancelled();
-      const located = new Map                               ();
-      if (resolver && "checks" in view && view.checks) {
-        const { checks, layout } = view.checks.reading;
-        for (const observation of [
-          ...checks.overflowing_regions,
-          ...checks.scrollbar_clearance,
-          ...checks.shrunk_labels.drawings,
-          ...layout.arrangement,
-        ]) {
-          const target = resolver.resolvePlace(observation.place);
-          if (target) located.set(observation, new WeakRef(target));
+  { args: { intent: IntentSchema }, success: PageInspectionMessage },
+) {}
+
+const captureOpeningLayer = CaptureOpening.toLayer(
+  Effect.gen(function* () {
+    const layerClient = yield* LayerClient;
+    return ({ intent }) =>
+      Effect.promise(async () => {
+        const resolver = offlineInteractive
+          ? null
+          : await import("/checks/locate.js").catch(() => null);
+        const view = await readCurrentUserView();
+        if (!intent()) return PageInspectionMessage.CaptureCancelled();
+        const located = new Map                               ();
+        if (resolver && "checks" in view && view.checks) {
+          const { checks, layout } = view.checks.reading;
+          for (const observation of [
+            ...checks.overflowing_regions,
+            ...checks.scrollbar_clearance,
+            ...checks.shrunk_labels.drawings,
+            ...layout.arrangement,
+          ]) {
+            const target = resolver.resolvePlace(observation.place);
+            if (target) located.set(observation, new WeakRef(target));
+          }
         }
-      }
-      const available =
-        !offlineInteractive && sessionIsActive() && Number.isInteger(view.revision);
-      const identity                = pageControls()
-        .filter((entry) => entry.copies)
-        .map((entry) => ({
-          label: capitalized(entry.label),
-          copies: entry.copies,
-          title: entry.title ?? "",
-        }));
-      return PageInspectionMessage.Captured({
-        opening: {
-          identity,
-          view,
-          revision: available ? view.revision : null,
-          located,
-        },
+        const available =
+          !offlineInteractive &&
+          layerClient.sessionIsActive() &&
+          Number.isInteger(view.revision);
+        const identity                = pageControls()
+          .filter((entry) => entry.copies)
+          .map((entry) => ({
+            label: capitalized(entry.label),
+            copies: entry.copies,
+            title: entry.title ?? "",
+          }));
+        return PageInspectionMessage.Captured({
+          opening: {
+            identity,
+            view,
+            revision: available ? view.revision : null,
+            located,
+          },
+        });
       });
-    }),
+  }),
 );
 
 export const CloseDialog = Command.make(
@@ -757,7 +772,10 @@ export const PageInspectionNoDeps = Html.component({
   },
 });
 
-export const PageInspection = Component.provide(PageInspectionNoDeps, inspectSource);
+export const PageInspection = Component.provide(
+  PageInspectionNoDeps,
+  Layer.merge(inspectSource, captureOpeningLayer),
+);
 
 // ---------------------------------------------------------------------------
 // The dialog's native modal layer

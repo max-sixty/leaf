@@ -6,6 +6,7 @@
    named for the widget. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -14,12 +15,21 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { reportCarried, reportPageError } =
-  await import("/runtime/transport/layer-client.js");
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { InteractionLog } from "/runtime/transport/interaction-log.js";
+import { LayerClient } from "/runtime/transport/layer-client.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+import { coreServicesLayer } from "/runtime/document-root.js";
 const { failSoft } = await import("/runtime/lib/failure.js");
 
 let flushReports;
+let layerClient;
 test.beforeEach((t) => {
+  t.after(provideDocumentLayer(document, coreServicesLayer));
+  layerClient = getService(LayerClient);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   flushReports = () => t.mock.timers.tick(0);
 });
@@ -41,9 +51,9 @@ test("a carried fault its producer reported is not reported again", () => {
   const fault = new Error("paint broke");
   assert.deepEqual(
     reported(() => {
-      reportPageError(fault, "Presentation failed");
-      reportCarried(fault, "State presentation failed");
-      reportCarried(fault, "read failed");
+      layerClient.reportPageError(fault, "Presentation failed");
+      layerClient.reportCarried(fault, "State presentation failed");
+      layerClient.reportCarried(fault, "read failed");
     }),
     ["leaf: Presentation failed: paint broke"],
   );
@@ -52,8 +62,26 @@ test("a carried fault its producer reported is not reported again", () => {
 test("a carried fault no producer saw is reported by its consumer", () => {
   const fault = new SyntaxError("Unexpected token");
   assert.deepEqual(
-    reported(() => reportCarried(fault, "read failed")),
+    reported(() => layerClient.reportCarried(fault, "read failed")),
     ["leaf: read failed: Unexpected token"],
+  );
+});
+
+test("documentRuntime defect labels reach LayerClient without double reporting", () => {
+  const presentation = new Error("paint failed");
+  const versioned = new Error("bad baseline");
+  const unnamed = new Error("fiber crashed");
+  assert.deepEqual(
+    reported(() => {
+      documentRuntime.reportDefect(presentation, "Presentation failed");
+      documentRuntime.fork(Effect.die(versioned), "version comparison");
+      documentRuntime.reportDefect(unnamed);
+    }),
+    [
+      "leaf: Presentation failed: paint failed",
+      "leaf: version comparison: bad baseline",
+      "leaf: runtime fiber failed: fiber crashed",
+    ],
   );
 });
 
@@ -79,8 +107,8 @@ test("owners sharing one exception each report it", () => {
   const fault = new Error("grammar failed to load");
   assert.deepEqual(
     reported(() => {
-      reportPageError(fault, "<lf-code first>");
-      reportPageError(fault, "<lf-code second>");
+      layerClient.reportPageError(fault, "<lf-code first>");
+      layerClient.reportPageError(fault, "<lf-code second>");
     }),
     [
       "leaf: <lf-code first>: grammar failed to load",
@@ -92,8 +120,8 @@ test("owners sharing one exception each report it", () => {
 test("a primitive reason stands for itself by its text", () => {
   assert.deepEqual(
     reported(() => {
-      reportPageError("boom", "Presentation failed");
-      reportCarried("boom", "read failed");
+      layerClient.reportPageError("boom", "Presentation failed");
+      layerClient.reportCarried("boom", "read failed");
     }),
     ["leaf: Presentation failed: boom"],
   );
@@ -164,8 +192,9 @@ test("a departing document holds its faults until it stays, and drops them as it
   // A fault then waits, once however often it repeats. Neither a wheel turn nor the
   // document's own first pageshow says the reader stayed.
   leave();
-  reportPageError(new Error("load a download aborted"));
-  for (let poll = 0; poll < 100; poll++) reportPageError(new Error("read failed"));
+  layerClient.reportPageError(new Error("load a download aborted"));
+  for (let poll = 0; poll < 100; poll++)
+    layerClient.reportPageError(new Error("read failed"));
   startupFault("startup a download aborted");
   window.dispatchEvent(new Event("wheel"));
   window.dispatchEvent(new Event("pageshow"));
@@ -181,11 +210,11 @@ test("a departing document holds its faults until it stays, and drops them as it
   errors.length = faults.length = 0;
   // A departure drops what waited with it.
   leave();
-  reportPageError(new Error("departing fetch canceled"));
+  layerClient.reportPageError(new Error("departing fetch canceled"));
   startupFault("departing startup canceled");
   window.dispatchEvent(new Event("pageswap"));
   window.dispatchEvent(new Event("keydown"));
-  reportPageError(new Error("swapped document canceled"));
+  layerClient.reportPageError(new Error("swapped document canceled"));
   flushReports();
   assert.equal(errors.length, 0);
   assert.deepEqual(faults, []);
@@ -193,7 +222,7 @@ test("a departing document holds its faults until it stays, and drops them as it
   // Iframe removal may reject a fetch before pagehide ends the lifetime. The
   // report must read the departure after the native removal has finished.
   window.dispatchEvent(returning());
-  reportPageError(new Error("hidden document canceled"));
+  layerClient.reportPageError(new Error("hidden document canceled"));
   startupFault("hidden startup canceled");
   window.dispatchEvent(new Event("pagehide"));
   flushReports();
@@ -202,16 +231,115 @@ test("a departing document holds its faults until it stays, and drops them as it
   // A queued report can be frozen with the page and resume after BFCache restores
   // it. It still belongs to the lifetime that departed, unlike a new fault.
   window.dispatchEvent(returning());
-  reportPageError(new Error("frozen cancellation"));
+  layerClient.reportPageError(new Error("frozen cancellation"));
   window.dispatchEvent(new Event("pagehide"));
   window.dispatchEvent(returning());
   flushReports();
   assert.deepEqual(errors, []);
   // BFCache restores this realm, including its original error listeners.
-  reportPageError(new Error("restored real fault"));
+  layerClient.reportPageError(new Error("restored real fault"));
   startupFault("restored startup fault");
   flushReports();
   assert.match(errors[0], /restored real fault/);
   assert.deepEqual(faults, ["restored startup fault"]);
   assert.equal(root.dataset.lfStartupError, "restored startup fault");
+});
+
+test("a throwing session-activation listener is reported without discarding admitResponse", (t) => {
+  const served = document.createElement("script");
+  served.dataset.lfRuntime = "";
+  served.dataset.lfServer = "";
+  served.dataset.lfRelease = "r1";
+  document.head.append(served);
+  t.after(() => served.remove());
+  t.after(
+    provideDocumentLayer(
+      document,
+      LayerClient.layer.pipe(
+        Layer.provideMerge(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+      ),
+    ),
+  );
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  const releaseClient = getService(LayerClient);
+  t.after(
+    releaseClient.onSessionActive(() => {
+      throw new Error("activation boom");
+    }),
+  );
+
+  let admitted = false;
+  const lines = reported(() => {
+    admitted = releaseClient.admitResponse(
+      new Response(null, {
+        status: 200,
+        headers: { "Leaf-Release": "r1", "Leaf-Session": "active" },
+      }),
+    );
+  });
+  assert.equal(admitted, true);
+  assert.deepEqual(lines, [
+    "leaf: Session activation listener failed: activation boom",
+  ]);
+});
+
+test("a dying background service fiber (`Notifications.announce`) reaches reportDefect and LayerClient", async (t) => {
+  const fault = new Error("announce boom");
+  const lines = [];
+  const originalError = console.error;
+  console.error = (line) => {
+    const first = String(line).split("\n")[0];
+    if (first.startsWith("leaf:")) lines.push(first);
+  };
+  t.after(() => {
+    console.error = originalError;
+  });
+
+  getService(Notifications).announce(() => {
+    throw fault;
+  });
+  t.mock.timers.tick(30);
+  await setImmediate();
+  t.mock.timers.tick(0);
+  assert.deepEqual(lines, ["leaf: runtime fiber failed: announce boom"]);
+});
+
+test("InteractionLog pagehide keepalive uses onlyIfMissing so a repeat pagehide does not abort the first closeout request", async (t) => {
+  t.after(
+    provideDocumentLayer(
+      document,
+      InteractionLog.layer.pipe(
+        Layer.provideMerge(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+      ),
+    ),
+  );
+  const priorFetch = globalThis.fetch;
+  const keepalives = [];
+  globalThis.fetch = (url, init = {}) => {
+    if (String(url).endsWith("/api/interaction") && init.keepalive) {
+      const pending = Promise.withResolvers();
+      keepalives.push({ signal: init.signal, resolve: pending.resolve });
+      return pending.promise;
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  t.after(() => {
+    globalThis.fetch = priorFetch;
+    for (const req of keepalives) req.resolve(new Response(null, { status: 204 }));
+  });
+
+  getService(InteractionLog).record("click", {});
+  window.dispatchEvent(new Event("pagehide"));
+  await setImmediate();
+  assert.equal(keepalives.length, 1);
+  assert.equal(keepalives[0].signal?.aborted, false);
+
+  // After a BFCache restore, a second pagehide while the first closeout request is still
+  // running leaves the in-flight keepalive intact rather than aborting its request scope.
+  window.dispatchEvent(new Event("pagehide"));
+  await setImmediate();
+  assert.equal(keepalives[0].signal?.aborted, false);
+  assert.equal(keepalives.length, 1);
 });

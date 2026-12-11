@@ -9,11 +9,10 @@ type ControlState =
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
-  typesText(node: EventTarget | null | undefined): boolean;
-  takesLetters(node: EventTarget | null | undefined): boolean;
-  /** The state a reload carries for a control, and puts back (base/document-inputs.js). */
+  holdsTick(node: Element): node is HTMLInputElement;
+  holdsValue(node: Element): node is HTMLElement & { value: string };
+  /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
-  putControlState(node: Element, state: ControlState): void;
   readonly count: number;
   readonly away: number;
   readonly entered: number;
@@ -70,7 +69,6 @@ type LeafActionRole =
 
 /** Root-state writers required by bootstrap before runtime modules load. */
 interface LeafRootState {
-  keeps(node: Element | null | undefined, name: string, value: unknown): void;
   setRuntimeRootAttribute(node: Element, name: string, value: unknown): void;
   setRuntimeRootStyle(
     node: ElementCSSInlineStyle,
@@ -106,7 +104,6 @@ interface Window {
   lfStorage: {
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
-    userStore: LeafStore;
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
     readonly handoff: object | null;
     /** The carried record of the control of the page's own the handoff puts focus back

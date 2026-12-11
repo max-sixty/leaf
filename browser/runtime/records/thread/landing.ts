@@ -36,7 +36,8 @@ import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
 import { restoresDiscardIn } from "../draft-delivery.js";
-import { notice } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
+import { Notifications } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import {
   selectionAtom,
@@ -286,7 +287,7 @@ export function declareThreadKeys(threadHere: (get: AtomRead) => Element | null)
               reopen.isConnected && reopenControl(threadHere(get)) === reopen,
             );
           };
-          notice("Already resolved", {
+          getService(Notifications).notice("Already resolved", {
             stands,
             press: {
               action: "reopen",

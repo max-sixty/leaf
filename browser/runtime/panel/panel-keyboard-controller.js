@@ -39,7 +39,8 @@ import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { agentName } from "../state/semantic-state.js";
-import { announce } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -301,7 +302,7 @@ export function createPanelKeyboardController({
   const foldPanel = () => {
     const folding = chromeRest.read(readAtom) !== "mark";
     setRest(folding ? "mark" : "row");
-    announce(folding ? "Folded to the leaf" : "Unfolded");
+    getService(Notifications).announce(folding ? "Folded to the leaf" : "Unfolded");
   };
   pageCommand({
     id: FOLD,
@@ -454,7 +455,7 @@ export function createPanelKeyboardController({
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");
-    announce("Folded to the leaf");
+    getService(Notifications).announce("Folded to the leaf");
   }
   onCurrentLocation((node, cause) => {
     if (!node || cause === "drop" || renderedUnder(node, host)) return;

@@ -11,7 +11,8 @@
  * also names the stop it stands on (`target`, its owner's key), so a list that shows
  * the walk's items, as On Me does, can mark the one the walk is at. */
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { setNoticeContext } from "../../transport/notifications.js";
+import { Notifications } from "../../transport/notifications.js";
+import { getService } from "../../base/document-context.js";
 import { walkPosition } from "../../records/walk-position.js";
 import { word, type Scope } from "../../dom/keyboard/bindings.js";
 import { innermostStance } from "../../dom/keyboard/dispatch.js";
@@ -45,6 +46,6 @@ export function paintStatusContext(goToStatus: () => string | null) {
     walk: position ? Object.freeze(position) : null,
     stance: stanceWords(readAtom, innermostStance(readAtom)?.scope),
   });
-  setNoticeContext(Boolean(goTo));
+  getService(Notifications).setNoticeContext(Boolean(goTo));
   context.set(next);
 }

@@ -7,16 +7,12 @@
 
    Each service runs in the task of the input that asked. */
 import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
-import {
-  CommandDispatch,
-  getService,
-  PageNavigation,
-  ThreadActions,
-} from "./app-services.js";
+import { CommandDispatch, PageNavigation, ThreadActions } from "./app-services.js";
+import { documentContextFor } from "../base/document-context.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
-import { announce } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
@@ -216,17 +212,25 @@ const requested =    (asked                  ) =>
 
 // Shared command services that depend on no host element.
 const sharedServicesLayer = Layer.mergeAll(
-  Announce.toLayer(({ words }) =>
-    Effect.sync(() => {
-      announce(words);
+  Announce.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      return ({ words }) =>
+        Effect.sync(() => {
+          notifications.announce(words);
+        });
     }),
   ),
-  OpenThread.toLayer(({ thread, part, message }) =>
-    Effect.sync(() => {
-      void getService(ThreadActions).threadActions.open(
-        thread,
-        message !== undefined ? { message } : { part: part ?? "thread" },
-      );
+  OpenThread.toLayer(
+    Effect.gen(function* () {
+      const threads = yield* ThreadActions;
+      return ({ thread, part, message }) =>
+        Effect.sync(() => {
+          void threads.threadActions.open(
+            thread,
+            message !== undefined ? { message } : { part: part ?? "thread" },
+          );
+        });
     }),
   ),
   Generate.toLayer(({ input, instructions, schema }) =>
@@ -256,116 +260,146 @@ const sharedServicesLayer = Layer.mergeAll(
 export const leafServicesLayer = (
   identity                ,
   host                       ,
-)                            => {
+
+
+
+
+) => {
   const liveHost = ()                 => host?.() ?? null;
   const scopedFrom = ()                 =>
     identity.scope.kind === "page" ? null : liveHost();
   return Layer.mergeAll(
     sharedServicesLayer,
-    ComposeThread.toLayer(({ datum }) =>
-      Effect.sync(() => {
-        const el = liveHost();
-        if (!el) return;
-        getService(ThreadActions, el.ownerDocument).composeThread(el, datum);
+    ComposeThread.toLayer(
+      Effect.gen(function* () {
+        const threads = yield* ThreadActions;
+        return ({ datum }) =>
+          Effect.sync(() => {
+            const el = liveHost();
+            if (!el) return;
+            threads.composeThread(el, datum);
+          });
       }),
     ),
-    ThreadAction.toLayer(({ action }) =>
-      delivered(() => {
-        if (offlineInteractive) return null;
-        const threads = getService(ThreadActions);
-        switch (action.kind) {
-          case "start": {
-            let anchor = action.anchor                      ;
-            if (!anchor && action.datum !== undefined) {
-              const el = liveHost();
-              if (!el) return null;
-              const resolved = datumAnchorFor(el, action.datum);
-              if (!resolved) return null;
-              anchor = resolved;
+    ThreadAction.toLayer(
+      Effect.gen(function* () {
+        const threads = yield* ThreadActions;
+        return ({ action }) =>
+          delivered(() => {
+            if (offlineInteractive) return null;
+            switch (action.kind) {
+              case "start": {
+                let anchor = action.anchor                      ;
+                if (!anchor && action.datum !== undefined) {
+                  const el = liveHost();
+                  if (!el) return null;
+                  const resolved = datumAnchorFor(el, action.datum);
+                  if (!resolved) return null;
+                  anchor = resolved;
+                }
+                return threads.startThread({
+                  text: action.text,
+                  ...(anchor && { anchor }),
+                })?.delivery;
+              }
+              case "reply":
+                return threads.threadActions.reply(
+                  action.thread,
+                  action.text,
+                  action.attempt ? { attempt: action.attempt } : {},
+                );
+              case "edit":
+                return threads.threadActions.edit(
+                  action.thread,
+                  action.message,
+                  action.text,
+                  {
+                    base: action.base,
+                    ...(action.attempt && { attempt: action.attempt }),
+                  },
+                );
+              case "resolve":
+                return threads.threadActions.setResolved(
+                  action.thread,
+                  action.resolved,
+                );
+              case "react":
+                return threads.threadActions.setReaction(
+                  action.thread,
+                  action.message,
+                  action.emoji,
+                  action.on,
+                );
             }
-            return threads.startThread({
-              text: action.text,
-              ...(anchor && { anchor }),
-            })?.delivery;
-          }
-          case "reply":
-            return threads.threadActions.reply(
-              action.thread,
-              action.text,
-              action.attempt ? { attempt: action.attempt } : {},
-            );
-          case "edit":
-            return threads.threadActions.edit(
-              action.thread,
-              action.message,
-              action.text,
-              {
-                base: action.base,
-                ...(action.attempt && { attempt: action.attempt }),
-              },
-            );
-          case "resolve":
-            return threads.threadActions.setResolved(action.thread, action.resolved);
-          case "react":
-            return threads.threadActions.setReaction(
-              action.thread,
-              action.message,
-              action.emoji,
-              action.on,
-            );
-        }
+          });
       }),
     ),
-    RecordAction.toLayer((action) => {
-      const dispatch = () => {
-        if (!identity.id) return null;
-        return getService(CommandDispatch).recordWidgetAction(
-          identity,
-          stripUndefined(action)                                                      ,
-        );
-      };
-      const { attempt } = action;
-      if (attempt === undefined) return delivered(dispatch);
-      // The send claims the generation only while the draft still holds it; after a
-      // refusal, the words it gives back are that generation again.
-      return Effect.promise(async () => {
-        if (!identity.id) return "unrecorded"         ;
-        const ctx = widgetDraft(identity.id, action.verb);
-        const holds = () => loadDraft(ctx)?.attempt === attempt;
-        if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
-        return holds() ? ("refused"         ) : ("unrecorded"         );
-      });
-    }),
-    TakeBack.toLayer((args) =>
-      delivered(() => {
-        if (!identity.id) return null;
-        return getService(CommandDispatch).takeBackWidgetAction(
-          identity,
-          stripUndefined(args)                                                        ,
-        );
+    RecordAction.toLayer(
+      Effect.gen(function* () {
+        const commandDispatch = yield* CommandDispatch;
+        return (action) => {
+          const dispatch = () => {
+            if (!identity.id) return null;
+            return commandDispatch.recordWidgetAction(
+              identity,
+              stripUndefined(action)
+
+                  ,
+            );
+          };
+          const { attempt } = action;
+          if (attempt === undefined) return delivered(dispatch);
+          // The send claims the generation only while the draft still holds it; after a
+          // refusal, the words it gives back are that generation again.
+          return Effect.promise(async () => {
+            if (!identity.id) return "unrecorded"         ;
+            const ctx = widgetDraft(identity.id, action.verb);
+            const holds = () => loadDraft(ctx)?.attempt === attempt;
+            if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
+            return holds() ? ("refused"         ) : ("unrecorded"         );
+          });
+        };
       }),
     ),
-    Navigate.toLayer(({ to }) =>
-      Effect.sync(() => {
-        const navigation = getService(PageNavigation);
-        if ("obligation" in to)
-          void navigation.openObligation(to.obligation, liveHost());
-        else {
-          const from = scopedFrom();
-          if (identity.scope.kind === "message" && !from) return;
-          if ("nextOnMeIn" in to)
-            void navigation.nextObligation({
-              within: to.nextOnMeIn,
-              from,
-            });
-          else
-            void navigation.navigateToDatum(identity, to.reference, to.datum, {
-              focus: to.focus ?? false,
-              success: to.success,
-              missing: to.missing,
-              from,
-            });
-        }
+    TakeBack.toLayer(
+      Effect.gen(function* () {
+        const commandDispatch = yield* CommandDispatch;
+        return (args) =>
+          delivered(() => {
+            if (!identity.id) return null;
+            return commandDispatch.takeBackWidgetAction(
+              identity,
+              stripUndefined(args)
+
+                  ,
+            );
+          });
+      }),
+    ),
+    Navigate.toLayer(
+      Effect.gen(function* () {
+        const navigation = yield* PageNavigation;
+        return ({ to }) =>
+          Effect.sync(() => {
+            if ("obligation" in to)
+              void navigation.openObligation(to.obligation, liveHost());
+            else {
+              const from = scopedFrom();
+              if (identity.scope.kind === "message" && !from) return;
+              if ("nextOnMeIn" in to)
+                void navigation.nextObligation({
+                  within: to.nextOnMeIn,
+                  from,
+                });
+              else
+                void navigation.navigateToDatum(identity, to.reference, to.datum, {
+                  focus: to.focus ?? false,
+                  success: to.success,
+                  missing: to.missing,
+                  from,
+                });
+            }
+          });
       }),
     ),
   );
@@ -376,15 +410,24 @@ export const leafServicesLayer = (
 export const leafServices =
   (element         ) =>
         (effect                                   )                      =>
-    Effect.provide(
-      effect,
-      leafServicesLayer(
-        Object.freeze({
-          id: element.id,
-          tag: element.localName,
-          scope: PAGE_OUTPUT_SCOPE,
-        }),
-        () => element,
+    effect.pipe(
+      Effect.provide(
+        leafServicesLayer(
+          Object.freeze({
+            id: element.id,
+            tag: element.localName,
+            scope: PAGE_OUTPUT_SCOPE,
+          }),
+          () => element,
+        ).pipe(
+          Layer.provide(
+            Layer.succeedContext(
+              documentContextFor
+
+               (element.ownerDocument),
+            ),
+          ),
+        ),
       ),
     );
 

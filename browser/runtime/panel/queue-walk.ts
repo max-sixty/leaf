@@ -127,7 +127,8 @@ import { documentChangesAtom } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
-import { announce, notice } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { ServedPlanStep, ServedSubject } from "../../types/contract.js";
 import type { Arrive } from "../dom/arrival-plan.js";
@@ -698,7 +699,7 @@ export function createQueueWalk({
       const reading = readAtom(queuesAtom);
       return reading.on_user.length
         ? walk(binding === "m" ? 1 : -1)
-        : notice(emptyOnList(reading.phase, "me"));
+        : getService(Notifications).notice(emptyOnList(reading.phase, "me"));
     },
   });
 
@@ -725,7 +726,7 @@ export function createQueueWalk({
       const said =
         beginWalk("queue", null, own, { press: NEXT_ON_ME }) ??
         (record.state !== "done" ? null : obligationEnding(record));
-      if (said) announce(said);
+      if (said) getService(Notifications).announce(said);
       return true;
     });
     void ready.catch(() => {});

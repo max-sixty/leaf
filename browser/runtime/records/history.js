@@ -206,7 +206,8 @@ import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
-import { reloadDocument } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
+import { LayerClient } from "../transport/layer-client.js";
 
 
 
@@ -702,7 +703,7 @@ export function retarget() {
  * (transport/layer-client.js, `reloadDocument`), without waiting for a navigation under way. */
 export function reloadAt(url     ) {
   write("replaceState", history.state, named(url));
-  reloadDocument();
+  getService(LayerClient).reloadDocument();
 }
 
 // A route can reveal or hydrate before it knows whether arrival will succeed. Read

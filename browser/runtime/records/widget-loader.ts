@@ -21,7 +21,8 @@ import {
   whenApplicationPresented,
 } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
-import { revealLayer, sameLayer } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
+import { LayerClient, type LayerClientService } from "../transport/layer-client.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
@@ -88,12 +89,15 @@ export type InitialSource = {
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source, and prepare Markdown/shadow dependencies before mount. */
-export async function prepareDocument(captured: InitialSource) {
+export async function prepareDocument(
+  captured: InitialSource,
+  layerClient: LayerClientService,
+) {
   const response = await fetch(registryUrl());
   if (!response.ok)
     throw new Error(`leaf: registry failed to load (${response.status})`);
   adoptRegistry(await response.json());
-  if (!sameLayer(registry.$layer.generation)) return false;
+  if (!layerClient.sameLayer(registry.$layer.generation)) return false;
   const scope = captured.source;
   if (!scope) throw new Error("The initial document has no authored root");
   await loadWidgetDependencies(scope);
@@ -122,7 +126,7 @@ export async function upgradeWidgets({
   buildReactionBar: () => void;
   afterScripts?: (() => void) | undefined;
 }) {
-  revealLayer();
+  getService(LayerClient).revealLayer();
   buildReactionBar();
   await whenApplicationPresented();
   if (initialDocument.scripts.length) {

@@ -9,8 +9,9 @@
 import { offerAction } from "../lib/controls.js";
 import { actionIcon, setIcon } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
-import { notice } from "./notifications.js";
-import { raiseError } from "./errors.js";
+import { Notifications } from "./notifications.js";
+import { Errors } from "./errors.js";
+import { getService } from "../base/document-context.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
@@ -156,8 +157,8 @@ function wireCopy(
     const copied = await writeClipboard(value, button);
     if (!active) return;
     showFeedback(copied, action, copied ? success : error);
-    if (copied) notice(success);
-    else raiseError(error);
+    if (copied) getService(Notifications).notice(success);
+    else getService(Errors).raiseError(error);
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied

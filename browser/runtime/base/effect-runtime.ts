@@ -4,14 +4,11 @@
    Every runtime surface and widget root in a document shares its `AtomRegistry`
    (readings/effect-root.ts), so `UiAtom` readers and writers operate on the same
    reactive graph while isolated documents (iframes, tests) stay apart. Background
-   loops (state-feed, live-leaves, interaction-log, drafts, delivery, user-view) run
-   through `documentRuntime.fork(...)` or `documentRuntime.makeHandle(...)` instead of
-   wiring per-module `Effect.runCallback` defect handlers or manual cancel slots:
-   unexpected non-interrupt failures route to one central reporter (wired to
-   `reportCarried` when the application mounts), and `close()` closes the document's
-   `Scope` to cancel every active fiber synchronously. `makeHandle` is a transitional
-   seam for module-level singletons until the composition-root transition moves each
-   transport loop into a scoped Layer service that owns its own `FiberHandle`.
+   fibers running outside a root Layer use `documentRuntime.fork(...)` or
+   `documentRuntime.makeHandle(...)` instead of wiring per-module `Effect.runCallback`
+   defect handlers or manual cancel slots: unexpected non-interrupt failures route to one
+   central reporter (`setDefectReporter`, wired to `LayerClient.reportCarried`), and
+   `close()` closes the document's `Scope` to cancel every active fiber synchronously.
 
    Effect UI fails an instance whose view, update, Command, Subscription or Mount
    throws, as a seat whose subscription calls something that isn't there, draws it
@@ -24,8 +21,10 @@
 import {
   AtomRegistry,
   Cause,
+  Context,
   Effect,
   Exit,
+  type Fiber,
   FiberHandle,
   Layer,
   Logger,
@@ -65,10 +64,10 @@ export interface DocumentRuntime {
  *  and defect reporter. */
 export function createDocumentRuntime(): DocumentRuntime {
   const registry = AtomRegistry.make();
-  // Explicit async scheduler so `Effect.runSync` used to start fibers synchronously does
-  // not leak its sync scheduler (which turns `Effect.sleep(0)` and op-budget yields into
-  // microtasks) onto document-scoped fibers.
-  const scheduler = new Scheduler.MixedScheduler("async");
+  // Effect's shared default async scheduler so `Effect.runSync` used to start fibers
+  // synchronously does not leak its sync scheduler (which turns `Effect.sleep(0)` and
+  // op-budget yields into microtasks) onto document-scoped services.
+  const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
   let scope = Scope.makeUnsafe();
   let reportDefect: DefectReporter = (error) => {
     if (typeof reportError === "function") reportError(error);
@@ -84,6 +83,7 @@ export function createDocumentRuntime(): DocumentRuntime {
   const layer = Layer.mergeAll(
     Layer.succeed(AtomRegistry.AtomRegistry, registry),
     Logger.layer([failures], { mergeWithExisting: true }),
+    Layer.succeed(Scheduler.Scheduler, scheduler),
   );
 
   const observe = <A, E>(
@@ -170,6 +170,35 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
   }
   return runtime;
 }
+
+const UNHANDLED = { log: "Unhandled" } as const;
+
+/** Wrap a background `FiberHandle` or `FiberSet` runner so failures and defects no
+ *  caller awaits log at `Effect.UnhandledLogLevel` and reach `reportDefect`. */
+export const unhandledRunner =
+  <R, Opts>(
+    run: (
+      effect: Effect.Effect<void, never, R>,
+      options?: Opts,
+    ) => Fiber.Fiber<void, never>,
+  ) =>
+  <A, E>(effect: Effect.Effect<A, E, R>, options?: Opts) =>
+    run(Effect.ignoreCause(effect, UNHANDLED), options);
+
+/** Wrap a keyed `FiberMap` runner (`run(key, effect, options)`) identically. */
+export const unhandledKeyedRunner =
+  <K, R, Opts>(
+    run: (
+      key: K,
+      effect: Effect.Effect<void, never, R>,
+      options?: Opts,
+    ) => Fiber.Fiber<void, never>,
+  ) =>
+  <A, E>(key: K, effect: Effect.Effect<A, E, R>, options?: Opts) =>
+    run(key, Effect.ignoreCause(effect, UNHANDLED), options);
+
+/** UI rendering and Component Command scheduler kept strictly on Effect UI roots. */
+export const syncScheduler: Scheduler.Scheduler = new Scheduler.MixedScheduler("sync");
 
 /** The current page document's shared Effect runtime. */
 export const documentRuntime: DocumentRuntime = documentRuntimeFor(document);

@@ -14,12 +14,13 @@ import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
-import { announce, gesture } from "../transport/notifications.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
-import { holdingError } from "../transport/errors.js";
+import { Errors,                    } from "../transport/errors.js";
 
 // ---------- status ----------
 // Upgrade opens new comments before the buffered saved reading is applied.
@@ -129,9 +130,9 @@ let saidTone                    ;
 // act. An unreachable server is not: the page reconnects on its own, so the status
 // reports it in its own face, and a change the user sends meanwhile holds its own error
 // (host/delivery.js). The status announces a change of kind in its own words already.
-const holdBlocked = holdingError({ announce: false });
+let holdBlocked                                                   = null;
 function paintStatus(current                    ) {
-  holdBlocked(
+  (holdBlocked ??= getService(Errors).holdingError({ announce: false }))(
     current && ["refused", "broken"].includes(current.status.kind)
       ? current.status.summary
       : null,
@@ -156,8 +157,8 @@ function paintStatus(current                    ) {
   saidKind = kind;
   saidActionableWork = actionableWork;
   if (tone !== "blocked") saidTone = tone;
-  if (changed) announce(model.explanation);
-  if (pickedUp) gesture("pickup");
+  if (changed) getService(Notifications).announce(model.explanation);
+  if (pickedUp) getService(Notifications).gesture("pickup");
 }
 
 /** Start the page status. */

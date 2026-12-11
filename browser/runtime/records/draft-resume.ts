@@ -12,8 +12,9 @@ import { readCaret } from "../dom/focus-targets.js";
 import { namedIn } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
-import { passErrorsAt, raiseError } from "../transport/errors.js";
-import { notice } from "../transport/notifications.js";
+import { Errors } from "../transport/errors.js";
+import { Notifications } from "../transport/notifications.js";
+import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
@@ -157,7 +158,7 @@ export function createWritingResume({
         route.caret ?? place.selection,
       );
       if (!promoted) {
-        raiseError(
+        getService(Errors).raiseError(
           `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
         );
         return;
@@ -200,7 +201,7 @@ export function createWritingResume({
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        passErrorsAt(field);
+        getService(Errors).passErrorsAt(field);
         if (within && within !== box) focusDestination(within, "return");
         else focusDestination(field, "move", { caret: place.selection });
       });
@@ -209,12 +210,14 @@ export function createWritingResume({
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(place.context) && moveToPage(place.context)) {
-      notice("Its box is gone, so its words moved to a comment on the page");
+      getService(Notifications).notice(
+        "Its box is gone, so its words moved to a comment on the page",
+      );
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the version shown.
-    raiseError(
+    getService(Errors).raiseError(
       `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
     );
   };

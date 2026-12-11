@@ -1,0 +1,114 @@
+/* Compiled from http.ts by build/typescript.mjs; edit that file. */ /* Shared FetchHttpClient transport layer and Web Request/Response bridge.
+   Centralizes FetchHttpClient configuration (`TracerPropagationEnabled: false` so browser
+   cross-origin preflights receive no unexpected `b3`/`traceparent` headers) and passes
+   `RequestInit` options such as `keepalive` and `credentials` through Effect context. */
+import {
+  Effect,
+  FetchHttpClient,
+  Headers,
+  HttpBody,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+  Layer,
+  Option,
+} from "/vendor/effect-ui.js";
+
+/** Shared browser HTTP layer using `globalThis.fetch` (passed string URLs so page-level
+ *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
+export const leafHttpLayer = Layer.mergeAll(
+  FetchHttpClient.layer,
+  Layer.succeed(FetchHttpClient.Fetch, (input, init) =>
+    globalThis.fetch(input instanceof URL ? input.href : input, init),
+  ),
+  Layer.succeed(HttpClient.TracerPropagationEnabled, false),
+);
+
+function buildHttpRequest(
+  url        ,
+  init              = {},
+)
+
+
+  {
+  const method = (init.method ?? "GET").toUpperCase();
+  const requestHeaders = Headers.fromInput(init.headers                 );
+  const contentType =
+    requestHeaders["content-type"] ??
+    (init.body instanceof window.Blob && init.body.type ? init.body.type : undefined);
+  const body =
+    init.body === undefined || init.body === null
+      ? HttpBody.empty
+      : HttpBody.raw(init.body, contentType ? { contentType } : undefined);
+  const request = HttpClientRequest.make(method         )(url, {
+    headers: requestHeaders,
+    body,
+  });
+  const {
+    method: _method,
+    headers: _headers,
+    body: _body,
+    signal: _signal,
+    ...fetchInit
+  } = init;
+  return { request, fetchInit };
+}
+
+const toWebResponse = (response                                       )           =>
+  Option.getOrThrowWith(
+    HttpClientResponse.toWeb(response),
+    () => new Error("Unexpected non-Web HTTP response"),
+  );
+
+const abortError = (signal             ) =>
+  signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+
+const raceSignal =          (
+  signal                         ,
+  effect                        ,
+)                               =>
+  !signal
+    ? effect
+    : Effect.suspend(() => {
+        if (signal.aborted) return Effect.fail(abortError(signal));
+        const aborted = Effect.callback                ((resume) => {
+          const onAbort = () => resume(Effect.fail(abortError(signal)));
+          signal.addEventListener("abort", onAbort, { once: true });
+          return Effect.sync(() => signal.removeEventListener("abort", onAbort));
+        });
+        return Effect.raceFirst(effect, aborted);
+      });
+
+const unwrapClientError = (error         ) =>
+  HttpClientError.isHttpClientError(error) &&
+  "cause" in error.reason &&
+  error.reason.cause !== undefined
+    ? error.reason.cause
+    : error;
+
+/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`,
+ *  and run `read` within one `HttpClient.withScope` lifetime so cancellation aborts
+ *  in-flight response bodies as well as headers. */
+export function executeHttp                (
+  url        ,
+  init             ,
+  read                                             ,
+)                                                   {
+  const { request, fetchInit } = buildHttpRequest(url, init);
+  return raceSignal(
+    init.signal ?? undefined,
+    Effect.scoped(
+      Effect.gen(function* () {
+        const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+        const response = yield* client
+          .execute(request)
+          .pipe(
+            Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+          );
+        return yield* read(toWebResponse(response));
+      }).pipe(Effect.mapError(unwrapClientError)),
+    ),
+  );
+}

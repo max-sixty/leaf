@@ -30,7 +30,12 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 };
 // The previous release's assets are gone once the edge has moved on.
 globalThis.fetch = async () => new Response("gone", { status: 404 });
-const { admitResponse } = await import("/runtime/transport/layer-client.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+const { LayerClient } = await import("/runtime/transport/layer-client.js");
+provideDocumentLayer(document, coreServicesLayer);
+const layerClient = getService(LayerClient);
 
 // The registry's path is named by its bytes, so after a deploy that leaves them alone
 // the browser answers it from its cache, with the headers the previous release sent.
@@ -47,7 +52,10 @@ test("a cached registry from the previous release doesn't reload the page", asyn
   );
   const { prepareDocument } = await import("/runtime/records/widget-loader.js");
   // A document with no authored root stops preparation just past the registry.
-  await assert.rejects(prepareDocument({ source: null }), /no authored root/);
+  await assert.rejects(
+    prepareDocument({ source: null }, layerClient),
+    /no authored root/,
+  );
   assert.equal(reload.mock.callCount(), 0);
 });
 
@@ -56,6 +64,6 @@ test("an answer from a new release with a new layer reloads the page", (t) => {
   const answer = new Response("{}", {
     headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
   });
-  assert.equal(admitResponse(answer), false);
+  assert.equal(layerClient.admitResponse(answer), false);
   assert.equal(reload.mock.callCount(), 1);
 });

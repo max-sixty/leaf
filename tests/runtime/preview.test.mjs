@@ -42,6 +42,7 @@ async function flushFrames() {
   }
 }
 
+await import("./boot.mjs");
 const { mountPreviews, pointRange, PREVIEW_TIMERS } =
   await import("/runtime/annotations/preview.js");
 const { previewDrawer, readFrom } =

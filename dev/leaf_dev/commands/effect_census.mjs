@@ -64,7 +64,7 @@ const STAGES = new Set([
   "presentDocumentReaders",
   "attachApplicationPresentation",
 ]);
-const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?$/;
+const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
 // The document runtime's atom registry, as a callee or receiver reads after imports.
 const REGISTRY = /^(documentRuntime|documentRuntimeFor\(.*\))\.registry$/s;
 const SELECTIONS = /^(applicationState\.select|selectPart)$/;
@@ -620,6 +620,7 @@ for (const file of modules) {
       (name === "stage" && receiver && canonical(receiver) === "documentPass")
     )
       add("stage", node, above);
+    else if (name === "getService" && !member) add("service-bridge", node, above);
   });
 
   // The widget classes, in a widget module (effect_census.py's header says what each

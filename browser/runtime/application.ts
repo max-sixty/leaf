@@ -11,8 +11,7 @@
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
-import { Layer } from "/vendor/effect-ui.js";
-import { documentRuntime } from "./base/effect-runtime.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
@@ -20,12 +19,12 @@ import {
   presentDocument,
   documentStage,
 } from "./state/semantic-state.js";
-import { announce } from "./transport/notifications.js";
+import { Notifications } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
 import { answeredInWords } from "./records/obligations/model.js";
 import { readObligations } from "./records/obligations/place.js";
 import { createObligationView } from "./records/obligations/view.js";
-import { watchPendingTraffic } from "./transport/traffic.js";
+import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import {
   CommandDispatch,
@@ -37,10 +36,11 @@ import {
   type PageThreadsReading,
   type RegionThreadsReading,
 } from "./host/app-services.js";
-import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
-import { createStateApplication } from "./host/state-application.js";
-import { createStateFeed } from "./host/state-feed.js";
-import { createSinceSeen } from "./host/since-seen.js";
+import { getService } from "./base/document-context.js";
+import { Delivery } from "./host/delivery.js";
+import { StateApplication } from "./host/state-application.js";
+import { StateFeed } from "./host/state-feed.js";
+import { sinceSeenLayer } from "./host/since-seen.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -125,7 +125,7 @@ import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
-import { reportCarried, reportPageError } from "./transport/layer-client.js";
+import { LayerClient, type CompletedState } from "./transport/layer-client.js";
 import type { Anchor, ContentVersion } from "../types/domain.js";
 import type { DeliveryHandle } from "./records/pending/state.js";
 import type { CreateComment } from "./records/thread/actions.js";
@@ -151,13 +151,18 @@ function createApplication({
   initialDocument,
   annotationRenderer,
 }: ApplicationBootOptions) {
-  documentRuntime.setDefectReporter((error, label) =>
-    reportCarried(error, label || "runtime fiber failed"),
-  );
   const overlaySelected = annotationMode === "overlay";
   const commandDispatch = createCommandDispatch();
   const { ledger, post } = commandDispatch;
-  watchPendingTraffic(applicationState.select((root) => root.effective.sending));
+  const trafficWatchLayer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const traffic = yield* Traffic;
+      const stop = traffic.watchPending(
+        applicationState.select((root) => root.effective.sending),
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+    }),
+  );
   // The gestures this tab has sent that the log hasn't answered, and whether any
   // stands, read through `get`, or once with `readAtom`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
@@ -165,9 +170,6 @@ function createApplication({
 
   let threadPresenter: ReturnType<typeof createThreadPresentation>;
   let threadDestinations: ReturnType<typeof createThreadDestinations>;
-  let stateApplication: ReturnType<typeof createStateApplication> | undefined;
-  let delivery: ReturnType<typeof createDelivery>;
-  let feed: ReturnType<typeof createStateFeed>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
   let engagement: ReturnType<typeof createEngagement>;
   let pageMapDialog: ReturnType<typeof createPageMapDialog>;
@@ -185,7 +187,7 @@ function createApplication({
 
   let queuedInvalidation = false;
   const stateApplying = (get: AtomRead = readAtom) =>
-    stateApplication?.isApplying(get) ?? false;
+    getService(StateApplication).isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -337,7 +339,7 @@ function createApplication({
     refreshThread,
     midComposition: (...args) => engagement.midComposition(...args),
     hasPending,
-    readAndApply: (...args) => feed.readAndApply(...args),
+    readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
     syncLayout: () => pageGeometry.refreshLayout(),
     patchLocations: [
       keepLocation(
@@ -375,12 +377,14 @@ function createApplication({
     // the gesture before transport or leave later sends behind an unanswered entry.
     try {
       // A reaction announces its own emoji and place as it is sent (records/thread/actions.js).
-      if (isThreadEvent(entry.event) && !entry.event.emoji) announce("Message added");
-      if (entry.event.kind === "edit") announce("Message edited");
+      if (isThreadEvent(entry.event) && !entry.event.emoji)
+        getService(Notifications).announce("Message added");
+      if (entry.event.kind === "edit")
+        getService(Notifications).announce("Message edited");
     } catch (error) {
-      reportPageError(error, "optimistic presentation");
+      getService(LayerClient).reportPageError(error, "optimistic presentation");
     } finally {
-      delivery.drain();
+      getService(Delivery).drain();
     }
   }
 
@@ -392,7 +396,7 @@ function createApplication({
     named: (entry, says) => {
       undo.retainGesture(entry.event.attempt, { says });
       void entry.answer.then((admitted) => {
-        if (admitted) announce(says);
+        if (admitted) getService(Notifications).announce(says);
       });
     },
     withdraw: (candidate) => undo.withdraw(candidate),
@@ -412,7 +416,10 @@ function createApplication({
   const markRead = async (messages: ContentVersion[]) => {
     applicationState.markRead(messages);
     try {
-      return await deliverBookkeeping({ kind: "read", messages }, receiveState);
+      return await getService(Delivery).deliverBookkeeping(
+        { kind: "read", messages },
+        receiveState,
+      );
     } finally {
       applicationState.settleMarkRead(messages);
     }
@@ -420,9 +427,9 @@ function createApplication({
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
   // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
-  createSinceSeen({
+  const appSinceSeenLayer = sinceSeenLayer({
     markSeen: (revision) =>
-      deliverBookkeeping({ kind: "seen", revision }, receiveState),
+      getService(Delivery).deliverBookkeeping({ kind: "seen", revision }, receiveState),
   });
   const read = createReadTracking({
     markRead,
@@ -637,34 +644,35 @@ function createApplication({
     read,
     onPrimaryChange: threadDestinations.cancelOpen,
   });
-  const installedState = createStateApplication({
+  const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
     accountPending: ledger.present,
   });
-
-  stateApplication = installedState;
 
   const flushQueuedInvalidation = () => {
     if (!queuedInvalidation || stateApplying()) return Promise.resolve();
     queuedInvalidation = false;
     return invalidateDom();
   };
-  const receiveState = (state: Parameters<typeof installedState.receiveState>[0]) =>
-    installedState
+  const receiveState = (state: CompletedState) =>
+    getService(StateApplication)
       .receiveState(state)
       // External wakes read the latest semantic root, including local gestures made
       // while an accepted reading was still preparing its views.
       .finally(() => flushQueuedInvalidation().catch(() => undefined));
 
-  delivery = createDelivery({
+  const deliveryLayer = Delivery.layer({
     ledger,
     applyAcceptedState: receiveState,
     settleRejected: async (entry, state) => {
       if (state)
         await receiveState(state).catch((error) =>
-          reportCarried(error, "state in refused event response"),
+          getService(LayerClient).reportCarried(
+            error,
+            "state in refused event response",
+          ),
         );
-      return installedState.runSerialized(async () => {
+      return getService(StateApplication).runSerialized(async () => {
         const dependents = ledger.refuse(entry);
         await invalidateDom().finally(() =>
           applicationState.markDrawn([
@@ -683,13 +691,11 @@ function createApplication({
     },
   });
 
-  feed = createStateFeed({
+  const stateFeedLayer = StateFeed.layer({
     prepareActivation: (state) => version.prepareActivation(state),
-    stateInHand: installedState.stateInHand,
-    stateApplying,
     invalidateDom,
     receiveState,
-  });
+  }).pipe(Layer.provideMerge(stateApplicationLayer));
 
   const threadSurfaceCommands = {
     invalidate: invalidateDom,
@@ -882,192 +888,218 @@ function createApplication({
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
 
-  pageMapDialog = createPageMapDialog({
-    inventory: annotations,
-    activeInAnnotations: overlay?.pageMapActive,
-    releaseAnnotations: overlay?.releaseForMap,
-    annotationFocus: overlay?.mapFocusTarget,
-  });
-
-  // The control the user sees for `control`: the margin's copy of one it presents.
-  const presentedControl = (control: Element) =>
-    overlay?.presentedControl(control) ?? control;
-  items = createObligationView({
-    focusForNavigation,
-    presentedControl,
-    arrive: anchorTravel.arrive,
-    openPageThread,
-    primaryPresentation: threadPresenter.primaryPresentation,
-  });
-  queueWalk = createQueueWalk({
-    arriveAtRecord: items.arriveAtRecord,
-    arriveAtThread: navigation.arriveAtThread,
-    arrive: anchorTravel.arrive,
-  });
-  createChangeWalk();
-  const commandHints = createCommandHints({
-    presentedControl,
-  });
-  const currentTarget = createCurrentTarget({
-    currentLocationIn: items.currentLocationIn,
-  });
-
-  floatingPanel = createFloatingPanel({
-    pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
-    searchPageText: (value) => targets.search(value),
-    read,
-    threadActions,
-    registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
-    obligations: { choicesOf: items.choicesOf },
-    queueActions,
-    onMe: queueWalk.onMe,
-    withdraw: undo.withdraw,
-    openThreadSubject: (id, options) =>
-      threadDestinations.openThreadSubject(id, options),
-    showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
-    // Resume writing is built once the thread destinations it reveals in stand.
-    resumeDraft: (context) => writingResume.resumeDraft(context),
-  });
-  // The page's general comment box is the floating panel's field.
-  const generalComment = floatingPanel.pageComment;
-  const passageSelection = createPassageSelection({
-    restore: anchorTravel.restoreSelection,
-  });
-  responseSurface = createResponseSurface({
-    rememberSelection: passageSelection.remember,
-    createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    threadHere: (get) => threadDestinations.threadHere(get),
-    threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
-    threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
-    currentTarget,
-    markAt: anchorPaint.markAt,
-    visualActionAnchor: anchorControls.visualActionAnchor,
-    designModeActive: designMode.active,
-    designTarget: designMode.target,
-    openOnDesign: designMode.open,
-    isReactArmed: () => reactions.isReactArmed(),
-    reactionContextContains: (...args) =>
-      Boolean(reactions.reactionContextContains(...args)),
-    setReact: (...args) => reactions.setReact(...args),
-    openPageThread,
-    drawModeActive: () => drawing.drawModeActive(),
-    captureActive: () => regionCapture.active(),
-    refreshThread,
-    dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
-    pageComment: generalComment,
-    responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
-    revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
-    createComment: (command) => threadActions.create(command)?.delivery ?? null,
-    drawingEdits,
-    fabAnchor,
-  });
-  reactions = createReactionController({
-    watchMargin: annotations.watch,
-    marginEntryChoices: overlay?.marginEntryChoices,
-    marginEntryContextContains: overlay?.marginEntryContextContains,
-    openMarginEntryOptions: overlay?.openMarginEntryOptions,
-    designModeActive: designMode.active,
-    response: responseSurface,
-    currentTarget,
-  });
-  targets = createTargetPicker({
-    commentOnTarget: responseSurface.commentOnTarget,
-    updateFab: responseSurface.updateFab,
-    readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
-    armChanged: () => aim.armChanged(),
-    searchPanel: floatingPanel.searchPanel,
-  });
-  drawing = createDrawingController({
-    refreshAim: aim.refreshAim,
-    visibleTargets: targets.visibleTargets,
-    anchoredDrawing: responseSurface.draftDrawing,
-    heldDrawings: responseSurface.heldDrawings,
-    openAnchoredDrawing: (anchor, drawn) =>
-      responseSurface.openComposer(anchor, "", { drawing: drawn }),
-    replaceDrawing,
-    paintDrawings: drawingPaint.paint,
-    shiftDrawingPaint: drawingPaint.shifted,
-  });
-  regionCapture = createRegionCapture({
-    refreshCrosshair: aim.refreshCrosshair,
-    visibleTargets: targets.visibleTargets,
-    openComposerWithMedia: responseSurface.openComposerWithMedia,
-  });
-
-  writingResume = createWritingResume({
-    arriveEditor: anchorTravel.arriveEditor,
-  });
-  const goToSequence = createGoToSequence({
-    doors: floatingPanel.doors,
-    heldByStance: floatingPanel.heldByStance,
-    openPageMap: (...args) => pageMapDialog.openPageMap(...args),
-    directDestinations: () => [
-      writingResume.command,
-      passageSelection.command,
-      navigation.alignTop,
-      read.firstUnreadCommand,
-      version.PICKER,
-      ANNOTATIONS_TOGGLE,
-      responseSurface.pageCommentCommand,
-    ],
-    marginEntries: overlay ?? null,
-    stepReading: navigation.stepReading,
-  });
-
-  const liveRepaintPainters = [
-    // Head: reflect newly registered scopes before any register reader runs.
-    reflectFirstScopes,
-    // Current location, margin selection, touch stand-ins, close requests and status.
-    items.markHere,
-    () => anchorPaint.paintCurrentLocation(),
-    () =>
-      overlay?.paintSelectedMarginEntries([
-        { kind: "on-me", target: items.currentLocationIn(readAtom) },
-        {
-          kind: "comment",
-          target: placedThread(readAtom, currentLocationThreadId())?.place ?? null,
-        },
-      ]),
-    paintTouchControls,
-    paintCloseRequests,
-    () => paintStatusContext(goToSequence.goToStatus),
-    // Contextual entry hints and resting comment box.
-    () => publishInputHint(responseSurface.commentHint()),
-    responseSurface.restFab,
-    // Key chips and control bindings. The page-wide key reflection runs once every
-    // scope this pass projects stands, so the hints and the controls' shortcuts paint
-    // the buttons it claims and none it releases, from one reading of the keys, and
-    // again at the tail for the buttons the controls' shortcuts name.
-    goToSequence.paintGoToHints,
-    targets.paintTargetPickerHints,
-    reflectKeys,
-    () => {
-      const reaching = paintedReaching();
-      commandHints.paint(reaching);
-      paintCoreControls(reaching);
-    },
-    reflectKeys,
-  ];
-  const offlineRepaintPainters = [
-    reflectFirstScopes,
-    paintCloseRequests,
-    () => publishInputHint(responseSurface.commentHint()),
-    reflectKeys,
-    () => paintCoreControls(paintedReaching()),
-    reflectKeys,
-  ];
+  let goToSequence: ReturnType<typeof createGoToSequence>;
 
   const hasPageState = (get: AtomRead) =>
     Boolean(
-      responseSurface.fabAnchorAt(get) ||
+      responseSurface?.fabAnchorAt(get) ||
       designMode.active(get) ||
-      drawing.drawModeActive(get) ||
+      drawing?.drawModeActive(get) ||
       get(openedChangeAtom) ||
       get(selectedBaseAtom) ||
       overlay?.optionsRung(get),
     );
 
+  // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
+  // `mountDocument` has published the document's complete service context once.
+  function mountChrome() {
+    pageMapDialog = createPageMapDialog({
+      inventory: annotations,
+      activeInAnnotations: overlay?.pageMapActive,
+      releaseAnnotations: overlay?.releaseForMap,
+      annotationFocus: overlay?.mapFocusTarget,
+    });
+
+    // The control the user sees for `control`: the margin's copy of one it presents.
+    const presentedControl = (control: Element) =>
+      overlay?.presentedControl(control) ?? control;
+    items = createObligationView({
+      focusForNavigation,
+      presentedControl,
+      arrive: anchorTravel.arrive,
+      openPageThread,
+      primaryPresentation: threadPresenter.primaryPresentation,
+    });
+    queueWalk = createQueueWalk({
+      arriveAtRecord: items.arriveAtRecord,
+      arriveAtThread: navigation.arriveAtThread,
+      arrive: anchorTravel.arrive,
+    });
+    createChangeWalk();
+    const commandHints = createCommandHints({
+      presentedControl,
+    });
+    const currentTarget = createCurrentTarget({
+      currentLocationIn: items.currentLocationIn,
+    });
+
+    floatingPanel = createFloatingPanel({
+      pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
+      searchPageText: (value) => targets.search(value),
+      read,
+      threadActions,
+      registerChromeThreadPresentation:
+        threadPresenter.registerChromeThreadPresentation,
+      obligations: { choicesOf: items.choicesOf },
+      queueActions,
+      onMe: queueWalk.onMe,
+      withdraw: undo.withdraw,
+      openThreadSubject: (id, options) =>
+        threadDestinations.openThreadSubject(id, options),
+      showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
+      // Resume writing is built once the thread destinations it reveals in stand.
+      resumeDraft: (context) => writingResume.resumeDraft(context),
+    });
+    // The page's general comment box is the floating panel's field.
+    const generalComment = floatingPanel.pageComment;
+    const passageSelection = createPassageSelection({
+      restore: anchorTravel.restoreSelection,
+    });
+    responseSurface = createResponseSurface({
+      rememberSelection: passageSelection.remember,
+      createPlacement: annotationRenderer?.createFloatingResponsePlacement,
+      threadHere: (get) => threadDestinations.threadHere(get),
+      threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
+      threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
+      currentTarget,
+      markAt: anchorPaint.markAt,
+      visualActionAnchor: anchorControls.visualActionAnchor,
+      designModeActive: designMode.active,
+      designTarget: designMode.target,
+      openOnDesign: designMode.open,
+      isReactArmed: () => reactions.isReactArmed(),
+      reactionContextContains: (...args) =>
+        Boolean(reactions.reactionContextContains(...args)),
+      setReact: (...args) => reactions.setReact(...args),
+      openPageThread,
+      drawModeActive: () => drawing.drawModeActive(),
+      captureActive: () => regionCapture.active(),
+      refreshThread,
+      dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
+      pageComment: generalComment,
+      responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
+      revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
+      createComment: (command) => threadActions.create(command)?.delivery ?? null,
+      drawingEdits,
+      fabAnchor,
+    });
+    reactions = createReactionController({
+      watchMargin: annotations.watch,
+      marginEntryChoices: overlay?.marginEntryChoices,
+      marginEntryContextContains: overlay?.marginEntryContextContains,
+      openMarginEntryOptions: overlay?.openMarginEntryOptions,
+      designModeActive: designMode.active,
+      response: responseSurface,
+      currentTarget,
+    });
+    targets = createTargetPicker({
+      commentOnTarget: responseSurface.commentOnTarget,
+      updateFab: responseSurface.updateFab,
+      readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
+      armChanged: () => aim.armChanged(),
+      searchPanel: floatingPanel.searchPanel,
+    });
+    drawing = createDrawingController({
+      refreshAim: aim.refreshAim,
+      visibleTargets: targets.visibleTargets,
+      anchoredDrawing: responseSurface.draftDrawing,
+      heldDrawings: responseSurface.heldDrawings,
+      openAnchoredDrawing: (anchor, drawn) =>
+        responseSurface.openComposer(anchor, "", { drawing: drawn }),
+      replaceDrawing,
+      paintDrawings: drawingPaint.paint,
+      shiftDrawingPaint: drawingPaint.shifted,
+    });
+    regionCapture = createRegionCapture({
+      refreshCrosshair: aim.refreshCrosshair,
+      visibleTargets: targets.visibleTargets,
+      openComposerWithMedia: responseSurface.openComposerWithMedia,
+    });
+
+    writingResume = createWritingResume({
+      arriveEditor: anchorTravel.arriveEditor,
+    });
+    goToSequence = createGoToSequence({
+      doors: floatingPanel.doors,
+      heldByStance: floatingPanel.heldByStance,
+      openPageMap: (...args) => pageMapDialog.openPageMap(...args),
+      directDestinations: () => [
+        writingResume.command,
+        passageSelection.command,
+        navigation.alignTop,
+        read.firstUnreadCommand,
+        version.PICKER,
+        ANNOTATIONS_TOGGLE,
+        responseSurface.pageCommentCommand,
+      ],
+      marginEntries: overlay ?? null,
+      stepReading: navigation.stepReading,
+    });
+
+    const liveRepaintPainters = [
+      // Head: reflect newly registered scopes before any register reader runs.
+      reflectFirstScopes,
+      // Current location, margin selection, touch stand-ins, close requests and status.
+      items.markHere,
+      () => anchorPaint.paintCurrentLocation(),
+      () =>
+        overlay?.paintSelectedMarginEntries([
+          { kind: "on-me", target: items.currentLocationIn(readAtom) },
+          {
+            kind: "comment",
+            target: placedThread(readAtom, currentLocationThreadId())?.place ?? null,
+          },
+        ]),
+      paintTouchControls,
+      paintCloseRequests,
+      () => paintStatusContext(goToSequence.goToStatus),
+      // Contextual entry hints and resting comment box.
+      () => publishInputHint(responseSurface.commentHint()),
+      responseSurface.restFab,
+      // Key chips and control bindings. The page-wide key reflection runs once every
+      // scope this pass projects stands, so the hints and the controls' shortcuts paint
+      // the buttons it claims and none it releases, from one reading of the keys, and
+      // again at the tail for the buttons the controls' shortcuts name.
+      goToSequence.paintGoToHints,
+      targets.paintTargetPickerHints,
+      reflectKeys,
+      () => {
+        const reaching = paintedReaching();
+        commandHints.paint(reaching);
+        paintCoreControls(reaching);
+      },
+      reflectKeys,
+    ];
+    const offlineRepaintPainters = [
+      reflectFirstScopes,
+      paintCloseRequests,
+      () => publishInputHint(responseSurface.commentHint()),
+      reflectKeys,
+      () => paintCoreControls(paintedReaching()),
+      reflectKeys,
+    ];
+
+    return {
+      floatingPanel,
+      responseSurface,
+      reactions,
+      targets,
+      drawing,
+      pageMapDialog,
+      items,
+      commandHints,
+      writingResume,
+      goToSequence,
+      liveRepaintPainters,
+      offlineRepaintPainters,
+    };
+  }
+
   const layer = Layer.mergeAll(
+    trafficWatchLayer,
+    stateFeedLayer,
+    deliveryLayer,
+    appSinceSeenLayer,
     Layer.succeed(ThreadActions, {
       readThreads: readThreadsWithComposing,
       composeThread,
@@ -1107,27 +1139,15 @@ function createApplication({
     mountAnnotations,
     mountRead: read.mount,
     presentThread,
-    startFeed: feed.startFeed,
     version,
-    floatingPanel,
-    responseSurface,
-    reactions,
-    targets,
-    drawing,
     aim,
     anchorPaint,
     anchorControls,
     pageGeometry,
-    pageMapDialog,
-    items,
-    commandHints,
     designMode,
     drawingPaint,
     anchorTravel,
-    writingResume,
-    goToSequence,
-    liveRepaintPainters,
-    offlineRepaintPainters,
     hasPageState,
+    mountChrome,
   };
 }

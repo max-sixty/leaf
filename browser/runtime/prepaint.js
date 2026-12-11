@@ -273,7 +273,6 @@
     };
   };
   const tabStore = stored(() => sessionStorage, "session", scope);
-  const userStore = stored(() => localStorage, "local", root.dataset.lfUserScope ?? "");
   // The handoff a reload hands the document it loads (features/version-continuity.js,
   // `captureHandoff`): taken once from tab storage when this entry matches, and written
   // back on departure or tab hide through `handOnWith`.
@@ -342,7 +341,6 @@
   window.lfStorage = {
     stored,
     tabStore,
-    userStore,
     handoff,
     placesUser,
     handedFocus,
@@ -351,7 +349,11 @@
     },
   };
 
-  const keepsAttribute                         = (node, name, value) => {
+  const keepsAttribute = (
+    node                            ,
+    name        ,
+    value         ,
+  ) => {
     if (!node) return;
     if (value == null) {
       if (node.hasAttribute(name)) node.removeAttribute(name);
@@ -414,7 +416,6 @@
     worn.set(node, dress);
   };
   window.lfRootState = {
-    keeps: keepsAttribute,
     setRuntimeRootAttribute,
     setRuntimeRootStyle,
     removeRuntimeRootStyle,

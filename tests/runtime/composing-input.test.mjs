@@ -5,6 +5,7 @@
  * reading waits a task (`drawn`). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   coveredBox,
@@ -14,7 +15,8 @@ import {
   wireInput,
   writesInWith,
 } from "/runtime/annotations/composing/input.js";
-import { raiseError } from "/runtime/transport/errors.js";
+import { Errors } from "/runtime/transport/errors.js";
+import { getService } from "/runtime/base/document-context.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
@@ -57,7 +59,7 @@ test("composer chrome reacts to errors and availability while preserving the edi
   busy = false;
   sync();
   await drawn();
-  const failure = raiseError("Please review these words", {
+  const failure = getService(Errors).raiseError("Please review these words", {
     subject: input,
     announce: false,
   });
@@ -100,7 +102,7 @@ test("focus, contextual hints and errors leave unrelated composition readings al
   await settled();
   assert.match(fields[1].input.placeholder, /⏎/);
   assert.deepEqual(reads, [before[0] + 1, before[1] + 1, before[2]]);
-  const failure = raiseError("Read these words", {
+  const failure = getService(Errors).raiseError("Read these words", {
     subject: fields[1].input,
     announce: false,
   });

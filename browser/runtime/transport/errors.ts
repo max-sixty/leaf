@@ -43,10 +43,11 @@
    the code that raised it, however the page has moved on since (panel/errors-list.js,
    `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
+import { Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
-import { recordInteraction } from "./interaction-log.js";
-import { announce, gesture } from "./notifications.js";
+import { InteractionLog } from "./interaction-log.js";
+import { Notifications } from "./notifications.js";
 import type { NoticePress } from "./notifications.js";
 
 export type RaisedError = Readonly<{
@@ -61,13 +62,25 @@ export type RaisedError = Readonly<{
   seen: boolean;
 }>;
 
+export type ErrorHandle = Readonly<{ id: number; clear: () => void }>;
+export type RaiseErrorOptions = {
+  subject?: Element | null;
+  announce?: boolean;
+  press?: NoticePress | null;
+};
+
+export type ErrorsService = Readonly<{
+  raiseError: (message: string, options?: RaiseErrorOptions) => ErrorHandle;
+  passErrors: (ids: readonly number[]) => void;
+  passErrorsAt: (subject: Element | null) => void;
+  seeErrors: () => void;
+  dismissError: (id: number) => void;
+  dismissErrors: () => void;
+  holdingError: (options?: { announce?: boolean }) => (message: string | null) => void;
+}>;
+
 // The list keeps the latest errors only; older ones have long stopped mattering.
 const KEPT = 20;
-
-let raised = 0;
-// Errors raised in one task are announced together: the live region keeps only the
-// last of several words written to it at once (notifications.js, `announce`).
-let unsaid: string[] = [];
 const errors = createStateAtom<readonly RaisedError[]>(Object.freeze([]));
 
 const publish = (next: readonly RaisedError[]) => {
@@ -87,127 +100,162 @@ const errorOverIn = (
 export const errorOver = (get: AtomRead, subject: Element | null | undefined) =>
   errorOverIn(get(errors.atom), subject);
 
-/** Tell the user something failed. `subject` is the text field it concerns, if any;
- * `announce: false` leaves the words to a producer that already says them aloud;
- * `press` is the press that recovers from an error about no field. */
-export function raiseError(
-  message: string,
-  {
-    subject = null,
-    announce: speak = true,
-    press = null,
-  }: { subject?: Element | null; announce?: boolean; press?: NoticePress | null } = {},
-) {
-  return raise(message, subject, speak, null, press);
-}
+function createErrorsService({
+  speak,
+  beat,
+  record,
+}: {
+  speak: (msg: string) => void;
+  beat: (moment: "error") => void;
+  record: (type: string, detail?: Record<string, unknown>) => void;
+}): ErrorsService {
+  let raised = 0;
+  // Errors raised in one task are announced together: the live region keeps only the
+  // last of several words written to it at once (notifications.js, `announce`).
+  let unsaid: string[] = [];
 
-// Raise an error, taking the one `replaced` names down in the same reading, so the
-// chrome never draws the moment between them.
-function raise(
-  message: string,
-  subject: Element | null,
-  speak: boolean,
-  replaced: number | null,
-  press: NoticePress | null = null,
-) {
-  const id = ++raised;
-  if (speak && !unsaid.length)
-    queueMicrotask(() => {
-      announce(unsaid.map((said) => said.replace(/\.$/, "")).join(". "));
+  function raise(
+    message: string,
+    subject: Element | null,
+    say: boolean,
+    replaced: number | null,
+    press: NoticePress | null = null,
+  ): ErrorHandle {
+    const id = ++raised;
+    if (say && !unsaid.length)
+      queueMicrotask(() => {
+        thisSpeak();
+      });
+    function thisSpeak() {
+      speak(unsaid.map((said) => said.replace(/\.$/, "")).join(". "));
       unsaid = [];
-    });
-  if (speak) unsaid.push(message);
-  const stack = new Error(message).stack ?? "";
-  recordInteraction("error", { message, stack });
-  publish([
-    Object.freeze({
-      id,
-      message,
-      subject,
-      press,
-      at: Date.now(),
-      revision: runtime.currentRevision ?? null,
-      stack,
-      passed: false,
-      seen: false,
-    }),
-    ...errors.peek().filter((entry) => entry.id !== replaced),
-  ]);
-  // An error about no field is the panel's to say, and its leaf shakes at it.
-  if (!subject) gesture("error");
-  return Object.freeze({ id, clear: () => dismissError(id) });
-}
-
-// A widget raises an error about no text field from outside Leaf's helpers: an
-// `lf-error` event on the window whose `detail` is the words, as `lf-announce` carries
-// words for a listener. A detail that is no words throws here, so the page reports it
-// rather than leave the user untold.
-addEventListener("lf-error", (event) => {
-  if (typeof event.detail !== "string" || !event.detail)
-    throw new TypeError(
-      "leaf: an lf-error event's detail is the words to tell the user",
-    );
-  raiseError(event.detail);
-});
-
-/** The user edited past these errors where the field said them. */
-export function passErrors(ids: readonly number[]) {
-  if (errors.peek().some((entry) => ids.includes(entry.id) && !entry.passed))
-    publish(
-      errors
-        .peek()
-        .map((entry) =>
-          ids.includes(entry.id) && !entry.passed
-            ? Object.freeze({ ...entry, passed: true })
-            : entry,
-        ),
-    );
-}
-
-/** The user came back to the words in `subject`, so every error about it is passed. */
-export function passErrorsAt(subject: Element | null) {
-  passErrors(
-    errors
-      .peek()
-      .filter((entry) => entry.subject === subject)
-      .map((entry) => entry.id),
-  );
-}
-
-/** The user opened the Errors list, so none it shows is news any more. */
-export function seeErrors() {
-  if (errors.peek().some((entry) => !entry.seen))
-    publish(
-      errors
-        .peek()
-        .map((entry) => (entry.seen ? entry : Object.freeze({ ...entry, seen: true }))),
-    );
-}
-
-export function dismissError(id: number) {
-  if (errors.peek().some((entry) => entry.id === id))
-    publish(errors.peek().filter((entry) => entry.id !== id));
-}
-
-/**
- * An error for a condition its producer reads: calling the returned function with the
- * words the condition stands for raises the error, with other words replaces it, and
- * with null clears it.
- */
-export function holdingError({ announce: speak = true } = {}) {
-  let held: ReturnType<typeof raise> | null = null;
-  let said: string | null = null;
-  return (message: string | null) => {
-    if (message === said) return;
-    if (message) held = raise(message, null, speak, held?.id ?? null);
-    else {
-      held?.clear();
-      held = null;
     }
-    said = message;
+    if (say) unsaid.push(message);
+    const stack = new Error(message).stack ?? "";
+    record("error", { message, stack });
+    publish([
+      Object.freeze({
+        id,
+        message,
+        subject,
+        press,
+        at: Date.now(),
+        revision: runtime.currentRevision ?? null,
+        stack,
+        passed: false,
+        seen: false,
+      }),
+      ...errors.peek().filter((entry) => entry.id !== replaced),
+    ]);
+    // An error about no field is the panel's to say, and its leaf shakes at it.
+    if (!subject) beat("error");
+    return Object.freeze({ id, clear: () => dismissErrorFn(id) });
+  }
+
+  function raiseErrorFn(
+    message: string,
+    { subject = null, announce: speak = true, press = null }: RaiseErrorOptions = {},
+  ) {
+    return raise(message, subject, speak, null, press);
+  }
+
+  function passErrorsFn(ids: readonly number[]) {
+    if (errors.peek().some((entry) => ids.includes(entry.id) && !entry.passed))
+      publish(
+        errors
+          .peek()
+          .map((entry) =>
+            ids.includes(entry.id) && !entry.passed
+              ? Object.freeze({ ...entry, passed: true })
+              : entry,
+          ),
+      );
+  }
+
+  function passErrorsAtFn(subject: Element | null) {
+    passErrorsFn(
+      errors
+        .peek()
+        .filter((entry) => entry.subject === subject)
+        .map((entry) => entry.id),
+    );
+  }
+
+  function seeErrorsFn() {
+    if (errors.peek().some((entry) => !entry.seen))
+      publish(
+        errors
+          .peek()
+          .map((entry) =>
+            entry.seen ? entry : Object.freeze({ ...entry, seen: true }),
+          ),
+      );
+  }
+
+  function dismissErrorFn(id: number) {
+    if (errors.peek().some((entry) => entry.id === id))
+      publish(errors.peek().filter((entry) => entry.id !== id));
+  }
+
+  function dismissErrorsFn() {
+    if (errors.peek().length) publish([]);
+  }
+
+  function holdingErrorFn({ announce: speak = true } = {}) {
+    let held: ErrorHandle | null = null;
+    let said: string | null = null;
+    return (message: string | null) => {
+      if (message === said) return;
+      if (message) held = raise(message, null, speak, held?.id ?? null);
+      else {
+        held?.clear();
+        held = null;
+      }
+      said = message;
+    };
+  }
+
+  return {
+    raiseError: raiseErrorFn,
+    passErrors: passErrorsFn,
+    passErrorsAt: passErrorsAtFn,
+    seeErrors: seeErrorsFn,
+    dismissError: dismissErrorFn,
+    dismissErrors: dismissErrorsFn,
+    holdingError: holdingErrorFn,
   };
 }
 
-export function dismissErrors() {
-  if (errors.peek().length) publish([]);
+export class Errors extends Context.Service<Errors, ErrorsService>()("leaf/Errors") {
+  static readonly layer = Layer.effect(
+    Errors,
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      const interactionLog = yield* InteractionLog;
+      const service = createErrorsService({
+        speak: notifications.announce,
+        beat: (moment) => notifications.gesture(moment),
+        record: interactionLog.record,
+      });
+      // A widget raises an error about no text field from outside Leaf's helpers: an
+      // `lf-error` event on the window whose `detail` is the words, as `lf-announce`
+      // carries words for a listener. A detail that is no words throws here, so the
+      // page reports it rather than leave the user untold.
+      const onLfError = (event: CustomEvent<string>) => {
+        if (typeof event.detail !== "string" || !event.detail)
+          throw new TypeError(
+            "leaf: an lf-error event's detail is the words to tell the user",
+          );
+        service.raiseError(event.detail);
+      };
+      addEventListener("lf-error", onLfError);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener("lf-error", onLfError);
+          publish([]);
+        }),
+      );
+      return service;
+    }),
+  );
 }

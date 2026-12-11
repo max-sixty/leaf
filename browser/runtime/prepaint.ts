@@ -352,7 +352,8 @@
     // it was written at it (`placesUser`).
     const places = handoff ? placesUser() : true;
     const node = incomingFocus && placed.get(incomingFocus);
-    if (!(node instanceof HTMLElement) || !places || inputs.count !== inputs.away) return;
+    if (!(node instanceof HTMLElement) || !places || inputs.count !== inputs.away)
+      return;
     node.focus();
     if (incomingFocus?.caret) inputs.putCaret(node, incomingFocus.caret);
   }

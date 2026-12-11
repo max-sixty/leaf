@@ -429,7 +429,10 @@
         !editingHost(node) ||
         !(record.state || record.caret) ||
         (wrote !== null && markupOf(wrote) === record.wrote);
-      if (!fits || (!holds && record.state && !putControlState(node, record.state, write)))
+      if (
+        !fits ||
+        (!holds && record.state && !putControlState(node, record.state, write))
+      )
         return true;
       placed.set(record, node);
       return false;
@@ -461,7 +464,9 @@
         )
         .join("");
     };
-    return said(parsed.content).replace(/\n+/g, "\n").replace(/^\n|\n$/g, "");
+    return said(parsed.content)
+      .replace(/\n+/g, "\n")
+      .replace(/^\n|\n$/g, "");
   };
   // The words records hold, a field's as they stand and a box's line by line, each after
   // the label of the control it held them in, for records that go back nowhere

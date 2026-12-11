@@ -346,7 +346,11 @@ export function restoreCarry(
   const positions = [...placed].filter(([record]) => !held.get(record)?.isConnected);
   for (const [record, layer] of positions) {
     // A dialog drawn open from markup stands open but not modal, so it closes first.
-    if (record.layer && layer instanceof HTMLElement && nativeLayerKind(layer) !== record.layer) {
+    if (
+      record.layer &&
+      layer instanceof HTMLElement &&
+      nativeLayerKind(layer) !== record.layer
+    ) {
       closeNativeLayer(layer);
       showNativeLayer(layer, { modal: record.layer === "modal" });
     }

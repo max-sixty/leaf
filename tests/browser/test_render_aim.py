@@ -2323,6 +2323,60 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
         expect_design_mode(page, on=False)
 
 
+# A page's own component whose open shadow root scrolls the blocks slotted into it, a
+# paragraph of prose that fills its box and then ten rows (`SHADOW_PANE`).
+SLOTTED_PANE = leaf_page(
+    "slotted rows",
+    '<h1 id="t">Slotted</h1><div id="strip">'
+    '<p id="before" style="margin: 0; block-size: 120px">Before the rows.</p>'
+    + "".join(
+        f'<p id="row{n}" style="margin: 0; line-height: 40px">Row {n} of the pane.</p>'
+        for n in range(10)
+    )
+    + "</div>",
+)
+SHADOW_PANE = """() => { document.getElementById('strip').attachShadow({mode: 'open'})
+  .innerHTML = '<div id="box" style="block-size: 120px; overflow: auto">'
+    + '<slot></slot></div>'; }"""
+
+
+def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
+    browser, serve
+):
+    """With the target picker open over a component whose shadow tree shows only prose,
+    the page's own script scrolls the component's box to three of the rows slotted into
+    it. Once that scroll ends, the picker's walk reaches those rows and not the prose the
+    box carried out of view. The box's scroll events stay inside the shadow tree, so a
+    picker that heard only the document's scrolls kept the targets it had read."""
+    page = open_page(browser, serve(SLOTTED_PANE))
+    page.evaluate(SHADOW_PANE)
+    rendered(page)
+    page.keyboard.press("s")
+    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    page.evaluate(
+        """() => new Promise((ended) => {
+          const box = document.getElementById('strip').shadowRoot.getElementById('box');
+          box.addEventListener('scrollend', ended, {once: true});
+          box.scrollTop = 120 + 6 * 40;
+        })"""
+    )
+    rendered(page)
+    said = page.locator(".lf-live")
+    heard = []
+    for _ in range(12):
+        previous = said.text_content()
+        page.keyboard.press("Tab")
+        expect(said).not_to_have_text(previous)
+        expect(said).to_have_text(re.compile(r"^Hint .*Enter choose target$"))
+        words = said.text_content()
+        if words in heard:
+            break
+        heard.append(words)
+    reached = " ".join(heard)
+    assert all(f"Row {n} of the pane" in reached for n in (6, 7, 8)), heard
+    assert "Before the rows" not in reached, heard
+
+
 # Each route once, with each role taking at least one of them.
 @pytest.mark.parametrize(
     ("role", "route"),

@@ -6,7 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, record_claim
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEAT, open_seat_box, panel_comment
@@ -149,6 +149,7 @@ def test_a_refused_reply_leaves_immediately_and_its_words_return_whole(
 
 def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, serve):
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     root = panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
     active = CliRunner().invoke(
         cli_model.cli,

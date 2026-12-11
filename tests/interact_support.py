@@ -1890,7 +1890,7 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
     initialized = CliRunner().invoke(cli_model.cli, ["page", "init", str(directory)])
     assert initialized.exit_code == 0, initialized.output
     write_revision(directory, 1, html.encode())
-    # A neighbour waiting on its user: a closed one is not listed (`other_leaves`).
+    # A neighbour waiting on its user.
     declare(directory)
     if published:
         append_carried_log_record(

@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     append_command,
+    record_claim,
     response_reference,
 )
 from playwright.sync_api import expect
@@ -972,6 +973,7 @@ def test_an_older_answer_keeps_newer_work_visible_without_its_progress_history(
     """Answering an earlier input hides progress without breaking the thread while
     another input's workflow still runs."""
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     root = panel_comment(serve.page_dir, "First task")
     newer = append_command(
         serve.page_dir,

@@ -721,27 +721,8 @@ def canonical_activity(
     }
     owed = {record["id"] for record in owing.values()}
     status_dropped = _dropped(status.get("ts"), turn.ended)
-    # A page that no session claims and no wait watches, as when Leaf runs from
-    # a bare shell, stays held only while an active start is fresh.
-    unclaimed_work = max(
-        (
-            start["ts"]
-            for start in (
-                *(
-                    item["start"]
-                    for item in interaction_evidence
-                    if item["start"] is not None
-                ),
-                *(todo["start"] for todo in log.owed if todo["start"] is not None),
-            )
-        ),
-        key=datetime.fromisoformat,
-        default=None,
-    )
     unheld = present["session_alive"] is False or (
-        present["session_alive"] is None
-        and not present["listening"]
-        and (unclaimed_work is None or _quiet(unclaimed_work, now, WORKING_GRACE))
+        present["session_alive"] is None and not present["listening"]
     )
     held = not unheld
     workflows, aging, sent = _stand_workflows(
@@ -790,8 +771,6 @@ def canonical_activity(
     # for the next complete reading when it arrives. A live harness's word moves
     # without a deadline, and the presence token carries it.
     lapses = [
-        (_moment(status.get("ts")), WORKING_GRACE),
-        (_moment(declared), WORKING_GRACE),
         (turn.until, timedelta()),
         *((_moment(ts), PICKUP_GRACE) for ts in sent),
         *((_moment(start["ts"]), WORKING_GRACE) for start, _age in in_hand),

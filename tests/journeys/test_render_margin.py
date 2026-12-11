@@ -22,6 +22,7 @@ from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     declare_open,
+    record_claim,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -267,6 +268,7 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
     what the placement itself did.
     """
     page, preview, transcript = open_long_thread(browser, serve)
+    record_claim(serve.page_dir)
     transcript.evaluate("list => list.style.overflowAnchor = 'none'")
     text_field(preview, name="Reply", exact=True).click()
     expect(preview.locator("leaf-text")).to_be_focused()

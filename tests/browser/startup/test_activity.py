@@ -135,6 +135,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
                 + shown(page.lf_errors)
             )
 
+    record_claim(d, id="s")
     declare_work(d, "Writing the page")
     told(page)
     working = tone("working", "working")

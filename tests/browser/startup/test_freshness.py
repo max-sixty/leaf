@@ -9,6 +9,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     declare_work,
+    record_claim,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -261,6 +262,7 @@ def test_status_changes_coalesce_behind_one_state_read(browser, serve):
     """
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS)
     d = serve.page_dir
+    record_claim(d)
     status = panel_field(page)
 
     def declare(detail):

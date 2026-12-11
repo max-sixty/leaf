@@ -2739,6 +2739,7 @@ def test_local_work_chrome_does_not_take_its_holder_gesture(browser, serve, tmp_
     page = open_page(
         browser, serve(page_source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     )
+    record_claim(serve.page_dir)
     working(serve.page_dir, "checking the mount", subject="mount-work")
     told(page)
 
@@ -2786,6 +2787,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     )
     page = open_page(browser, url, pin=True)
     d = serve.page_dir
+    record_claim(d)
 
     working(d, "checking the shard", subject="shadow-card")
     told(page)

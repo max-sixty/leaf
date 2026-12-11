@@ -6,7 +6,11 @@ import re
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, append_command
+from interact_support import (
+    append_carried_log_record,
+    append_command,
+    record_claim,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LOCATION_RING,
@@ -1183,6 +1187,7 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
             "anchor": {"section": "b", "quote": "Beta reads one way."},
         },
     )
+    record_claim(serve.page_dir)
     append_command(
         serve.page_dir,
         {

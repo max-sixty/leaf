@@ -109,7 +109,7 @@ NAMED = (
     # Registrations from Mounts.
     ("dom/arrivals.ts", "watchOwner frameFor whileConnected"),
     ("records/native-content.ts", "watchNativeContent"),
-    ("readings/reading-regions.ts", "regions byHost byBody readMarks"),
+    ("readings/reading-regions.ts", "regions byHost byBody"),
     # Scroll reach and DOM-anchored services.
     ("dom/focus.ts", "claimReachStop"),
     ("host/widget-seat.ts", "makeSeatLayer.bound"),

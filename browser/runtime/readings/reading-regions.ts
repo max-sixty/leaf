@@ -224,7 +224,7 @@ export function registerReadingRegion({
 
 // Announce that a region now shows `subject` (see the header). A box that is no
 // region's body, or a region already on `subject`, does nothing.
-export function showReadingSubject(body: Element, subject: string | null) {
+function showReadingSubject(body: Element, subject: string | null) {
   const region = byBody.get(body)?.find(current);
   if (!region || region.subject === subject) return;
   const previous = region.subject;

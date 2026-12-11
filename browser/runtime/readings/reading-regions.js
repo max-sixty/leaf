@@ -49,9 +49,10 @@
    The reach pass paints continuation at the body's scroll edges.
 
    A region can show one subject of several in turn, as a trace's saved tree shows one
-   checkpoint's elements at a time. Its owner calls `showReadingSubject(body, subject)`
-   once the new subject's contents stand, so a continuity owner keeps the reader's
-   recorded place in the leaving subject and returns them to theirs in the new one.
+   checkpoint's elements at a time. Its view passes the subject to `ReadingRegion`,
+   which announces it (`showReadingSubject`) once the draw that shows the new subject's
+   contents has committed, so a continuity owner keeps the reader's recorded place in
+   the leaving subject and returns them to theirs in the new one.
 
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
    unfocusable words, which update the reading region without a focus arrival, and a
@@ -223,7 +224,7 @@ export function registerReadingRegion({
 
 // Announce that a region now shows `subject` (see the header). A box that is no
 // region's body, or a region already on `subject`, does nothing.
-export function showReadingSubject(body         , subject               ) {
+function showReadingSubject(body         , subject               ) {
   const region = byBody.get(body)?.find(current);
   if (!region || region.subject === subject) return;
   const previous = region.subject;

@@ -26,8 +26,8 @@ The move is finished when:
   internal event buses, setter-wired services, listener sets, lookups into the document
   context, module state and stateful classes, and the owners named in the generator's
   `named` list, and the same in the bundled widgets in `packages/`.
-- One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
-  siblings under `<html>`, and opening a surface adds no root. Each `<lf-age>`'s small root
+- One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
+  with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in a
   module of its own.
@@ -233,7 +233,14 @@ change no module in common.
    `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
    `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
    `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces.
+   feed and delivery become services the root provides, which item 18 replaces. The
+   maintainer chose (11 Dec) to mount the root on the parsed `<body>`, with Leaf's chrome
+   as its last child, rather than on `<html>`: Leaf stops drawing its own `<body>` in
+   place of the parsed one, a revision updates `<body>`'s attributes as it does
+   `<html>`'s, Effect UI DevTools' Pause works, and Backspace works in Firefox in an
+   editable field inside Leaf's chrome. An element a page script adds to the body after
+   startup at the top z-index then paints over Leaf's panel, and a script that sets
+   `document.body.innerHTML` deletes Leaf's chrome until a reload.
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,

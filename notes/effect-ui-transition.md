@@ -380,28 +380,27 @@ change no module in common.
     binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
     `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it. The
     seat holds readiness in its own lifecycle and places the module's own component as
-    the lazy child. Where the module fails to load or the widget's code throws, a failure
-    view stands in the child's place and reports the failure to the seat; `SeatRoot`
-    tells the page once, from its own update, and the child's `onFailure` tells
-    `SeatInner` when to try the widget again. A widget keeps unsent words in
-    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback replaces,
-    though the failure view doesn't show them yet, and one whose bound input fails stays
+    the lazy child. Where the module fails to load or the widget's code throws, a
+    failure view stands in the child's place and reports the failure to the seat;
+    `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
+    tells `SeatInner` when to try the widget again. A widget keeps unsent words in
+    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback
+    replaces. The failure view shows its drafts, but not words in `Kept`, since nothing
+    tells Leaf which kept value holds words. A widget whose bound input fails stays
     drawn with no value for it. What remains before a widget draws its own `<tag>` is
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
     rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
-    themselves. Each widget
-    that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
-    `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (`host/data.ts`)
-    once it is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
-    last of them, and so does the scan that stamps provenance after paint
-    (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
-    invalidation. A comment on a datum
-    is outdated only when the value at its place changed, not when its source moved on,
-    which keeps a comment exact across polls of other keys and across a reload. The
-    mechanism is open: a digest per place that the server also computes, or placement
-    that compares the value at the path; this item's builder chooses, with the cost of
-    each. _Test first:_
+    themselves. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
+    `lf-prose-diff`, `lf-text-document`, `lf-trace`) reads its inputs' per-key readings
+    (`host/data.ts`) once it is ported, and draws a datum's provenance with its value.
+    `Seat`'s value history retires with the last of them, and so does the scan that
+    stamps provenance after paint (`records/projection/data.ts`), once item 4's readings
+    take its anchor index and DOM invalidation. A comment on a datum is outdated only
+    when the value at its place changed, not when its source moved on, which keeps a
+    comment exact across polls of other keys and across a reload. The mechanism is open:
+    a digest per place that the server also computes, or placement that compares the
+    value at the path; this item's builder chooses, with the cost of each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached.
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the

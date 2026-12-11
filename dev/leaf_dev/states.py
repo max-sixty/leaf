@@ -91,6 +91,29 @@ def failed_widget(page: Page) -> None:
     expect(page.locator("#failed-exhibit > .lf-error")).to_be_visible()
 
 
+def failed_widget_draft(page: Page) -> None:
+    """A widget whose module fails to load while it holds the user's unsent edit: a
+    long paragraph and a short line, which its failure view shows beneath the failure."""
+    page.evaluate("""async () => {
+        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
+        const {draft} = await import(new URL('runtime/widget-api.js', new URL(boot, location.href)));
+        draft('ed-opening', 'edit').save(
+            'Last quarter our CI cache hit rate held steady at 94%, yet median build '
+            + 'time climbed from 2m 50s to 4m 36s, because hit rate only counts whether '
+            + 'a runner found an archive, not what moving that archive cost.\\n\\n'
+            + 'Split the archive before the next release.');
+    }""")
+    page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
+    page.reload()
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    failure = page.locator("#ed-opening .lf-error")
+    expect(failure).to_be_visible()
+    failure.evaluate(
+        "box => box.scrollIntoView({block: 'center', behavior: 'instant'})"
+    )
+    scroll_settled(page)
+
+
 def worktree_cases_open(page: Page) -> None:
     """The larger set of examples opened, its first workbench in view: a wide list of
     worktrees in a section inside a disclosure."""
@@ -3842,6 +3865,9 @@ STATES = (
     ),
     State("printed-exhibit", "lost-update", printed_exhibit, region="main"),
     State("failed-widget", "review-a-plan", failed_widget, window=Window((1600, 900))),
+    State(
+        "failed-widget-draft", "edit-a-draft", failed_widget_draft, region="#ed-opening"
+    ),
     State("page-about", "review-a-plan", page_about, region=".lf-inspection-dialog"),
     State(
         "authored-timeline-keyboard",

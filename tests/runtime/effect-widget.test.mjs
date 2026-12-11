@@ -1569,6 +1569,39 @@ test("a module whose load failed once is reported once for each widget of its ta
   }
 });
 
+test("a module that fails to load again as it failed before is told once for each widget of its tag", async () => {
+  // A browser rejects each import of a module whose fetch failed with a new error that
+  // reads like the first; here each load evaluates a source of its own that throws one.
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {Record<string, unknown[]>} */
+  const errors = { first: [], second: [] };
+  const mountOne = (/** @type {"first" | "second"} */ id) =>
+    mountMarkup(`<${tag} id="${tag}-${id}"></${tag}>`, {
+      onError: (/** @type {Event} */ event) => {
+        errors[id].push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    });
+  const first = mountOne("first");
+  /** @type {ReturnType<typeof mountMarkup> | null} */
+  let second = null;
+  try {
+    await whenApplicationPresented();
+    registerWidget(tag, '// loaded again\nthrow new Error("module failed to load");');
+    second = mountOne("second");
+    await whenApplicationPresented();
+    assert.equal(errors.second.length, 1);
+    assert.notEqual(errors.second[0], errors.first[0]);
+    assert.equal(errors.first.length, 1);
+  } finally {
+    second?.close();
+    first.close();
+  }
+});
+
 // A widget that holds the page's presentation and sets a mark Leaf refuses on `<tag>`
 // while its value is "bad".
 const Marked = Html.component({
@@ -1648,7 +1681,7 @@ const KeepWords = Mount.make(
       return Component.noop;
     }),
 );
-// A widget whose view draws that box, and throws on the value "bad".
+// A widget whose view draws that box, and throws on any value that starts "bad".
 const Sayer = Html.component({
   name: "Sayer",
   props: Schema.Struct({
@@ -1661,17 +1694,18 @@ const Sayer = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    if (h.props.value === "bad") throw new Error("cannot draw bad");
+    if (h.props.value?.startsWith("bad")) throw new Error("cannot draw bad");
     return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
   },
 });
 
-test("a widget whose view throws while the user types in it keeps their draft where they can find it", async () => {
+test("a widget whose view throws while the user types in it shows their draft in its failure view until it draws it again", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Sayer, {
     decl: {
       inputs: {
         data: { source: "source", property: "value", contract: "json/v1" },
       },
+      verbs: { say: { record: { kind: "body" } } },
     },
   });
   const id = `sayer-${tags}`;
@@ -1700,8 +1734,19 @@ test("a widget whose view throws while the user types in it keeps their draft wh
     assert.equal(widget().hasAttribute("data-lf-failed"), true);
     assert.equal(widget().querySelector("textarea"), null);
     assert.equal(errors.length, 1);
-    // The words wait in the widget's draft.
+    // The words wait in the widget's draft, and the failure view shows them where the
+    // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
+    const shown = () => widget().querySelector(".lf-error pre");
+    assert.equal(shown()?.textContent, "Unsent words");
+    assert.equal(shown()?.closest("[inert]"), null);
+
+    // A retry that fails again still shows them.
+    await pushData({ [id]: "bad again" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(errors.length, 2);
+    assert.equal(shown()?.textContent, "Unsent words");
 
     // Once the widget draws again, its box holds them.
     await pushData({ [id]: "good" });

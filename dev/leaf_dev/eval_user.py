@@ -41,8 +41,10 @@ from leaf_dev.arms import MODELS, environment
 from leaf_dev.browser import Window, headless_shell, load, settle, tab
 from leaf_dev.eval_cases import definition
 from leaf_dev.sandbox import scratch
+from leaf_dev.serving import PageClient
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import trace_result, trace_summary
+from leaf_dev.website import sent_gesture
 
 # A decision can leave the page through Copy. User and judge browsers accept that
 # permission alike; the headless shell otherwise refuses a normal clicked write.
@@ -207,7 +209,8 @@ def comment_on_passage(
     drawn occurrence of the first of `quotes` the page draws, which the selection's
     own context anchors, opening `target` first where none is drawn, or otherwise
     on the page whole with `fallback`. Return the route, the quote, and the
-    `attempt` key that finds the admitted comment in the log."""
+    `attempt` key that finds the admitted comment in the log, once a state read
+    shows it admitted (`sent_gesture`)."""
     with (
         headless_shell() as browser,
         tab(browser, window) as view,
@@ -234,27 +237,19 @@ def comment_on_passage(
             press(box)
         box.focus()
         view.keyboard.insert_text(text if quote is not None else fallback)
-        with view.expect_response(
-            lambda response: (
-                response.url.split("?")[0].endswith("/api/event")
-                and response.request.method == "POST"
-                # A bookkeeping send (`seen`, `read`) can go out beside the
-                # comment; only a gesture carries the attempt that names it.
-                and "attempt" in (response.request.post_data_json or {})
-            )
-        ) as answer:
+
+        def send():
             if window.touch:
                 press(view.locator(".lf-compose-submit:visible").first)
             else:
                 box.press("ControlOrMeta+Enter")
-        posted = answer.value
-        if not posted.ok:
-            raise click.ClickException(f"{url} refused the comment: {posted.status}")
+
+        comment, _ = sent_gesture(view, PageClient(url).state_url, send)
         return {
             "route": "selection" if quote is not None else "page",
             "quote": quote,
             "revealed": opened,
-            "attempt": posted.request.post_data_json["attempt"],
+            "attempt": comment["attempt"],
         }
 
 

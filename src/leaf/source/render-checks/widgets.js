@@ -16,10 +16,10 @@ import {
   TEXT_BOX,
   takesLetters,
   typesText,
-  userScrollport,
   visualPartProblems,
   visualParts,
 } from "/runtime/check-api.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";

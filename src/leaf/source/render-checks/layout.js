@@ -13,8 +13,8 @@ import {
   shownRegionBounds,
   TEXT_BOX,
   uiInside,
-  userScrollport,
 } from "/runtime/check-api.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
 import { laidOutItems } from "./framing.js";

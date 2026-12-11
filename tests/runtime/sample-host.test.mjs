@@ -36,7 +36,10 @@ globalThis.fetch = async (input, init) => {
   return fetchHandler(url, init);
 };
 
+// A frame and the lifetime its sample is mounted for, which the test's end aborts, as
+// the frame's owner does when it drops the frame.
 function setupFrame(t) {
+  const lifetime = new AbortController();
   const frame = document.createElement("iframe");
   document.body.append(frame);
   const posted = [];
@@ -81,9 +84,10 @@ function setupFrame(t) {
 
   t.after(() => {
     for (const item of posted) item.port?.close();
+    lifetime.abort();
     frame.remove();
   });
-  return { frame, fakeWindow, posted, waitForSrc };
+  return { frame, fakeWindow, posted, waitForSrc, signal: lifetime.signal };
 }
 
 function connectChild(fakeWindow, posted, samplePath, nonce) {
@@ -120,7 +124,7 @@ function jsonResponse(body, status = 200) {
 }
 
 test("failed release during reset clears loading arrival instead of wedging readiness", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   let failRelease = false;
   fetchHandler = async (url, init) => {
@@ -136,7 +140,7 @@ test("failed release during reset clears loading arrival instead of wedging read
   };
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   await firstSrc;
   const child = connectChild(fakeWindow, posted, "/s/1/", "n1");
   await child.send({ type: "connected", nonce: "n1" });
@@ -154,7 +158,7 @@ test("failed release during reset clears loading arrival instead of wedging read
 });
 
 test("departed allocation settling after reset does not clear the newer allocation's loading arrival", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   const secondSamplesEntered = Promise.withResolvers();
   let releaseSecondSamples;
@@ -177,7 +181,7 @@ test("departed allocation settling after reset does not clear the newer allocati
   t.after(() => releaseSecondSamples?.());
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   host.ready.catch(() => {});
   await firstSrc;
   const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
@@ -207,7 +211,7 @@ test("departed allocation settling after reset does not clear the newer allocati
 });
 
 test("child AbortError during drawing still retires the allocation and clears arrivals", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   let releaseCount = 0;
   fetchHandler = async (url, init) => {
@@ -225,7 +229,7 @@ test("child AbortError during drawing still retires the allocation and clears ar
   };
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   host.ready.catch(() => {});
   await firstSrc;
   frame.dispatchEvent(new Event("load"));
@@ -245,7 +249,7 @@ test("child AbortError during drawing still retires the allocation and clears ar
 });
 
 test("reset during a post-ready child failure release allocates a fresh sample instead of coalescing", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   const releaseStarted = Promise.withResolvers();
   let finishFirstRelease;
@@ -270,7 +274,7 @@ test("reset during a post-ready child failure release allocates a fresh sample i
   t.after(() => finishFirstRelease?.());
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   await firstSrc;
   const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
   await child1.send({ type: "connected", nonce: "n1" });
@@ -301,7 +305,7 @@ test("reset during a post-ready child failure release allocates a fresh sample i
 });
 
 test("destroy waits for an in-flight reload failure release before resolving", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   const releaseStarted = Promise.withResolvers();
   let finishRelease;
@@ -326,7 +330,7 @@ test("destroy waits for an in-flight reload failure release before resolving", a
   t.after(() => finishRelease?.());
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   await firstSrc;
   const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
   await child1.send({ type: "connected", nonce: "n1" });
@@ -360,7 +364,7 @@ test("destroy waits for an in-flight reload failure release before resolving", a
 // Must stay last in this file: `startNearWork()` flips module-global `allNear = true`
 // in `readings/presentation.js`.
 test("DocumentState ignores duplicate ready, withholds near-work until ready, and resets askedNear on reload", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) {
@@ -374,7 +378,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   };
 
   const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo" });
+  const host = mountSample(frame, { template: "demo", signal });
   await firstSrc;
 
   const wireChild = (child) => {
@@ -613,7 +617,9 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
     return new Response(null, { status: 404 });
   };
 
-  const hosts = frames.map(({ frame }) => mountSample(frame, { template: "demo" }));
+  const hosts = frames.map(({ frame, signal }) =>
+    mountSample(frame, { template: "demo", signal }),
+  );
   await threeAtHead.promise;
   assert.equal(allocated, 3);
 
@@ -638,7 +644,7 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
 });
 
 test("publicMountSample declares its arrival synchronously before whenArrived resolves", async (t) => {
-  const { frame } = setupFrame(t);
+  const { frame, signal } = setupFrame(t);
   const allocationGate = Promise.withResolvers();
   fetchHandler = async (url) => {
     if (url.includes("api/samples")) {
@@ -650,7 +656,7 @@ test("publicMountSample declares its arrival synchronously before whenArrived re
   };
 
   assert.equal(arrivalsOutstanding(), 0);
-  const mounting = publicMountSample(frame, { template: "demo" });
+  const mounting = publicMountSample(frame, { template: "demo", signal });
   let arrived = false;
   const waiting = whenArrived().then(() => {
     arrived = true;

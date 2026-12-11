@@ -89,7 +89,8 @@ export type SampleMountOptions = (
   | { source: string; template?: never }
 ) & {
   window?: boolean;
-  signal?: AbortSignal;
+  // The sample's lifetime: aborting it destroys the host, whoever made the frame.
+  signal: AbortSignal;
 };
 export type SampleHost = {
   ready: Promise<SampleReady>;

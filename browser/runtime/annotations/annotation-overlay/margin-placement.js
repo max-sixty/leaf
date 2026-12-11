@@ -422,7 +422,7 @@ export function seatRow(
         pressed,
         bounds,
       ) ??
-      leastCovering([asideOf(seats, bounds)], pin, pressed, bounds) ??
+      pinSpot([asideOf(seats, bounds)], pressed, bounds) ??
       (inside(below, bounds) ? below : corner);
   }
   return { rect, folded };

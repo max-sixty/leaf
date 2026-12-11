@@ -220,7 +220,7 @@ test("each point stands where Plot draws it, in its facet, at its frame anchor a
     );
 });
 
-test("each mark reads along the axis its author's tip names, or the axis the chart's points stand at", () => {
+test("each mark reads along the axis its author's tip names, or the axis its points stand at", () => {
   const DAYS = ["2026-10-05", "2026-10-06", "2026-10-07"].map((day, n) => ({
     day: new Date(day),
     run: n + 1,
@@ -234,6 +234,10 @@ test("each mark reads along the axis its author's tip names, or the axis the cha
   // does, and both for a mark that draws each datum alone.
   assert.deepEqual(weighs(Plot.barY(HOURS, { x: "week", y: "hours" })), along.x);
   assert.deepEqual(weighs(Plot.barX(HOURS, { x: "hours", y: "week" })), along.y);
+  // A bar's length is what it measures, so the parts of one stacked bar stand across it.
+  const parts = [{ share: 70 }, { share: 30 }];
+  assert.deepEqual(weighs(Plot.barX(parts, Plot.stackX({ x: "share" }))), along.y);
+  assert.deepEqual(weighs(Plot.barY(parts, Plot.stackY({ y: "share" }))), along.x);
   assert.deepEqual(weighs(Plot.lineY(DAYS, { x: "run", y: "seconds" })), along.x);
   assert.deepEqual(weighs(Plot.lineX(DAYS, { x: "seconds", y: "day" })), along.y);
   assert.deepEqual(weighs(Plot.areaX(DAYS, { x: "seconds", y: "day" })), along.y);
@@ -251,6 +255,30 @@ test("each mark reads along the axis its author's tip names, or the axis the cha
   const tipped = Plot.dot(HOURS, { x: "hours", y: "hours", tip: true });
   read({ marks: [tipped] });
   assert.ok(!tipped.tip);
+});
+
+test("one stacked bar picks the part at either end of it", () => {
+  const parts = [
+    { kind: "kept", share: 70 },
+    { kind: "dropped", share: 30 },
+  ];
+  const across = read({
+    height: 100,
+    marks: [Plot.barX(parts, Plot.stackX({ x: "share", fill: "kind" }))],
+  });
+  const [kept, dropped] = across.points;
+  assert.ok(kept && dropped);
+  // Each end stands more than the pointer's 40px from its part's middle.
+  assert.equal(nearest(across, 30, kept.y), kept);
+  assert.equal(nearest(across, 600, dropped.y), dropped);
+  const upright = read({
+    width: 100,
+    marks: [Plot.barY(parts, Plot.stackY({ y: "share", fill: "kind" }))],
+  });
+  const [bottom, top] = upright.points;
+  assert.ok(bottom && top);
+  assert.equal(nearest(upright, bottom.x, 360), bottom);
+  assert.equal(nearest(upright, top.x, 30), top);
 });
 
 test("a line down a time axis picks the datum at the aim's height", () => {

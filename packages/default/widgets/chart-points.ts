@@ -18,13 +18,17 @@
  * The pointer and a finger pick by Plot's pointer's rule (`pointerK`), each mark by its
  * own tip: the nearest of its points within 40px (the tip's `maxRadius`), measured
  * along one axis, the other counting a hundredth inside a facet's frame and whole
- * outside it, or along both alike. The axis is the one the tip names. Without a tip, a
- * mark that draws each datum alone, as a dot does, reads both, and any other mark reads
- * along the axis the chart's points stand at, which the keys step along too: x for a
- * bar or a line over time, y for a horizontal bar or a line down a time axis. Each
- * point is measured from the tip's `px` and `py` where it names them. Then the marks'
- * and facets' nearest are compared whole, the first of equals winning. Each move reads
- * every point of the chart under the pointer, as Plot's pointer does, and of no other.
+ * outside it, or along both alike. The axis is the one the tip names. Without a tip, it
+ * is the axis the mark's points stand at. A mark that spans one axis only, as a bar's
+ * length or an area's band does (`x1` and `x2`, or `y1` and `y2`), stands at the
+ * other: an upright bar or an area along x, a horizontal bar along y, the stacked parts
+ * of one bar included. A mark that draws each datum alone, as a dot does, reads both.
+ * Any other mark, such as a line, reads along the axis the chart's points stand at,
+ * which the keys step along: x for a line over time or numbers, y for one down a time
+ * axis. Each point is measured from the tip's `px` and `py` where it names them. Then
+ * the marks' and facets' nearest are compared whole, the first of equals winning. Each
+ * move reads every point of the chart under the pointer, as Plot's pointer does, and of
+ * no other.
  *
  * Plot's own pointer could do the picking. It would run against a stand-in for the svg
  * it listens on (`context.ownerSVGElement`) that hears only the pointer's moves, so it
@@ -190,6 +194,14 @@ const placed = (scale: Scale | undefined) =>
 // The axis a chart's points stand at: y where only y places them, and x otherwise.
 const standsAlong = ({ x, y }: Scales) => (placed(y) && !placed(x) ? "y" : "x");
 
+// The axis a mark's points stand at: the one it doesn't span where it spans only one,
+// and otherwise the chart's.
+function markStandsAlong(values: Values, scales: Scales) {
+  const spansX = Boolean(values.x1 && values.x2);
+  const spansY = Boolean(values.y1 && values.y2);
+  return spansX === spansY ? standsAlong(scales) : spansX ? "y" : "x";
+}
+
 function* marksIn(Plot: PlotModule, marks: unknown): Generator<Drawable> {
   if (Array.isArray(marks)) for (const mark of marks) yield* marksIn(Plot, mark);
   else if (marks instanceof Plot.Mark) yield marks as Drawable;
@@ -343,13 +355,14 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
       const [dx, dy] = [Number(mark.dx) || 0, Number(mark.dy) || 0];
       const { px: PX, py: PY } = values;
       // The axis its author's tip names (`pointerX`, `pointerY`, or both where it names
-      // none), or without a tip, both for a dot and the chart's axis for any other mark.
+      // none), or without a tip, both for a dot and the axis its points stand at for any
+      // other mark.
       const [kx, ky] = weights(
         given
           ? (options.pointer as string | undefined)
           : kind === "other"
             ? "xy"
-            : standsAlong(scales),
+            : markStandsAlong(values, scales),
       );
       const frame: Frame = { tx, ty, kx, ky, reach, frame: dimensions, points: [] };
       frames.push(frame);

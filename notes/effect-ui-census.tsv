@@ -84,7 +84,6 @@ atom-read	browser/runtime/dom/keyboard/bindings.ts	commandRun	1
 atom-read	browser/runtime/dom/keyboard/close-requests.ts	paintCloseRequests	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	commandBindingsNow	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	commandSteps	1
-atom-read	browser/runtime/dom/keyboard/control-keys.ts	doorSteps	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	paintCoreControls	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	paintedReaching	1
 atom-read	browser/runtime/dom/keyboard/control-keys.ts	reachingNow	1
@@ -1091,7 +1090,6 @@ module-state	browser/runtime/lib/syntax-tokens.ts	preLanguageCache	1
 module-state	browser/runtime/lib/syntax-tokens.ts	tokenizerReady	1
 module-state	browser/runtime/lib/text-width.ts	measuring	1
 module-state	browser/runtime/panel/page-about.ts	openings	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	openings	1
 module-state	browser/runtime/panel/page-keys/page.ts	currentLocationFloor	1
 module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	presses	1

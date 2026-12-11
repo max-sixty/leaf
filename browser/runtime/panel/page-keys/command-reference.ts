@@ -2,14 +2,16 @@
    in a modal search.
 
    `?` lists only what works where it was pressed (the maintainer's pick). Each key a
-   row shows is one whose press, made there, runs that row, as the dispatcher resolves
-   the press (dom/keyboard/dispatch.js, `pressReading`): a key a nearer scope takes is
-   left off the outer row that also declares it. A command the reference can run is
-   listed from the declaration its id runs there (`executeCommand`); a row it can't
-   run, a key the browser owns, is listed where a key of it lands, and a gesture's row
-   with its gesture. Opened outside a thread it omits the thread's commands, and opened
-   in one it lists them first, innermost scope first, each section where its first
-   listed row stands.
+   row shows is one whose press, made there, does what the row says, as the dispatcher
+   resolves the press in one walk of the scopes (dom/keyboard/dispatch.js,
+   `pressReading`): a key a nearer scope takes is left off the outer row that also
+   declares it, and so is a key whose own command stands unavailable. A command the
+   reference can run is listed from the declaration its id runs there; a row it can't
+   run, a key the browser owns, is listed where a key of it works, and a gesture's row
+   with its gesture. A command no key of its own reaches shows the door that does, as
+   `g T`, where the door's own key works. Opened outside a thread it omits the thread's
+   commands, and opened in one it lists them first, innermost scope first, each section
+   where its first listed row stands.
 
    An opening is state (`referenceOpening`): the words to search for, a notice saying
    why it opened again, the control that dismissal hands the user back to (`returnTo`),
@@ -19,9 +21,10 @@
    (`05_state/30_popups-and-modals.ts`). As it starts, its `CaptureReference` Command reads
    the register where the user stands, before the dialog takes focus, and sets what it
    read on the opening: the catalog, as data, with quick shortcuts on and off, so the
-   preference's box switches between them at once; the declaration each listed command
-   runs, so a pick runs only that one; where the user stood (`origin`), which a picked
-   command runs from; and whether a passage the user holds keeps the selection. Its
+   preference's box switches between them at once; the place each listed command's
+   declaration stands on, so a pick runs only there; where the user stood (`origin`),
+   which a picked command runs from; and whether a passage the user holds keeps the
+   selection. Its
    Model is what the user does there: the search's words, the command ↑↓ chooses, and
    the notice. It ranks the frozen catalog as the user types (`projectCommandReference`)
    and keys every row by its command, so filtering reorders the rows it drew.
@@ -35,8 +38,9 @@
    the quick shortcuts preference allows and wherever it isn't typing, and Escape and a
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
-   runs there in the same task, only where the declaration it was listed for is still
-   the one its id reaches; one that isn't opens the reference again, saying so.
+   runs there in the same task, only where its id still reaches a declaration on the
+   place it was listed for; one that doesn't opens the reference again, saying so. The
+   dialog's `close` event, from that draw or from the browser, ends the opening.
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
    line under the search shows it in place of the title for the row ↑↓ chooses, so the
@@ -78,13 +82,13 @@ import {
   commandBinding,
   contextBindings,
   allBindings,
+  declaredBindings,
   descriptionOf,
   titleOf,
   live,
   routedCommand,
   spell,
   spokenBinding,
-  word,
 } from "../../dom/keyboard/bindings.js";
 import type { Command, CommandRoute } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
@@ -112,7 +116,7 @@ import {
 import { actionClass } from "../../lib/control-faces.js";
 import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
-import { commandSteps, doorSteps } from "../../dom/keyboard/control-keys.js";
+import { commandBindingsNow } from "../../dom/keyboard/control-keys.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { DeclareKeys, settleKeys, type DrawnScope } from "../../dom/keyboard/scopes.js";
 import { repaint } from "../../dom/repaint.js";
@@ -141,7 +145,6 @@ const ReferenceEntrySchema = Schema.Struct({
   id: Schema.String,
   sectionId: Schema.String,
   sectionTitle: Schema.String,
-  order: Schema.Number,
   sequenceControl: Schema.Boolean,
   steps: Schema.Array(Schema.String),
   keySequence: Schema.NullOr(KeySequenceSchema),
@@ -163,7 +166,6 @@ const CatalogSchema = Schema.Struct({
       id: Schema.String,
       title: Schema.String,
       words: Schema.String,
-      order: Schema.Number,
       entries: Schema.Array(ReferenceEntrySchema),
     }),
   ),
@@ -224,34 +226,33 @@ const runsFromHere = (get: AtomRead, row: Command, route: CommandRoute | null) =
   );
 
 // One way the catalog could list a command: a row of a scope the user stands in, with
-// the keys whose press runs it there, or that the browser answers for a row that names
-// its key.
+// the keys of it that work there (`keys`), out of those the preference leaves it
+// (`offered`).
 type Candidate = {
   id: string;
   row: Command;
   route: CommandRoute | null;
   sectionTitle: string;
-  sequence: string[];
   keys: string[];
+  offered: string[];
   actionable: boolean;
 };
 
 // The catalog of what works where the user stands, read through `get`, whose quick
-// shortcuts preference is `quick`, with the declaration each listed command runs.
-// Each key a row shows is one whose press there lands on it (`pressReading`); a command
-// the reference runs is listed from the declaration its id runs there, and a row it
-// can't run where a key of it lands. Each command id is listed once: from the row the
-// reference runs, else from the innermost that lists it. A section stands where its
-// first listed row does, and a way out reads after the interaction it exits.
+// shortcuts preference is `quick`, with the place each listed command runs on. Each key
+// a row shows is one whose press there does what the row says (`pressReading`); a
+// command the reference runs is listed from the declaration its id runs there, and a
+// row it can't run where a key of it works. Each command id is listed once: from the
+// row the reference runs, else from the innermost that lists it. A section stands where
+// its first listed row does, and a way out reads after the interaction it exits.
 function captureCatalog(get: AtomRead, quick: boolean) {
   const reading = pressReading(get);
   const candidates: Candidate[] = [];
-  for (const { scope, lands } of reading.scopes) {
+  for (const { scope, rows } of reading.scopes) {
     // The boundary a native layer stands at holds only `?` itself.
     if (scope.escapeBoundary) continue;
     const sectionTitle = scope.title ?? "On this page";
-    const sequence = [...(word(get, doorSteps(scope, get) ?? scope.sequence) ?? [])];
-    for (const row of scope.rows) {
+    for (const { row, lands } of rows) {
       // A row that only says why its key does nothing here, as `r` on a resolved
       // thread says it's resolved already, answers no to `commandReferenceWhen`.
       if (!(row.commandReferenceWhen ? row.commandReferenceWhen() : live(get, row)))
@@ -266,20 +267,22 @@ function captureCatalog(get: AtomRead, quick: boolean) {
             ? { ...presented, binding: alias }
             : presented;
         const actionable = runsFromHere(get, row, route);
-        if (actionable && reading.runsById(id) !== row) continue;
-        const keys = (route?.binding === undefined ? declared : [route.binding]).filter(
-          (binding) => {
-            if (!bindingEnabledFor(binding, quick)) return false;
-            const landed = lands(binding, row);
-            return actionable
-              ? landed !== null && landed !== "unclaimed" && landed.id === id
-              : landed !== null;
-          },
-        );
+        if (actionable && reading.byId.get(id)?.row !== row) continue;
+        // The keys a press of which can land on this row: its own, or its route's. A
+        // contextual alias lands on the scope that carries it, which lists it there.
+        const offered = (
+          route?.binding === undefined ? declaredBindings(get, row) : [route.binding]
+        ).filter((binding) => bindingEnabledFor(binding, quick));
+        const keys = offered.filter((binding) => {
+          const landed = lands(binding);
+          return actionable
+            ? landed !== null && landed !== "unclaimed" && landed.id === id
+            : landed !== null;
+        });
         // A row the reference can't run is listed for a key that works, or for the
         // gesture it names in place of one.
         if (!actionable && (declared.length ? !keys.length : route !== null)) continue;
-        candidates.push({ id, row, route, sectionTitle, sequence, keys, actionable });
+        candidates.push({ id, row, route, sectionTitle, keys, offered, actionable });
       }
     }
   }
@@ -295,55 +298,61 @@ function captureCatalog(get: AtomRead, quick: boolean) {
   const exit = ({ keys }: Candidate) => (keys.includes("Escape") ? 1 : 0);
   const titles = [...new Set(listed.map(({ sectionTitle }) => sectionTitle))];
   const catalog: ReferenceCatalog = {
-    sections: titles.map((title, order) => {
-      const sectionId = `lf-command-reference-section-${order}`;
+    sections: titles.map((title, index) => {
+      const sectionId = `lf-command-reference-section-${index}`;
       return {
         id: sectionId,
         title,
         words: commandReferenceWords(title),
-        order,
         entries: listed
           .filter(({ sectionTitle }) => sectionTitle === title)
           .sort((left, right) => exit(left) - exit(right))
-          .map((candidate, at) => ({
+          .map((candidate) => ({
             ...referenceEntry(get, candidate, quick),
             sectionId,
-            order: at,
           })),
       };
     }),
   };
-  const targets = new Map(
-    listed.filter(({ actionable }) => actionable).map(({ id, row }) => [id, row]),
+  const places = new Map(
+    listed.flatMap(({ id, actionable }) => {
+      const place = actionable ? reading.byId.get(id)?.attachment : undefined;
+      return place ? [[id, place] as const] : [];
+    }),
   );
-  return { catalog, targets };
+  return { catalog, places };
 }
 
-// What the catalog says of one listed command: its title, its keys, after the steps
-// that lead into its scope, and the words the search matches.
+// What the catalog says of one listed command: its title, its keys and the words the
+// search matches. A row whose keys all work wears its own label for them, as `← →`; one
+// only some of whose keys work shows those. A command with no key of its own may still
+// be a door's destination, as `g T` opens Threads, and shows the presses that reach it
+// from here (control-keys.js, `commandBindingsNow`), none where the door's own key is
+// typed, as in a field.
 function referenceEntry(
   get: AtomRead,
-  { id, row, route, sectionTitle, sequence, keys, actionable }: Candidate,
+  { id, row, route, sectionTitle, keys, offered, actionable }: Candidate,
   quick: boolean,
-): Omit<ReferenceEntry, "sectionId" | "order"> {
+): Omit<ReferenceEntry, "sectionId"> {
   const title = listedTitle(titleOf(get, route ?? row));
   const description = descriptionOf(get, route?.description ? route : row);
   const keyed = { ...row, keys };
+  const whole = keys.length === offered.length;
   const declared = allBindings(get, row).length > 0;
   const ownSteps =
-    keys.length || !declared
-      ? completeRowKeySteps(keyed, keys.length ? route : null, quick)
-      : [];
-  // A command with no key of its own may still be a door's destination, as `g T` opens
-  // Threads, whose keys it shows as the page's menu does.
-  const doorKeys = declared ? [] : commandSteps(row.id, get);
-  const keySteps = ownSteps.length
-    ? [...sequence.map((step) => [step]), ...ownSteps]
-    : doorKeys.map((step) => [step]);
+    keys.length && !whole
+      ? [keys.map(spell)]
+      : keys.length || !declared
+        ? completeRowKeySteps(keyed, keys.length ? route : null, quick)
+        : [];
+  const doorKeys = declared ? [] : commandBindingsNow(row.id, get).map(spell);
+  const keySteps = ownSteps.length ? ownSteps : doorKeys.map((step) => [step]);
   const steps = keySteps.map(stepText);
-  const familySteps = keys.length
-    ? [...sequence, ...completeRowSteps(keyed, null, quick)]
-    : [];
+  const familySteps = !keys.length
+    ? []
+    : whole
+      ? completeRowSteps(keyed, null, quick)
+      : steps;
   return {
     id,
     sectionTitle,
@@ -357,8 +366,8 @@ function referenceEntry(
     actionable,
     bindingForms: [
       ...keys.map((binding) => ({
-        display: [...sequence, spell(binding)].join(" "),
-        spoken: [...sequence, spokenBinding(binding)].join(" "),
+        display: spell(binding),
+        spoken: spokenBinding(binding),
       })),
       ...(doorKeys.length
         ? [{ display: doorKeys.join(" "), spoken: doorKeys.join(" ") }]
@@ -501,11 +510,11 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
 // ---------------------------------------------------------------------------
 
 const ElementRefSchema = elementRef();
-const TargetsSchema = strictRef<ReadonlyMap<string, Command>>(
-  (value): value is ReadonlyMap<string, Command> => value instanceof Map,
+const PlacesSchema = strictRef<ReadonlyMap<string, object>>(
+  (value): value is ReadonlyMap<string, object> => value instanceof Map,
 );
-const CommandRowSchema = strictRef<Command>(
-  (value): value is Command => typeof value === "object" && value !== null,
+const PlaceSchema = strictRef<object>(
+  (value): value is object => typeof value === "object" && value !== null,
 );
 const HeldSchema = strictRef<WorkingPlace>(
   (value): value is WorkingPlace => typeof value === "object" && value !== null,
@@ -514,8 +523,9 @@ const HeldSchema = strictRef<WorkingPlace>(
  *  opened again, the place the user held before stepping into the panel, which it opens
  *  from (`held`), the control dismissal hands the user back to, where that isn't where
  *  they stood (`returnTo`), and what the reference read as it opened (`captured`): the
- *  catalogs, with quick shortcuts on and off, the declaration each listed command runs,
- *  where the user stood (`origin`), which a picked command runs from, and whether a
+ *  catalogs, with quick shortcuts on and off, the place each listed command runs on
+ *  (`places`, dispatch.js, `pressReading`), where the user stood (`origin`), which a
+ *  picked command runs from, and whether a
  *  passage the user holds keeps the selection (`close`, which starts them on Close
  *  rather than in the search). */
 const ReferenceOpeningSchema = Schema.Struct({
@@ -527,7 +537,7 @@ const ReferenceOpeningSchema = Schema.Struct({
   captured: Schema.NullOr(
     Schema.Struct({
       catalogs: Schema.Struct({ on: CatalogSchema, off: CatalogSchema }),
-      targets: Schema.Struct({ on: TargetsSchema, off: TargetsSchema }),
+      places: Schema.Struct({ on: PlacesSchema, off: PlacesSchema }),
       origin: Schema.NullOr(ElementRefSchema),
       close: Schema.Boolean,
     }),
@@ -535,15 +545,19 @@ const ReferenceOpeningSchema = Schema.Struct({
 });
 export type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
 
-let openings = 0;
 /** The reference's opening while it stands open, null while it doesn't. The document's
  *  root draws `CommandReference` from it (document-root.js). */
 export const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(
   Atom.keepAlive,
 );
-const opening = (
-  fields: Pick<ReferenceOpening, "query" | "notice" | "held" | "returnTo">,
-): ReferenceOpening => ({ ...fields, key: (openings += 1), captured: null });
+// An opening after `current`, with a key of its own, so it draws a reference of its own.
+const opening =
+  (fields: Pick<ReferenceOpening, "query" | "notice" | "held" | "returnTo">) =>
+  (current: ReferenceOpening | null): ReferenceOpening => ({
+    ...fields,
+    key: (current?.key ?? 0) + 1,
+    captured: null,
+  });
 
 /** Open the reference: from the place the user held before stepping into the panel
  *  (`held`), where one is given, else from where they stand, with dismissal handing them
@@ -558,7 +572,7 @@ export function openCommandReference({
   returnTo?: Element | null;
   query?: string;
 } = {}) {
-  documentRuntime.registry.set(
+  documentRuntime.registry.update(
     referenceOpening,
     opening({ query, notice: null, held, returnTo }),
   );
@@ -600,8 +614,7 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   ToggledQuickShortcuts: { checked: Schema.Boolean },
   // Escape, Close or a press on the backdrop.
   Dismissed: {},
-  // The browser closed the dialog itself.
-  ClosedByBrowser: {},
+  // The dialog closed: by the draw that closes it, or by the browser itself.
   Closed: {},
 });
 type Msg = (typeof CommandReferenceMessage)["Type"];
@@ -643,18 +656,17 @@ export class CaptureReference extends UiCommand.Service<CaptureReference>()(
  *  typing there: the close lets go of it, and lands the user once the repaint has run.
  *  Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
- *  `row`, the declaration it was listed for, is the one its id reaches; one that isn't
- *  opens the reference again, saying so. */
+ *  its id still reaches a declaration on `place`, the place it was listed for; one that
+ *  doesn't opens the reference again, saying so. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
   {
     args: {
       land: Schema.NullOr(ElementRefSchema),
       run: Schema.NullOr(Schema.String),
-      row: Schema.NullOr(CommandRowSchema),
+      place: Schema.NullOr(PlaceSchema),
       returnTo: Schema.NullOr(ElementRefSchema),
     },
-    success: CommandReferenceMessage,
   },
 ) {}
 
@@ -686,7 +698,7 @@ export const commandReferenceLayer = Layer.mergeAll(
             ...current,
             captured: {
               catalogs: { on: on.catalog, off: off.catalog },
-              targets: { on: on.targets, off: off.targets },
+              places: { on: on.places, off: off.places },
               origin: at && at !== document.body ? at : null,
               close: Boolean(pageSelection()),
             },
@@ -697,7 +709,7 @@ export const commandReferenceLayer = Layer.mergeAll(
   CloseReference.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      return ({ land, run, row, returnTo }) =>
+      return ({ land, run, place, returnTo }) =>
         Effect.gen(function* () {
           const refs = yield* Renderer.Refs;
           const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
@@ -709,8 +721,8 @@ export const commandReferenceLayer = Layer.mergeAll(
             },
             () => handBack(land),
           );
-          if (run !== null && !executeCommand(run, row ?? undefined))
-            registry.set(
+          if (run !== null && !executeCommand(run, place ?? undefined))
+            registry.update(
               referenceOpening,
               opening({
                 query: "",
@@ -719,7 +731,6 @@ export const commandReferenceLayer = Layer.mergeAll(
                 returnTo,
               }),
             );
-          return CommandReferenceMessage.Closed();
         });
     }),
   ),
@@ -923,11 +934,11 @@ const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
     .children(h.span.class("lf-row-main").children(item.title));
 
 // The catalog the reference shows: the one read with the quick shortcuts preference as
-// it stands, and the declarations its commands run.
+// it stands, and the place each of its commands runs on.
 const shownOf = (opening: ReferenceOpening, quick: boolean) => {
   const captured = opening.captured!;
   const side = quick ? "on" : "off";
-  return { catalog: captured.catalogs[side], targets: captured.targets[side] };
+  return { catalog: captured.catalogs[side], places: captured.places[side] };
 };
 
 export const CommandReference = Html.component({
@@ -999,7 +1010,7 @@ export const CommandReference = Html.component({
     PressedCommand: ($, { id }) => {
       const { captured, returnTo } = $.props.opening;
       if ($.model.closing || !captured) return $.model;
-      const { catalog, targets } = shownOf($.props.opening, $.reads.quick);
+      const { catalog, places } = shownOf($.props.opening, $.reads.quick);
       const { visibleCommands, selectedCommandId } = projectCommandReference(
         catalog,
         $.model,
@@ -1011,7 +1022,7 @@ export const CommandReference = Html.component({
         CloseReference.make({
           land: captured.origin,
           run: entry.id,
-          row: targets.get(entry.id) ?? null,
+          place: places.get(entry.id) ?? null,
           returnTo: returnTo ?? captured.origin,
         }),
       );
@@ -1026,15 +1037,13 @@ export const CommandReference = Html.component({
       return $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
-            CloseReference.make({ land: back, run: null, row: null, returnTo: back }),
+            CloseReference.make({ land: back, run: null, place: null, returnTo: back }),
           );
     },
-    // A dialog the browser closed hands nobody back; the browser has placed focus.
-    ClosedByBrowser: ($) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).emit(CommandReferenceEvents.RequestedClose()),
-    Closed: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
+    // The dialog's `close`, which the draw that closes it brings, as does the browser
+    // closing it itself, when it hands nobody back: the browser has placed focus.
+    Closed: ($) =>
+      $.evolve({ closing: true }).emit(CommandReferenceEvents.RequestedClose()),
   },
   view: (h, model) => {
     if (!h.props.opening.captured) return contents(h, []);
@@ -1054,7 +1063,7 @@ export const CommandReference = Html.component({
         .on("cancel", CommandReferenceMessage.Dismissed(), {
           preventDefault: "always",
         })
-        .on("close", CommandReferenceMessage.ClosedByBrowser())
+        .on("close", CommandReferenceMessage.Closed())
         .onMount(DeclareKeys({ keys: REFERENCE_KEYS }))
         .children(
           h.div.class("lf-command-reference-view").children(
@@ -1107,7 +1116,9 @@ export const CommandReference = Html.component({
                     CommandReferenceMessage.Searched({ query }),
                   )
                   // ↑, ↓ and Enter choose and press a command while the words show one;
-                  // otherwise they move the caret, as in any field.
+                  // otherwise they move the caret, as in any field. Enter presses only
+                  // as it goes down, so an Enter held from the control that opened the
+                  // reference runs nothing as it repeats; the arrows repeat.
                   .on(
                     "keydown",
                     (key) => {
@@ -1115,7 +1126,7 @@ export const CommandReference = Html.component({
                       const step = stepOf(key);
                       if (step)
                         return CommandReferenceMessage.Stepped({ step, from: null });
-                      return key.key === "Enter" && unmodified(key)
+                      return key.key === "Enter" && unmodified(key) && !key.repeat
                         ? CommandReferenceMessage.PressedCommand({ id: null })
                         : undefined;
                     },

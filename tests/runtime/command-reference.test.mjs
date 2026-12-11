@@ -42,8 +42,7 @@ const catalogOf = (listed) => ({
       id: "section-0",
       title: "On this page",
       words: "on this page",
-      order: 0,
-      entries: listed.map((one, order) => ({ ...one, order })),
+      entries: listed,
     },
   ],
 });
@@ -53,15 +52,15 @@ const on = catalogOf([
   entry("page.align", "Align", { description: "Align the page" }),
 ]);
 const off = catalogOf([entry("page.next", "Next section")]);
-// The declarations the catalogs' commands run, as the register holds them.
-const next = { id: "page.next" };
-const align = { id: "page.align" };
-const targets = {
+// The places the catalogs' commands run on, as the register holds them.
+const page = {};
+const toolbar = {};
+const places = {
   on: new Map([
-    ["page.next", next],
-    ["page.align", align],
+    ["page.next", page],
+    ["page.align", toolbar],
   ]),
-  off: new Map([["page.next", next]]),
+  off: new Map([["page.next", page]]),
 };
 /** @param {object} [facts] @param {object} [read] */
 const opening = (facts = {}, read = {}) => ({
@@ -72,7 +71,7 @@ const opening = (facts = {}, read = {}) => ({
   returnTo: null,
   captured: {
     catalogs: { on, off },
-    targets,
+    places,
     origin: null,
     close: false,
     ...read,
@@ -169,13 +168,13 @@ test("a press closes the reference and runs the declaration it listed, from wher
     assert.deepEqual(s.pending[0].command.args, {
       land: null,
       run: "page.align",
-      row: align,
+      place: toolbar,
       returnTo: null,
     });
     // A second press while it closes runs nothing.
     s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
-    s.resolve(CloseReference, { _tag: "Closed" });
-    s.emitted({ _tag: "RequestedClose" });
+    s.resolve(CloseReference, Component.noop);
+    s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
 
 test("Escape, Close or the backdrop closes it once, handing the user back", () =>
@@ -186,11 +185,11 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
     assert.deepEqual(s.pending[0].command.args, {
       land: null,
       run: null,
-      row: null,
+      place: null,
       returnTo: null,
     });
-    s.resolve(CloseReference, { _tag: "Closed" });
-    s.emitted({ _tag: "RequestedClose" });
+    s.resolve(CloseReference, Component.noop);
+    s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
 
 test("an opening that keeps the user's passage starts them on Close", () =>
@@ -216,9 +215,9 @@ test("the quick shortcuts preference shows the other catalog the opening read", 
     // The choice the other catalog no longer shows leaves Enter the first command shown.
     s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
     assert.equal(s.pending[0].command.args.run, "page.next");
-    assert.equal(s.pending[0].command.args.row, next);
-    s.resolve(CloseReference, { _tag: "Closed" });
-    s.emitted({ _tag: "RequestedClose" });
+    assert.equal(s.pending[0].command.args.place, page);
+    s.resolve(CloseReference, Component.noop);
+    s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
 
 test("the reference draws once it has read, the chosen command the results' one Tab stop", () =>

@@ -13,7 +13,7 @@ import { layoutChanged } from "/runtime/lib/widget-events.js";
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const delivered = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test("a held surface in a nested declared shadow stage reads no ordinary content", () => {
+test("a held surface in a nested declared shadow stage reads no ordinary content", async () => {
   const tag = "x-reach-nested-stage";
   registry[tag] = {
     shadow: true,
@@ -50,9 +50,13 @@ test("a held surface in a nested declared shadow stage reads no ordinary content
     assert.equal(inspectedContents.size, 0, "ordinary content needs no style read");
     assert.equal(surface.getAttribute("data-lf-scrolls"), "");
   } finally {
+    // The view stops drawing the box's mark as its Mount lets go.
     release();
+    surface.removeAttribute("data-lf-scroll");
     globalThis.getComputedStyle = computedStyle;
   }
+  // Let go as the releasing script ends.
+  await delivered();
   assert.equal(surface.hasAttribute("data-lf-scrolls"), false);
   outer.remove();
   delete registry[tag];

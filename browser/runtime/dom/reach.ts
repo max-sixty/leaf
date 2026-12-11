@@ -3,12 +3,12 @@
    A box is a scroll surface while its owner holds it (`reachSurface`), and this module
    reads only the boxes held. A view holds a box it draws from the Mount on that box,
    `asReadingRegion`, whether it names a region or not (readings/reading-regions.js); the
-   authored tree does so for the page's own scrollers, its `lf-scroll` boxes and the
-   blocks the theme scrolls sideways (readings/authored-tree.js), and a reading region's
-   body is held by its region (`reachReadingScroller`). Markup no view draws is held while
-   it stands by the one watch here (`UNDRAWN`): what a page script, a Markdown body, an
-   opaque element or a dependency's component writes, and a box a script marks after it
-   was drawn.
+   authored tree does so for the blocks the theme scrolls sideways
+   (readings/authored-tree.js), and a reading region's body is held by its region
+   (`reachReadingScroller`). The one watch here, at its end, holds the rest while it
+   stands, each box by what declares it: a box the page's `lf-scroll` class marks, for as
+   long as its class does, and markup no view draws, what a page script, a Markdown body,
+   an opaque element or a dependency's component writes.
 
    Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
@@ -188,42 +188,22 @@ function paintReadingReachNow() {
 const waiting = new Set<Element>();
 
 // Hold `el` as a scroll surface until the returned release, which each holder calls
-// once. It is read before the next frame paints, and again on the size delivery that
-// comes once it stands drawn where it isn't yet. Holders may overlap, and the surface
-// is let go when the last of them releases.
+// once. It is read as the script that holds it ends, or once it stands drawn where it
+// doesn't yet. Holders may overlap, and the surface is let go when the last of them
+// releases, as the script ends: one holder may hand it to another within a script, as a
+// region does to the page's mark when a bound lets go of its body.
 export function reachSurface(el: Element) {
   surfaces.set(el, (surfaces.get(el) ?? 0) + 1);
-  wait(el);
-  reread(el);
+  afterScript(() => reachScrollers(el));
   return () => {
     const left = (surfaces.get(el) ?? 1) - 1;
     if (left) surfaces.set(el, left);
     else {
       surfaces.delete(el);
-      forgetSurface(el);
+      afterScript(() => surfaces.has(el) || forgetSurface(el));
     }
   };
 }
-
-// Markup no view draws, held while it stands: a box marked as a scroll surface, and a
-// block the theme scrolls sideways that the page's author wrote, which takes the mark a
-// surface wears. A box a view or a region already holds is left to its holder, and one
-// whose mark a script adds after it was drawn is held from then.
-const UNDRAWN = `.lf-scroll, [${PAGE_PAINT_ATTRIBUTE.scrollSurface}], pre, table:not([role='presentation'])`;
-const undrawn = new WeakMap<Element, () => void>();
-watchArrivals(UNDRAWN, ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface], {
-  arrive(el) {
-    if (surfaces.has(el)) return;
-    const marked = el.matches(SCROLL_SURFACE);
-    if (!marked && !authorWrote(el)) return;
-    if (!marked) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-    undrawn.set(el, reachSurface(el));
-  },
-  leave(el) {
-    undrawn.get(el)?.();
-    undrawn.delete(el);
-  },
-});
 
 // Read every surface held at or under `root` again, and those around it, for an owner
 // that changed what they hold without a size or layout signal.
@@ -546,3 +526,29 @@ document.addEventListener(LAYOUT, (event) => {
   reread(changed);
   paintReach([changed, ...surfacesUnder(changed).held]);
 });
+
+// Markup no view draws, held while it stands, each box by what declares it: a block the
+// theme scrolls sideways that the page's author wrote holds as a block whatever its
+// class says, and wears the mark a surface wears, and a box the page's `lf-scroll` class
+// or a dependency's `data-lf-scroll` marks holds for as long as its mark stands. A box a
+// view or a region already holds is left to its holder, and one a script marks after it
+// was drawn is held from then. Installed last, since it holds what stands at once.
+const BLOCKS = "pre, table:not([role='presentation'])";
+const undrawn = new WeakMap<Element, () => void>();
+watchArrivals(
+  `${SCROLL_SURFACE}, ${BLOCKS}`,
+  ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface],
+  {
+    arrive(el) {
+      if (surfaces.has(el)) return;
+      const block = el.matches(BLOCKS) && authorWrote(el);
+      if (!block && !el.matches(SCROLL_SURFACE)) return;
+      if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
+      undrawn.set(el, reachSurface(el));
+    },
+    leave(el) {
+      undrawn.get(el)?.();
+      undrawn.delete(el);
+    },
+  },
+);

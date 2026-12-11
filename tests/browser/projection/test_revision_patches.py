@@ -154,7 +154,8 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
 def test_body_keeps_authored_lf_scroll_class_across_load_and_revisions(browser, serve):
     """Authored `lf-` classes on `<body>` (such as `lf-scroll`) survive both the
     document root's initial body draw and later live revisions, and the initial
-    authored body is drawn once on startup rather than torn down and redrawn."""
+    authored body is drawn once on startup rather than torn down and redrawn. A page
+    starts with its body a scroll surface, which reach holds as Leaf installs."""
     first = leaf_page("Scroll body", '<p id="words">Initial words.</p>').replace(
         "<body>", '<body class="lf-scroll before">'
     )
@@ -177,6 +178,7 @@ def test_body_keeps_authored_lf_scroll_class_across_load_and_revisions(browser, 
     expect(page.locator("#words")).to_have_text("Initial words.")
     assert page.evaluate("window.__lfWordInsertions") == 1
     expect(page.locator("body")).to_have_class("lf-scroll before")
+    expect(page.locator("body")).to_have_attribute("data-lf-scrolls", re.compile(".*"))
 
     second = first.replace(
         'class="lf-scroll before"', 'class="lf-scroll after"'

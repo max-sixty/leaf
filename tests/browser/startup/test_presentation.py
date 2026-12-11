@@ -1019,6 +1019,48 @@ def test_a_block_a_revision_stops_scrolling_loses_its_edge_and_slot(browser, ser
     assert code.evaluate("el => getComputedStyle(el).maskImage") == "none"
 
 
+def test_a_box_a_script_unmarks_or_clips_loses_its_edge_and_slot(browser, serve):
+    """A script that takes `lf-scroll` off a box the page wrote withdraws the box's
+    marks, though its own CSS still scrolls it; and a `pre` a script made, which scrolls
+    as a block whatever its class says, loses them once the script clips it."""
+    wide = '<span style="display:inline-block;width:900px">Wide</span>'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Unmarked scrollers",
+                '<div id="own" class="lf-scroll"'
+                f' style="width:200px;overflow-x:auto;white-space:nowrap">{wide}</div>',
+            )
+        ),
+    )
+    page.evaluate(
+        """() => {
+          const pre = document.createElement('pre');
+          pre.id = 'made';
+          pre.className = 'lf-scroll';
+          pre.style.cssText = 'width:200px;white-space:pre';
+          pre.textContent = 'a long line of code '.repeat(20);
+          document.querySelector('main').append(pre);
+        }"""
+    )
+    own, made = page.locator("#own"), page.locator("#made")
+    for box in (own, made):
+        expect(box).to_have_attribute("data-lf-more-after", "")
+        expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    page.evaluate(
+        """() => {
+          document.getElementById('own').classList.remove('lf-scroll');
+          const made = document.getElementById('made');
+          made.classList.remove('lf-scroll');
+          made.style.overflow = 'clip';
+        }"""
+    )
+    for box in (own, made):
+        expect(box).not_to_have_attribute("data-lf-more-after", "")
+        expect(box).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
+
+
 def test_a_scroller_a_dependency_builds_marks_its_edges(browser, serve):
     """A widget hands a box its view draws to a dependency, which builds the box that
     scrolls; the widget marks that box `data-lf-scroll`, since no view of its draws it,

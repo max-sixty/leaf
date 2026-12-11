@@ -229,16 +229,16 @@ const extractShadow = (
 
 
 
-// A block the theme scrolls sideways, which the tree draws as a scroll surface its
-// element holds (`drawPlainElement`, and a widget's seat): the page's `lf-scroll` box, a
-// `pre`, a table that lays data out, and a widget that shows its data whole.
+// A block the theme scrolls sideways whatever its class says, which the tree draws as a
+// scroll surface its element holds (`drawPlainElement`, and a widget's seat): a `pre`, a
+// table that lays data out, and a widget that shows its data whole. A box the page's
+// `lf-scroll` class marks is held for as long as its class says (dom/reach.js).
 const scrollsAcross = (node               , marks                                  ) =>
   !node.ns &&
   (node.tag === "pre" ||
     (node.tag === "table" && node.attrs.role !== "presentation") ||
     (marks[kernelMarks.content.attribute] === "data" &&
-      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
-    (node.attrs.class ?? "").split(/\s+/).includes("lf-scroll"));
+      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)));
 
 const isOpaqueTag = (
   element         ,

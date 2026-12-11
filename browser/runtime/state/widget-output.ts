@@ -124,14 +124,6 @@ export type WidgetMeta = Readonly<{
   >;
 }>;
 
-/** The place in its `input`'s value an element with `attrs` reads under `meta`: field
- *  names from the value's root, `[]` for the whole value. */
-export const selectedPath = (
-  meta: WidgetMeta | undefined,
-  input: string,
-  attrs: Readonly<Record<string, string>>,
-): readonly string[] => meta?.select?.[input]?.(attrs) ?? [];
-
 const widgetMetaAtoms = Atom.family((_tag: string) =>
   Atom.make<WidgetMeta | undefined>(undefined).pipe(Atom.keepAlive),
 );

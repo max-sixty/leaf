@@ -9,9 +9,9 @@
 import { freshKey } from "../readings/authored-tree.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
-import { selectedPath, widgetMetaAtom } from "../state/widget-output.js";
+import { widgetMetaAtom } from "../state/widget-output.js";
 import {
-  bindingAttributes,
+  inputBinding,
   registry,
   upgrades,
   type InputDeclaration,
@@ -161,12 +161,11 @@ export function sameSource(
 }
 
 /** Whether `after` is drawn as a fresh element rather than as `before` revised. `get`
- *  reads the widget modules' `select`, so an input that comes to read another place in
- *  its value is a new binding too. */
+ *  reads the widget's module (`select`), which says the place each bound input reads. */
 export const drawnAnew = (
   before: SourceElement,
   after: SourceElement,
-  get?: AtomRead,
+  get: AtomRead,
 ): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
@@ -175,16 +174,14 @@ export const drawnAnew = (
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
   if (!upgrades(after.tag)) return false;
-  // An input bound to another source or widget, or reading another place in its value,
-  // gives the widget another value, whose provenance a fresh element reports.
-  const meta = get?.(widgetMetaAtom(after.tag));
+  // An input bound to other data (`inputBinding`) gives the widget another value, whose
+  // provenance a fresh element reports. An unbound input reads nothing, so the place
+  // it would select changes no binding.
+  const meta = get(widgetMetaAtom(after.tag));
   return Object.entries<InputDeclaration>(registry[after.tag]?.inputs ?? {}).some(
     ([input, declaration]) =>
-      bindingAttributes(declaration).some(
-        (name) => before.attrs[name] !== after.attrs[name],
-      ) ||
-      JSON.stringify(selectedPath(meta, input, before.attrs)) !==
-        JSON.stringify(selectedPath(meta, input, after.attrs)),
+      JSON.stringify(inputBinding(declaration, input, before.attrs, meta)) !==
+      JSON.stringify(inputBinding(declaration, input, after.attrs, meta)),
   );
 };
 
@@ -414,8 +411,8 @@ export function reviseSource(
   held: readonly SourceNode[],
   incoming: readonly SourceNode[],
   roots: Roots,
+  get: AtomRead,
   guess = true,
-  get?: AtomRead,
 ): readonly SourceNode[] {
   const matches = matchSourceElements(held, incoming, roots, guess);
   return sealed(
@@ -436,7 +433,7 @@ export function reviseSource(
       const children =
         node.markup !== undefined || node.opaque
           ? node.children
-          : reviseSource(prior.children, node.children, roots, guess, get);
+          : reviseSource(prior.children, node.children, roots, get, guess);
       return sealed({
         ...node,
         key: prior.key,

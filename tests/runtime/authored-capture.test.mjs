@@ -8,6 +8,7 @@ import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -225,10 +226,15 @@ test("worktree presentation keeps native disclosure and authored evidence while 
     const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
     disclosure.open = true;
     summary.focus();
-    const revised = reviseSource(initial, parse(2, 7), {
-      held: null,
-      arriving: null,
-    });
+    const revised = reviseSource(
+      initial,
+      parse(2, 7),
+      {
+        held: null,
+        arriving: null,
+      },
+      readAtom,
+    );
     tree.revise(revised);
     await afterDraw(() => {});
     assert.equal(host.querySelector("details"), disclosure);

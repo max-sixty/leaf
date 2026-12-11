@@ -10,6 +10,7 @@ import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -80,13 +81,23 @@ test("the contents the reader opened stay open when the element leaves and comes
   await settle();
   // A thread view that closes takes the element away; one that opens again, in a
   // later task, mounts it anew and restores the kept fold from `Kept`.
-  nodes = reviseSource(nodes, parseNodes(withoutToc), { held: null, arriving: null });
+  nodes = reviseSource(
+    nodes,
+    parseNodes(withoutToc),
+    { held: null, arriving: null },
+    readAtom,
+  );
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   await settle();
   assert.equal(container.querySelector("lf-toc"), null);
 
-  nodes = reviseSource(nodes, parseNodes(withToc), { held: null, arriving: null });
+  nodes = reviseSource(
+    nodes,
+    parseNodes(withToc),
+    { held: null, arriving: null },
+    readAtom,
+  );
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   await settle();
@@ -291,10 +302,15 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   assert.deepEqual(rowStates(), ["match", null, "active"]);
 
   // Adding a heading while search is open updates the outline rows.
-  nodes = reviseSource(nodes, parseNodes(withFourthMarkup), {
-    held: null,
-    arriving: null,
-  });
+  nodes = reviseSource(
+    nodes,
+    parseNodes(withFourthMarkup),
+    {
+      held: null,
+      arriving: null,
+    },
+    readAtom,
+  );
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));

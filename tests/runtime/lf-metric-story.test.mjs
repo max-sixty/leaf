@@ -163,26 +163,34 @@ const tick = () =>
 
 // A dashboard binds dozens of metrics to one source, and each poll replaces the whole
 // value. Only the metrics whose reading changed draw again: here, the one figure each
-// draw formats is the sign of it.
-test("a poll that changes one key redraws only the metrics bound to that key", async (t) => {
+// draw formats is the sign of it. A healthy poller of a steady system writes the same
+// readings at each poll, at a new time, which starts the age again and draws no figure;
+// readings rewritten with their old `at` are as old as it says, so their age climbs on.
+test("a poll redraws only the metrics whose reading it changed, and a steady poll at a new time starts their age again", async (t) => {
   adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  const at = (seconds) =>
-    new Date(Date.UTC(2026, 11, 10, 19, 50, seconds)).toISOString();
-  await setSource({
-    at: at(0),
-    metrics: { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } },
-  });
+  const taken = Date.parse("2026-12-10T19:50:42Z");
+  t.mock.timers.enable({ apis: ["Date"], now: taken });
+  await tick();
+  const at = (seconds) => new Date(taken + seconds * 1000).toISOString();
+  const metrics = { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } };
+  await setSource({ at: at(0), metrics });
   const host = document.createElement("div");
   document.body.append(host);
   const template = document.createElement("template");
-  template.innerHTML = ["a", "b", "c"]
-    .map((key) => `<lf-metric source="ferry" key="${key}"></lf-metric>`)
-    .join("");
+  template.innerHTML =
+    ["a", "b", "c"]
+      .map((key) => `<lf-metric source="ferry" key="${key}"></lf-metric>`)
+      .join("") +
+    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>';
   const tree = mountTree(host, walkSource(template.content));
   const shown = () =>
     [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
       (node) => node.textContent,
     );
+  const age = () => {
+    const node = host.querySelector("lf-metric > lf-age");
+    return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
+  };
   try {
     await afterDraw(() => {});
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -198,12 +206,20 @@ test("a poll that changes one key redraws only the metrics bound to that key", a
       };
     });
     // The poll's time moves, as a poller's does, and only `a`'s reading changes.
-    await setSource({
-      at: at(15),
-      metrics: { a: { value: 10 }, b: { value: 2 }, c: { value: 3 } },
-    });
+    const changed = { ...metrics, a: { value: 10 } };
+    await setSource({ at: at(15), metrics: changed });
     assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
     assert.deepEqual(shown(), expected);
+
+    t.mock.timers.setTime(taken + 330_000);
+    await tick();
+    await afterDraw(() => {});
+    assert.deepEqual(age(), [at(15), "danger"]);
+    await setSource({ at: at(15), metrics: changed });
+    assert.deepEqual(age(), [at(15), "danger"]);
+    await setSource({ at: at(330), metrics: changed });
+    assert.deepEqual(age(), [at(330), null]);
+    assert.deepEqual(formatted, [10], "a steady poll draws no figure again");
   } finally {
     tree.close();
     host.remove();
@@ -271,56 +287,6 @@ test("a value set on the source redraws each metric bound to a key it changes, a
       ["age", "danger"],
       ["age", null],
     ]);
-  } finally {
-    tree.close();
-    host.remove();
-  }
-});
-
-// A healthy poller of a steady system writes the same readings at each poll, at a new
-// time: the age starts again, and no figure draws again. Readings rewritten with their
-// old `at` are as old as it says, so their age keeps climbing.
-test("a poll that rewrites the same readings at a later time starts their age again and redraws no figure", async (t) => {
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  const taken = Date.parse("2026-12-10T19:50:42Z");
-  t.mock.timers.enable({ apis: ["Date"], now: taken });
-  await tick();
-  const metrics = { p95: { value: 2, unit: "s" } };
-  await setSource({ at: new Date(taken).toISOString(), metrics });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const template = document.createElement("template");
-  template.innerHTML =
-    '<lf-metric source="ferry" key="p95"></lf-metric>' +
-    '<lf-metric source="ferry" view="age" warn="60" danger="300"></lf-metric>';
-  const tree = mountTree(host, walkSource(template.content));
-  const age = () => {
-    const node = host.querySelector("lf-metric > lf-age");
-    return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
-  };
-  try {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await afterDraw(() => {});
-    t.mock.timers.setTime(taken + 310_000);
-    await tick();
-    await afterDraw(() => {});
-    assert.deepEqual(age(), [new Date(taken).toISOString(), "danger"]);
-    await setSource({ at: new Date(taken).toISOString(), metrics });
-    assert.deepEqual(age(), [new Date(taken).toISOString(), "danger"]);
-
-    const formatted = [];
-    const NumberFormat = Intl.NumberFormat;
-    t.mock.method(Intl, "NumberFormat", function (locale, options) {
-      const format = new NumberFormat(locale, options);
-      return {
-        format: (value) => (formatted.push(value), format.format(value)),
-      };
-    });
-    const polled = new Date(taken + 310_000).toISOString();
-    await setSource({ at: polled, metrics });
-    assert.deepEqual(age(), [polled, null]);
-    assert.deepEqual(formatted, [], "the figure stands as it was drawn");
   } finally {
     tree.close();
     host.remove();

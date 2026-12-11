@@ -61,7 +61,7 @@ import {
 } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
-import { holdingError } from "../transport/errors.js";
+import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
@@ -101,7 +101,13 @@ import {
 } from "../records/views.js";
 import { widgetDescriptorFor } from "../records/widget-descriptors.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
-import { decisionFor, registry, type InputDeclaration } from "../state/registry.js";
+import {
+  decisionFor,
+  inputBinding,
+  registry,
+  type InputBinding,
+  type InputDeclaration,
+} from "../state/registry.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -113,7 +119,6 @@ import { readKeptMembers } from "../state/tab-store.js";
 import {
   mountOutputProducer,
   scopeKeyOf,
-  selectedPath,
   widgetMetaAtom,
   type WidgetMeta,
   type WidgetIdentity,
@@ -174,7 +179,7 @@ export function replaySeat(host: Element): Promise<void> | null {
 type BoundInputEntry = Readonly<{
   input: string;
   property: string;
-  path: readonly string[];
+  binding: InputBinding | null;
   atom: Atom.Atom<AsyncResult.AsyncResult<InputReading, unknown>> | null;
 }>;
 
@@ -221,7 +226,7 @@ type DerivedExternal = Readonly<{
   inputProps: Readonly<Record<string, unknown>>;
   boundInputs: readonly BoundInputEntry[];
   primitiveSnapshots: readonly (readonly [string, unknown, InputSnapshot | null])[];
-  inputError: unknown;
+  inputFailed: boolean;
   waitingData: boolean;
   quietWords: string;
   originMarks: UnitOriginMarks;
@@ -282,8 +287,8 @@ const recordedAttrsFor = (
   return attrs;
 };
 
-// The inputs the component reads, each at the place its module selects (`select`),
-// which is the whole value until the module has registered.
+// The inputs the component reads, each under its binding (`inputBinding`), whose place
+// is the whole value until the module has registered its `select`.
 const boundInputsFor = (
   node: SourceElement,
   outputScope: OutputScope,
@@ -292,9 +297,9 @@ const boundInputsFor = (
   Object.entries<InputDeclaration>(registry[node.tag]?.inputs ?? {}).flatMap(
     ([input, decl]) => {
       if (!decl.property) return [];
-      const path = selectedPath(meta, input, node.attrs);
-      const atom = seatInput(node.tag, input, decl, node.attrs, outputScope, path);
-      return [{ input, property: decl.property, path, atom }];
+      const binding = inputBinding(decl, input, node.attrs, meta);
+      const atom = binding && seatInput(node.tag, input, binding, outputScope);
+      return [{ input, property: decl.property, binding, atom }];
     },
   );
 
@@ -318,15 +323,12 @@ const seatIdentity = (node: SourceElement, drawing: string | null): WidgetIdenti
 
 // One error the user is told for each reason an input fails, as a source that fails or
 // holds another contract, however many inputs fail for it: each failed input reads its
-// reason's member, which the Errors list holds (`holdingError`) and the agent hears
-// once, and the member's last reader letting go clears it.
+// reason's member, which raises the error and tells the agent once, and the member's
+// last reader letting go clears it.
 const inputFailure = Atom.family((words: string) =>
   Atom.make((get) => {
-    const say = holdingError();
-    say(words);
+    get.addFinalizer(raiseError(words).clear);
     reportPageError(words);
-    get.addFinalizer(() => say(null));
-    return words;
   }),
 );
 
@@ -358,16 +360,15 @@ const seatExternalAtom = Atom.family(
       const inputProps: Record<string, unknown> = {};
       const primitiveSnapshots: (readonly [string, unknown, InputSnapshot | null])[] =
         [];
-      let inputError: unknown = null;
+      let inputFailed = false;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
         // A failed reading passes no value, so the widget keeps drawing, with what
         // the user did in it, and shows no old value as current.
         const read = get(entry.atom);
         if (AsyncResult.isFailure(read)) {
-          const reason = Cause.squash(read.cause);
-          inputError ??= reason;
-          get(inputFailure(describeFailure(reason)));
+          inputFailed = true;
+          get(inputFailure(describeFailure(Cause.squash(read.cause))));
         }
         const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
@@ -400,7 +401,7 @@ const seatExternalAtom = Atom.family(
         inputProps: Object.freeze(inputProps),
         boundInputs,
         primitiveSnapshots,
-        inputError,
+        inputFailed,
         waitingData,
         quietWords,
         originMarks,
@@ -528,10 +529,10 @@ function projectDrawn(
         .join(", ")}) with the value it drew`,
     );
   }
-  const { input, property, atom } = entry;
+  const { input, property, binding } = entry;
   const value = detail[property];
   let snapshot: InputSnapshot | null | undefined;
-  if (!atom || value === null) snapshot = null;
+  if (!binding || value === null) snapshot = null;
   else if (typeof value === "object") snapshot = supplied.get(value);
   else {
     const primitives = history.get(property);
@@ -548,21 +549,23 @@ function projectDrawn(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
-  // The origin names the place the input read, which each datum's own path extends.
-  const at = snapshot && snapshot.path.length > 0 ? { path: snapshot.path } : {};
+  // The binding the drawn value came through, fixed for the seat's life since a
+  // rebinding draws the element anew, names the place it read, which each datum's own
+  // path extends.
+  const at = binding && binding.path.length > 0 ? { path: binding.path } : {};
   getService(WidgetProjection, host.ownerDocument).projectMarked(
     host,
-    snapshot === null
+    snapshot === null || binding === null
       ? null
       : "derived" in snapshot
         ? { origin: { derived: snapshot.derived, ...at } }
         : {
-            source: snapshot.source,
+            source: binding.source!,
             revision: snapshot.revision,
             origin: {
               input,
-              source: snapshot.source,
-              contract: snapshot.contract,
+              source: binding.source!,
+              contract: binding.contract,
               revision: snapshot.revision,
               ...at,
             },
@@ -724,7 +727,7 @@ const activeSoftFailure = (
     : null;
 
 const seatStatus = (model: SeatModel, ext: DerivedExternal): SeatStatus =>
-  activeSoftFailure(model, ext) || model.failed || ext.inputError !== null
+  activeSoftFailure(model, ext) || model.failed || ext.inputFailed
     ? "failed"
     : ext.waitingData
       ? "loading"
@@ -941,7 +944,7 @@ const SeatHostMount = Mount.makeStream(
               },
               externalChanged: () => {
                 const next = documentRuntime.registry.get(latestAtom);
-                return next !== currentExt && !next.waitingData && !next.inputError;
+                return next !== currentExt && !next.waitingData && !next.inputFailed;
               },
               isRendered: () => currentStatus === "rendered",
             });

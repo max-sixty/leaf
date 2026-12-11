@@ -124,14 +124,6 @@ export function readWidgetOutput(
 
 
 
-/** The place in its `input`'s value an element with `attrs` reads under `meta`: field
- *  names from the value's root, `[]` for the whole value. */
-export const selectedPath = (
-  meta                        ,
-  input        ,
-  attrs                                  ,
-)                    => meta?.select?.[input]?.(attrs) ?? [];
-
 const widgetMetaAtoms = Atom.family((_tag        ) =>
   Atom.make                        (undefined).pipe(Atom.keepAlive),
 );

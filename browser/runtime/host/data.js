@@ -6,8 +6,9 @@
    delivers, not the accepted data in `applicationState`, and hold
    `data-lf-data-version` until subscribed `Seat` regions commit (`joinDataDelivery`).
 
-   An input reads one place in its value, which the widget's `select` names from the
-   element's attributes (`state/widget-output.ts`, `selectedPath`), or the whole value.
+   An input reads the binding `inputBinding` resolves (`state/registry.ts`): one place in
+   its value, which the widget's `select` names from the element's attributes, or the
+   whole value.
    A `source=` input reads a member of a family that every input naming the place
    shares, so a poll that leaves a place's value as it was leaves its reading, and only
    the widgets whose reading changed draw again. Cross-widget `reference=` inputs read
@@ -20,7 +21,11 @@ import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { settledAway } from "../readings/passages.js";
 import { runtime } from "../state/context.js";
-import { registry,                       } from "../state/registry.js";
+import {
+  registry,
+
+
+} from "../state/registry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import {
   applicationState,
@@ -102,11 +107,8 @@ export function awaitsDataAttrs(
 
 
 
-/** Where an input's value came from: a source's revision and the place in its value, or
- *  the widgets whose output it is and the place in that. */
-
-
-
+/** Which value an input's value came from: the revision of its source, or the widgets
+ *  whose output it is. Its binding (`inputBinding`) says the rest. */
 
 
 
@@ -170,7 +172,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
     return Effect.succeed(
       immutable({
         value: valueAt(reading.value, path),
-        snapshot: { source, contract, path, revision: reading.revision },
+        snapshot: { revision: reading.revision },
       }),
     );
   }).pipe(Atom.withEquality(sameReading)),
@@ -211,16 +213,17 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
       try {
         copy = structuredClone(value);
       } catch (error) {
+        // A value that can't be copied ends the last good copy, so the next value is
+        // copied afresh even where it is the producer's same object.
+        read = undefined;
+        copied = NO_READING;
         return failed(
           `<${tag}#${widget}> holds a ${contract} value that cannot be copied: ` +
             (error         ).message,
         );
       }
       read = value;
-      copied = immutable({
-        value: copy,
-        snapshot: { derived: [{ widget }], path: [] },
-      });
+      copied = immutable({ value: copy, snapshot: { derived: [{ widget }] } });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
@@ -230,37 +233,26 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
 const outputPlaceAtom = Atom.family(
   ({ path, ...output }                                         ) =>
     Atom.map(outputAtom(output), (result) =>
-      AsyncResult.map(result, ({ value, snapshot }) =>
-        immutable({
-          value: valueAt(value, path),
-          snapshot: snapshot && { ...snapshot, path },
-        }),
-      ),
+      AsyncResult.map(result, ({ value, snapshot }) => ({
+        value: valueAt(value, path),
+        snapshot,
+      })),
     ).pipe(Atom.withEquality(Equal.equals)),
 );
 
-/** The reading the declared `input` of `tag` reads at `path`, from its authored `attrs`
- *  and `scope` rather than live DOM attributes, or null where markup binds it to
- *  nothing. */
+/** The reading an input of `tag` reads under `binding` (`inputBinding`), in `scope`. */
 export function seatInput(
   tag        ,
   input        ,
-  declaration                  ,
-  attrs                                  ,
+  { source, widget, contract, path }              ,
   scope             ,
-  path          ,
-)                                  {
-  const { contract } = declaration;
-  const source = declaration.source ? attrs[declaration.source] : undefined;
-  const widget = declaration.reference ? attrs[declaration.reference] : undefined;
+)                           {
   if (source && widget)
     return Atom.make(
       failed(`<${tag}> input ${input} binds both an external source and widget output`),
     );
   if (source) return readingAtom({ source, contract, path });
-  if (widget)
-    return path.length === 0
-      ? outputAtom({ scope, widget, contract })
-      : outputPlaceAtom({ scope, widget, contract, path });
-  return null;
+  return path.length === 0
+    ? outputAtom({ scope, widget: widget , contract })
+    : outputPlaceAtom({ scope, widget: widget , contract, path });
 }

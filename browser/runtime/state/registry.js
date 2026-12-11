@@ -11,6 +11,7 @@ import { isElementName } from "./registry-contract.js";
 
 
 
+
 // The vocabulary, composed per page: which tags a module upgrades, and which of their
 // attributes are words the page says. Empty only during the real fetch interval, when
 // the already-wired chrome can legitimately be used; a failed fetch still rejects
@@ -112,6 +113,32 @@ export const declarationFor = (
 // is `schema.INPUT_BINDINGS`, and the declaration's type is generated from its schema.
 export const bindingAttributes = ({ source, reference }                  ) =>
   [source, reference].flatMap((attribute) => attribute ?? []);
+
+/** The data one declared input of an element reads: the page source or the widget its
+ *  authored attributes bind it to, its contract, and the place in that value the
+ *  widget's module selects from them (`select`, `[]` for the whole value), or null
+ *  where markup binds it to nothing. Delivery (`host/data.ts`, `seatInput`), revision
+ *  matching (`records/source-revision.ts`, `drawnAnew`) and the stamp of what a widget
+ *  drew (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
+
+
+
+
+
+
+
+export const inputBinding = (
+  declaration                  ,
+  input        ,
+  attrs                                  ,
+  meta                        ,
+)                      => {
+  const source = (declaration.source && attrs[declaration.source]) || null;
+  const widget = (declaration.reference && attrs[declaration.reference]) || null;
+  if (!source && !widget) return null;
+  const path = meta?.select?.[input]?.(attrs) ?? [];
+  return { source, widget, contract: declaration.contract, path };
+};
 
 // How a tag is decided, or null where no verb decides it: `verb`, the verb (`verbs`)
 // whose detail `outcome` is the decision, and `retires`, each outcome's member

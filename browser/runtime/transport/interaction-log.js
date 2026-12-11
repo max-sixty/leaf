@@ -265,13 +265,21 @@ export class InteractionLog extends Context.Service
       // Beacon always includes credentials; explicit fetch semantics also work from
       // an opaque sample, whose capability URL is its authority rather than cookies.
       const post = (body        , keepalive         ) =>
-        executeHttp(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          credentials: "same-origin",
-          keepalive,
-        }).pipe(Effect.provideService(HttpClient.HttpClient, http));
+        executeHttp(
+          url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+            credentials: "same-origin",
+            keepalive,
+          },
+          (response) =>
+            Effect.promise(async () => {
+              await response.body?.cancel().catch(() => {});
+              return { status: response.status, ok: response.ok };
+            }),
+        ).pipe(Effect.provideService(HttpClient.HttpClient, http));
 
       const flushOnce = ()                               =>
         Effect.suspend(() => {

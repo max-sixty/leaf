@@ -227,10 +227,8 @@ export class Notifications extends Context.Service<
         registry.mount(noticeReadingAtom),
         registry.mount(answeringStepAtom),
       ];
-      const setAtom = <T>(writable: Atom.Writable<T>, next: T) => {
-        if (Object.is(registry.get(writable), next)) return;
+      const setAtom = <T>(writable: Atom.Writable<T>, next: T) =>
         Atom.batch(() => registry.set(writable, next));
-      };
       // The reading changes in the gesture's task. Its seat paints visible news immediately
       // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
       const presentNotice = (
@@ -482,7 +480,6 @@ export class Notifications extends Context.Service<
           leaveSeat(false);
           waitingBackground.length = 0;
           presentNotice("", false);
-          setAtom(steppingState, false);
           setAtom(gestureState, INITIAL_GESTURE);
           for (const unlisten of mounted) unlisten();
         }),

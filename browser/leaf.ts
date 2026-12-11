@@ -32,7 +32,7 @@ import {
 } from "./runtime/base/stylesheets.js";
 import { LayerClient } from "./runtime/transport/layer-client.js";
 import {
-  buildInDocumentScope,
+  buildInDocumentEntry,
   getService,
   openDocumentLayer,
 } from "./runtime/base/document-context.js";
@@ -123,10 +123,24 @@ installMoveSelection(holdSelection);
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
-  const { scope: entryScope, context: coreContext } = openDocumentLayer(
-    document,
-    coreServicesLayer,
-  );
+  const {
+    entry: docEntry,
+    scope: entryScope,
+    context: coreContext,
+  } = openDocumentLayer(document, coreServicesLayer);
+  const devToolsMount = (
+    layer: Layer.Layer<never, never, AtomRegistry.AtomRegistry> | null,
+  ) =>
+    layer
+      ? {
+          layer,
+          onError: (error: unknown) =>
+            getService(LayerClient).reportPageError(
+              error,
+              "Effect UI DevTools failed to start",
+            ),
+        }
+      : undefined;
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();
   if (!(await prepareDocument(initialDocument))) return;
@@ -298,7 +312,7 @@ async function boot() {
       chromeForeground,
     );
     // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    await mountDocument(rootLayer, devToolsLayer ?? undefined, entryScope);
+    await mountDocument(rootLayer, devToolsMount(devToolsLayer), entryScope);
     version.mount();
     mountPageStatus();
     floatingPanel.mount(chromeForeground);
@@ -335,7 +349,7 @@ async function boot() {
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
-    await mountDocument(rootLayer, devToolsLayer ?? undefined, entryScope);
+    await mountDocument(rootLayer, devToolsMount(devToolsLayer), entryScope);
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
@@ -461,9 +475,10 @@ async function boot() {
     // checks nor takes geometry on the path that gives the reader the page.
     if (!offlineInteractive)
       nextFrame(() => {
+        if (docEntry.closed) return;
         void import("./runtime/panel/user-view.js").then(
           ({ userViewLayer }) => {
-            buildInDocumentScope(document, userViewLayer);
+            buildInDocumentEntry(docEntry, userViewLayer);
           },
           () => {},
         );

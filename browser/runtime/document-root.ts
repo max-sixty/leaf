@@ -51,7 +51,7 @@ import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
-import { documentContextFor, openDocumentLayer } from "./base/document-context.js";
+import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
@@ -224,57 +224,59 @@ const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLaye
  *  compose above this core at the document root or test boot layer. */
 export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
 
+export type MountEnvironment<Env = never, E = never> =
+  | Layer.Layer<Env, E, AtomRegistry.AtomRegistry>
+  | {
+      readonly layer: Layer.Layer<Env, E, AtomRegistry.AtomRegistry>;
+      readonly onError?: (error: unknown) => void;
+    };
+
 /** Mounts the document's root over `<html>` inside one composition Scope, acquiring any
- *  mounting environment (such as DevTools) before removing the body the document parsed,
- *  and reloading if the root fails. */
+ *  mounting environment (such as DevTools) into the shared document entry before removing
+ *  the body the document parsed, and reloading if the root fails. */
 export async function mountDocument<A, Env = never, E = never>(
   rootLayer: Layer.Layer<Errors | A, never, AtomRegistry.AtomRegistry>,
-  mountEnvLayer?: Layer.Layer<Env, E, AtomRegistry.AtomRegistry>,
+  mountEnv?: MountEnvironment<Env, E>,
   scope: Scope.Closeable = Scope.makeUnsafe(),
 ): Promise<() => Promise<void>> {
   const parsed = document.body;
-  let closed = false;
-  const close = () => {
-    if (closed) return Promise.resolve();
-    closed = true;
-    return Effect.runPromise(Scope.close(scope, Exit.void));
-  };
+  const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
-    const { context: rootContext } = openDocumentLayer(
+    const { entry, context: initialContext } = openDocumentLayer(
       document,
       reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
       scope,
     );
-    const mount = mountRoot(
-      Component.provide(LeafDocument, Layer.succeedContext(rootContext)),
-      {},
-      document.documentElement,
-      {
-        key: "document",
-        fallback: (_failure, h) => {
-          queueMicrotask(() => reloadAt(new URL(location.href)));
-          return h.span;
-        },
-      },
-    );
+    let docContext = initialContext;
+    if (mountEnv) {
+      const { layer: envLayer, onError } =
+        "layer" in mountEnv ? mountEnv : { layer: mountEnv, onError: undefined };
+      try {
+        const envContext = await Effect.runPromise(
+          Layer.buildWithMemoMap(envLayer, entry.memoMap, scope).pipe(
+            Effect.provide(docContext as Context.Context<AtomRegistry.AtomRegistry>),
+          ),
+        );
+        openDocumentLayer(document, Layer.succeedContext(envContext), scope);
+        docContext = Context.merge(docContext, envContext);
+      } catch (error) {
+        if (!onError) throw error;
+        onError(error);
+      }
+    }
     await Effect.runPromise(
-      Effect.gen(function* () {
-        const envContext = mountEnvLayer
-          ? yield* Layer.buildWithScope(
-              mountEnvLayer.pipe(
-                Layer.provide(
-                  Layer.succeedContext(
-                    documentContextFor(
-                      document,
-                    ) as Context.Context<AtomRegistry.AtomRegistry>,
-                  ),
-                ),
-              ),
-              scope,
-            )
-          : Context.empty();
-        yield* mount.pipe(Scope.provide(scope), Effect.provideContext(envContext));
-      }),
+      mountRoot(
+        Component.provide(LeafDocument, Layer.succeedContext(docContext)),
+        {},
+        document.documentElement,
+        {
+          key: "document",
+          fallback: (_failure, h) => {
+            queueMicrotask(() => reloadAt(new URL(location.href)));
+            return h.span;
+          },
+        },
+      ).pipe(Scope.provide(scope)),
     );
   } catch (error) {
     await close().catch(() => {});

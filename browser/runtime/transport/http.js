@@ -87,45 +87,28 @@ const unwrapClientError = (error         ) =>
     ? error.reason.cause
     : error;
 
-/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`.
- *  When `read` is supplied, headers and body read share a `HttpClient.withScope` lifetime
- *  so cancellation aborts an in-flight streaming body too. */
-
-
-
-
-
-
-
-
-
+/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`,
+ *  and run `read` within one `HttpClient.withScope` lifetime so cancellation aborts
+ *  in-flight response bodies as well as headers. */
 export function executeHttp                (
   url        ,
-  init              = {},
-  read                                              ,
-)                                                              {
+  init             ,
+  read                                             ,
+)                                                   {
   const { request, fetchInit } = buildHttpRequest(url, init);
-  const execute =            (
-    client                                                                ,
-  ) =>
-    client
-      .execute(request)
-      .pipe(
-        Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-      );
-  const effect                                                              = read
-    ? Effect.scoped(
-        Effect.gen(function* () {
-          const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-          const response = yield* execute(client);
-          return yield* read(toWebResponse(response));
-        }).pipe(Effect.mapError(unwrapClientError)),
-      )
-    : Effect.gen(function* () {
-        const client = yield* HttpClient.HttpClient;
-        const response = yield* execute(client);
-        return toWebResponse(response);
-      }).pipe(Effect.mapError(unwrapClientError));
-  return raceSignal(init.signal ?? undefined, effect);
+  return raceSignal(
+    init.signal ?? undefined,
+    Effect.scoped(
+      Effect.gen(function* () {
+        const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+        const response = yield* client
+          .execute(request)
+          .pipe(
+            Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+          );
+        return yield* read(toWebResponse(response));
+      }).pipe(Effect.mapError(unwrapClientError)),
+    ),
+  );
 }

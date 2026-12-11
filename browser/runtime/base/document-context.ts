@@ -12,8 +12,9 @@ import {
 import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 
 type DocumentContext = Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler>;
-type DocumentEntry = {
+export type DocumentEntry = {
   readonly scope: Scope.Closeable;
+  readonly memoMap: Layer.MemoMap;
   context: DocumentContext;
   closed: boolean;
 };
@@ -30,8 +31,9 @@ const createEntry = (
   doc: Document,
   scope: Scope.Closeable,
   context: DocumentContext,
+  memoMap = Layer.makeMemoMapUnsafe(),
 ): DocumentEntry => {
-  const entry: DocumentEntry = { scope, context, closed: false };
+  const entry: DocumentEntry = { scope, memoMap, context, closed: false };
   documentEntries.set(doc, entry);
   Effect.runSync(
     Scope.addFinalizer(
@@ -49,10 +51,11 @@ const documentEntryFor = (doc: Document): DocumentEntry => {
   const existing = documentEntries.get(doc);
   if (existing && !existing.closed) return existing;
   const scope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
   const context = Effect.runSync(
-    Layer.buildWithScope(baseDocumentLayer(doc), scope),
+    Layer.buildWithMemoMap(baseDocumentLayer(doc), memoMap, scope),
   ) as DocumentContext;
-  return createEntry(doc, scope, context);
+  return createEntry(doc, scope, context, memoMap);
 };
 
 export function documentContextFor<S = never>(
@@ -63,8 +66,11 @@ export function documentContextFor<S = never>(
   >;
 }
 
-export const documentScopeFor = (doc: Document): Scope.Scope =>
-  documentEntryFor(doc).scope;
+/** Snapshot `doc`'s currently open root entry before crossing an async boundary. */
+export const captureDocumentEntry = (doc: Document): DocumentEntry | null => {
+  const entry = documentEntries.get(doc);
+  return entry && !entry.closed ? entry : null;
+};
 
 /** Open or extend `doc`'s single composition-root Scope with `layer` before mounting.
  *  Reuses `scope` when supplied or when `doc` already holds that open entry Scope. */
@@ -72,48 +78,45 @@ export function openDocumentLayer<A, R = never>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
   scope?: Scope.Closeable,
-): { readonly scope: Scope.Closeable; readonly context: Context.Context<A> } {
+): {
+  readonly entry: DocumentEntry;
+  readonly scope: Scope.Closeable;
+  readonly context: Context.Context<A>;
+} {
   const active = documentEntries.get(doc);
   const owned =
     active && !active.closed && (!scope || active.scope === scope) ? active : null;
   const targetScope = owned?.scope ?? scope ?? Scope.makeUnsafe();
+  const memoMap = owned?.memoMap ?? Layer.makeMemoMapUnsafe();
   const base = owned ? Layer.succeedContext(owned.context) : baseDocumentLayer(doc);
   const built = Effect.runSync(
-    Layer.buildWithScope(
+    Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base as Layer.Layer<AtomRegistry.AtomRegistry | R>),
       ),
+      memoMap,
       targetScope,
     ),
   );
   const next = built as DocumentContext;
   if (owned) {
     owned.context = next;
-    return { scope: owned.scope, context: built };
+    return { entry: owned, scope: owned.scope, context: built };
   }
-  const entry = createEntry(doc, targetScope, next);
-  return { scope: entry.scope, context: built };
+  const entry = createEntry(doc, targetScope, next, memoMap);
+  return { entry, scope: entry.scope, context: built };
 }
 
-/** Build a lazily loaded Layer under `doc`'s active root Scope without modifying the
- *  document's shared context map (`getService`). Returns `null` once the root has closed. */
-export function buildInDocumentScope<A, R = never>(
-  doc: Document,
+/** Build and memoize a lazily loaded Layer under a captured `DocumentEntry` without
+ *  creating an orphan scope or touching a later root if the captured entry closed. */
+export function buildInDocumentEntry<A, R = never>(
+  entry: DocumentEntry | null | undefined,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
 ): Context.Context<A> | null {
-  const entry = documentEntries.get(doc);
-  if (entry?.closed) return null;
-  const active = entry ?? documentEntryFor(doc);
+  if (!entry || entry.closed) return null;
   return Effect.runSync(
-    Layer.buildWithScope(
-      layer.pipe(
-        Layer.provide(
-          Layer.succeedContext(
-            active.context as Context.Context<AtomRegistry.AtomRegistry | R>,
-          ),
-        ),
-      ),
-      active.scope,
+    Layer.buildWithMemoMap(layer, entry.memoMap, entry.scope).pipe(
+      Effect.provide(entry.context as Context.Context<AtomRegistry.AtomRegistry | R>),
     ),
   );
 }
@@ -129,15 +132,17 @@ export function provideDocumentLayer<A, R = never>(
       ? Layer.succeedContext(existing.context)
       : baseDocumentLayer(doc);
   const scope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
   const next = Effect.runSync(
-    Layer.buildWithScope(
+    Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base as Layer.Layer<AtomRegistry.AtomRegistry | R>),
       ),
+      memoMap,
       scope,
     ),
   ) as DocumentContext;
-  const entry: DocumentEntry = { scope, context: next, closed: false };
+  const entry: DocumentEntry = { scope, memoMap, context: next, closed: false };
   documentEntries.set(doc, entry);
   return () => {
     entry.closed = true;

@@ -7,10 +7,8 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
-  Cause,
   Context,
   Effect,
-  Exit,
   FiberHandle,
   Layer,
   Schedule,
@@ -284,12 +282,8 @@ function createDelivery({
   const drain = () => {
     runDrain(
       drainEffect.pipe(
-        Effect.onExit((exit) =>
-          Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-            ? Effect.sync(() =>
-                layerClient.reportCarried(Cause.squash(exit.cause), "event delivery"),
-              )
-            : Effect.void,
+        Effect.tapDefect((defect) =>
+          Effect.sync(() => layerClient.reportCarried(defect, "event delivery")),
         ),
       ),
       { onlyIfMissing: true },

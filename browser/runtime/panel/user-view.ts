@@ -160,12 +160,19 @@ export const userViewLayer = Layer.effectDiscard(
     function send(view: ViewContext, keepalive = false) {
       // Optional context has no delivery obligation. A failed report expires at the
       // server; the next observation replaces it rather than queuing old geometry.
-      const post = executeHttp(config.pageUrl("api/user-view"), {
-        method: "POST",
-        headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ ...view, checks }),
-        keepalive,
-      });
+      const post = executeHttp(
+        config.pageUrl("api/user-view"),
+        {
+          method: "POST",
+          headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ...view, checks }),
+          keepalive,
+        },
+        (response) =>
+          Effect.promise(
+            () => response.body?.cancel().catch(() => {}) ?? Promise.resolve(),
+          ),
+      );
       runHttpFork(
         (keepalive ? post : post.pipe(Effect.timeout(REPORT_MS))).pipe(Effect.ignore),
       );

@@ -57,24 +57,30 @@ export class LiveLeaves extends Context.Service                               ()
       // failed, so the next look asks again.
       let asked                           ;
 
-      // Interrupting the fiber aborts its fetch signal before JSON parsing or publication
+      // Interrupting the fiber aborts its fetch signal before or during JSON parsing
       // and skips the failure handler, so a read superseded by a newer reading neither
       // writes stale rows nor clears `asked`.
-      const readPages                      = Effect.gen(function* () {
-        const response = yield* executeHttp(config.pageUrl("api/pages")).pipe(
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-        );
-        if (!response.ok)
-          return yield* new PagesReadError({
-            message: `pages returned HTTP ${response.status}`,
-          });
-        const pages                    = yield* Effect.tryPromise(() =>
-          response.json(),
-        );
-        yield* Effect.sync(() => {
-          neighbours.set(Object.freeze(pages));
-        });
-      }).pipe(
+      const readPages                      = Effect.suspend(() =>
+        executeHttp(config.pageUrl("api/pages"), {}, (response) =>
+          Effect.gen(function* () {
+            if (!response.ok) {
+              void response.body?.cancel().catch(() => {});
+              return yield* new PagesReadError({
+                message: `pages returned HTTP ${response.status}`,
+              });
+            }
+            return (yield* Effect.tryPromise(() =>
+              response.json(),
+            ))                     ;
+          }),
+        ),
+      ).pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.tap((pages) =>
+          Effect.sync(() => {
+            neighbours.set(Object.freeze(pages));
+          }),
+        ),
         Effect.catch(() =>
           Effect.sync(() => {
             asked = undefined;

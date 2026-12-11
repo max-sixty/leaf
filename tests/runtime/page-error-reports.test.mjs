@@ -14,7 +14,8 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
@@ -248,7 +249,14 @@ test("a throwing session-activation listener is reported without discarding admi
   served.dataset.lfRelease = "r1";
   document.head.append(served);
   t.after(() => served.remove());
-  t.after(provideDocumentLayer(document, coreServicesLayer));
+  t.after(
+    provideDocumentLayer(
+      document,
+      LayerClient.layer.pipe(
+        Layer.provideMerge(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+      ),
+    ),
+  );
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["setTimeout"] });
 

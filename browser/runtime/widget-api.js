@@ -25,7 +25,7 @@ import { Context, Option } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { MarginLayout } from "./host/app-services.js";
-import { documentContextFor } from "./base/document-context.js";
+import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
 
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -133,6 +133,8 @@ export async function mountSample(
   options                    ,
 )                      {
   options.signal?.throwIfAborted();
+  const entry = captureDocumentEntry(frame.ownerDocument ?? document);
+  if (!entry) throw new Error("Cannot mount sample on a closed document");
   const landing                                    =
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
@@ -140,7 +142,7 @@ export async function mountSample(
     // The page counts the sample's arrival from here; the host counts it once it starts.
     const { ensureSampleRuntime } = await deferredArrival(import("./host/sample.js"));
     options.signal?.throwIfAborted();
-    return ensureSampleRuntime(frame.ownerDocument ?? document).mountSample(
+    return ensureSampleRuntime(entry).mountSample(
       frame,
       options,
       landing && landing.resolve,

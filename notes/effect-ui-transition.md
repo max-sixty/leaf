@@ -212,7 +212,7 @@ change no module in common.
    opens one composition entry scope via `openDocumentLayer`, composing
    `coreServicesLayer`, `app.layer`, `seatLayer`, `AgeElement`, and any `DevTools` env
    layer in `mountDocument`, while `ensureSampleRuntime` and `userViewLayer` build into
-   that root scope via `buildInDocumentScope`; `base/document-context.ts` holds
+   that captured root entry via `captureDocumentEntry` / `buildInDocumentEntry`; `base/document-context.ts` holds
    `documentEntries` / `getService` until callers port).
    Still to move in this item: moving `StateFeed` reading + admission under a root-owned
    stream (`receiveState`), remaining imperative `documentEntries` / `getService`

@@ -87,45 +87,28 @@ const unwrapClientError = (error: unknown) =>
     ? error.reason.cause
     : error;
 
-/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`.
- *  When `read` is supplied, headers and body read share a `HttpClient.withScope` lifetime
- *  so cancellation aborts an in-flight streaming body too. */
-export function executeHttp(
-  url: string,
-  init?: RequestInit,
-): Effect.Effect<Response, unknown, HttpClient.HttpClient>;
+/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`,
+ *  and run `read` within one `HttpClient.withScope` lifetime so cancellation aborts
+ *  in-flight response bodies as well as headers. */
 export function executeHttp<A, E = unknown>(
   url: string,
   init: RequestInit,
   read: (response: Response) => Effect.Effect<A, E>,
-): Effect.Effect<A, unknown, HttpClient.HttpClient>;
-export function executeHttp<A, E = unknown>(
-  url: string,
-  init: RequestInit = {},
-  read?: (response: Response) => Effect.Effect<A, E>,
-): Effect.Effect<Response | A, unknown, HttpClient.HttpClient> {
+): Effect.Effect<A, unknown, HttpClient.HttpClient> {
   const { request, fetchInit } = buildHttpRequest(url, init);
-  const execute = <R = never>(
-    client: HttpClient.HttpClient.With<HttpClientError.HttpClientError, R>,
-  ) =>
-    client
-      .execute(request)
-      .pipe(
-        Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-      );
-  const effect: Effect.Effect<Response | A, unknown, HttpClient.HttpClient> = read
-    ? Effect.scoped(
-        Effect.gen(function* () {
-          const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-          const response = yield* execute(client);
-          return yield* read(toWebResponse(response));
-        }).pipe(Effect.mapError(unwrapClientError)),
-      )
-    : Effect.gen(function* () {
-        const client = yield* HttpClient.HttpClient;
-        const response = yield* execute(client);
-        return toWebResponse(response);
-      }).pipe(Effect.mapError(unwrapClientError));
-  return raceSignal(init.signal ?? undefined, effect);
+  return raceSignal(
+    init.signal ?? undefined,
+    Effect.scoped(
+      Effect.gen(function* () {
+        const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+        const response = yield* client
+          .execute(request)
+          .pipe(
+            Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+          );
+        return yield* read(toWebResponse(response));
+      }).pipe(Effect.mapError(unwrapClientError)),
+    ),
+  );
 }

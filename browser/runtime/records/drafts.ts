@@ -462,20 +462,28 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
 
       const readDraftsOnce: Effect.Effect<void, never, HttpClient.HttpClient> =
         Effect.gen(function* () {
-          const response = yield* executeHttp(config.pageUrl("api/drafts"), {
-            headers: layerClient.layerHeaders(),
-          });
-          if (!layerClient.admitResponse(response))
-            return yield* new DraftTransferError({
-              message: "drafts belong to another delivery",
-            });
-          if (!response.ok)
-            return yield* new DraftTransferError({
-              message: `drafts returned HTTP ${response.status}`,
-            });
-          const payload = (yield* Effect.tryPromise(() =>
-            response.json(),
-          )) as DraftsReading;
+          const payload = yield* executeHttp(
+            config.pageUrl("api/drafts"),
+            { headers: layerClient.layerHeaders() },
+            (response) =>
+              Effect.gen(function* () {
+                if (!layerClient.admitResponse(response)) {
+                  void response.body?.cancel().catch(() => {});
+                  return yield* new DraftTransferError({
+                    message: "drafts belong to another delivery",
+                  });
+                }
+                if (!response.ok) {
+                  void response.body?.cancel().catch(() => {});
+                  return yield* new DraftTransferError({
+                    message: `drafts returned HTTP ${response.status}`,
+                  });
+                }
+                return (yield* Effect.tryPromise(() =>
+                  response.json(),
+                )) as DraftsReading;
+              }),
+          );
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
         }).pipe(Effect.ignore);
 
@@ -489,8 +497,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         record: DraftRecord,
         keepalive: boolean = false,
       ): Effect.Effect<DraftWriteAnswer, unknown, HttpClient.HttpClient> =>
-        Effect.gen(function* () {
-          const response = yield* executeHttp(config.pageUrl("api/draft"), {
+        executeHttp(
+          config.pageUrl("api/draft"),
+          {
             method: "POST",
             headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
@@ -499,17 +508,26 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               record,
             }),
             keepalive,
-          });
-          if (!layerClient.admitResponse(response))
-            return yield* new DraftTransferError({
-              message: "draft answer belongs to another delivery",
-            });
-          if (!response.ok)
-            return yield* new DraftTransferError({
-              message: `draft write returned HTTP ${response.status}`,
-            });
-          return (yield* Effect.tryPromise(() => response.json())) as DraftWriteAnswer;
-        });
+          },
+          (response) =>
+            Effect.gen(function* () {
+              if (!layerClient.admitResponse(response)) {
+                void response.body?.cancel().catch(() => {});
+                return yield* new DraftTransferError({
+                  message: "draft answer belongs to another delivery",
+                });
+              }
+              if (!response.ok) {
+                void response.body?.cancel().catch(() => {});
+                return yield* new DraftTransferError({
+                  message: `draft write returned HTTP ${response.status}`,
+                });
+              }
+              return (yield* Effect.tryPromise(() =>
+                response.json(),
+              )) as DraftWriteAnswer;
+            }),
+        );
 
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a

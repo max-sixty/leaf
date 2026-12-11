@@ -701,3 +701,76 @@ test("latestSavedPageDraft orders saved panel drafts most-recent-first", async (
   assert.equal(latestSavedPageDraft(), null);
   await writesSettled();
 });
+
+test("stalled draft read and write response bodies abort on supersession or close while pagehide keeps keepalive", async (t) => {
+  const realFetch = globalThis.fetch;
+  /** @type {AbortSignal[]} */
+  const readSignals = [];
+  /** @type {AbortSignal[]} */
+  const writeSignals = [];
+  /** @type {boolean[]} */
+  const keepalives = [];
+  const stallReads = true;
+  const stallWrites = true;
+  const stalledJson = () =>
+    new Response(
+      new globalThis.ReadableStream({
+        start() {},
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/drafts") {
+      if (init?.signal) readSignals.push(init.signal);
+      if (stallReads) return stalledJson();
+      return Response.json({
+        store: "store",
+        version,
+        drafts: Object.fromEntries(server),
+      });
+    }
+    if (path === "/api/draft") {
+      keepalives.push(Boolean(init?.keepalive));
+      if (init?.signal) writeSignals.push(init.signal);
+      if (stallWrites && !init?.keepalive) return stalledJson();
+      return Response.json({
+        written: true,
+        store: "store",
+        version,
+        record: null,
+      });
+    }
+    return new Response(null, { status: 204 });
+  };
+
+  const restore = provideDocumentLayer(document, coreServicesLayer);
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    restore();
+  });
+
+  const drafts = getService(Drafts);
+  drafts.readDrafts();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(readSignals.length, 1);
+  assert.equal(readSignals[0].aborted, false);
+
+  // A stalled ordinary draft write must abort alongside the stalled read when their
+  // layer closes, while a pagehide draft write still sends with `keepalive: true`.
+  saveDraft("comment:stalled-body", "typed words");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(writeSignals.length, 1);
+  assert.equal(writeSignals[0].aborted, false);
+  assert.equal(keepalives[0], false);
+
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(keepalives.at(-1), true);
+
+  restore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(readSignals[0].aborted, true);
+  assert.equal(writeSignals[0].aborted, true);
+  clearDraft("comment:stalled-body");
+});

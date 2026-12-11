@@ -916,6 +916,32 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     1,
     "DevTools Controllables attaches to LeafDocument root",
   );
+  const mountedBeforeChrome = devTags.filter((tag) => tag === "Mounted").length;
+  assert.ok(
+    mountedBeforeChrome >= 1,
+    "DevTools MessageLog attaches to LeafDocument root",
+  );
+
+  // A separately mounted chrome root (such as Page Map or Floating Panel) must inherit
+  // the same DevTools preview environment on `document`.
+  const chromeHost = document.createElement("div");
+  document.body.append(chromeHost);
+  const secondProps = createStateAtom({ count: 2 });
+  const secondView = mountChrome(Count, chromeHost, secondProps.atom);
+  t.after(() => {
+    secondView.close();
+    secondProps.dispose();
+    chromeHost.remove();
+  });
+  assert.equal(
+    registered.length,
+    2,
+    "DevTools Controllables attaches to subsequent mountChrome roots too",
+  );
+  assert.ok(
+    devTags.filter((tag) => tag === "Mounted").length > mountedBeforeChrome,
+    "DevTools MessageLog attaches to subsequent mountChrome roots too",
+  );
 });
 
 test("lazy runtime layers attach under the root entry scope without trapping finalized root services in getService", async (t) => {
@@ -965,73 +991,6 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   assert.throws(() => getService(ProbeRootService), /Service not found/);
 });
 
-test("DocumentConfig.layer reuses unchanged DOM snapshot without re-parsing offline payload and refreshes on DOM config change", async (t) => {
-  const { DocumentConfig } = await import("/runtime/state/context.js");
-  const canonical = document.createElement("link");
-  canonical.rel = "canonical";
-  canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/config-cache/";
-  const offline = document.createElement("script");
-  offline.type = "application/json";
-  offline.dataset.lfRuntime = "";
-  offline.dataset.lfOffline = "";
-  offline.dataset.lfLayer = "offline-layer";
-  offline.textContent = JSON.stringify({
-    data: "data:text/plain,ok",
-    resources: { "/media/a.png": "data:image/png;base64,AA==" },
-    state: {},
-  });
-  document.head.append(canonical, offline);
-
-  const realParse = JSON.parse;
-  let parses = 0;
-  t.after(() => {
-    JSON.parse = realParse;
-    offline.remove();
-    canonical.remove();
-  });
-  JSON.parse = (...args) => {
-    parses += 1;
-    return realParse(...args);
-  };
-
-  const first = await Effect.runPromise(
-    Effect.scoped(
-      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
-        Context.get(ctx, DocumentConfig),
-      ),
-    ),
-  );
-  const second = await Effect.runPromise(
-    Effect.scoped(
-      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
-        Context.get(ctx, DocumentConfig),
-      ),
-    ),
-  );
-  assert.equal(parses, 1);
-  assert.equal(second, first);
-  assert.equal(first.offlineInteractive, true);
-
-  offline.remove();
-  const served = document.createElement("script");
-  served.dataset.lfRuntime = "";
-  served.dataset.lfServer = "";
-  served.dataset.lfRelease = "release-2";
-  document.head.append(served);
-  t.after(() => served.remove());
-
-  const updated = await Effect.runPromise(
-    Effect.scoped(
-      Effect.map(Layer.build(DocumentConfig.layer), (ctx) =>
-        Context.get(ctx, DocumentConfig),
-      ),
-    ),
-  );
-  assert.equal(updated.offlineInteractive, false);
-  assert.equal(updated.delivery.release, "release-2");
-});
-
 test("userViewLayer aborts native listeners and stops forkScoped heartbeat when its scope closes", async (t) => {
   const canonical = document.createElement("link");
   canonical.rel = "canonical";
@@ -1041,6 +1000,8 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   t.after(() => canonical.remove());
 
   const { userViewLayer } = await import("/runtime/panel/user-view.js");
+  const { DocumentConfig, readDocumentConfig } =
+    await import("/runtime/state/context.js");
   const { documentContextFor } = await import("/runtime/base/document-context.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   const priorCw = Object.getOwnPropertyDescriptor(
@@ -1081,12 +1042,16 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
     else delete (/** @type {any} */ (document.documentElement).clientHeight);
     globalThis.fetch = priorFetch;
     await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
+    window.dispatchEvent(
+      Object.assign(new window.Event("pageshow"), { persisted: true }),
+    );
     restore();
   });
 
   await Effect.runPromise(
     Layer.buildWithScope(
       userViewLayer.pipe(
+        Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
         Layer.provide(Layer.succeedContext(documentContextFor(document))),
       ),
       viewScope,
@@ -1112,4 +1077,165 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   t.mock.timers.tick(20_000);
   await new Promise((resolve) => queueMicrotask(resolve));
   assert.equal(countPosts(), afterHeartbeat);
+});
+
+test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
+  const { buildInDocumentEntry, captureDocumentEntry } =
+    await import("/runtime/base/document-context.js");
+  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  let closeA = () => Promise.resolve();
+  let closeB = () => Promise.resolve();
+  t.after(async () => {
+    await closeB();
+    await closeA();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  const fetchedUrls = [];
+  t.mock.method(globalThis, "fetch", async (input) => {
+    fetchedUrls.push(String(input));
+    return new Response(JSON.stringify({ url: "/s/1", page: "1" }), { status: 200 });
+  });
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/c-race/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const resetBody = () => {
+    const staleBody = document.body ?? document.createElement("body");
+    if (!staleBody.isConnected) document.documentElement.append(staleBody);
+    documentRuntime.registry.set(pageBodyAttributesAtom, {});
+    documentRuntime.registry.set(pageSourceAtom, [
+      sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+    ]);
+  };
+
+  resetBody();
+  closeA = await mountDocument(coreServicesLayer);
+  const entryA = captureDocumentEntry(document);
+  assert.ok(entryA);
+
+  const frame = document.createElement("iframe");
+  const settledSample = publicMountSample(frame, { source: "<p>race</p>" }).then(
+    () => ({ ok: true }),
+    (error) => ({ ok: false, error }),
+  );
+
+  let deferredBuilds = 0;
+  class ProbeDeferredService extends Context.Service()("leaf/TestProbeDeferred") {}
+  const deferredLayer = Layer.effect(
+    ProbeDeferredService,
+    Effect.sync(() => {
+      deferredBuilds += 1;
+      return { tag: "deferred" };
+    }),
+  );
+
+  await closeA();
+  closeA = () => Promise.resolve();
+
+  // After root close with no active document entry, sample/deferred acquisition fails
+  // cleanly rather than creating a bare fallback entry missing DocumentConfig.
+  assert.equal(captureDocumentEntry(document), null);
+  assert.equal(buildInDocumentEntry(entryA, deferredLayer), null);
+  assert.throws(
+    () => ensureSampleRuntime(document),
+    /Cannot mount sample on a closed document/,
+  );
+  assert.equal(deferredBuilds, 0);
+
+  // Even after a later root B opens, deferred work bound to entryA stays closed and
+  // publicMountSample started under A rejects instead of mounting onto B.
+  resetBody();
+  closeB = await mountDocument(coreServicesLayer);
+  const entryB = captureDocumentEntry(document);
+  assert.ok(entryB);
+  assert.notEqual(entryB, entryA);
+  assert.equal(buildInDocumentEntry(entryA, deferredLayer), null);
+  assert.equal(deferredBuilds, 0);
+
+  const sampleOutcome = await settledSample;
+  assert.equal(sampleOutcome.ok, false);
+  assert.match(sampleOutcome.error.message, /Cannot mount sample on a closed document/);
+  assert.equal(fetchedUrls.filter((url) => url.includes("/api/samples")).length, 0);
+
+  // Lazy layers built against the active root entry memoize once on entry.memoMap.
+  const firstDeferred = buildInDocumentEntry(entryB, deferredLayer);
+  const secondDeferred = buildInDocumentEntry(entryB, deferredLayer);
+  assert.ok(firstDeferred);
+  assert.equal(
+    Context.get(firstDeferred, ProbeDeferredService),
+    Context.get(secondDeferred, ProbeDeferredService),
+  );
+  assert.equal(deferredBuilds, 1);
+  assert.equal(ensureSampleRuntime(document), ensureSampleRuntime(entryB));
+});
+
+test("mountDocument recovers when optional mountEnv fails and reports via onError while keeping document live", async (t) => {
+  let closeDocument = () => Promise.resolve();
+  t.after(async () => {
+    await closeDocument();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  const logged = [];
+  const reportedError = Promise.withResolvers();
+  t.mock.method(console, "error", (...args) => {
+    const text = args.map(String).join(" ");
+    logged.push(text);
+    if (text.includes("Effect UI DevTools failed to start"))
+      reportedError.resolve(text);
+  });
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/d-recovery/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  documentRuntime.registry.set(pageBodyAttributesAtom, {});
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+  ]);
+
+  await assert.rejects(
+    () =>
+      mountDocument(
+        coreServicesLayer,
+        Layer.effectDiscard(Effect.fail(new Error("fatal mountEnv"))),
+      ),
+    /fatal mountEnv/,
+  );
+  assert.equal(staleBody.isConnected, true);
+
+  const seenErrors = [];
+  closeDocument = await mountDocument(coreServicesLayer, {
+    layer: Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
+    onError(error) {
+      seenErrors.push(error);
+      getService(LayerClient).reportPageError(
+        error,
+        "Effect UI DevTools failed to start",
+      );
+    },
+  });
+
+  const reportedLine = await reportedError.promise;
+  assert.equal(seenErrors.length, 1);
+  assert.match(seenErrors[0].message, /devtools init failed/);
+  assert.equal(staleBody.isConnected, false);
+  assert.match(document.body.textContent ?? "", /Body/);
+  assert.equal(typeof getService(LayerClient).reportPageError, "function");
+  assert.match(
+    reportedLine,
+    /Effect UI DevTools failed to start:.*devtools init failed/,
+  );
 });

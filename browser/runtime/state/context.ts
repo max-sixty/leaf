@@ -52,15 +52,7 @@ export function shareUrl(root: string) {
 }
 
 /** Read a document's mechanical delivery and addressing configuration from its DOM markers. */
-let cachedConfig: {
-  doc: Document;
-  signature: string;
-  offlineMarker: HTMLScriptElement | null;
-  offlineText: string;
-  value: DocumentConfigShape;
-} | null = null;
-
-function readDocumentConfig(doc: Document = document): DocumentConfigShape {
+export function readDocumentConfig(doc: Document = document): DocumentConfigShape {
   const pagePath = doc.location?.pathname ?? location.pathname;
   const liveRoot = pagePath.endsWith("/");
   const pageRoot =
@@ -85,29 +77,9 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
   const annotationMode: Allocations["data-annotations"] =
     allocation("data-annotations") ?? "overlay";
   const servedLayerRoot = layerRoot(doc);
-  const offlineText = offlineMarker?.textContent ?? "";
-  const signature = [
-    pagePath,
-    doc.baseURI,
-    pageRoot ?? "",
-    delivery.layer ?? "",
-    delivery.release ?? "",
-    delivery.runtime ?? "",
-    delivery.probe ?? "",
-    shareRoot ?? "",
-    annotationMode,
-    servedLayerRoot ?? "",
-  ].join("\0");
-  if (
-    cachedConfig &&
-    cachedConfig.doc === doc &&
-    cachedConfig.signature === signature &&
-    cachedConfig.offlineMarker === offlineMarker &&
-    cachedConfig.offlineText === offlineText
-  ) {
-    return cachedConfig.value;
-  }
-  const offlinePayload = offlineMarker ? JSON.parse(offlineText || "null") : null;
+  const offlinePayload = offlineMarker
+    ? JSON.parse(offlineMarker.textContent || "null")
+    : null;
   const offlineInteractive = offlinePayload !== null;
   const offlineMediaUrls: ReadonlySet<string> = new Set(
     offlinePayload
@@ -148,7 +120,7 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
       throw new Error(`Leaf's interactive export is missing ${path}`);
     return resource + located.hash;
   };
-  const value = Object.freeze({
+  return Object.freeze({
     liveRoot,
     pageRoot,
     delivery,
@@ -161,28 +133,19 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
     isOfflineMediaUrl,
     offlineState,
   });
-  cachedConfig = {
-    doc,
-    signature,
-    offlineMarker,
-    offlineText,
-    value,
-  };
-  return value;
 }
+
+// Read once for legacy synchronous imports; root Layers compose `DocumentConfig.layer`.
+const initialConfig = readDocumentConfig(document);
 
 export class DocumentConfig extends Context.Service<
   DocumentConfig,
   DocumentConfigShape
 >()("leaf/DocumentConfig") {
-  static readonly layer = Layer.sync(DocumentConfig, () =>
-    readDocumentConfig(document),
-  );
+  static readonly layer = Layer.succeed(DocumentConfig, initialConfig);
 }
 
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------
-// Read once for legacy synchronous imports; root Layers compose `DocumentConfig.layer`.
-const initialConfig = readDocumentConfig(document);
 export const LIVE_ROOT = initialConfig.liveRoot;
 export const PAGE_ROOT = initialConfig.pageRoot;
 export const DELIVERY = initialConfig.delivery;

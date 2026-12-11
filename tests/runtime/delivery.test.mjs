@@ -461,6 +461,7 @@ test("a comment POST returning JSON null in delivery.drain() reaches the defect 
   const { ledger, delivery } = setupDelivery(t);
   const logged = [];
   const postedErrors = [];
+  const errorPosted = Promise.withResolvers();
   t.mock.method(console, "error", (...args) => logged.push(args.join(" ")));
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
@@ -469,6 +470,7 @@ test("a comment POST returning JSON null in delivery.drain() reaches the defect 
     const payload = JSON.parse(String(init?.body ?? "{}"));
     if (payload.kind === "error") {
       postedErrors.push(payload.text);
+      errorPosted.resolve();
       return Response.json({ ok: true });
     }
     return new Response("null", {
@@ -479,8 +481,7 @@ test("a comment POST returning JSON null in delivery.drain() reaches the defect 
 
   const first = ledger.enqueue({ kind: "comment", text: "null answer" });
   delivery.drain();
-  await setImmediate();
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await errorPosted.promise;
 
   assert.ok(
     logged.some((line) => /event delivery/i.test(line) && /TypeError/.test(line)),

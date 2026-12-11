@@ -103,7 +103,11 @@ import {
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import { buildInDocumentScope, documentScopeFor } from "../base/document-context.js";
+import {
+  buildInDocumentEntry,
+  captureDocumentEntry,
+
+} from "../base/document-context.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";
@@ -907,25 +911,34 @@ export class SampleRuntime extends Context.Service
               // The opaque frame cannot expose its document or order cross-process
               // bootstrap messages against load. Admit the server's document contract
               // before native navigation; later authored destinations remain native.
-              const admissionExit = await runHttpPromise(
-                executeHttp(alloc.url, {
-                  method: "HEAD",
-                  credentials: "omit",
-                  signal: lifetimeController.signal,
-                }).pipe(Effect.exit),
+              const admission = await runHttpPromise(
+                executeHttp(
+                  alloc.url,
+                  {
+                    method: "HEAD",
+                    credentials: "omit",
+                    signal: lifetimeController.signal,
+                  },
+                  (response) =>
+                    Effect.promise(async () => {
+                      await response.body?.cancel().catch(() => {});
+                      return {
+                        ok: response.ok,
+                        status: response.status,
+                        leafDocument: response.headers.get("Leaf-Document"),
+                      };
+                    }),
+                ),
               );
-              if (Exit.isFailure(admissionExit))
-                throw Cause.squash(admissionExit.cause);
-              const admission = admissionExit.value;
               record(
                 "admission",
                 {
                   status: admission.status,
-                  leafDocument: admission.headers.get("Leaf-Document"),
+                  leafDocument: admission.leafDocument,
                 },
                 alloc,
               );
-              if (!admission.ok || !admission.headers.has("Leaf-Document"))
+              if (!admission.ok || admission.leafDocument === null)
                 throw new Error("The sample document did not start Leaf");
               if (isDestroyed()) {
                 await retire(alloc, "destroyed");
@@ -1076,16 +1089,12 @@ export class SampleRuntime extends Context.Service
   );
 }
 
-const sampleRuntimes = new WeakMap                                   ();
-
-/** Provide `SampleRuntime` under `doc`'s root Scope on first lazy sample mount. */
-export function ensureSampleRuntime(doc           = document)                       {
-  const scope = documentScopeFor(doc);
-  const existing = sampleRuntimes.get(scope);
-  if (existing) return existing;
-  const built = buildInDocumentScope(doc, SampleRuntime.layer);
+/** Provide `SampleRuntime` under `target`'s active root entry on first lazy sample mount. */
+export function ensureSampleRuntime(
+  target                           = document,
+)                       {
+  const entry = "scope" in target ? target : captureDocumentEntry(target);
+  const built = buildInDocumentEntry(entry, SampleRuntime.layer);
   if (!built) throw new Error("Cannot mount sample on a closed document");
-  const service = Context.get(built, SampleRuntime);
-  sampleRuntimes.set(scope, service);
-  return service;
+  return Context.get(built, SampleRuntime);
 }

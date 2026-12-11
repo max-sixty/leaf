@@ -340,14 +340,18 @@ function createLayerClient({
   // the question open for the next foreign answer.
   const sourceMovedOn: Effect.Effect<boolean | undefined> = Effect.gen(function* () {
     if (!probe) return true;
-    const response = yield* executeHttp(probe, { cache: "no-store" }).pipe(
+    return yield* executeHttp(probe, { cache: "no-store" }, (response) =>
+      Effect.promise(async () => {
+        await response.body?.cancel().catch(() => {});
+        if (!response.ok) return undefined;
+        if (!sameRuntime(response)) return true;
+        const generation = response.headers.get("Leaf-Layer");
+        return generation ? generation !== layerGeneration : undefined;
+      }),
+    ).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => null),
+      Effect.orElseSucceed(() => undefined),
     );
-    if (!response?.ok) return undefined;
-    if (!sameRuntime(response)) return true;
-    const generation = response.headers.get("Leaf-Layer");
-    return generation ? generation !== layerGeneration : undefined;
   });
 
   let leafReloading = false;

@@ -900,3 +900,84 @@ test("stalled state and news response bodies abort on cancellation and free the 
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "reached");
 });
+
+test("stalled /api/pages response body aborts when superseded or closed", async (t) => {
+  let pages = "first";
+  const pageSignals = [];
+  let stallPages = true;
+  const neighbour = (title) => ({
+    page_key: "other",
+    url: "http://127.0.0.1:9/",
+    title,
+    session_cwd: null,
+    activity: state("neighbour").activity,
+  });
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news")
+      return Response.json({ reading: "initial", pages, drafts: DRAFTS });
+    if (path === "/api/pages") {
+      pageSignals.push(init.signal);
+      if (stallPages) {
+        return new Response(
+          new globalThis.ReadableStream({
+            start() {},
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return Response.json([neighbour("Recovered")]);
+    }
+    assert.equal(path, "/api/state");
+    return Response.json(state("initial"));
+  });
+
+  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { looks } = (() => {
+    const callbacks = [];
+    t.mock.method(globalThis, "setTimeout", (cb, delay) => {
+      if (delay === 250 || delay === 2000) callbacks.push(cb);
+      return 1;
+    });
+    t.mock.method(globalThis, "clearTimeout", () => {});
+    return { looks: callbacks };
+  })();
+
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => runtime.state,
+      invalidateDom: async () => {},
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
+  await setImmediate();
+
+  // First /api/pages request gets headers, then stalls on its body stream.
+  assert.equal(pageSignals.length, 1);
+  assert.equal(pageSignals[0].aborted, false);
+
+  // Superseding with a newer pages token must abort the stalled body stream's signal.
+  pages = "second";
+  stallPages = false;
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(
+    pageSignals[0].aborted,
+    true,
+    "superseded pages read aborted body signal",
+  );
+  assert.deepEqual(
+    leavesRows(readAtom)
+      .map((row) => row.title)
+      .slice(1),
+    ["Recovered"],
+  );
+});

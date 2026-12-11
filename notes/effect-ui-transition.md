@@ -234,13 +234,7 @@ change no module in common.
     there. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached.
-16. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
-    to stop wrapping page scripts' scroll calls in `dom/arrivals.ts`; when a script
-    scrolls inside an animation frame, the edge cue shows a frame late. First PageUp
-    reads the scroll offset at keydown, so a log a script just scrolled doesn't jump back
-    in Firefox, and Go-to listens to the shadow scroller its slotted links scroll in.
-    _Test first:_ both of those.
-17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+16. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

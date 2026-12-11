@@ -1591,8 +1591,6 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // `Element.prototype` scroll method interposition table.
-            "browser/runtime/dom/arrivals.js",
             // Generic `DeclareKeys<Msg>` wrapper over `Mount.makeStream`'s erased args.
             "browser/runtime/dom/keyboard/scopes.js",
             // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
@@ -1828,8 +1826,8 @@ export default [
     // opens and closes its popover or dialog with the browser's own methods, whose focus
     // return Leaf reads as a return, so the native-layers and layer-returns rules are
     // off here too. A package sets a box's scroll offset with the browser's own
-    // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
-    // scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
+    // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
+    // under the scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
     files: ["packages/*/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",

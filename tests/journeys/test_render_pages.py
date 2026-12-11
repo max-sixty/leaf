@@ -884,7 +884,13 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
       }))"""
     page = open_page(
         browser,
-        serve(leaf_page("Sidebar body", f"<div>{body}</div>", layout="sidebar")),
+        serve(
+            leaf_page(
+                "Sidebar body",
+                f"<aside>Route</aside><div>{body}</div>",
+                layout="sidebar",
+            )
+        ),
     )
     resized(page, 1726, 900)
     at = page.evaluate(measure)
@@ -990,9 +996,6 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     )
     resized(workspace, 1726, 900)
     at = workspace.evaluate(measure.replace("'list']", "'list', 'region', 'board']"))
-    # A workspace keeps the reading measure for text and the boxes read as text, a
-    # question of words and stacked options among them, while a question holding a
-    # table, wide callouts and boards fill their region (page-layout.md).
     for block in ("prose", "callout", "contained-c", "list", "ask"):
         assert at[block] == {"width": 720, "left": at["region"]["left"]}, (block, at)
     for block in ("granted-c", "holds", "board"):

@@ -83,13 +83,15 @@ lf-options {
     box-sizing: border-box;
     max-inline-size: var(--lf-measure);
   }
-  /* A question that holds only its words and stacked options is read as lines of text
-   * too, so its group keeps the measure and the marks drawn round it, such as focus or
-   * a thread's mark, close round those words in a region wider than the column. A
-   * group holding anything else, such as a table, a figure, options set across, a block
-   * declaring more room or a widget that takes its width from its container, keeps the
-   * room it stands in. Leaf's own parts beside the authored children decide nothing. */
-  lf-group:has(> lf-options:not([across])):not(
+  /* A question whose direct children are only headings, paragraphs, a `dl` and stacked
+   * options is read as lines of text too, so its group keeps the measure, and the marks
+   * drawn round it, such as focus or a thread's mark, close round those words in a
+   * region wider than the column. A group with any other child, such as a table, a
+   * figure, a disclosure, options set across or a widget that takes its width from its
+   * container, keeps the room it stands in, and so does a group that is itself the box
+   * a region scrolls (`data-lf-scroll`), whose whole width takes the wheel. Leaf's own
+   * parts beside the authored children decide nothing. */
+  lf-group:not([data-lf-scroll]):has(> lf-options:not([across])):not(
       :has(
         > :not(
           h1,

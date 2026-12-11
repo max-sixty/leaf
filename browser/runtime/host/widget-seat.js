@@ -1243,7 +1243,7 @@ const SeatDrafts = Html.component({
       h,
       h.reads.drafts.flatMap((words, i) => [
         h.div.key(`says:${i}`).children("Your draft:"),
-        h.pre.key(`words:${i}`).children(words),
+        h.pre.key(`words:${i}`).class("lf-unsent").children(words),
       ]),
     ),
 });

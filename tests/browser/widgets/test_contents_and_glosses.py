@@ -1418,16 +1418,10 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
         "Ledger": "thread",
         "Retire the old password": "on-me",
     }
-    # Each row's, the title row's, and the toggle's, which carries the title row's.
-    page.wait_for_function(
-        "(toc) => toc.querySelectorAll(':not(.lf-toc-marker)[data-lf-toc-mark]')"
-        ".length === 7",
-        arg=toc.element_handle(),
-    )
     # The title row is where the reader is, so the map fills its marker, and its thread
     # stays on the row for the preview.
-    assert toc.evaluate(ROW_MARKS) == held
     expect(toc.locator(".lf-toc-start")).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == held
     rendered(page)
     assert toc.evaluate(MARKS_IN_WORDS) == []
     boxes = toc.evaluate(ROW_BOXES)

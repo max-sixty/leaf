@@ -106,10 +106,9 @@ Choose the Layout after the content, as a class on `main`, by what should scroll
 `layout-column` (a document read as a sequence of views, including wide figures and
 comparisons) scrolls as a page. `layout-workspace` fills the window and keeps its header
 and footer in view while the regions between them scroll on their own. A page that
-scrolls as a whole but isn't a document, such as a log with its checklist kept in view
-beside it, takes no Layout and lays out `main` with its own CSS, as in plain HTML;
-comments, decisions, and the panel work as on any page (`page-layout.md` owns geometry,
-widths, bounds, tiles, tabs, and parts).
+scrolls as a whole but isn't a document takes no Layout and lays out `main` with its own
+CSS, as in plain HTML; comments, decisions, and the panel work as on any page
+(`page-layout.md` owns geometry, widths, bounds, tabs, and parts).
 
 A glanceable dashboard keeps its working state, evidence, and next action in the first
 viewport with a brief title and premise, typically on `--package ui` with the working

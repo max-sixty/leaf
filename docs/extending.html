@@ -382,11 +382,6 @@
           margin-inline: auto;
         }
       }
-
-      .layout-scope {
-        display: block;
-        color: var(--lf-muted);
-      }
     </style>
   </head>
   <body class="site-page">
@@ -743,7 +738,6 @@ flowchart TD
                 <li><a href="#column">The reading column</a></li>
                 <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
-                <li><a href="#tiles">Tiles</a></li>
                 <li><a href="#page-tabs">Tabs and page views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
@@ -752,10 +746,8 @@ flowchart TD
           <section id="layouts">
             <h2>Layouts</h2>
             <p id="layouts-lede">
-              Leaf supplies two page layouts and a layout for blocks within a page. A
-              column or a workspace sets the page’s shape, and tiles arrange one block’s
-              children on any page. The table and drawings below show the same classes
-              in the same order.
+              Leaf supplies two page layouts, a column and a workspace, each setting the
+              page’s shape. The table and drawings below show them in the same order.
             </p>
             <table id="layouts-table" class="site-compact">
               <thead>
@@ -769,7 +761,6 @@ flowchart TD
                 <tr id="layouts-column">
                   <th scope="row">
                     <code>layout-column</code>
-                    <small class="layout-scope">Page</small>
                   </th>
                   <td>
                     Centered 720px column
@@ -785,7 +776,6 @@ flowchart TD
                 <tr id="layouts-workspace">
                   <th scope="row">
                     <code>layout-workspace</code>
-                    <small class="layout-scope">Page</small>
                   </th>
                   <td>
                     Full viewport height; panes scroll independently
@@ -798,18 +788,10 @@ flowchart TD
                   </td>
                   <td>Queues beside detail panes, playgrounds beside previews</td>
                 </tr>
-                <tr id="layouts-tiles">
-                  <th scope="row">
-                    <code>layout-tiles</code>
-                    <small class="layout-scope">Block</small>
-                  </th>
-                  <td>Equal-width auto-wrapping cells (≥ 9rem)</td>
-                  <td>Metric strips and status tiles inside any layout</td>
-                </tr>
               </tbody>
             </table>
 
-            <div class="panels" id="kind-figure">
+            <div class="panels two" id="kind-figure">
               <figure id="kind-column">
                 <svg
                   class="lf-drawing"
@@ -1067,66 +1049,15 @@ flowchart TD
                   window it fills the height, and its panes scroll separately.
                 </figcaption>
               </figure>
-              <figure id="kind-tiles">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 240 160"
-                  role="img"
-                  aria-label="A tile block within a page: equal cells wrap into rows"
-                >
-                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
-                  <rect class="frame-head" x="2" y="2" width="236" height="11" rx="5" />
-                  <rect class="line" x="30" y="23" width="90" height="7" rx="2" />
-                  <rect class="line soft" x="30" y="37" width="180" height="4" rx="2" />
-                  <g id="kind-tiles-block">
-                    <rect class="box hot" x="30" y="52" width="86" height="36" rx="3" />
-                    <text x="73" y="75" text-anchor="middle">Ready · 24</text>
-                    <rect
-                      class="box hot"
-                      x="124"
-                      y="52"
-                      width="86"
-                      height="36"
-                      rx="3"
-                    />
-                    <text x="167" y="75" text-anchor="middle">Review · 8</text>
-                    <rect class="box hot" x="30" y="96" width="86" height="36" rx="3" />
-                    <text x="73" y="119" text-anchor="middle">Blocked · 6</text>
-                    <rect
-                      class="box hot"
-                      x="124"
-                      y="96"
-                      width="86"
-                      height="36"
-                      rx="3"
-                    />
-                    <text x="167" y="119" text-anchor="middle">Done · 3</text>
-                  </g>
-                  <rect
-                    class="line soft"
-                    x="30"
-                    y="144"
-                    width="145"
-                    height="4"
-                    rx="2"
-                  />
-                </svg>
-                <figcaption id="cap-kind-tiles">
-                  <strong>A tile block</strong>
-                  <code>layout-tiles</code> arranges children in equal cells, wrapping
-                  as the available width changes. The surrounding page keeps its own
-                  layout.
-                </figcaption>
-              </figure>
             </div>
 
             <p id="layouts-css">
               Leaf's Layout classes are ordinary CSS, applied beneath the page's own
               stylesheet in the cascade, so the page's rules can adjust them, for
-              example to change the gap between tiles. A page that no Layout fits, such
-              as one keeping a <a href="#region-in-view">region in view</a> beside its
-              body, leaves <code>main</code> without a Layout and lays it out with its
-              own CSS.
+              example to set the column's width (<code>--lf-col</code>). A page that no
+              Layout fits, such as one keeping a
+              <a href="#region-in-view">region in view</a> beside its body, leaves
+              <code>main</code> without a Layout and lays it out with its own CSS.
             </p>
           </section>
           <section id="column">
@@ -1380,18 +1311,21 @@ flowchart TD
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
   &lt;article&gt;…&lt;/article&gt;   &lt;!-- the log --&gt;
-  &lt;aside&gt;…&lt;/aside&gt;       &lt;!-- the checklist --&gt;
+  &lt;aside&gt;
+    &lt;h2&gt;Checks&lt;/h2&gt;
+    &lt;ul data-bound="start"&gt;…&lt;/ul&gt;   &lt;!-- the checklist --&gt;
+  &lt;/aside&gt;
 &lt;/main&gt;
 
 &lt;style&gt;
   main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
          align-items: start; --lf-measure: var(--lf-col); }
   main &gt; header { grid-column: 1 / -1; }
+  main &gt; aside { --lf-bound: none; }
   @media (width &gt;= 50rem) {
     main { grid-template-columns: minmax(0, 1fr) 18rem; }
     main &gt; aside { position: sticky; top: calc(var(--lf-top) + 1rem);
-                   max-block-size: calc(100dvh - var(--lf-top) - 2rem);
-                   overflow-y: auto; }
+                   --lf-bound: calc(100dvh - var(--lf-top) - 6rem); }
   }
 &lt;/style&gt;</code></pre>
             <p id="region-in-view-geometry">
@@ -1400,8 +1334,10 @@ flowchart TD
               sets <code>--lf-measure</code>, as the sample does. The sample’s
               <code>top</code> adds 1rem to <code>--lf-top</code>, the height of the
               headers stuck at the window’s top (such as this page’s tab strip), so the
-              aside stops 1rem below them, and its height bound lets a reader in a short
-              window scroll it to its end.
+              aside stops 1rem below them. Its checklist carries
+              <code>data-bound</code>, so it scrolls within the height
+              <code>--lf-bound</code> gives it and Leaf keeps the reader’s place in it;
+              on a narrow window it runs its full length with the page.
             </p>
             <p id="region-in-view-examples">
               Examples:
@@ -1697,18 +1633,6 @@ flowchart TD
               <a href="/examples/alert-review/">Alert review</a>.
             </p>
           </section>
-          <section id="tiles">
-            <h2>Tiles</h2>
-            <p id="tiles-what">
-              <code>layout-tiles</code> arranges an element's children in equal cells at
-              least 9rem wide, placing as many cells in each row as fit. Cells in the
-              same row have equal heights. A page can set its own columns when it needs
-              a particular grouping, such as four tiles in two rows of two. A row of
-              headline numbers can use a <code>layout-tiles</code> block of native
-              <code>dl</code> elements with labels in <code>dt</code> and values in
-              <code>dd</code>.
-            </p>
-          </section>
           <section id="page-tabs">
             <h2>Tabs and page views</h2>
             <p id="page-tabs-what">
@@ -1738,8 +1662,7 @@ flowchart TD
               In a narrow window, page regions stack vertically in HTML order. Margin
               notes move into the reading column, a region kept in view moves above or
               below its body once the page’s grid drops to one column, and workspace
-              panes expand to fit their content. Tiles can still fit two per row on a
-              390px phone.
+              panes expand to fit their content.
             </p>
 
             <figure class="fig" id="narrow-figure">

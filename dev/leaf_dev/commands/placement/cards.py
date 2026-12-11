@@ -27,10 +27,9 @@ wrapper. `bare` is a `main` with no Layout, whose words run the window's width a
 leave no room beside them. `grid` is a `main` with no Layout that the page's own CSS
 lays out as a body beside a sticky `aside` (`skills/leaf/references/page-layout.md`, "A
 region kept in view"). `workspace` is the other page Layout: a screen filling the window
-whose body is an `lf-pane` that scrolls on its own. `layout-tiles` arranges one block's
-children, not the page, and is left out. Each
-non-column layout repeats the `LAYOUT_SHAPES`, the shapes whose placement depends most
-on room, in the wide and narrow windows.
+whose body is an `lf-pane` that scrolls on its own. Each non-column layout repeats the
+`LAYOUT_SHAPES`, the shapes whose placement depends most on room, in the wide and
+narrow windows.
 
 Each case is visited in each window on each arm through `leaf_dev.visits`, the loop
 `leaf-dev probe` runs, so a case reads what Leaf draws on its own: it sets only the
@@ -99,6 +98,7 @@ from leaf_dev.browser import (
     scroll_settled,
     settle,
 )
+from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import OPEN_THREAD, State, open_card
 from leaf_dev.visits import said, visits
@@ -358,18 +358,6 @@ CASES += tuple(
 )
 
 
-# The page's own grid for `grid`, as page-layout.md, "A region kept in view", writes it.
-GRID = """<style>
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
-  align-items: start; }
-@media (width >= 50rem) {
-  main { grid-template-columns: minmax(0, 1fr) 18rem; }
-  #checks { position: sticky; top: calc(var(--lf-top) + 1rem);
-    max-block-size: calc(100dvh - var(--lf-top) - 2rem); overflow-y: auto; }
-}
-</style>"""
-
-
 def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str, str]:
     """The classes of the page's `main`, its body, holding `title` and `blocks` as
     `layout` arranges them, and what its head adds."""
@@ -382,9 +370,9 @@ def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str, str]:
             return (
                 "",
                 f'<article id="document">{title}{blocks}</article>\n'
-                '<aside id="checks"><h2>Checks</h2><ul><li>Reads match</li>'
-                "<li>Error budget held</li></ul></aside>",
-                GRID,
+                '<aside id="checks"><h2>Checks</h2><ul data-bound="start">'
+                "<li>Reads match</li><li>Error budget held</li></ul></aside>",
+                KEPT_IN_VIEW,
             )
         case "workspace":
             return (
@@ -1039,7 +1027,12 @@ def tile(case: Case, window: Window, arms: dict[str, dict], stage: str) -> str:
 # The gallery's tiles, wide enough to show a card's shape in a whole-window capture.
 STYLE = """<style>
   .placements {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+    gap: var(--lf-sp-4);
+  }
+  .placements > * {
+    margin: 0;
   }
 </style>"""
 
@@ -1050,7 +1043,7 @@ def window_sections(tiles: dict[Window, list[str]]) -> str:
         f'<section id="window-{window.size[0]}x{window.size[1]}">\n'
         f"<h2>{window.size[0]}×{window.size[1]} window"
         f"{', under a finger' if window.touch else ''}</h2>\n"
-        f'<div class="layout-tiles placements" data-width="available">\n'
+        f'<div class="placements" data-width="available">\n'
         + "\n".join(figures)
         + "\n</div>\n</section>"
         for window, figures in tiles.items()

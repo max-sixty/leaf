@@ -7,6 +7,7 @@ import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
+from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -1227,7 +1228,7 @@ UNBREAKABLE_PAGE = leaf_page(
     "unbreakable",
     """
 <h1 id="h">Nothing to break on</h1>
-<div class="layout-tiles" id="numbers">
+<div class="cells" id="numbers">
   <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
 </div>
 <p id="p-token">The one it fails on is
@@ -1239,6 +1240,7 @@ gateway/
       token_bucket_refill_strategy.py    +6 -2
 </pre>
 """,
+    head=CELLS,
 )
 # One line past any phone column, so the box a diff renders in has to scroll and the
 # rule is the one on trial rather than the fit.

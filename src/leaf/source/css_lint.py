@@ -881,7 +881,7 @@ def lint_css(
         # A `:has()` that reads its element's later siblings, as `:has(~ b)` does, names
         # that element by a class, id or attribute, a custom element's tag, `html` or
         # `body`, or reaches it through a `:where()` whose ancestor does, as
-        # `aside:where(.layout-tiles > *)` does. Chromium flags every later sibling of
+        # `aside:where(.panel > *)` does. Chromium flags every later sibling of
         # each element it asks such a `:has()` of, and on each write to an attribute some
         # `:has()` reads walks back from a flagged element through every earlier sibling
         # and restyles each one some `:has()` names as its subject. Asked of every child

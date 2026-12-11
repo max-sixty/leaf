@@ -103,7 +103,7 @@
     }
   }
   /* The pane role's grammar (its box: base.css): which row each child stands in, and
-   * a body held to the pane's width. Not a page Layout, but it resets what a widget
+   * a body held to the pane's width. Not a Layout, but it resets what a widget
    * sets on the children it arranges, so it shares their tier. */
   [data-lf-reading-role="pane"] > header {
     grid-row: 1;
@@ -136,10 +136,10 @@
    * The room past the gutter on each side of the column is what a block declaring a
    * wider space breaks into (Breakouts, below). Only a page Layout box
    * (`data-lf-layout-box`, above) has room: it stands in a size container as wide as its
-   * shell, so it resolves the shell's width (`--lf-shell-width`) and states each side's
-   * room as that width less its own content's, which a block in its flow resolves as
-   * its own 100% (`--lf-free-start`, `--lf-free-end`). So the room follows the column's
-   * width however the page sizes it, though it takes the column to stand centred in its
+   * shell, so it resolves the shell's width (`--lf-shell-width`) and states the room on
+   * each side as half of that width less its own content's, which a block in its flow
+   * resolves against its own 100% (`--lf-free`). So the room follows the column's width
+   * however the page sizes it, though it takes the column to stand centred in its
    * shell: a page that moves the column off centre, or sets it in a grid track of its
    * own, gets its breakouts placed as for a centred one, and the render check reports
    * any that leave the window. Any other column, such as one in a tab's panel, gives
@@ -150,15 +150,14 @@
    * properties that don't inherit, so each unit resolves there: the shell's `cqi`, and,
    * for a standalone column, a page's `--lf-col` or `--lf-col-pad` stated in `ch` or
    * `em`, in the column's font. `--lf-room-length` is the column's slot for that length:
-   * the shell less the column's gutters. The column states each side's room from it in
-   * `--lf-free-*`,
-   * registered `*`, as an expression of lengths and a percentage that each reader
-   * resolves against its own containing block. Registered `<length-percentage>`, a
-   * room mixing a length with a percentage counted as changed on every restyle of the
-   * column in Chromium 158 though its value was the same, inheriting or not, so each
-   * restyle of the column, as when focus marks it on the user's return to a passage
-   * or a `:has()` on it is asked again as focus moves, restyled every box under it
-   * (browser/browser-support.md). */
+   * the shell less the column's gutters. The column states the room on each side from it
+   * in `--lf-free`, registered `*`, as an expression of lengths and a percentage that
+   * each reader resolves against its own containing block. Registered
+   * `<length-percentage>`, a room mixing a length with a percentage counted as changed
+   * on every restyle of the column in Chromium 158 though its value was the same,
+   * inheriting or not, so each restyle of the column, as when focus marks it on the
+   * user's return to a passage or a `:has()` on it is asked again as focus moves,
+   * restyled every box under it (browser/browser-support.md). */
   @property --lf-shell-width {
     syntax: "<length>";
     inherits: true;
@@ -169,12 +168,7 @@
     inherits: false;
     initial-value: 0px;
   }
-  @property --lf-free-start {
-    syntax: "*";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --lf-free-end {
+  @property --lf-free {
     syntax: "*";
     inherits: true;
     initial-value: 0px;
@@ -201,8 +195,7 @@
    * does. Stated before `.layout-column` so the column's own room rules win by source
    * order at `(0, 1, 0)`. */
   :not(.layout-column, [data-lf-flow]) > * {
-    --lf-free-start: 0px;
-    --lf-free-end: 0px;
+    --lf-free: 0px;
   }
   .layout-column {
     max-inline-size: var(--lf-col);
@@ -214,23 +207,21 @@
     --lf-measure: var(--lf-col);
     --lf-allocates-space: 1;
     --lf-prose-measure: var(--lf-col);
-    --lf-free-start: 0px;
-    --lf-free-end: 0px;
+    --lf-free: 0px;
   }
   [data-lf-layout-box].layout-column {
     --lf-shell-width: 100cqi;
     --lf-room-length: calc(var(--lf-shell-width) - 2 * var(--lf-col-pad));
-    --lf-free-start: max(0px, (var(--lf-room-length) - 100%) / 2);
-    --lf-free-end: var(--lf-free-start);
+    --lf-free: max(0px, (var(--lf-room-length) - 100%) / 2);
   }
   /* A flow is a box whose blocks stand in the flow around it, so they share its room:
    * a section, an article or a disclosure (`details`), as HTML writes a document's
    * parts, and a widget that draws no box of its own around its blocks (`flow`). A
-   * section, article or disclosure carrying a Layout of its own, a `layout-` class,
-   * arranges what it holds, and one carrying a width of its own (`data-width`) is a
-   * block that takes the room itself, so its children use the room inside it; neither
-   * is a flow. A flow shares the room of the column's flow it stands in, at any depth;
-   * one in any other box has none to share. A section that draws a frame is a flow all
+   * section, article or disclosure carrying a Layout of its own (`layout-column` or
+   * `layout-workspace`) arranges what it holds, and one carrying a width of its own
+   * (`data-width`) is a block that takes the room itself, so its children use the room
+   * inside it; neither is a flow. A flow shares the room of the column's flow it stands
+   * in, at any depth; one in any other box has none to share. A section that draws a frame is a flow all
    * the same: its box grows round a wide block in it (the reach, below), which runs over
    * the frame's border and padding, as the render check reports (`outside-frame`).
    *
@@ -293,24 +284,24 @@
       }
       @media screen {
         > [data-lf-space="wide"] {
-          inline-size: min(var(--lf-wide), 100% + var(--lf-free-end));
+          inline-size: min(var(--lf-wide), 100% + var(--lf-free));
           max-inline-size: none;
           --lf-breakout: 1;
         }
         > [data-lf-space="available"] {
           position: relative;
-          inline-size: calc(100% + var(--lf-free-start) + var(--lf-free-end));
+          inline-size: calc(100% + 2 * var(--lf-free));
           max-inline-size: none;
           --lf-breakout: 1;
         }
         &:dir(ltr) > [data-lf-space="available"] {
-          margin-left: calc(-1 * var(--lf-free-start));
+          margin-left: calc(-1 * var(--lf-free));
         }
         &:dir(rtl) > [data-lf-space="available"] {
-          margin-right: calc(-1 * var(--lf-free-start));
+          margin-right: calc(-1 * var(--lf-free));
         }
         > table[data-lf-space] {
-          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free-end));
+          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         /* An available table is as wide as its content and stands on the room's axis:
          * from the room's start, where its margin puts it, its start is moved to the
@@ -318,14 +309,14 @@
          * Firefox lacks `justify-self` on a block, which would centre it
          * (browser/browser-support.md). */
         > table[data-lf-space="available"] {
-          max-inline-size: calc(100% + var(--lf-free-start) + var(--lf-free-end));
+          max-inline-size: calc(100% + 2 * var(--lf-free));
         }
         &:dir(ltr) > table[data-lf-space="available"] {
-          left: calc(50% + (var(--lf-free-start) + var(--lf-free-end)) / 2);
+          left: calc(50% + var(--lf-free));
           translate: -50%;
         }
         &:dir(rtl) > table[data-lf-space="available"] {
-          right: calc(50% + (var(--lf-free-start) + var(--lf-free-end)) / 2);
+          right: calc(50% + var(--lf-free));
           translate: 50%;
         }
         /* A flow's box grows into the room on each side as far as the blocks in it
@@ -339,13 +330,12 @@
          * (`computeDeclaredMarks` in `browser/runtime/readings/declared-marks.ts`). */
         > [data-lf-reach="wide"] {
           margin-inline: 0
-            calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));
-          padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end)));
+            calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free))));
+          padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free)));
         }
         > [data-lf-reach="available"] {
-          margin-inline: calc(-1 * max(0px, var(--lf-free-start)))
-            calc(-1 * max(0px, var(--lf-free-end)));
-          padding-inline: max(0px, var(--lf-free-start)) max(0px, var(--lf-free-end));
+          margin-inline: calc(-1 * max(0px, var(--lf-free)));
+          padding-inline: max(0px, var(--lf-free));
         }
       }
     }
@@ -362,16 +352,6 @@
       translate: none;
       --lf-breakout: 0;
     }
-  }
-  /* Tiles: equal cells, as many to a row as fit at 9rem, each row's cells one height.
-   * How a row wraps is the page's to judge (page-checkpoints.md). */
-  .layout-tiles {
-    display: grid;
-    gap: var(--lf-sp-4);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  }
-  .layout-tiles > * {
-    margin: 0;
   }
   /* Workspace: a full-height page from the window's head to its foot. Header and
    * footer take their content's height and the body the rest, arranged as the body says:

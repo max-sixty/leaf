@@ -62,8 +62,17 @@
         max-width: 30rem;
       }
 
+      #bg-metrics,
+      #bg-compare {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+        gap: var(--lf-sp-4);
+      }
       #bg-metrics {
         margin-block: var(--lf-sp-4);
+      }
+      #bg-compare > * {
+        margin: 0;
       }
 
       #bg-charts > * {
@@ -2106,16 +2115,16 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 </h3>
               </hgroup>
               <p id="bg-metrics-guide">
-                Metrics show individual values as <code>lf-metric</code> tiles, in a
-                <code>layout-tiles</code> row, and a Chart compares the values across
-                runs. The metric tiles and the run under them keep to the column, and
-                the three charts take the wide width. Narrow the window: the metric
+                Metrics show individual values as <code>lf-metric</code> tiles, in a row
+                of equal cells the page's own grid sets, and a Chart compares the values
+                across runs. The metric tiles and the run under them keep to the column,
+                and the three charts take the wide width. Narrow the window: the metric
                 tiles and the charts rewrap a column at a time, and the run's summary
                 and log stack once they are narrower than 696px. The log holds its own
                 height and stays on its newest line until you scroll back.
               </p>
               <div id="bg-metrics-room">
-                <div id="bg-metrics" class="layout-tiles">
+                <div id="bg-metrics">
                   <dl id="bg-metric-complete" class="lf-metric">
                     <dt>checks complete</dt>
                     <dd><strong>12</strong> <small>change: +3</small></dd>
@@ -2398,7 +2407,7 @@ gallery/
                 Ordinary sections compare alternatives. Small labels carry their
                 attributes.
               </p>
-              <div id="bg-compare" class="layout-tiles">
+              <div id="bg-compare">
                 <section id="bg-variant-paper">
                   <small id="bg-chip-power" class="lf-tag">power: none</small>
                   <small class="lf-tag ok">weight: low</small>

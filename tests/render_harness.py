@@ -62,7 +62,7 @@ from interact_support import (
     wait_for,
     write_record,
 )
-from model_folds import leaf_page
+from model_folds import CELLS, leaf_page
 from PIL import Image
 from playwright.sync_api import (
     BrowserContext,
@@ -374,7 +374,7 @@ SAID_PAGE = leaf_page(
     "said",
     """
 <h1 id="h">This week</h1>
-<div class="layout-tiles" id="numbers">
+<div class="cells" id="numbers">
   <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
 </div>
 <lf-board id="board">
@@ -386,6 +386,7 @@ SAID_PAGE = leaf_page(
   </lf-column>
 </lf-board>
 """,
+    head=CELLS,
 )
 
 

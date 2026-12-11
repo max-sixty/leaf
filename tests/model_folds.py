@@ -81,17 +81,12 @@ FOLDED_PAGE = Path("folded-page")
 # The Layouts that shape `main` (layouts.css), and None for a `main` with none.
 PAGE_LAYOUTS = ("column", "workspace", None)
 
-# The page's own grid that keeps an `aside` written after the body in view beside it,
-# as page-layout.md, "A region kept in view", writes it: a page passes it as `head`
-# to a `main` with no Layout holding the body's one box and then the `aside`.
-KEPT_IN_VIEW = """<style>
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
-  align-items: start; }
-@media (width >= 50rem) {
-  main { grid-template-columns: minmax(0, 1fr) 18rem; }
-  main > aside { position: sticky; top: calc(var(--lf-top) + 1rem);
-    max-block-size: calc(100dvh - var(--lf-top) - 2rem); overflow-y: auto; }
-}
+# A row of equal cells, as a page's own CSS writes one: a page passes it as `head` and
+# gives the row `class="cells"`.
+CELLS = """<style>
+.cells { display: grid; gap: var(--lf-sp-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.cells > * { margin: 0; }
 </style>"""
 
 

@@ -12,14 +12,16 @@
         grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-4) var(--lf-sp-5);
         align-items: start;
+        max-inline-size: 100rem;
+        margin-inline: auto;
         padding: var(--lf-page-pad-start) clamp(1rem, 4vw, 3rem);
         --lf-measure: var(--lf-col);
       }
-      main > * {
-        margin-block: 0;
-      }
       main > header {
         grid-column: 1 / -1;
+      }
+      #lp-rail {
+        --lf-bound: none;
       }
       @media (width >= 50rem) {
         main {
@@ -28,8 +30,7 @@
         #lp-rail {
           position: sticky;
           top: calc(var(--lf-top) + var(--lf-sp-4));
-          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
-          overflow-y: auto;
+          --lf-bound: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         }
       }
 
@@ -52,7 +53,9 @@
       /* The four numbers stand in one row where the header holds them and two by two
          where it doesn't, never three and one. */
       #lp-status {
+        display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--lf-sp-4);
       }
 
       @media (width < 46rem) {
@@ -213,6 +216,7 @@
       }
 
       #lp-rollback-region {
+        box-sizing: border-box;
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-border);
         border-radius: var(--lf-r);
@@ -270,7 +274,7 @@
           </p>
         </hgroup>
 
-        <div class="layout-tiles" id="lp-status">
+        <div id="lp-status">
           <dl id="lp-k-traffic" class="lf-metric">
             <dt>Candidate traffic</dt>
             <dd><strong>25%</strong> <small>paused canary</small></dd>
@@ -631,7 +635,7 @@
       </div>
 
       <aside id="lp-rail">
-        <lf-group id="lp-rollback-region">
+        <lf-group id="lp-rollback-region" data-bound="start">
           <h2>Roll back now, or hold for Ledger’s trace?</h2>
           <p>
             Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),

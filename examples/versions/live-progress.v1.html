@@ -7,6 +7,12 @@
       content="Follow an active checkout release through its current state, rollout steps, named checks, live log, rollback evidence, release notes, and code changes."
     />
     <style>
+      #lp-status {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+        gap: var(--lf-sp-4);
+      }
+
       #lp-current-state > strong {
         display: block;
         margin-bottom: var(--lf-sp-1);
@@ -62,7 +68,7 @@
         release checks collect enough evidence for the next traffic increase.
       </p>
 
-      <div class="layout-tiles" id="lp-status">
+      <div id="lp-status">
         <dl id="lp-k-traffic" class="lf-metric">
           <dt>candidate traffic</dt>
           <dd><strong>10%</strong></dd>

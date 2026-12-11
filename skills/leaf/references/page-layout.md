@@ -10,12 +10,6 @@ Layout-less `main`, or on a child inside each view of a page-level view set ("Pa
 | `layout-column`    | the reading column, with wide blocks breaking out of it   |
 | `layout-workspace` | a screen filling the window: `header`, one body, `footer` |
 
-One arranges a block's children:
-
-| Class          | Arranges                             |
-| -------------- | ------------------------------------ |
-| `layout-tiles` | equal cells, as many to a row as fit |
-
 Content standing beside `main` in `body` (such as site-wide chrome) takes no Layout,
 gutter, or `data-width`; lay it out with your own CSS, and keep the page's title and a
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
@@ -73,7 +67,7 @@ control.
 A `layout-column` is ordinary block flow at the reading measure, centered, with both
 margins available to wide blocks; column blocks' margins collapse normally and floats
 stand beside the prose. `section`, `article`, and `details` pass that breakout space to
-descendants at any depth unless they carry a Layout such as `layout-tiles`. Other
+descendants at any depth unless they carry a Layout of their own. Other
 wrappers (`div`, lists, callouts, custom grids) contain their children:
 
 ```html
@@ -130,7 +124,12 @@ Layout:
     <h1>…</h1>
     <!-- the log -->
   </article>
-  <aside id="checks"><!-- the checklist --></aside>
+  <aside id="checks">
+    <h2>Checks</h2>
+    <ul data-bound="start">
+      <li>…</li>
+    </ul>
+  </aside>
 </main>
 ```
 
@@ -141,6 +140,9 @@ main {
   gap: 2rem;
   align-items: start;
 }
+#checks {
+  --lf-bound: none;
+}
 @media (width >= 50rem) {
   main {
     grid-template-columns: minmax(0, 1fr) 18rem;
@@ -148,16 +150,18 @@ main {
   #checks {
     position: sticky;
     top: calc(var(--lf-top) + 1rem);
-    max-block-size: calc(100dvh - var(--lf-top) - 2rem);
-    overflow-y: auto;
+    --lf-bound: calc(100dvh - var(--lf-top) - 6rem);
   }
 }
 ```
 
-`--lf-top` is the height of the headers stuck at the window's top, so the region stops
-below them, and its height bound lets a reader in a short window scroll it to its end.
-Below 50rem the grid keeps one column: the regions stack in source order and the region
-scrolls with the page, so write it first where a phone reader should meet it first.
+`--lf-top` is the height of the headers stuck at the window's top, so the aside stops
+below them. The checklist scrolls within the window's height, less the aside's heading
+and gaps, and Leaf keeps the reader's place in it ("Bounds and widths"). Below 50rem the
+grid keeps one column: the regions stack in source order, and the checklist runs its
+full length with the page. To put the aside on the left, write it before the body and
+list the track widths in the same order (`18rem minmax(0, 1fr)`); a phone reader then
+meets it first.
 
 ## A workspace
 

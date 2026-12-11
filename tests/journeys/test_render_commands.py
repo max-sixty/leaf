@@ -26,7 +26,7 @@ from interact_support import (
     state_json,
 )
 from model.test_user_views import report as user_view_report
-from model_folds import KEPT_IN_VIEW
+from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -54,6 +54,7 @@ from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
 from leaf.source import render_checks as render_checks_model
 from leaf_dev.example_data import named_source
+from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -142,7 +143,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             "<div id='body'><lf-group id='ship-ask' label='Ship now?'><h2 id='ship-ask-h'>Ship now?</h2>"
             "<lf-options id='ship'><lf-option id='ship-now'>Now</lf-option>"
             "<lf-option id='ship-later'>Later</lf-option></lf-options></lf-group>"
-            f"<div class='layout-tiles' id='2026-numbers'>{tiles}</div>"
+            f"<div class='cells' id='2026-numbers'>{tiles}</div>"
             + "".join(
                 f"<p id='para-{i}'>{'Body paragraph. ' * 30}</p>" for i in range(60)
             )
@@ -155,7 +156,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             + "<p id='note'>Keep this line.<lf-suggestion id='sug'><lf-old>"
             "Drop this one.</lf-old></lf-suggestion></p>"
             + "</div><aside id='checks'><p>Checks beside the body.</p></aside>",
-            head=f"{KEPT_IN_VIEW}<style>main > header {{ grid-column: 1 / -1; }}</style>",
+            head=f"{KEPT_IN_VIEW}{CELLS}<style>main > header {{ grid-column: 1 / -1; }}</style>",
             layout=None,
         )
     )

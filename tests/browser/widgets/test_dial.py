@@ -6,7 +6,6 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from model_folds import KEPT_IN_VIEW
 from playwright.sync_api import expect
 from render_harness import (
     PREVIEW,
@@ -21,6 +20,7 @@ from render_harness import (
 from leaf.source.render_checks import one_frame, rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
+from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

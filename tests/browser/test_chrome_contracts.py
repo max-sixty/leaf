@@ -11,7 +11,6 @@ from urllib.parse import urljoin
 
 import pytest
 from interact_support import append_carried_log_record
-from model_folds import KEPT_IN_VIEW
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -54,6 +53,7 @@ from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
 from leaf.source.render_checks import rendered, wait_for_probe
 from leaf_dev.browser import text_field
+from leaf_dev.page_css import KEPT_IN_VIEW
 
 
 def test_another_threads_reply_keeps_the_selected_thread_in_place(browser, serve):

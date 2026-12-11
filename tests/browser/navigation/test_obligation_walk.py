@@ -3,7 +3,6 @@ and an obligation's digits and thread."""
 
 import pytest
 from interact_support import append_carried_log_record
-from model_folds import KEPT_IN_VIEW
 from playwright.sync_api import expect
 from render_cases_interaction import (
     answered_comment,
@@ -48,6 +47,7 @@ from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
+from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

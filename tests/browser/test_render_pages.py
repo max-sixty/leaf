@@ -13,6 +13,7 @@ from interact_support import (
     element_declaration,
     record_claim,
 )
+from model_folds import CELLS
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -87,6 +88,7 @@ from leaf.pages.render_gate.scheme import console_finding
 from leaf.source.render_checks import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
+from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -2216,7 +2218,7 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
         serve(
             leaf_page(
                 "metrics",
-                '<h1>This week</h1><div class="layout-tiles">'
+                '<h1>This week</h1><div class="cells">'
                 + tile.format("short", "checks", "12", " <small>change: +3</small>")
                 + tile.format(
                     "long",
@@ -2231,7 +2233,8 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
                 "<small>Today’s configuration</small></div>"
                 '<dl class="lf-metric" id="qualified-metric"><dt>Error rate</dt>'
                 "<dd><strong>0.42%</strong></dd><small>Baseline 0.31%</small></dl></div>",
-                head="""<style>
+                head=CELLS
+                + """<style>
 #custom-metrics { display: grid; grid-template-columns: repeat(2, 1fr); }
 #custom-metrics .metric { padding: 12px; background: var(--lf-card); }
 #custom-metrics .number { font-size: 29px; }
@@ -3202,6 +3205,53 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
         "project's own box does not hold the room in: diagram out to "
         f"{boxes['inOwnBox']['right']:.0f}, box ends at {boxes['ownBox']['right']:.0f}"
     )
+
+
+def test_a_checklist_kept_in_view_keeps_the_readers_place_and_takes_their_keys(
+    browser, serve
+):
+    """A checklist kept in view beside the body, as page-layout.md writes one, is a
+    bounded region inside its sticky aside. A revision that adds checks above the line
+    the reader is on keeps that line where it was, and `d` pressed in the checklist
+    scrolls the checklist rather than the page."""
+    checks = "".join(
+        f"<li id='c{n}'>Check {n} before the cutover.</li>" for n in range(60)
+    )
+    body = "<article id='body'>" + "<p>Body paragraph. " * 600 + "</p></article>"
+
+    def source(added):
+        return leaf_page(
+            "a checklist kept in view",
+            f"{body}<aside><h2>Checks</h2>"
+            f"<ul id='checks' data-bound='start'>{added}{checks}</ul></aside>",
+            head=KEPT_IN_VIEW,
+            layout=None,
+        )
+
+    page = open_page(browser, live_url(serve(source(""))))
+    resized(page, 900, 600)
+    listing = page.locator("#checks")
+    assert listing.evaluate("node => node.scrollHeight > node.clientHeight")
+    page.evaluate("scrollTo(0, 1500)")
+    page.locator("#c40").evaluate("node => node.scrollIntoView({block: 'center'})")
+    scroll_settled(page)
+    read = "() => document.getElementById('c40').getBoundingClientRect().top"
+    before = page.evaluate(read)
+    added = "".join(f"<li id='new{n}'>New check {n}.</li>" for n in range(6))
+    stamp_page(serve.page_dir, source(added), "add six checks above")
+    wait_for_revision(page, 2)
+    scroll_settled(page)
+    assert page.evaluate(read) == pytest.approx(before, abs=2)
+
+    window, list_top = (
+        page.evaluate("scrollY"),
+        listing.evaluate("node => node.scrollTop"),
+    )
+    page.locator("#c40").click()
+    page.keyboard.press("d")
+    scroll_settled(page)
+    assert listing.evaluate("node => node.scrollTop") > list_top
+    assert page.evaluate("scrollY") == window
 
 
 def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):

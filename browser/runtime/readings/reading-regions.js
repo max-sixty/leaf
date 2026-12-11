@@ -690,7 +690,10 @@ function holdRegion(body         , name        ) {
 
 /** Holds the box `asReadingRegion` marks as a scroll surface and, under a name, as a
  *  reading region, and announces the subject the region shows, no subject where the
- *  view names none. It holds a box its view bounds as bounds.js says. */
+ *  view names none. It holds a box its view bounds as bounds.js says. It needs no
+ *  service, so it starts as the box is drawn (`beforeCommit`), before the page paints
+ *  it, rather than waiting for a provider above the view to be built: a log bounded at
+ *  its end then never shows its first entries before its newest. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -699,28 +702,26 @@ export const ReadingRegion = Mount.make(
       subject: Schema.optional(Schema.NullOr(Schema.String)),
       bound: Schema.optional(Schema.String),
     },
+    beforeCommit: true,
   },
   // Any element: the `ReadingRegions` part puts it on the host-neutral builder, whose
   // node is `unknown`.
   (node         , _initial, changes) =>
     Effect.gen(function* () {
       const body = node           ;
-      // The box scrolls, named or not, for as long as it stands.
-      yield* Effect.acquireRelease(
-        Effect.sync(() => reachSurface(body)),
-        (letGo) => Effect.sync(letGo),
-      );
+      // The box scrolls, named or not, for as long as it stands. The Mount releases what
+      // it holds as it ends (`ensuring`), since one that starts before its draw commits
+      // takes no Scope from its context.
+      const letGo = reachSurface(body);
       let held                                                               = null;
-      // A box its view bounds is the region `bound`, held afresh as its bound changes,
-      // under one id for as long as the box stands, whichever box scrolls it.
+      // A box its view bounds is the region `bound`, held afresh as its bound changes.
+      // Each hold takes an id no standing region holds, and keeps it whichever box
+      // scrolls the bound while it lasts.
       let bounded                                             = null;
-      let boundId                = null;
-      const boundRegion = (box         ) =>
-        registerReadingRegion({
-          id: (boundId ??= freeRegionId(body, "bound", body)),
-          host: body,
-          body: box,
-        });
+      const boundRegion = () => {
+        const id = freeRegionId(body, "bound", body);
+        return (box         ) => registerReadingRegion({ id, host: body, body: box });
+      };
       yield* Stream.runForEach(changes, ({ name, subject, bound }) =>
         Effect.sync(() => {
           if (held?.name !== name) {
@@ -733,7 +734,7 @@ export const ReadingRegion = Mount.make(
             bounded =
               bound === undefined
                 ? null
-                : { bound, stop: holdBound(body, bound, boundRegion) };
+                : { bound, stop: holdBound(body, bound, boundRegion()) };
           }
         }),
       ).pipe(
@@ -741,6 +742,7 @@ export const ReadingRegion = Mount.make(
           Effect.sync(() => {
             held?.hold?.stop();
             bounded?.stop();
+            letGo();
           }),
         ),
       );
@@ -749,13 +751,17 @@ export const ReadingRegion = Mount.make(
 );
 
 /** The region an element's drawn attributes state, as a tree that draws authored
- *  elements passes it to `ReadingRegion`: the name its `data-lf-scroll` gives it, and
- *  its bound only where it has one, since a Mount's args compare by value and a `bound`
- *  key standing for no bound would make them differ from the same region stated
- *  without it. */
-export const regionArgs = (attrs                                  )             => {
+ *  elements passes it to `ReadingRegion`, or none where they neither mark it a scroll
+ *  surface nor bound it: the name its `data-lf-scroll` gives it, and its bound only
+ *  where it has one, since a Mount's args compare by value and a `bound` key standing
+ *  for no bound would make them differ from the same region stated without it. */
+export const regionArgs = (
+  attrs                                  ,
+)                         => {
+  const name = attrs[BODY];
   const bound = attrs[BOUND];
-  return { name: attrs[BODY] ?? "", ...(bound !== undefined && { bound }) };
+  if (name === undefined && bound === undefined) return undefined;
+  return { name: name ?? "", ...(bound !== undefined && { bound }) };
 };
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the

@@ -362,7 +362,10 @@ change no module in common.
     holds its header from a Mount, after item 15; and the `watchOwner` callers no other
     item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
     `host/sample.ts`'s frame). `reachScrollers` retires with the command reference's
-    call to it (item 2). _Guides:_ `07_browser/10_mounts.ts`.
+    call to it (item 2). Reach's one watch, for the `lf-scroll` and `data-lf-scroll`
+    marks on markup no view draws, stays in `dom/reach.ts` as enhancement of markup
+    Leaf didn't draw (the ideal's edges), and `makeSeatLayer`'s `let bound` moves with
+    item 15. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels

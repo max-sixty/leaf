@@ -55,7 +55,8 @@ import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
 
 
-const BOUNDED = `[${marks.bound.attribute}]`;
+const BOUND = marks.bound.attribute;
+const BOUNDED = `[${BOUND}]`;
 const BOUND_BOX = "data-lf-bound-box";
 const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.boundInner;
 
@@ -142,14 +143,16 @@ export function holdBound(
         (record) =>
           record.type !== "attributes" ||
           record.target === bounded ||
-          record.attributeName === BOUND_BOX,
+          record.attributeName !== "hidden",
       )
     )
       sync(false);
   });
+  // A box that marks itself the bound's box, or a part that takes a bound of its own
+  // and with it the box inside it, changes which box scrolls this bound.
   contents.observe(bounded, {
     attributes: true,
-    attributeFilter: ["hidden", BOUND_BOX],
+    attributeFilter: ["hidden", BOUND_BOX, BOUND],
     childList: true,
     characterData: true,
     subtree: true,

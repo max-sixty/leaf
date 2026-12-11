@@ -325,11 +325,13 @@ function classify(el         , style             ) {
 // What a box holds moves its overflow as much as its own size does, and can move
 // without it: text rewrapping at a new width inside a pane of fixed height, frames a
 // widget sizes a pass after its host, words a view, a revision or a script draws anew
-// that widen a line no box around them resizes for. So a candidate's children are
-// watched beside it for their size, whichever children it holds: one a widget swaps in
-// is watched from its arrival, and one it takes out is let go. And whatever changes in
-// what the box holds, however deep, reads the box again (`paintReach` climbs from the
-// change to the boxes around it).
+// that widen a line no box around them resizes for, a picture or canvas given a new
+// `width`. So a candidate's children are watched beside it for their size, whichever
+// children it holds: one a widget swaps in is watched from its arrival, and one it takes
+// out is let go. And whatever changes in what the box holds, however deep, reads the box
+// again (`paintReach` climbs from the change to the boxes around it). What a shadow tree
+// inside the box holds, and a size a deeper box takes from its `style`, go unheard until
+// something the box holds resizes.
 const childrenWatched = new WeakSet      ();
 const contents = new MutationObserver((records) => {
   for (const { target, addedNodes, removedNodes } of records) {
@@ -344,7 +346,13 @@ function watchReach(el         ) {
   if (childrenWatched.has(el)) return;
   childrenWatched.add(el);
   for (const child of el.children) reachSizes.observe(child);
-  contents.observe(el, { childList: true, characterData: true, subtree: true });
+  contents.observe(el, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["width", "height"],
+  });
 }
 // A MutationObserver lets go of no single target, so a box no longer watched is only
 // left out of what its deliveries do.

@@ -1249,6 +1249,81 @@ def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
     expect(scripted).to_have_attribute("data-lf-more-after", "")
 
 
+def test_a_box_a_view_rebounds_and_names_keeps_both_its_regions(browser, serve):
+    """A box its view bounds, unbounds, then names `bound` and bounds again holds the
+    named region and the bound's region at once, each under an id of its own, and its
+    widget stays drawn."""
+    states = "[{name: '', bound: 'start'}, {name: ''}, {name: 'bound', bound: 'end'}]"
+    view = f"""(h, shown) => h.section.children(
+    h.button.on('click', Message.Next()).children('Next'),
+    h.div.attr('id', 'box').style({{height: '120px', overflow: 'auto'}})
+      .pipe(asReadingRegion({states}[Math.min(shown, 2)]))
+      .children(Array.from({{length: 40}}, (_, row) => h.p.children(`Row ${{row}}`))))"""
+    page = open_page(
+        browser,
+        widget_page(
+            serve,
+            "lf-rebound",
+            view,
+            model="Schema.Int",
+            update="{Next: ($) => $.set($.model + 1)}",
+        ),
+    )
+    regions = """async () => (await window.__lfCheckApi()).readingRegions()
+      .filter(({body}) => body.id === 'box').map(({id}) => id).sort()"""
+    held = [page.evaluate(regions)]
+    for _ in range(2):
+        page.get_by_role("button", name="Next").click()
+        rendered(page)
+        held.append(page.evaluate(regions))
+    expect(page.locator("#probe")).not_to_have_attribute(
+        "data-lf-failed", re.compile(".*")
+    )
+    assert held[:2] == [["lf-region:box:bound"], []], held
+    assert len(held[2]) == 2 and "lf-region:box:bound" in held[2], held
+
+
+def test_a_bound_a_widget_draws_on_an_authored_child_holds_its_region(browser, serve):
+    """A widget that bounds an authored child through `drawSource`'s overrides makes it a
+    bounded reading region, which opens at its end."""
+    module = """import {Html, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, drawSource, widgetProps} from '/runtime/effect-widget.js';
+export default defineWidget('lf-bounds-child', Html.component({
+  name: 'BoundsChild', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) =>
+  h.span.attr('data-lf-authored', '').style({display: 'contents'}).children(
+    (h.props.children ?? []).map((child) => typeof child === 'string' ? child
+      : drawSource(h, child, {attrs: {'data-lf-bound': 'end'}})))}));"""
+    entry = {
+        "description": "A widget that bounds its authored child.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "markup",
+        "example": '<lf-bounds-child id="example"><div id="x"></div></lf-bounds-child>',
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A bounded child",
+                '<lf-bounds-child id="probe"><div id="child" style="--lf-bound: 120px">'
+                + "<p>Entry</p>" * 40
+                + "</div></lf-bounds-child>",
+            ),
+            layer_widgets={"lf-bounds-child.js": module},
+            layer_registry={"lf-bounds-child": entry},
+        ),
+    )
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:child:bound')?.body.id ?? null"""
+    assert page.evaluate(region) == "child"
+    page.wait_for_function(
+        """() => { const log = document.getElementById('child');
+          return log.scrollHeight > log.clientHeight
+            && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; }"""
+    )
+
+
 def test_a_region_inside_another_of_its_name_keeps_its_own_identity(browser, serve):
     """A widget's region nested in another of the same name stands on its own box,
     and the outer one is the host's region, so `d` from the widget's heading scrolls

@@ -1507,6 +1507,86 @@ def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
     assert page.evaluate(region) == "log"
 
 
+def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, serve):
+    """A widget whose provider takes a while to build draws its log at once, and a log
+    bounded at its end shows its newest entry in every frame it is drawn in, rather than
+    its first entries until the provider is built and then a jump."""
+    module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
+const Log = Html.component({
+  name: 'SlowLog', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) => h.div.attr('id', 'log')
+  .style({'max-block-size': '120px', overflow: 'auto'})
+  .pipe(asReadingRegion({name: '', bound: 'end'}))
+  .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))});
+export default defineWidget('lf-slow-log',
+  Log.pipe(Component.provide(Layer.effectDiscard(Effect.sleep('500 millis')))));"""
+    entry = {
+        "description": "A log under a provider that takes a while to build.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+    }
+    # How far each frame drawing the log leaves it from its end, from its first frame.
+    frames = """(() => {
+      window.lfLogFrames = [];
+      const read = () => {
+        const log = document.getElementById('log');
+        if (log && log.scrollHeight > log.clientHeight)
+          lfLogFrames.push(Math.round(log.scrollHeight - log.scrollTop - log.clientHeight));
+        if (lfLogFrames.length < 60) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    })()"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("A slow log", '<lf-slow-log id="probe"></lf-slow-log>'),
+            layer_widgets={"lf-slow-log.js": module},
+            layer_registry={"lf-slow-log": entry},
+        ),
+        init_script=frames,
+    )
+    page.wait_for_function("() => window.lfLogFrames.length >= 60")
+    assert max(page.evaluate("window.lfLogFrames")) <= 2, page.evaluate(
+        "window.lfLogFrames"
+    )
+
+
+def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
+    browser, serve
+):
+    """A log scrolls an inner box its widget marks `data-lf-bound-box`. A revision that
+    bounds the part holding that box hands the box to the part, and the log scrolls
+    itself again, so a reading key over the log's own words scrolls the log."""
+
+    def source(bound_part):
+        part = ' data-bound="start"' if bound_part else ""
+        return leaf_page(
+            "A log whose part takes a bound",
+            '<h1>Logs</h1><div id="outer" data-bound="end">'
+            + "<p>Outer entry</p>" * 30
+            + f'<div id="part"{part}><div id="listing">'
+            + "<p>Part entry</p>" * 30
+            + "</div></div></div>",
+            head="<style>#outer, #part { --lf-bound: 160px; }</style>",
+        )
+
+    page = open_page(browser, live_url(serve(source(False))))
+    page.evaluate(
+        "() => document.getElementById('listing').setAttribute('data-lf-bound-box', '')"
+    )
+    page.evaluate("async () => { window.regionsApi = await window.__lfCheckApi(); }")
+    body = """id => window.regionsApi.readingRegions()
+      .find(({host}) => host.id === id)?.body.id ?? null"""
+    page.wait_for_function(f"() => ({body})('outer') === 'listing'")
+    stamp_page(serve.page_dir, source(True), "bound the part")
+    wait_for_revision(page, 2)
+    page.wait_for_function(
+        f"() => ({body})('outer') === 'outer' && ({body})('part') === 'listing'"
+    )
+
+
 def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     browser, serve
 ):

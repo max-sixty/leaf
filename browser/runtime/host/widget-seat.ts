@@ -2,8 +2,10 @@
 
    Every declared tag with a widget module renders through one shared `Seat`:
    - Draws the outer `<tag>` once on first render (with authored attributes, declared
-     registry marks, `.prop("lfSourceNode", node)`, `.prop("lfWidgetHost", true)`, and a
-     per-seat scoped Layer providing `LeafServices` and `SeatHost`).
+     registry marks, widget-owned `data-<tag>-*` marks and `--<tag>-*` custom properties
+     collected via `HostMarks` / `MarkHost`, `.prop("lfSourceNode", node)`,
+     `.prop("lfWidgetHost", true)`, and a per-seat scoped Layer providing `LeafServices`
+     and `SeatHost`).
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
@@ -48,6 +50,7 @@ import { deepFocus } from "../dom/focus-targets.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import {
   failureDetails,
+  failureMessage,
   placesFailure,
   reportFailure,
   showFailure,
@@ -68,6 +71,7 @@ import {
   DispatchWidgetEvent,
   DrawingScope,
   FailedMount,
+  HostMarks,
   PresentationReport,
   renderFailureBox,
   renderFailureWithAuthored,
@@ -1198,6 +1202,9 @@ const SeatRoot = Html.component({
       provider: WidgetPresentation,
       onChange: () => SeatMsg.PresentationChanged(),
     },
+    host: {
+      provider: HostMarks,
+    },
   },
 }).make({
   init: () => ({
@@ -1258,15 +1265,22 @@ const SeatRoot = Html.component({
     const { node, overrides, drawing } = h.props;
     const ext = h.reads.external;
     const reports = h.reads.presentation;
-    const box: SeatBoxPhase = model.failed
-      ? "failed"
-      : reports.includes("mounted") && !ext.waitingData
-        ? "settled"
-        : "loading";
+    const host = h.reads.host;
+    const hostError = host.error;
+    const box: SeatBoxPhase =
+      model.failed || hostError !== null
+        ? "failed"
+        : reports.includes("mounted") && !ext.waitingData
+          ? "settled"
+          : "loading";
     const holdPresented = reports.includes("presented");
     const holdArrived = reports.includes("arrived");
-    const softFailure = activeSoftFailure(model, ext);
-    const status = seatStatus(model, ext);
+    const softFailure =
+      activeSoftFailure(model, ext) ??
+      (hostError !== null
+        ? { message: failureMessage(node.tag, hostError), source: "" }
+        : null);
+    const status = hostError !== null ? "failed" : seatStatus(model, ext);
     const seatMarks: Record<string, string | undefined> = {
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": status === "failed" ? "" : undefined,
@@ -1280,10 +1294,15 @@ const SeatRoot = Html.component({
     };
     const externalAtom = seatExternalAtom({ node, drawing, replay: model.replay });
     const attrs = mergeSourceAttrs(node, {
+      ...host.attrs,
       ...overrides?.attrs,
       ...ext.recorded,
       ...seatMarks,
     });
+    if (host.style) {
+      const authoredStyle = attrs.style?.trim();
+      attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
+    }
     const mount = SeatHostMount({
       ext,
       externalAtom,
@@ -1292,7 +1311,7 @@ const SeatRoot = Html.component({
       status,
       holdPresented,
       holdArrived,
-      failureCause: model.failureCause,
+      failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
     const inner = SeatInner(h, {
@@ -1344,13 +1363,18 @@ const Seat = Html.component({
     return WidgetPresentation(h, {
       key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
       view: () =>
-        SeatedRoot(h, {
-          key: "seat",
-          props: {
-            node: h.props.node,
-            overrides: h.props.overrides,
-            drawing,
-          },
+        HostMarks(h, {
+          key: "host",
+          props: { tag },
+          view: () =>
+            SeatedRoot(h, {
+              key: "seat",
+              props: {
+                node: h.props.node,
+                overrides: h.props.overrides,
+                drawing,
+              },
+            }),
         }),
     });
   },

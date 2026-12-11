@@ -5,12 +5,12 @@
  * inspection view and pause hidden recordings without moving their playheads.
  * Each direct authored child is one recording view: a trace or a wrapper holding
  * one, including its caption. The chooser's measured height clears focus and
- * navigation in the views via an inner custom property.
+ * navigation in the views via a host custom property (`MarkHost`).
  *
  * Single-tree Effect UI architecture:
  * - Reads recording views directly from `props.children` (`SourceNode[]`) and draws
- *   them declaratively inside `<div class="lf-trace-compare-views" data-lf-authored>`
- *   with `data-lf-view` and `hidden`.
+ *   them directly inside `<lf-trace-compare>` via `contents()` + `drawSource` with
+ *   `data-lf-view` and `hidden`.
  * - Synchronizes sibling `<lf-trace>` widgets purely through `TraceCompareShare`
  *   (no imperative element properties or DOM custom events). */
 import {
@@ -29,12 +29,14 @@ import {
 import {
   defineWidget,
   drawSource,
+  MarkHost,
   viewsOf,
   widgetProps,
 
 
 } from "/runtime/effect-widget.js";
 import { radioGroup } from "/runtime/lib/controls.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
@@ -345,52 +347,49 @@ export const TraceComparison = Html.component({
     const { views, members } = viewsFromProps(h.props);
     const exhibit = Boolean(h.props.exhibit);
     const activeId = members[selected]?.id ?? null;
-    return h.div
-      .attr("data-lf-gen", "1")
-      .style({
-        display: "contents",
-        ...(headHeight !== null
-          ? { "--lf-trace-compare-head-h": layoutPx(headHeight) }
-          : {}),
-      })
-      .children(
-        h.div
-          .ref(ControlsRef)
-          .class("lf-trace-compare-controls")
-          .onMount(Observe({ selected }))
-          .children(
-            radioGroup(h, {
-              className: "lf-trace-sources",
-              label: "Recording",
-              items: members,
-              optionClass: "lf-trace-source",
-              value: ({ id }) => id,
-              checked: (_member, index) => index === selected,
-              disabled: exhibit,
-              onPick: (_member, index) => Message.ChoseSource({ index }),
-              render: (button, { label }) => button.children(label),
-            }),
-          ),
-        views.length
-          ? TraceCompareScope(h, {
-              props: { activeId, paired, inspection },
-              onEmit: {
-                ChoseMoment: ({ id, key }) => Message.ChoseMoment({ id, key }),
-                Collected: ({ reports }) => Message.CollectedTraces({ reports }),
-              },
-              view: () =>
-                h.div
-                  .class("lf-trace-compare-views")
-                  .attr("data-lf-authored", "")
-                  .style({ display: "contents" })
-                  .children(
-                    views.map((view, index) =>
-                      drawComparedView(h, view, index === selected),
-                    ),
-                  ),
-            })
-          : null,
-      );
+    return contents(h, [
+      headHeight !== null &&
+        MarkHost(h, {
+          key: "host",
+          props: {
+            style: { "--lf-trace-compare-head-h": layoutPx(headHeight) },
+          },
+        }),
+      h.div
+        .ref(ControlsRef)
+        .class("lf-trace-compare-controls")
+        .attr("data-lf-gen", "1")
+        .onMount(Observe({ selected }))
+        .children(
+          radioGroup(h, {
+            className: "lf-trace-sources",
+            label: "Recording",
+            items: members,
+            optionClass: "lf-trace-source",
+            value: ({ id }) => id,
+            checked: (_member, index) => index === selected,
+            disabled: exhibit,
+            onPick: (_member, index) => Message.ChoseSource({ index }),
+            render: (button, { label }) => button.children(label),
+          }),
+        ),
+      views.length
+        ? TraceCompareScope(h, {
+            props: { activeId, paired, inspection },
+            onEmit: {
+              ChoseMoment: ({ id, key }) => Message.ChoseMoment({ id, key }),
+              Collected: ({ reports }) => Message.CollectedTraces({ reports }),
+            },
+            view: () =>
+              contents(
+                h,
+                views.map((view, index) =>
+                  drawComparedView(h, view, index === selected),
+                ),
+              ),
+          })
+        : null,
+    ]);
   },
 });
 

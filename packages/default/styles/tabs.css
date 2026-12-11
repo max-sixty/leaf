@@ -559,7 +559,7 @@ lf-tabs[data-lf-views] > lf-tab {
     /* Outside a full-height workspace the page scrolls the open item, and the list
      * sticks beside it. It sticks a landing's room (`--lf-landing-room`) below the
      * sticky-header slot and ends a landing's room above the window's foot, as a
-     * column's sidebar does (layouts.css, `.layout-track`). The list is as tall as its rows,
+     * column's sidebar does (layouts.css, `.layout-sidebar > aside`). The list is as tall as its rows,
      * up to that band's height, and scrolls on its own beyond it (lf-tabs.js,
      * `showTab`). Standing at the top of its cell rather than stretched down it, a
      * short list sticks until the item beside it ends. A tab it lands keeps a tab's

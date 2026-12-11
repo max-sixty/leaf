@@ -3,8 +3,8 @@
  * Single-tree Effect UI (W2):
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
  * - The sticky control bar (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang
- *   preview panel render above `<div class="lf-dial-content" data-lf-authored>`, which
- *   draws all governed `Source` children declaratively via `drawSource`.
+ *   preview panel render directly inside `<lf-dial>` via `contents()`, followed by all
+ *   governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - At Skim, `planSkim` computes folded runs and gap markers (`⋯`) purely over `Source`
  *   and the snapshotted open awaiting obligations; folded blocks receive
  *   `data-lf-dial-folded` and `hidden="until-found"`, a `beforematch` on any of them
@@ -51,6 +51,7 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -518,7 +519,7 @@ function collectClosedDetails(
 // DOM Reading (measure reading times & preview targets inside `<lf-dial>`)
 // ---------------------------------------------------------------------------
 
-function openAwaitingDom(host             , scope         )                       {
+function openAwaitingDom(host             )                       {
   const obligations = readObligations(readAtom, host);
   if (obligations.phase === "ready") {
     const open = new Set         ();
@@ -529,7 +530,7 @@ function openAwaitingDom(host             , scope         )                     
     return open;
   }
   if (!obligations.asks) return new Set();
-  const asking = [...scope.querySelectorAll("*")].filter(
+  const asking = [...host.querySelectorAll("*")].filter(
     (node) => isLeafTag(node) && readObligations(readAtom, node).asks,
   );
   return new Set(
@@ -541,17 +542,15 @@ function openAwaitingDom(host             , scope         )                     
 
 class Reading {
            host             ;
-           scope         ;
            #openAwaiting                      ;
            #awaitingHolders                      ;
 
-  constructor(host             , scope         ) {
+  constructor(host             ) {
     this.host = host;
-    this.scope = scope;
-    this.#openAwaiting = openAwaitingDom(host, scope);
+    this.#openAwaiting = openAwaitingDom(host);
     const holders = new Set         ();
     for (const node of this.#openAwaiting) {
-      for (let at = node.parentElement; at && at !== scope; at = at.parentElement) {
+      for (let at = node.parentElement; at && at !== host; at = at.parentElement) {
         if (this.#closed(at)) break;
         holders.add(at);
       }
@@ -584,8 +583,7 @@ class Reading {
 
   measure() {
     const sized          = [];
-    for (const block of this.blocks(this.scope)) {
-      if (block === this.host) continue;
+    for (const block of this.blocks(this.host)) {
       const skim = this.#kept(block);
       const pictures = this.#picturesIn(block, false);
       sized.push({
@@ -622,7 +620,7 @@ class Reading {
   #picturesIn(block         , all         ) {
     return [block, ...block.querySelectorAll(PICTURE)].filter((node) => {
       if (!node.matches(PICTURE) || node.matches(DECORATIVE)) return false;
-      for (let at = node.parentElement; at && at !== this.scope; at = at.parentElement)
+      for (let at = node.parentElement; at && at !== this.host; at = at.parentElement)
         if (
           at.matches(`${PICTURE}, ${STANDS}, ${DECORATIVE}`) ||
           (isLeafTag(at) && !at.hasAttribute("data-lf-content")) ||
@@ -637,7 +635,6 @@ class Reading {
   }
   #kept(child         ) {
     return (
-      child === this.host ||
       this.#isSummary(child) ||
       (child.matches(HEADING) && this.#heads(child)) ||
       (!this.#enters(child) && this.#summarizes(child))
@@ -674,7 +671,7 @@ class Reading {
   #heads(heading         ) {
     const own = rank(heading);
     const walker = heading.ownerDocument.createTreeWalker(
-      this.scope,
+      this.host,
       NodeFilter.SHOW_ELEMENT,
       (node) =>
         node instanceof Element && (node.matches(STANDS) || this.#closed(node))
@@ -695,12 +692,7 @@ class Reading {
   *blocks(container         )                     {
     for (const child of [...container.children]) {
       if (child.matches(STANDS)) continue;
-      if (
-        child !== this.host &&
-        child.hasAttribute("hidden") &&
-        !child.hasAttribute(FOLDED)
-      )
-        continue;
+      if (child.hasAttribute("hidden") && !child.hasAttribute(FOLDED)) continue;
       if (!this.#kept(child) && this.#enters(child) && this.#holds(child))
         yield* this.blocks(child);
       else yield child;
@@ -766,37 +758,31 @@ function glide(blocks                    , before                      ) {
 
 const pendingTransitions = new WeakMap                                ();
 
-const RootRef = Html.ref("Dial.root", "div");
 const BarRef = Html.ref("Dial.bar", "div");
-const ContentRef = Html.ref("Dial.content", "div");
 const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
-const dialOf = (node         ) => {
-  const host = node.closest             ("lf-dial") ;
-  const content = host.querySelector             (":scope .lf-dial-content") ?? host;
-  const bar = host.querySelector             (":scope .lf-dial-bar") ?? host;
-  return { host, bar, scope: content };
-};
+const dialOf = (bar             ) => ({
+  host: bar.closest             ("lf-dial") ,
+  bar,
+});
 
 const findDial = Effect.gen(function* () {
   const refs = yield* Renderer.Refs;
-  const root = Option.getOrNull(yield* refs.lookup(RootRef));
-  return root && dialOf(root);
+  const bar = Option.getOrNull(yield* refs.lookup(BarRef));
+  return bar && dialOf(bar);
 });
 
-const gapMarkers = (host             , scope         ) => [
-  ...scope.querySelectorAll(
-    `${MORE}[${FOLDED}^="${CSS.escape(gapPrefixOf(host.id))}"]`,
-  ),
+const gapMarkers = (host             ) => [
+  ...host.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefixOf(host.id))}"]`),
 ];
 
-function previewTargets(host             , scope         , runs                    ) {
+function previewTargets(host             , runs                    ) {
   return {
     folds: runs.flatMap(({ blocks }) => blocks),
-    details: [...scope.querySelectorAll("details")].filter(
+    details: [...host.querySelectorAll("details")].filter(
       (node) => !node.closest(STANDS),
     ),
-    gaps: gapMarkers(host, scope),
+    gaps: gapMarkers(host),
   };
 }
 
@@ -858,7 +844,7 @@ const ReadPage = Command.make("MeasureDialPage", {}, () =>
   Effect.gen(function* () {
     const dial = yield* findDial;
     if (!dial) return Component.noop;
-    return Message.Measured({ sizes: new Reading(dial.host, dial.scope).measure() });
+    return Message.Measured({ sizes: new Reading(dial.host).measure() });
   }),
 );
 
@@ -893,15 +879,15 @@ const PrepareTurn = Command.make(
     Effect.gen(function* () {
       const dial = yield* findDial;
       if (!dial) return Message.Turned({ depth });
-      const { host, scope } = dial;
-      const read = new Reading(host, scope);
-      const blocks = [...read.blocks(scope)];
+      const { host } = dial;
+      const read = new Reading(host);
+      const blocks = [...read.blocks(host)];
       const before = positions(blocks);
       const runs = read.runs(blocks);
       const standIns = new Map                  ();
       for (const run of runs)
         for (const block of run.blocks) standIns.set(block, run.after ?? host);
-      for (const marker of gapMarkers(host, scope)) {
+      for (const marker of gapMarkers(host)) {
         const block = marker.previousElementSibling;
         const substitute = block && standIns.get(block);
         if (substitute) standIns.set(marker, substitute);
@@ -923,12 +909,12 @@ const PrepareGapOpen = Command.make(
     Effect.gen(function* () {
       const dial = yield* findDial;
       if (!dial) return Message.GapOpened({ gap });
-      const { host, scope } = dial;
-      const blocks = [...new Reading(host, scope).blocks(scope)];
+      const { host } = dial;
+      const blocks = [...new Reading(host).blocks(host)];
       const before = positions(blocks);
-      const first = [
-        ...scope.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`),
-      ].find((node) => !node.matches(MORE));
+      const first = [...host.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`)].find(
+        (node) => !node.matches(MORE),
+      );
       pendingTransitions.set(host, { blocks, before, focusFirst: first });
       return Message.GapOpened({ gap });
     }),
@@ -956,10 +942,10 @@ const DialPage = Mount.makeStream(
       obligations: Schema.String,
     },
   },
-  (root             , _first, changes) =>
+  (bar             , _first, changes) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
-        const { host, bar } = dialOf(root);
+        const { host } = dialOf(bar);
         const refs = yield* Renderer.Refs;
         const radios                               = [];
         for (const depth of DEPTHS) {
@@ -990,7 +976,7 @@ const DialPage = Mount.makeStream(
         for (const [depth, radio] of radios) radio.lfPreview = () => read(depth);
         // Find-in-page, a fragment or travel to a comment opening one folded block
         // opens the whole gap holding it.
-        listen(root, "beforematch", (event) => {
+        listen(host, "beforematch", (event) => {
           const fold =
             event.target instanceof Element
               ? event.target.closest(`[${FOLDED}]`)
@@ -1027,7 +1013,6 @@ const DialPage = Mount.makeStream(
         yield* Effect.forkScoped(
           Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
-              const { scope } = dialOf(root);
               const { depth, pointed, partial, turnSeq, revision, obligations } = args;
 
               // Complete any pending reading-place hold & FLIP glide now that Effect UI
@@ -1049,16 +1034,16 @@ const DialPage = Mount.makeStream(
                 revision !== previous.revision ||
                 obligations !== previous.obligations;
               if (needsRebuild) {
-                const read = new Reading(host, scope);
-                const runs = read.runs([...read.blocks(scope)]);
-                targets = previewTargets(host, scope, runs);
+                const read = new Reading(host);
+                const runs = read.runs([...read.blocks(host)]);
+                targets = previewTargets(host, runs);
               } else if (
                 targets &&
                 (depth !== previous?.depth ||
                   partial !== previous?.partial ||
                   turnSeq !== previous?.turnSeq)
               ) {
-                targets.gaps = gapMarkers(host, scope);
+                targets.gaps = gapMarkers(host);
               }
 
               if (pointed !== previous?.pointed) {
@@ -1389,6 +1374,17 @@ const Dial = Html.component({
       .class("lf-dial-bar")
       .attr("data-lf-gen", "1")
       .attr("data-lf-root-header", "")
+      .prop("lfDrawsPreview", true)
+      .onMount(
+        DialPage({
+          depth,
+          pointed: preview?.depth ?? null,
+          partial,
+          turnSeq,
+          revision,
+          obligations: obs.signature,
+        }),
+      )
       .children(
         radioGroup(h, {
           className: "lf-dial-depths",
@@ -1424,30 +1420,7 @@ const Dial = Html.component({
           .children(preview && sizes ? sizeHang(h, sizes, depth, preview) : null),
       );
 
-    const content = h.div
-      .ref(ContentRef)
-      .class("lf-dial-content")
-      .attr("data-lf-authored", "")
-      .attr("data-lf-flow", "")
-      .style({ display: "contents" })
-      .children(drawGoverned(children));
-
-    return h.div
-      .ref(RootRef)
-      .class("lf-dial-root")
-      .attr("data-lf-flow", "")
-      .style({ display: "contents" })
-      .onMount(
-        DialPage({
-          depth,
-          pointed: preview?.depth ?? null,
-          partial,
-          turnSeq,
-          revision,
-          obligations: obs.signature,
-        }),
-      )
-      .children(bar, content);
+    return contents(h, [bar, ...drawGoverned(children)]);
   },
 });
 

@@ -44,13 +44,11 @@ DECK_PAGE = leaf_page(
     + "</lf-deck><p>After the deck.</p>",
 )
 
-# The card the deck shows: a card stands directly inside the deck's drawing.
-SHOWN = (
-    "lf-deck > .lf-deck-drawing > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
-)
+# The card the deck shows: a card stands directly inside `<lf-deck>`.
+SHOWN = "lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
 OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
-# The deck's drawing, which carries its layout flags.
-DRAWING = "lf-deck .lf-deck-drawing"
+# The deck host, which carries its layout marks via `MarkHost`.
+DRAWING = "lf-deck"
 # Whether a card is in flight, and whether none is, so the deck stands where its last
 # change left it.
 FLYING = f"() => document.querySelector('{DRAWING}[data-lf-deck-flying]')"

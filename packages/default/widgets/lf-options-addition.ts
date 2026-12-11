@@ -8,7 +8,7 @@
  * went, and gives the words back to the box if the log refuses it or the user takes the
  * option back. */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { draft, pageLinks, whileConnected, wireInput } from "/runtime/widget-api.js";
+import { draft, pageLinks, wireInput } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { offer } from "/runtime/lib/controls.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
@@ -79,12 +79,10 @@ class OptionAddition {
     }));
     form.append(box);
     sync();
-    this.#stop = whileConnected(host, () =>
-      this.draft.watch((value) => sync.load(value ?? ""), {
-        input,
-        box: () => sync.composition().frame,
-      }),
-    );
+    this.#stop = this.draft.watch((value) => sync.load(value ?? ""), {
+      input,
+      box: () => sync.composition().frame,
+    });
   }
 
   show(args: AdditionArgs) {

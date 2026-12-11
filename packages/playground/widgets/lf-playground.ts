@@ -65,7 +65,6 @@ import {
   readAtom,
   says,
   wear,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -1462,22 +1461,8 @@ const Show = Mount.makeStream(
               { signal },
             );
 
-            // An edit that waited while a script held the playground out of the document
-            // records as it comes back.
-            let away = false;
-            const stopConnected = args.interactive
-              ? whileConnected(host, () => {
-                  if (away) Queue.offerUnsafe(queue, Message.Paused());
-                  away = false;
-                  return () => {
-                    away = true;
-                  };
-                })
-              : null;
-
             return () => {
               controller.abort();
-              stopConnected?.();
               restoreSubmit();
               if (wiredReset) keeps(wiredReset, ACTION, null);
               wiredSubmit = null;

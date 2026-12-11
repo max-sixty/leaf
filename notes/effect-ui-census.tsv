@@ -1672,7 +1672,7 @@ stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	3
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1
-stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	8
+stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	7
 stateful-mount	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1
@@ -1690,7 +1690,7 @@ stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
 stateful-mount	packages/playground/widgets/lf-playground.ts	Details	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Hear	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
-stateful-mount	packages/playground/widgets/lf-playground.ts	Show	8
+stateful-mount	packages/playground/widgets/lf-playground.ts	Show	7
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	Observe	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	HoldTravel	1

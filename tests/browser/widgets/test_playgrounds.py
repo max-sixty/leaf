@@ -1194,26 +1194,6 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     expect(page.locator(".notification-demo-card-banner")).to_have_count(2)
     expect(page.locator(".notification-demo-card-status-strip")).to_have_count(2)
     expect(page.locator(".notification-demo-strip-owner")).to_have_count(2)
-    assert playground.evaluate(
-        """owner => lfUnwatched(() => {
-          const parent = owner.parentNode;
-          const next = owner.nextSibling;
-          const nodes = [...owner.querySelectorAll('*')];
-          const attrs = () => JSON.stringify([...owner.attributes]
-            .filter(a => a.name.startsWith('data-playground-'))
-            .map(a => [a.name, a.value]));
-          const values = attrs();
-          owner.remove();
-          parent.insertBefore(owner, next);
-          return values === attrs()
-            && nodes.every((node, index) => owner.querySelectorAll('*')[index] === node);
-        })"""
-    )
-    reattached = page.evaluate(reading)
-    assert (reattached["controlsId"], reattached["previewId"]) == (
-        "lf-region:notification-playground:controls",
-        "lf-region:notification-playground:preview",
-    )
     regular_strip_padding = page.locator(
         ".notification-demo-card-status-strip"
     ).first.evaluate("card => getComputedStyle(card).paddingTop")

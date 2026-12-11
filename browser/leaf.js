@@ -34,12 +34,11 @@ import {
   marksSheet,
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
-import { LayerClient } from "./runtime/transport/layer-client.js";
 import {
-  buildDocumentBaseLayer,
-  getService,
-  runScopedExit,
-} from "./runtime/base/document-context.js";
+  LayerClient,
+
+} from "./runtime/transport/layer-client.js";
+import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
 import {
   prepareDocument,
   upgradeWidgets,
@@ -79,6 +78,7 @@ import {
   Context,
   Effect,
   Exit,
+  Fiber,
   Layer,
   Scope,
 } from "/vendor/effect-ui.js";
@@ -130,9 +130,21 @@ import { holdSelection } from "./runtime/dom/native-selection.js";
 // (dom/dom-move.js), installed before the boot draws anything.
 installMoveSelection(holdSelection);
 
-let startupLayerClient
-
-         = null;
+function reportBootFailure(error         , layerClient                     ) {
+  const reason = `page failed to start: ${error instanceof Error ? error.message : String(error)}`;
+  window.lfDocumentLifetime.whenActive(`start ${reason}`, () => {
+    window.dispatchEvent(
+      new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
+    );
+    try {
+      if (layerClient) layerClient.reportPageError(error, "page failed to start");
+      else if (typeof reportError === "function") reportError(error);
+    } catch {
+      if (typeof reportError === "function") reportError(error);
+    }
+    applicationState.setReach({ reach: "broken" });
+  });
+}
 
 // The boot runs in a function, since a compiled module awaits nothing at its top
 // level (`topLevelAwaitRule` in eslint.config.mjs says why). Its rejection names
@@ -149,496 +161,493 @@ async function boot() {
     memoMap,
   );
   const layerClient = Context.get(coreContext, LayerClient);
-  startupLayerClient = layerClient;
-  const initialStateRead = beginRead(coreContext);
-  const initialDocument = takeInitialDocument();
-  // Keep `entryScope` open if the registry names another generation: `sameLayer`
-  // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-  if (!(await prepareDocument(initialDocument, layerClient))) return;
-  holdArrivingBounds();
+  try {
+    const initialStateRead = beginRead(coreContext);
+    const initialDocument = takeInitialDocument();
+    // Keep `entryScope` open if the registry names another generation: `sameLayer`
+    // starts `LayerClient`'s source probe to decide and run `location.reload()`.
+    if (!(await prepareDocument(initialDocument, layerClient))) return;
+    holdArrivingBounds();
 
-  // A published shell may bundle the entry without publishing its source modules beside
-  // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
-  // checks can inspect either distribution without turning it into a package API. These
-  // scene readings answer different questions: which readiness fact the page has yet to state
-  // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
-  // whether its counted queue or complete finite preparation has
-  // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
-  // and which native layers expose reading and controls.
-  // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
-  // widget preparation tracing at each declaration and its settlement.
-  const validationEntry = [...document.scripts].find((script) =>
-    script.hasAttribute("data-lf-entry"),
-  );
-  if (validationEntry) {
-    validationEntry.lfReadiness = pageReadiness;
-    validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
-    validationEntry.lfRenderingState = renderingState;
-    validationEntry.lfPaintsAsked = paintsAsked;
-    validationEntry.lfObserveQueuedWork = observeQueuedWork;
-    validationEntry.lfObserveWidgetPreparations = observePreparations;
-    validationEntry.lfNativeLayers = nativeLayers;
-  }
-
-  // Automatic recovery belongs to this arrival. A press made while its presentation
-  // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-  const recoverComposer = retainUserIntent({ since: 0 });
-
-  // This declaration belongs to the executable document lifetime. The revision capture
-  // includes it in executable identity, so selecting another presentation retires this
-  // module graph through the ordinary document replacement and draft carry owners.
-  const overlaySelected = annotationMode === "overlay";
-  let annotationRenderer
-
-           = null;
-  if (overlaySelected) {
-    const overlayExit = await runScopedExit(
-      entryScope,
-      Effect.promise(() => import("./runtime/annotations/annotation-overlay/index.js")),
+    // A published shell may bundle the entry without publishing its source modules beside
+    // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
+    // checks can inspect either distribution without turning it into a package API. These
+    // scene readings answer different questions: which readiness fact the page has yet to state
+    // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
+    // whether its counted queue or complete finite preparation has
+    // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
+    // and which native layers expose reading and controls.
+    // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
+    // widget preparation tracing at each declaration and its settlement.
+    const validationEntry = [...document.scripts].find((script) =>
+      script.hasAttribute("data-lf-entry"),
     );
-    if (Exit.isFailure(overlayExit)) {
-      if (Cause.hasInterruptsOnly(overlayExit.cause)) return;
-      throw Cause.squash(overlayExit.cause);
+    if (validationEntry) {
+      validationEntry.lfReadiness = pageReadiness;
+      validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
+      validationEntry.lfRenderingState = renderingState;
+      validationEntry.lfPaintsAsked = paintsAsked;
+      validationEntry.lfObserveQueuedWork = observeQueuedWork;
+      validationEntry.lfObserveWidgetPreparations = observePreparations;
+      validationEntry.lfNativeLayers = nativeLayers;
     }
-    annotationRenderer = overlayExit.value;
-  }
-  if (validationEntry && annotationRenderer)
-    validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
-  // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
-  // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
-  // publishing the complete document root Layer once. Shipped pages emit no
-  // `effect-ui-devtools` meta tag and carry no DevTools library.
-  const devToolsMeta = document.querySelector                 (
-    'meta[name="effect-ui-devtools"]',
-  );
-  const envContext = devToolsMeta
-    ? await acquireEnvironment(
-        entryScope,
-        memoMap,
-        coreContext,
-        Effect.gen(function* () {
-          const clientUrl = yield* Effect.sync(
-            () => JSON.parse(devToolsMeta.content).client          ,
-          );
-          const loaded = (yield* Effect.promise(() => import(clientUrl)))
+    // Automatic recovery belongs to this arrival. A press made while its presentation
+    // waits owns the page; recovery must not capture a fresh focus intent after that wait.
+    const recoverComposer = retainUserIntent({ since: 0 });
 
-           ;
-          return withDevToolsFrame(document, loaded.devToolsLayer);
-        }),
-        (error) =>
-          layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
-      )
-    : (Context.empty()                          );
-  if (!envContext) return;
+    // This declaration belongs to the executable document lifetime. The revision capture
+    // includes it in executable identity, so selecting another presentation retires this
+    // module graph through the ordinary document replacement and draft carry owners.
+    const overlaySelected = annotationMode === "overlay";
+    let annotationRenderer
 
-  const baseAndEnv = Context.merge(coreContext, envContext);
-  const app = mountApplication({ initialDocument, annotationRenderer });
-  const appWithSeats = Layer.mergeAll(
-    app.layer,
-    seatLayer.pipe(Layer.provide(app.layer)),
-  );
-  const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
-    Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
-  );
-  const {
-    version,
-    aim,
-    anchorPaint,
-    anchorControls,
-    pageGeometry,
-    designMode,
-    drawingPaint,
-    anchorTravel,
-  } = app;
-  let chrome                                     ;
+             = null;
+    if (overlaySelected) {
+      const overlayExit = await Effect.runPromise(
+        Effect.forkIn(
+          Effect.promise(
+            () => import("./runtime/annotations/annotation-overlay/index.js"),
+          ),
+          entryScope,
+        ).pipe(Effect.flatMap(Fiber.await)),
+      );
+      if (Exit.isFailure(overlayExit)) {
+        if (Cause.hasInterruptsOnly(overlayExit.cause)) return;
+        throw Cause.squash(overlayExit.cause);
+      }
+      annotationRenderer = overlayExit.value;
+    }
+    if (validationEntry && annotationRenderer)
+      validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
-  // Where a landing in the document goes, which is version continuity's reading of what is
-  // on screen. Declared beside the let-go that uses it, for the same reason: the owner
-  // stands by now and nothing has read the register yet.
-  declareReading(landingPlace);
+    // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
+    // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
+    // publishing the complete document root Layer once. Shipped pages emit no
+    // `effect-ui-devtools` meta tag and carry no DevTools library.
+    const devToolsMeta = document.querySelector                 (
+      'meta[name="effect-ui-devtools"]',
+    );
+    const envContext = devToolsMeta
+      ? await acquireEnvironment(
+          entryScope,
+          memoMap,
+          coreContext,
+          Effect.gen(function* () {
+            const clientUrl = yield* Effect.sync(
+              () => JSON.parse(devToolsMeta.content).client          ,
+            );
+            const loaded = (yield* Effect.promise(() => import(clientUrl)))
 
-  // The let-go's external readings stand by now, so the scope is declared before anything
-  // reads the register.
-  declareCurrentLocation({ pageState: app.hasPageState });
-
-  // The sample host binds to this child's owners, rather than importing another
-  // window's runtime. This capability is ready before the child presents.
-  if (document.documentElement.lfSample) {
-    let viewOperation                             ;
-    onSampleNotice("cancel-view", () => viewOperation?.abort());
-    registerSampleCommand("thread", async ({ id, surface }) => {
-      viewOperation?.abort();
-      viewOperation = new AbortController();
-      const { signal } = viewOperation;
-      const retained = retainUserIntent({ available: () => !signal.aborted });
-      // A host view never takes focus, but newer child input still supersedes it.
-      const intent = restrictUserIntent(retained, retained);
-      // The host's usable interface includes comments while history still loads.
-      // Selecting a saved conversation needs the child's authoritative reading.
-      return afterPresentation(async () => {
-        if (!intent()) return false;
-        if (surface === "panel") {
-          let shown                                                               =
-            null;
-          const show = () =>
-            (shown = chrome.floatingPanel.showForSample({ thread: id }));
-          if (!intent.handoff(show)) return false;
-          return Boolean(await shown) && intent.available();
-        }
-        return Boolean(
-          await app.threadDestinations.openPageThread(id, {
-            focus: false,
-            travel: false,
-            intent,
+             ;
+            return withDevToolsFrame(document, loaded.devToolsLayer);
           }),
-        );
+          (error) =>
+            layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
+        )
+      : (Context.empty()                          );
+    if (!envContext) return;
+
+    const baseAndEnv = Context.merge(coreContext, envContext);
+    const app = mountApplication({ initialDocument, annotationRenderer });
+    const appWithSeats = Layer.mergeAll(
+      app.layer,
+      seatLayer.pipe(Layer.provide(app.layer)),
+    );
+    const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
+      Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
+    );
+    const {
+      version,
+      aim,
+      anchorPaint,
+      anchorControls,
+      pageGeometry,
+      designMode,
+      drawingPaint,
+      anchorTravel,
+    } = app;
+    let chrome                                     ;
+
+    // Where a landing in the document goes, which is version continuity's reading of what is
+    // on screen. Declared beside the let-go that uses it, for the same reason: the owner
+    // stands by now and nothing has read the register yet.
+    declareReading(landingPlace);
+
+    // The let-go's external readings stand by now, so the scope is declared before anything
+    // reads the register.
+    declareCurrentLocation({ pageState: app.hasPageState });
+
+    // The sample host binds to this child's owners, rather than importing another
+    // window's runtime. This capability is ready before the child presents.
+    if (document.documentElement.lfSample) {
+      let viewOperation                             ;
+      onSampleNotice("cancel-view", () => viewOperation?.abort());
+      registerSampleCommand("thread", async ({ id, surface }) => {
+        viewOperation?.abort();
+        viewOperation = new AbortController();
+        const { signal } = viewOperation;
+        const retained = retainUserIntent({ available: () => !signal.aborted });
+        // A host view never takes focus, but newer child input still supersedes it.
+        const intent = restrictUserIntent(retained, retained);
+        // The host's usable interface includes comments while history still loads.
+        // Selecting a saved conversation needs the child's authoritative reading.
+        return afterPresentation(async () => {
+          if (!intent()) return false;
+          if (surface === "panel") {
+            let shown                                                               =
+              null;
+            const show = () =>
+              (shown = chrome.floatingPanel.showForSample({ thread: id }));
+            if (!intent.handoff(show)) return false;
+            return Boolean(await shown) && intent.available();
+          }
+          return Boolean(
+            await app.threadDestinations.openPageThread(id, {
+              focus: false,
+              travel: false,
+              intent,
+            }),
+          );
+        });
       });
-    });
-  }
+    }
 
-  document.adoptedStyleSheets = [
-    ...document.adoptedStyleSheets,
-    ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
-    marksSheet,
-  ];
+    document.adoptedStyleSheets = [
+      ...document.adoptedStyleSheets,
+      ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+      marksSheet,
+    ];
 
-  // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
-  // and form controls stand on first draw) and start preloading its widget modules.
-  warmWidgetModules(initialDocument.fragment);
-  documentRuntime.registry.set(
-    pageBodyAttributesAtom,
-    sourceAttributes(initialDocument.source),
-  );
-  documentRuntime.registry.set(
-    pageSourceAtom,
-    buildPageSource(initialDocument.fragment),
-  );
-  if (!offlineInteractive) {
-    // One permanent home for the chrome's foreground; none of these live descendants is
-    // reparented.
-    chromeForeground.append(
-      aimLayer,
-      liveEl,
-      mediaViewer,
-      commandReferenceDialog,
-      inspectEl,
+    // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
+    // and form controls stand on first draw) and start preloading its widget modules.
+    warmWidgetModules(initialDocument.fragment);
+    documentRuntime.registry.set(
+      pageBodyAttributesAtom,
+      sourceAttributes(initialDocument.source),
     );
-    chromeRoot.append(
-      legendRoot,
-      marginBarLayer,
-      drawingPaint.layer,
-      fabBar,
-      chromeForeground,
+    documentRuntime.registry.set(
+      pageSourceAtom,
+      buildPageSource(initialDocument.fragment),
     );
-    // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    await mountDocument(rootLayer, entryScope, memoMap);
-    chrome = app.mountChrome();
+    if (!offlineInteractive) {
+      // One permanent home for the chrome's foreground; none of these live descendants is
+      // reparented.
+      chromeForeground.append(
+        aimLayer,
+        liveEl,
+        mediaViewer,
+        commandReferenceDialog,
+        inspectEl,
+      );
+      chromeRoot.append(
+        legendRoot,
+        marginBarLayer,
+        drawingPaint.layer,
+        fabBar,
+        chromeForeground,
+      );
+      // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
+      await mountDocument(rootLayer, entryScope, memoMap);
+      chrome = app.mountChrome();
+      const {
+        floatingPanel,
+        responseSurface,
+        reactions,
+        targets,
+        drawing,
+        pageMapDialog,
+        items,
+        commandHints,
+        goToSequence,
+        liveRepaintPainters,
+      } = chrome;
+      version.mount();
+      mountPageStatus();
+      floatingPanel.mount(chromeForeground);
+      responseSurface.mount();
+      reactions.mount();
+      targets.mount();
+      drawing.mount();
+      aim.mount();
+      anchorPaint.mount();
+      anchorControls.mount();
+      pageGeometry.mount();
+      pageMapDialog.mount(chromeForeground);
+      items.mount();
+      commandHints.mount();
+      app.mountAnnotations();
+      app.overlay?.mount();
+      // Margin rows insert before the permanent foreground home, so these chips are laid
+      // out after every target they name.
+      chromeForeground.append(
+        goToJumps,
+        goToHintLayer,
+        commandHintLayer,
+        targetPickerHintLayer,
+      );
+      app.mountRead();
+      goToSequence.mountGoToSequence();
+      mountCommandReference({
+        beforeOpening: () => {
+          goToSequence.setGoToSequence(false);
+          reactions.setReact(false);
+        },
+      });
+      mountRepaint(liveRepaintPainters);
+    } else {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
+      chromeRoot.append(mediaViewer);
+      await mountDocument(rootLayer, entryScope, memoMap);
+      chrome = app.mountChrome();
+      // Exports retain image inspection, but no page controls. Their other current location is
+      // what a widget's own box shows, such as an options group's addition field, and a
+      // widget's controls name the keys that reach them there as on a live page.
+      mountRepaint(chrome.offlineRepaintPainters);
+    }
     const {
       floatingPanel,
       responseSurface,
       reactions,
-      targets,
-      drawing,
-      pageMapDialog,
       items,
-      commandHints,
+      writingResume,
       goToSequence,
-      liveRepaintPainters,
     } = chrome;
-    version.mount();
-    mountPageStatus();
-    floatingPanel.mount(chromeForeground);
-    responseSurface.mount();
-    reactions.mount();
-    targets.mount();
-    drawing.mount();
-    aim.mount();
-    anchorPaint.mount();
-    anchorControls.mount();
-    pageGeometry.mount();
-    pageMapDialog.mount(chromeForeground);
-    items.mount();
-    commandHints.mount();
-    app.mountAnnotations();
-    app.overlay?.mount();
-    // Margin rows insert before the permanent foreground home, so these chips are laid
-    // out after every target they name.
-    chromeForeground.append(
-      goToJumps,
-      goToHintLayer,
-      commandHintLayer,
-      targetPickerHintLayer,
-    );
-    app.mountRead();
-    goToSequence.mountGoToSequence();
-    mountCommandReference({
-      beforeOpening: () => {
-        goToSequence.setGoToSequence(false);
-        reactions.setReact(false);
-      },
+    // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
+    mountPreviews(chromeRoot);
+
+    // Widget commands belong to interactive documents, including offline exports.
+    // The register admits page and chrome commands only in a live document.
+    mountKeyboard({
+      goToSequenceActive: goToSequence.goToSequenceActive,
+      setGoToSequence: goToSequence.setGoToSequence,
+      reactArmed: reactions.isReactArmed,
+      setReact: reactions.setReact,
     });
-    mountRepaint(liveRepaintPainters);
-  } else {
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-    chromeRoot.append(mediaViewer);
-    await mountDocument(rootLayer, entryScope, memoMap);
-    chrome = app.mountChrome();
-    // Exports retain image inspection, but no page controls. Their other current location is
-    // what a widget's own box shows, such as an options group's addition field, and a
-    // widget's controls name the keys that reach them there as on a live page.
-    mountRepaint(chrome.offlineRepaintPainters);
-  }
-  const {
-    floatingPanel,
-    responseSurface,
-    reactions,
-    items,
-    writingResume,
-    goToSequence,
-  } = chrome;
-  // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
-  mountPreviews(chromeRoot);
-
-  // Widget commands belong to interactive documents, including offline exports.
-  // The register admits page and chrome commands only in a live document.
-  mountKeyboard({
-    goToSequenceActive: goToSequence.goToSequenceActive,
-    setGoToSequence: goToSequence.setGoToSequence,
-    reactArmed: reactions.isReactArmed,
-    setReact: reactions.setReact,
-  });
-  // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
-  // (prepaint.js) and never presents, though a later state answer asks it to. A page
-  // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past
-  // them afterwards, and presented, it would pass for a page whose widgets work.
-  let startupFailed = false;
-  window.addEventListener("lf-startup-failed", () => (startupFailed = true), {
-    once: true,
-  });
-
-  // The document's arrival kind and initial URL, read before widgets add display
-  // fragments or startup normalizes initial focus.
-  const navigationKind = readNavigationKind();
-  const arrivalUrl = new URL(location.href);
-
-  if (!offlineInteractive) {
-    restoreUserView({ setDesignMode: designMode.setActive });
-    restoreAnnotations();
-    restoreThreadsInPanel();
-  }
-  // The entry's `?thread=` (records/thread/address.js).
-  // The thread view standing open: the panel's, else a margin card's.
-  const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
-  const openThreadAtom                               = Atom.make((get) => {
-    const panel = get(floatingPanel.shownThreadAtom);
-    if (panel) return { id: panel, reader: "primary"          };
-    const card = cardThreadAtom ? get(cardThreadAtom) : null;
-    return card ? { id: card, reader: "card"          } : null;
-  });
-  const threadAddress = createThreadAddress({
-    shown: openThreadAtom,
-    putAway: (list, from, intent) => {
-      app.overlay?.threadPreview.close();
-      return floatingPanel.putThreadAway(list, from, intent);
-    },
-    openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
-  });
-  mountHistory({
-    followFragment: anchorTravel.followFragment,
-    returnToFragment: anchorTravel.returnToFragment,
-    view: entryView,
-    thread: {
-      claim: threadAddress.claim,
-      open: () => documentRuntime.registry.get(openThreadAtom),
-      focusTarget: (id, part) => app.threadDestinations.threadFocusTarget(id, { part }),
-      name: threadAddress.name,
-    },
-    list: () => floatingPanel.listShown(),
-    // A draft's box opens where the user stands, as the walk or Resume writing opened it,
-    // with the user on the box, in its words or on a control inside it.
-    draft: (key, intent) =>
-      key.box && !key.control
-        ? writingResume.showDraft(key.draft, { travel: false, intent })
-        : writingResume.resumeDraft(key.draft, {
-            travel: false,
-            intent,
-            ...(key.caret && { caret: key.caret }),
-            ...(key.control && { control: key.control }),
-          }),
-    controls: version.captureControls,
-  });
-  // The document's one arrival (records/document-arrival.js; records/history.js,
-  // `beginArrival`), whose intent every route it starts runs under, and which the handoff
-  // of a reload Leaf asked for joins (features/version.js, `installArrival`).
-  const restoration = offlineInteractive ? null : beginArrival(navigationKind);
-  const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
-  let draftOpened = false;
-  const landAutofocus = () => {
-    let host                 = null;
-    for (const candidate of document.querySelectorAll("[autofocus]")) {
-      if (!inChrome(candidate) && drawn(candidate)) {
-        host = candidate;
-        break;
-      }
-    }
-    if (!host) return;
-    const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
-    if (focused(readAtom) !== target) focusDestination(target, "move");
-  };
-  const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival({
-    offline: offlineInteractive,
-    navigation: navigationKind,
-    restoration,
-    url: arrivalUrl,
-    intent: arrivalIntent,
-    threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
-    landAutofocus,
-    releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
-    wasDraftOpened: () => draftOpened,
-  });
-  const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
-  threadAddress.followOpenThread();
-  const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
-  // The arrival holds its work until it has run (records/history.js, `run`).
-  const arriving = (work                            ) =>
-    restoration ? restoration.run(work) : work();
-  if (threadArrive) void arriving(() => afterPresentation(threadArrive));
-
-  async function presentPage() {
-    // Saved state gates state-dependent interaction, not the commenting interface.
-    const presentable = () =>
-      applicationState.peek().phase !== "waiting" && !pagePresented() && !startupFailed;
-    if (!presentable()) return;
-    await whenApplicationPresented();
-    if (!presentable()) return;
-    markPagePresented();
-    // Optional author context begins after the presented frame. It neither imports
-    // checks nor takes geometry on the path that gives the reader the page.
-    if (!offlineInteractive)
-      nextFrame(() => {
-        Effect.runFork(
-          Effect.forkIn(
-            Effect.gen(function* () {
-              const { userViewLayer } = yield* Effect.promise(
-                () => import("./runtime/panel/user-view.js"),
-              );
-              yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
-                Effect.provide(baseAndEnv),
-              );
-            }).pipe(Effect.ignore),
-            entryScope,
-          ),
-        );
-      });
-    void arriving(() => whenArrived().then(landFragment));
-    if (offlineInteractive) {
-      landFragment();
-      void landArrival(async () => {});
-      document.dispatchEvent(new Event(PRESENTATION));
-      return;
-    }
-    paintKeys();
-    repaint();
-    app.overlay?.flushLayout();
-    landFragment();
-    // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
-    // interaction, after the landing's synchronous part, rather than after an editor
-    // the landing waits for: awaited first, a margin map presented its authored spans.
-    const pendingArrival = deferredArrival(
-      restoration ? arrive(restoration, landArrival) : landArrival(async () => {}),
-    );
-    document.dispatchEvent(new Event(PRESENTATION));
-    await pendingArrival;
-    if (arrival.showsUpdatedNotice(runtime.currentRevision))
-      getService(Notifications).notice(`Updated to ${runtime.currentLabel}`, {
-        background: true,
-      });
-  }
-
-  // The served source comes in as an argument: boot's closures share one scope, so one
-  // that named it would hold it, and every node a revision has since removed, for as
-  // long as the page stands.
-  async function startPage(captured                        ) {
-    // Measure any sticky page header before widget modules fetch so workspace views
-    // fill the exact remaining viewport height from first paint.
-    readDocumentHeaders();
-    const [upgraded] = await Promise.all([
-      upgradeWidgets({
-        initialDocument: captured,
-        buildReactionBar: () =>
-          offlineInteractive
-            ? undefined
-            : reactions.buildReactBar({
-                withdrawReaction: app.withdraw,
-                postReaction: app.post,
-              }),
-        afterScripts: reapplyCarry,
-      }),
-      offlineInteractive
-        ? Promise.resolve()
-        : loadIcon().catch((error) =>
-            getService(LayerClient).reportPageError(error, "tab icon failed to load"),
-          ),
-    ]);
-    if (!upgraded) return;
-    // Read native document layout and subscribe annotations to its later changes.
-    openDocumentLayout({
-      onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
+    // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
+    // (prepaint.js) and never presents, though a later state answer asks it to. A page
+    // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past
+    // them afterwards, and presented, it would pass for a page whose widgets work.
+    let startupFailed = false;
+    window.addEventListener("lf-startup-failed", () => (startupFailed = true), {
+      once: true,
     });
+
+    // The document's arrival kind and initial URL, read before widgets add display
+    // fragments or startup normalizes initial focus.
+    const navigationKind = readNavigationKind();
+    const arrivalUrl = new URL(location.href);
+
     if (!offlineInteractive) {
-      items.buildBulkAnswers();
-      repaint();
+      restoreUserView({ setDesignMode: designMode.setActive });
+      restoreAnnotations();
+      restoreThreadsInPanel();
     }
-    announcePageInterface();
-    landFragment();
-    // Comments name the shown document, not the private history still loading. Its
-    // widgets and words are now settled; prepare the anchor-dependent chrome before
-    // opening keyboard capture, so malformed coordinates never become controls.
-    setAnchoringReady(true);
-    try {
-      await app.presentThread();
-      await whenApplicationPresented();
-    } catch (error) {
-      setAnchoringReady(false);
-      throw error;
-    }
-    refuseBareText();
-    markPageUpgraded();
-    // Restoring an editor requires a visible destination. Its placement certifies
-    // drawn content, so it cannot be a prerequisite for revealing the page itself.
-    draftOpened = Boolean(
-      arrival.opensSavedComposer &&
-      recoverComposer() &&
-      responseSurface.openDraft(savedComposer),
+    // The entry's `?thread=` (records/thread/address.js).
+    // The thread view standing open: the panel's, else a margin card's.
+    const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
+    const openThreadAtom                               = Atom.make((get) => {
+      const panel = get(floatingPanel.shownThreadAtom);
+      if (panel) return { id: panel, reader: "primary"          };
+      const card = cardThreadAtom ? get(cardThreadAtom) : null;
+      return card ? { id: card, reader: "card"          } : null;
+    });
+    const threadAddress = createThreadAddress({
+      shown: openThreadAtom,
+      putAway: (list, from, intent) => {
+        app.overlay?.threadPreview.close();
+        return floatingPanel.putThreadAway(list, from, intent);
+      },
+      openPageThread: (id, options) =>
+        app.threadDestinations.openPageThread(id, options),
+    });
+    mountHistory({
+      followFragment: anchorTravel.followFragment,
+      returnToFragment: anchorTravel.returnToFragment,
+      view: entryView,
+      thread: {
+        claim: threadAddress.claim,
+        open: () => documentRuntime.registry.get(openThreadAtom),
+        focusTarget: (id, part) =>
+          app.threadDestinations.threadFocusTarget(id, { part }),
+        name: threadAddress.name,
+      },
+      list: () => floatingPanel.listShown(),
+      // A draft's box opens where the user stands, as the walk or Resume writing opened it,
+      // with the user on the box, in its words or on a control inside it.
+      draft: (key, intent) =>
+        key.box && !key.control
+          ? writingResume.showDraft(key.draft, { travel: false, intent })
+          : writingResume.resumeDraft(key.draft, {
+              travel: false,
+              intent,
+              ...(key.caret && { caret: key.caret }),
+              ...(key.control && { control: key.control }),
+            }),
+      controls: version.captureControls,
+    });
+    // The document's one arrival (records/document-arrival.js; records/history.js,
+    // `beginArrival`), whose intent every route it starts runs under, and which the handoff
+    // of a reload Leaf asked for joins (features/version.js, `installArrival`).
+    const restoration = offlineInteractive ? null : beginArrival(navigationKind);
+    const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
+    let draftOpened = false;
+    const landAutofocus = () => {
+      let host                 = null;
+      for (const candidate of document.querySelectorAll("[autofocus]")) {
+        if (!inChrome(candidate) && drawn(candidate)) {
+          host = candidate;
+          break;
+        }
+      }
+      if (!host) return;
+      const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
+      if (focused(readAtom) !== target) focusDestination(target, "move");
+    };
+    const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival(
+      {
+        offline: offlineInteractive,
+        navigation: navigationKind,
+        restoration,
+        url: arrivalUrl,
+        intent: arrivalIntent,
+        threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+        landAutofocus,
+        releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
+        wasDraftOpened: () => draftOpened,
+      },
     );
-    if (draftOpened) {
-      await app.presentThread();
-      await responseSurface.fabPositioned();
-    }
-    anchorControls.publishVisualActions();
-    responseSurface.updateFab();
-    paintKeys();
-    getService(StateFeed).startFeed(presentPage, initialStateRead);
-  }
+    const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
+    threadAddress.followOpenThread();
+    const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
+    // The arrival holds its work until it has run (records/history.js, `run`).
+    const arriving = (work                            ) =>
+      restoration ? restoration.run(work) : work();
+    if (threadArrive) void arriving(() => afterPresentation(threadArrive));
 
-  return startPage(initialDocument);
+    async function presentPage() {
+      // Saved state gates state-dependent interaction, not the commenting interface.
+      const presentable = () =>
+        applicationState.peek().phase !== "waiting" &&
+        !pagePresented() &&
+        !startupFailed;
+      if (!presentable()) return;
+      await whenApplicationPresented();
+      if (!presentable()) return;
+      markPagePresented();
+      // Optional author context begins after the presented frame. It neither imports
+      // checks nor takes geometry on the path that gives the reader the page.
+      if (!offlineInteractive)
+        nextFrame(() => {
+          Effect.runFork(
+            Effect.forkIn(
+              Effect.gen(function* () {
+                const { userViewLayer } = yield* Effect.promise(
+                  () => import("./runtime/panel/user-view.js"),
+                );
+                yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
+                  Effect.provide(baseAndEnv),
+                );
+              }).pipe(Effect.ignore),
+              entryScope,
+            ),
+          );
+        });
+      void arriving(() => whenArrived().then(landFragment));
+      if (offlineInteractive) {
+        landFragment();
+        void landArrival(async () => {});
+        document.dispatchEvent(new Event(PRESENTATION));
+        return;
+      }
+      paintKeys();
+      repaint();
+      app.overlay?.flushLayout();
+      landFragment();
+      // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
+      // interaction, after the landing's synchronous part, rather than after an editor
+      // the landing waits for: awaited first, a margin map presented its authored spans.
+      const pendingArrival = deferredArrival(
+        restoration ? arrive(restoration, landArrival) : landArrival(async () => {}),
+      );
+      document.dispatchEvent(new Event(PRESENTATION));
+      await pendingArrival;
+      if (arrival.showsUpdatedNotice(runtime.currentRevision))
+        getService(Notifications).notice(`Updated to ${runtime.currentLabel}`, {
+          background: true,
+        });
+    }
+
+    // The served source comes in as an argument: boot's closures share one scope, so one
+    // that named it would hold it, and every node a revision has since removed, for as
+    // long as the page stands.
+    async function startPage(captured                        ) {
+      // Measure any sticky page header before widget modules fetch so workspace views
+      // fill the exact remaining viewport height from first paint.
+      readDocumentHeaders();
+      const [upgraded] = await Promise.all([
+        upgradeWidgets({
+          initialDocument: captured,
+          buildReactionBar: () =>
+            offlineInteractive
+              ? undefined
+              : reactions.buildReactBar({
+                  withdrawReaction: app.withdraw,
+                  postReaction: app.post,
+                }),
+          afterScripts: reapplyCarry,
+        }),
+        offlineInteractive
+          ? Promise.resolve()
+          : loadIcon().catch((error) =>
+              layerClient.reportPageError(error, "tab icon failed to load"),
+            ),
+      ]);
+      if (!upgraded) return;
+      // Read native document layout and subscribe annotations to its later changes.
+      openDocumentLayout({
+        onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
+      });
+      if (!offlineInteractive) {
+        items.buildBulkAnswers();
+        repaint();
+      }
+      announcePageInterface();
+      landFragment();
+      // Comments name the shown document, not the private history still loading. Its
+      // widgets and words are now settled; prepare the anchor-dependent chrome before
+      // opening keyboard capture, so malformed coordinates never become controls.
+      setAnchoringReady(true);
+      try {
+        await app.presentThread();
+        await whenApplicationPresented();
+      } catch (error) {
+        setAnchoringReady(false);
+        throw error;
+      }
+      refuseBareText();
+      markPageUpgraded();
+      // Restoring an editor requires a visible destination. Its placement certifies
+      // drawn content, so it cannot be a prerequisite for revealing the page itself.
+      draftOpened = Boolean(
+        arrival.opensSavedComposer &&
+        recoverComposer() &&
+        responseSurface.openDraft(savedComposer),
+      );
+      if (draftOpened) {
+        await app.presentThread();
+        await responseSurface.fabPositioned();
+      }
+      anchorControls.publishVisualActions();
+      responseSurface.updateFab();
+      paintKeys();
+      getService(StateFeed).startFeed(presentPage, initialStateRead);
+    }
+
+    return await startPage(initialDocument);
+  } catch (error) {
+    reportBootFailure(error, layerClient);
+  }
 }
 
-boot().catch((error) => {
-  const reason = `page failed to start: ${error?.message ?? error}`;
-  window.lfDocumentLifetime.whenActive(`start ${reason}`, () => {
-    window.dispatchEvent(
-      new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
-    );
-    try {
-      (startupLayerClient ?? getService(LayerClient)).reportPageError(
-        error,
-        "page failed to start",
-      );
-    } catch {
-      if (typeof reportError === "function") reportError(error);
-    }
-    applicationState.setReach({ reach: "broken" });
-  });
-});
+boot().catch((error) => reportBootFailure(error));

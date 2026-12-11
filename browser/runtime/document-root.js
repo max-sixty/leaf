@@ -24,6 +24,7 @@ import {
   Context,
   Effect,
   Exit,
+  Fiber,
   Html,
   Layer,
   Mount,
@@ -51,7 +52,7 @@ import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
-import { openDocumentLayer, runScopedExit } from "./base/document-context.js";
+import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
@@ -234,14 +235,17 @@ export async function acquireEnvironment                        (
   loadLayer                                                                        ,
   onError                          ,
 )                                       {
-  const exit = await runScopedExit(
-    scope,
-    Effect.gen(function* () {
-      const layer = yield* loadLayer;
-      return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
-        Effect.provide(coreContext),
-      );
-    }),
+  const exit = await Effect.runPromise(
+    Effect.forkIn(
+      Effect.gen(function* () {
+        const layer = yield* loadLayer;
+        return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
+          Effect.provide(coreContext),
+        );
+      }),
+      scope,
+      { startImmediately: true },
+    ).pipe(Effect.flatMap(Fiber.await)),
   );
   if (Exit.isSuccess(exit)) return exit.value;
   if (Cause.hasInterruptsOnly(exit.cause)) return null;
@@ -260,7 +264,7 @@ export async function mountDocument   (
   const parsed = document.body;
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
-    const { context: docContext } = openDocumentLayer(
+    const docContext = openDocumentLayer(
       document,
       reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
       scope,

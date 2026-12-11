@@ -52,7 +52,10 @@ test("a cached registry from the previous release doesn't reload the page", asyn
   );
   const { prepareDocument } = await import("/runtime/records/widget-loader.js");
   // A document with no authored root stops preparation just past the registry.
-  await assert.rejects(prepareDocument({ source: null }), /no authored root/);
+  await assert.rejects(
+    prepareDocument({ source: null }, layerClient),
+    /no authored root/,
+  );
   assert.equal(reload.mock.callCount(), 0);
 });
 

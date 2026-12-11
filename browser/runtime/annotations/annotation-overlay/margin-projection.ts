@@ -89,6 +89,7 @@ import {
   mountMarginLayer,
   registerMarginRow,
   standsWithheld,
+  THREAD_CARD,
   unregisterMarginRow,
 } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -324,7 +325,7 @@ export function createMarginProjection({
   });
   // At the window's edge, toward a comment box holding the caret that a scroll carried away.
   createWritingBeacon();
-  const preview = card.element;
+  const preview = () => card.element;
   const previewOpen = card.isOpen;
   let selectedReadingCarriers: Set<HTMLElement> = new Set();
   const readingMarginEntries: Map<string, ReadingNode> = new Map();
@@ -448,7 +449,7 @@ export function createMarginProjection({
   // focus when the surface closes.
   const inRetainedContext = (node: EventTarget | null) =>
     node instanceof Element &&
-    (Boolean(nativeLayerHolding(node)) || under(node, preview));
+    (Boolean(nativeLayerHolding(node)) || under(node, preview()));
   function readingMarginEntry(entry: Entry, kind: ContributionKind) {
     const marker = hosts.get(entry.key)?.marker;
     if (marker && !marker.hidden && primaryReading(entry)?.kind === kind) return marker;
@@ -476,7 +477,7 @@ export function createMarginProjection({
   // always was.
   function syncReadingRelation(control: Element, choice: Choice | null | undefined) {
     if (choice?.kind === "comment") {
-      keeps(control, "aria-controls", preview.id);
+      keeps(control, "aria-controls", preview()?.id ?? THREAD_CARD);
       keeps(control, "aria-expanded", card.opener(readAtom) === control);
       return;
     }
@@ -1013,7 +1014,7 @@ export function createMarginProjection({
         null)
       : null;
     const at = focused(readAtom);
-    const prevPosture: FocusPosture = currentLocationIn(readAtom, preview)
+    const prevPosture: FocusPosture = currentLocationIn(readAtom, preview())
       ? "in-card"
       : transferThreadFocus || (prevOpener !== null && at === prevOpener)
         ? "on-opener"
@@ -1307,7 +1308,7 @@ export function createMarginProjection({
     const selected = card.selection(readAtom);
     const source =
       marker ??
-      (selected && (renderedUnder(active, preview) || previewOpen()) && !onTarget
+      (selected && (renderedUnder(active, preview()) || previewOpen()) && !onTarget
         ? hosts.get(selected.entry.key)
         : null);
     const entry = pageInventory().find(
@@ -1465,7 +1466,8 @@ export function createMarginProjection({
   function closePreview(land: (control?: Element | null) => unknown = () => letGo()) {
     const button = card.opener(readAtom);
     const at = focused(readAtom);
-    const heldInside = currentLocationIn(readAtom, preview) && !carryingThreadPlace(at);
+    const heldInside =
+      currentLocationIn(readAtom, preview()) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
   // Hand the open card's thread to its non-card destination (the floating panel as last
@@ -1542,7 +1544,7 @@ export function createMarginProjection({
   // The target a close from inside the card lands beside, where it is still drawn.
   const besideTarget = () => {
     const target = targetFor(card.selection(readAtom)?.entry);
-    return currentLocationIn(readAtom, preview) &&
+    return currentLocationIn(readAtom, preview()) &&
       target?.isConnected &&
       target.checkVisibility()
       ? target
@@ -1561,12 +1563,12 @@ export function createMarginProjection({
       !selected ||
       (atFocus &&
         !nowhere &&
-        !renderedUnder(active, preview) &&
+        !renderedUnder(active, preview()) &&
         !(selectedControl && host?.contains(selectedControl)))
     )
       return null;
     return {
-      root: preview,
+      root: preview()!,
       title: "dismiss thread",
       // Where it lands turns on whether a level of the user's own stands under it. A
       // cluster they unfolded themselves is that level, and it folds the moment focus
@@ -1782,7 +1784,7 @@ export function createMarginProjection({
   const threadIdOf = (choice: ThreadChoice) => choice.items[0].thread.id;
   // The thread a margin entry stands for, the one its card shows first, or null.
   const entryThread = (node: Element | null) => {
-    if (under(node, preview) && previewOpen()) {
+    if (under(node, preview()) && previewOpen()) {
       const selected = card.selection(readAtom);
       if (selected) return selected.threadId;
     }
@@ -1892,7 +1894,7 @@ export function createMarginProjection({
     if (
       !active ||
       active === document.body ||
-      renderedUnder(active, preview) ||
+      renderedUnder(active, preview()) ||
       designModeActive()
     )
       return;
@@ -1924,9 +1926,9 @@ export function createMarginProjection({
     // comment, so only a press inside the card retains its current location.
     const selected = card.selection(readAtom);
     const currentTargets = pointerModeActive()
-      ? [preview]
+      ? [preview()]
       : [
-          preview,
+          preview(),
           selected ? hosts.get(selected.entry.key) : null,
           targetFor(card.selection(readAtom)?.entry),
         ];
@@ -1944,7 +1946,7 @@ export function createMarginProjection({
   declareSide((get, node) => {
     const projected = marginTargetAt(node);
     if (projected) return projected;
-    if (under(node, preview)) return targetFor(card.selection(get)?.entry);
+    if (under(node, preview())) return targetFor(card.selection(get)?.entry);
     return null;
   });
   // A live revision may replace the browser document, and DOM identity cannot carry a
@@ -1973,7 +1975,7 @@ export function createMarginProjection({
             }
           : null,
       // Where the user is in the card, by the key history names it by (records/carry.js).
-      focus: under(active, preview)
+      focus: under(active, preview())
         ? { kind: "preview", key: focusKey(active) }
         : control && host?.contains(control)
           ? {

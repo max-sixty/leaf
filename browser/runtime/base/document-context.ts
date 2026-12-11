@@ -16,6 +16,7 @@ export type DocumentEntry = {
   readonly scope: Scope.Closeable;
   readonly memoMap: Layer.MemoMap;
   context: DocumentContext;
+  sampleRuntime?: Effect.Effect<unknown>;
 };
 
 // One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
@@ -91,84 +92,28 @@ export const captureDocumentEntry = (doc: Document): DocumentEntry | null => {
   return isEntryOpen(entry) ? entry : null;
 };
 
-/** Open or extend `doc`'s single composition-root Scope with `layer` before mounting.
- *  Reuses `scope` when supplied or when `doc` already holds that open entry Scope. */
+/** Open `doc`'s single composition-root Scope with `layer` before mounting. */
 export function openDocumentLayer<A, R = never>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
-  scope?: Scope.Closeable,
-  memoMap?: Layer.MemoMap,
-): {
-  readonly entry: DocumentEntry;
-  readonly scope: Scope.Closeable;
-  readonly context: Context.Context<
-    AtomRegistry.AtomRegistry | Scheduler.Scheduler | A
-  >;
-} {
-  const active = documentEntries.get(doc);
-  const owned =
-    isEntryOpen(active) && (!scope || active.scope === scope) ? active : null;
-  const targetScope = owned?.scope ?? scope ?? Scope.makeUnsafe();
-  if (targetScope.state._tag === "Closed")
+  scope: Scope.Closeable,
+  memoMap: Layer.MemoMap,
+): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A> {
+  if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
-  const targetMemo = owned?.memoMap ?? memoMap ?? Layer.makeMemoMapUnsafe();
-  const base = owned ? Layer.succeedContext(owned.context) : baseDocumentLayer(doc);
   const built = Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
-        Layer.provideMerge(base as Layer.Layer<AtomRegistry.AtomRegistry | R>),
+        Layer.provideMerge(
+          baseDocumentLayer(doc) as Layer.Layer<AtomRegistry.AtomRegistry | R>,
+        ),
       ),
-      targetMemo,
-      targetScope,
+      memoMap,
+      scope,
     ),
-  );
-  const next = built as Context.Context<
-    AtomRegistry.AtomRegistry | Scheduler.Scheduler | A
-  >;
-  if (owned) {
-    owned.context = next;
-    return { entry: owned, scope: owned.scope, context: next };
-  }
-  const entry = createEntry(doc, targetScope, next, targetMemo);
-  return { entry, scope: entry.scope, context: next };
-}
-
-/** Run `effect` inside a fiber owned by `scope`, returning its `Exit` so closing the
- *  scope interrupts any pending work instead of running continuations against it. */
-export function runScopedExit<A, E = never>(
-  scope: Scope.Scope,
-  effect: Effect.Effect<A, E>,
-): Promise<Exit.Exit<A, E>> {
-  const fiber = Effect.runSync(Effect.forkIn(effect, scope));
-  return new Promise((resolve) => fiber.addObserver(resolve));
-}
-
-/** Synchronously run `effect` inside a fiber owned by `entry.scope`, returning its
- *  `Exit` or `undefined` if `entry` is absent or closing. */
-export function runInDocumentEntry<A, E = never>(
-  entry: DocumentEntry | null | undefined,
-  effect: Effect.Effect<A, E>,
-): Exit.Exit<A, E> | undefined {
-  if (!entry) return undefined;
-  return Effect.runSync(
-    Effect.forkIn(effect, entry.scope, { startImmediately: true }),
-  ).pollUnsafe();
-}
-
-/** Build a lazily loaded Layer under a captured `DocumentEntry` without creating an
- *  orphan scope or touching a later root if the captured entry closed or is closing. */
-export function buildInDocumentEntry<A, R = never>(
-  entry: DocumentEntry | null | undefined,
-  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
-): Context.Context<A> | null {
-  if (!entry) return null;
-  const exit = runInDocumentEntry(
-    entry,
-    Layer.buildWithMemoMap(layer, entry.memoMap, entry.scope).pipe(
-      Effect.provide(entry.context as Context.Context<AtomRegistry.AtomRegistry | R>),
-    ),
-  );
-  return exit && Exit.isSuccess(exit) ? exit.value : null;
+  ) as Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A>;
+  createEntry(doc, scope, built, memoMap);
+  return built;
 }
 
 /** Merge a Layer into `doc`'s shared context for tests and inspection harnesses. */

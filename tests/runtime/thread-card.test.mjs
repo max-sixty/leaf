@@ -258,9 +258,10 @@ const previewThread = (id, attempt = id) => ({
   workflows: [],
 });
 
-test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
+test("a thread preview registers its keyboard routes before any conversation is selected", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
@@ -277,10 +278,18 @@ test("a thread preview registers its keyboard routes before any conversation is 
     openInPanel() {},
     onClose() {},
   });
+  assert.equal(preview.element, null);
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(readAtom), null);
   assert.equal(Atom.isWritable(preview.shownThreadAtom), false);
   assert.equal(documentRuntime.registry.get(preview.shownThreadAtom), null);
+  chromeRoot.append(chromeForeground);
+  preview.mount(() => {});
+  t.after(() => {
+    preview.element?.remove();
+    chromeForeground.remove();
+    chromeRoot.replaceChildren();
+  });
   assert.deepEqual(
     commandDeclarationsWithin(preview.element).flatMap(({ scope }) =>
       scope.rows.map(({ id }) => id),
@@ -292,6 +301,7 @@ test("a thread preview registers its keyboard routes before any conversation is 
 test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
@@ -310,6 +320,8 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
     openInPanel() {},
     onClose() {},
   });
+  chromeRoot.append(chromeForeground);
+  preview.mount(() => {});
   const seen = [];
   const stop = documentRuntime.registry.subscribe(preview.shownThreadAtom, (id) => {
     seen.push(id);
@@ -317,7 +329,9 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
   t.after(() => {
     stop();
     preview.close();
-    preview.element.remove();
+    preview.element?.remove();
+    chromeForeground.remove();
+    chromeRoot.replaceChildren();
     control.remove();
   });
 
@@ -354,6 +368,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -385,6 +400,8 @@ test("what the card shows follows it as it opens, hangs from another control and
     openInPanel() {},
     onClose() {},
   });
+  chromeRoot.append(chromeForeground);
+  preview.mount(() => {});
   const controls = [];
   const stop = documentRuntime.registry.subscribe(
     Atom.make((get) => preview.opener(get)),
@@ -394,7 +411,9 @@ test("what the card shows follows it as it opens, hangs from another control and
   t.after(() => {
     stop();
     preview.close();
-    preview.element.remove();
+    preview.element?.remove();
+    chromeForeground.remove();
+    chromeRoot.replaceChildren();
     first.remove();
     second.remove();
   });
@@ -410,6 +429,7 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -440,6 +460,8 @@ test("the entry under an opening card offers the step into it", async (t) => {
     openInPanel() {},
     onClose() {},
   });
+  chromeRoot.append(chromeForeground);
+  preview.mount(() => {});
   // The margin holds the card beside its entries.
   document.body.append(preview.element);
   const [enter] = preview.openerKeys;
@@ -452,7 +474,9 @@ test("the entry under an opening card offers the step into it", async (t) => {
   t.after(() => {
     stop();
     preview.close();
-    preview.element.remove();
+    preview.element?.remove();
+    chromeForeground.remove();
+    chromeRoot.replaceChildren();
     control.remove();
   });
   focusDestination(control, "move");
@@ -470,6 +494,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -501,6 +526,8 @@ test("a card opened again as the last one fades offers the step into it once sho
     openInPanel() {},
     onClose() {},
   });
+  chromeRoot.append(chromeForeground);
+  preview.mount(() => {});
   document.body.append(preview.element);
   const [enter] = preview.openerKeys;
   const offered = [];
@@ -520,7 +547,9 @@ test("a card opened again as the last one fades offers the step into it once sho
     faded();
     stop();
     preview.close();
-    preview.element.remove();
+    preview.element?.remove();
+    chromeForeground.remove();
+    chromeRoot.replaceChildren();
     control.remove();
   });
   focusDestination(control, "move");

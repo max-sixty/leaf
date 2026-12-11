@@ -353,16 +353,19 @@ function adopt(
     const text = retiredOpening ? mine.text : bothWords(record.text, mine.text);
     const held = bothWords(record.held, mine.held);
     if (text !== record.text || held !== (record.held ?? "")) {
-      draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
-      stageDraft(
-        ctx,
-        createDraftRecord(
+      draftCache.set(ctx, {
+        ...copy,
+        record: createDraftRecord(
           ctx,
           text,
           mine.payload ?? (retiredOpening ? undefined : record.payload),
           held || null,
         ),
-      );
+        stored: record.attempt,
+        store,
+        version,
+        durable: false,
+      });
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
       return true;
@@ -698,15 +701,8 @@ function heardWrite(
   const takesNewReply =
     held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
   if (!own || (settled && held && (copy.record === sent || takesNewReply))) {
-    const changed = adopt(
-      ctx,
-      held,
-      store,
-      record?.version ?? version,
-      settled ? sent : undefined,
-    );
-    flushWrites();
-    if (changed) tellRecord(ctx);
+    if (adopt(ctx, held, store, record?.version ?? version, settled ? sent : undefined))
+      tellRecord(ctx);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
@@ -870,7 +866,7 @@ export const readActiveDraft = (get          , ctx        ) => {
 // not end its editor's lifetime: refusal still owes those words that same editor.
 export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
-const stageDraft = (ctx        , record             ) => {
+const keepDraft = (ctx        , record             ) => {
   const copy = draftCache.get(ctx);
   draftCache.set(ctx, {
     record,
@@ -880,9 +876,6 @@ const stageDraft = (ctx        , record             ) => {
     durable: false,
     ours: copy?.ours ?? new Set(),
   });
-};
-const keepDraft = (ctx        , record             ) => {
-  stageDraft(ctx, record);
   getService(Drafts).writeDraft(ctx);
 };
 // Every settlement is an ownership claim, whether it follows Send, Cancel or a widget
@@ -904,7 +897,7 @@ const createDraftRecord = (
   ctx        ,
   text        ,
   payload               ,
-  held                            = carriedHeld(ctx),
+  held                ,
 )              => {
   const previous = rawDraftRecord(ctx);
   const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;

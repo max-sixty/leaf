@@ -104,7 +104,7 @@ import {
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import { runInDocumentEntry,                    } from "../base/document-context.js";
+
 
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -1084,20 +1084,18 @@ export class SampleRuntime extends Context.Service
   );
 }
 
-const sampleByEntry = new WeakMap                                                    ();
-
-/** Provide `SampleRuntime` under `entry`'s root on first lazy sample mount. */
+/** Cached `SampleRuntime` Effect owned directly by `entry`, sharing one build and
+ *  finalizer across repeated lookups under `entry.scope`. */
 export function ensureSampleRuntime(
-  entry                                  ,
-)                       {
-  if (!entry) throw new Error("Cannot mount sample on a closed document");
-  let cached = sampleByEntry.get(entry);
-  if (!cached) {
-    cached = Effect.runSync(
-      Effect.cached(
-        Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
-          Effect.provide(
-            entry.context
+  entry               ,
+)                                      {
+  return Effect.suspend(() => {
+    if (entry.sampleRuntime)
+      return entry.sampleRuntime                                       ;
+    return Effect.cached(
+      Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
+        Effect.provide(
+          entry.context
 
 
 
@@ -1105,16 +1103,15 @@ export function ensureSampleRuntime(
 
 
 
-             ,
-          ),
-          Effect.map((ctx) => Context.get(ctx, SampleRuntime)),
+           ,
         ),
+        Effect.map((ctx) => Context.get(ctx, SampleRuntime)),
       ),
+    ).pipe(
+      Effect.flatMap((cached) => {
+        entry.sampleRuntime = cached;
+        return cached;
+      }),
     );
-    sampleByEntry.set(entry, cached);
-  }
-  const exit = runInDocumentEntry(entry, cached);
-  if (!exit || Exit.isFailure(exit))
-    throw new Error("Cannot mount sample on a closed document");
-  return exit.value;
+  });
 }

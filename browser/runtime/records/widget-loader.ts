@@ -91,7 +91,7 @@ export type InitialSource = {
  *  captured template source, and prepare Markdown/shadow dependencies before mount. */
 export async function prepareDocument(
   captured: InitialSource,
-  layerClient: LayerClientService = getService(LayerClient),
+  layerClient: LayerClientService,
 ) {
   const response = await fetch(registryUrl());
   if (!response.ok)

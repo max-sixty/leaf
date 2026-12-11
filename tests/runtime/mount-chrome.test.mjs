@@ -10,11 +10,13 @@ import {
   Atom,
   AtomRegistry,
   BrowserHost,
+  Cause,
   Command,
   Component,
   Context,
   Effect,
   Exit,
+  Fiber,
   Html,
   HtmlCommand,
   Layer,
@@ -1005,7 +1007,9 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
 
   assert.equal(getService(ProbeRootService).alive(), true);
   // Install a lazy Layer after mount (production ensureSampleRuntime path).
-  const sampleRuntime = ensureSampleRuntime(captureDocumentEntry(document));
+  const entry = captureDocumentEntry(document);
+  assert.ok(entry);
+  const sampleRuntime = await Effect.runPromise(ensureSampleRuntime(entry));
   assert.equal(typeof sampleRuntime.mountSample, "function");
 
   await closeDocument();
@@ -1103,8 +1107,7 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
 });
 
 test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
-  const { buildInDocumentEntry, captureDocumentEntry } =
-    await import("/runtime/base/document-context.js");
+  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
   const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
   let closeA = () => Promise.resolve();
@@ -1148,28 +1151,18 @@ test("deferred document-entry work rejects after root close without creating an 
     (error) => ({ ok: false, error }),
   );
 
-  let deferredBuilds = 0;
-  class ProbeDeferredService extends Context.Service()("leaf/TestProbeDeferred") {}
-  const deferredLayer = Layer.effect(
-    ProbeDeferredService,
-    Effect.sync(() => {
-      deferredBuilds += 1;
-      return { tag: "deferred" };
-    }),
-  );
-
   await closeA();
   closeA = () => Promise.resolve();
 
-  // After root close with no active document entry, sample/deferred acquisition fails
-  // cleanly rather than creating a bare fallback entry missing DocumentConfig.
+  // After root close with no active document entry, sample acquisition inside entryA.scope
+  // interrupts cleanly rather than creating a bare fallback entry missing DocumentConfig.
   assert.equal(captureDocumentEntry(document), null);
-  assert.equal(buildInDocumentEntry(entryA, deferredLayer), null);
-  assert.throws(
-    () => ensureSampleRuntime(entryA),
-    /Cannot mount sample on a closed document/,
+  const closedExit = await Effect.runPromise(
+    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+      Effect.flatMap(Fiber.await),
+    ),
   );
-  assert.equal(deferredBuilds, 0);
+  assert.ok(Exit.isFailure(closedExit) && Cause.hasInterruptsOnly(closedExit.cause));
 
   // Even after a later root B opens, deferred work bound to entryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
@@ -1178,28 +1171,35 @@ test("deferred document-entry work rejects after root close without creating an 
   const entryB = captureDocumentEntry(document);
   assert.ok(entryB);
   assert.notEqual(entryB, entryA);
-  assert.equal(buildInDocumentEntry(entryA, deferredLayer), null);
-  assert.equal(deferredBuilds, 0);
+  const staleExit = await Effect.runPromise(
+    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+      Effect.flatMap(Fiber.await),
+    ),
+  );
+  assert.ok(Exit.isFailure(staleExit) && Cause.hasInterruptsOnly(staleExit.cause));
 
   const sampleOutcome = await settledSample;
   assert.equal(sampleOutcome.ok, false);
   assert.match(sampleOutcome.error.message, /Cannot mount sample on a closed document/);
   assert.equal(fetchedUrls.filter((url) => url.includes("/api/samples")).length, 0);
 
-  // Lazy layers built against the active root entry memoize once on entry.memoMap.
-  const firstDeferred = buildInDocumentEntry(entryB, deferredLayer);
-  const secondDeferred = buildInDocumentEntry(entryB, deferredLayer);
-  assert.ok(firstDeferred);
-  assert.equal(
-    Context.get(firstDeferred, ProbeDeferredService),
-    Context.get(secondDeferred, ProbeDeferredService),
+  // SampleRuntime acquisition caches on entryB without retaining duplicate finalizers.
+  const sampleB = await Effect.runPromise(
+    Effect.forkIn(ensureSampleRuntime(entryB), entryB.scope).pipe(
+      Effect.flatMap(Fiber.await),
+    ),
   );
-  assert.equal(deferredBuilds, 1);
-  const sampleB = ensureSampleRuntime(entryB);
+  assert.ok(Exit.isSuccess(sampleB));
   const finalizersAfterFirst =
     entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
   for (let i = 0; i < 100; i += 1) {
-    assert.equal(ensureSampleRuntime(entryB), sampleB);
+    const again = await Effect.runPromise(
+      Effect.forkIn(ensureSampleRuntime(entryB), entryB.scope).pipe(
+        Effect.flatMap(Fiber.await),
+      ),
+    );
+    assert.ok(Exit.isSuccess(again));
+    assert.equal(again.value, sampleB.value);
   }
   const finalizersAfterHundred =
     entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
@@ -1443,10 +1443,10 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   assert.equal(getService(ServiceB).id, "B");
 });
 
-test("closing-in-progress root entry rejects deferred work before finalizers finish", async (t) => {
-  const { buildInDocumentEntry, captureDocumentEntry } =
-    await import("/runtime/base/document-context.js");
+test("closing-in-progress root entry rejects overlapping mountSample before registering the frame", async (t) => {
+  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
   let closeA = () => Promise.resolve();
   const releaseFinalizer = Promise.withResolvers();
   t.after(async () => {
@@ -1455,7 +1455,11 @@ test("closing-in-progress root entry rejects deferred work before finalizers fin
     if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
-  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const fetchedUrls = [];
+  t.mock.method(globalThis, "fetch", async (input) => {
+    fetchedUrls.push(String(input));
+    return new Response(null, { status: 204 });
+  });
 
   const canonical = document.createElement("link");
   canonical.rel = "canonical";
@@ -1471,14 +1475,16 @@ test("closing-in-progress root entry rejects deferred work before finalizers fin
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  class ClosingProbe extends Context.Service()("leaf/TestClosingProbe") {}
-  const probeLayer = Layer.succeed(ClosingProbe, { ok: true });
-
   closeA = await mountDocument(coreServicesLayer);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
-  // Register a later blocking finalizer on entryA.scope (as userViewLayer/SampleRuntime do)
-  // so LIFO teardown suspends before entryA's creation-time finalizer runs.
+  // Pre-seed the cached sample runtime and add a blocking finalizer so teardown holds
+  // entryA.scope in "Closed" while publicMountSample crosses the async import boundary.
+  await Effect.runPromise(
+    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+      Effect.flatMap(Fiber.await),
+    ),
+  );
   Effect.runSync(
     Scope.addFinalizer(
       entryA.scope,
@@ -1486,27 +1492,147 @@ test("closing-in-progress root entry rejects deferred work before finalizers fin
     ),
   );
 
-  // Begin closing without releasing the blocking finalizer yet: Scope state is already "Closed".
+  const overlappingFrame = document.createElement("iframe");
+  const overlapping = publicMountSample(overlappingFrame, {
+    source: "<p>race</p>",
+  }).then(
+    () => ({ ok: true }),
+    (error) => ({ ok: false, error }),
+  );
   const closingPromise = closeA();
   closeA = () => closingPromise;
   try {
     assert.equal(
-      captureDocumentEntry(document) === null,
-      true,
+      captureDocumentEntry(document),
+      null,
       "captureDocumentEntry must return null while root close finalizers are still running",
     );
-    assert.equal(
-      buildInDocumentEntry(entryA, probeLayer) === null,
-      true,
-      "buildInDocumentEntry must return null while root close finalizers are still running",
+    const closingExit = await Effect.runPromise(
+      Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+        Effect.flatMap(Fiber.await),
+      ),
     );
-    const frame = document.createElement("iframe");
+    assert.ok(
+      Exit.isFailure(closingExit) && Cause.hasInterruptsOnly(closingExit.cause),
+    );
+
+    const outcome = await overlapping;
+    assert.equal(outcome.ok, false);
+    assert.match(outcome.error.message, /Cannot mount sample on a closed document/);
+    assert.equal(fetchedUrls.filter((url) => url.includes("/api/samples")).length, 0);
+
+    const lateFrame = document.createElement("iframe");
     await assert.rejects(
-      () => publicMountSample(frame, { source: "<p>teardown</p>" }),
+      () => publicMountSample(lateFrame, { source: "<p>teardown</p>" }),
       /Cannot mount sample on a closed document/,
     );
   } finally {
     releaseFinalizer.resolve();
     await closingPromise;
   }
+});
+
+test("overlay boot publishes documentEntries once and attaches MarginCard under DevTools", async (t) => {
+  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
+  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
+  const { mountApplication } = await import("/runtime/application.js");
+  const annotationRenderer =
+    await import("/runtime/annotations/annotation-overlay/index.js");
+  let closeDocument = () => Promise.resolve();
+  t.after(async () => {
+    await closeDocument();
+    chromeForeground.replaceChildren();
+    chromeRoot.replaceChildren();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/overlay-devtools/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  documentRuntime.registry.set(pageBodyAttributesAtom, {});
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+  ]);
+
+  const registeredNames = [];
+  const devTags = [];
+  const devEnvLayer = Layer.succeedContext(
+    Context.make(MessageLog, {
+      enabled: true,
+      record: (entry) => devTags.push(entry._tag),
+    }).pipe(
+      Context.add(BrowserHost.Controllables, {
+        register: (root) => {
+          registeredNames.push(root.rootName ?? root.name ?? "root");
+          return () => {};
+        },
+      }),
+    ),
+  );
+
+  const scope = Scope.makeUnsafe();
+  const memoMap = Layer.makeMemoMapUnsafe();
+  const coreContext = buildDocumentBaseLayer(
+    document,
+    coreServicesLayer,
+    scope,
+    memoMap,
+  );
+  const envContext = await acquireEnvironment(
+    scope,
+    memoMap,
+    coreContext,
+    Effect.succeed(devEnvLayer),
+    (error) => {
+      throw error;
+    },
+  );
+  assert.ok(envContext);
+
+  const source = document.createElement("body");
+  source.innerHTML = "<p>Body</p>";
+  const fragment = document.createDocumentFragment();
+  fragment.append(...[...source.childNodes]);
+  const app = mountApplication({
+    initialDocument: { source, fragment, scripts: [] },
+    annotationRenderer,
+  });
+
+  // Constructing application + overlay must never publish documentEntries or mount chrome early.
+  assert.equal(captureDocumentEntry(document), null);
+  assert.equal(registeredNames.length, 0);
+  assert.equal(devTags.length, 0);
+
+  const baseAndEnv = Context.merge(coreContext, envContext);
+  closeDocument = await mountDocument(
+    app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
+    scope,
+    memoMap,
+  );
+  const publishedEntry = captureDocumentEntry(document);
+  assert.ok(publishedEntry);
+  assert.equal(registeredNames.length, 1);
+
+  chromeRoot.append(chromeForeground);
+  const chrome = app.mountChrome();
+  chrome.floatingPanel.mount(chromeForeground);
+  app.overlay?.mount();
+
+  assert.equal(captureDocumentEntry(document), publishedEntry);
+  assert.ok(
+    registeredNames.length >= 3,
+    "FloatingPanelView and MarginCard must register under the single DevTools entry",
+  );
+  assert.ok(
+    devTags.filter((tag) => tag === "Mounted").length >= 3,
+    "MarginCard must log Mounted into DevTools",
+  );
 });

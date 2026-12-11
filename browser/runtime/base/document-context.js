@@ -18,6 +18,7 @@ import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 
 
 
+
 // One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
 // Layers) context per document for unported imperative callers (`getService`) and
 // standalone `mountChrome` roots.
@@ -91,84 +92,28 @@ export const captureDocumentEntry = (doc          )                       => {
   return isEntryOpen(entry) ? entry : null;
 };
 
-/** Open or extend `doc`'s single composition-root Scope with `layer` before mounting.
- *  Reuses `scope` when supplied or when `doc` already holds that open entry Scope. */
+/** Open `doc`'s single composition-root Scope with `layer` before mounting. */
 export function openDocumentLayer              (
   doc          ,
   layer                                                      ,
-  scope                  ,
-  memoMap                ,
-)
-
-
-
-
-
-  {
-  const active = documentEntries.get(doc);
-  const owned =
-    isEntryOpen(active) && (!scope || active.scope === scope) ? active : null;
-  const targetScope = owned?.scope ?? scope ?? Scope.makeUnsafe();
-  if (targetScope.state._tag === "Closed")
+  scope                 ,
+  memoMap               ,
+)                                                                       {
+  if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
-  const targetMemo = owned?.memoMap ?? memoMap ?? Layer.makeMemoMapUnsafe();
-  const base = owned ? Layer.succeedContext(owned.context) : baseDocumentLayer(doc);
   const built = Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
-        Layer.provideMerge(base                                              ),
+        Layer.provideMerge(
+          baseDocumentLayer(doc)                                              ,
+        ),
       ),
-      targetMemo,
-      targetScope,
+      memoMap,
+      scope,
     ),
-  );
-  const next = built
-
-   ;
-  if (owned) {
-    owned.context = next;
-    return { entry: owned, scope: owned.scope, context: next };
-  }
-  const entry = createEntry(doc, targetScope, next, targetMemo);
-  return { entry, scope: entry.scope, context: next };
-}
-
-/** Run `effect` inside a fiber owned by `scope`, returning its `Exit` so closing the
- *  scope interrupts any pending work instead of running continuations against it. */
-export function runScopedExit              (
-  scope             ,
-  effect                     ,
-)                           {
-  const fiber = Effect.runSync(Effect.forkIn(effect, scope));
-  return new Promise((resolve) => fiber.addObserver(resolve));
-}
-
-/** Synchronously run `effect` inside a fiber owned by `entry.scope`, returning its
- *  `Exit` or `undefined` if `entry` is absent or closing. */
-export function runInDocumentEntry              (
-  entry                                  ,
-  effect                     ,
-)                              {
-  if (!entry) return undefined;
-  return Effect.runSync(
-    Effect.forkIn(effect, entry.scope, { startImmediately: true }),
-  ).pollUnsafe();
-}
-
-/** Build a lazily loaded Layer under a captured `DocumentEntry` without creating an
- *  orphan scope or touching a later root if the captured entry closed or is closing. */
-export function buildInDocumentEntry              (
-  entry                                  ,
-  layer                                                      ,
-)                            {
-  if (!entry) return null;
-  const exit = runInDocumentEntry(
-    entry,
-    Layer.buildWithMemoMap(layer, entry.memoMap, entry.scope).pipe(
-      Effect.provide(entry.context                                                  ),
-    ),
-  );
-  return exit && Exit.isSuccess(exit) ? exit.value : null;
+  )                                                                        ;
+  createEntry(doc, scope, built, memoMap);
+  return built;
 }
 
 /** Merge a Layer into `doc`'s shared context for tests and inspection harnesses. */

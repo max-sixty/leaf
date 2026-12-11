@@ -41,7 +41,6 @@ import { DocumentConfig,                           runtime } from "../state/cont
 import { applicationState } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp } from "../transport/http.js";
-import { documentContextFor } from "../base/document-context.js";
 import { LiveLeaves } from "./live-leaves.js";
 import { Drafts } from "../records/drafts.js";
 import {
@@ -183,11 +182,7 @@ function readStateEffectWith({
 // startup fault; buffering changes when the network work runs, not what its answer
 // means. Initial presentation waits for this answer, or its bounded offline result.
 export function beginRead(
-  ctx
-
-    = documentContextFor
-
-   (document),
+  ctx                                                                                 ,
 )                        {
   return Effect.runPromise(
     Effect.gen(function* () {

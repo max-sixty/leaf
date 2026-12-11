@@ -17,7 +17,7 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { Layer } = await import("/vendor/effect-ui.js");
-const { getService, provideDocumentLayer } =
+const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { StateApplication } = await import("/runtime/host/state-application.js");
@@ -607,7 +607,7 @@ test("a matching response completes from its held data after a newer admission",
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "initial");
     return response.promise;
   });
-  const reading = beginRead();
+  const reading = beginRead(documentContextFor(document));
   acceptData(newer, ++taken);
   response.resolve(Response.json({ ...earlier, data: { version: "initial" } }));
   const { state: answer } = await reading;
@@ -629,7 +629,7 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
     return Response.json({ ...state("unmoved"), data: { version: "v1" } });
   });
-  const { state: answer } = await beginRead();
+  const { state: answer } = await beginRead(documentContextFor(document));
   assert.deepEqual(answer.data, held);
 });
 
@@ -638,12 +638,22 @@ test("a live server's error is its fault, while a gateway with nothing behind it
   let answer;
   t.mock.method(globalThis, "fetch", async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
-  assert.deepEqual(await beginRead(), { state: null, fault: "projection failed" });
+  assert.deepEqual(await beginRead(documentContextFor(document)), {
+    state: null,
+    fault: "projection failed",
+  });
   answer = new Response("<h1>oops</h1>", { status: 500 });
-  assert.deepEqual(await beginRead(), { state: null, fault: "HTTP 500" });
+  assert.deepEqual(await beginRead(documentContextFor(document)), {
+    state: null,
+    fault: "HTTP 500",
+  });
   for (const status of [401, 502, 503, 504]) {
     answer = new Response("", { status });
-    assert.deepEqual(await beginRead(), { state: null, fault: null }, `HTTP ${status}`);
+    assert.deepEqual(
+      await beginRead(documentContextFor(document)),
+      { state: null, fault: null },
+      `HTTP ${status}`,
+    );
   }
 });
 
@@ -657,9 +667,12 @@ test("a state body lost in transit is no answer, while malformed JSON remains a 
     }),
   );
   t.mock.method(globalThis, "fetch", async () => answer);
-  assert.deepEqual(await beginRead(), { state: null, fault: null });
+  assert.deepEqual(await beginRead(documentContextFor(document)), {
+    state: null,
+    fault: null,
+  });
   answer = new Response("{");
-  const result = await beginRead();
+  const result = await beginRead(documentContextFor(document));
   assert.ok(result.error instanceof SyntaxError);
 });
 

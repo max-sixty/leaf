@@ -91,7 +91,7 @@ export function warmWidgetModules(scope       ) {
  *  captured template source, and prepare Markdown/shadow dependencies before mount. */
 export async function prepareDocument(
   captured               ,
-  layerClient                     = getService(LayerClient),
+  layerClient                    ,
 ) {
   const response = await fetch(registryUrl());
   if (!response.ok)

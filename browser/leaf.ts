@@ -253,6 +253,12 @@ async function boot() {
     });
   }
 
+  document.adoptedStyleSheets = [
+    ...document.adoptedStyleSheets,
+    ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+    marksSheet,
+  ];
+
   // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
   // and form controls stand on first draw) and start preloading its widget modules.
   warmWidgetModules(initialDocument.fragment);
@@ -264,14 +270,7 @@ async function boot() {
     pageSourceAtom,
     buildPageSource(initialDocument.fragment),
   );
-
   if (!offlineInteractive) {
-    document.adoptedStyleSheets = [
-      ...document.adoptedStyleSheets,
-      ...annotationSheets,
-      chromeSheet,
-      marksSheet,
-    ];
     // One permanent home for the chrome's foreground; none of these live descendants is
     // reparented.
     chromeForeground.append(

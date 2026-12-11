@@ -1835,6 +1835,38 @@ def test_code_copy_releases_its_claimed_stop_while_overflow_stays_keyboard_reach
     expect(pre).to_be_focused()
 
 
+# Syntax token ranges inside an element, in document order, with their theme variable
+# and computed highlight colour on each range's holding element.
+_SYNTAX_HIGHLIGHTS = """el => {
+  const found = [];
+  for (const [name, highlight] of CSS.highlights) {
+    if (!name.startsWith('lf-syntax-')) continue;
+    const style = `var(--lf-${name.slice('lf-syntax-'.length)})`;
+    for (const range of highlight) {
+      if (!el.contains(range.startContainer)) continue;
+      const holder = range.startContainer.parentElement;
+      found.push({
+        name,
+        style,
+        text: range.startContainer.data.slice(range.startOffset, range.endOffset),
+        color: getComputedStyle(holder, `::highlight(${name})`).color,
+        fontStyle: getComputedStyle(holder).fontStyle,
+        node: range.startContainer,
+        start: range.startOffset,
+      });
+    }
+  }
+  found.sort((a, b) =>
+    a.node === b.node
+      ? a.start - b.start
+      : a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  );
+  return found.map(({ name, style, text, color, fontStyle }) => ({
+    name, style, text, color, fontStyle,
+  }));
+}"""
+
+
 def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     browser, serve
 ):
@@ -1890,19 +1922,20 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     )
     expect(msg_code).to_have_attribute("data-lf-syntax", "javascript")
     msg_reading = unthemed.evaluate(
-        """() => {
+        f"""() => {{
+          const readHighlights = {_SYNTAX_HIGHLIGHTS};
           const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
           const pre = body.querySelector('pre');
           const s = getComputedStyle(pre);
           const table = body.querySelector('table');
-          return {
+          return {{
             codeBlock: s.getPropertyValue('--lf-code-block').trim(),
             whiteSpace: s.whiteSpace,
             backgroundColor: s.backgroundColor,
-            tokens: pre.querySelectorAll('code span').length,
+            tokens: readHighlights(pre.querySelector('code')).length,
             tableDisplay: getComputedStyle(table).display,
-          };
-        }"""
+          }};
+        }}"""
     )
     assert msg_reading["codeBlock"] == "1", msg_reading
     assert msg_reading["whiteSpace"] == "pre-wrap", msg_reading
@@ -2033,51 +2066,78 @@ def test_code_colouring_keeps_each_blocks_words_and_annotations(
 
     with subtests.test(case="language aliases"):
         for alias, (name, source) in sources.items():
-            tokens = "el => [...el.querySelectorAll('[data-lf-syn]')].map(token => [token.textContent, getComputedStyle(token).color])"
             short = page.locator(f"#{alias} code")
             full = page.locator(f"#{name} code")
             expect(short).to_have_attribute("data-lf-syntax", name)
             assert short.text_content() == full.text_content() == source
-            painted = short.evaluate(tokens)
-            assert len({color for _, color in painted}) > 1
-            assert painted == full.evaluate(tokens)
+            painted = [
+                (token["text"], token["color"])
+                for token in short.evaluate(_SYNTAX_HIGHLIGHTS)
+            ]
+            assert len({color for _, color in painted}) > 1, painted
+            assert painted == [
+                (token["text"], token["color"])
+                for token in full.evaluate(_SYNTAX_HIGHLIGHTS)
+            ]
 
     with subtests.test(case="inline annotations"):
         marked = page.locator("#marked code")
         expect(marked).to_have_attribute("data-lf-syntax", "python")
-        expect(page.locator("#annotation [data-lf-syn]").first).to_be_attached()
-        expect(page.locator("#lines .line [data-lf-syn]").first).to_be_attached()
+        expect(page.locator("#lines code")).to_have_attribute(
+            "data-lf-syntax", "python"
+        )
         expect(page.locator("#target")).to_be_empty()
         assert marked.text_content() == 'def load(path):\n    return "read"'
-        # The string token crosses the mark's end, so both pieces keep its colour.
-        assert marked.evaluate("""code => {
-          const tokens = [...code.querySelectorAll('[data-lf-syn]')];
-          return tokens.some(t => t.textContent === '"rea' && t.style.color === 'var(--lf-syn-string)')
-            && tokens.some(t => t.textContent === 'd"' && t.style.color === 'var(--lf-syn-string)');
-        }""")
-        # A different language repaints Leaf's tokens inside the same annotations.
+        # The string token crosses the mark's end, so both text-node pieces take its highlight.
+        marked_tokens = marked.evaluate(_SYNTAX_HIGHLIGHTS)
+        assert any(
+            t["text"] == '"rea' and t["style"] == "var(--lf-syn-string)"
+            for t in marked_tokens
+        ), marked_tokens
+        assert any(
+            t["text"] == 'd"' and t["style"] == "var(--lf-syn-string)"
+            for t in marked_tokens
+        ), marked_tokens
+        assert page.locator("#lines .line").first.evaluate(_SYNTAX_HIGHLIGHTS)
+        # A different language repaints highlights in place without replacing nodes or text.
         assert page.evaluate("""async () => {
           const {dressCode} = await window.__lfWidgetApi();
           const code = document.querySelector('#marked code');
           const mark = code.querySelector('mark');
           const target = code.querySelector('#target');
-          const previous = [...code.querySelectorAll('[data-lf-syn]')];
+          const markText = mark.firstChild;
+          const rangesIn = () => {
+            const out = [];
+            for (const [name, highlight] of CSS.highlights)
+              if (name.startsWith('lf-syntax-'))
+                for (const range of highlight)
+                  if (code.contains(range.startContainer)) out.push(range);
+            return out;
+          };
+          const previous = rangesIn();
           code.className = 'language-javascript';
           await dressCode(code);
-          const tokens = [...code.querySelectorAll('[data-lf-syn]')];
+          const repainted = rangesIn();
           await dressCode(code);
+          const afterRepeat = rangesIn();
           return code.querySelector('mark') === mark
             && code.querySelector('#target') === target
+            && mark.firstChild === markText
             && mark.textContent === 'f load(path):\\n    return "rea'
             && code.dataset.lfSyntax === 'javascript'
-            && previous.some(t => !code.contains(t))
-            && !code.querySelector('[data-lf-syn] [data-lf-syn]')
-            && tokens.every(t => code.contains(t));
+            && repainted.length > 0
+            && previous.every(r => !repainted.includes(r))
+            && repainted.length === afterRepeat.length
+            && repainted.every((r, i) => r === afterRepeat[i]);
         }""")
-        assert page.locator("#breaks [data-lf-syn]").count() == 0
+        assert page.locator("#breaks code").get_attribute("data-lf-syntax") is None
+        assert page.locator("#breaks code").evaluate(_SYNTAX_HIGHLIGHTS) == []
 
     with subtests.test(case="a block rewritten while it is colored"):
-        expect(page.locator("#later [data-lf-syn]").first).to_be_attached()
+        expect(page.locator("#later code")).to_have_attribute(
+            "data-lf-syntax", "python"
+        )
+        assert page.locator("#later code").evaluate(_SYNTAX_HIGHLIGHTS)
         text = page.evaluate(
             """async () => {
               const {dressCode} = await window.__lfWidgetApi();
@@ -2094,15 +2154,17 @@ def test_code_colouring_keeps_each_blocks_words_and_annotations(
             }"""
         )
         assert text == "new = 2"
+        rewritten_tokens = page.locator("#rewritten code").evaluate(_SYNTAX_HIGHLIGHTS)
+        assert any(t["text"] == "2" for t in rewritten_tokens), rewritten_tokens
+        assert not any(t["text"] == "1" for t in rewritten_tokens), rewritten_tokens
 
 
 @pytest.mark.watch_shifts
 def test_code_is_colored_without_a_word_moving(browser, serve):
-    """Colouring is spans, and the anchor pass is what spans break: the revision holds
-    one run of characters where the DOM now holds a dozen nodes. A <span> is no text block,
-    so both readings collapse to the same string — which is what lets the runtime color a
-    block the file knows nothing about, and what keeps `leaf thread create` able to quote
-    into one.
+    """Plain code blocks colour through CSS highlights and lf-code through spans, and
+    neither moves or alters a word: both readings collapse to the same string as the
+    revision, which is what lets the runtime color a block the file knows nothing about,
+    and what keeps `leaf thread create` able to quote into one.
 
     One pass serves both shapes a page has for code, a plain <pre><code class="language-*">
     and the same block inside lf-code, and neither guesses: a lf-code with no
@@ -2112,13 +2174,15 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("#walk-code .lf-code-line")).to_have_count(4)
 
-    colors = page.evaluate("""() => {
-      const at = node => [...node.querySelectorAll('[data-lf-syn]')]
+    colors = page.evaluate(f"""() => {{
+      const readHighlights = {_SYNTAX_HIGHLIGHTS};
+      const spansAt = node => [...node.querySelectorAll('[data-lf-syn]')]
         .map(e => [e.style.color, e.textContent, getComputedStyle(e).fontStyle]);
-      return { widget: at(document.querySelector('#walk-code')),
-               plain: at(document.querySelector('#walk > pre > code')),
-               undeclared: at(document.querySelector('#plain-code')) };
-    }""")
+      const plain = document.querySelector('#walk > pre > code');
+      return {{ widget: spansAt(document.querySelector('#walk-code')),
+               plain: readHighlights(plain).map(t => [t.style, t.text]),
+               undeclared: spansAt(document.querySelector('#plain-code')) }};
+    }}""")
     assert ["var(--lf-syn-keyword)", "def", "normal"] in colors["widget"]
     assert ["var(--lf-syn-name)", "bucket_key", "normal"] in colors["widget"]
     assert {color for color, _, _ in colors["widget"]} >= {
@@ -2129,8 +2193,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     assert [
         "var(--lf-syn-comment)",
         "# apply the migration, then run the marked suite",
-        "italic",
-    ] in colors["plain"]
+    ] in colors["plain"], colors["plain"]
     assert colors["undeclared"] == [], (
         f"a lf-code with no language was colored anyway: {colors['undeclared']}"
     )
@@ -2286,21 +2349,24 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
         )
     )
     page = open_page(browser, url)
-    expect(page.locator("#known [data-lf-syn]").first).to_be_attached()
-    assert page.locator("#unknown [data-lf-syn]").count() == 0
+    expect(page.locator("#known code")).to_have_attribute("data-lf-syntax", "python")
+    assert page.locator("#unknown code").get_attribute("data-lf-syntax") is None
     assert page.locator("#unknown code").text_content() == "y = 2"
-    reading = page.evaluate("""() => {
+    reading = page.evaluate(f"""() => {{
+      const readHighlights = {_SYNTAX_HIGHLIGHTS};
       const plain = document.querySelector('#shell-plain code');
       const widget = document.querySelector('#shell-widget');
       const diff = document.querySelector(
         '#shell-diff [data-line][data-line-type="change-addition"]');
-      const colored = node => [...node.querySelectorAll('[data-lf-syn]')]
-        .map(token => ({style: token.style.color, text: token.textContent,
+      const coloredSpans = node => [...node.querySelectorAll('[data-lf-syn]')]
+        .map(token => ({{style: token.style.color, text: token.textContent,
           color: getComputedStyle(token).color,
-          fontStyle: getComputedStyle(token).fontStyle}));
-      return {plain: colored(plain), widget: colored(widget), diff: colored(diff),
-        source: plain.textContent, diffSource: diff.textContent};
-    }""")
+          fontStyle: getComputedStyle(token).fontStyle}}));
+      return {{plain: readHighlights(plain), widget: coloredSpans(widget), diff: coloredSpans(diff),
+        unknown: readHighlights(document.querySelector('#unknown code')),
+        source: plain.textContent, diffSource: diff.textContent}};
+    }}""")
+    assert reading["unknown"] == [], reading
     assert reading["source"] == source
     assert reading["diffSource"] == source.rstrip("\n")
     for surface in ("plain", "widget", "diff"):
@@ -2318,12 +2384,16 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             token["style"] == "var(--lf-syn-string)" and "page" in token["text"]
             for token in tokens
         )
+        # Plain code blocks paint through CSS Custom Highlights, which carry colour
+        # without layout-affecting font-style (browser/browser-support.md); lf-code and
+        # diffs paint spans and keep italic comments.
+        want_italic = surface != "plain"
         assert (
             "".join(
                 token["text"]
                 for token in tokens
                 if token["style"] == "var(--lf-syn-comment)"
-                and token["fontStyle"] == "italic"
+                and (not want_italic or token["fontStyle"] == "italic")
             ).strip()
             == "# inspect"
         ), (surface, tokens)
@@ -2334,15 +2404,23 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     # A palette override reaches every surface's tokens directly, without running the
     # grammar or replacing any token nodes.
     inherited = page.evaluate("""() => lfUnwatched(() => {
-      const roots = [document.querySelector('#shell-plain'),
-        document.querySelector('#shell-widget'),
+      const plain = document.querySelector('#shell-plain code');
+      const plainRange = [...CSS.highlights.get('lf-syntax-syn-name')]
+        .find(r => plain.contains(r.startContainer)
+          && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'leaf');
+      const plainHolder = plainRange.startContainer.parentElement;
+      const spanRoots = [document.querySelector('#shell-widget'),
         document.querySelector('#shell-diff')];
-      const tokens = roots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
+      const spanTokens = spanRoots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
         .find(token => token.textContent === 'leaf'));
-      const before = tokens.map(token => getComputedStyle(token).color);
+      const readAll = () => [
+        getComputedStyle(plainHolder, '::highlight(lf-syntax-syn-name)').color,
+        ...spanTokens.map(token => getComputedStyle(token).color),
+      ];
+      const before = readAll();
       document.documentElement.style.setProperty('--lf-syn-name', '#a12345');
-      return {before, after: tokens.map(token => getComputedStyle(token).color),
-        connected: tokens.every(token => token.isConnected)};
+      return {before, after: readAll(),
+        connected: plainHolder.isConnected && spanTokens.every(token => token.isConnected)};
     })""")
     assert inherited["connected"], inherited
     assert inherited["after"] == ["rgb(161, 35, 69)"] * 3, inherited

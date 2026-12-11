@@ -154,14 +154,27 @@ if (!("part" in Element.prototype))
       };
     },
   });
-// happy-dom has no StaticRange either, which the runtime builds for a span of the page
-// it reads rather than selects (readings/passages.js, `runReading`).
+// happy-dom has no StaticRange or Custom Highlight API either, which the runtime builds
+// for spans it reads (readings/passages.js) and paints (anchor-paint.js, syntax.js).
+// happy-dom also creates a fresh `CSS` object on each read unless pinned here.
 globalThis.StaticRange ??= class StaticRange {
   /** @param {{startContainer: Node, startOffset: number, endContainer: Node, endOffset: number}} init */
   constructor({ startContainer, startOffset, endContainer, endOffset }) {
     Object.assign(this, { startContainer, startOffset, endContainer, endOffset });
   }
 };
+globalThis.Highlight ??= class Highlight extends Set {
+  priority = 0;
+  /** @param {...AbstractRange} ranges */
+  constructor(...ranges) {
+    super(ranges);
+  }
+};
+if (!("highlights" in globalThis.CSS))
+  Object.defineProperty(globalThis, "CSS", {
+    value: Object.assign(globalThis.CSS, { highlights: new Map() }),
+    configurable: true,
+  });
 // Nothing is laid out here, so every box is whatever a test states. The window is the
 // one box this world states itself, as a browser does: the root reports its size, and
 // the visual viewport, which happy-dom lacks and dom/geometry.js reads (`shownWindow`) and

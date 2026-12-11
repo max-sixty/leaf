@@ -6,14 +6,6 @@ import test from "node:test";
 import { createAnchorPaint } from "/runtime/annotations/anchor-paint.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 
-// happy-dom has no highlights, which the paint registers its marks in, and makes a new
-// `CSS` at each read.
-globalThis.Highlight ??= class Highlight extends Set {};
-Object.defineProperty(globalThis, "CSS", {
-  value: Object.assign(CSS, { highlights: new Map() }),
-  configurable: true,
-});
-
 const ringReads = (t) => {
   const read = window.getComputedStyle;
   const reads = { count: 0 };

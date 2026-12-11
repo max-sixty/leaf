@@ -196,6 +196,8 @@ const RenderDiff = Mount.makeStream(
                   await dressCode(tree);
                   if (seq !== renderSeq) return;
                   node.replaceChildren(tree);
+                  await dressCode(node);
+                  if (seq !== renderSeq) return;
                   const folds = readFolds();
                   reportDrawn(element, afterText);
                   Queue.offerUnsafe(queue, {

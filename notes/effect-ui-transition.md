@@ -149,7 +149,14 @@ change no module in common.
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
 3. **Page Map, media viewer and previews**, on the `?` reference's form
    (`panel/page-map-dialog.ts`, `records/media.ts`, `annotations/preview.ts`,
-   `preview-face.ts`). Only the previews wait on the preview-trigger decision.
+   `preview-face.ts`). The maintainer chose (10 Dec) the kit's previews, keeping those on
+   commented words: each button or link view wraps itself in the kit's `Tooltip` or
+   `PreviewCard`, drawn in today's face, and each widget draws its own tooltip in its
+   view. The comment-highlight owner, which already hit-tests marks, reports the mark a
+   pointer rests on, and the kit's `Positioning` places that thread's preview by its line.
+   The document-wide preview engine goes, and with it widgets' `lfPreview` functions,
+   touch-hold previews, <kbd>Shift</kbd>+<kbd>K</kbd> and previews of an authored `title`,
+   which shows the browser's tooltip instead.
 4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
@@ -216,8 +223,15 @@ change no module in common.
     whole-page wait whose removal would change what the user sees goes to the maintainer
     with a before and after. _Test first:_ startup's landing waits for late geometry.
 13. **History, views and the thread address** (`records/history.ts`,
-    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`). _Waits on_
-    the Back-after-reload decision. _Test first:_ views in holders without an `id`.
+    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`). The
+    maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the
+    URL, its thread, the window's scroll offset and the Models of re-created components,
+    without focus, a selection or how far a card was read. `records/history.ts`'s
+    per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
+    reload keeps the exact place through the handoff a page already writes for Leaf's own
+    reloads. _Test first:_ views in holders without an `id`, and each part of the place a
+    reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
+    that no test covers yet.
 14. _Parallel:_ **Registrations from Mounts and scroll reach**: the `watchArrivals`,
     `watchOwner` and `frameFor` callers outside the copy-and-quiet boundary,
     `readings/bounds.ts`, `readings/reading-regions.ts`, `dom/reach.ts`'s marks, and
@@ -255,12 +269,6 @@ change no module in common.
   them as a subscription each widget declares (`HostEvent.on`, a new interface kind),
   or each widget could draw its own `<tag>` with `Seat`'s work as a headless part,
   which would retire `MarkHost`.
-- **Previews only on declared triggers** (blocks previews): the kit's `Tooltip` would
-  own hover, focus, dismissal and placement; touch-hold and range previews would go, and
-  an authored `title` would show the browser's tooltip.
-- **Back after a full reload** (blocks history and views): restoring only the route,
-  drafts, component state and browser scroll would drop `records/history.ts`'s
-  reconstruction of the reading place, selection, caret and panel row.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

@@ -38,6 +38,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
+
 import {
   Contribute,
   defineWidget,
@@ -1870,12 +1871,12 @@ const drawOutput = (
       })
     : drawSource(h, output);
 
-const wrapPlaygroundScope = (
+const wrapPlaygroundScope =    (
   h             ,
   values               ,
   instruction               ,
   restoreSampleFocus        ,
-  content                                         ,
+  content                                                      ,
 ) =>
   PlaygroundScope(h, {
     props: { values, instruction, restoreSampleFocus },
@@ -1892,7 +1893,7 @@ const wrapPlaygroundScope = (
         onEmit: {
           Collected: ({ reports }) => Message.CollectedSampleFocus({ reports }),
         },
-        view: (() => content(regions))         ,
+        view: () => content(regions),
       }),
   });
 

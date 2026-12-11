@@ -16,14 +16,14 @@
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
-   A view states a region where it draws the box: the `ReadingRegion` Mount makes the
-   box a region's body for as long as it stands, under the name its args give, and
-   `data-lf-scroll-host="<name>"` on a box around it makes that box the host. The Mount
-   paints the box's `data-lf-scroll` (reach's mark with the region's name), so CSS and
-   reach's sweeps find it (dom/reach.js). A box that carries a mount of its own holds
-   its region through the `ReadingRegions` part, which runs the same Mount from a layer
-   of its own. An imperative owner no view draws registers its region under an id it
-   composes (`registerReadingRegion`).
+   A view states a region where it draws the box, with `asReadingRegion`. It draws the
+   box's `data-lf-scroll` (reach's mark with the region's name), so CSS and reach's
+   sweeps find it (dom/reach.js), and mounts `ReadingRegion`, which makes the box a
+   region's body for as long as it stands, under the name its args give.
+   `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
+   carries a mount of its own holds its region through the `ReadingRegions` part, which
+   applies the same combinator from a layer of its own. An imperative owner no view
+   draws registers its region under an id it composes (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region

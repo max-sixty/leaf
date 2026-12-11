@@ -51,6 +51,7 @@ import {
   Announce,
   defineWidget,
   Navigate,
+  asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
@@ -458,7 +459,7 @@ export const CallDiff = Html.component({
                 .children(words(root, groupLabel([root, ...children]))),
               h.div
                 .class("lf-call-group-body lf-text-scroller")
-                .attr("data-lf-scroll", "")
+                .pipe(asReadingRegion({ name: "" }))
                 .children(
                   children.map((record) =>
                     h.div

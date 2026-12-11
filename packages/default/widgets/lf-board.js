@@ -73,6 +73,7 @@ import {
   Announce,
   defineWidget,
   drawSource,
+  ReadingRegions,
   RecordAction,
   SourceElementRef,
   widgetProps,
@@ -1005,29 +1006,35 @@ export const Board = Html.component({
       });
     });
 
-    return h.div
-      .ref(BoardRef)
-      .class("lf-board-scroll")
-      .attr("data-lf-authored", "")
-      .attr("data-lf-scroll", "")
-      .onMount(ShowBoard({ show }))
-      .children(
-        columnViews,
-        pointer
-          ? h.div
-              .key("label")
-              .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
-              .attr("aria-hidden", "true")
-              .attr("inert", "")
-              .style({
-                left: `${pointer.at.x - pointer.hand.offset.x}px`,
-                top: `${pointer.at.y - pointer.hand.offset.y}px`,
-                width: `${pointer.hand.width}px`,
-                height: `${pointer.hand.height}px`,
-              })
-              .children(titleOf(cards, pointer.card))
-          : null,
-      );
+    // The board's columns scroll sideways, from a part's layer beside the board's own
+    // mount.
+    return ReadingRegions(h, {
+      key: "board",
+      view: (regions) =>
+        regions
+          .region(h.div, { name: "" })
+          .ref(BoardRef)
+          .class("lf-board-scroll")
+          .attr("data-lf-authored", "")
+          .onMount(ShowBoard({ show }))
+          .children(
+            columnViews,
+            pointer
+              ? h.div
+                  .key("label")
+                  .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
+                  .attr("aria-hidden", "true")
+                  .attr("inert", "")
+                  .style({
+                    left: `${pointer.at.x - pointer.hand.offset.x}px`,
+                    top: `${pointer.at.y - pointer.hand.offset.y}px`,
+                    width: `${pointer.hand.width}px`,
+                    height: `${pointer.hand.height}px`,
+                  })
+                  .children(titleOf(cards, pointer.card))
+              : null,
+          ),
+    });
   },
 });
 

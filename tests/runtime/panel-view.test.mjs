@@ -12,6 +12,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { DocumentHoldsKeys } from "/runtime/dom/focus-targets.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
+import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
@@ -103,6 +104,8 @@ const scene = (props, steps) =>
     if (props.stage !== null) {
       s.expectMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }));
     }
+    // The row of filters scrolls sideways.
+    if (props.controls) s.expectMount(ReadingRegion({ name: "" }));
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 

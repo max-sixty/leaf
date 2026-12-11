@@ -33,6 +33,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { asReadingRegion } from "/runtime/effect-widget.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -732,7 +733,7 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
       h.div
         .ref(ScrollerRef)
         .class("lf-trace-scroller")
-        .attr("data-lf-scroll", "")
+        .pipe(asReadingRegion({ name: "" }))
         .children(
           // A different recording, scope or time scale is a new drawing: its marks are
           // replaced rather than carried to new positions.

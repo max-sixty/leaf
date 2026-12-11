@@ -11,6 +11,7 @@ import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.j
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
+import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ArmSend,
   attachedPicture,
@@ -59,6 +60,8 @@ const scene = (given, read) =>
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
     s.expectMount(Adopt({ nodes: [editor] }));
     s.expectMount(DeclareKeys({ declared: boxKeys }));
+    // A composer's shelf of attachments scrolls sideways.
+    s.expectMount(ReadingRegion({ name: "" }));
     if (given.send !== null) s.expectMount(ArmSend({}));
     if (given.dictation) s.expectMount(DeclareKeys({ declared: micKeys }));
     return read(s);

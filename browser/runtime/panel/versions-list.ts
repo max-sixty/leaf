@@ -17,6 +17,7 @@
    the user's place in it, standing. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
+import { asReadingRegion } from "../readings/reading-regions.js";
 import { menuRow } from "./menu-row.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
@@ -160,7 +161,7 @@ export const versionsListView = <Msg>(
             h.b.children(failed.label),
             h.p
               .class("lf-fp-failed-error")
-              .attr("data-lf-scroll", "")
+              .pipe(asReadingRegion({ name: "" }))
               .children(failed.error),
           )
       : null,

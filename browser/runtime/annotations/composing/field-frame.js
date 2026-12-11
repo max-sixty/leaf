@@ -34,6 +34,7 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { Adopt } from "../../readings/effect-root.js";
+import { asReadingRegion } from "../../readings/reading-regions.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
 import { noop } from "../../lib/effect-helpers.js";
@@ -342,9 +343,8 @@ const shelf = (h   , { drawing, media, sentMedia }            ) => {
     seen.set(url, before + 1);
     return `image:${before}:${url}`;
   };
-  return h.div
+  const items = h.div
     .class(sentMedia ? "lf-msg-media" : "lf-composer-media")
-    .attr("data-lf-scroll", sentMedia ? undefined : "")
     .attr("role", "group")
     .attr("aria-label", "Attachments")
     .attr("hidden", drawing || media.length ? undefined : "")
@@ -354,6 +354,9 @@ const shelf = (h   , { drawing, media, sentMedia }            ) => {
         mediaItem(h, url, index, media.length, sentMedia, keyOf(url)),
       ),
     );
+  // A composer's shelf scrolls its attachments sideways (response.css); a sent
+  // message's holds them in flow.
+  return sentMedia ? items : items.pipe(asReadingRegion({ name: "" }));
 };
 
 // The microphone, which says what a press on it does now: start a dictation, stop the

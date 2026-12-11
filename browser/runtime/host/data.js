@@ -9,7 +9,7 @@
    page-level second, with `structuredClone` isolation and `suppliedSnapshot`
    provenance — zero DOM `MutationObserver`, zero synthetic `change` listeners, and
    zero `customElements.whenDefined` waits. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { settledAway } from "../readings/passages.js";
@@ -43,8 +43,10 @@ import { getService } from "../base/document-context.js";
 
 const NOTHING           = Object.freeze({ ok: true, snapshot: null });
 
-// The regions that hold the data version until they have drawn a delivery.
-const joined = new Set        ();
+// The regions that hold the data version until they have drawn a delivery, one entry
+// for each registration, so one that retires as another of the same region joins
+// leaves the other standing.
+const joined = new Set                   ();
 // Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
 // and `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom                     (runtime.data);
@@ -57,9 +59,9 @@ export function acceptData(
 }
 
 export function joinDataDelivery(...regions          ) {
-  for (const region of regions) joined.add(region);
+  joined.add(regions);
   return () => {
-    for (const region of regions) joined.delete(region);
+    joined.delete(regions);
   };
 }
 
@@ -68,7 +70,7 @@ export async function notifyDataSubscribers() {
   const version = snapshot.version;
   deliveredData.set(snapshot);
   await whenApplicationRegionsPresented(
-    [...joined],
+    [...joined].flat(),
     () => runtime.data.version === version,
   );
   if (version !== null && runtime.data.version === version)
@@ -197,14 +199,14 @@ export function awaitsDataAttrs(
   );
 }
 
-/** Build a reactive reader for one declared input on a `Seat` (from authored `attrs` and
- *  `scope`, without reading live DOM attributes). */
+/** The reading of one declared input on a `Seat` (from authored `attrs` and `scope`,
+ *  without reading live DOM attributes), which fails while the input can't be read. */
 export function seatInputReader(
   tag        ,
   scope             ,
   attrs                                  ,
   input        ,
-)                                  {
+)                                                                   {
   const declaration = declaredInput(tag, input);
   const source = declaration.source ? (attrs[declaration.source] ?? null) : null;
   const widget = declaration.reference ? (attrs[declaration.reference] ?? null) : null;
@@ -212,7 +214,7 @@ export function seatInputReader(
     const error = new Error(
       `<${tag}> input binds both an external source and widget output`,
     );
-    return () => ({ ok: false, error });
+    return Atom.make(() => Effect.fail(error));
   }
   const bound = source
     ? deliveredSource(source, declaration, input)
@@ -220,10 +222,10 @@ export function seatInputReader(
       ? producerOutput(scope, widget, declaration.contract)
       : null;
   let reported                      = null;
-  let copied                                                    = null;
-  return (get) => {
+  let copied                                                         = null;
+  return Atom.make((get) => {
     const reading = bound ? get(bound) : NOTHING;
-    if (!reading.ok) return reading;
+    if (!reading.ok) return Effect.fail(reading.error);
     const store = reading.snapshot;
     const incompatible = store && store.contract !== declaration.contract;
     if (incompatible && reported !== store) {
@@ -233,13 +235,14 @@ export function seatInputReader(
           `<${tag}> input ${input} requires ${declaration.contract}`,
       );
     }
-    if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
+    if (incompatible || !store || !Object.hasOwn(store, "value"))
+      return Effect.succeed(null);
     if (store !== copied?.store) {
       const snapshot = structuredClone(store);
-      copied = { store, reading: { ok: true, snapshot } };
+      copied = { store, snapshot };
       const { value } = snapshot;
       if (value !== null && typeof value === "object") supplied.set(value, snapshot);
     }
-    return copied.reading;
-  };
+    return Effect.succeed(copied.snapshot);
+  });
 }

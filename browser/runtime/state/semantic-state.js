@@ -88,8 +88,6 @@ export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
 export const widgetRegion = (widget        , drawing                ) =>
   drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
-export const attachWidgetPresentation = (widget        , drawing                ) =>
-  presentation.attach(widgetRegion(widget, drawing));
 
 
 

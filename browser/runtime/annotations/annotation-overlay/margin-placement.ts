@@ -22,6 +22,7 @@ export type SeatSet = {
   before: readonly (Box | null)[];
   home: Box;
   after: readonly (Box | null)[];
+  along: readonly Box[];
 };
 export type Row = {
   rect: Box;
@@ -35,6 +36,7 @@ export type Pin = {
   seats: SeatSet;
   floor: number;
   cover: readonly Box[];
+  words: readonly Box[];
   controls: readonly Box[];
   bounds: Box;
   folds: { seats: SeatSet; open: number } | null;
@@ -196,6 +198,10 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // the next column's card. Only the seat's span level with that part is asked, since a
 // pin is taller than a line and its foot overhangs the block below, where it reads as
 // the line's still. A seat not offered is null; `home` names the inside one.
+//
+// `along` holds the places level with `home` on the subject's own width, just left and
+// just right of each thing in `cover` there, nearest `home` first, which `seatRow`
+// ranks where no seat is clear: a crowded row's pin finds the end of its meter there.
 export function seatsBy(
   parts: readonly Box[],
   home: Box,
@@ -249,9 +255,25 @@ export function seatsBy(
       : box.bottom <= floor && !cover.some((box) => overlaps(box, under))
         ? { ...under, left: home.right - size }
         : null;
+  const along = cover
+    .filter((other) => other.bottom > home.top && other.top < home.top + height)
+    .flatMap((other) => [other.left - gap - size, other.right + gap])
+    .filter(
+      (left) =>
+        left >= Math.max(box.left, bounds.left) &&
+        left + size <= Math.min(home.right, bounds.right),
+    )
+    .sort((a, b) => b - a)
+    .map((left) => ({
+      left,
+      right: left + size,
+      top: home.top,
+      bottom: home.top + height,
+    }));
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
+    along,
     after: [
       {
         left: passage ? box.right - inset : home.right - size,
@@ -276,15 +298,18 @@ export function seatsBy(
 // an option's mark, in the room its title leaves, rather than over the heading above.
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
-// It takes, of the seats that cover no control (where a press would reach the pin
-// instead), the one that covers least, so a pin over the end of a heading's line beats
-// one over a paragraph. Failing that it takes whichever covers less, of the corner slid
-// past the controls and pins alone, as a card's header keeps its buttons at its right,
-// and the corner pushed below any pin already seated there, as a
-// short list item's pin stands below its neighbour's rather than over its words; the
-// slid seat wins a tie. The pushed seat competes only while it ends within
-// one pin's height of `floor`, the room `cover` was read from, so what it covers is
-// known. Failing both, the corner pushed below anyway, or the corner itself.
+// It takes, of the places by its target that cover no control (where a press would
+// reach the pin instead), the one that covers the fewest words, and of those the least
+// of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
+// beside it, and one over the end of a heading's line beats one over a paragraph. The
+// places are its seats, in their order, then the places along the target's top beside
+// each thing that covers it (`seatsBy`, `along`), then the corner pushed below any pin
+// already seated there, as a short list item's pin stands below its neighbour's rather
+// than over its words; the first wins a tie. The pushed seat competes only while it ends
+// within one pin's height of `floor`, the room `cover` was read from, so what it covers
+// is known. Failing all, the corner slid left past the controls and pins alone, which
+// may leave the target's width, then the corner pushed below anyway, or the corner
+// itself.
 //
 // A held pin keeps the rect it holds: unfolding its options widens it, and a seat taken
 // again at that width could move the control the user is pressing. It is seated first,
@@ -306,13 +331,13 @@ export function seatsBy(
 // line's last ones, or where a control or a pin already seated stands there, slid left
 // past those alone, so a line's pin stays level with its line.
 //
-// Each pin is `{ held, seats, floor, cover, controls, bounds, folds,
-// folded, level }`: `held` the rect it holds or null, `seats` its candidate rects, null
-// where one is not offered, `home` the nonnull one inside its target's corner, and
-// `floor` the lowest bottom the pin searches down to (capped at half the scroller's
-// height by pin-seating.js), `cover` what it keeps
-// off (words, controls, media), `controls` the controls among them, `folds` the same pin
-// folded, `{ seats, open }` with `open` its width opened, where it can fold, and `folded`
+// Each pin is `{ held, seats, floor, cover, words, controls, bounds, folds, folded,
+// level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
+// is not offered, `home` the nonnull one inside its target's corner, and `floor` the
+// lowest bottom the pin searches down to (capped at half the scroller's height by
+// pin-seating.js), `cover` what it keeps off (words, controls, drawings), `words` and
+// `controls` the words and the controls among them, `folds` the same pin folded,
+// `{ seats, open }` with `open` its width opened, where it can fold, and `folded`
 // whether it stands folded now, which a held pin keeps. `occupied` holds the final
 // footprints already placed, which every pin keeps off as it does a pin seated before it.
 // The answer is its seat, `{ rect, folded }`.
@@ -330,7 +355,7 @@ export function seatRow(
     const pressed = blocking(pin.controls);
     const rect =
       (pin.held && inside(pin.held, pin.bounds) ? pin.held : null) ??
-      leastCovering([home], [], pressed, pin.bounds) ??
+      leastCovering([home], { cover: [], words: [] }, pressed, pin.bounds) ??
       slid(home, pressed, gap, "left", pin.bounds.left) ??
       home;
     return { rect, folded: false };
@@ -386,14 +411,18 @@ export function seatRow(
   const { seats, bounds, folded } = posture;
   const choices = [...seats.before, seats.home, ...seats.after];
   const corner = boundedHome(seats.home, bounds);
-  const aside = asideOf(seats, bounds);
-  rect ??= leastCovering(choices, pin.cover, pressed, bounds);
   if (!rect) {
     const push = packRow({ rect: corner }, gap, occupied);
     const below = { ...corner, top: corner.top + push, bottom: corner.bottom + push };
     const read = below.bottom <= pin.floor + gap + (corner.bottom - corner.top);
     rect =
-      leastCovering(read ? [aside, below] : [aside], pin.cover, pressed, bounds) ??
+      leastCovering(
+        [...choices, ...seats.along, ...(read ? [below] : [])],
+        pin,
+        pressed,
+        bounds,
+      ) ??
+      pinSpot([asideOf(seats, bounds)], pressed, bounds) ??
       (inside(below, bounds) ? below : corner);
   }
   return { rect, folded };
@@ -412,10 +441,11 @@ export function shiftedPin(
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box: Box) => shifted(box, dx, dy);
-  const seatsAt = ({ before, home, after }: SeatSet) => ({
+  const seatsAt = ({ before, home, after, along }: SeatSet) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
+    along: along.map(at),
   });
   return {
     ...pin,
@@ -423,6 +453,7 @@ export function shiftedPin(
     seats: seatsAt(pin.seats),
     floor: pin.floor + dy,
     cover: pin.cover.map(at),
+    words: pin.words.map(at),
     controls: pin.controls.map(at),
     bounds: shifted(pin.bounds, scroll.x, scroll.y),
     folds: pin.folds && { ...pin.folds, seats: seatsAt(pin.folds.seats) },
@@ -444,22 +475,27 @@ function boundedHome(home: Box, bounds: Box) {
 }
 
 // Of the offered `seats` inside `bounds` that `pressed` finds clear, the first of those
-// that cover the least area of `cover`, or null.
+// that cover the least area of `words`, and of those the least of the rest of `cover`,
+// or null: a hidden figure misleads the reader, where a covered drawing's end only
+// hides it.
 function leastCovering(
   seats: readonly (Box | null)[],
-  cover: readonly Box[],
+  { cover, words }: Pick<Pin, "cover" | "words">,
   pressed: Blocked,
   bounds: Box,
 ) {
   const shared = (a: Box, b: Box) =>
     Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
     Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const area = (boxes: readonly Box[], seat: Box) =>
+    boxes.reduce((sum, box) => sum + shared(box, seat), 0);
   let best: Box | null = null;
-  let least = Infinity;
+  let least = [Infinity, Infinity];
   for (const seat of seats) {
     if (!seat || !inside(seat, bounds) || pressed(seat)) continue;
-    const covered = cover.reduce((sum, box) => sum + shared(box, seat), 0);
-    if (covered < least) [best, least] = [seat, covered];
+    const covered = [area(words, seat), area(cover, seat)];
+    if (covered[0]! < least[0]! || (covered[0] === least[0] && covered[1]! < least[1]!))
+      [best, least] = [seat, covered];
   }
   return best;
 }

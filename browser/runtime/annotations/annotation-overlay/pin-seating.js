@@ -1,7 +1,8 @@
 /* Compiled from pin-seating.ts by build/typescript.mjs; edit that file. */ /* DOM obstacle-avoidance walker and pin seating for margin rows.
 
    Each pin stands over the page by its target, on the first seat touching it that covers
-   no words, controls or media, and where none does, over the target itself (`pinSeating`).
+   no words, controls or drawings, and where none does, over the target itself
+   (`pinSeating`).
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
    pin must keep off, the folded-posture state (`standsFolded`), and the per-entry seating
    step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
@@ -20,6 +21,7 @@ import { DRAWING, contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {
   clippedContents,
   clippedRect,
+  drawsText,
   inWindow,
   scrolledBox,
   shownParts,
@@ -27,7 +29,6 @@ import {
 } from "../../dom/geometry.js";
 import {
   eachRenderedChild,
-  eachRenderedElement,
   isText,
   renderedParent,
   renderedUnder,
@@ -99,14 +100,17 @@ function partsOf(target         ) {
 
 // What a pin keeps off across a band of the page (`cover`): every run of words, as far
 // as the boxes holding it show it (a word clipped to nothing for a screen reader alone,
-// as `.lf-quiet` is, covers nothing), each box that paints what no text node says (a
-// drawing, lib/shown-box.js `DRAWING`, or a widget's shadow tree, read whole, while the
-// walk reaches the drawings and words a light widget draws), and every control, which
-// `controls` also lists, since a pin with no clear seat may stand over words but not
-// over a control a press would then miss. A box's fill, rule or shadow is not cover: a
-// pin over the empty part of a card hides nothing. The target, and a box that holds it,
-// are not ones to avoid, since the pin stands on them. The walk leaves any subtree whose
-// box misses the band, and finds the children that meet it in an index the pass shares
+// as `.lf-quiet` is, covers nothing), each box that paints what no text node says, and
+// every control, which `controls` also lists, since a pin with no clear seat may stand
+// over words but not over a control a press would then miss. A box paints what no text
+// node says where it is a drawing (lib/shown-box.js `DRAWING`), a widget's shadow tree,
+// read whole while the words in it still count as words (`words`), as a formula's do,
+// or a box that draws (`paints`) round no words the browser draws and no controls the
+// walk reads in it, as a meter's track does; the walk reaches the drawings and words a
+// light widget draws. A box drawn round words or controls is not cover, since a pin
+// over the empty part of a card hides nothing. The target, and a box that holds it, are
+// not ones to avoid, since the pin stands on them. The walk leaves any subtree whose box
+// misses the band, and finds the children that meet it in an index the pass shares
 // (`childIndex`), so a long page costs each pin what lies near its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
@@ -133,17 +137,45 @@ const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${RUNTIME_PAINT_ATTRIB
 // frame wears the child's focus ring (surfaces.css); they are regions, not presses.
 const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role], [data-lf-views]";
 
-// Every control that paints inside a shadow host: the rendered tree beneath it, through
-// its shadow trees and whatever their slots are assigned, forwarded slots included.
-function controlsIn(host         ) {
-  const found            = [];
-  const visit = (el         ) =>
-    eachRenderedElement(el, (node) => {
-      if (node.matches(CONTROL)) found.push(node);
-      visit(node);
+// Whether a box draws something of its own: a fill, a border, a shadow or a native
+// widget's look, or a `::before` or `::after` that draws one.
+const unseen = (color        ) =>
+  color === "transparent" || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color);
+const draws = (style                     ) =>
+  style.appearance !== "none" ||
+  style.backgroundImage !== "none" ||
+  style.boxShadow !== "none" ||
+  !unseen(style.backgroundColor) ||
+  (["Top", "Right", "Bottom", "Left"]         ).some(
+    (side) =>
+      parseFloat(style[`border${side}Width`]) > 0 &&
+      !unseen(style[`border${side}Color`]),
+  );
+const paints = (node         , style                     ) =>
+  draws(style) ||
+  ["::before", "::after"].some((pseudo) => {
+    const drawn = getComputedStyle(node, pseudo);
+    return !["none", "normal"].includes(drawn.content) && draws(drawn);
+  });
+
+// What a shadow host draws: the rendered tree beneath it, through its shadow trees and
+// whatever their slots are assigned, forwarded slots included. Each control, and each
+// run of words outside a drawing, whose words are the picture's.
+function drawnIn(host         ) {
+  const controls            = [];
+  const texts         = [];
+  const visit = (node      , picture         ) =>
+    eachRenderedChild(node, (child) => {
+      if (isText(child)) {
+        if (!picture && child.data.trim()) texts.push(child);
+        return;
+      }
+      if (!(child instanceof Element)) return;
+      if (child.matches(CONTROL)) controls.push(child);
+      visit(child, picture || child.matches(DRAWING));
     });
-  visit(host);
-  return found;
+  visit(host, false);
+  return { controls, texts };
 }
 
 // The nodes `node` draws as its children (`eachRenderedChild`), which `childIndex` reads
@@ -297,16 +329,43 @@ function coverIn(
   const cover        = [];
   const controls        = [];
   const boxes                                = [];
+  // The lines of words among `cover`, and how many of them the browser draws
+  // (dom/geometry.js `drawsText`). A line it hides, as a label shown on hover is, is
+  // still cover, since the pin would stand on it once shown.
+  const words        = [];
+  let drawnWords = 0;
   const meets = (box     ) => box.bottom > band.top && box.top < band.bottom;
+  // What `node` draws inside it: nothing where it skips its children, bare text
+  // included, which has no element to ask `skipped` of; and of a closed disclosure only
+  // its summary, since reading the rest would force its skipped content's layout.
+  const visitInside = (node         , style                     ) => {
+    if (style.contentVisibility === "hidden") return;
+    if (node instanceof HTMLDetailsElement && !node.open) {
+      const summary = node.querySelector(":scope > summary");
+      if (summary) visit(node, () => [summary]);
+      return;
+    }
+    visit(node, () => drawnChildren(node));
+  };
+  // Reads into `words`, and into `cover` where it is given, the parts of `lines`, the
+  // line boxes of a run of words `holder` holds, that the band holds and their clips
+  // show.
+  const readWords = (lines                    , holder         , into        ) => {
+    let drawn                     ;
+    for (const line of lines) {
+      if (line.bottom <= band.top || line.top >= band.bottom) continue;
+      const shown = clippedContents(line, holder, bands, stop);
+      if (!shown || shown.right - shown.left <= 1 || shown.bottom - shown.top <= 1)
+        continue;
+      into?.push(shown);
+      words.push(shown);
+      if ((drawn ??= drawsText(holder))) drawnWords += 1;
+    }
+  };
   const visit = (parent         , held                      ) => {
     for (const child of children(parent, held, band)) {
       if (child.lines) {
-        for (const line of child.lines) {
-          if (line.bottom <= band.top || line.top >= band.bottom) continue;
-          const shown = clippedContents(line, parent, bands, stop);
-          if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1)
-            cover.push(shown);
-        }
+        readWords(child.lines, parent, cover);
         continue;
       }
       const { node, box } = child;
@@ -354,27 +413,40 @@ function coverIn(
             }
           }
         }
-        // A widget's own buttons stand in its shadow tree, or are slotted into it, out
-        // of the walk's reach.
-        for (const inner of node.shadowRoot ? controlsIn(node) : []) {
-          if (!inner.checkVisibility()) continue;
-          const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
-          if (part) controls.push(part);
+        // A widget's own buttons and words stand in its shadow tree, or are slotted into
+        // it, out of the walk's reach. Its words are words, as a formula's are, though
+        // the host's box already covers them.
+        if (node.shadowRoot) {
+          const inside = drawnIn(node);
+          for (const inner of inside.controls) {
+            if (!inner.checkVisibility()) continue;
+            const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
+            if (part) controls.push(part);
+          }
+          // Words in skipped content have no boxes to read without laying it out.
+          for (const text of inside.texts) {
+            const holder = text.parentElement ?? node;
+            if (!skipped(holder)) readWords(contentsRects(text), holder);
+          }
         }
         continue;
       }
       if (node instanceof SVGElement) continue;
-      // The container can draw its own box while skipping its children, including
-      // bare text which has no element to ask `skipped` of on the next step.
-      if (getComputedStyle(node).contentVisibility === "hidden") continue;
-      // A closed disclosure draws only its summary; reading the rest would force its
-      // skipped content's layout (`skipped`).
-      if (node instanceof HTMLDetailsElement && !node.open) {
-        const summary = node.querySelector(":scope > summary");
-        if (summary) visit(node, () => [summary]);
-        continue;
+      const style = getComputedStyle(node);
+      const read = drawnWords + controls.length;
+      visitInside(node, style);
+      // A box that draws round no words or controls is what it draws, as a meter's
+      // track is.
+      if (
+        !boxless &&
+        !holds &&
+        drawnWords + controls.length === read &&
+        paints(node, style) &&
+        node.checkVisibility()
+      ) {
+        const shown = clippedRect(box, node, bands, stop);
+        if (shown) cover.push(shown);
       }
-      visit(node, () => drawnChildren(node));
     }
   };
   visit(root, () => drawnChildren(root));
@@ -391,7 +463,7 @@ function coverIn(
       const shown = clippedRect(box, node, bands, stop);
       return shown !== null && overlaps(shown, seat);
     });
-  return { cover, controls, beside };
+  return { cover, words, controls, beside };
 }
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
@@ -621,12 +693,13 @@ export function pinSeating(
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
-      seats: preformatted ? { before: [], home, after: [] } : seatsAt(wide),
+      seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
       level: Boolean(preformatted),
       floor,
       // A passage's own words count twice, so a pin with no clear seat covers its
       // neighbours' words before the ones it is about.
       cover: words ? [...cover, ...words] : cover,
+      words: words ? [...room.words, ...words] : room.words,
       controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),

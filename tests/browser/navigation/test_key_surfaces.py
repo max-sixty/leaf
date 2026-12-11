@@ -332,15 +332,19 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     leaf = page.locator("#right").element_handle().content_frame()
     wait_until_ready(leaf)
 
-    # Focus starts outside the embedded Leaf document: no live key hints show.
+    # Focus starts outside the embedded Leaf document: no live key hints show and the
+    # floating panel dims its contents while keeping its surface opaque.
+    panel_inner = frame.locator(".lf-floating-panel .lf-fp-inner")
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
+    expect(panel_inner).to_have_css("opacity", "0.5")
     expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
 
-    # Focusing the Leaf document restores `Next On Me [m]`, card `Reply… [c]`, and option digits.
+    # Focusing the Leaf document restores the panel, `Next On Me [m]`, card `Reply… [c]`, and option digits.
     frame.locator("h1").click()
     leaf.wait_for_function("() => document.hasFocus()")
+    expect(panel_inner).to_have_css("opacity", "1")
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("m")
 
     page.keyboard.press("t")
@@ -440,11 +444,13 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     expect(panel_reply).to_have_attribute("placeholder", re.compile(r"Reply… c$"))
     page.keyboard.press("Escape")
 
-    # Hovering a control while blurred shows its preview without key chips.
+    # Hovering a control while blurred restores panel opacity and shows its preview without key chips.
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
+    expect(panel_inner).to_have_css("opacity", "0.5")
     leaf_btn = frame.locator(".lf-fp-leaf")
     leaf_btn.hover()
+    expect(panel_inner).to_have_css("opacity", "1")
     preview = frame.locator("#lf-preview:popover-open")
     expect(preview).to_be_visible()
     expect(preview.locator("kbd.lf-key-badge")).to_have_count(0)

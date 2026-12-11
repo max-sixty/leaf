@@ -51,11 +51,6 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 python="$root/.venv/bin/python"
 if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
     export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-elif [ -z "${UV_CACHE_DIR:-}" ] && [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
-    uv_cache="${HOME:-/nonexistent}/.cache/uv"
-    if { [ -e "$uv_cache" ] && [ ! -w "$uv_cache" ]; } || { [ ! -e "$uv_cache" ] && [ ! -w "${HOME:-/nonexistent}/.cache" ]; }; then
-        export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-    fi
 fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded
 # orphaned and may delete its files while the session still runs this launcher.

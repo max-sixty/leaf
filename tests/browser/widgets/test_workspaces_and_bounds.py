@@ -1056,16 +1056,88 @@ def test_a_bound_at_its_end_follows_a_rebuilt_feed_until_the_user_scrolls_back(
     assert page.locator("#feed").evaluate("feed => feed.scrollTop") == 200
 
 
-STREAMED_LOG_PAGE = leaf_page(
-    "A log a stream feeds",
+STREAMED_LOG = (
     '<h1 id="t">Deploy</h1><div id="log" data-bound="end" tabindex="0">'
     + "".join(
         f'<p>Entry {n}: <a href="#t">shard {n}</a> copied.</p>' for n in range(30)
     )
     + '<p style="white-space: nowrap">Copied: '
     + "shard-0 " * 60
-    + "</p></div>",
+    + "</p></div>"
 )
+STREAMED_LOG_PAGE = leaf_page("A log a stream feeds", STREAMED_LOG)
+
+# A page that follows its own log until the reader's input (`followUntilInput`). It
+# starts by putting the log at its top, since the log opens at its end and a write of
+# that end may move nothing. At each of the log's `scroll` events it first puts the log
+# at 20 px, where Leaf then hears it stand, and then jumps it to its end, which the
+# browser tells the page of only at the next rendering update: so whenever the reader's
+# key or wheel arrives, the log stands at its end in a jump the page has yet to hear of.
+# The input stops the following, and at the jump's `scrollend` the page appends one
+# line and records where the log stood before it and, once Leaf has heard the line,
+# after it (`firstUpdate`).
+FOLLOWED_LOG_PAGE = leaf_page(
+    "A log its page follows",
+    STREAMED_LOG,
+    head="""<script>
+window.followUntilInput = (log) => new Promise((ready) => {
+  const follow = new AbortController();
+  const options = { signal: follow.signal };
+  const latest = () => { log.scrollTop = log.scrollHeight; };
+
+  // The document hears the earlier offset. The scroller then jumps to Latest.
+  window.addEventListener("scroll", (event) => {
+    if (event.target === log) log.scrollTop = 20;
+  }, { ...options, capture: true });
+  log.addEventListener("scroll", () => { latest(); ready(); }, options);
+
+  const reader = () => {
+    follow.abort();
+    window.firstUpdate = new Promise((observed) => {
+      log.addEventListener("scrollend", () => {
+        const before = log.scrollTop;
+        log.append(Object.assign(document.createElement("p"), { textContent: "New entry" }));
+        queueMicrotask(() => observed({ before, after: log.scrollTop }));
+      }, { once: true });
+    });
+  };
+  for (const type of ["keydown", "wheel"])
+    window.addEventListener(type, reader, { ...options, passive: true, capture: true });
+  requestAnimationFrame(() => { log.scrollTop = 0; });
+});
+</script>""",
+)
+
+
+@pytest.mark.parametrize("aim", ["PageUp", "wheel"])
+def test_the_next_line_after_a_scroll_up_leaves_the_reader_where_the_page_put_them(
+    firefox_browser, serve, aim
+):
+    """A page's script keeps its log at its end, and the reader presses PageUp or wheels
+    up while a jump to the end is one the browser has yet to tell the page of. The next
+    line to arrive leaves the reader where they stand. Firefox applies a key's or a
+    wheel's scroll a frame or more after the input, and Leaf's keeper of the log's end
+    writes nothing from the input until that scroll ends (dom/scrolling.js,
+    `aimScroll`). Taken as starting where the page last heard the log stand, before the
+    jump, the input's scroll would end at the jump's own `scrollend`, and the keeper
+    would write the end for that line, pulling the reader down to it and cancelling
+    their scroll."""
+    page = open_page(firefox_browser, live_url(serve(FOLLOWED_LOG_PAGE)))
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1280, 900)
+    log = page.locator("#log")
+    log.focus()
+    box = log.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.evaluate("() => window.followUntilInput(document.getElementById('log'))")
+    if aim == "wheel":
+        page.mouse.wheel(0, -300)
+    else:
+        page.keyboard.press(aim)
+    # Firefox may dispatch the wheel after `mouse.wheel` returns.
+    page.wait_for_function("() => window.firstUpdate")
+    update = page.evaluate("() => window.firstUpdate")
+    assert update["after"] <= update["before"] + 1, update
 
 
 def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(

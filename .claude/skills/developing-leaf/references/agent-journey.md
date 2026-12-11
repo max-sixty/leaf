@@ -24,8 +24,9 @@ touches:
   the watch between turns in `session.py` and what wakes it (`delivery.wake_inputs`).
 - `antigravity` (`commands/journey/_antigravity.py`): after a change to the root
   `hooks.json`, `AntigravityHarness` (`harnesses/antigravity.py`), `hooks.py`, or
-  `hook_transport.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
-  `mcp_config.json`, or what a `leaf` command needs from outside its page directory.
+  `hook_transport.py`. Add `--sandbox` for a change to Antigravity's sandbox guidance
+  in `skills/leaf/references/harnesses.md`, `machine.sandbox_remedy`, or what a
+  `leaf` command needs from outside its page directory.
 
 For the website, `tests/AGENTS.md`, "Selecting checks", says which delivery
 checks CI runs, and `worker/README.md`, "Local development", how to reproduce a Worker

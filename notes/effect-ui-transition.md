@@ -1,8 +1,8 @@
 # Effect UI transition
 
 This is the shared plan for moving Leaf's browser runtime and bundled packages onto
-idiomatic Effect UI (Effect 4.2.1). The implementer builds from it and the watch reviews
-each PR against it. `browser/AGENTS.md`, "Renderers", holds the rules a port meets and
+idiomatic Effect UI (Effect 4.2.1). Builders build from it and the watch reviews each PR
+against it. `browser/AGENTS.md`, "Renderers", holds the rules a port meets and
 the `Works around Effect:` ledger.
 
 ## Goal
@@ -50,14 +50,14 @@ The move is finished when:
   `project-data.test.mjs`, and `claimedThreadsAtom` in `thread-surfaces.test.mjs`. An
   item's _Test first_ names a guarantee no test checks yet; its PR adds the test before
   changing the code.
-- **The implementer chooses the form** from the guides and builds the first unblocked
+- **The builder chooses the form** from the guides and builds the first unblocked
   item without sending a plan. It asks the watch first only to claim that Effect UI can't do
   something, with a source line or a probe, or when an item needs a trade-off a user
   would see.
 - **The watch reviews each transition PR** for the entries it retires, ownership moved
   rather than removed (a rename, or a registry relocated where the census can't see
   it), changed tests, and idiom against the guides, and sends findings with file and
-  line and an order: before merge or follow-up. The implementer opens a transition PR as
+  line and an order: before merge or follow-up. The builder opens a transition PR as
   a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
   has cleared its head. Before pushing to a ready PR it converts it back to draft
   (`gh pr ready --undo`), and marks it ready again once the watch clears the new head;
@@ -114,11 +114,11 @@ otherwise count it.
 ## Order
 
 Each item moves the interactions named and retires the census entries in the modules
-named. Item 1 finishes in a session of its own; one implementer session builds the rest.
-It hands items to subagents wherever the work can fan out, each in a worktree and draft
-PR of its own, and stays the session the watch talks to: it briefs each subagent with its
-item, reviews the result before telling the watch the head, passes the watch's findings
-back and merges. Items marked _parallel_ depend on nothing before them; the others run
+named. The implementer sessions finish the PRs they have open, item 1 and the drafts for
+items 14 and 15, and then stop. The watch session builds every later item through
+subagents, each in a worktree and draft PR of its own and briefed with its item. A fresh
+reviewer in another harness reviews each head before the watch clears it, since the
+watch also briefs the builder; the watch passes findings back and merges. Items marked _parallel_ depend on nothing before them; the others run
 in order, since each sets patterns the next copies. Two items run at once only if they
 change no module in common.
 
@@ -234,12 +234,13 @@ change no module in common.
     there. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached.
-16. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
-    to stop wrapping page scripts' scroll calls in `dom/arrivals.ts`; when a script
-    scrolls inside an animation frame, the edge cue shows a frame late. First PageUp
-    reads the scroll offset at keydown, so a log a script just scrolled doesn't jump back
-    in Firefox, and Go-to listens to the shadow scroller its slotted links scroll in.
-    _Test first:_ both of those.
+16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
+    widget input to receive the one reading it names, from an atom per source key, in
+    place of its own copy of the whole value: `host/data.ts` clones the whole store for
+    each bound input whenever the store changes. A poll then redraws only the elements
+    whose reading changed, and the package interface gains the per-key reading (the
+    maintainer approved that growth). Its PR moves `lf-metric` onto it. _Test first:_ a
+    poll that changes one key redraws only the elements bound to that key.
 17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
@@ -249,7 +250,7 @@ change no module in common.
 ## Open maintainer decisions
 
 - **How a widget hears events on its `<tag>`** (blocks the host listeners in bundled
-  widgets): nine widgets climb from a Mount with `.closest("lf-…")` and listen on
+  widgets): ten widgets climb from a Mount with `.closest("lf-…")` and listen on
   `<tag>`, the only element a `command` sent with `commandfor` reaches. `Seat` could relay
   them as a subscription each widget declares (`HostEvent.on`, a new interface kind),
   or each widget could draw its own `<tag>` with `Seat`'s work as a headless part,

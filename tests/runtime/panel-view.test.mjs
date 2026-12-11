@@ -9,6 +9,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { DocumentHoldsKeys } from "/runtime/dom/focus-targets.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
@@ -58,6 +59,7 @@ const baseProps = (overrides = {}) => ({
 const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
+    s.shared(DocumentHoldsKeys, true);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listed = walkModel.stops.length > 0;
     const hasTabs = (props.controls?.tabs.length ?? 0) > 0;
@@ -124,7 +126,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, and corner", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and keys-away", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -146,6 +148,17 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
+      assert.equal(panel.attrs["data-lf-keys-away"], undefined);
+      s.shared(DocumentHoldsKeys, false);
+      assert.equal(
+        s.get(Locator.tag("leaf-floating-panel")).attrs["data-lf-keys-away"],
+        "",
+      );
+      s.shared(DocumentHoldsKeys, true);
+      assert.equal(
+        s.get(Locator.tag("leaf-floating-panel")).attrs["data-lf-keys-away"],
+        undefined,
+      );
     },
   ));
 

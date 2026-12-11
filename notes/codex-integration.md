@@ -14,12 +14,12 @@ settlement keep their existing owners.
 
 There are four separate choices:
 
-| Change                                                                                        | Benefit                                                                         | Cost                                                                             |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Run CLI commands through MCP, as the Codex and Antigravity plugins already do (`mcp_tool.py`) | Access outside the shell sandbox                                                | Still requires command syntax; subprocess and timeout handling                   |
-| Expose typed operations                                                                       | Discoverable argument and result schemas; operation-specific permission choices | Schemas and adapters to maintain; host-dependent discovery and approval behavior |
-| Serve the page through MCP Apps                                                               | Integrated rendering and a standard UI-to-conversation message route            | Iframe restrictions, asset delivery, navigation and host compatibility           |
-| Run a remote MCP service                                                                      | No local Leaf installation or shared filesystem required                        | Authentication, storage, uploads, isolation and service operations               |
+| Change                                                                         | Benefit                                                                         | Cost                                                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Run CLI commands through MCP, as the Codex plugin already does (`mcp_tool.py`) | Access outside the shell sandbox                                                | Still requires command syntax; subprocess and timeout handling                   |
+| Expose typed operations                                                        | Discoverable argument and result schemas; operation-specific permission choices | Schemas and adapters to maintain; host-dependent discovery and approval behavior |
+| Serve the page through MCP Apps                                                | Integrated rendering and a standard UI-to-conversation message route            | Iframe restrictions, asset delivery, navigation and host compatibility           |
+| Run a remote MCP service                                                       | No local Leaf installation or shared filesystem required                        | Authentication, storage, uploads, isolation and service operations               |
 
 For coding agents already editing local files, typed tools alone offer a modest,
 unmeasured improvement. The CLI already returns structured results and works

@@ -6,49 +6,56 @@
  * An Effect UI component (runtime/effect-widget.js) draws the empty state and one
  * container. Pierre Trees draws there, virtualized, and owns paths, sorting, search,
  * folder expansion, focus and selection. One stream mount (`DrawTrees`) owns the Trees
- * instance: it feeds it each new file list and `current` file from the mount's args,
- * and sends back as messages a file the reader opens, how many rows Trees shows, which
- * is all the empty state reads, and the folders the reader closed. What the reader
- * types in Trees' search lives in Trees' model, which the mount keeps across redraws.
+ * instance: it applies each new file list, `current` file and label from its args
+ * against the args before them, and sends back as messages a file the reader opens, how
+ * many rows Trees shows, which is all the empty state reads, and the folds of the
+ * folders Trees shows. What the reader types in Trees' search lives in Trees' model,
+ * which the mount keeps across redraws.
  *
  * Trees draws into a shadow root on the container, staged as Leaf's (`shadowStage`) so
  * Leaf's focus and arrival observers see its controls; Leaf's sheets go back on it
  * after Trees adopts its own. One model survives updates while the element stands.
  * Identical paths leave it untouched; changed paths retain the surviving focus,
  * selection, active search and the folders the reader closed, closed folders inside
- * another closed one included; every other folder, a new one included, opens.
+ * another closed one included; every other folder, a new one included, opens. A folder
+ * a list brings while search is open is closed when the search ends, as Trees puts back
+ * the folds it held when the search began.
  *
  * Which folders the reader closed is how they look at the files in this tab, so the
- * Model holds them and the tab keeps them (`Kept`, extending-leaf.md, "Where a widget keeps its state"), and a Trees model the mount builds closes them again: a tree that mounts
- * again, as one in a thread view the user closes and opens again does, or after a
- * reload, folds as they left it. Trees reports only that its model changed, so the
- * mount reads the folders again where the rows it shows changed in number, which a
- * reader's fold always does. It reads none while search is open, whose matches open
- * folders of their own, nor while it folds the model itself for a new file list. A
- * folder a later file list leaves out stays as the reader left it.
+ * Model holds them and the tab keeps them (`Kept`, extending-leaf.md, "Where a widget
+ * keeps its state"), and the mount closes them again in each Trees model it builds or
+ * resets: a tree that mounts again, as one in a thread view the user closes and opens
+ * again does, or after a reload, folds as they left it. Trees reports only that its
+ * model changed, so where the number of rows it shows changed, which a reader's fold
+ * always does, the mount asks Trees the fold of each folder of the file list it holds,
+ * and `update` merges them into the Model's. A folder a later file list leaves out
+ * stays as the reader left it. The mount
+ * reads no folds while search is open, whose matches open folders of their own.
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
- * keeps the field's text and focus; Enter on a row opens its file. Upstream reports
- * selection changes rather than activation, and a repeated selection reports nothing,
- * so a row's activation is an ordinary click or the row's declared keys (`Contribute`),
- * reading the focused item through Trees' model. Each row is a native button inside
- * Pierre's shadow root whose control target matches the focused treeitem so the
- * widget's `files.open` command takes Enter/Space ahead of native activation. */
+ * keeps the field's text and focus. Each row is a native button, so Enter or Space on
+ * a row presses it as a click does: Trees folds a folder or selects a file, and the
+ * mount opens the file Trees selected. The widget's keys name those presses and
+ * Trees' arrow keys on `<lf-file-tree>` while focus stands on one of its rows, and run
+ * nothing themselves: the press names the row in focus as its control, so a press
+ * picked in Leaf's key reference presses that row. The mount runs `Contribute` for them
+ * itself, so they read the row in focus from the stage it holds, as Leaf asks of them,
+ * the reference's hand-back of focus included. */
 import {
   Effect,
   Html,
   Mount,
   Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-
-
-
+// Seat loads this module only where a page holds the widget, so Trees comes with it.
+import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
 import {
   focusDestination,
   onCurrentLocation,
@@ -84,49 +91,20 @@ const FileTreeProps = Schema.Struct({
   ),
 });
 const Folders = Schema.Array(Schema.String);
-// `rows` is how many rows Trees shows, `closed` the folders the reader has closed
-// (which the tab keeps), `instance` identifies this mounted tree's shadow stage for
-// keyboard command predicates, and `activateSeq` signals a keyboard row activation.
-const FileTreeModel = Schema.Struct({
-  instance: Schema.Number,
-  rows: Schema.Number,
-  closed: Folders,
-  activateSeq: Schema.Number,
-});
+// `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
+// which the tab keeps.
+const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
   CountedRows: { rows: Schema.Number },
-  // The folders the reader has closed, which changed.
-  ClosedFolders: { closed: Folders },
-  PressedOpen: {},
+  // The folders of the file list Trees holds, and those of them closed.
+  ChangedFolds: { listed: Folders, closed: Folders },
 });
 
 const decodeFolders = Schema.decodeUnknownOption(Folders);
 // The folders the tab kept closed as the root started, which Trees starts from.
 const keptClosed = ({ kept }                           ) =>
   Option.getOrElse(decodeFolders(kept?.closed), () => []);
-
-let nextInstance = 0;
-const stages = new Map                    ();
-const rowPredicates = new Map
-
-
- ();
-const predicatesFor = (instance        ) => {
-  let pair = rowPredicates.get(instance);
-  if (!pair) {
-    const activeRow = ()                 => {
-      const active = stages.get(instance)?.activeElement;
-      return active?.getAttribute("role") === "treeitem" ? active : null;
-    };
-    pair = { onRow: () => activeRow() !== null, activeRow };
-    rowPredicates.set(instance, pair);
-  }
-  return pair;
-};
-
-let library                                                                   ;
-const loadTrees = () => (library ??= import("/vendor/pierre-trees.esm.js"));
 
 // Every folder the paths stand in, in Trees' canonical form, ending in a slash.
 const folders = (paths                   ) => {
@@ -138,128 +116,133 @@ const folders = (paths                   ) => {
   }
   return [...found];
 };
-const directory = (
-  tree                ,
-  path        ,
-)                                 => {
+const directory = (tree       , path        )                                 => {
   const item = tree.getItem(path);
   return item?.isDirectory() ? (item                           ) : null;
 };
-const selectOnly = (tree                , path        ) => {
+const selectOnly = (tree       , path        ) => {
   for (const selected of tree.getSelectedPaths())
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
+const isRow = (target                                )                    =>
+  target instanceof Element && target.getAttribute("role") === "treeitem";
+
+const DrawTreesArgs = Schema.Struct({
+  files: Files,
+  current: Schema.optional(Schema.String),
+  label: Schema.String,
+  closed: Folders,
+});
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
 const DrawTrees = Mount.makeStream(
   "DrawTrees",
-  {
-    args: {
-      instance: Schema.Number,
-      files: Files,
-      current: Schema.optional(Schema.String),
-      label: Schema.String,
-      keptClosed: Folders,
-      activateSeq: Schema.Number,
-    },
-  },
+  { args: DrawTreesArgs },
   (node             , args, changes) =>
-    Stream.callback                 ((queue) =>
+    Stream.callback                                       ((queue) =>
       Effect.gen(function* () {
-        const { FileTree } = yield* Effect.promise(loadTrees);
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
         const host = node.closest("lf-file-tree");
         const stage = shadowStage(node, []);
-        let paths           = args.files.map((file) => file.path);
-        let rows = -1;
-        const tree = new FileTree({
-          paths,
-          initialExpansion: "open",
-          search: true,
-          // The virtualizer and the drawn rows use the same hit-target height.
-          itemHeight: matchMedia("(pointer: coarse)").matches ? 44 : 30,
-        });
-        for (const folder of args.keptClosed) directory(tree, folder)?.collapse();
-        // The folders the reader has closed, those a later file list leaves out included,
-        // and the folders of the current paths.
-        const closed = new Set(args.keptClosed);
-        let present = folders(paths);
-        // Whether the mount is folding Trees' model itself, as it applies a file list.
-        let applying = false;
-        // Read the reader's folds into `closed`, and whether they changed it.
-        const readFolds = () => {
-          let changed = false;
-          for (const folder of present) {
-            const expanded = directory(tree, folder)?.isExpanded();
-            if (expanded === undefined || expanded !== closed.has(folder)) continue;
-            changed = true;
-            if (expanded) closed.delete(folder);
-            else closed.add(folder);
-          }
-          return changed;
-        };
-        const activate = (toggleDirectory         ) => {
-          const item = tree.getFocusedItem();
-          if (!item) return;
-          if ("toggle" in item) {
-            if (toggleDirectory) item.toggle();
-            return;
-          }
-          selectOnly(tree, item.getPath());
-          send(FileTreeMessage.OpenedFile({ path: item.getPath() }));
-        };
+        // The row the user stands on in this tree, which the keys read as they're asked.
+        const rowInFocus = () =>
+          isRow(stage.activeElement) ? stage.activeElement : null;
+        yield* Mount.run(Contribute, {
+          node,
+          args: {
+            keys: {
+              at: "host",
+              title: "In files",
+              when: () => rowInFocus() !== null,
+              rows: [
+                {
+                  id: "files.open",
+                  title: "Open file or toggle folder",
+                  keys: PRESS,
+                  control: rowInFocus,
+                },
+                {
+                  id: "files.walk",
+                  title: "Move among files and folders",
+                  keys: [
+                    "ArrowUp",
+                    "ArrowDown",
+                    "ArrowLeft",
+                    "ArrowRight",
+                    "Home",
+                    "End",
+                  ],
+                },
+              ],
+            },
+          },
+          send: () => Effect.void,
+        }).pipe(Effect.forkScoped);
+        const tree = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const made = new Trees({
+              paths: args.files.map((file) => file.path),
+              initialExpansion: "open",
+              search: true,
+              // The virtualizer and the drawn rows use the same hit-target height.
+              itemHeight: matchMedia("(pointer: coarse)").matches ? 44 : 30,
+            });
+            for (const folder of args.closed) directory(made, folder)?.collapse();
+            return made;
+          }),
+          (made) => Effect.sync(() => made.cleanUp()),
+        );
         // Trees draws only while there are files: the container is hidden without
-        // them, and Trees measures its scrollbar gutter as it draws.
-        let drawn = false;
+        // them, and Trees measures its scrollbar gutter as it draws. Trees has then
+        // adopted its sheet, so restaging puts Leaf's back beside it and keeps Trees'
+        // nodes, which are Leaf's UI rather than the page's words.
         const draw = () => {
           tree.render({ fileTreeContainer: node });
-          // Trees has adopted its sheet; restaging puts Leaf's back beside it and
-          // keeps Trees' nodes.
           const nodes = [...stage.childNodes].filter(
             (child) =>
               !(child instanceof Element && child.matches("style[data-lf-gen]")),
           );
           for (const child of nodes)
-            if (child instanceof Element && !child.classList.contains("lf-ui"))
-              child.classList.add("lf-ui");
+            if (child instanceof Element) child.classList.toggle("lf-ui", true);
           shadowStage(node, nodes);
-          drawn = true;
         };
-        const apply = (next             ) => {
-          applying = true;
-          try {
-            applyFiles(next);
-          } finally {
-            applying = false;
-          }
-        };
-        const applyFiles = (next             ) => {
-          if (!next.files.length) {
-            if (drawn) {
+        const apply = (
+          last                                       ,
+          next                           ,
+        ) => {
+          // The folders the reader closed reach Trees as they fold it, so a change of
+          // `closed` alone asks nothing of it.
+          if (
+            last?.files === next.files &&
+            last.current === next.current &&
+            last.label === next.label
+          )
+            return;
+          const paths = next.files.map((file) => file.path);
+          if (!paths.length) {
+            if (tree.getFileTreeContainer()) {
               tree.unmount();
               shadowStage(node, []);
-              drawn = false;
             }
             return;
           }
-          if (!drawn) draw();
-          const nextPaths = next.files.map((file) => file.path);
+          if (!tree.getFileTreeContainer()) draw();
           if (
-            paths.length !== nextPaths.length ||
-            paths.some((path, index) => path !== nextPaths[index])
+            last &&
+            (last.files.length !== paths.length ||
+              last.files.some((file, index) => file.path !== paths[index]))
           ) {
-            // A new model opens every folder (`initialExpansion`), so the folders the
-            // reader closed are read from the old one and closed again, with those an
-            // earlier list left out that this one brings back.
-            const folded = present.filter(
-              (folder) => !directory(tree, folder)?.isExpanded(),
-            );
-            tree.resetPaths(nextPaths);
-            paths = nextPaths;
-            present = folders(paths);
-            for (const folder of new Set([...folded, ...closed]))
-              directory(tree, folder)?.collapse();
+            // A new model opens every folder (`initialExpansion`). A folder the old one
+            // holds closes again as it stands there, since the reader's latest fold may
+            // not have reached the Model yet, and one it lacks as the Model holds it.
+            const held = new Set(next.closed);
+            const closing = folders(paths).filter((folder) => {
+              const standing = directory(tree, folder);
+              return standing ? !standing.isExpanded() : held.has(folder);
+            });
+            tree.resetPaths(paths);
+            for (const folder of closing) directory(tree, folder)?.collapse();
           }
           tree.setGitStatus(
             next.files.flatMap(({ path, status }) =>
@@ -280,88 +263,105 @@ const DrawTrees = Mount.makeStream(
           );
           keeps(search, "name", "files");
         };
+        // Trees starts from the args the mount started with, and `changes` starts with
+        // the latest args, which may be newer.
+        apply(undefined, args);
+        yield* changes.pipe(
+          Stream.zipWithPrevious,
+          Stream.runForEach(([last, next]) =>
+            Effect.sync(() =>
+              apply(
+                Option.getOrElse(last, () => args),
+                next,
+              ),
+            ),
+          ),
+          Effect.forkScoped,
+        );
+
+        // Each change to Trees' model, such as a key that moves focus or a letter typed
+        // in search, reads only how many rows Trees shows, so what it costs doesn't grow
+        // with the tree; a change of that number reads the fold of each folder of the
+        // list, derived as the list arrives.
+        const modelChanges = Stream.callback      ((changed) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const stop = tree.subscribe(() => Queue.offerUnsafe(changed, undefined));
+              Queue.offerUnsafe(changed, undefined);
+              return stop;
+            }),
+            (stop) => Effect.sync(stop),
+          ),
+        );
+        const listedFolders = changes.pipe(
+          Stream.map((next) => next.files),
+          Stream.changesWith((a, b) => a === b),
+          Stream.map((files) => folders(files.map((file) => file.path))),
+        );
+        yield* modelChanges.pipe(
+          Stream.map(() => tree.getVisibleCount()),
+          Stream.changes,
+          Stream.zipLatest(listedFolders),
+          Stream.runForEach(([rows, listed]) =>
+            Effect.sync(() => {
+              send(FileTreeMessage.CountedRows({ rows }));
+              if (tree.isSearchOpen()) return;
+              const held = listed.filter((folder) => directory(tree, folder));
+              send(
+                FileTreeMessage.ChangedFolds({
+                  listed: held,
+                  closed: held.filter(
+                    (folder) => !directory(tree, folder)?.isExpanded(),
+                  ),
+                }),
+              );
+            }),
+          ),
+          Effect.forkScoped,
+        );
+
+        const signal = yield* Effect.abortSignal;
+        node.addEventListener(
+          "click",
+          (event) => {
+            // A modified click keeps its usual meaning, and a folder's press only
+            // folds it.
+            const item = tree.getFocusedItem();
+            if (
+              plainPress(event) &&
+              event.composedPath().some(isRow) &&
+              item &&
+              !item.isDirectory()
+            )
+              send(FileTreeMessage.OpenedFile({ path: item.getPath() }));
+          },
+          { signal },
+        );
+        // Trees scrolls its virtualized list and focuses with preventScroll. The row
+        // can still lie outside Leaf's outer reading viewport, so that reveal goes to
+        // the scrolling owner every widget uses. A row the user pressed is where they
+        // aimed, so it stays there: focus arrives on the press's mousedown, and a reveal
+        // there would move the row from under the pointer before the mouseup, which
+        // would fall on another row and open neither.
         yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            stages.set(args.instance, stage);
-            apply(args);
-            send(
-              FileTreeMessage.CountedRows({ rows: (rows = tree.getVisibleCount()) }),
-            );
-            // A change to the model, such as a key that moves focus or a letter typed
-            // in search, reads no rows: what it costs doesn't grow with the tree.
-            const stopModel = tree.subscribe(() => {
-              const count = tree.getVisibleCount();
-              if (count === rows) return;
-              send(FileTreeMessage.CountedRows({ rows: (rows = count) }));
-              if (applying || tree.isSearchOpen() || !readFolds()) return;
-              send(FileTreeMessage.ClosedFolders({ closed: [...closed] }));
-            });
-            const controller = new AbortController();
-            const { signal } = controller;
-            node.addEventListener(
-              "click",
-              (event) => {
-                // A modified click keeps its usual meaning.
-                if (
-                  plainPress(event) &&
-                  event
-                    .composedPath()
-                    .some(
-                      (target) =>
-                        target instanceof HTMLElement &&
-                        target.getAttribute("role") === "treeitem",
-                    )
-                )
-                  activate(false);
-              },
-              { signal },
-            );
-            // Trees scrolls its virtualized list and focuses with preventScroll. The
-            // row can still lie outside Leaf's outer reading viewport, so that reveal
-            // goes to the scrolling owner every widget uses. A row the user pressed is
-            // where they aimed, so it stays there: focus arrives on the press's
-            // mousedown, and a reveal there would move the row from under the pointer
-            // before the mouseup, which would fall on another row and open neither.
-            const stopLocation = onCurrentLocation((place, cause) => {
+          Effect.sync(() =>
+            onCurrentLocation((place, cause) => {
               // A route to this navigator lands on Trees' search.
               if (host && place === host) {
                 const search = stage.querySelector("input");
                 if (search) focusDestination(search, "return");
               }
-              if (
-                place?.getAttribute("role") === "treeitem" &&
-                stage.contains(place) &&
-                cause !== "press"
-              )
+              if (isRow(place) && stage.contains(place) && cause !== "press")
                 scrollIntoView(place, { block: "nearest" });
-            });
-            return () => {
-              stopLocation();
-              controller.abort();
-              stopModel();
-              stages.delete(args.instance);
-              rowPredicates.delete(args.instance);
-              if (drawn) tree.unmount();
-            };
-          }),
-          (release) => Effect.sync(release),
+            }),
+          ),
+          (stop) => Effect.sync(stop),
         );
-        let currentArgs = args;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            const activated = next.activateSeq !== currentArgs.activateSeq;
-            const changed =
-              next.files !== currentArgs.files ||
-              next.current !== currentArgs.current ||
-              next.label !== currentArgs.label;
-            currentArgs = next;
-            if (changed) apply(next);
-            if (activated) activate(true);
-          }),
-        ).pipe(Effect.forkScoped);
       }),
     ),
 );
+
+const sameFolders = Schema.toEquivalence(Folders);
 
 export const FileTree = Html.component({
   name: "FileTree",
@@ -369,16 +369,19 @@ export const FileTree = Html.component({
   model: FileTreeModel,
   message: FileTreeMessage,
 }).make({
-  init: ({ props }) => ({
-    instance: ++nextInstance,
-    rows: -1,
-    closed: keptClosed(props),
-    activateSeq: 0,
-  }),
+  init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
     CountedRows: ($, { rows }) => $.evolve({ rows }),
-    ClosedFolders: ($, { closed }) => {
-      const step = $.evolve({ closed });
+    // The folds of the listed folders replace the Model's for them, and the Model keeps
+    // its own for every folder the list leaves out.
+    ChangedFolds: ($, { listed, closed }) => {
+      const reported = new Set(listed);
+      const next = [
+        ...$.model.closed.filter((folder) => !reported.has(folder)),
+        ...closed,
+      ].sort();
+      if (sameFolders(next, [...$.model.closed].sort())) return $.model;
+      const step = $.evolve({ closed: next });
       return $.props.id
         ? step.run(
             Kept.set(
@@ -388,12 +391,11 @@ export const FileTree = Html.component({
                 tag: "lf-file-tree",
                 scope: $.props.scope,
               },
-              closed,
+              next,
             ),
           )
         : step;
     },
-    PressedOpen: ($) => $.evolve({ activateSeq: $.model.activateSeq + 1 }),
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");
       const key = $.props.value?.files.find((file) => file.path === path)?.key;
@@ -415,7 +417,6 @@ export const FileTree = Html.component({
     const { value, attrs } = h.props;
     const label = attrs?.["aria-label"] ?? "";
     const files = value?.files ?? [];
-    const { onRow, activeRow } = predicatesFor(model.instance);
     const empty = !value
       ? "No files available."
       : !files.length
@@ -423,62 +424,24 @@ export const FileTree = Html.component({
         : model.rows === 0
           ? "No matching files."
           : null;
-    return h.div
-      .class("lf-file-tree lf-ui")
-      .onMount(
-        Contribute                 ({
-          keys:
-            files.length > 0
-              ? {
-                  title: "In files",
-                  when: onRow,
-                  rows: [
-                    {
-                      id: "files.open",
-                      title: "Open file or toggle folder",
-                      keys: PRESS,
-                      control: activeRow,
-                      when: onRow,
-                      message: FileTreeMessage.PressedOpen(),
-                    },
-                    {
-                      id: "files.walk",
-                      title: "Move among files and folders",
-                      keys: [
-                        "ArrowUp",
-                        "ArrowDown",
-                        "ArrowLeft",
-                        "ArrowRight",
-                        "Home",
-                        "End",
-                      ],
-                      when: onRow,
-                    },
-                  ],
-                }
-              : undefined,
-        }),
-      )
-      .children(
-        h.div
-          .class("lf-file-tree-rows")
-          .attr("hidden", files.length ? undefined : "")
-          .onMount(
-            DrawTrees({
-              instance: model.instance,
-              files,
-              ...(value?.current ? { current: value.current } : {}),
-              label,
-              keptClosed: keptClosed(h.props),
-              activateSeq: model.activateSeq,
-            }),
-          ),
-        // The tree's box is chrome, but its message that it holds no files is the page's
-        // words, so a comment can point at it.
-        empty
-          ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-          : null,
-      );
+    return h.div.class("lf-file-tree lf-ui").children(
+      h.div
+        .class("lf-file-tree-rows")
+        .attr("hidden", files.length ? undefined : "")
+        .onMount(
+          DrawTrees({
+            files,
+            ...(value?.current ? { current: value.current } : {}),
+            label,
+            closed: model.closed,
+          }),
+        ),
+      // The tree's box is chrome, but its message that it holds no files is the page's
+      // words, so a comment can point at it.
+      empty
+        ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+        : null,
+    );
   },
 });
 

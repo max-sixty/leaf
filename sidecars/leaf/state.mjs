@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
-const APP_ENDPOINT_SINCE = 66;
+const APP_ENDPOINT_SINCE = 67;
 const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
@@ -33,26 +33,12 @@ export function resolveStateHome(env = process.env) {
   return join(root, "leaf");
 }
 
-function inferAppDataDir(env) {
-  if (env.ANTIGRAVITY_APP_DATA_DIR) return env.ANTIGRAVITY_APP_DATA_DIR;
-  const dataDir = env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
-  if (!dataDir) return "";
-  for (let cur = dataDir; cur !== dirname(cur); cur = dirname(cur)) {
-    if (basename(cur) === "sidecar_data") return dirname(cur);
-  }
-  return "";
-}
-
 /**
- * Atomically publish this Antigravity Desktop App Language Server's address,
- * CSRF token, agentapi executable, and PID as a canonical `state.Record`
- * (`antigravity-app@66.json`, mode 0600) so sandboxed MCP tool calls inherit
- * the matching Language Server endpoint.
+ * Atomically publish this Antigravity Desktop App Language Server's PID as a
+ * canonical `state.Record` (`antigravity-app@67.json`, mode 0600) so
+ * `sidecar_url` knows Leaf's sidecar is live.
  */
-export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
-  const address = env.ANTIGRAVITY_LS_ADDRESS;
-  if (!address || !pid || pid <= 1) return false;
-  const token = env.ANTIGRAVITY_CSRF_TOKEN ?? "";
+export function writeAppPid(env = process.env, { pid = process.ppid } = {}) {
   const home = resolveStateHome(env);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   try {
@@ -60,21 +46,15 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
   } catch {
     // Keep going if permissions already match.
   }
-  const appData = inferAppDataDir(env);
   const payload = {
     format: APP_ENDPOINT_FORMAT,
-    address,
-    token,
     pid,
-    ...(env.ANTIGRAVITY_AGENTAPI_EXE ? { exe: env.ANTIGRAVITY_AGENTAPI_EXE } : {}),
-    ...(appData ? { app_data: appData } : {}),
   };
   const target = join(home, APP_ENDPOINT_FILE);
   const staged = join(home, `.${APP_ENDPOINT_FILE}.${process.pid}.tmp`);
   writeFileSync(staged, JSON.stringify(payload) + "\n", { mode: 0o600 });
   chmodSync(staged, 0o600);
   renameSync(staged, target);
-  return true;
 }
 
 function loopbackEmbedUrl(rawUrl) {

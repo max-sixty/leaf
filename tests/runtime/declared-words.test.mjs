@@ -6,7 +6,6 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { reviseSource } from "/runtime/records/source-revision.js";
 
 // Page documents paint from the same table (declared-marks.test.mjs).
@@ -86,7 +85,7 @@ test("a pane's body is its reading region, and so is a body a revision brings in
       '<lf-zone id="queue" label="Queue"><header>Queue</header><section></section>' +
         "<footer></footer></lf-zone>",
     );
-    tree.revise(reviseSource(initial, next, { held: null, arriving: null }, readAtom));
+    tree.revise(reviseSource(initial, next, { held: null, arriving: null }));
     await afterDraw(() => {});
     const body = pane.querySelector("section");
     assert.equal(body.getAttribute("data-lf-scroll"), "body");

@@ -22,6 +22,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { settledAway } from "../readings/passages.js";
 import { runtime } from "../state/context.js";
 import {
+  inputBinding,
   registry,
   type InputBinding,
   type InputDeclaration,
@@ -89,8 +90,9 @@ export function awaitsDataAttrs(
   get: AtomRead,
 ): boolean {
   return (
-    Object.values<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
-      (declaration) => declaration.source && Boolean(attrs[declaration.source]),
+    Object.entries<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
+      ([input, declaration]) =>
+        inputBinding(declaration, input, attrs, undefined)?.source,
     ) && !get(deliveredDataRead)
   );
 }

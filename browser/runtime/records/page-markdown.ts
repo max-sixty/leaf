@@ -76,7 +76,7 @@ export function markdownSource(
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
   if (typeof from !== "string")
-    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, readAtom, false);
+    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, false, readAtom);
   let at = 0;
   return walkSource(reading, { keyOf: () => `${from}/${at++}` });
 }

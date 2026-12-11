@@ -107,19 +107,15 @@ export const declarationFor = (
 
 export type InputDeclaration = NonNullable<WidgetDeclaration["inputs"]>[string];
 
-// The attributes that bind a declared input (`inputs`), which markup binds by setting
-// one: the attribute `source` names holds a page source's id, and the one `reference`
-// names the id of a widget whose output the input reads. Python's list of the two keys
-// is `schema.INPUT_BINDINGS`, and the declaration's type is generated from its schema.
-export const bindingAttributes = ({ source, reference }: InputDeclaration) =>
-  [source, reference].flatMap((attribute) => attribute ?? []);
-
 /** The data one declared input of an element reads: the page source or the widget its
- *  authored attributes bind it to, its contract, and the place in that value the
- *  widget's module selects from them (`select`, `[]` for the whole value), or null
- *  where markup binds it to nothing. Delivery (`host/data.ts`, `seatInput`), revision
- *  matching (`records/source-revision.ts`, `drawnAnew`) and the stamp of what a widget
- *  drew (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
+ *  authored attributes bind it to (`source` names the attribute holding a page source's
+ *  id, and `reference` the one holding a widget's, as Python's `schema.INPUT_BINDINGS`
+ *  does), its contract, and, for an input `Seat` delivers as a prop, the place in that
+ *  value the widget's module selects from them (`select`, `[]` for the whole value); or
+ *  null where markup binds it to nothing. Delivery and readiness (`host/data.ts`),
+ *  revision matching (`records/source-revision.ts`, `drawnAnew`), version comparison
+ *  (`features/version-comparison.ts`) and the stamp of what a widget drew
+ *  (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
 export type InputBinding = Readonly<{
   source: string | null;
   widget: string | null;
@@ -136,7 +132,7 @@ export const inputBinding = (
   const source = (declaration.source && attrs[declaration.source]) || null;
   const widget = (declaration.reference && attrs[declaration.reference]) || null;
   if (!source && !widget) return null;
-  const path = meta?.select?.[input]?.(attrs) ?? [];
+  const path = (declaration.property && meta?.select?.[input]?.(attrs)) || [];
   return { source, widget, contract: declaration.contract, path };
 };
 

@@ -7,7 +7,8 @@
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
 import { freshKey } from "../readings/authored-tree.js";
-
+import { Equal } from "/vendor/effect-ui.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { sealed,                                     } from "../state/page-source.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import {
@@ -160,8 +161,9 @@ export function sameSource(
   return true;
 }
 
-/** Whether `after` is drawn as a fresh element rather than as `before` revised. `get`
- *  reads the widget's module (`select`), which says the place each bound input reads. */
+/** Whether `after` is drawn as a fresh element rather than as `before` revised, reading
+ *  the widget's module (`select`), which says the place each delivered input reads,
+ *  through `get`. */
 export const drawnAnew = (
   before               ,
   after               ,
@@ -180,8 +182,10 @@ export const drawnAnew = (
   const meta = get(widgetMetaAtom(after.tag));
   return Object.entries                  (registry[after.tag]?.inputs ?? {}).some(
     ([input, declaration]) =>
-      JSON.stringify(inputBinding(declaration, input, before.attrs, meta)) !==
-      JSON.stringify(inputBinding(declaration, input, after.attrs, meta)),
+      !Equal.equals(
+        inputBinding(declaration, input, before.attrs, meta),
+        inputBinding(declaration, input, after.attrs, meta),
+      ),
   );
 };
 
@@ -406,40 +410,46 @@ export function matchSourceElements(
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
  *  unchanged subtrees, guessing which sibling is which unless `guess` is false
  *  (`matchSourceElements`). An element rebound to other data is drawn anew
- *  (`drawnAnew`, which reads the modules' selections through `get`). */
+ *  (`drawnAnew`, reading the modules' selections through `get` once per revision). */
 export function reviseSource(
   held                       ,
   incoming                       ,
   roots       ,
-  get          ,
   guess = true,
+  get           = readAtom,
 )                        {
-  const matches = matchSourceElements(held, incoming, roots, guess);
-  return sealed(
-    incoming.map((node) => {
-      if (typeof node === "string") return node;
-      const prior = matches.get(node);
-      if (!prior) return node;
-      if (sameSource(prior, node, roots)) return prior;
-      if (drawnAnew(prior, node, get)) return sealed({ ...node, key: freshKey() });
-      // Keep prior attribute spelling when only the revision's delivery root changed
-      // so untouched images/media never reload.
-      const attrs                         = {};
-      for (const [name, value] of Object.entries(node.attrs)) {
-        const kept = prior.attrs[name];
-        attrs[name] =
-          kept !== undefined && sameValue(kept, value, roots) ? kept : value;
-      }
-      const children =
-        node.markup !== undefined || node.opaque
-          ? node.children
-          : reviseSource(prior.children, node.children, roots, get, guess);
-      return sealed({
-        ...node,
-        key: prior.key,
-        attrs: Object.freeze(attrs),
-        children,
-      });
-    }),
-  );
+  const revise = (
+    held                       ,
+    incoming                       ,
+  )                        => {
+    const matches = matchSourceElements(held, incoming, roots, guess);
+    return sealed(
+      incoming.map((node) => {
+        if (typeof node === "string") return node;
+        const prior = matches.get(node);
+        if (!prior) return node;
+        if (sameSource(prior, node, roots)) return prior;
+        if (drawnAnew(prior, node, get)) return sealed({ ...node, key: freshKey() });
+        // Keep prior attribute spelling when only the revision's delivery root changed
+        // so untouched images/media never reload.
+        const attrs                         = {};
+        for (const [name, value] of Object.entries(node.attrs)) {
+          const kept = prior.attrs[name];
+          attrs[name] =
+            kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+        }
+        const children =
+          node.markup !== undefined || node.opaque
+            ? node.children
+            : revise(prior.children, node.children);
+        return sealed({
+          ...node,
+          key: prior.key,
+          attrs: Object.freeze(attrs),
+          children,
+        });
+      }),
+    );
+  };
+  return revise(held, incoming);
 }

@@ -249,6 +249,9 @@ test("a value the widget holds keeps its revision however many newer ones arrive
   // A widget that keeps drawing the first rows it was handed, as a held reading does,
   // and reports what `report` says it drew.
   let report = (record) => ({ value: record.held });
+  // Whether the widget reports its draws, which the last poll below turns off, so only
+  // a report of Leaf's own could restamp the row.
+  let reporting = true;
   const records = new Map();
   const makeHeld = (tag) => {
     const TrackHeld = Mount.make(
@@ -270,9 +273,10 @@ test("a value the widget holds keeps its revision however many newer ones arrive
                     node.querySelector("p") ??
                     node.appendChild(document.createElement("p"));
                   if (p.dataset.lfDatum !== "row") p.dataset.lfDatum = "row";
-                  host.dispatchEvent(
-                    new CustomEvent("drawn", { detail: report(record) }),
-                  );
+                  if (reporting)
+                    host.dispatchEvent(
+                      new CustomEvent("drawn", { detail: report(record) }),
+                    );
                 },
               };
               records.set(host, record);
@@ -352,6 +356,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
       assert.equal(held.querySelector(".lf-error"), null);
     // A value equal to the one the widget holds, from a later revision, is no draw of
     // it: the row still names the revision the widget drew.
+    reporting = false;
     acceptData(
       {
         version: "r13",
@@ -365,6 +370,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
     await notifyDataSubscribers();
     await settle();
     assert.equal(row.dataset.lfSourceRevision, "r0");
+    reporting = true;
 
     // The unbound input's words carry no source; Leaf leaves its property to the widget.
     report = () => ({ notes: "authored" });
@@ -540,7 +546,7 @@ const ReportRecordDrawn = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 let records = 0;
-const adoptRecords = () => {
+const adoptRecords = ({ delivered = true } = {}) => {
   adoptRegistry({
     $layer: { generation: `project-data-records-${++records}` },
     $modules: { "lf-record": true, "lf-records": true },
@@ -550,7 +556,7 @@ const adoptRecords = () => {
           contract: "records",
           source: "source",
           reference: "for",
-          property: "record",
+          ...(delivered && { property: "record" }),
         },
       },
     },
@@ -651,7 +657,7 @@ test("a selected record's datums name its place in the source, and a revision th
     await settle();
     assert.deepEqual(origins(main)[0], ["r1", ["records", "alpha", "label"]]);
     // A revision selecting an equal record draws it from the revision it came from.
-    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS, readAtom));
+    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS));
     await settle();
     assert.deepEqual(origins(main), [
       ["r2", ["records", "beta", "label"]],
@@ -677,7 +683,7 @@ test("a revision that selects another place in a widget's output draws the eleme
       records: { alpha: { label: "Same" }, beta: { label: "Same" } },
     });
     assert.deepEqual(origins(main)[0], [undefined, ["records", "alpha", "label"]]);
-    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS, readAtom));
+    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS));
     await settle();
     assert.deepEqual(origins(main)[0], [undefined, ["records", "beta", "label"]]);
   } finally {
@@ -752,7 +758,7 @@ test("a revision that changes the place an unbound input would select keeps the 
     await settle();
     const field = main.querySelector("textarea");
     field.value = "half a thought";
-    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS, readAtom));
+    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS));
     await settle();
     assert.equal(main.querySelector("textarea"), field);
     assert.equal(field.value, "half a thought");
@@ -781,6 +787,106 @@ test("a Markdown reading that moves a widget to an equal record stamps the recor
     tree.revise(markdownSource(fragment("beta"), before));
     await settle();
     assert.deepEqual(origins(main)[0], ["r3", ["records", "beta", "label"]]);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+test("a revision that changes the place an input Leaf delivers no prop for would select keeps the words typed in its widget", async () => {
+  adoptRecords({ delivered: false });
+  acceptData(recordPoll("r4", "Same"), 4);
+  await notifyDataSubscribers();
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const markup = (key) => `<lf-record id="rec" source="feed" key="${key}"></lf-record>`;
+  const before = parse(markup("alpha"));
+  const tree = mountTree(main, before);
+  try {
+    await settle();
+    const field = main.querySelector("textarea");
+    field.value = "half a thought";
+    tree.revise(reviseSource(before, parse(markup("beta")), ROOTS));
+    await settle();
+    assert.equal(main.querySelector("textarea"), field);
+    assert.equal(field.value, "half a thought");
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+// A widget with two inputs, from two sources, that reports whatever `report` says it
+// drew.
+test("a draw reported under one input of a value another input supplied is refused rather than stamped", async () => {
+  adoptRegistry({
+    $layer: { generation: "project-data-pair" },
+    $modules: { "lf-pair": true },
+    "lf-pair": {
+      inputs: {
+        rows: { contract: "rows", source: "source", property: "value" },
+        notes: { contract: "rows", source: "notes", property: "notes" },
+      },
+    },
+  });
+  const ReportPair = Mount.make(
+    "ReportPair",
+    { args: { value: Schema.Any, notes: Schema.Any } },
+    (node, _initial, changes) =>
+      Stream.runForEach(changes, ({ value, notes }) =>
+        Effect.sync(() => {
+          if (!value || !notes) return;
+          const p =
+            node.querySelector("p") ?? node.appendChild(document.createElement("p"));
+          p.dataset.lfDatum = "row";
+          node
+            .closest("lf-pair")
+            ?.dispatchEvent(new CustomEvent("drawn", { detail: { value: notes } }));
+        }),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  defineTestWidget(
+    "lf-pair",
+    Html.component({
+      name: "Pair",
+      props: Schema.Struct({
+        ...widgetProps,
+        value: Schema.optional(Schema.Any),
+        notes: Schema.optional(Schema.Any),
+      }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.onMount(
+          ReportPair({ value: h.props.value ?? null, notes: h.props.notes ?? null }),
+        ),
+    }),
+  );
+  acceptData(
+    {
+      version: "pair-1",
+      sources: {
+        rows: { contract: "rows", revision: "r3", value: { n: 1 } },
+        alt: { contract: "rows", revision: "other4", value: { n: 2 } },
+      },
+    },
+    20,
+  );
+  await notifyDataSubscribers();
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse('<lf-pair id="pair" source="rows" notes="alt"></lf-pair>'),
+  );
+  try {
+    await settle();
+    const pair = main.querySelector("lf-pair");
+    assert.match(pair.querySelector(".lf-error")?.textContent ?? "", /did not set/);
+    assert.equal(pair.querySelector("p")?.dataset.lfSourceRevision, undefined);
   } finally {
     tree.close();
     main.remove();

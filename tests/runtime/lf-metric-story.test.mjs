@@ -351,3 +351,38 @@ test("a failed source empties every metric bound to it, says why once, and draws
     host.remove();
   }
 });
+
+// Version comparison keys a widget by its binding, the place its module selects
+// included, so an element moved to another reading of the same source has changed.
+test("comparing versions marks a metric whose key changed, as it marks one whose source did", async () => {
+  const { paintedSource, changedSince } =
+    await import("/runtime/features/version-comparison.js");
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true }, $decisions: {} });
+  const painted = (attrs) => {
+    const template = document.createElement("template");
+    template.innerHTML = `<p>Signature check <lf-metric id="m" ${attrs}></lf-metric></p>`;
+    return paintedSource(walkSource(template.content), new Map());
+  };
+  // The live element each compared block stands for, found by its id.
+  const live = document.createElement("span");
+  live.id = "m";
+  document.body.replaceChildren(live);
+  const changes = (before, after) =>
+    changedSince(painted(before), painted(after), new Map()).changed.size;
+  try {
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p95"'),
+      0,
+    );
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ferry" key="verify_p50"'),
+      1,
+    );
+    assert.equal(
+      changes('source="ferry" key="verify_p95"', 'source="ship" key="verify_p95"'),
+      1,
+    );
+  } finally {
+    live.remove();
+  }
+});

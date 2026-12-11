@@ -150,8 +150,13 @@ const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
 
 
-// Each property's primitive values, in the order the seat passed them, and the snapshot
-// each came from.
+// The values a seat passed under each property and the snapshot each came from: its
+// primitive values in the order it passed them, and its object values, kept only while
+// the objects live. A drawn value is matched under the property the report names, so
+// a value another input supplied is one Leaf did not set there.
+
+
+
 
 
 
@@ -358,8 +363,7 @@ const seatExternalAtom = Atom.family(
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps                          = {};
-      const primitiveSnapshots                                                       =
-        [];
+      const sentReadings                                                       = [];
       let inputFailed = false;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
@@ -373,10 +377,8 @@ const seatExternalAtom = Atom.family(
         const reading = AsyncResult.isSuccess(read) ? read.value : null;
         const value = reading ? reading.value : null;
         const snapshot = reading ? reading.snapshot : null;
-        if (value !== null && typeof value === "object" && snapshot)
-          supplied.set(value, snapshot);
         inputProps[entry.property] = value;
-        primitiveSnapshots.push([entry.property, value, snapshot]);
+        sentReadings.push([entry.property, value, snapshot]);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
@@ -400,7 +402,7 @@ const seatExternalAtom = Atom.family(
         activeView,
         inputProps: Object.freeze(inputProps),
         boundInputs,
-        primitiveSnapshots,
+        sentReadings,
         inputFailed,
         waitingData,
         quietWords,
@@ -497,20 +499,20 @@ function createSeatFocusHook()                {
 
 // ---------- Drawn provenance projection ----------
 
-// The snapshot each object value a seat passed came from. Inputs bound to one source
-// share its value, so the input a stamp names comes from the seat (`projectDrawn`).
-const supplied = new WeakMap                       ();
-
-function recordPrimitives(
-  history                  ,
+function recordSent(
+  history             ,
   entries                                                               ,
 ) {
   for (const [property, value, snapshot] of entries) {
-    if (value === null || typeof value === "object" || !snapshot) continue;
-    const primitives = history.get(property) ?? new Map();
-    primitives.delete(value);
-    primitives.set(value, snapshot);
-    history.set(property, primitives);
+    if (value === null || !snapshot) continue;
+    let sent = history.get(property);
+    if (!sent)
+      history.set(property, (sent = { primitives: new Map(), objects: new WeakMap() }));
+    if (typeof value === "object") sent.objects.set(value, snapshot);
+    else {
+      sent.primitives.delete(value);
+      sent.primitives.set(value, snapshot);
+    }
   }
 }
 
@@ -518,7 +520,7 @@ function projectDrawn(
   host         ,
   detail                         ,
   inputs                            ,
-  history                  ,
+  history             ,
 ) {
   const named = inputs.filter(({ property }) => Object.hasOwn(detail, property));
   const entry = named[0];
@@ -532,10 +534,11 @@ function projectDrawn(
   const { input, property, binding } = entry;
   const value = detail[property];
   let snapshot                                  ;
+  const sent = history.get(property);
   if (!binding || value === null) snapshot = null;
-  else if (typeof value === "object") snapshot = supplied.get(value);
+  else if (typeof value === "object") snapshot = sent?.objects.get(value);
   else {
-    const primitives = history.get(property);
+    const primitives = sent?.primitives;
     if (primitives?.has(value)) {
       for (const candidate of primitives.keys()) {
         if (candidate === value) break;
@@ -657,7 +660,7 @@ const makeSeatLayer = (identity                ) => {
           detail && typeof detail === "object"
             ? (detail                           )
             : {},
-          sent                                         ,
+          sent                                   ,
         );
       }),
     ),
@@ -799,7 +802,7 @@ const SeatHostMount = Mount.makeStream(
         let arrivalHold                                    = null;
         let pendingPublish = 0;
         const producerHolds          = new Map();
-        const sentPrimitives                   = new Map();
+        const sentHistory              = new Map();
 
         const initialNode = initial.ext.node;
         const initialId = initialNode.attrs.id ?? "";
@@ -918,14 +921,14 @@ const SeatHostMount = Mount.makeStream(
 
         const handleDrawn = (
           detail                         ,
-          sent                                       ,
+          sent                                 ,
         ) => {
           if (disposed || !hasInputs) return;
           // The widget can report a draw of the inputs this commit gave it before the
           // post-commit `changes` stream below has recorded them.
-          recordPrimitives(sentPrimitives, sent);
+          recordSent(sentHistory, sent);
           try {
-            projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
+            projectDrawn(activeHost, detail, currentExt.boundInputs, sentHistory);
           } catch (error) {
             if (!disposed) {
               emit(SeatMsg.SoftFailed(failureDetails(activeHost, error)));
@@ -1048,7 +1051,7 @@ const SeatHostMount = Mount.makeStream(
                 if (ext.waitingData || prevHasSoftFailure)
                   emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               }
-              recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
+              recordSent(sentHistory, ext.sentReadings);
               if (status === "rendered") reportedError = null;
               if (box === "failed" && failureCause !== null) reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
@@ -1259,7 +1262,7 @@ const SeatRoot = Html.component({
         : $;
     },
     Drawn: ($, { detail }) =>
-      $.run(ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots })),
+      $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),
     SoftFailed: ($, { message, source }) =>
       $.evolve({ softFailure: () => ({ message, source, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),

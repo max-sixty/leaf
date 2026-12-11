@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { referencedElement, requireReference } from "/runtime/readings/references.js";
 import { registry } from "/runtime/state/registry.js";
@@ -165,7 +164,6 @@ test("referencedElement resolves id'd and un-id'd widgets from Source across rev
         '<lf-driver id="nav-driver" for="second"></lf-driver><lf-driver for="second"></lf-driver>',
       ),
       { held: "/r1", arriving: "/r2" },
-      readAtom,
     );
     assert.equal(nodes2[1].key, nodes1[1].key);
     documentRuntime.registry.set(pageSourceAtom, nodes2);

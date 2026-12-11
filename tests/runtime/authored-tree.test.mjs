@@ -265,12 +265,7 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     '<lf-sample id="s"><lf-options id="q"></lf-options></lf-sample>',
     { declarations },
   );
-  const exRev = reviseSource(
-    exBefore,
-    exAfter,
-    { held: "/r1", arriving: "/r2" },
-    readAtom,
-  );
+  const exRev = reviseSource(exBefore, exAfter, { held: "/r1", arriving: "/r2" });
   assert.equal(exRev[0].children[0].inExhibit, true);
 
   // 2. Removing a declarative shadow root allocates a fresh key so the old shadow host is replaced.
@@ -278,50 +273,30 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     '<section id="box"><template shadowrootmode="open"><p>S</p></template><p>Light</p></section>',
   );
   const shAfter = parseNodes('<section id="box"><p>Light</p></section>');
-  const shRev = reviseSource(
-    shBefore,
-    shAfter,
-    { held: "/r1", arriving: "/r2" },
-    readAtom,
-  );
+  const shRev = reviseSource(shBefore, shAfter, { held: "/r1", arriving: "/r2" });
   assert.notEqual(shRev[0].key, shBefore[0].key);
 
   // 3. Literal percent-encoded attribute values (`a%20b` -> `a b`) are NOT collapsed as URLs.
   const pctBefore = parseNodes('<input id="f" value="a%20b">');
   const pctAfter = parseNodes('<input id="f" value="a b">');
-  const pctRev = reviseSource(
-    pctBefore,
-    pctAfter,
-    { held: "/r1", arriving: "/r2" },
-    readAtom,
-  );
+  const pctRev = reviseSource(pctBefore, pctAfter, { held: "/r1", arriving: "/r2" });
   assert.equal(pctRev[0].attrs.value, "a b");
 
   // 4. Delivery-addressed URL stays pinned across r1 -> r2 -> r3 without flip-flopping.
   const img1 = parseNodes('<iframe id="fr" src="/r1/page/frame.html"></iframe>');
   const img2 = parseNodes('<iframe id="fr" src="/r2/page/frame.html"></iframe>');
   const img3 = parseNodes('<iframe id="fr" src="/r3/page/frame.html"></iframe>');
-  const rev2 = reviseSource(
-    img1,
-    img2,
-    {
-      held: "/r1",
-      arriving: "/r2",
-      priorRoots: ["/r1"],
-    },
-    readAtom,
-  );
+  const rev2 = reviseSource(img1, img2, {
+    held: "/r1",
+    arriving: "/r2",
+    priorRoots: ["/r1"],
+  });
   assert.equal(rev2[0].attrs.src, "/r1/page/frame.html");
-  const rev3 = reviseSource(
-    rev2,
-    img3,
-    {
-      held: "/r2",
-      arriving: "/r3",
-      priorRoots: ["/r1", "/r2"],
-    },
-    readAtom,
-  );
+  const rev3 = reviseSource(rev2, img3, {
+    held: "/r2",
+    arriving: "/r3",
+    priorRoots: ["/r1", "/r2"],
+  });
   assert.equal(rev3[0].attrs.src, "/r1/page/frame.html");
 
   // 5. Removing an earlier unnamed input keeps the later unnamed input's key across an unchanged anchor.
@@ -329,24 +304,14 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     '<input placeholder="one"><p>mid</p><input placeholder="two">',
   );
   const fAfter = parseNodes('<p>mid</p><input placeholder="two">');
-  const fRev = reviseSource(
-    fBefore,
-    fAfter,
-    { held: "/r1", arriving: "/r2" },
-    readAtom,
-  );
+  const fRev = reviseSource(fBefore, fAfter, { held: "/r1", arriving: "/r2" });
   assert.equal(fRev[1].key, fBefore[2].key);
 
   // 6. An edit that makes a sibling identical to a later one moves no node: the held
   // nodes the revision keeps stay in their order.
   const dBefore = parseNodes("<code>1,998</code> / <code>1,999</code> rows");
   const dAfter = parseNodes("<code>1,999</code> / <code>1,999</code> rows");
-  const dRev = reviseSource(
-    dBefore,
-    dAfter,
-    { held: "/r1", arriving: "/r2" },
-    readAtom,
-  );
+  const dRev = reviseSource(dBefore, dAfter, { held: "/r1", arriving: "/r2" });
   const heldKeys = dBefore.filter((n) => typeof n !== "string").map((n) => n.key);
   const keptAt = dRev
     .filter((n) => typeof n !== "string")
@@ -370,7 +335,6 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
       held: "/r1",
       arriving: "/r2",
     },
-    readAtom,
   );
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
 
@@ -380,13 +344,7 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   // and the words typed into it, beside an edited sibling. A page revision still pairs
   // the edited paragraph by place and the edited button by its name.
   const revise = (before, after, guess) =>
-    reviseSource(
-      before,
-      parseNodes(after),
-      { held: "/r1", arriving: "/r2" },
-      readAtom,
-      guess,
-    );
+    reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" }, guess);
   const kept = (nodes, before) =>
     keysOf(nodes).map((key) => keysOf(before).indexOf(key));
   const link = (name, words = "") =>
@@ -526,7 +484,6 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
         held: "/r1",
         arriving: "/r2",
       },
-      readAtom,
     );
     tree.revise(revised);
     await settled();
@@ -687,7 +644,6 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
           '<pre id="added" style="--lf-code-block: 1"><code>fresh\n  block\n</code></pre>',
       ),
       { held: null, arriving: null },
-      readAtom,
     );
     tree.revise(revised);
     await settled();

@@ -357,10 +357,17 @@ change no module in common.
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
     per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
-    reload keeps the exact place. The handoff a page writes for Leaf's own reloads keeps
-    the line, typed words and focus, but the selection and a draft's reopened box come
-    back today from the per-entry record (`records/history.ts`, header), so they move into
-    a checkpoint only a reload reads. _Test first:_ views in holders without an `id`,
+    reload, the reader's own or one Leaf forces (a Leaf update, a revision it can't patch
+    in place, startup recovery), lands from one checkpoint the page writes as it leaves
+    and only a reload reads: the line, the open thread, typed words, a reply at its caret,
+    focus, the selection and open disclosures, which the per-entry record and the handoff
+    for Leaf's own reloads each keep part of today. Prepaint's carrier of typed values
+    holds the checkpoint's values, since only it works before the root starts. The rest
+    of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
+    what only it keeps: an inner scroller's or bounded region's place, an open popover,
+    the version comparison, the pointer's place and a resolved thread's reply session, which a
+    reload Leaf forces then loses as the reader's own does. _Test first:_ views in holders without an `id`,
     and each part of the place a
     reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
     that no test covers yet.

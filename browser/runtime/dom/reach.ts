@@ -24,7 +24,6 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
-import { elementsIn } from "../base/elements-in.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
@@ -43,15 +42,12 @@ type ScrollStyle = Pick<
   "overflowX" | "overflowY" | "position" | "direction"
 >;
 
-// A held surface wears its mark: the page's markup the `lf-scroll` class, and a box Leaf
-// or a package draws `data-lf-scroll`, a name a page's own CSS can't reach by accident.
-// Their CSS owns overflow, including changes at breakpoints; the shared rule contains
-// positioned descendants. A reading region's body is one: a view's wears the mark with
-// the region's name (readings/reading-regions.js). The marks, and the box a widget
-// declares its bound's scroller (`data-lf-bound-box`, readings/bounds.js), find the held
-// surfaces under a box whose layout changed.
+// The marks that declare a scroll surface: the page's markup the `lf-scroll` class, and a
+// box Leaf or a package draws `data-lf-scroll`, a name a page's own CSS can't reach by
+// accident. Their CSS owns overflow, including changes at breakpoints; the shared rule
+// contains positioned descendants. A view's reading region wears the mark with the
+// region's name (readings/reading-regions.js).
 const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
-const HELD = `${SCROLL_SURFACE}, [data-lf-bound-box]`;
 // Each surface held, with how many hold it: a region's body is held by the view that
 // draws it and by its region.
 const surfaces = new Map<Element, number>();
@@ -121,7 +117,7 @@ watchScrolls((box) => {
 export function reachReadingScroller(el: Element) {
   const letGo = reachSurface(el);
   downwards.add(el);
-  paintReach(sweep(el));
+  paintReach(sweep([el]));
   watchReach(el);
   paintReadingReach(el);
   // A host moved in one script lets go of its body and registers it again before the
@@ -190,12 +186,19 @@ function paintReadingReachNow() {
 const waiting = new Set<Element>();
 
 // Hold `el` as a scroll surface until the returned release, which each holder calls
-// once. It is read as the script that holds it ends, or once it stands drawn where it
-// doesn't yet. Holders may overlap, each for a declaration of its own, and the surface
-// is let go when the last of them releases.
+// once. It is read as the script that holds it ends, with every other box held in that
+// script, or once it stands drawn where it doesn't yet. Holders may overlap, each for a
+// declaration of its own, and the surface is let go when the last of them releases.
+const arrived = new Set<Element>();
+const readArrived = () => {
+  const roots = outermost(arrived);
+  arrived.clear();
+  paintReach([...roots, ...sweep(roots)]);
+};
 export function reachSurface(el: Element) {
   surfaces.set(el, (surfaces.get(el) ?? 0) + 1);
-  afterScript(() => reachScrollers(el));
+  arrived.add(el);
+  afterScript(readArrived);
   return () => {
     const left = (surfaces.get(el) ?? 1) - 1;
     if (left) surfaces.set(el, left);
@@ -209,29 +212,33 @@ export function reachSurface(el: Element) {
 // Read every surface held at or under `root` again, and those around it, for an owner
 // that changed what they hold without a size or layout signal.
 export function reachScrollers(root: Scope) {
-  paintReach([root, ...sweep(root)]);
+  paintReach([root, ...sweep([root])]);
 }
 
 const wait = (el: Element) => {
   waiting.add(el);
   reachSizes.observe(el);
 };
-// The trees at and under `root` that reach reads, the document's and every stage
-// (dom/arrivals.js, `stageOf`), and the held surfaces they hold.
+// The trees at and under `roots` that reach reads, the document's and every stage
+// (dom/arrivals.js, `stageOf`), and the held surfaces they hold, whatever marks them.
 const readStage = (host: Element) => declaredRoot(host) ?? stageOf(host);
-function surfacesUnder(root: Scope) {
-  const scopes = treesUnder(root, readStage);
-  return {
-    scopes,
-    held: scopes.flatMap((scope) =>
-      elementsIn(scope, HELD).filter((el) => surfaces.has(el)),
-    ),
-  };
+function surfacesUnder(roots: Iterable<Scope>) {
+  const scopes = new Set([...roots].flatMap((root) => treesUnder(root, readStage)));
+  const held = [...surfaces.keys()].filter((el) =>
+    [...scopes].some((scope) => scope.contains(el)),
+  );
+  return { scopes, held };
 }
-// Reads and classifies every surface held under `root`, and answers them for the paint
-// that follows (`paintReach`).
-function sweep(root: Scope) {
-  const { scopes, held } = surfacesUnder(root);
+// The roots of `due` that no other root of it holds, so a subtree is read once.
+const outermost = (due: ReadonlySet<Scope>) =>
+  [...due].filter((root) => {
+    for (let at = upFrom(root); at; at = upFrom(at)) if (due.has(at)) return false;
+    return true;
+  });
+// Reads every surface held under `roots`, then classifies them, and answers them for the
+// paint that follows (`paintReach`).
+function sweep(roots: Iterable<Scope>) {
+  const { scopes, held } = surfacesUnder(roots);
   for (const scope of scopes) watchAncestorStyles(scope);
   const read: { el: Element; style: ScrollStyle }[] = [];
   const containers = new Set<Element>();
@@ -431,7 +438,7 @@ function paintReachNow() {
   owed.clear();
   for (const node of due)
     if (isElement(node) && waiting.has(node) && !unpainted(node))
-      due.push(...sweep(node));
+      due.push(...sweep([node]));
   // A box's overflow can change with what it holds, so each candidate around a changed
   // node is read again too; a candidate elsewhere holds nothing that changed.
   const boxes = new Set<Element>();
@@ -459,20 +466,9 @@ function reread(root: Scope) {
   rereadQueued = true;
   nextRender(() => {
     rereadQueued = false;
-    const roots = [...rereads];
+    const roots = outermost(rereads).filter((root) => root.isConnected);
     rereads.clear();
-    const due = new Set(roots);
-    for (const root of roots) {
-      if (!root.isConnected) continue;
-      let covered = false;
-      for (let ancestor = upFrom(root); ancestor; ancestor = upFrom(ancestor))
-        if (due.has(ancestor)) {
-          covered = true;
-          break;
-        }
-      if (covered) continue;
-      paintReach([root, ...sweep(root)]);
-    }
+    paintReach([...roots, ...sweep(roots)]);
   });
 }
 
@@ -525,7 +521,7 @@ document.addEventListener(LAYOUT, (event) => {
   const changed = eventSource(event);
   if (!isElement(changed)) return;
   reread(changed);
-  paintReach([changed, ...surfacesUnder(changed).held]);
+  paintReach([changed, ...surfacesUnder([changed]).held]);
 });
 
 // The marks that declare a box a scroll surface, each held for exactly as long as it

@@ -1071,6 +1071,25 @@ def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
     assert inner.evaluate("el => getComputedStyle(el).position") == "relative"
 
 
+def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve):
+    """A bounded box a widget draws with no inner box scrolls the bound itself, so it
+    starts its own sticky-header slot and fades each edge it holds more beyond, though
+    nothing marks it a scroller."""
+    view = """(h) => h.section.attr('id', 'own').attr('data-lf-bound', 'start')
+    .attr('style', 'max-block-size:60px;overflow:auto;width:140px;white-space:nowrap')
+    .children(h.span.attr('style', 'display:inline-block;width:320px')
+      .children('Wide'))"""
+    page = open_page(browser, widget_page(serve, "lf-own-bound", view))
+    own = page.locator("#own")
+    expect(own).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    expect(own).to_have_attribute("data-lf-more-after", "")
+    expect(own).not_to_have_attribute("data-lf-more-before", "")
+    own.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+    expect(own).to_have_attribute("data-lf-more-before", "")
+    expect(own).not_to_have_attribute("data-lf-more-after", "")
+    assert own.evaluate("el => getComputedStyle(el).position") == "relative"
+
+
 def test_a_box_a_script_unmarks_or_clips_loses_its_edge_and_slot(browser, serve):
     """A script that takes `lf-scroll` off a box the page wrote withdraws the box's
     marks, though its own CSS still scrolls it; and a `pre` a script made, which scrolls

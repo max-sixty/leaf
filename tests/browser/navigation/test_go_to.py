@@ -639,6 +639,56 @@ def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, s
     assert hints(during=True) == after
 
 
+# A page's own component whose open shadow root scrolls the links slotted into it, as a
+# carousel or a list a page's script builds does, three of its ten links in view.
+SLOTTED_STRIP = leaf_page(
+    "slotted links",
+    '<h1 id="t">Slotted</h1><div id="strip">'
+    + "".join(
+        f'<p style="margin: 0; line-height: 40px"><a id="link{n}" href="#t">'
+        f"Link {n}</a></p>"
+        for n in range(10)
+    )
+    + "</div>",
+)
+
+
+def test_go_to_follows_the_shadow_scroller_its_slotted_links_scroll_in(browser, serve):
+    """With Go-to armed, the page's own script scrolls a box in its component's shadow
+    tree, carrying the links slotted into it. Once that scroll settles, the map names
+    the links the box now shows and none it carried out of view, as it does after a
+    scroll of the page. The box's scroll events stay inside the shadow tree, so a map
+    that heard only the document's scrolls kept codes for the links it had read."""
+    page = open_page(browser, serve(SLOTTED_STRIP))
+    page.evaluate(
+        """() => { document.getElementById('strip').attachShadow({mode: 'open'})
+          .innerHTML = '<div id="box" style="block-size: 120px; overflow: auto">'
+            + '<slot></slot></div>'; }"""
+    )
+    rendered(page)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+
+    def named_links():
+        return sorted(
+            target
+            for target in page.locator(CHIPS).evaluate_all(
+                "chips => chips.map(chip => chip.dataset.lfGoToTarget)"
+            )
+            if target and target.startswith("link")
+        )
+
+    rendered(page)
+    assert named_links() == ["link0", "link1", "link2"]
+    page.evaluate(
+        """() => document.getElementById('strip').shadowRoot
+          .getElementById('box').scrollTop = 6 * 40"""
+    )
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-target="link6"]')).to_have_count(1)
+    rendered(page)
+    assert named_links() == ["link6", "link7", "link8"]
+
+
 def test_a_page_target_s_hint_is_never_drawn_on_the_panel(browser, serve):
     """The panel stays clear of the chips naming the page's links while they follow a
     scroll; only the panel's own controls wear chips on it."""

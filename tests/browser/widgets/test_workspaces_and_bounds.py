@@ -1067,6 +1067,74 @@ STREAMED_LOG_PAGE = leaf_page(
     + "</p></div>",
 )
 
+# The page's script moves the log a stream feeds to its end from a frame callback, as
+# a page's "Latest" control or its own follower does, and goes on adding an entry in
+# each frame after it, as a page that batches what arrives into its frames does. The
+# browser tells the page of the move by a `scroll` event at the next rendering update,
+# ahead of that frame's entry, so the page records whether the key the test presses
+# next came before that event, the order the test is about.
+SCRIPT_MOVES_TO_END = """() => new Promise((moved) => {
+  const log = document.getElementById('log');
+  const order = (window.lfOrder = []);
+  log.addEventListener('scroll', () => order.push('scroll'), {once: true});
+  addEventListener('keydown', () => order.push('key'), {capture: true, once: true});
+  window.lfStream = new Promise((done) => {
+    let n = 0;
+    const entry = () => {
+      log.append(Object.assign(document.createElement('p'),
+        {textContent: `Streamed ${n}`}));
+      if (++n < 30) requestAnimationFrame(entry); else done();
+    };
+    requestAnimationFrame(() => {
+      log.scrollTop = log.scrollHeight;
+      requestAnimationFrame(entry);
+      moved();
+    });
+  });
+})"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_page_up_just_after_a_script_moves_a_log_to_its_end_takes_the_reader_up(
+    engine, request, serve
+):
+    """A page's script moves a log a stream feeds to its end, and the reader presses
+    PageUp before the browser has told the page of that move. PageUp takes them a page
+    up from the end, and the entries that stream in after leave them there. Firefox
+    applies a key's scroll a frame or more after the key, and Leaf's keeper of the log's
+    end writes nothing from the key until that scroll ends (dom/scrolling.js,
+    `aimScroll`). Taken as starting where the page last heard the log stand, before the
+    script's move, the key's scroll would end at that move's own `scrollend`, and the
+    keeper's write of the end for the next entry would cancel PageUp. A trial whose key
+    comes after the move's `scroll` event is no case of this, and each run needs one
+    that is."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(STREAMED_LOG_PAGE))
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1280, 900)
+    log = page.locator("#log")
+    log.focus()
+    room = log.evaluate("log => log.clientHeight")
+    trials = []
+    for _ in range(6):
+        log.evaluate("log => log.scrollTo({top: 20, left: 0, behavior: 'instant'})")
+        scroll_settled(page, "#log")
+        page.evaluate(SCRIPT_MOVES_TO_END)
+        page.keyboard.press("PageUp")
+        page.evaluate("() => window.lfStream")
+        scroll_settled(page, "#log")
+        trials.append(
+            {
+                "short": log.evaluate(
+                    "log => log.scrollHeight - log.clientHeight - log.scrollTop"
+                ),
+                "order": page.evaluate("() => window.lfOrder"),
+            }
+        )
+    assert any(trial["order"][0] == "key" for trial in trials), trials
+    assert all(trial["short"] > room / 2 for trial in trials), trials
+
 
 def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
     browser, serve, subtests

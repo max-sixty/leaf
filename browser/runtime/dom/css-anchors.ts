@@ -222,7 +222,7 @@ function nameable(el: Element) {
 // document can name it (`nameable`), and otherwise through the host holding its tree; a
 // shape inside an SVG drawing has no CSS box of its own, so it anchors through the
 // drawing, and so does the drawing's HTML in a `foreignObject`, which Chromium anchors
-// nothing to (notes/browser-support.md, "An anchor inside an SVG foreignObject in
+// nothing to (browser/browser-support.md, "An anchor inside an SVG foreignObject in
 // Chromium"); a `display: contents` target through its first shown part. Wherever it
 // anchors, what stands against it is written as insets from the anchor's box.
 function outsideScopes(target: Element) {
@@ -429,7 +429,7 @@ export const anchorName = (el: Anchor) => nameAnchor(anchorReading(el));
 // translated into place (layouts.css), so every pin, chip and comment box against one
 // can stand hundreds of pixels left of what it marks; a deck such as reveal.js
 // translates and scales its slides, which can stand them far below and right of the words
-// (notes/browser-support.md, "An anchor's transforms in Firefox"). There the reading is
+// (browser/browser-support.md, "An anchor's transforms in Firefox"). There the reading is
 // that laid-out box (`laidOut`), whose size is what `anchor-size()` reads there too. A
 // zoom is layout, which Firefox's `anchor()` keeps.
 //

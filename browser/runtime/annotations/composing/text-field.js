@@ -486,7 +486,7 @@ class LeafText extends HTMLElement {
   // and takes what the user types (`#typeAtRest`). It is a textarea: Firefox types into
   // a `contenteditable` that stands after `body`, as the chrome does, but deletes
   // nothing from it, so Backspace did nothing until the editor built
-  // (notes/browser-support.md).
+  // (browser/browser-support.md).
   #rest = document.createElement("textarea");
   // The rendering hold of a field waiting for its editor to load (`#build`).
   #waiting                      = null;
@@ -498,7 +498,7 @@ class LeafText extends HTMLElement {
   #root;
   // The field's custom states, held: WebKit lets the set go, and `states` then reads as
   // a new, empty set while the host still matches the old one's states
-  // (notes/browser-support.md, "A custom state set's own contents in WebKit").
+  // (browser/browser-support.md, "A custom state set's own contents in WebKit").
   #states = this.attachInternals().states;
   #placeholderLayer = document.createElement("div");
   #placeholderText = document.createTextNode("");

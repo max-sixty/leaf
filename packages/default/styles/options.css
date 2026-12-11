@@ -863,7 +863,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
    * that open a card float out of the line flow, so its title is the card's first
    * baseline, and the row aligns each card's contents on it (baseline
    * content-alignment) while the cards keep the row's height and their corners.
-   * Chromium lacks baseline content-alignment (`notes/browser-support.md`), so where
+   * Chromium lacks baseline content-alignment (`browser/browser-support.md`), so where
    * any card in the row is recommended every title also clears the state seat: the
    * chip that fits beside the seat then leaves every title on the line below it in
    * both engines. A row with no recommended card keeps its titles beside the seat, chips

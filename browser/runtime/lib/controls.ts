@@ -340,7 +340,7 @@ const selectableOfferElement = (
 // Some page words also act as controls: a tab name, a chosen mark, or the title of a
 // settled decision. Chromium and Firefox begin a selection inside a button styled
 // `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
-// form control whatever its style (notes/browser-support.md, "Selecting words inside a
+// form control whatever its style (browser/browser-support.md, "Selecting words inside a
 // button in WebKit"), so those few controls deliberately remain spans, focusable, with
 // the role: `selectableOffer(role, className, label, face)`, where `face` is the role whose
 // face a press wears, named last as every press names it, as in

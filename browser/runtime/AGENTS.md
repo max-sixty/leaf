@@ -22,7 +22,7 @@ A copy of a page that has to open without Leaf's runtime is exported without it
 Every rendering callback runs in the one pass per frame that `lib/frame-pass.js` holds,
 which the settled reading counts (`base/rendering.js`). A callback does its layout reads
 before its writes. A forced style or layout read costs where it lays out again, lays out
-hidden content (`../../notes/browser-support.md`, "A style read lays out a size
+hidden content (`../browser-support.md`, "A style read lays out a size
 container's contents") or delays the frame that shows the input's result. What a scroll changes that CSS can't follow is read again when the scroll
 ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
 taken at each scroll writes only where its answer changes.

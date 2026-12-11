@@ -199,7 +199,7 @@ export function createAnchorPaint({
   // so each such element carries MARKED_WORDS while it holds a comment's or the draft's
   // words, hidden or shown. A mark then takes its colours from its own
   // element's tokens and `color-scheme` in every engine, with or without highlight
-  // inheritance (notes/browser-support.md, "Highlight style inheritance"). The element is
+  // inheritance (browser/browser-support.md, "Highlight style inheritance"). The element is
   // the words' parent in their own tree, the light parent of slotted words, which is the
   // one element whose rule paints them in Firefox, or the host of a shadow tree holding
   // them directly. A paint of the page that changes a comment's marks holds exactly the
@@ -365,7 +365,7 @@ export function createAnchorPaint({
   // or one run of words holds (root AGENTS.md, "Responsiveness"): reading the rects of
   // the marks in the element pointed at cost 512 reads at the last of 512 marks in one
   // paragraph, and the platform's own `highlightsFromPoint` walks every range a
-  // highlight holds (notes/browser-support.md, "Highlight hit testing"). With the
+  // highlight holds (browser/browser-support.md, "Highlight hit testing"). With the
   // annotation layer hidden there is no mark to be under: an unseen passage shows no
   // hand and opens nothing. With `whole`, a character's box reaches across its line's
   // leading (dom/geometry.js, `lined`), as a preview's room reads it (`markBox`); a

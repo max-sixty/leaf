@@ -4,7 +4,7 @@
    The theme is a `<style data-lf-gen="1">` sibling rather than a shared adopted
    `CSSStyleSheet`: in Chromium, an adopted sheet's contents keep `HasOneClient()`, so
    active-style updates re-merge the whole shadow sheet once per shadow root
-   (notes/browser-support.md). Identical `<style>` elements share parsed contents with
+   (browser/browser-support.md). Identical `<style>` elements share parsed contents with
    multiple clients so Blink deduplicates them, and `<style>` cascades before
    `adoptedStyleSheets` so renderer-owned sheets still cascade after the theme.
    A theme node stays connected while its text is unchanged, and re-adoption restores

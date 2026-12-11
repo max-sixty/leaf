@@ -139,8 +139,8 @@ Read the matching reference beside this skill when your workflow reaches these t
   report or `tend-ci-cause` issue, repairing a failing test on `main` or in a pull
   request, or reviewing a test repair.
 - **Nightly tasks** (`references/nightly.md`): `tend-nightly` checks — closing settled
-  issues waiting on a person, applying removal criteria in the rolling survey, and
-  tracking model and harness releases.
+  issues waiting on a person, applying removal criteria in the rolling survey, pruning
+  notes that went stale, and tracking model and harness releases.
 - **Review-runs: benchmark costs that grow** (`references/benchmarks.md`): weighing the
   daily `ci` `bench` artifact during `tend-review-runs`.
 - **Weekly tasks** (`references/weekly.md`): `tend-weekly` maintenance — `/ui-sweep`,

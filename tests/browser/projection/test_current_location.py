@@ -672,7 +672,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
         "the question kept its ring round the focused link"
     )
 
-    page.locator("#opening-draft .lf-draft-body").click()
+    page.locator('#opening-draft [data-lf-draft-action="edit"]').click()
     draft = page.locator("#opening-draft")
     expect(draft.locator("leaf-text")).to_be_focused()
     rendered(page)

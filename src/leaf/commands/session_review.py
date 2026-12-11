@@ -19,8 +19,9 @@ from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.claims import known_pages
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
+from leaf.base.schema import INTERACTIONS_ARCHIVE_DIR, INTERACTIONS_FILE
 from leaf.base.service import is_preview
-from leaf.base.state import state_home
+from leaf.base.state import EVENTS_FILE, state_home
 from leaf.log.event_log import initialized, jsonl_line
 from leaf.log.interaction_log import (
     distinct_observations,
@@ -188,7 +189,7 @@ def _title_reading(rows: list[dict]) -> dict:
 
 
 def _touched_since(page_dir: Path, since_ts: float) -> bool:
-    for name in ("events.jsonl", "observations.jsonl"):
+    for name in (EVENTS_FILE, INTERACTIONS_FILE, INTERACTIONS_ARCHIVE_DIR):
         try:
             if (page_dir / name).stat().st_mtime >= since_ts:
                 return True

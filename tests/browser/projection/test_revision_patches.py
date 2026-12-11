@@ -490,7 +490,7 @@ def test_a_revision_reorders_a_live_sample_without_replacing_its_document(
     frame = sample.locator("iframe")
     frame.evaluate("frame => window.heldSampleDocument = frame.contentDocument")
     child = page.frame_locator("#sample-held iframe")
-    child.locator(".lf-draft-body").click()
+    child.locator('#sample-draft [data-lf-draft-action="edit"]').click()
     editor = child.locator("#sample-draft leaf-text")
     write(editor, "Unsent sample words.")
     expect(editor).to_be_focused()

@@ -156,7 +156,7 @@ lf-text-document .lf-text-document-run:only-child {
    find-in-page still reaches their text. Until the fold opens:
    - A run skips nothing itself, so the browser decides afresh which runs are in view
      as the fold opens. Firefox reports an `auto` run under a fold drawn and keeps it
-     drawn as the fold opens (notes/browser-support.md, "An `auto` box under a fold in
+     drawn as the fold opens (browser/browser-support.md, "An `auto` box under a fold in
      Firefox").
    - Its rows count no numbers. Firefox styles and builds the generated content of
      rows it doesn't draw, and in a long folded document the numbers can be most of its
@@ -205,7 +205,7 @@ lf-text-document[data-lf-rendered] > pre {
   /* The listing restarts the sticky-header slot from the first paint with every value
      the runtime's mark on a box that scrolls sets (state.css, `[data-lf-scrolls]`), so
      the mark changes nothing its rows inherit. Firefox styles the rows of runs it
-     skips too (notes/browser-support.md, "Styling content Firefox skips"), so a mark
+     skips too (browser/browser-support.md, "Styling content Firefox skips"), so a mark
      that changed the values would restyle every row of a long listing. */
   lf-text-document:not([preview])[data-lf-bound] pre {
     --lf-top: var(--lf-top-start);

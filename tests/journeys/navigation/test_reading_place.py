@@ -50,7 +50,7 @@ KNOWN = {
         {"chromium"},
         "Chromium reveals the card's next control where the card stood before the walk's "
         "glide landed, since a box the page carries by anchoring takes a scroll at the "
-        "next frame (notes/browser-support.md, 'A reveal of an anchored fixed box "
+        "next frame (browser/browser-support.md, 'A reveal of an anchored fixed box "
         "before the next frame in Chromium')",
     ),
 }
@@ -183,7 +183,7 @@ def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
         # comparing whether focus is seen.
         pytest.xfail(
             "Chromium can drop PageDown's step after the handler's scroll "
-            "(notes/browser-support.md, 'PageDown's own step after a keydown "
+            "(browser/browser-support.md, 'PageDown's own step after a keydown "
             "handler scrolls, in Chromium on a slow host')"
         )
     assert during["seen"] == settled["seen"], log

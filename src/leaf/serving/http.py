@@ -409,7 +409,9 @@ class PageEndpoint:
         ):
             self.event_refusal_codes = [finding["code"] for finding in obj["findings"]]
         return self.content(
-            status, "application/json", json.dumps(obj, ensure_ascii=False).encode()
+            status,
+            "application/json",
+            json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode(),
         )
 
     def _select_page(self) -> Response | None:

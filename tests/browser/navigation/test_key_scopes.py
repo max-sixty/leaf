@@ -1840,7 +1840,7 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
     moves no radio's choice, End steps no select, Space checks no radio and pages on,
     and Tab goes on from the paragraph on screen, from a text field too, which keeps
     only the keys that type. Chromium would move the radio's choice at the control the
-    arrow was aimed at (notes/browser-support.md)."""
+    arrow was aimed at (browser/browser-support.md)."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(

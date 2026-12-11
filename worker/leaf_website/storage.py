@@ -63,6 +63,7 @@ from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
     FILE_BINDINGS_FILE,
+    INTERACTIONS_ARCHIVE_DIR,
     INTERACTIONS_FILE,
     MEDIA_DIR,
     SESSION_FILES,
@@ -98,7 +99,9 @@ RETRY_CAP = 60.0
 # What a page directory holds for the process serving it, which no record carries:
 # process declarations, leases, browser observations and diagnostics, and the drafts
 # store, which is saved on its own (`Publications.hold_drafts`).
-UNRECORDED = frozenset({*SESSION_FILES, INTERACTIONS_FILE, DRAFTS_FILE})
+UNRECORDED = frozenset(
+    {*SESSION_FILES, INTERACTIONS_FILE, INTERACTIONS_ARCHIVE_DIR, DRAFTS_FILE}
+)
 
 
 class PageStoreRefused(OSError):

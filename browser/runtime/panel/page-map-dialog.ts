@@ -71,6 +71,7 @@ import {
 import { noop, strictRef } from "../lib/effect-helpers.js";
 import { closeNativeLayer, nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
 import { holdUserPlace } from "../readings/user-place.js";
+import { asReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
@@ -400,7 +401,7 @@ const Walk = Mount.make(
     },
   },
   (
-    _list: HTMLElement,
+    _head: HTMLElement,
     args: { stops: readonly string[]; walk: { key: string; step: number } | null },
     changes: Stream.Stream<typeof args>,
   ) =>
@@ -628,8 +629,11 @@ export const PageMap = Html.component({
     return (
       hasEntries ? body.onMount(DeclareKeys({ declared: MAP_KEYS })) : body
     ).children(
+      // The walk lands rows through their refs, so it stands on the head and leaves the
+      // list's one mount to its reading region.
       h.div
         .class("lf-dialog-head")
+        .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
         .children(
           h.strong.class("lf-dialog-title").children("Page Map"),
           actionPress(h, "symbol", "", "Close Page Map", { action: "close" })
@@ -640,12 +644,11 @@ export const PageMap = Html.component({
         hasEntries,
         first: stops[0] ?? null,
       }),
-      // `data-lf-scroll` registers the list as a reading region hosted by `dialog` so
-      // `holdUserPlace` keeps the user's row still across sheet re-renders.
+      // The list scrolls a reading region hosted by `dialog`, so `holdUserPlace` keeps
+      // the user's row still across sheet re-renders.
       h.div
         .class("lf-page-map-list")
-        .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
-        .attr("data-lf-scroll", "page-map")
+        .pipe(asReadingRegion({ name: "page-map" }))
         .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")

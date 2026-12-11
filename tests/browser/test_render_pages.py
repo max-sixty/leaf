@@ -3595,7 +3595,8 @@ def test_document_reading_survives_width_reflow(browser, serve, local_region):
         )
         if number == 4 and local_region:
             body += (
-                (
+                '<lf-pane id="local-pane" label="Local reading">'
+                + (
                     '<section id="local-region" style="height: 180px; overflow: auto">'
                     if local_region == "bounded"
                     else '<section id="local-region">'
@@ -3605,12 +3606,17 @@ def test_document_reading_survives_width_reflow(browser, serve, local_region):
                     "<p>Independent supporting material inside a local reading region.</p>"
                     * 12
                 )
-                + "</section>"
+                + "</section></lf-pane>"
             )
     page = open_page(browser, serve(leaf_page("Reading through reflow", body)))
     if local_region:
-        page.locator("#local-region").evaluate(
-            "body => body.setAttribute('data-lf-scroll', 'local')"
+        # The local box is the region the reading has to keep apart from the page's.
+        assert (
+            page.evaluate(
+                """async () => (await window.__lfCheckApi())
+                  .readingRegion('lf-region:local-pane:body')?.body.id"""
+            )
+            == "local-region"
         )
     resized(page, 1440, 900)
     page.get_by_role("link", name="Read phase 3", exact=True).click()

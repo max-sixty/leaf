@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
 import { pointerAt } from "/runtime/base/pointer.js";
 import { glideTo, startScroll, stopGlide } from "/runtime/dom/scrolling.js";
@@ -23,15 +24,17 @@ import {
   holdUserPlace,
 } from "/runtime/readings/user-place.js";
 
+let panes = 0;
+
 // A scroller whose boxes are stated: each node's viewport top is its content top less
-// the scroller's scrollTop. It is a reading region (readings/reading-regions.js), so
+// the scroller's scrollTop. It is a reading region (readings/reading-regions.js, `registerReadingRegion`), so
 // the scroll walk finds it.
 document.body.dataset.lfPresented = "";
 function laidOut() {
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";
-  scroller.dataset.lfScroll = "pane";
   document.body.append(scroller);
+  registerReadingRegion({ id: `test-pane-${++panes}`, host: scroller, body: scroller });
   let scrollTop = 0;
   Object.defineProperty(scroller, "scrollTop", {
     get: () => scrollTop,

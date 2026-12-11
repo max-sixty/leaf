@@ -367,7 +367,9 @@ def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
     for gone while the answer it asked for is still on its way. A slow container still
     answers news, so the looks, not a deadline on the read, say when the server is gone.
     """
-    page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS + HELD_BOUNDS)
+    url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
+    page = open_page(browser, url, init_script=COUNT_ASKS + HELD_BOUNDS)
     open_threads(page)
     with hold_routes(page, "**/api/state*") as held:
         append_carried_log_record(
@@ -483,7 +485,9 @@ def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, s
 
 def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
     """The network slot ends with the read, not an unbounded package repaint."""
-    page = open_page(browser, serve(LONG_PAGE))
+    url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     page.evaluate(
         """async () => {
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
@@ -534,7 +538,9 @@ def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
     dropped request in the world — is asked again on the page's own tick, the
     spacing a failed exchange has. Without that a page would sit under
     an offline status until something else happened to it."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS)
+    url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
+    page = open_page(browser, url, init_script=COUNT_ASKS)
     open_threads(page)
     page.route("**/api/state*", refuse)
     with page.expect_event(

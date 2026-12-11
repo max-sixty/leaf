@@ -554,16 +554,14 @@ def _capture_artifact(
             if path is None:
                 continue
             entries.append(path)
+        # `resource_refs` captures a stylesheet's file, as it does every link's. A
+        # stylesheet must also name a CSS file among the page's own.
         for link in links_with_rel(authored.authoring.links, "stylesheet"):
             path = admit(
                 resolve_dependency, link["attrs"].get("href", ""), "/index.html"
             )
-            if path is None:
-                continue
-            if Path(path).suffix != ".css":
+            if path is not None and Path(path).suffix != ".css":
                 refused.append(capture_finding("stylesheet-type", path))
-                continue
-            entries.append(path)
         for specifier in authored.authoring.resource_refs:
             reference = admit(dependency_reference, specifier, "/index.html")
             if reference is None or reference[0] in resources:

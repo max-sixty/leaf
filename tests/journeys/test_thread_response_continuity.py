@@ -452,9 +452,10 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         )
         if place == "nested-end":
             contents = (
+                '<lf-pane id="continuity" label="Continuity">'
                 '<div id="continuity-scroll" style="height:550px;overflow:auto"><div style="height:250px"></div>'
                 + contents
-                + "</div>"
+                + "</div></lf-pane>"
             )
         authored = leaf_page("Response continuity", contents)
         anchor = {"section": "patch", "datum": '["app.py","new",1]', "source": "change"}
@@ -488,10 +489,6 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
     owner = page.locator(selector)
     draft = panel_field(page) if place == "panel" else owner.locator("leaf-text")
     expect(draft).to_be_visible()
-    if place == "nested-end":
-        page.locator("#continuity-scroll").evaluate(
-            "body => body.setAttribute('data-lf-scroll', 'continuity')"
-        )
     with hold_routes(
         page,
         "**/api/event",

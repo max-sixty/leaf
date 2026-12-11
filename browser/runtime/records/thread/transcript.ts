@@ -88,6 +88,7 @@ import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
 import { dressBlock } from "../../readings/code-dressing.js";
 import { clearHighlights } from "../../readings/syntax.js";
+import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -1120,6 +1121,8 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   surface: Schema.String,
   arrived: Schema.Boolean,
   awaited: Schema.NullOr(Schema.Struct({ label: Schema.String })),
+  // The reading region the transcript scrolls, where its surface scrolls it alone.
+  region: Schema.NullOr(Schema.String),
   commands: TranscriptCommandsSchema,
 });
 export type TranscriptProps = (typeof ThreadMessagesPropsSchema)["Type"];
@@ -1318,7 +1321,12 @@ export const ThreadMessages = Html.component({
     for (const row of rows)
       if (row.kind === "summary" && (model.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
-    return h.div.class("lf-thread-transcript").children(
+    const transcript = h.div.class("lf-thread-transcript");
+    return (
+      h.props.region === null
+        ? transcript
+        : transcript.pipe(asReadingRegion({ name: h.props.region }))
+    ).children(
       rows.map((row) => {
         if (row.kind === "face") return faceView(h, row, arrived, commands, surface);
         if (row.kind === "summary")

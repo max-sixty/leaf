@@ -23,6 +23,7 @@ import {
   passageGeometry,
 } from "./resolved-target.js";
 import { overlaps } from "../lib/rect.js";
+import { DRAWING, DRAWING_TAGS } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
@@ -364,11 +365,10 @@ export const visualPartLabel = (visual                , part        ) =>
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
 
-const GENERIC_VISUALS = ["svg", "img", "figure"];
-const genericVisualSelector = GENERIC_VISUALS.join(", ");
-// The tags a picture's element has: a widget that declares `visual`, or a plain
-// one.
-export const visualTags = () => [...declaredVisualTags(), ...GENERIC_VISUALS];
+// The tags a picture's element has: a widget that declares `visual`, or a native
+// drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a table as
+// readily as a drawing, so the drawing inside it is the picture.
+export const visualTags = () => [...declaredVisualTags(), ...DRAWING_TAGS];
 
 const outermostAcross = (element         , selector        ) => {
   for (let parent = upFrom(element); parent;) {
@@ -403,8 +403,8 @@ export const unclaimedVisualGesture = (target             ) => {
   return true;
 };
 
-// A declared provider owns every hit inside it. Outside one, the outermost ordinary
-// picture is the visual reading. The nearest authored id remains the durable seat.
+// A declared provider owns every hit inside it. Outside one, the outermost native
+// drawing is the visual reading. The nearest authored id remains the durable seat.
 export function visualAt(
   target             ,
   { unclaimed = true }                          = {},
@@ -414,8 +414,8 @@ export function visualAt(
   let element = declared ? closestAcross(target, declared) : null;
   if (element) element = outermostAcross(element, declared);
   else {
-    element = closestAcross(target, genericVisualSelector);
-    if (element) element = outermostAcross(element, genericVisualSelector);
+    element = closestAcross(target, DRAWING);
+    if (element) element = outermostAcross(element, DRAWING);
   }
   if (!element) return null;
   const seat = closestAcross(element, ADDRESSABLE);
@@ -428,13 +428,11 @@ export function visualAt(
 // A press keeps its picture; content-holding regions leave pictures independent.
 // The visual reader already gives generated drawings back to their declared provider.
 const designCandidates = () =>
-  [...tagsDeclaring(() => true), WORKS, "[data-lf-offer]", genericVisualSelector].join(
-    ",",
-  );
+  [...tagsDeclaring(() => true), WORKS, "[data-lf-offer]", DRAWING].join(",");
 export function designPressAt(target             ) {
   const at = target instanceof Element ? target : target?.parentElement;
   const hit = at && closestAcross(at, designCandidates());
-  if (!hit || !hit.matches(genericVisualSelector)) return hit;
+  if (!hit || !hit.matches(DRAWING)) return hit;
   return (
     closestAcross(hit, `${PRESSES},${PRESSABLE}`) ||
     visualAt(at, { unclaimed: false })?.element ||
@@ -728,24 +726,22 @@ function namedParts(owner         , name        ) {
   );
 }
 // What a press in Design mode can take as a part: a control, or a picture.
-const DESIGN_PARTS = `${WORKS},${genericVisualSelector}`;
+const DESIGN_PARTS = `${WORKS},${DRAWING}`;
 
 // A control's spoken words: its block's words on each side of it, at most `AROUND`
 // characters a side as every description of what stands around something reads them
 // (`contextAround`), with its own between. Every part's words are left out of its
 // block's, so a neighbour's label never names this one, and a picture says none of its
-// own, since its name describes it: a text document's view is a picture of the whole
-// document, whose words would be read whole twice for every move of the pointer over it
-// in Design mode. Other controls say their own words
-// as a label does (`LABEL_WORDS`), less the `part` name the spoken name says before
-// them, as a tab whose words start with its name and go on to a count. A block is read
+// own, since its name describes it. Other controls say their own words as a label does
+// (`LABEL_WORDS`), less the `part` name the spoken name says before them, as a tab
+// whose words start with its name and go on to a count. A block is read
 // once per inventory, noting where each part stands in it; chosen capture stays lazy.
 function controlContext(
   control         ,
   contexts                          ,
   part        ,
 ) {
-  const said = control.matches(genericVisualSelector)
+  const said = control.matches(DRAWING)
     ? ""
     : excerptWords(excerpt(control, { upTo: LABEL_WORDS + 1 }).text, LABEL_WORDS);
   const own = said.startsWith(`${part} `) ? said.slice(part.length + 1) : said;
@@ -895,8 +891,7 @@ function designTargetAt(
     controlFaces: faces,
   };
   // A picture's name describes a face; it is not a quotation of its pixels.
-  if (partElement.matches(genericVisualSelector) && !claimsVisualGesture(partElement))
-    return named;
+  if (partElement.matches(DRAWING) && !claimsVisualGesture(partElement)) return named;
   // Inventory reads names and faces only, which is all the box and name a hovering
   // pointer paints need. The control's passage is captured once, when a press or a
   // picker choice commits the target and needs its durable coordinate (`captured`).

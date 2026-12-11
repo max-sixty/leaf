@@ -18,7 +18,7 @@ import {
   formulasReady,
   loadFormulas,
 } from "../../readings/formulas.js";
-import { hasExternalMarkContent, opensElsewhere } from "../../base/links.js";
+import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
@@ -382,18 +382,12 @@ export function createFieldPreview(
       if (deco === hide && state.doc.sliceString(from, to).includes("\n")) deco = dim;
       out.push(deco.range(from, to));
     };
-    // Whether a link takes the external mark, by the view's rule (`base/links.ts`).
+    // Whether a link shows words for the external mark to follow (base/links.ts): a
+    // token inside it has words. An image the reading draws as a picture has none.
     const linkHasWords = (at        , limit        ) => {
-      const children                               = [];
-      for (let i = at + 1; i < placed.length && placed[i] .from < limit; i++) {
-        const inner = placed[i] ;
-        if (inner.token.type === "image" && inner.words === "")
-          children.push({ tag: "img" });
-        else if (inner.token.type === "text") children.push(inner.words ?? "");
-        else if (inner.token.type !== "softbreak" && inner.token.type !== "hardbreak")
-          children.push({ tag: inner.token.type });
-      }
-      return hasExternalMarkContent(children);
+      for (let i = at + 1; i < placed.length && placed[i] .from < limit; i++)
+        if (/\S/.test(placed[i] .words ?? "")) return true;
+      return false;
     };
     for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
       const placement = placed[placedIndex] ;

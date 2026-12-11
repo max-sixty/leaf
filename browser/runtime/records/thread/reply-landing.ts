@@ -360,9 +360,9 @@ function showRewrite(
   const target = fitsWhole(message) ? message : caretLine;
   if (!target) return;
   land(target);
-  const foot = [replyRowOf(held, held), held.querySelector(".lf-awaited")].find((box) =>
-    pinnedReply(box),
-  );
+  const foot =
+    pinnedReply(replyRowOf(held, held)) ??
+    pinnedReply(held.querySelector(".lf-awaited"));
   if (!foot) return;
   const margin = parseFloat(getComputedStyle(message).scrollMarginBlockEnd) || 0;
   const over =

@@ -1356,11 +1356,10 @@ def test_a_rewrite_growing_over_new_reply_stands_clear_of_it(browser, serve):
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {line} of the words added at the end.")
         rendered(page)
-        if new_reply.count():
-            frame = field.evaluate("field => field.getBoundingClientRect().bottom")
-            assert frame <= new_reply.evaluate(
-                "foot => foot.getBoundingClientRect().top"
-            ), line
+        frame = field.evaluate("field => field.getBoundingClientRect().bottom")
+        assert frame <= new_reply.evaluate(
+            "foot => foot.getBoundingClientRect().top"
+        ), line
     expect(field.locator("leaf-text")).to_be_focused()
 
 

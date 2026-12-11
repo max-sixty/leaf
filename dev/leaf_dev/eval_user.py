@@ -238,6 +238,9 @@ def comment_on_passage(
             lambda response: (
                 response.url.split("?")[0].endswith("/api/event")
                 and response.request.method == "POST"
+                # A bookkeeping send (`seen`, `read`) can go out beside the
+                # comment; only a gesture carries the attempt that names it.
+                and "attempt" in (response.request.post_data_json or {})
             )
         ) as answer:
             if window.touch:

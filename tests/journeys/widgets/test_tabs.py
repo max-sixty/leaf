@@ -509,9 +509,11 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         "</section>"
     )
     # A sidebar page with no aside holds one flow: the page's own CSS gives each block
-    # the row.
+    # the row. It also sets the sidebar's inset, which differs in a page view, so the
+    # twins compare what lies inside it.
     head = (
-        "<style>.layout-sidebar > * { flex-basis: 100%; }</style>"
+        "<style>.layout-sidebar { padding-inline: 1rem; }"
+        " .layout-sidebar > * { grid-column: 1 / -1; }</style>"
         if layout == "sidebar"
         else ""
     )

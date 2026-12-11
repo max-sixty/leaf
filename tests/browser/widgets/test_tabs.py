@@ -41,6 +41,7 @@ from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
 ROOT_PARTS_PAGE = named_source("root-parts")
+VIEWS_SIDEBAR_PAGE = named_source("views-sidebar")
 
 
 def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, serve):
@@ -594,6 +595,21 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
     assert boxes["panel"] == boxes["content"], boxes
     assert boxes["strip"]["left"] == boxes["content"]["left"], boxes
     assert boxes["title"]["left"] == boxes["content"]["left"], boxes
+
+
+def test_a_sidebar_view_starts_under_the_page_title_and_its_tabs(browser, serve):
+    """Under a page's header and its top strip, a sidebar view's blocks start where
+    the title and the first tab do, in a window past the sidebar's cap and in one
+    where its own margin would have grown."""
+    page = open_page(browser, serve(VIEWS_SIDEBAR_PAGE))
+    lefts = """() => Object.fromEntries(
+      [['title', 'main > header h1'], ['tab', '#migration-views [role=tab]'],
+       ['block', '#migration-counts']].map(([name, selector]) =>
+        [name, Math.round(document.querySelector(selector).getBoundingClientRect().left)]))"""
+    for width, height in ((1728, 999), (900, 700)):
+        resized(page, width, height)
+        edges = page.evaluate(lefts)
+        assert edges["title"] == edges["tab"] == edges["block"], (width, edges)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

@@ -33,7 +33,7 @@ let mounted = 0;
 /** Draw the diff from `before` to `after`, and read what it drew.
  * @param {string} before @param {string} after */
 async function drawDiff(before, after) {
-  const host = document.createElement("div");
+  const host = document.createElement("lf-prose-diff");
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(

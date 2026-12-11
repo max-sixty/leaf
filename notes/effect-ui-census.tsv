@@ -257,6 +257,7 @@ dom-read	packages/diff/widgets/lf-diff.ts	headerOf	1
 dom-read	packages/diff/widgets/lf-diff.ts	headsIn	1
 dom-read	packages/diff/widgets/lf-diff.ts	lineFromNode	3
 dom-read	packages/diff/widgets/lf-diff.ts	pathSizes	3
+dom-read	packages/diff/widgets/lf-prose-diff.ts	ReportDrawn	1
 dom-read	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 dom-read	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-read	packages/diff/widgets/prose-diff.ts	bareMarkup	1

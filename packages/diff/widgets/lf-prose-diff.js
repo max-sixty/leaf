@@ -198,18 +198,18 @@ export const FoldedProse = Html.component({
   },
 });
 
-// The text a seat's stamp names (host/widget-seat.js, `handleDrawn`), reported to the
-// seat as the view draws it, as lf-diff does. The report rises from the view's own
-// node to the nearest `drawn` handler, which is this widget's seat.
+// The text a seat's stamp names (host/widget-seat.js, `handleDrawn`), reported on this
+// widget's element as the view draws it, as lf-diff does, so the report reaches this
+// widget's seat and no seat around it.
 const ReportDrawn = Mount.make(
   "ReportProseDiffDrawn",
   { args: { afterText: Schema.NullOr(TextDocument) } },
   (node             , _args, changes) =>
     Stream.runForEach(changes, ({ afterText }) =>
       Effect.sync(() =>
-        node.dispatchEvent(
-          new CustomEvent("drawn", { bubbles: true, detail: { afterText } }),
-        ),
+        node
+          .closest("lf-prose-diff")
+          .dispatchEvent(new CustomEvent("drawn", { detail: { afterText } })),
       ),
     ).pipe(Effect.as(Component.noop)),
 );

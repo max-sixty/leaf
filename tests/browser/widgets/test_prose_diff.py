@@ -412,6 +412,34 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         )
 
 
+def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):
+    """A card takes inputs of its own, so a report of the diff's text reaching the
+    card's seat would fail it: the diff draws, names its text, and the card stays
+    whole."""
+    url = serve(
+        leaf_page(
+            "Prose diff on a card",
+            '<lf-board id="review-board"><lf-column id="review-column" label="Review">'
+            '<lf-card id="review-card" label="Readme review"><strong>Readme review</strong>'
+            '<lf-prose-diff id="card-diff" before="card-before" after="card-after"></lf-prose-diff>'
+            "</lf-card></lf-column></lf-board>",
+        )
+    )
+    for name, text in [
+        ("card-before", "Before text.\n"),
+        ("card-after", "After text.\n"),
+    ]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+    page = open_page(browser, url)
+    diff = page.locator("#card-diff")
+    expect(diff.locator("ins")).to_have_text(["After text."])
+    expect(diff).to_have_attribute("data-lf-source", "card-after")
+    expect(page.locator("#review-card")).not_to_have_attribute("data-lf-failed", "")
+    expect(page.locator("#review-card .lf-error")).to_have_count(0)
+
+
 def link(name: str, words: str = "") -> str:
     """A paragraph linking to `name`, with `words` after the link's sentence."""
     return f"Consult [{name}](https://example.com/{name}).{words}"

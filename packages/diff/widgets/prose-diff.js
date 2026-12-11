@@ -16,7 +16,10 @@
  * block it rebuilds keeps the attributes of its later version, and the key of the
  * version it stands for, and an element it rebuilds inside a block the key of the
  * element it stands for, so an element a change leaves keeps its node, and its focus,
- * wherever the change falls (`markdownSource` keys a block by its markup). */
+ * wherever the change falls. The keys are the readings' (`markdownSource`): a first
+ * reading keys each element by its place after its side's key, and a later one gives
+ * each element the key of the one it stands for in the reading it replaces, matched by
+ * identity (`reviseSource` with `guess` false). */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import {

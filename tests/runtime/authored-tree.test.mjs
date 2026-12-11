@@ -339,9 +339,10 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
 
   // 8. Without a guess, only identity keeps a node: an edited paragraph, whether or not
-  // another arrives beside it, is drawn anew, and so are buttons that share a name,
-  // while a control whose name is its own still pairs by it. A page revision still
-  // pairs the edited paragraph by place and the shared name in order.
+  // another arrives beside it, is drawn anew, and so is an edited button, whether its
+  // name is its own or one its group shares, while an unchanged input keeps its node,
+  // and the words typed into it, beside an edited sibling. A page revision still pairs
+  // the edited paragraph by place and the edited button by its name.
   const revise = (before, after, guess) =>
     reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" }, guess);
   const kept = (nodes, before) =>
@@ -354,21 +355,22 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   const edited = `<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`;
   assert.deepEqual(kept(revise(lBefore, edited, false), lBefore), [0, -1, 2]);
   assert.deepEqual(kept(revise(lBefore, edited), lBefore), [0, 1, 2]);
-  const cBefore = parseNodes(
-    '<h2>Ask</h2><input name="q" placeholder="old"><p>End.</p>',
-  );
-  const named = revise(
-    cBefore,
-    '<h2>Ask</h2><input placeholder="new"><input name="q" placeholder="newer"><p>End.</p>',
-    false,
-  );
-  assert.deepEqual(kept(named, cBefore), [0, -1, 1, 2]);
-  const book = (value, words = "") =>
-    `<button name="book" value="${value}">Show ${value}${words}</button>`;
-  const bBefore = parseNodes(book("bravo") + book("delta"));
-  const shared = book("charlie") + book("bravo", " notes");
-  assert.deepEqual(kept(revise(bBefore, shared, false), bBefore), [-1, -1]);
-  assert.deepEqual(kept(revise(bBefore, shared), bBefore), [0, 1]);
+  const book = (value) =>
+    `<button form="f" name="book" value="${value}">Show ${value}</button>`;
+  const sole = parseNodes(`<h2>A</h2>${book("bravo")}<p>End</p>`);
+  const soleRevised = `<h2>A</h2>${book("charlie")}<p>End</p>`;
+  assert.deepEqual(kept(revise(sole, soleRevised, false), sole), [0, -1, 2]);
+  assert.deepEqual(kept(revise(sole, soleRevised), sole), [0, 1, 2]);
+  const group = parseNodes(`<h2>A</h2>${book("bravo")}${book("delta")}<p>End</p>`);
+  const groupRevised = `<h2>A</h2>${book("charlie")}${book("delta")}<p>End</p>`;
+  assert.deepEqual(kept(revise(group, groupRevised, false), group), [0, -1, 2, 3]);
+  assert.deepEqual(kept(revise(group, groupRevised), group), [0, 1, 2, 3]);
+  const notes = (words) =>
+    `<div id="notes"><p>${words}</p><label>Note <input name="note"></label></div>`;
+  const nBefore = parseNodes(notes("Appendix."));
+  const [nAfter] = revise(nBefore, notes("Revised appendix."), false);
+  assert.equal(nAfter.key, nBefore[0].key);
+  assert.deepEqual(kept(nAfter.children, nBefore[0].children), [-1, 1]);
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

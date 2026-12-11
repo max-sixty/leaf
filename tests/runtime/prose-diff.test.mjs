@@ -5,11 +5,13 @@
    long unchanged stretches folded. Each case draws the widget from two texts and reads
    what it drew; the browser suite holds raw HTML in a file, which this DOM's sanitizer
    reads differently, and the reader's presses on the folds
-   (tests/browser/widgets/test_prose_diff.py). */
+   (tests/browser/widgets/test_prose_diff.py). A story holds which folds stand open as
+   the reader turns them. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { widgetProps } from "/runtime/effect-widget.js";
+import { Story } from "effect/ui/testing";
+import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { Announce, widgetProps } from "/runtime/effect-widget.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -18,7 +20,10 @@ import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import temml from "/vendor/temml.esm.js";
-import { ProseDiff } from "../../packages/diff/widgets/lf-prose-diff.js";
+import {
+  ProseDiff,
+  ProseDiffMessage,
+} from "../../packages/diff/widgets/lf-prose-diff.js";
 
 // The texts a drawn diff compares, by the name its `before` and `after` attributes
 // give, each kept as one value so a redraw passes the widget the same one.
@@ -396,7 +401,7 @@ test("an inline formula changes whole, and one unchanged in a changed sentence s
       "Context starts at $`K`$ and grows by $`g`$.",
       "Use `X*(0)`, max, `β = 0.75`, `x`, and $`x^2`$ beside $`y = 2`$.",
       "Threshold $`K`$ stays.",
-      "Icon  becomes a formula.",
+      "Icon \uE000 becomes a formula.",
       "| Most efficient threshold, X*(0.5) |\n| --- |\n| `c(x) = h x + c_0` |",
     ].join("\n\n") + "\n",
     [
@@ -448,7 +453,7 @@ test("an inline formula changes whole, and one unchanged in a changed sentence s
         "K",
       );
       // A formula replacing a private-use character doesn't take that character's place.
-      assert.equal(p4.querySelector("del")?.textContent, "");
+      assert.equal(p4.querySelector("del")?.textContent, "\uE000");
       assert.equal(p4.querySelector("ins > code.language-math")?.textContent, "a");
       // A table's header and cell formulas stay whole.
       assert.equal(table.querySelector("th del")?.textContent, "X*(0.5)");
@@ -589,3 +594,29 @@ test("texts taken away and given back draw the diff again", () =>
     assert.deepEqual(marks(again.body, "del"), ["Before text"]);
     assert.deepEqual(marks(again.body, "ins"), ["After text"]);
   }));
+
+test("Expand all sets every fold, and a reader's toggle turns one from that", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(ProseDiff, { beforeText: "a\n", afterText: "b\n" });
+    const { ToggledFold, ClickedToggleAll } = ProseDiffMessage;
+
+    s.send(ToggledFold({ fold: "intro", open: true }));
+    assert.deepEqual(s.model, { unfolded: false, turned: ["intro"] });
+    // The toggle a fold sends as the view opens it changes nothing.
+    s.send(ToggledFold({ fold: "intro", open: true }));
+    assert.deepEqual(s.model, { unfolded: false, turned: ["intro"] });
+
+    s.send(ClickedToggleAll({ open: true }))
+      .expectExact(Announce.make({ words: "Expanded all unchanged sections" }))
+      .resolve(Announce, Component.noop);
+    assert.deepEqual(s.model, { unfolded: true, turned: [] });
+    s.send(ToggledFold({ fold: "intro", open: false }));
+    assert.deepEqual(s.model, { unfolded: true, turned: ["intro"] });
+    s.send(ToggledFold({ fold: "intro", open: true }));
+    assert.deepEqual(s.model, { unfolded: true, turned: [] });
+
+    s.send(ClickedToggleAll({ open: false }))
+      .expectExact(Announce.make({ words: "Collapsed all unchanged sections" }))
+      .resolve(Announce, Component.noop);
+    assert.deepEqual(s.model, { unfolded: false, turned: [] });
+  }).pipe(Effect.scoped, Effect.runSync));

@@ -811,6 +811,37 @@ def file_trees(n: int) -> str:
     )
 
 
+def prose_texts(n: int) -> dict[str, dict[str, str]]:
+    """Two texts of a Markdown document of `n` paragraphs under headings, the later one
+    with its middle paragraph reworded, under the source names the prose diffs bind, so
+    the diff folds the unchanged stretches either side of the change."""
+
+    def text(changed: str) -> str:
+        return "\n\n".join(
+            (f"## Part {p // 8}\n\n" if p % 8 == 0 else "")
+            + f"Paragraph {p} {changed if p == n // 2 else 'says'} {WORD}s it holds."
+            for p in range(n)
+        )
+
+    return {
+        "prose-before": {"name": "notes.md", "text": text("says")},
+        "prose-after": {"name": "notes.md", "text": text("now says")},
+    }
+
+
+def prose_diffs(n: int) -> str:
+    """`n` prose diffs of one pair of texts, so what an input in one diff costs stays
+    level as the page grows."""
+    return page(
+        "Prose diffs",
+        "".join(
+            f'<lf-prose-diff id="prose-{i}" before="prose-before" after="prose-after">'
+            "</lf-prose-diff>"
+            for i in range(n)
+        ),
+    )
+
+
 # Every page `leaf-dev bench` generates, by the collection that grows with `n`.
 COLLECTIONS: dict[str, Collection] = {
     "asks": Collection(ask_sections),
@@ -854,6 +885,9 @@ COLLECTIONS: dict[str, Collection] = {
     "file-list": Collection(lambda _: file_trees(1), data=tree_files),
     # One file tree whose list grows in loose files beside one folder.
     "flat-list": Collection(lambda _: file_trees(1), data=flat_files),
+    "prose-diffs": Collection(prose_diffs, data=lambda _: prose_texts(64)),
+    # One prose diff whose texts grow in paragraphs.
+    "prose-diff": Collection(lambda _: prose_diffs(1), data=prose_texts),
     "glosses": Collection(gloss_paragraphs),
     "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),

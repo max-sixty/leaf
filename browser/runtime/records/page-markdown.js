@@ -5,7 +5,7 @@
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
-import { renderMarkdown } from "../lib/markdown.js";
+import { markdownFileFragment, renderMarkdown } from "../lib/markdown.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 
@@ -56,12 +56,20 @@ export const pageLinks                = {
  * a file writes (`renderMarkdown`), walked as the author's markup is (`walkSource`), so
  * the authored tree draws them, dressing their code as it dresses the author's. Python
  * reads the same markup for passages (`leaf.source.passages.markdown_markup`), so the
- * words drawn are the words it reads. Each element is keyed by its place after `key`,
- * so the same words drawn again keep every element, and edited words keep those before
- * the edit. */
-export function markdownSource(words        , key        )                        {
+ * words drawn are the words it reads. With `html`, the words are a Markdown file read
+ * with the HTML its author wrote, as a file's preview reads it (`markdownFileFragment`),
+ * which Python doesn't read. Each element is keyed by its place after `key`, so the
+ * same words drawn again keep every element, and edited words keep those before the
+ * edit. */
+export function markdownSource(
+  words        ,
+  key        ,
+  { html = false }                              = {},
+)                        {
+  let at = 0;
+  const keyOf = () => `${key}/${at++}`;
+  if (html) return walkSource(markdownFileFragment(words, pageLinks), { keyOf });
   const parsed = document.createElement("template");
   parsed.innerHTML = renderMarkdown(words, pageLinks, false);
-  let at = 0;
-  return walkSource(parsed.content, { keyOf: () => `${key}/${at++}` });
+  return walkSource(parsed.content, { keyOf });
 }

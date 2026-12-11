@@ -15,11 +15,11 @@
    admits: `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`,
    from `/runtime/widget-api.js`.
 
-   The parser loads with this module, so every reading is a function of its source,
-   ready the first time a view draws it. */
+   The parser and a file's sanitizer load with this module, so every reading is a
+   function of its source, ready the first time a view draws it. */
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
-
+import { DOMPurify } from "/vendor/purify.esm.js";
 
 
 /** How a host writes the links and pictures a reading admits. `link(href, children)` gives
@@ -106,17 +106,17 @@ export const renderAuthoredMarkdown = (text        , links               ) =>
 // a page control, or take the tab elsewhere with a form, as a link can. Only a
 // document of its own would stop that, and comments couldn't reach inside one; a list
 // of tags to forbid would stop some of it and leave the rest, as GitHub's did.
-export async function markdownFileFragment(
+export function markdownFileFragment(
   text        ,
   links               ,
-)                            {
+)                   {
   const parser = (fileHtml ??= makeMarkdown(false, true));
   const env = { links: {} };
   const tokens = parser.parse(text, env);
   const markup = parser.renderer.render(tokens, parser.options, env);
   const parsed = document.createElement("template");
   parsed.innerHTML = tokens.some(holdsHtml)
-    ? (await sanitizer()).sanitize(markup, { ALLOW_DATA_ATTR: false })
+    ? DOMPurify.sanitize(markup, { ALLOW_DATA_ATTR: false })
     : markup;
   for (const link of parsed.content.querySelectorAll("a[href]")) {
     const children                                        = [];
@@ -921,19 +921,6 @@ function inlineFormulas(state           ) {
     }
   }
 }
-
-// The sanitizer of a file's HTML (`markdownFileFragment`), loaded for the first file
-// that holds some (`holdsHtml`).
-let purifier                                ;
-const sanitizer = () =>
-  (purifier ??= import("/vendor/purify.esm.js").then(
-    ({ DOMPurify }) => DOMPurify,
-    (error) => {
-      // A later draw tries again.
-      purifier = undefined;
-      throw error;
-    },
-  ));
 
 const holdsHtml = (token             )          =>
   token.type === "html_block" ||

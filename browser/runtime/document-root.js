@@ -51,6 +51,11 @@ import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import {
+  CommandReference,
+  referenceOpening,
+
+} from "./panel/page-keys/command-reference.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -66,7 +71,12 @@ const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
-export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
+export const AboutOpening = UiAtom.share(aboutOpening, {
+  name: "AboutOpening",
+});
+const ReferenceOpening = UiAtom.share(referenceOpening, {
+  name: "ReferenceOpening",
+});
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef                                     ();
@@ -80,6 +90,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   },
   AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
+  // The command reference opened as `key` has closed; a newer opening stands.
+  ClosedReference: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service                  ()(
@@ -111,7 +123,8 @@ export const ShowOnPage = Command.make(
   },
   ({ target, revision, intent }) =>
     Effect.promise(async () => {
-      const stands = () => target.isConnected && runtime.currentRevision === revision;
+      const stands = () =>
+        target.isConnected && runtime.currentRevision === revision;
       if (!intent() || !stands()) return Component.noop;
       const exposure = reveal(target, intent);
       await exposure.ready;
@@ -130,7 +143,28 @@ export const ShowOnPage = Command.make(
  *  emit parent messages. So the `Failure` fallback mounts a hidden node carrying `Mount`
  *  to emit `ChromeMessage.AboutLoadFailed`. Removed when `Component.lazy` notifies on load
  *  failures or About keeps load errors in place. */
-const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
+const AboutLoadFailed = Mount.make(
+  "Chrome.aboutLoadFailed",
+  {},
+  () => Effect.void,
+);
+
+// The command reference stands open while an opening stands, each opening a new
+// instance (panel/page-keys/command-reference.js).
+const referenceView = (
+  h                                   ,
+  opening                         ,
+) =>
+  opening
+    ? CommandReference(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () =>
+            ChromeMessage.ClosedReference({ key: opening.key }),
+        },
+      })
+    : null;
 
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
@@ -139,19 +173,28 @@ export const ChromeRoot = Html.component({
   reads: {
     hidden: AnnotationsHidden,
     about: AboutOpening,
+    reference: ReferenceOpening,
   },
 }).make({
   init: () => null,
   update: {
     ClosedAbout: ($) => $.run(AboutOpening.set(null)),
+    ClosedReference: ($, { key }) =>
+      $.reads.reference?.key === key
+        ? $.run(ReferenceOpening.set(null))
+        : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
-      $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
+      $.run(AboutOpening.set(null)).run(
+        ShowOnPage.make({ target, revision, intent }),
+      ),
     AboutLoadFailed: ($, { error }) =>
       $.run(AboutOpening.set(null)).run(
         ReportAboutError.make({ error, report: false }),
       ),
     AboutFailed: ($, { error }) =>
-      $.run(AboutOpening.set(null)).run(ReportAboutError.make({ error, report: true })),
+      $.run(AboutOpening.set(null)).run(
+        ReportAboutError.make({ error, report: true }),
+      ),
   },
   view: (h) =>
     h.div
@@ -169,7 +212,9 @@ export const ChromeRoot = Html.component({
                   ChromeMessage.ShowRequested({ target, revision, intent }),
               },
               onFailure: (failure) =>
-                ChromeMessage.AboutFailed({ error: Cause.squash(failure.cause) }),
+                ChromeMessage.AboutFailed({
+                  error: Cause.squash(failure.cause),
+                }),
               fallback: (result) =>
                 result._tag === "Failure"
                   ? h.span.style({ display: "none" }).onMount(
@@ -184,6 +229,9 @@ export const ChromeRoot = Html.component({
                   : contents(h, []),
             })
           : null,
+        // The command reference stands open while an opening stands, each opening a
+        // new instance (panel/page-keys/command-reference.js).
+        referenceView(h, h.reads.reference),
       ),
 });
 
@@ -217,13 +265,19 @@ const coreTelemetryLayer = Layer.mergeAll(
   Notifications.layer,
   LiveLeaves.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
-const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
-const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+const coreErrorsLayer = Errors.layer.pipe(
+  Layer.provideMerge(coreTelemetryLayer),
+);
+const coreClientLayer = LayerClient.layer.pipe(
+  Layer.provideMerge(coreErrorsLayer),
+);
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
  *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
  *  compose above this core at the document root or test boot layer. */
-export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
+export const coreServicesLayer = Drafts.layer.pipe(
+  Layer.provideMerge(coreClientLayer),
+);
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
  *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
@@ -232,7 +286,10 @@ export async function acquireEnvironment                        (
   scope                 ,
   memoMap               ,
   coreContext                                            ,
-  loadLayer                                                                        ,
+  loadLayer
+
+
+   ,
   onError                          ,
 )                                       {
   const exit = await Effect.runPromise(

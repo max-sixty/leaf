@@ -694,6 +694,38 @@ def test_escape_passes_a_manual_popover_the_user_is_not_in(browser, serve):
     assert card.evaluate("c => c.matches(':popover-open')")
 
 
+def test_focus_in_a_closed_shadow_tree_s_manual_popover_keeps_it_the_user_s_layer(
+    browser, serve
+):
+    """A web component that opens a manual popover in its closed shadow tree and puts
+    the user in it makes it their layer, as one in the page does: Escape leaves them
+    there rather than letting go of the component behind it. The page sees only the
+    component focused, so the layer finds the user inside by the popover's own
+    `:focus-within`."""
+    page = open_page(browser, serve(HOVER_CARD_PAGE))
+    page.evaluate("""() => {
+      const host = document.createElement('div');
+      host.id = 'closed-host';
+      const root = host.attachShadow({ mode: 'closed' });
+      const card = document.createElement('div');
+      card.popover = 'manual';
+      const button = document.createElement('button');
+      button.textContent = 'In the closed card';
+      card.append(button);
+      root.append(card);
+      document.querySelector('main').append(host);
+      card.showPopover();
+      button.focus();
+      window.__closedCard = { card, button };
+    }""")
+    inside = "() => window.__closedCard.card.matches(':focus-within')"
+    assert page.evaluate(inside)
+    page.keyboard.press("Escape")
+    rendered(page)
+    assert page.evaluate(inside), "Escape let go of the popover the user stood in"
+    assert page.evaluate("() => window.__closedCard.card.matches(':popover-open')")
+
+
 def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(browser, serve):
     """A control that opens a popover with `popovertarget` holds the user as it opens, so
     Escape hands them back to it. A script that opens a popover naming a control as its

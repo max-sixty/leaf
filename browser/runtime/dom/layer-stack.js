@@ -58,8 +58,8 @@
    While a modal stands over an owner, the page beneath is inert, so no press then is
    one away from that owner (`nativeModalAdmits`).
    An owner that reads where the user is before its modal opens dismisses those same
-   popovers first (`dismissPopoversOutside`), so the reading finds the user already handed
-   back from them.
+   popovers first (`dismissPopovers`), so the reading finds the user already handed back
+   from them.
 
    Whether a node is one of these layers, or stands in one as rendered, is asked of
    `lib/shadow-tree.js` (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), below this module and the
@@ -106,7 +106,9 @@ import { keeps } from "../lib/keeps.js";
 // A host styles its own chrome when a modal carries it into another shadow tree.
 // Layer ordering and native opening need no stylesheet from the page.
 let styleChrome                                      = null;
-export function installLayerStyleIntegration(style                            ) {
+export function installLayerStyleIntegration(
+  style                            ,
+) {
   styleChrome = style;
 }
 // Chrome carried into `layer`, as a modal into an authored popover or a preview into
@@ -251,7 +253,8 @@ function closing(event             ) {
 }
 
 HTMLDialogElement.prototype.showModal = function () {
-  const entry = nativeLayerKind(this) !== "modal" ? pushNativeLayer(this) : null;
+  const entry =
+    nativeLayerKind(this) !== "modal" ? pushNativeLayer(this) : null;
   try {
     return nativeDialogShowModal.call(this);
   } finally {
@@ -505,14 +508,16 @@ export function nativeLayers(get           = readAtom) {
 // popover, and a manual popover while focus is inside it (a hint popover never joins the
 // stack). The platform closes auto popovers on Escape and never a manual one, so a
 // manual popover the user is not in, such as a hover card, holds no step of its own and
-// covers none beneath it.
+// covers none beneath it. Focus is inside a popover where the popover matches
+// `:focus-within`, which sees into a closed shadow tree as no reading of the focused
+// element can; reading focus through `get` reads it again as focus moves.
 export function nativeModes(get          ) {
-  const active = focused(get);
+  focused(get);
   return nativeLayers(get).filter(
     (entry) =>
       entry.kind !== "popover" ||
       entry.root.popover !== "manual" ||
-      (active !== null && renderedUnder(active, entry.root)),
+      entry.root.matches(":focus-within"),
   );
 }
 
@@ -535,14 +540,11 @@ export function nativeModalAdmits(node         ) {
     .every((modal) => renderedUnder(node, modal));
 }
 
-// The auto and hint popovers standing outside `root`, which modal entry dismisses,
-// closed newest first. A manual popover is its owner's to close, there as on the page.
-export function dismissPopoversOutside(root         ) {
+// The auto and hint popovers standing, which a modal's entry dismisses where the modal
+// stands in none of them, closed newest first. A manual popover is its owner's to close,
+// there as on the page.
+export function dismissPopovers() {
   for (const entry of nativeLayers().toReversed())
-    if (
-      entry.kind === "popover" &&
-      entry.root.popover !== "manual" &&
-      !renderedUnder(entry.root, root)
-    )
+    if (entry.kind === "popover" && entry.root.popover !== "manual")
       closeNativeLayer(entry.root);
 }

@@ -4,21 +4,28 @@ keyboard layer."""
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import serve_obligations
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
+    command_reference_rows,
     leaf_page,
     open_page,
     panel_control,
     panel_menu,
     panel_view,
+    put_preview_away,
     resized,
     round_trip,
+    sending,
+    tab_onto,
 )
 
+from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -814,3 +821,81 @@ def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, ser
     assert bounds["top"] >= bounds["low"] - 1, bounds
     assert bounds["bottom"] <= bounds["high"] + 1, bounds
     assert page.evaluate("scrollY") == before
+
+
+def test_escape_puts_a_preview_away_before_the_reference_and_returns_to_its_door(
+    browser, serve
+):
+    """Inside the reference a preview stands over it like anywhere else, so Escape's
+    first step puts the preview away and leaves the reference open. The next Escape
+    closes the reference and hands the user back to the control they pressed `?` on."""
+    page = open_page(browser, serve(CONTROL_LABEL_PAGE))
+    door = page.get_by_role("button", name=re.compile(".")).first
+    door.focus()
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    close = page.get_by_role("button", name="Close the command reference")
+    tab_onto(close)
+    put_preview_away(page)
+    expect(reference).to_be_visible()
+    expect(close).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    expect(door).to_be_focused()
+
+
+def test_question_mark_on_a_command_puts_the_user_back_in_the_search(browser, serve):
+    """`?` is the one key that reaches through the reference: pressed on one of its
+    commands it puts the user back in its search, keeping what they typed there."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    search.fill("page")
+    first = page.locator(".lf-command-reference-command:visible").first
+    first.focus()
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("page")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+
+
+def test_the_reference_lists_only_what_works_where_it_opened(browser, serve):
+    """`?` lists the commands that work where it was pressed. From the page a thread's
+    commands work nowhere, so it omits them; pressed inside a thread it lists them
+    first, and pressing one there runs it on that thread."""
+    url = serve(NOTED_PAGE)
+    thread_id = append_carried_log_record(
+        serve.page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "A thought."},
+    )["id"]
+    page = open_page(browser, url)
+    reference = page.locator(".lf-command-reference")
+    resolve = reference.locator(
+        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
+    )
+
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    headings = reference.locator("h3:not([hidden])")
+    expect(headings.filter(has_text="On this page")).to_have_count(1)
+    expect(headings.filter(has_text="In a thread")).to_have_count(0)
+    expect(resolve).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.keyboard.press("t")
+    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
+    expect(thread).to_be_focused()
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    expect(headings.first).to_have_text("In a thread")
+    expect(
+        command_reference_rows(page, "In a thread").get_by_text("Resolve", exact=True)
+    ).to_have_count(1)
+    with sending(page, "the resolve"):
+        resolve.click()
+    expect(reference).to_be_hidden()
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"

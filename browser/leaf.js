@@ -7,7 +7,10 @@
    without loading the default overlay. That approval covers the authored opt-out
    behavior and contract, not this boot wiring; a simpler implementation that preserves
    the same contract can replace this code. */
-import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
+import {
+  registerSampleCommand,
+  onSampleNotice,
+} from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
@@ -18,14 +21,21 @@ import {
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
-import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
+import {
+  arrive,
+  beginArrival,
+  mountHistory,
+} from "./runtime/records/history.js";
 import {
   acquireEnvironment,
   coreServicesLayer,
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
+import {
+  pageBodyAttributesAtom,
+  pageSourceAtom,
+} from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
@@ -38,7 +48,10 @@ import {
   LayerClient,
 
 } from "./runtime/transport/layer-client.js";
-import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
+import {
+  buildDocumentBaseLayer,
+  getService,
+} from "./runtime/base/document-context.js";
 import {
   prepareDocument,
   upgradeWidgets,
@@ -56,7 +69,10 @@ import {
   PRESENTATION,
 } from "./runtime/readings/presentation.js";
 import { pagePresented } from "./runtime/base/page-paint.js";
-import { renderingState, observePreparations } from "./runtime/base/rendering.js";
+import {
+  renderingState,
+  observePreparations,
+} from "./runtime/base/rendering.js";
 import { nextFrame } from "./runtime/lib/frame-pass.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
@@ -84,7 +100,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
-import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
+import {
+  THREAD_PARAM,
+  createThreadAddress,
+} from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { inspectEl, legendRoot } from "./runtime/annotations/design.js";
@@ -92,7 +111,10 @@ import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
 import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
-import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
+import {
+  sourceAttributes,
+  takeInitialDocument,
+} from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
@@ -100,15 +122,15 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
-import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
+import {
+  goToHintLayer,
+  goToJumps,
+} from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed in `mountApplication`.
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import {
-  commandReferenceDialog,
-  mountCommandReference,
-} from "./runtime/panel/page-keys/command-reference.js";
+import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
@@ -122,7 +144,10 @@ import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
 import { liveEl, Notifications } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
-import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
+import {
+  retainUserIntent,
+  restrictUserIntent,
+} from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
 
@@ -137,7 +162,8 @@ function reportBootFailure(error         , layerClient                     ) {
       new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
     );
     try {
-      if (layerClient) layerClient.reportPageError(error, "page failed to start");
+      if (layerClient)
+        layerClient.reportPageError(error, "page failed to start");
       else if (typeof reportError === "function") reportError(error);
     } catch {
       if (typeof reportError === "function") reportError(error);
@@ -219,7 +245,8 @@ async function boot() {
       annotationRenderer = overlayExit.value;
     }
     if (validationEntry && annotationRenderer)
-      validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
+      validationEntry.lfFloatingSelections =
+        annotationRenderer.floatingSelections;
 
     // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
     // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
@@ -239,11 +266,18 @@ async function boot() {
             );
             const loaded = (yield* Effect.promise(() => import(clientUrl)))
 
+
+
+
+
              ;
             return withDevToolsFrame(document, loaded.devToolsLayer);
           }),
           (error) =>
-            layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
+            layerClient.reportPageError(
+              error,
+              "Effect UI DevTools failed to start",
+            ),
         )
       : (Context.empty()                          );
     if (!envContext) return;
@@ -295,8 +329,9 @@ async function boot() {
         return afterPresentation(async () => {
           if (!intent()) return false;
           if (surface === "panel") {
-            let shown                                                               =
-              null;
+            let shown
+
+                     = null;
             const show = () =>
               (shown = chrome.floatingPanel.showForSample({ thread: id }));
             if (!intent.handoff(show)) return false;
@@ -333,13 +368,7 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(
-        aimLayer,
-        liveEl,
-        mediaViewer,
-        commandReferenceDialog,
-        inspectEl,
-      );
+      chromeForeground.append(aimLayer, liveEl, mediaViewer, inspectEl);
       chromeRoot.append(
         legendRoot,
         marginBarLayer,
@@ -388,7 +417,7 @@ async function boot() {
       );
       app.mountRead();
       goToSequence.mountGoToSequence();
-      mountCommandReference({
+      declareCommandReference({
         beforeOpening: () => {
           goToSequence.setGoToSequence(false);
           reactions.setReact(false);
@@ -396,7 +425,10 @@ async function boot() {
       });
       mountRepaint(liveRepaintPainters);
     } else {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
+      document.adoptedStyleSheets = [
+        ...document.adoptedStyleSheets,
+        chromeSheet,
+      ];
       chromeRoot.append(mediaViewer);
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -489,7 +521,9 @@ async function boot() {
     // The document's one arrival (records/document-arrival.js; records/history.js,
     // `beginArrival`), whose intent every route it starts runs under, and which the handoff
     // of a reload Leaf asked for joins (features/version.js, `installArrival`).
-    const restoration = offlineInteractive ? null : beginArrival(navigationKind);
+    const restoration = offlineInteractive
+      ? null
+      : beginArrival(navigationKind);
     const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
     let draftOpened = false;
     const landAutofocus = () => {
@@ -501,11 +535,12 @@ async function boot() {
         }
       }
       if (!host) return;
-      const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
+      const target =
+        (!offlineInteractive && items.arrivalFocusIn(host)) || host;
       if (focused(readAtom) !== target) focusDestination(target, "move");
     };
-    const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival(
-      {
+    const { arrival, landFragment, landArrival, reapplyCarry } =
+      version.installArrival({
         offline: offlineInteractive,
         navigation: navigationKind,
         restoration,
@@ -515,9 +550,10 @@ async function boot() {
         landAutofocus,
         releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,
-      },
-    );
-    const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
+      });
+    const savedComposer = offlineInteractive
+      ? null
+      : responseSurface.pendingComposer();
     threadAddress.followOpenThread();
     const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
     // The arrival holds its work until it has run (records/history.js, `run`).
@@ -545,9 +581,11 @@ async function boot() {
                 const { userViewLayer } = yield* Effect.promise(
                   () => import("./runtime/panel/user-view.js"),
                 );
-                yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
-                  Effect.provide(baseAndEnv),
-                );
+                yield* Layer.buildWithMemoMap(
+                  userViewLayer,
+                  memoMap,
+                  entryScope,
+                ).pipe(Effect.provide(baseAndEnv));
               }).pipe(Effect.ignore),
               entryScope,
             ),
@@ -568,7 +606,9 @@ async function boot() {
       // interaction, after the landing's synchronous part, rather than after an editor
       // the landing waits for: awaited first, a margin map presented its authored spans.
       const pendingArrival = deferredArrival(
-        restoration ? arrive(restoration, landArrival) : landArrival(async () => {}),
+        restoration
+          ? arrive(restoration, landArrival)
+          : landArrival(async () => {}),
       );
       document.dispatchEvent(new Event(PRESENTATION));
       await pendingArrival;
@@ -606,7 +646,8 @@ async function boot() {
       if (!upgraded) return;
       // Read native document layout and subscribe annotations to its later changes.
       openDocumentLayout({
-        onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
+        onRead: (changed) =>
+          annotationRenderer?.syncMarginContentLayout(changed),
       });
       if (!offlineInteractive) {
         items.buildBulkAnswers();

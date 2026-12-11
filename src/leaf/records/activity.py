@@ -187,12 +187,9 @@ def start_holds(
 
 
 def _own_turn_holds(start: dict, present: dict, ended: datetime | None) -> bool:
-    """Whether `start` is from the claimant's current turn, or names no turn because
-    the session wrote it before it held the page, with no end of that turn seen
-    before it was written (`ended`)."""
-    return start.get("turn") in (None, present["turn"]) and not _dropped(
-        start["ts"], ended
-    )
+    """Whether `start` names the claimant's current turn (`sessions.acting_turn`),
+    with no end of that turn seen before it was written (`ended`)."""
+    return start.get("turn") == present["turn"] and not _dropped(start["ts"], ended)
 
 
 def _work_carries(start: dict, present: dict, ended: datetime | None) -> bool:
@@ -235,20 +232,28 @@ def _work_carries(start: dict, present: dict, ended: datetime | None) -> bool:
     ends the run at each close, so there a start lapses at the next turn's opening.
     The turn that the work's last report opens is still in the run: it reads the
     start in hand, and the reminder waits for that turn to close with the update
-    still owed."""
+    still owed.
+
+    Between turns the run holds a start too, while the session lives, whatever the
+    record says then, so the watch reads in hand what the next turn's prompt will:
+    a start the watch read lapsed and the prompt read in hand would wake turn after
+    turn, each naming nothing (`wake.left_owed_page`)."""
     live = present.get("live_turn") or {}
     works = live.get("state") == "busy" or bool(live.get("command"))
-    if start.get("turn") not in (None, present["turn"]):
-        written = datetime.fromisoformat(start["ts"])
+    written = datetime.fromisoformat(start["ts"])
+    began = _moment(present.get("working_since"))
+    in_run = began is not None and began <= written
+    if start.get("turn") != present["turn"]:
         since = _moment(live.get("since"))
         if works and since is not None and since <= written:
             return True
-        began = _moment(present.get("working_since"))
-        if began is None or began > written:
+        if not in_run:
             return False
         if ended is None and turn_open(present):
             return True
-    return works
+    return works or (
+        in_run and turn_closed(present) and present["session_alive"] is True
+    )
 
 
 def in_hand(obligation: dict, state: dict, *, own_turn: bool = True) -> bool:
@@ -512,7 +517,7 @@ def _start_age(
     )
     if not same_session:
         return _quiet(start["ts"], now, WORKING_GRACE), False
-    in_turn = start.get("turn") in (None, present["turn"]) and turn.ended is None
+    in_turn = start.get("turn") == present["turn"] and turn.ended is None
     if not in_turn and _work_carries(start, present, turn.ended):
         return False, False
     held = _own_turn_holds(start, present, turn.ended)

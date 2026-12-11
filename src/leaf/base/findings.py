@@ -942,7 +942,9 @@ _TEXT = {
         _REACHES,
         lambda at, v: (
             f"{at} draws {json_value(v['words'])} in the same place as {v['under']}'s"
-            f" {json_value(v['covered'])}"
+            f" {json_value(v['covered'])}; move one of them, or, where one is"
+            " decoration, draw it as CSS generated content (::before or ::after"
+            " content), which this check doesn't read"
         ),
     ),
     # What the author decides.
@@ -1105,11 +1107,6 @@ _TEXT = {
             f"{_bearing(at, v, json_value(v['value']))} has an invalid value; expected"
             f" one of {', '.join(v['allowed'])}"
         ),
-    ),
-    "unnamed-card": lambda at, v: (
-        f"{_line(at, v)}: leads with a <strong> but has no label, so Leaf names it by"
-        ' all its words; give its name in label="…" and keep the <strong> as the title'
-        " the page shows"
     ),
     "inert-allocation": lambda at, v: (
         f"{_bearing(at, v, json_value(v['value']))} has no effect: "

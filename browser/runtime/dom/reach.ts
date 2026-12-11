@@ -24,6 +24,7 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
+import { elementsIn } from "../base/elements-in.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
@@ -220,12 +221,13 @@ const wait = (el: Element) => {
   reachSizes.observe(el);
 };
 // The trees at and under `roots` that reach reads, the document's and every stage
-// (dom/arrivals.js, `stageOf`), and the held surfaces they hold, whatever marks them.
+// (dom/arrivals.js, `stageOf`), and the held surfaces they hold, whatever marks them,
+// found by walking what the trees hold, so a read costs what its subtrees do.
 const readStage = (host: Element) => declaredRoot(host) ?? stageOf(host);
 function surfacesUnder(roots: Iterable<Scope>) {
   const scopes = new Set([...roots].flatMap((root) => treesUnder(root, readStage)));
-  const held = [...surfaces.keys()].filter((el) =>
-    [...scopes].some((scope) => scope.contains(el)),
+  const held = [...scopes].flatMap((scope) =>
+    elementsIn(scope, "*").filter((el) => surfaces.has(el)),
   );
   return { scopes, held };
 }

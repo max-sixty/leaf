@@ -571,11 +571,6 @@ const drawText = (h: Html.H<never>, text: string) =>
  *  coalesces with adjacent generated strings. */
 export function drawSource<Msg>(
   h: Html.H<Msg>,
-  target: SourceElement,
-  overrides?: DrawOverrides,
-): never;
-export function drawSource<Msg>(
-  h: Html.H<Msg>,
   target: readonly SourceNode[],
 ): View.Children<Msg>;
 export function drawSource<Msg>(

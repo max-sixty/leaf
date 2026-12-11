@@ -2315,9 +2315,14 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         'import { Effect } from "/vendor/effect-ui.js";\n'
         + (companion / "widgets/lf-conversation-workspace.js").read_text()
     )
+    # Wrap the workspace's reader region in a nested shadow stage.
+    regions = 'ReadingRegions(h, { key: "reader", view: reader })'
+    assert regions in module, "the workspace no longer draws its reader region here"
     module = module.replace(
-        "          reader,",
-        "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",
+        regions,
+        "NestedReader(h).attr('inert', '').onMount(NestReader()).children("
+        + regions
+        + ")",
     )
     module = module.replace(
         'export default defineWidget("lf-conversation-workspace"',

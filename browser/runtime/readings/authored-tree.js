@@ -578,11 +578,6 @@ const drawText = (h               , text        ) =>
 
 
 
-
-
-
-
-
 export function drawSource     (
   h             ,
   target                                    ,

@@ -4,7 +4,13 @@ reconnecting, and the controls it offers."""
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import hold_routes, holding, leaf_page, open_page
+from render_harness import (
+    consume_browser_errors,
+    hold_routes,
+    holding,
+    leaf_page,
+    open_page,
+)
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -136,6 +142,353 @@ export default defineWidget('lf-source-stage', SourceStage);
         drawings[widget_id] = widget.evaluate(face)
         references[widget_id] = page.locator(f"#{reference_id}").evaluate(face)
     assert drawings == references
+
+
+def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
+    """A widget's authored words read while its module loads, but nothing in them takes
+    the user's focus or typing, which the widget's first draw would take away: not the
+    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
+    where the page around it is editable."""
+    url = serve(
+        leaf_page(
+            "Loading widget",
+            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
+            "<p>card words</p></lf-slow-view>"
+            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
+            "</lf-slow-view></div>",
+        ),
+        layer_registry={
+            "lf-slow-view": {
+                "description": "A view whose module the test holds.",
+                "attributes": {
+                    "properties": {"tabindex": {"type": "string"}},
+                    "required": ["id"],
+                },
+                "content": "markup",
+            }
+        },
+        layer_widgets={
+            "lf-slow-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+const SlowView = Html.component({
+  name: 'SlowView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+});
+export default defineWidget('lf-slow-view', SlowView);
+"""
+        },
+    )
+    page = browser.new_page()
+    card = page.locator("#card")
+    loose = page.locator("#loose")
+    # Where the words of `el` are drawn, read off their text: loose words stand in a
+    # span with no box of its own.
+    words_at = """el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getClientRects()[0];
+      return [box.left + 2, box.top + box.height / 2];
+    }"""
+    with hold_routes(page, "**/widgets/lf-slow-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(loose).to_contain_text("loose words")
+        page.mouse.click(*card.evaluate(words_at))
+        assert not card.evaluate("el => el.contains(document.activeElement)")
+        page.mouse.click(*loose.evaluate(words_at))
+        page.keyboard.type("typed")
+        assert loose.text_content() == "loose words"
+    wait_until_ready(page)
+    expect(loose).to_have_attribute("data-lf-rendered", "")
+    expect(card).to_have_attribute("data-lf-rendered", "")
+
+
+def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
+    browser, serve
+):
+    """A failed widget shows its authored words, link, field and code block for as long
+    as the failure lasts, readable and announced, and its link usable, but nothing in it
+    takes input that the widget's recovery would throw away: not its loose words or its
+    alert where the page around it is editable, its field, a box or code block its
+    author made editable, a field inside a code block, nor anything drawn where Leaf
+    can't see inside: a custom element, a shadow root or a frame."""
+    url = serve(
+        leaf_page(
+            "Failed widget",
+            '<h1>Failed widget</h1><div contenteditable="true">'
+            '<lf-broken-view id="broken">loose words'
+            '<p>See the <a href="#evidence">evidence</a>.</p>'
+            "<textarea>notes</textarea>"
+            '<div class="box" contenteditable="true">box words</div>'
+            '<pre class="editable" contenteditable="true">pre words</pre>'
+            '<pre class="holding">code <input value="in pre"></pre>'
+            '<x-panel><input value="opaque"></x-panel>'
+            "<x-shadowed></x-shadowed>"
+            '<div class="declared"><template shadowrootmode="open">'
+            '<input value="declared"></template></div>'
+            '<iframe srcdoc="<input value=framed>"></iframe>'
+            '</lf-broken-view></div><h2 id="evidence">Evidence</h2>'
+            "<script>customElements.define('x-shadowed', class extends HTMLElement {"
+            " connectedCallback() { if (!this.shadowRoot)"
+            " this.attachShadow({ mode: 'open' }).innerHTML ="
+            " '<input value=\"shadowed\">'; } });</script>",
+        ),
+        layer_registry={
+            "lf-broken-view": {
+                "description": "A view whose module throws as it draws.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "markup",
+            }
+        },
+        layer_widgets={
+            "lf-broken-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const BrokenView = Html.component({
+  name: 'BrokenView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: () => { throw new Error('cannot draw'); },
+});
+export default defineWidget('lf-broken-view', BrokenView);
+"""
+        },
+    )
+    page = open_page(browser, url)
+    broken = page.locator("#broken")
+    expect(broken).to_have_attribute("data-lf-failed", "")
+    consume_browser_errors(page, "cannot draw")
+    # What the browser gives a screen reader, which an inert subtree it ignores.
+    exposed = {
+        (node["role"]["value"], node.get("name", {}).get("value"))
+        for node in page.context.new_cdp_session(page).send(
+            "Accessibility.getFullAXTree"
+        )["nodes"]
+        if not node.get("ignored") and "role" in node
+    }
+    assert {
+        ("link", "evidence"),
+        ("StaticText", "See the "),
+        ("StaticText", "pre words"),
+    } <= exposed, exposed
+    written = broken.inner_text()
+    # Where the words of `el` are drawn, read off their text.
+    words_at = """el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getClientRects()[0];
+      return [box.left + 2, box.top + box.height / 2];
+    }"""
+    loose = broken.locator('[data-lf-authored="text"]')
+    for target in (
+        loose,
+        broken.locator(".lf-error"),
+        broken.locator(".box"),
+        broken.locator("pre.editable"),
+    ):
+        page.mouse.click(*target.evaluate(words_at))
+        page.keyboard.type("typed")
+    # The fields as the browser draws them, wherever they stand.
+    fields = """el => [
+      el.querySelector('textarea'),
+      el.querySelector('pre.holding input'),
+      el.querySelector('x-panel input'),
+      el.querySelector('x-shadowed').shadowRoot.querySelector('input'),
+      el.querySelector('.declared').shadowRoot.querySelector('input'),
+      el.querySelector('iframe').contentDocument.querySelector('input'),
+    ]"""
+    page.wait_for_function("document.querySelector('x-shadowed').shadowRoot")
+    values = broken.evaluate(f"el => ({fields})(el).map((field) => field.value)")
+    assert values == ["notes", "in pre", "opaque", "shadowed", "declared", "framed"]
+    for index in range(len(values)):
+        box = broken.evaluate(
+            f"""el => {{
+              const field = ({fields})(el)[{index}];
+              const frame = field.ownerDocument === document
+                ? {{ left: 0, top: 0 }}
+                : el.querySelector('iframe').getBoundingClientRect();
+              const box = field.getBoundingClientRect();
+              return [frame.left + box.left + 4, frame.top + box.top + box.height / 2];
+            }}"""
+        )
+        page.mouse.click(*box)
+        page.keyboard.type("typed")
+    assert broken.inner_text() == written
+    assert (
+        broken.evaluate(f"el => ({fields})(el).map((field) => field.value)") == values
+    )
+    broken.get_by_role("link", name="evidence").click()
+    assert page.evaluate("location.hash") == "#evidence"
+
+
+def open_failed_note(browser, serve, authored):
+    """A page whose `lf-note-view#view`, holding `authored`, fails before it ever draws:
+    the note it reads from `lf-note-source#source` can't be copied until the source's
+    Mend button is pressed, and the view's module arrives only once that failure has
+    shown. Returns the page and the view."""
+    url = serve(
+        leaf_page(
+            "Recovered input",
+            '<h1>Recovered input</h1><lf-note-source id="source"></lf-note-source>'
+            f'<lf-note-view id="view" for="source">{authored}</lf-note-view>',
+        ),
+        layer_registry={
+            "lf-note-source": {
+                "description": "A note the test makes readable.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
+                "outputs": {"note": {"contract": "text-document"}},
+            },
+            "lf-answer": {
+                "description": "A question the user answers in a word or a press.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
+            },
+            "lf-note-view": {
+                "description": "A view of a note another widget holds.",
+                "attributes": {
+                    "properties": {"for": {"type": "string"}},
+                    "required": ["id"],
+                },
+                "content": "markup",
+                "inputs": {
+                    "note": {
+                        "reference": "for",
+                        "property": "note",
+                        "contract": "text-document",
+                    }
+                },
+            },
+        },
+        layer_widgets={
+            "lf-note-source.js": """
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const Msg = UiSchema.TaggedEnum({ Mended: {} });
+const NoteSource = Html.component({
+  name: 'NoteSource',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Unknown,
+  message: Msg,
+  reads: {
+    output: { provider: WidgetOutput, optional: true, report: (m) => ({ note: m }) },
+  },
+}).make({
+  init: () => ({ unreadable: () => {} }),
+  update: { Mended: () => 'mended' },
+  view: (h) => h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
+});
+export default defineWidget('lf-note-source', NoteSource);
+""",
+            "lf-answer.js": """
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const Msg = UiSchema.TaggedEnum({ Answered: {} });
+const Answer = Html.component({
+  name: 'Answer',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Boolean,
+  message: Msg,
+}).make({
+  init: () => false,
+  update: { Answered: () => true },
+  view: (h, answered) =>
+    h.div.children(
+      h.input.class('words').attr('aria-label', 'Words'),
+      h.button.on('click', Msg.Answered()).children('Answer'),
+      answered ? h.output.children('answered') : null,
+    ),
+});
+export default defineWidget('lf-answer', Answer);
+""",
+            "lf-note-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+const NoteView = Html.component({
+  name: 'NoteView',
+  props: Schema.Struct({ ...widgetProps, note: Schema.optional(Schema.Unknown) }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.children(
+      h.output.children(String(h.props.note ?? '')),
+      drawSource(h, h.props.children ?? []),
+    ),
+});
+export default defineWidget('lf-note-view', NoteView);
+""",
+        },
+    )
+    page = browser.new_page()
+    view = page.locator("#view")
+    with hold_routes(page, "**/widgets/lf-note-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(view).to_have_attribute("data-lf-failed", "")
+    wait_until_ready(page)
+    expect(view.locator(".lf-error")).to_contain_text("cannot be copied")
+    expect(view.locator("output")).to_have_count(0)
+    consume_browser_errors(page, "cannot be copied")
+    return page, view
+
+
+def test_a_widget_inside_a_failed_widget_stays_live(browser, serve):
+    """A widget its seat draws inside a failed widget's authored words is the user's to
+    use for as long as the failure lasts: announced, answerable and taking their words,
+    as it is anywhere else on the page."""
+    page, view = open_failed_note(browser, serve, '<lf-answer id="nested"></lf-answer>')
+    nested = view.locator("#nested")
+    expect(nested).to_have_attribute("data-lf-rendered", "")
+    expect(nested).not_to_have_attribute("inert", "")
+    exposed = {
+        (node["role"]["value"], node.get("name", {}).get("value"))
+        for node in page.context.new_cdp_session(page).send(
+            "Accessibility.getFullAXTree"
+        )["nodes"]
+        if not node.get("ignored") and "role" in node
+    }
+    assert ("button", "Answer") in exposed, exposed
+    nested.get_by_role("button", name="Answer").click()
+    expect(nested.locator("output")).to_have_text("answered")
+    nested.get_by_label("Words").click()
+    page.keyboard.type("typed")
+    expect(nested.get_by_label("Words")).to_have_value("typed")
+
+
+def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recovers(
+    browser, serve
+):
+    """A widget whose module has arrived but whose input failed before it drew shows
+    the failure beside its authored words, and once the input recovers it draws at
+    once, without passing through the loading view that waits for code it already
+    has."""
+    page, view = open_failed_note(browser, serve, "<p>authored</p>")
+    expect(view.locator("p")).to_have_text("authored")
+
+    # Every write the page makes from here (tests/write_watch.js).
+    page.evaluate("window.lfWrites = []")
+    page.locator("#source .mend").click()
+    expect(view).to_have_attribute("data-lf-rendered", "")
+    expect(view.locator("output")).to_have_text("mended")
+    expect(view.locator(".lf-error")).to_have_count(0)
+    loading = page.evaluate(
+        "lfWrites.filter((w) => w.attribute === 'inert' || w.attribute === 'aria-busy')"
+    )
+    assert loading == []
 
 
 def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):

@@ -79,8 +79,8 @@ def _tiles(prefix: str, count: int) -> str:
 
 def _chart_rows() -> str:
     """The rows of `chart-rows`. Each meter is `data-drawn`, which `READING` counts as a
-    drawing; row 1's track also holds a label shown only on hover, and row 3's meter is
-    its `::before`."""
+    drawing; row 1's track also holds a hidden label, and row 3's meter is its
+    `::before`."""
     line = "M0 92L1 90L2 93L3 88L4 91L5 70L6 84L7 89L8 87L9 90L10 86"
     track = "position:relative;height:8px;border-radius:4px;background:#dde1e6"
     fill = (

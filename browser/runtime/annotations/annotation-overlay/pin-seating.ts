@@ -99,20 +99,20 @@ function partsOf(target: Element) {
     .filter((box) => box.width && box.height);
 }
 
-// What a pin keeps off across a band of the page (`cover`): every run of words the
-// browser draws (dom/geometry.js `drawsText`), as far as the boxes holding it show it (a
-// word clipped to nothing for a screen reader alone, as `.lf-quiet` is, covers
-// nothing), each box that paints what no text node says, and every control, which
-// `controls` also lists, since a pin with no clear seat may stand over words but not
-// over a control a press would then miss. A box paints what no text node says where it
-// is a drawing (lib/shown-box.js `DRAWING`), a widget's shadow tree, read whole, or a
-// box that draws (`paints`) round no words or controls the walk reads in it, as a
-// meter's track does; the walk reaches the drawings and words a light widget draws. A
-// box drawn round words or controls is not cover, since a pin over the empty part of a
-// card hides nothing. The target, and a box that holds it, are not ones to avoid, since
-// the pin stands on them. The walk leaves any subtree whose box misses the band, and
-// finds the children that meet it in an index the pass shares (`childIndex`), so a long
-// page costs each pin what lies near its target.
+// What a pin keeps off across a band of the page (`cover`): every run of words, as far
+// as the boxes holding it show it (a word clipped to nothing for a screen reader alone,
+// as `.lf-quiet` is, covers nothing), each box that paints what no text node says, and
+// every control, which `controls` also lists, since a pin with no clear seat may stand
+// over words but not over a control a press would then miss. A box paints what no text
+// node says where it is a drawing (lib/shown-box.js `DRAWING`), a widget's shadow tree,
+// read whole, or a box that draws (`paints`) round no words the browser draws and no
+// controls the walk reads in it (`words`), as a meter's track does; the walk reaches
+// the drawings and words a light widget draws. A box drawn round words or controls is
+// not cover, since a pin over the empty part of a card hides nothing. The target, and
+// a box that holds it, are not ones to avoid, since the pin stands on them. The walk
+// leaves any subtree whose box misses the band, and finds the children that meet it in
+// an index the pass shares (`childIndex`), so a long page costs each pin what lies near
+// its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
@@ -323,7 +323,9 @@ function coverIn(
   const cover: Box[] = [];
   const controls: Box[] = [];
   const boxes: { node: Element; box: Box }[] = [];
-  // How many runs of words' lines the walk has read as cover.
+  // How many lines of words the browser draws (dom/geometry.js `drawsText`) the walk
+  // has read as cover. A line it hides, as a label shown on hover is, is still cover,
+  // since the pin would stand on it once shown.
   let words = 0;
   const meets = (box: Box) => box.bottom > band.top && box.top < band.bottom;
   // What `node` draws inside it: nothing where it skips its children, bare text
@@ -342,13 +344,12 @@ function coverIn(
     let drawn: boolean | undefined;
     for (const child of children(parent, held, band)) {
       if (child.lines) {
-        if (!(drawn ??= drawsText(parent))) continue;
         for (const line of child.lines) {
           if (line.bottom <= band.top || line.top >= band.bottom) continue;
           const shown = clippedContents(line, parent, bands, stop);
           if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1) {
             cover.push(shown);
-            words += 1;
+            if ((drawn ??= drawsText(parent))) words += 1;
           }
         }
         continue;

@@ -366,12 +366,15 @@ export class InteractionLog extends Context.Service<
         // still fits in the 64 KiB a page may keep in flight past leaving. Entries past
         // that batch leave with the page.
         if (queue.length)
-          runKeepalive(post(batch(0, 32_000).body, true).pipe(Effect.ignore));
+          runKeepalive(post(batch(0, 32_000).body, true).pipe(Effect.ignore), {
+            onlyIfMissing: true,
+          });
       };
 
       // Input values, selected text and keyboard input go in the page's trace, for
       // debugging (`interaction_log.py` records the choice).
-      const documentTypes = [
+      const listeners = new AbortController();
+      for (const type of [
         "pointerdown",
         "pointerup",
         "pointermove",
@@ -419,8 +422,12 @@ export class InteractionLog extends Context.Service<
         "toggle",
         "cancel",
         "close",
-      ] as const;
-      const windowTypes = [
+      ] as const)
+        document.addEventListener(type, onCapture, {
+          capture: true,
+          signal: listeners.signal,
+        });
+      for (const type of [
         "pageshow",
         "pagehide",
         "hashchange",
@@ -429,13 +436,18 @@ export class InteractionLog extends Context.Service<
         "online",
         "offline",
         "fullscreenchange",
-      ] as const;
-
-      for (const type of documentTypes)
-        document.addEventListener(type, onCapture, true);
-      for (const type of windowTypes) window.addEventListener(type, onCapture, true);
-      document.addEventListener("lf-command-invoked", onCommandInvoked);
-      window.addEventListener("pagehide", onPageHide, true);
+      ] as const)
+        window.addEventListener(type, onCapture, {
+          capture: true,
+          signal: listeners.signal,
+        });
+      document.addEventListener("lf-command-invoked", onCommandInvoked, {
+        signal: listeners.signal,
+      });
+      window.addEventListener("pagehide", onPageHide, {
+        capture: true,
+        signal: listeners.signal,
+      });
 
       const observer = new window.PerformanceObserver((list) => {
         for (const resource of list.getEntries()) {
@@ -462,12 +474,7 @@ export class InteractionLog extends Context.Service<
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           observer.disconnect();
-          for (const type of documentTypes)
-            document.removeEventListener(type, onCapture, true);
-          for (const type of windowTypes)
-            window.removeEventListener(type, onCapture, true);
-          document.removeEventListener("lf-command-invoked", onCommandInvoked);
-          window.removeEventListener("pagehide", onPageHide, true);
+          listeners.abort();
         }),
       );
 

@@ -204,14 +204,19 @@ async function boot() {
 
              = null;
     if (overlaySelected) {
-      const overlayExit = await Effect.runPromise(
+      const outerExit = await Effect.runPromise(
         Effect.forkIn(
-          Effect.promise(
-            () => import("./runtime/annotations/annotation-overlay/index.js"),
+          Effect.exit(
+            Effect.promise(
+              () => import("./runtime/annotations/annotation-overlay/index.js"),
+            ),
           ),
           entryScope,
         ).pipe(Effect.flatMap(Fiber.await)),
       );
+      const overlayExit = Exit.isSuccess(outerExit)
+        ? outerExit.value
+        : Exit.failCause(outerExit.cause);
       if (Exit.isFailure(overlayExit)) {
         if (Cause.hasInterruptsOnly(overlayExit.cause)) return;
         throw Cause.squash(overlayExit.cause);

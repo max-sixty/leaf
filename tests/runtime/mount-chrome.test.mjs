@@ -6,6 +6,7 @@
    and that a presentation region whose paint updates a view commits with that draw. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import {
   Atom,
   AtomRegistry,
@@ -1089,12 +1090,12 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
 
   document.dispatchEvent(new window.Event("visibilitychange"));
   t.mock.timers.tick(0);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await setImmediate();
   const afterVisibility = countPosts();
   assert.ok(afterVisibility >= 1);
 
   t.mock.timers.tick(10_000);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await setImmediate();
   const afterHeartbeat = countPosts();
   assert.ok(afterHeartbeat > afterVisibility);
 
@@ -1102,7 +1103,7 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   document.dispatchEvent(new window.Event("visibilitychange"));
   window.dispatchEvent(new window.Event("pagehide"));
   t.mock.timers.tick(20_000);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await setImmediate();
   assert.equal(countPosts(), afterHeartbeat);
 });
 

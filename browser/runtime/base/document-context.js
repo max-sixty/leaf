@@ -6,10 +6,9 @@ import {
   Effect,
   Exit,
   Layer,
-  Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
+import { documentRuntimeFor } from "./effect-runtime.js";
 
 
 
@@ -20,16 +19,15 @@ import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
 
 
 
-// One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
-// Layers) context per document for unported imperative callers (`getService`) and
-// standalone `mountChrome` roots.
+// One shared async Scheduler + AtomRegistry (plus root-provided or test-supplied
+// Layers) context per document for background runtime services and unported callers
+// (`getService`); Effect UI mounts override `Scheduler` back to `syncScheduler`.
 const documentEntries = new WeakMap                         ();
 
 const isEntryOpen = (entry                                  )                         =>
   Boolean(entry && entry.scope.state._tag !== "Closed");
 
-const baseDocumentLayer = (doc          ) =>
-  Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
+const baseDocumentLayer = (doc          ) => documentRuntimeFor(doc).layer;
 
 /** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
  *  without publishing into `documentEntries` (used to acquire an optional mounting
@@ -39,7 +37,7 @@ export function buildDocumentBaseLayer                         (
   layer                                                  ,
   scope                 ,
   memoMap               ,
-)                                                                       {
+)                                                 {
   return Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
@@ -50,7 +48,7 @@ export function buildDocumentBaseLayer                         (
       memoMap,
       scope,
     ),
-  )                                                                        ;
+  )                                                  ;
 }
 
 const createEntry = (
@@ -85,7 +83,7 @@ const documentEntryFor = (doc          )                => {
 
 export function documentContextFor           (
   doc          ,
-)                                                                       {
+)                                                 {
   return documentEntryFor(doc).context
 
    ;
@@ -103,7 +101,7 @@ export function openDocumentLayer              (
   layer                                                      ,
   scope                 ,
   memoMap               ,
-)                                                                       {
+)                                                 {
   if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
   const built = buildDocumentBaseLayer(doc, layer, scope, memoMap);

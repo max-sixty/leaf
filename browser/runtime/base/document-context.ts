@@ -6,13 +6,12 @@ import {
   Effect,
   Exit,
   Layer,
-  Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor, syncScheduler } from "./effect-runtime.js";
+import { documentRuntimeFor } from "./effect-runtime.js";
 import type { SampleRuntimeService } from "./sample-protocol.js";
 
-type DocumentContext = Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler>;
+type DocumentContext = Context.Context<AtomRegistry.AtomRegistry>;
 export type DocumentEntry = {
   readonly scope: Scope.Closeable;
   readonly memoMap: Layer.MemoMap;
@@ -20,16 +19,15 @@ export type DocumentEntry = {
   sampleRuntime?: Effect.Effect<SampleRuntimeService>;
 };
 
-// One shared sync microtask Scheduler + AtomRegistry (plus root-provided or test-supplied
-// Layers) context per document for unported imperative callers (`getService`) and
-// standalone `mountChrome` roots.
+// One shared async Scheduler + AtomRegistry (plus root-provided or test-supplied
+// Layers) context per document for background runtime services and unported callers
+// (`getService`); Effect UI mounts override `Scheduler` back to `syncScheduler`.
 const documentEntries = new WeakMap<Document, DocumentEntry>();
 
 const isEntryOpen = (entry: DocumentEntry | null | undefined): entry is DocumentEntry =>
   Boolean(entry && entry.scope.state._tag !== "Closed");
 
-const baseDocumentLayer = (doc: Document) =>
-  Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
+const baseDocumentLayer = (doc: Document) => documentRuntimeFor(doc).layer;
 
 /** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
  *  without publishing into `documentEntries` (used to acquire an optional mounting
@@ -39,7 +37,7 @@ export function buildDocumentBaseLayer<A, E = never, R = never>(
   layer: Layer.Layer<A, E, AtomRegistry.AtomRegistry | R>,
   scope: Scope.Closeable,
   memoMap: Layer.MemoMap,
-): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A> {
+): Context.Context<AtomRegistry.AtomRegistry | A> {
   return Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
@@ -50,7 +48,7 @@ export function buildDocumentBaseLayer<A, E = never, R = never>(
       memoMap,
       scope,
     ),
-  ) as Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A>;
+  ) as Context.Context<AtomRegistry.AtomRegistry | A>;
 }
 
 const createEntry = (
@@ -85,9 +83,9 @@ const documentEntryFor = (doc: Document): DocumentEntry => {
 
 export function documentContextFor<S = never>(
   doc: Document,
-): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | S> {
+): Context.Context<AtomRegistry.AtomRegistry | S> {
   return documentEntryFor(doc).context as Context.Context<
-    AtomRegistry.AtomRegistry | Scheduler.Scheduler | S
+    AtomRegistry.AtomRegistry | S
   >;
 }
 
@@ -103,7 +101,7 @@ export function openDocumentLayer<A, R = never>(
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
   scope: Scope.Closeable,
   memoMap: Layer.MemoMap,
-): Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler | A> {
+): Context.Context<AtomRegistry.AtomRegistry | A> {
   if (scope.state._tag === "Closed")
     throw new Error("Cannot open document layer on a closed scope");
   const built = buildDocumentBaseLayer(doc, layer, scope, memoMap);

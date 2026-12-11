@@ -100,7 +100,6 @@ import {
   FiberSet,
   HttpClient,
   Layer,
-  Scheduler,
   Scope,
   Semaphore,
 } from "/vendor/effect-ui.js";
@@ -232,11 +231,8 @@ export class SampleRuntime extends Context.Service<
       const layerClient = yield* LayerClient;
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
-      const asyncScheduler = new Scheduler.MixedScheduler("async");
       const fiberSet = yield* FiberSet.make();
-      const runFork = yield* FiberSet.runtime(fiberSet)<Scheduler.Scheduler>().pipe(
-        Effect.provideService(Scheduler.Scheduler, asyncScheduler),
-      );
+      const runFork = yield* FiberSet.runtime(fiberSet)<never>();
       const runHttpPromise =
         yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
       let nextHost = 0;
@@ -1071,7 +1067,6 @@ export function ensureSampleRuntime(
             | HttpClient.HttpClient
             | InteractionLog
             | LayerClient
-            | Scheduler.Scheduler
             | Traffic
           >,
         ),

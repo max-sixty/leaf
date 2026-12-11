@@ -6,6 +6,7 @@
    named for the widget. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -14,11 +15,13 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, FiberSet, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
 const { failSoft } = await import("/runtime/lib/failure.js");
 
@@ -280,4 +283,81 @@ test("a throwing session-activation listener is reported without discarding admi
   assert.deepEqual(lines, [
     "leaf: Session activation listener failed: activation boom",
   ]);
+});
+
+test("unhandled defects in background service fibers reach reportDefect and LayerClient while typed failures do not", async (t) => {
+  const fault = new Error("announce boom");
+  const lines = [];
+  const originalError = console.error;
+  console.error = (line) => lines.push(line.split("\n")[0]);
+  t.after(() => {
+    console.error = originalError;
+  });
+
+  getService(Notifications).announce(() => {
+    throw fault;
+  });
+  t.mock.timers.tick(30);
+  await setImmediate();
+  t.mock.timers.tick(0);
+  assert.deepEqual(lines, ["leaf: runtime fiber failed: announce boom"]);
+
+  lines.length = 0;
+  let runTypedFail;
+  t.after(
+    provideDocumentLayer(
+      document,
+      Layer.effectDiscard(
+        Effect.gen(function* () {
+          runTypedFail = yield* FiberSet.makeRuntimePromise();
+        }),
+      ),
+    ),
+  );
+  let rejected = null;
+  await runTypedFail(Effect.fail(new Error("expected http fail"))).catch(
+    (err) => (rejected = err),
+  );
+  await setImmediate();
+  t.mock.timers.tick(0);
+  assert.equal(rejected?.message, "expected http fail");
+  assert.deepEqual(lines, []);
+});
+
+test("InteractionLog pagehide keepalive uses onlyIfMissing so a repeat pagehide does not abort the first closeout request", async (t) => {
+  t.after(
+    provideDocumentLayer(
+      document,
+      InteractionLog.layer.pipe(
+        Layer.provideMerge(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+      ),
+    ),
+  );
+  const priorFetch = globalThis.fetch;
+  const keepalives = [];
+  globalThis.fetch = (url, init = {}) => {
+    if (String(url).endsWith("/api/interaction") && init.keepalive) {
+      const pending = Promise.withResolvers();
+      keepalives.push({ signal: init.signal, resolve: pending.resolve });
+      return pending.promise;
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  t.after(() => {
+    globalThis.fetch = priorFetch;
+    for (const req of keepalives) req.resolve(new Response(null, { status: 204 }));
+  });
+
+  getService(InteractionLog).record("click", {});
+  window.dispatchEvent(new Event("pagehide"));
+  await setImmediate();
+  assert.equal(keepalives.length, 1);
+  assert.equal(keepalives[0].signal?.aborted, false);
+
+  // After a BFCache restore, a second pagehide while the first closeout request is still
+  // running leaves the in-flight keepalive intact rather than aborting its request scope.
+  window.dispatchEvent(new Event("pagehide"));
+  await setImmediate();
+  assert.equal(keepalives[0].signal?.aborted, false);
+  assert.equal(keepalives.length, 1);
 });

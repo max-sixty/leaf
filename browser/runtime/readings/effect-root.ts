@@ -74,11 +74,13 @@ import {
   Html,
   Layer,
   Mount,
+  Scheduler,
   Schema,
   Scope,
   Stream,
+  Supervisor,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -148,7 +150,13 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(documentContextFor(container.ownerDocument), outer),
+        Context.merge(
+          documentContextFor(container.ownerDocument).pipe(
+            Context.add(Scheduler.Scheduler, syncScheduler),
+            Context.add(Supervisor.Supervisor, undefined),
+          ),
+          outer,
+        ),
       ),
     ),
   );

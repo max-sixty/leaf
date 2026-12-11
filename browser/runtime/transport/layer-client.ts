@@ -310,7 +310,7 @@ function createLayerClient({
   interactionLog: InteractionLogService;
   notifications: NotificationsService;
   errors: ErrorsService;
-  runProbe: (effect: Effect.Effect<void, unknown, never>) => void;
+  runProbe: (effect: Effect.Effect<void, never, never>) => void;
   runPromise: <A, E>(eff: Effect.Effect<A, E, never>) => Promise<A>;
   subscribeActive: (atom: Atom.Atom<boolean>, listener: () => void) => () => void;
   sessionActive: StateAtom<boolean>;

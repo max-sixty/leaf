@@ -1,12 +1,13 @@
 /* A block Leaf bounds (`bound`, or data-bound on an occurrence, painted as
-   data-lf-bound) holds its own height and scrolls inside it. The theme bounds the box;
-   this module makes the box a reading region and keeps an `end` bound's place.
+   data-lf-bound) holds its own height and scrolls inside it: the theme bounds whatever
+   box wears the mark. Where a view draws the block bounded, this module also makes the
+   box a reading region and keeps an `end` bound's place.
 
-   Every bounded block is a registered reading region (`reading-regions.js`), so every
-   question that names the box scrolling a node gets the block rather than the page:
-   where a send lands its thread and which box holds a control still, where anchor
-   travel reveals a passage, which margin lane clips a marker, and whose place
-   continuity records and restores. A scroller page CSS makes is none of these: Leaf
+   Every block a view draws bounded is a registered reading region
+   (`reading-regions.js`), so every question that names the box scrolling a node gets
+   the block rather than the page: where a send lands its thread and which box holds a
+   control still, where anchor travel reveals a passage, which margin lane clips a
+   marker, and whose place continuity records and restores. A scroller page CSS makes is none of these: Leaf
    keeps no place in it, and `page check` advises bounding the block instead.
 
    A block names its own region (reading-regions.js, `regionId`): one of the page's own

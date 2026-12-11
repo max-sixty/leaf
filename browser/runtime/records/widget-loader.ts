@@ -5,10 +5,6 @@ import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import { dressCode } from "../readings/code-dressing.js";
 import {
-  wrapSeatedBox,
-  type SeatedBoxComponent,
-} from "../readings/widget-primitives.js";
-import {
   offlineInteractive,
   runtimeModule,
   runtimeResource,
@@ -42,42 +38,38 @@ export async function loadWidgetDependencies(scope: Scope) {
   if (widgetImports(scope, registry).shadow) await loadShadowRules();
 }
 
-export type LazySeatedBox = Component.Lazy<
-  Component.Props<SeatedBoxComponent>,
-  Component.Events<SeatedBoxComponent>,
-  Component.Requirements<SeatedBoxComponent>,
-  Component.Slots<SeatedBoxComponent>,
-  unknown
->;
+// A widget's component, the `export default` of its module, which loads the first time
+// a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
+// services, which each seat's Layer provides, the document's `AtomRegistry`, and an
+// ancestor widget's shares.
+type Widget = Component.Mountable.Members<any, any, never>;
 
-// Cache one `Component.lazy` descriptor per widget tag. The fulfilled ES module's
-// `export default` is the sole component authority.
-const lazyWidgets = new Map<string, LazySeatedBox>();
+const loadWidget = (tag: string) =>
+  Component.lazy(tag, async (): Promise<Widget> => {
+    const mod = await import(widgetUrl(tag));
+    const widget = mod?.default as Widget | undefined;
+    if (!widget) {
+      throw new Error(
+        `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
+      );
+    }
+    return widget;
+  });
 
-export const lazyWidgetFor = (tag: string): LazySeatedBox => {
+type LazyWidget = ReturnType<typeof loadWidget>;
+
+const lazyWidgets = new Map<string, LazyWidget>();
+
+export const lazyWidgetFor = (tag: string): LazyWidget => {
   let lazy = lazyWidgets.get(tag);
-  if (!lazy) {
-    lazy = Component.lazy(tag, async (): Promise<SeatedBoxComponent> => {
-      const mod = await import(widgetUrl(tag));
-      const Inner = mod?.default as Component.Mountable.Any | undefined;
-      if (!Inner) {
-        throw new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-      }
-      return wrapSeatedBox(tag, Inner);
-    });
-    lazyWidgets.set(tag, lazy);
-  }
+  if (!lazy) lazyWidgets.set(tag, (lazy = loadWidget(tag)));
   return lazy;
 };
 
 /** Begin downloading declared widget modules for `scope` without awaiting them. */
 export function warmWidgetModules(scope: Scope) {
   for (const tag of widgetImports(scope, registry).modules)
-    void lazyWidgetFor(tag)
-      .preload()
-      .catch(() => {});
+    void lazyWidgetFor(tag).preload();
 }
 
 export type InitialSource = {

@@ -552,9 +552,9 @@ sets its declared marks on the element. Leaf draws the document from one Effect 
 over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
 source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
-authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
-its module lazily via `Component.lazy` (inert, showing its authored children, while the
-module or initial page data loads), and wraps its inner view. Every
+authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
+places the module's component inside it as a `Component.lazy` child (inert, showing its
+authored children, while the module or initial page data loads). Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree

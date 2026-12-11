@@ -72,12 +72,8 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 import type { View } from "effect/ui";
 import { stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import {
-  landingBand,
-  nearObserver,
-  shownRect,
-  userScrollport,
-} from "../dom/geometry.js";
+import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
+import { userScrollport } from "../lib/scroll-range.js";
 import {
   closestAcross,
   isElement,

@@ -610,6 +610,22 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
         expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[1]}")).to_be_focused()
         expect(first).not_to_have_attribute("tabindex", re.compile(".*"))
 
+    with subtests.test("a landing with no focus event still gives its stop back"):
+        # Focus placed while the page lacks system focus, as while the user is in
+        # another app, moves the active element with no `focus` event. Playwright's
+        # focus emulation always fires one, so the test drops the landing's.
+        landed = page.locator(f"#{OBLIGATIONS_IN_ORDER[2]}")
+        page.evaluate(
+            "addEventListener('focus', (e) => e.stopImmediatePropagation(),"
+            " {capture: true, once: true})"
+        )
+        page.keyboard.press("m")
+        expect(landed).to_be_focused()
+        expect(landed).to_have_attribute("tabindex", "-1")
+        page.keyboard.press("m")
+        expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[3]}")).to_be_focused()
+        expect(landed).not_to_have_attribute("tabindex", re.compile(".*"))
+
     # Off the walk and back at the page's start, so it starts from its first stop.
     page.locator("#h").click()
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")

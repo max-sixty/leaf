@@ -311,15 +311,15 @@ def test_a_walk_from_a_pane_reaches_a_question_in_view_ahead_of_its_words(
 def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     browser, serve
 ):
-    """A wheel in a pane, or a click on its words, leaves focus on the body, which
-    stands on nothing, so the pane the user acted in answers for the reading keys and
-    for where a walk starts. Focus on the body read as standing in the page would have
-    `j` scroll a page a workspace keeps still and `m` walk from the page's top.
+    """A wheel in a pane leaves focus on the body, which stands on nothing, so the pane
+    the user acted in answers for the reading keys and for where a walk starts. Focus on
+    the body read as standing in the page would have `j` scroll a page a workspace keeps
+    still and `m` walk from the page's top. A click on a pane's words focuses that pane's
+    body, the innermost box it scrolls, so the keys go there too.
 
-    Each body holds a control and wears no tabindex, so neither is a tab stop a click
-    would focus, which would answer through focus and leave the body's route unread. The rail holds
-    the most to scroll, so a pane chosen for the user would be the rail and not the
-    detail pane the wheel names."""
+    Each body holds a control and wears no tabindex. The rail holds the most to scroll,
+    so a pane chosen for the user would be the rail and not the detail pane the wheel
+    names."""
     rail = "#rail > :not(header, footer)"
     detail = "#detail > :not(header, footer)"
 
@@ -379,10 +379,49 @@ def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     scroll_settled(page, detail)
 
     page.locator("#rail-words").click()
-    assert page.evaluate("document.activeElement === document.body")
+    expect(page.locator(rail)).to_be_focused()
     at = top(detail)
     stepped("j", rail)
     assert top(detail) == at
+
+
+def test_a_press_on_a_formula_in_a_pane_gives_that_pane_the_reading_keys(
+    browser, serve
+):
+    """A formula's MathML stands in a shadow root, so a press on it passes that root on
+    its way out to the pane. The press still focuses the pane's body, the innermost box
+    it scrolls, as a press on the pane's plain words does, so the keys scroll that pane
+    and not the page or the other pane."""
+    rail = "#rail > :not(header, footer)"
+    detail = "#detail > :not(header, footer)"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a formula in a rail",
+                '<header><h1 id="top">Queue</h1></header><div id="regions">'
+                '<lf-pane id="rail" label="Rail"><div>'
+                '<p id="rail-words">The cost is <code id="rail-formula" class="language-math">'
+                "c(x) = h x + c_0</code> per read.</p>"
+                '<div style="height: 6000px"></div></div></lf-pane>'
+                '<lf-pane id="detail" label="Detail"><div>'
+                '<p style="min-height: 6000px">The words of the detail.</p>'
+                "</div></lf-pane></div>",
+                head=regions_side_by_side("regions", "1fr 3fr"),
+                layout="workspace",
+            )
+        ),
+    )
+    resized(page, 1440, 900)
+    math = page.locator("#rail-formula math")
+    expect(math).to_be_visible()
+    box = math.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator(rail)).to_be_focused()
+    page.keyboard.press("j")
+    page.wait_for_function(f"() => document.querySelector('{rail}').scrollTop > 0")
+    scroll_settled(page, rail)
+    assert page.locator(detail).evaluate("el => el.scrollTop") == 0
 
 
 def test_the_page_hands_a_step_it_cannot_take_to_its_largest_pane_and_takes_it_back(

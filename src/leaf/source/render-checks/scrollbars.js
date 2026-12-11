@@ -12,12 +12,8 @@
  * can't see the end of such a document while the reader is away from it. SVG readings
  * use native primitive bounds: stroke/filter extents, clip paths and nested SVG
  * viewport transforms are not reconstructed here. */
-import {
-  carriedBox,
-  elementBorderFrame,
-  shownBand,
-  userScrollport,
-} from "/runtime/check-api.js";
+import { carriedBox, elementBorderFrame, shownBand } from "/runtime/check-api.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { drawnElements, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place } from "./locate.js";
 import { drawnPage } from "./open-roots.js";

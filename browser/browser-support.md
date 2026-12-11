@@ -1605,6 +1605,10 @@ containers keyboard-focusable natively.
   code blocks still take Tab through `claimReachStop` in `dom/focus.ts`). Accepted under
   the maintainer's Chrome 132 floor decision; clicking into the box and using arrow keys
   still scrolls it.
+- **A press focuses no scroller:** in Chromium and Firefox a natively keyboard-focusable
+  scroller without a `tabindex` takes no focus from a click, which focuses the nearest
+  ancestor with a `tabindex` or nothing. `dom/focus.ts` lends the innermost overflowing
+  box under a primary press a `-1` stop for the press (`pressedScroller`).
 - **Chromium shadow-host edge case:** on 2026-12-10 in Playwright Chromium 159 (build
   1255), Tab skipped an overflowing scroller whose only focusable descendant sat inside
   an open shadow root hosted on an element with `tabindex="-1"`, whereas Playwright

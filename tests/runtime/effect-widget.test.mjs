@@ -821,7 +821,7 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
   }
 });
 
-test("a seated widget waiting on initial data shows its authored children until data arrives", async () => {
+test("a seated widget waiting on initial data shows its authored children inert until data arrives", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       inputs: {
@@ -840,12 +840,12 @@ test("a seated widget waiting on initial data shows its authored children until 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, Seat marks top-level authored elements inert
-    // rather than the host itself, keeping host-anchored pins visible at boot.
+    // While waiting for initial page data, the widget shows its authored words and
+    // stands inert, so nothing in it takes focus or typing that its first draw would
+    // replace.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.querySelector("p")?.hasAttribute("inert"), true);
-    assert.equal(el.hasAttribute("inert"), false);
+    assert.equal(el.hasAttribute("inert"), true);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     // A second widget that starts waiting and receives data in the same task must settle
@@ -864,11 +864,46 @@ test("a seated widget waiting on initial data shows its authored children until 
       assert.equal(el.querySelector(".note")?.textContent, "arrived");
       assert.equal(el.querySelector("p")?.textContent, "authored");
       assert.equal(el.hasAttribute("data-lf-rendered"), true);
+      assert.equal(el.hasAttribute("inert"), false);
     } finally {
       sameTask.close();
     }
   } finally {
     mountedTree.close();
+  }
+});
+
+test("a widget whose module is still loading shows its authored words inert, and draws them live once it loads", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldVerdict")] = { held: held.promise, Verdict };
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Verdict } = globalThis[Symbol.for("leaf.test.heldVerdict")];
+     await held;
+     export default Verdict;`,
+  );
+  // An authored tab stop and loose words, as a deck gives the card it shows and as an
+  // editable page around the widget would let the user type into.
+  const mountedTree = mountMarkup(
+    `<${tag} id="loading-${tags}" tabindex="-1">loose words<p>authored</p></${tag}>`,
+  );
+  const widget = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    assert.equal(widget().hasAttribute("inert"), true);
+    assert.equal(widget().hasAttribute("data-lf-rendered"), false);
+    assert.match(widget().textContent ?? "", /loose words/);
+    assert.equal(widget().querySelector("p")?.textContent, "authored");
+
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget().hasAttribute("inert"), false);
+    assert.equal(widget().hasAttribute("data-lf-rendered"), true);
+    assert.equal(widget().querySelector("p")?.textContent, "authored");
+  } finally {
+    mountedTree.close();
+    delete globalThis[Symbol.for("leaf.test.heldVerdict")];
   }
 });
 
@@ -1190,6 +1225,247 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
     assert.equal(errors.length, 2);
   } finally {
     mountedTree.close();
+  }
+});
+
+// A box that keeps the words of its widget's `say` verb in Leaf's draft for it, as a
+// verb recording typed words does (extending-leaf.md, "Verbs, `state`, obligations,
+// and bound data").
+const KeepWords = Mount.make(
+  "KeepWords",
+  { args: { id: Schema.String } },
+  (/** @type {HTMLTextAreaElement} */ box, { id }) =>
+    Effect.gen(function* () {
+      const words = draft(id, "say");
+      box.value = words.read()?.text ?? "";
+      const typed = () => words.save(box.value);
+      box.addEventListener("input", typed);
+      const stop = words.watch((value) => (box.value = value ?? ""), { input: box });
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          box.removeEventListener("input", typed);
+          stop();
+        }),
+      );
+      return Component.noop;
+    }),
+);
+// A widget whose view draws that box, and throws on the value "bad".
+const Sayer = Html.component({
+  name: "Sayer",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.String),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    if (h.props.value === "bad") throw new Error("cannot draw bad");
+    return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
+  },
+});
+
+test("a widget whose view throws while the user types in it keeps their draft where they can find it", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Sayer, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const id = `sayer-${tags}`;
+  await pushData({ [id]: "good" });
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  const words = draft(id, "say");
+  const widget = () => mountedTree.host.querySelector(tag);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const box = /** @type {HTMLTextAreaElement} */ (widget().querySelector("textarea"));
+    box.focus();
+    box.value = "Unsent words";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+
+    // The view throws while the user's words stand in its box, which goes with it.
+    await pushData({ [id]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget().hasAttribute("data-lf-failed"), true);
+    assert.equal(widget().querySelector("textarea"), null);
+    assert.equal(errors.length, 1);
+    // The words wait in the widget's draft, where Resume writing and Threads' Drafts
+    // find them.
+    assert.equal(words.read()?.text, "Unsent words");
+
+    // Once the widget draws again, its box holds them.
+    await pushData({ [id]: "good" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(widget().hasAttribute("data-lf-rendered"), true);
+    assert.equal(widget().querySelector("textarea")?.value, "Unsent words");
+  } finally {
+    words.clear();
+    mountedTree.close();
+  }
+});
+
+const JotMessage = UiSchema.TaggedEnum({ Jotted: { words: Schema.String } });
+// A widget that shows its `note` input and keeps what the user types beside it in its
+// Model alone.
+const Jotting = Html.component({
+  name: "Jotting",
+  props: Schema.Struct({
+    ...widgetProps,
+    note: Schema.optional(Schema.String),
+  }),
+  model: Schema.String,
+  message: JotMessage,
+}).make({
+  init: () => "",
+  update: { Jotted: (_$, { words }) => words },
+  view: (h, model) =>
+    h.div.children(
+      h.span.class("note").children(h.props.note ?? ""),
+      h.input
+        .class("jot")
+        .prop("value", model)
+        .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
+    ),
+});
+
+test("a widget whose bound input fails after it drew keeps its view and what the user did in it beside the error, and draws the recovered input with it", async () => {
+  let produced = /** @type {unknown} */ ("first");
+  const Produce = UiSchema.TaggedEnum({ Apply: {} });
+  const Producer = Html.component({
+    name: "JotProducer",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ val: Schema.Unknown }),
+    message: Produce,
+    reads: {
+      output: {
+        provider: WidgetOutput,
+        optional: true,
+        report: (model) => ({ note: model.val }),
+      },
+    },
+  }).make({
+    init: () => ({ val: produced }),
+    update: { Apply: () => ({ val: produced }) },
+    view: (h) =>
+      h.button.class("set-prod").on("click", Produce.Apply()).children("set"),
+  });
+  const producerTag = registerWidget(`lf-effect-${++tags}`, Producer, {
+    decl: { outputs: { note: { contract: "note/v1" } } },
+  });
+  const consumerTag = registerWidget(`lf-effect-${++tags}`, Jotting, {
+    decl: {
+      inputs: { note: { reference: "for", property: "note", contract: "note/v1" } },
+    },
+  });
+  const pid = `jot-prod-${tags}`;
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${producerTag} id="${pid}"></${producerTag}>` +
+      `<${consumerTag} id="jot-${tags}" for="${pid}"></${consumerTag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    },
+  );
+  const consumer = () => mountedTree.host.querySelector(consumerTag);
+  const produce = async (/** @type {unknown} */ value) => {
+    produced = value;
+    /** @type {HTMLButtonElement} */ (
+      mountedTree.host.querySelector(`#${pid} .set-prod`)
+    ).click();
+    await whenApplicationPresented();
+    await settled();
+  };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const jot = /** @type {HTMLInputElement} */ (consumer().querySelector(".jot"));
+    jot.value = "half a thought";
+    jot.dispatchEvent(new Event("input", { bubbles: true }));
+    await settled();
+
+    // An input the widget can't be given fails it beside the view it drew, which keeps
+    // the user's words and the reading it last drew.
+    await produce({ bad: () => {} });
+    assert.equal(consumer().hasAttribute("data-lf-failed"), true);
+    assert.match(consumer().querySelector(".lf-error")?.textContent ?? "", /copied/);
+    assert.equal(consumer().querySelector(".note")?.textContent, "first");
+    assert.equal(consumer().querySelector(".jot"), jot);
+    assert.equal(jot.value, "half a thought");
+    assert.equal(errors.length, 1);
+
+    // The recovered input draws in the same view, the user's words still in it.
+    await produce("recovered");
+    assert.equal(consumer().hasAttribute("data-lf-failed"), false);
+    assert.equal(consumer().querySelector(".lf-error"), null);
+    assert.equal(consumer().querySelector(".note")?.textContent, "recovered");
+    assert.equal(consumer().querySelector(".jot"), jot);
+    assert.equal(jot.value, "half a thought");
+  } finally {
+    mountedTree.close();
+  }
+
+  // A widget whose module is still loading when its input fails has drawn nothing for
+  // the user, so it draws no view from the input it was given before the failure.
+  produced = "early";
+  const held = Promise.withResolvers();
+  const HELD = Symbol.for("leaf.test.heldJotting");
+  globalThis[HELD] = held.promise;
+  const heldTag = registerWidget(
+    `lf-effect-${++tags}`,
+    `await globalThis[Symbol.for("leaf.test.heldJotting")];
+     export default globalThis[Symbol.for("leaf.testWidgets.jotting")];`,
+    {
+      decl: {
+        inputs: { note: { reference: "for", property: "note", contract: "note/v1" } },
+      },
+    },
+  );
+  globalThis[Symbol.for("leaf.testWidgets.jotting")] = Jotting;
+  const pid2 = `jot-prod2-${tags}`;
+  const mounted2 = mountMarkup(
+    `<${producerTag} id="${pid2}"></${producerTag}>` +
+      `<${heldTag} id="jot2-${tags}" for="${pid2}"><p>authored</p></${heldTag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await settled();
+    produced = { bad: () => {} };
+    /** @type {HTMLButtonElement} */ (
+      mounted2.host.querySelector(`#${pid2} .set-prod`)
+    ).click();
+    await settled();
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    const heldWidget = mounted2.host.querySelector(heldTag);
+    assert.equal(heldWidget.hasAttribute("data-lf-failed"), true);
+    assert.equal(heldWidget.querySelector(".jot"), null);
+    assert.equal(heldWidget.querySelector("p")?.textContent, "authored");
+  } finally {
+    mounted2.close();
+    delete globalThis[HELD];
   }
 });
 

@@ -44,6 +44,82 @@ export function bridgedRead(Svc) {
 """
 
 
+# The entry, outside `browser/runtime/`, and a module of the running app.
+ENTRY = """\
+import { readAtom } from "./runtime/base/state-atom.js";
+import { focused } from "./runtime/dom/focus.js";
+export const boot = () => focused(readAtom);
+"""
+READER = """\
+import { Layer, Mount, UiAtom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+import { readAtom } from "./base/state-atom.js";
+import {
+  captureDocumentEntry,
+  documentContextFor,
+  openDocumentLayer,
+} from "./base/document-context.js";
+let openings = 0;
+const WORDS = { up: "above" };
+let service;
+export const Provided = Layer.effect(Tag, Effect.sync(() => (service = {})));
+const Opening = UiAtom.share(openingAtom, { name: "Opening" });
+export const closed = ($) => $.run(Opening.set(null));
+export const counted = () => ++openings;
+export const placed = (node) => place(readAtom, node);
+export const shown = (get = readAtom) => get(WORDS);
+export const handed = () => watch(documentRuntime.registry.subscribe);
+export const Placed = Mount.make("Placed", {}, (node) => place(readAtom, node));
+type Read = typeof readAtom;
+export const contextOf = () => documentContextFor(document);
+export const entryOf = () => captureDocumentEntry(document);
+export const opened = (layer, scope, memo) =>
+  openDocumentLayer(document, layer, scope, memo);
+export class Held {
+  #shown = null;
+  #watched = new Set();
+  constructor(node) {
+    this.node = node;
+  }
+  show(reading) {
+    this.#shown = reading;
+  }
+  watch(node) {
+    this.#watched.add(node);
+  }
+}
+export const make = () => {
+  let drawn = null;
+  return (next) => (drawn = next);
+};
+"""
+STATE_ATOM = """\
+import { documentRuntime } from "./effect-runtime.js";
+export const readAtom = (atom) => documentRuntime.registry.get(atom);
+"""
+# A classic script: its body runs inside a function it calls at once.
+BOOT = """\
+(() => {
+  let failed = false;
+  const fault = () => {
+    failed = true;
+    window.dispatchEvent(new CustomEvent("lf-fault"));
+  };
+  const readers = new Set();
+  readers.add(fault);
+  const stored = () => document.dispatchEvent(new CustomEvent("lf-saved"));
+  if (document.documentElement.hasAttribute("data-sample")) {
+    const queued = [];
+    queued.push(stored);
+  }
+  const later = () => {
+    let local = 0;
+    return () => local++;
+  };
+})();
+"""
+
+
 def run(option):
     return CliRunner().invoke(effect_census.effect_census, [option])
 
@@ -103,6 +179,54 @@ def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypa
     assert "Check by review" in heard.output
     assert "browser/runtime/owner.ts\theard\t+1" in heard.output
     assert "browser/runtime/owner.ts\tbridgedRead\t+1" in heard.output
+
+
+def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeypatch):
+    runtime(tmp_path, monkeypatch)
+    (tmp_path / "browser/leaf.ts").write_text(ENTRY)
+    (tmp_path / "browser/runtime/reader.ts").write_text(READER)
+    (tmp_path / "browser/runtime/boot.ts").write_text(BOOT)
+    (tmp_path / "browser/runtime/base").mkdir()
+    (tmp_path / "browser/runtime/base/state-atom.ts").write_text(STATE_ATOM)
+    # A declaration of a classic script's body is kept as a module's is.
+    monkeypatch.setattr(
+        effect_census,
+        "KEPT",
+        frozenset(
+            {"browser/runtime/boot.ts\tfailed", "browser/runtime/boot.ts\tfault"}
+        ),
+    )
+    # The entry is scanned. A registry read handed to a helper, as an argument or a
+    # parameter's default, is a read, though not inside a Mount, as a type or where the
+    # reading function is declared; so is the registry's `subscribe` handed on. A
+    # lookup into the document context is a bridge, where opening its Layer isn't. A
+    # top-level `let` holds state, written from a Layer too, where a constant nothing
+    # changes doesn't, nor Effect UI's shared state, whose `set` describes a change for
+    # an owner to run; so does each field a class changes after construction, and a
+    # classic script's body and the blocks in it, but not a function's own `let`.
+    entries = [
+        line
+        for line in effect_census.render(effect_census.census(tmp_path)).splitlines()
+        if "owner.ts" not in line
+    ][1:]
+    assert entries == [
+        f"{kind}\t{module}\t{declaration}\t{sites}"
+        for kind, module, declaration, sites in [
+            ("atom-pump", "browser/runtime/reader.ts", "handed", 1),
+            ("atom-read", "browser/leaf.ts", "boot", 1),
+            ("atom-read", "browser/runtime/base/state-atom.ts", "readAtom", 1),
+            ("atom-read", "browser/runtime/reader.ts", "placed", 1),
+            ("atom-read", "browser/runtime/reader.ts", "shown", 1),
+            ("bus", "browser/runtime/boot.ts", "stored", 1),
+            ("module-state", "browser/runtime/boot.ts", "<module>", 1),
+            ("module-state", "browser/runtime/boot.ts", "readers", 1),
+            ("module-state", "browser/runtime/reader.ts", "Held", 2),
+            ("module-state", "browser/runtime/reader.ts", "openings", 1),
+            ("module-state", "browser/runtime/reader.ts", "service", 1),
+            ("service-bridge", "browser/runtime/reader.ts", "contextOf", 1),
+            ("service-bridge", "browser/runtime/reader.ts", "entryOf", 1),
+        ]
+    ]
 
 
 WIDGET = """\
@@ -189,7 +313,8 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     # The base holds the widget modules too, so their sites are no growth. A capital
     # receiver such as Effect's `Array` is a module, a function's own `let` that only it
     # changes holds nothing between calls, a collection the module never changes is no
-    # state, and an instance of a class that changes its fields is. A helper's reach for
+    # state, and a class that changes its fields holds state where it's declared, not in
+    # the Mount that makes one. A helper's reach for
     # `location` makes `init` impure though a parameter elsewhere is named `location`,
     # while a callback `update` makes for later and a view's own Map named as a module
     # Map don't; a field of a record is no element's, though a name bound to a record
@@ -209,10 +334,11 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("element-channel", "lf-rows", "Rows", 1),
             ("impure-component", "lf-rows", "Rows", 4),
             ("module-state", "internal/queue", "pending", 1),
+            ("module-state", "lf-rows", "Light", 1),
             ("module-state", "lf-rows", "drawn", 1),
             ("module-state", "lf-rows", "made", 1),
             ("module-state", "lf-rows", "rows", 1),
-            ("stateful-mount", "lf-rows", "Follow", 2),
+            ("stateful-mount", "lf-rows", "Follow", 1),
         ]
     ]
     widget.write_text(WIDGET + "let more = 0;\n")

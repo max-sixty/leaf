@@ -2,24 +2,27 @@
 modules, which the move onto Effect UI retires (`notes/effect-ui-transition.md`).
 
 The census lists, for each class of old owner or bridge, each top-level declaration of a
-TypeScript module that holds sites of it, with how many: a module of `browser/runtime/`,
-or a widget module, Leaf's own (under `browser/widgets/`) or a bundled package's (under
-`packages/*/widgets/`). An entry's identity is its class, module and declaration, so it
-survives moving lines and editing inside the declaration, and a site in another
-declaration is another entry; the count makes a site added beside others in one large
-factory show too.
+TypeScript module that holds sites of it, with how many: a module of the runtime
+(`browser/runtime/` and its entry, `browser/leaf.ts`), or a widget module, Leaf's own
+(under `browser/widgets/`) or a bundled package's (under `packages/*/widgets/`). A
+classic script's top level is the body of the function it runs at once. An entry's
+identity is its class, module and declaration, so it survives moving lines and editing
+inside the declaration, and a site in another declaration is another entry; the count
+makes a site added beside others in one large factory show too.
 
-The classes the check enforces are calls whose API the scanner identifies, under any
+The classes the check enforces are uses of an API the scanner identifies, under any
 import alias: the old architecture's own functions and methods, the document runtime's
 atom registry, and Leaf's event names:
 
 - `chrome-root`: `mountChrome`, a root an imperative owner mounts for its surface.
 - `atom-pump`: `subscribe` on the document runtime's atom registry (or a name the module
   binds to it, to `AtomRegistry.make()` or to the `AtomRegistry` service) or on a
-  selection of the application's state, outside the call that makes an Effect UI
-  component, Mount, Command, Subscription or Layer: code following state to drive a
-  view or the DOM. A subscription a Mount runs belongs inside the Mount's call.
-- `atom-read`: `readAtom` or the registry's `get` outside those owners: code reading
+  selection of the application's state, called or handed on, outside the call that
+  makes an Effect UI component, Mount, Command, Subscription or Layer: code following
+  state to drive a view or the DOM. A subscription a Mount runs belongs inside the
+  Mount's call.
+- `atom-read`: `readAtom` or the registry's `get` outside those owners, called or handed
+  to code that reads with it, as an argument or a parameter's default: code reading
   state to decide what to draw.
 - `draw-wait`: a wait on Effect UI's flush, a chrome root's commit or the document pass
   (`afterDraw`, `.committed()`, `when*Presented`) or a hold around a draw (`holdFocus`,
@@ -38,15 +41,20 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   into a module-level `let`.
 - `listener-set`: a collection of callbacks a module adds to, deletes from and calls the
   members of.
-- `service-bridge`: a `getService(...)` call bridging imperative callers to the
-  document's provided Layers while callers remain outside `LeafDocument`.
+- `service-bridge`: a lookup into the document's published context (`getService`,
+  `documentContextFor`, `captureDocumentEntry`), inside a Layer too, bridging imperative
+  callers to the document's provided Layers while callers remain outside
+  `LeafDocument`.
+- `module-state`: state a module holds between calls: a binding its top level, or a
+  block there, declares as a `let`, or as a `const` other than a function that the
+  module changes, whatever code writes it, a Layer included; and each field that a class
+  the module declares changes after construction.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
 The bundled-widgets item retires what a widget does by hand that an ordinary Effect UI
 component carries in its view, Model and Mount args. Its classes are reviewed and read
-only in widget modules. Which binding a name stands for comes from ESLint's scope
-analysis over the parser the repository lints its TypeScript with:
+only in widget modules:
 
 - `dom-write`: a call or assignment that writes the DOM by the platform's name
   (`setAttribute`, `append`, `classList.add`, `textContent =`, …), or Leaf's `keeps`,
@@ -58,11 +66,9 @@ analysis over the parser the repository lints its TypeScript with:
   to the module's top-level state, a call of a module function that writes it or
   reaches for the browser's globals, or a reach for those globals (`document`,
   `window`, `location`, `matchMedia`, …) itself.
-- `module-state`: a top-level `let`, or a top-level `const` other than a function that
-  the module changes.
 - `stateful-mount`: a `let`, record, array or collection a Mount declares that a
   function inside it changes, so the Mount holds state from one call of that function
-  to the next, or an instance it makes of a module class that changes its own fields.
+  to the next.
 - `element-channel`: a value or function a widget hands Leaf on an element, through
   `declare`, a view's `.prop("lf…")` or an `lf…` property it assigns.
 
@@ -71,15 +77,29 @@ as Effect's `Array.append`, is no site, and a field of a name bound to an object
 literal is no element's. They point a reviewer at candidates, so a zero there doesn't
 show that ownership moved.
 
-`effect_census.mjs` reads the sites out of each module; `KEPT` drops the boundaries the
-roadmap keeps outside Effect UI. `notes/effect-ui-census.tsv` holds the
-census of main. The old architecture can't grow: the pre-commit hook runs `--check`,
-which refuses a change that leaves an enforced class with more sites than its baseline,
-reports the reviewed classes that grew, and asks a change that retires or moves entries
-to rewrite the file with `--write`, so its diff shows what it retired. The baseline is
-the scanned modules at `EFFECT_CENSUS_BASE` (a pull request's base in CI, else `HEAD`),
-read by this tree's scanner, so a change to the scanner reads both sides alike. Without
-an option, the command prints the census.
+Two kinds of old owner have no rule:
+
+- A function's own state outside a Mount, such as a factory's `let` that the handlers
+  it registers change. Syntax can't tell a function the factory hands on to be called
+  later, as a handler is, from one called at once, as a tree walk's callback is, so a
+  rule would count helpers' accumulators beside owners' state, and a reader couldn't
+  predict which it counted. `NAMED` lists such state where the roadmap names it.
+- A site that replaces a retired one in its class. The check compares each class's total
+  with its baseline, so a site added in one declaration offsets a site retired in
+  another. Telling that apart from a move would take each site's identity across the
+  edits a move makes, such as a rename or a split, and a check by identity would refuse
+  those moves. The inventory's diff shows both entries, and the reviewer reads it.
+
+`effect_census.mjs` reads the sites out of each module, with ESLint's scope analysis over
+the parser the repository lints its TypeScript with, which says which binding a name
+stands for; `KEPT` drops the boundaries the roadmap keeps outside Effect UI.
+`notes/effect-ui-census.tsv` holds the census of main. The old architecture can't grow:
+the pre-commit hook runs `--check`, which refuses a change that leaves an enforced class
+with more sites than its baseline, reports the reviewed classes that grew, and asks a
+change that retires or moves entries to rewrite the file with `--write`, so its diff
+shows what it retired. The baseline is the scanned modules at `EFFECT_CENSUS_BASE` (a
+pull request's base in CI, else `HEAD`), read by this tree's scanner, so a change to the
+scanner reads both sides alike. Without an option, the command prints the census.
 """
 
 import json
@@ -98,15 +118,29 @@ HEADER = ("class", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
 # The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
-# Effect UI") that the census would otherwise count, each with its reason: a module, or
-# a module and declaration where the boundary is one function of a module that holds
-# more.
+# Effect UI") that the census would otherwise count, each by its module and declaration
+# with its reason. The rest of the boot scripts is the running app, which the
+# composition root takes in.
 KEPT = frozenset(
     {
-        # The failed-load path and the earliest input, which run before ES modules load.
-        "browser/runtime/prepaint.ts",
-        "browser/runtime/bootstrap.ts",
-        "browser/runtime/base/document-inputs.ts",
+        # A failed entry, before ES modules load: the fault it tells the bootstrap, the
+        # lifetime that holds a fault's report until the document is known to stay, and
+        # the recovery that asks once for the page.
+        "browser/runtime/prepaint.ts\tfault",
+        "browser/runtime/prepaint.ts\tswapped",
+        "browser/runtime/prepaint.ts\tdeparture",
+        "browser/runtime/prepaint.ts\tleaving",
+        "browser/runtime/prepaint.ts\twaiting",
+        "browser/runtime/bootstrap.ts\trecovering",
+        # The edit handoff, which keeps a revealed fallback's edits through recovery.
+        "browser/runtime/prepaint.ts\tgone",
+        "browser/runtime/prepaint.ts\thandingOn",
+        "browser/runtime/base/document-inputs.ts\tchanged",
+        "browser/runtime/base/document-inputs.ts\tchangedGroups",
+        # The earliest input, recorded before the root starts.
+        "browser/runtime/base/document-inputs.ts\tinputs",
+        "browser/runtime/base/document-inputs.ts\taway",
+        "browser/runtime/base/document-inputs.ts\tentered",
     }
 )
 
@@ -116,32 +150,22 @@ KEPT = frozenset(
 NAMED = (
     # Composition root, services and configuration.
     ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
-    ("base/document-context.ts", "documentEntries"),
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",
     ),
     ("state/registry.ts", "adoptRegistry"),
-    ("readings/anchor-resolution.ts", "anchoringReady"),
-    ("host/sample-child.ts", "commands"),
-    ("base/reading-continuity.ts", "generation"),
-    ("dom/page-modes.ts", "active"),
-    ("base/page-controls.ts", "rows revision"),
-    ("panel/page-keys/touch-controls.ts", "presses stance"),
-    ("state/tab-store.ts", "keptAtoms"),
-    ("state/widget-reading.ts", "selections"),
+    ("base/page-controls.ts", "revision"),
     # Code dressing after head scripts.
     ("readings/code-dressing.ts", "dressCode"),
     # Registrations from Mounts.
     ("dom/arrivals.ts", "watchOwner frameFor whileConnected"),
     ("records/native-content.ts", "watchNativeContent"),
-    ("readings/reading-regions.ts", "regions byHost byBody"),
     # Scroll reach and DOM-anchored services.
     ("dom/focus.ts", "claimReachStop"),
     ("host/widget-seat.ts", "makeSeatLayer.bound"),
     # Where a thread is drawn.
-    ("records/thread/surfaces.ts", "claimedIds claimedThreadsAtom"),
-    ("threads.ts", "primaryHosts"),
+    ("records/thread/surfaces.ts", "claimedThreadsAtom"),
     ("panel/panel-state.ts", "panelNominationKey panelNominationStamp"),
     (
         "panel/panel-thread-controller.ts",
@@ -153,40 +177,26 @@ NAMED = (
     (
         "annotations/composing/input.ts",
         "INPUT_DRAFT INPUT_MEDIA draftOf writesInWith holdsDraftWith takesNoWords "
-        "coveredBox standsAtItsBox inputWired thumbnailVersion wireInput.boxMoved "
+        "coveredBox standsAtItsBox inputWired wireInput.boxMoved "
         "wireInput.paintSeatedSend",
     ),
-    (
-        "annotations/composing/selection.ts",
-        "fabBar fabInput fabRest fabOptions composer composerQuote boxOpen "
-        "pendingAnchor pendingAbout pendingDrawing createSelectionComposer.composerEpoch",
-    ),
+    ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
     (
         "annotations/composing/surface.ts",
         "createResponseSurface.seatFab createResponseSurface.restoreFab "
         "createResponseSurface.moveFab createResponseSurface.fabPositionWaiters",
     ),
     ("dom/widget-elements.ts", "responseAction"),
-    ("records/thread/replies.ts", "replyStateAtom rowSurfaces sendSurfaces"),
-    ("records/drafts.ts", "draftListeners listenToDraft tellDraft draftCache"),
-    (
-        "records/draft-editors.ts",
-        "editorsByContext editorsByField prefixHosts watchDraft",
-    ),
-    ("records/thread/message-edit.ts", "openIds liveEditors lastInputs entering"),
+    ("records/thread/replies.ts", "replyStateAtom"),
+    ("records/drafts.ts", "listenToDraft tellDraft"),
+    ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
     # Held news's release and focus handoff.
-    ("records/thread/held-news.ts", "HeldNews.#released HeldNews.#waiting"),
     ("readings/seat.ts", "SeatFlush"),
-    (
-        "dom/focus.ts",
-        "standing restoring placements focusInSuppressed focusEventsSuppressed",
-    ),
     # Layer stack.
     ("dom/layer-stack.ts", "layersMoved"),
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
     ("state/kept.ts", "version kept keptEach"),
-    ("readings/passages.ts", "documents pieceVersions frame parts stretches flat"),
     ("base/state-atom.ts", "invalidation"),
     ("state/semantic-state.ts", "documentChangesAtom"),
     (
@@ -195,18 +205,11 @@ NAMED = (
         "createApplication.regionIdReadings",
     ),
     # Keyboard scopes.
-    (
-        "dom/keyboard/scopes.ts",
-        "unpainted reflections reflectElementShortcuts elementScopes projectedScopes "
-        "localContexts keysDirty availabilityDirty dirtySources movedSources",
-    ),
-    ("dom/keyboard/register.ts", "scopes commands resolved"),
+    ("dom/keyboard/scopes.ts", "reflectElementShortcuts"),
     ("dom/keyboard/control-keys.ts", "painting"),
-    ("features/contributions.ts", "contributions listeners owed drawn publishing"),
-    ("effect-widget.ts", "margined"),
     # Thread cards and package thread readers.
-    ("records/thread/surfaces.ts", "registerThreadSeat registrations"),
-    ("records/thread/inline.ts", "seats activeSeats activeBatch ResolvedThreads"),
+    ("records/thread/surfaces.ts", "registerThreadSeat"),
+    ("records/thread/inline.ts", "ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
     (
         "annotations/annotation-overlay/thread-preview.ts",
@@ -225,10 +228,7 @@ NAMED = (
         "annotations/annotation-overlay/margin-cluster-view.ts",
         "createMarginClusterViews.contributionNotices createMarginClusterViews.spills",
     ),
-    (
-        "annotations/annotation-overlay/margin-layout.ts",
-        "registerMarginRow pending seatings pageMoved layer faces",
-    ),
+    ("annotations/annotation-overlay/margin-layout.ts", "registerMarginRow faces"),
     (
         "annotations/annotation-overlay/margin-roving.ts",
         "createMarginRoving.drawnMargin",
@@ -254,23 +254,16 @@ NAMED = (
     ),
     ("annotations/anchor-note-view.ts", "createAnchorNoteProjection.claims"),
     # Contribution controls.
-    (
-        "features/contribution-controls.ts",
-        "materializeContributionControls contributionControls presented records "
-        "controlContributions faces placements commandScopes claimArrivals "
-        "controlArrivals",
-    ),
+    ("features/contribution-controls.ts", "materializeContributionControls"),
     # Remaining chrome shells.
-    ("records/media.ts", "loading showing preparing requested"),
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     (
         "readings/key-badges/hints.ts",
-        "chipMarks createHintSession.typed createHintSession.walkAt "
-        "createHintSession.unread createHintSession.mapped createHintSession.miss "
-        "createHintSession.offeredAtom",
+        "createHintSession.typed createHintSession.walkAt createHintSession.unread "
+        "createHintSession.mapped createHintSession.miss createHintSession.offeredAtom",
     ),
     ("panel/page-keys/go-to-sequence.ts", "goToJumps"),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
@@ -285,20 +278,15 @@ NAMED = (
     ("panel/panel-state.ts", "createPanelStore"),
     ("panel/box-motion-controller.ts", "createBoxMotionController"),
     ("panel/threads-controller.ts", "createThreadsController.settleKeyAtom"),
-    ("panel/page-status.ts", "toneProbe"),
-    ("annotations/annotation-layer.ts", "hidden"),
     ("transport/notifications.ts", "liveEl"),
     # History, views and the thread address.
-    (
-        "records/history.ts",
-        "writing pushEntry replaceEntry reloadAt leaving restoring",
-    ),
+    ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
-    ("records/views.ts", "viewStates viewMembers activeViewAtom"),
-    ("base/view-reveals.ts", "activeViewExit claimViewExit finishViewExit"),
+    ("records/views.ts", "viewMembers activeViewAtom"),
+    ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
-    ("state/semantic-state.ts", "documentPassAtom registeredStages"),
+    ("state/semantic-state.ts", "documentPassAtom"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",
@@ -310,17 +298,13 @@ NAMED = (
     ("panel/page-keys/touch-controls.ts", "paintTouchControls"),
     (
         "readings/presentation.ts",
-        "presented arriving deferredArrival afterArrival whenArrived startNearWork "
-        "firstAnswer",
+        "presented deferredArrival afterArrival whenArrived startNearWork firstAnswer",
     ),
-    ("host/widget-seat.ts", "liveSeats unseatedTasks earlyPendingTasks"),
-    ("lib/failure.ts", "stages shown"),
     ("base/rendering.ts", "afterScript"),
     # Widget-to-Leaf channels, the frame pass and the runtime's DOM builders.
-    ("lib/frame-pass.ts", "queued running afterPaint"),
     ("effect-widget.ts", "declare HoldReading.rememberedBy"),
     ("readings/passages.ts", "elementById"),
-    ("lib/failure.ts", "failSoft placers placesFailure"),
+    ("lib/failure.ts", "failSoft placesFailure"),
     ("host/widget-seat.ts", "SeatHostMount.publishOutputs SeatHostMount.handleDrawn"),
     ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
@@ -366,8 +350,7 @@ def census(root: Path) -> Counter[Entry]:
     return Counter(
         (site["kind"], site["file"], site["declaration"])
         for site in json.loads(result.stdout)
-        if site["file"] not in KEPT
-        and f"{site['file']}\t{site['declaration']}" not in KEPT
+        if f"{site['file']}\t{site['declaration']}" not in KEPT
     )
 
 

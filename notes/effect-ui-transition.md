@@ -20,11 +20,12 @@ The move is finished when:
 
 - `uv run leaf-dev effect-census` reports nothing. Its inventory,
   `notes/effect-ui-census.tsv`, lists the owners and bridges of the old architecture it
-  recognizes in `browser/runtime/`: roots an imperative owner mounts, imperative code that reads or
-  follows atoms to drive a view, draw waits and focus repair, runtimes and scopes run by
-  hand, document-pass stages, internal event buses, setter-wired services, listener sets,
-  and the module state named in the generator's `named` list, and the same in the
-  bundled widgets in `packages/`.
+  recognizes in the runtime (`browser/runtime/` and `browser/leaf.ts`): roots an
+  imperative owner mounts, imperative code that reads or follows atoms to drive a view,
+  draw waits and focus repair, runtimes and scopes run by hand, document-pass stages,
+  internal event buses, setter-wired services, listener sets, lookups into the document
+  context, module state and stateful classes, and the owners named in the generator's
+  `named` list, and the same in the bundled widgets in `packages/`.
 - One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
   siblings under `<html>`, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
@@ -32,8 +33,8 @@ The move is finished when:
   module of its own.
 - Each decision a user sees has one owner, and each edge adapter and vendor patch left
   names its consumer and reason. The census is the inventory, not this test: its DOM
-  and module-state classes read only widget modules, and run over the runtime they find
-  1,292 DOM reads, 1,026 DOM writes and 658 module-state sites (11 Dec).
+  classes read only widget modules, and run over the runtime they find 1,292 DOM reads
+  and 1,026 DOM writes (11 Dec).
 
 ## The ideal
 
@@ -82,16 +83,12 @@ December, one from the guides down and one from the code up.
   in the reviewed classes for its reviewer. A PR that retires entries rewrites the
   inventory with `--write`, so its diff shows what it retired. A line count only screens for an old
   path kept beside a new one.
-- **An empty census isn't the destination by itself.** It doesn't yet see the running
-  app's code in the boot scripts (`KEPT` exempts the three files whole),
-  `browser/leaf.ts` (outside its globs), `getService` lookups into the document context
-  (some inside Layers), a Layer's initialization writing an outer binding, a reading
-  held in a class member or a passed `readAtom` binding (`held-news.ts` `#shown` and
-  `#watch`, `features/version.ts` `readPageSource`), or owners with no row
-  (`panel/page-about.ts`'s counter, `writing-beacon.ts`'s drawn state). Its growth check
-  compares net totals per class, so a new site can offset a retired one. So a PR that
-  retires entries also traces one gesture from entry through state to draw, and the
-  watch checks the trace.
+- **An empty census isn't the destination by itself.** It doesn't see a function's own
+  state outside a Mount, such as `writing-beacon.ts`'s drawn state, unless its `named`
+  list names it, and its growth check compares net totals per class, so a new site can
+  offset a retired one (`effect_census.py`'s header says why). So a PR that retires
+  entries also traces one gesture from entry through state to draw, and the watch
+  checks the trace.
 - **A transition PR moves one interaction whole**: the user's act, the state it changes
   and what it draws, all in Effect UI, retiring the census entries that decided it
   before. A view moved while its owner still decides what it draws retires nothing and

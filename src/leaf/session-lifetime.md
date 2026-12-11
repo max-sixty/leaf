@@ -280,8 +280,8 @@ page ends a wait that names it, and a session's wait once no other live page is 
 with the `leaf server start` command that serves it. A watch between turns ends then
 without waking the session, leaving the page to the next prompt, unless a line queued
 to wake the session still waits. A stopped service is not lost (`session.Watch`): the
-wait watches it without reviving it until the page is declared `closed` or changes
-hands.
+wait watches it without reviving it until the session's claim is dropped
+(`leaf page close`, `leaf page release`) or the page changes hands.
 
 ### Which Leaf runs a session
 

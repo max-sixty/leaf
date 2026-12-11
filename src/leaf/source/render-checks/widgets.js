@@ -3,8 +3,8 @@ import {
   DIRECT_PRESSES,
   inChrome,
   isPagePaint,
-  opensElsewhere,
   readPageSource,
+  RUNTIME_PROJECTED_ATTRIBUTE,
   textNodesUnder,
   upgrades,
   commandDeclarationsWithin,
@@ -518,32 +518,29 @@ const sameStyle = (live, authored) => {
   return got.cssText === want.cssText;
 };
 
+/** @type {ReadonlySet<string>} */
+const PROJECTED = new Set(Object.values(RUNTIME_PROJECTED_ATTRIBUTE));
+
+// A disclosure's `open` and an until-found `hidden` change as the user reads: they
+// open a disclosure, or the browser reveals a passage it found. They are the user's and
+// the browser's state rather than the runtime's projection, so they stay here.
+/** @param {Element} el @param {string} name @param {string} value */
+const readingState = (el, name, value) =>
+  (name === "open" && el.localName === "details") ||
+  (name === "hidden" && value === "until-found");
+
 /** Whether an attribute the element's Source lacks is one Leaf's runtime or the browser
  *  may hold on an `AuthoredTree`-owned plain element without violating page-script
- *  constraint P2: Leaf's own paint (`isPagePaint`), or a platform attribute the runtime
- *  projects there, such as the details shelf's `aria-details` or the keyboard
- *  register's `aria-keyshortcuts`.
+ *  constraint P2: Leaf's own paint (`isPagePaint`), a platform attribute the runtime
+ *  projects there (`RUNTIME_PROJECTED_ATTRIBUTE`), or the user's reading state.
  *  @param {Element} el
  *  @param {string} name
  *  @param {string} value
  *  @param {Record<string, string | undefined>} expected */
-const isIgnoredAuthoredAttr = (el, name, value, expected) => {
-  if (name in expected) return false;
-  if (name === "class") return false;
-  if (isPagePaint(name)) return true;
-  if (name === "aria-details" || name === "aria-keyshortcuts") return true;
-  if (name === "tabindex" && (value === "-1" || value === "0")) return true;
-  if (name === "open" && el.localName === "details") return true;
-  if (name === "hidden" && value === "until-found") return true;
-  if (
-    el.localName === "a" &&
-    expected.href &&
-    opensElsewhere(expected.href) &&
-    (name === "target" || name === "rel")
-  )
-    return true;
-  return false;
-};
+const isIgnoredAuthoredAttr = (el, name, value, expected) =>
+  !(name in expected) &&
+  name !== "class" &&
+  (isPagePaint(name) || PROJECTED.has(name) || readingState(el, name, value));
 
 /** Compare settled `AuthoredTree`-owned plain elements against their immutable `Source`
  *  nodes (`readPageSource`), skipping undeclared custom elements (`opaque`), declared
@@ -663,8 +660,7 @@ export function authoredDomMutations() {
         }
       }
       for (const [name, wantVal] of Object.entries(expectedAttrs)) {
-        if (name === "open" && got.localName === "details") continue;
-        if (name === "hidden" && wantVal === "until-found") continue;
+        if (readingState(got, name, wantVal ?? "")) continue;
         if (!got.hasAttribute(name)) {
           found.push({
             code: "authored-dom-mutation",

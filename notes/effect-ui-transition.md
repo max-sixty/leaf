@@ -275,14 +275,21 @@ change no module in common.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
-    that copy functions onto hosts. The maintainer chose (10 Dec) for `Seat` to keep
-    `<tag>` and collect host attributes and `--<tag>-*` custom properties via `MarkHost`
-    (`HostMarks`); widgets without a generated sibling (`lf-options`, `lf-board`,
-    `lf-suggestion`) flatten once their host mounts retire here. _Waits on_ the
-    decision on how a widget hears events on `<tag>` for the listeners widgets attach
-    there. _Test first:_
+    that copy functions onto hosts. The maintainer chose (11 Dec) the most idiomatic
+    form for a widget's `<tag>`: each widget draws `<tag>` as the root of the
+    `Component.lazy` child that `drawElement` places (`readings/authored-tree.ts`), with
+    `.on` for ordinary events and a Mount on that root for `command`, capture-phase
+    cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
+    code arrives, so until then the fallback shows the authored words inert, `<tag>`
+    included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
+    and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Before any widget draws
+    its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
+    a widget whose code throws or whose bound input fails keeps its unsent draft in state
+    outside its nodes, since Effect UI's failure fallback replaces them. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
-    datum whose key a revision reuses or makes ambiguous stays detached.
+    datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
+    view throws while the user types in it keeps their draft where they can find it.
 16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
     widget input to receive the one reading it names, from an atom per source key, in
     place of its own copy of the whole value: `host/data.ts` clones the whole store for
@@ -298,20 +305,6 @@ change no module in common.
 
 ## Open maintainer decisions
 
-- **How a widget hears events on its `<tag>`** (blocks the host listeners in bundled
-  widgets): ten widgets climb from a Mount with `.closest("lf-…")` and listen on
-  `<tag>`, the only element a `command` sent with `commandfor` reaches. The most
-  idiomatic form is each widget drawing its own `<tag>` as the `Component.lazy` child
-  `drawElement` places (`readings/authored-tree.ts`), with `.on` for ordinary events and a
-  Mount on that root for `command`, capture and the raw event. Nothing in Effect UI
-  blocks it. Leaf's own choices do: `Seat` draws `<tag>` before the widget's code arrives
-  (the 10 Dec pick), and a lazy child's fallback is replaced when the code arrives, so it
-  must be read-only (no focus or typing in a widget until then), and a widget whose
-  own code throws must keep its unsent draft, which Effect UI's failure fallback
-  replaces. The smaller alternative keeps `Seat` and lets a widget's Mount act on its
-  `<tag>`, found through `drawingWidget` (`base/widget-roots.ts`). A `Seat` relay (a new
-  interface kind) and loading each widget's host code before first draw remain on the
-  page.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

@@ -32,7 +32,6 @@ import pytest
 # navigation waits on. tests/AGENTS.md, "Waits".
 from conftest import LENT_LINKED_DIRS
 from interact_support import (
-    declared,
     running_http_server,
     stored_file,
     wait_for,
@@ -435,7 +434,6 @@ def test_product_pages_are_published_as_complete_page_records(site):
         for path, resource in artifact.resources.items():
             if path.startswith("/media/"):
                 assert (page / path.lstrip("/")).read_bytes() == resource.data
-        assert declared(page)["state"] == "closed"
 
 
 def test_page_layers_stay_inside_their_page_directories(site):
@@ -700,7 +698,6 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         # (`runtime_selection`).
         for sub in ("media", "revisions"):
             assert list((page_dir / sub).iterdir()), f"{source.name}: {sub}/ is empty"
-        assert declared(page_dir)["state"] == "closed"
         assert not stored_file(page_dir / "service.json").exists()
         assert not stored_file(page_dir / "preview.json").exists()
         assert not (page_dir / "versions").exists()

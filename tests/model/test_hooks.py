@@ -26,11 +26,11 @@ from interact_support import (
     append_carried_log_record,
     claim_page,
     continued,
-    declare_idle,
     declare_work,
     declared,
     delivered,
     delivered_ref,
+    drop_claim,
     entered_contexts,
     freeze_events,
     inlined,
@@ -354,8 +354,8 @@ def test_receiving_a_batch_observes_the_session_turn_on_every_owned_page(
     claim_record_9 = service_model.page_claim(others)
     assert claim_record_9 is not None
     assert claim_record_9["turn_closed"] == "2026-01-01T00:00:00+00:00"
-    declare_idle(sibling)
-    declare_idle(others)
+    drop_claim(sibling)
+    drop_claim(others)
 
 
 def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
@@ -420,7 +420,7 @@ def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
     claim_record_15 = service_model.page_claim(claimed)
     assert claim_record_15 is not None
     assert claim_record_15["turn_closed"] == closed
-    declare_idle(sibling)
+    drop_claim(sibling)
 
 
 def test_a_named_wait_does_not_invent_turn_entry(claimed, printing, capsys):
@@ -2612,12 +2612,17 @@ def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
     return sibling, waiting
 
 
-def status_logged_without_its_state(page_dir: Path) -> None:
-    """Leave `page_dir`'s log holding a `status` event with no `state`, which the
+def status_logged_without_its_ts(page_dir: Path) -> None:
+    """Leave `page_dir`'s log holding a `status` event with no `ts`, which the
     page's presence reads before any fold of its work does."""
     events_model.append_event(
-        page_dir, {"kind": "status", "author": "agent", "attention": False}
+        page_dir,
+        {"kind": "status", "author": "agent", "attention": False},
     )
+    log = page_dir / "events.jsonl"
+    lines = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+    lines[-1].pop("ts", None)
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines))
 
 
 def receipt_logged_without_its_through(page_dir: Path) -> None:
@@ -2670,7 +2675,7 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     [
         (logged_under_an_older_protocol, "TypeError"),
         (replaced_logged_without_its_ranks, "KeyError"),
-        (status_logged_without_its_state, "KeyError"),
+        (status_logged_without_its_ts, "KeyError"),
         (receipt_logged_without_its_through, "KeyError"),
         (
             logged_under_a_renamed_type,

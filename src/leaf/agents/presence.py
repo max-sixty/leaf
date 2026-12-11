@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
@@ -21,6 +21,7 @@ from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
     Turn,
+    blocking_obligations,
     claimant_turn,
     declaration,
     declared_at,
@@ -149,11 +150,8 @@ def _row_reading(path: Path, kind) -> tuple:
 def other_leaves(page_dir: Path) -> list:
     """Live neighboring pages, from their own compact canonical publications.
 
-    A closed page is not one of them. Its server stays up so the page stays
-    readable, a persistent one for good, so nothing else would ever drop its row, and
-    a count the user glances at to find who needs them would become a tally of
-    everything that has run here. This page's own row is never in the list, so a
-    user looking at a closed page still sees it.
+    A page stays listed while its server runs; a persistent server keeps a page
+    listed after its session closes it, as it does a page no session ever held.
 
     Each candidate costs its server lease/service and one disposable row read.
     Never open another page's log, document, or projection. A row belongs to
@@ -182,16 +180,13 @@ def _restarting_service(page_dir: Path):
 def _unrowed_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
     """`(row, restarting, url)` for a page that had no live row when `live_leaves`
     ran. Its server may have published its first row since, as a restarted one does
-    while `page_list` scans, so an open row keeps the page live; a closed one
-    doesn't."""
+    while `page_list` scans."""
     server = running_server(page_dir)
     if server is not None:
         row = read_row(page_dir, server)
         if row is None:
             return None, True, server["url"]
-        if row["activity"]["presence"] != "closed":
-            return {**row, "url": server["url"]}, False, server["url"]
-        return None, False, server["url"]
+        return {**row, "url": server["url"]}, False, server["url"]
     if service := _restarting_service(page_dir):
         return None, True, page_url(service["host"], service["port"], host_key())
     return None, False, None
@@ -227,14 +222,14 @@ def live_servers(among: set[Path] | None = None):
 
 
 def live_leaves(among: set[Path] | None = None) -> list:
-    """Each live page that is not closed, by its directory, with its row entry, in
-    title order (`other_leaves` says what each costs and holds); only those `among`
-    resolved page directories, where given, whose leases alone it then checks."""
+    """Each live page, by its directory, with its row entry, in title order
+    (`other_leaves` says what each costs and holds); only those `among` resolved
+    page directories, where given, whose leases alone it then checks."""
     leaves = []
     for candidate, record, info in live_servers(among):
         try:
             row = read_row(candidate, info, record=record)
-            if row is not None and row["activity"]["presence"] != "closed":
+            if row is not None:
                 leaves.append(
                     (
                         candidate,
@@ -259,7 +254,7 @@ def page_list() -> list[dict]:
     serves.
 
     The counts a row carries (`on_user`, `threads`) are a serving page's; a page
-    with no live row, stopped, closed, or restarting, has none here, and `page state`
+    with no live row, stopped or restarting, has none here, and `page state`
     reads it whole. Its title is its latest revision's."""
     rows = {page.resolve(): row for page, row in live_leaves()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
@@ -520,6 +515,30 @@ def presence_reading(page_dir: Path, files: str) -> str:
         reading = presence_fingerprint(live_facts(page_dir, claim))
         kept.token = (stamp, now + PRESENCE_CACHE_S, reading)
         return reading
+
+
+class PageDebt(NamedTuple):
+    """Unfinished work still on a page: unread events, owed answers, and open
+    to-dos, read once so `leaf page close` and `leaf page release` share one
+    definition of what a page still owes."""
+
+    pending: int
+    owed: list[dict]
+    todos: list[dict]
+    state: dict
+
+
+def page_debt(page_dir: Path, events: list) -> PageDebt:
+    """Unread events, owed answers, and open to-dos standing on `page_dir`."""
+    work = read_work(page_dir, events)
+    state: dict = work.activity_state()
+    pending = len(unacknowledged(events, acknowledged(events)))
+    return PageDebt(
+        pending=pending,
+        owed=blocking_obligations(state),
+        todos=work.durable.log.owed,
+        state=state,
+    )
 
 
 def turn_ending(claim: dict) -> str:

@@ -11,7 +11,7 @@ from browser.margin.test_status import (
     _margin_entry_paint,
 )
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, declare_idle, record_claim
+from interact_support import append_carried_log_record, declare_open, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
@@ -450,7 +450,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
 
     for clock_owner in (served_context, events_model, service_model):
         monkeypatch.setattr(clock_owner, "now_iso", advanced_now)
-    declare_idle(page_dir)
+    declare_open(page_dir)
     told(page)
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^Still queued for Claude,")

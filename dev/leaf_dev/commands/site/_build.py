@@ -315,7 +315,6 @@ def publish_examples(out: Path, run: Callable, *, assets: Path) -> None:
             published,
             fixture,
             run,
-            close=True,
             current_note="As published",
             assets=assets,
         )
@@ -341,7 +340,6 @@ def publish_pages(out: Path, run: Callable, assets: Path) -> None:
                 read_fixture(source),
                 run,
                 initialize=False,
-                close=True,
                 current_note="As published",
                 assets=assets,
             )

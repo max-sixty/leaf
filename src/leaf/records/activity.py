@@ -5,8 +5,8 @@ only the claim, the turn and the harness can say, and is the one producer of `ru
 and `stalled` (`standing`): for each update's delivery, each update's record and each
 to-do, and for the page.
 
-The evidence, each dated by when it was written: the agent's declaration, the newest
-`status` event, opens the page or closes it (`declaration`); a start is a lease on the
+The evidence, each dated by when it was written: the agent's newest `status`
+event, which hands over saved source (`declaration`); a start is a lease on the
 item it names (`todos`); the claim proves who holds the page and when its turn opened
 and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
@@ -18,9 +18,8 @@ nothing takes input and an owed update is stranded, which it says in that update
 reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
 `next_actor` is whose move changes that: the user's for a dialog in the terminal and
 for an update only a nudge will move. `presence` says whether anyone is there to take
-input: `here`, `away` between turns, `gone` when no session holds the page, `closed`
-once the agent declared it done with the page. Every reader, browser chrome, hooks and
-agent-facing state, takes this one answer.
+input: `here`, `away` between turns, or `gone` when no session holds the page. Every
+reader, browser chrome, hooks and agent-facing state, takes this one answer.
 """
 
 from collections import Counter
@@ -32,7 +31,7 @@ from typing import NamedTuple
 from leaf.base.sessions import turn_closed, turn_open
 from leaf.base.standing import STRANDED, strength
 from leaf.log.obligations import response_address
-from leaf.records.todos import TodoReading, last_start, start_reading
+from leaf.records.todos import TodoReading, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
@@ -45,28 +44,16 @@ BACKGROUND_DETAIL = "in the background"
 
 
 def undeclared() -> dict:
-    """The status of a page whose agent has declared nothing yet: no work under way
-    and nothing ended, so the page is open for feedback and a wait keeps watching it."""
-    return {"state": "open"}
+    """The status of a page whose agent has written no `status` declaration yet."""
+    return {}
 
 
 def declaration(events: list) -> dict:
-    """The agent's declaration about the page: the state and time of the newest
-    `status` event in `events`, or `undeclared` before the first.
-
-    Work taken in hand reopens a page the agent had closed: `closed` says it was done
-    with the page, and every watcher stands down for a closed page. So a start after
-    a `closed` (`todos.start_reading`) reads as a bare `open` from that start on.
-    It has no event of its own, since a declaration puts down every start before
-    it."""
-    reopened = None
+    """The agent's latest `status` declaration in `events`, or `undeclared` before
+    the first (`status` hands over saved source and puts down earlier starts)."""
     for event in reversed(events):
         if event["kind"] == "status":
-            if event["state"] == "closed" and reopened is not None:
-                return {"state": "open", "ts": reopened["ts"]}
-            return {key: event[key] for key in ("state", "ts")}
-        if start_reading(event):
-            reopened = event
+            return {"ts": event["ts"]}
     return undeclared()
 
 
@@ -708,17 +695,16 @@ def canonical_activity(
     status = present["status"]
     declared = declared_at(present, events)
     turn = claimant_turn(present, declared, now)
-    closed = status["state"] == "closed"
     # What the harness observed the agent doing now: its own word that the turn waits
     # on the user in its window, or its word that the session is busy. Claude Code
     # says busy while a turn runs, outside its dialogs, whatever the agent has started
     # or still owes, and after a turn ends while work it left, such as a
     # coordinator's workers, still runs.
     observed = None
-    if turn.step is not None and not closed:
+    if turn.step is not None:
         assert turn.step_since is not None
         observed = {"kind": turn.step, "detail": "", "ts": turn.step_since.isoformat()}
-    elif turn.busy and not closed:
+    elif turn.busy:
         observed = (
             {"kind": "working", "detail": "", "ts": present["turn_opened"]}
             if turn.ended is None
@@ -728,27 +714,43 @@ def canonical_activity(
                 "ts": turn.ended.isoformat(),
             }
         )
-    status_dropped = _dropped(status.get("ts"), turn.ended)
-    declared_quiet = _quiet(declared, now, WORKING_GRACE) or _dropped(
-        declared, turn.ended
-    )
-    unheld = present["session_alive"] is False or (
-        present["session_alive"] is None and not present["listening"] and declared_quiet
-    )
-    held = not unheld
-
     owing = {
         record["source"]["id"]: record
         for record in updates["all"]
         if record["next_actor"] == "agent"
     }
+    owed = {record["id"] for record in owing.values()}
+    status_dropped = _dropped(status.get("ts"), turn.ended)
+    # A page that no session claims and no wait watches, as when Leaf runs from
+    # a bare shell, stays held only while a start on work still owed is fresh.
+    unclaimed_work = max(
+        (
+            start["ts"]
+            for start in (
+                *(
+                    item["start"]
+                    for item in interaction_evidence
+                    if item["obligation"] in owed and item["start"] is not None
+                ),
+                *(todo["start"] for todo in log.owed if todo["start"] is not None),
+            )
+        ),
+        key=datetime.fromisoformat,
+        default=None,
+    )
+    unheld = present["session_alive"] is False or (
+        present["session_alive"] is None
+        and not present["listening"]
+        and (unclaimed_work is None or _quiet(unclaimed_work, now, WORKING_GRACE))
+    )
+    held = not unheld
     workflows, aging, sent = _stand_workflows(
         interaction_evidence,
         present,
         now,
         held=held,
         turn=turn,
-        owed={record["id"] for record in owing.values()},
+        owed=owed,
         on_it=on_it,
     )
     todos, todo_aging = _stand_todos(log.owed, present, now, held=held, turn=turn)
@@ -784,11 +786,9 @@ def canonical_activity(
                 item["reason"] = "terminal"
 
     # Every moment at which some belief above lapses, each as a moment and the
-    # grace that runs from it. Status age and the turn's ending can change ownership
-    # even when the page still reads closed, so every such boundary counts;
-    # consumers decide nothing locally and ask this fold for the next complete
-    # reading when it arrives. A live harness's word moves without a deadline, and the
-    # presence token carries it.
+    # grace that runs from it. Consumers decide nothing locally and ask this fold
+    # for the next complete reading when it arrives. A live harness's word moves
+    # without a deadline, and the presence token carries it.
     lapses = [
         (_moment(status.get("ts")), WORKING_GRACE),
         (_moment(declared), WORKING_GRACE),
@@ -829,16 +829,14 @@ def canonical_activity(
     taking_input = takes_input(present, turn) or (
         nudge_due(present, turn) and present["input_wakes"]
     )
-    presence = (
-        "closed" if closed else "gone" if unheld else "here" if taking_input else "away"
-    )
+    presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
     state = "waiting" if obligations or todos else "done"
     reason = None
     detail = ""
     detail_source = None
     ts = status.get("ts")
-    dropped = status_dropped and not closed
+    dropped = status_dropped
     if attended and in_hand_now:
         # What the work *is* comes from the agent, on every harness: the line of the
         # newest item it has in hand. An observed step says a session is alive and

@@ -2703,10 +2703,6 @@ _TEXT = {
             else "no page named and none claimed by this session"
         )
     ),
-    "pages-idle": lambda at, v: (
-        f"the {'page' if len(v['pages']) == 1 else 'pages'} closed;"
-        f" {', '.join(v['pages'])} {'is' if len(v['pages']) == 1 else 'are'} idle"
-    ),
     "wait-active": lambda at, v: (
         f"another `leaf wait` is already active for {v['target']}"
     ),

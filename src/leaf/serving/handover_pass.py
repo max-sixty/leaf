@@ -10,17 +10,16 @@ and the agent hears what it found at its next delivery.
 surface a failing save's `source_error`), no file its version
 is built from has been written for `QUIET_S` (`version_written`), and its live version
 is not the one the latest reading read. A handover is the turn's end, as the activity
-fold reads it (`presence.claimant_reading`), or a `status: open` declaration (from
+fold reads it (`presence.claimant_reading`), or a `status` declaration (from
 `leaf wait` or a host) after its last save, whichever its harness records first: a
 turn record can close only as the session ends, if at all. The declaration keeps its time to
 the millisecond, so one made in the millisecond of the save counts as after it. Saves
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server
 makes a save live only once a reading is due, so on a page with no tab open the saves
-inside a turn make no revisions. A page nobody holds, or its agent has closed, has
-nobody to tell. The reading outlives the server, so a page served again reads only a
-version no reading has read: an older page, its first time served by this Leaf, is read
-once. A reading runs in a process of its own at low priority, away from the server that
+inside a turn make no revisions. A page nobody holds has nobody to tell. The reading
+outlives the server, so a page served again reads only a version no reading has read:
+an older page, its first time served by this Leaf, is read once. A reading runs in a process of its own at low priority, away from the server that
 answers the user's gestures, and a server waits for its reading before it looks again.
 Readings of different pages run side by side, with no lock across the state home to run
 one at a time: on a real page such a lock rarely holds anything back, and a reading that
@@ -297,7 +296,7 @@ class HandoverPass:
         if source == self.settled:
             return
         present, turn = claimant_reading(page_dir, read_events(page_dir))
-        if present["session_alive"] and present["status"]["state"] != "closed":
+        if present["session_alive"]:
             saved = version_written(page_dir)
             if (
                 not source_handed_over(present, turn, saved)

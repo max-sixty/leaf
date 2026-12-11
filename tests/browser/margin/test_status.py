@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, declare_idle, record_claim
+from interact_support import append_carried_log_record, declare_open, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, live_url
 from render_cases_layout import assert_drawn_in, token_colour
@@ -879,7 +879,7 @@ def test_unit_claim_arrivals_share_one_window_with_the_open_page_map(browser, se
     assert len(moves) == 2
     assert all(event["attention"] for event in moves)
     # Observe pickup separately from the task that made these moves input.
-    declare_idle(serve.page_dir)
+    declare_open(serve.page_dir)
     record_claim(serve.page_dir)
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
         delivery_model.record_pickup(transaction, moves)

@@ -14,8 +14,6 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     consume_pending_input,
-    declare,
-    declare_idle,
     declare_open,
     declare_work,
     delivered,
@@ -569,7 +567,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     now = datetime.now().astimezone()
     old = (now - timedelta(minutes=30)).isoformat()
     present = {
-        "status": {"state": "open", "ts": old},
+        "status": {"ts": old},
         "listening": True,
         "session_alive": True,
         "live_turn": {"state": "waiting", "since": old},
@@ -717,34 +715,6 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
     )
 
 
-def test_idle_activity_refreshes_when_its_ownership_expires(page_dir, monkeypatch):
-    """A Closed label still schedules the deadline at which nobody holds the page.
-
-    The declaration puts down what was in hand, so the closed page holds no
-    receipt; what lapses is whether the agent is believed there at all."""
-    serving(page_dir, 1)
-    started = datetime.now().astimezone()
-    declare(page_dir, "closed", ts=started.isoformat())
-
-    monkeypatch.setattr(
-        read_context,
-        "now_iso",
-        lambda: (started + timedelta(minutes=14)).isoformat(),
-    )
-    before = page_state(page_dir)["activity"]
-    assert before["presence"] == "closed"
-    assert before["next_transition_at"] == (started + timedelta(minutes=15)).isoformat()
-
-    monkeypatch.setattr(
-        read_context,
-        "now_iso",
-        lambda: (started + timedelta(minutes=15)).isoformat(),
-    )
-    after = page_state(page_dir)["activity"]
-    assert after["presence"] == "closed"
-    assert after["next_transition_at"] is None
-
-
 def test_the_state_payload_carries_the_clock_its_timestamps_were_written_by(page_dir):
     """Every ts a seat dates is written here, while the user's `Date.now()` is
     another machine's opinion. The payload states the writer's clock so the reading is
@@ -766,9 +736,9 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
 
 
 def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
-    """`leaf page claim` (and `leaf server start`) activates source, reopens a closed
-    page, returns the handoff summary (`on_user`, `on_agent`, `source_error`), and
-    notes unanswered user updates so serving or claiming cannot pass for answering
+    """`leaf page claim` (and `leaf server start`) activates source, returns the
+    handoff summary (`on_user`, `on_agent`, `source_error`), and notes
+    unanswered user updates so serving or claiming cannot pass for answering
     them. Once answered, the note clears."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
@@ -837,13 +807,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         )
     )
 
-    # Reopening a closed page writes an `open` status event; handing off an
-    # already-open page appends no `status` event and preserves active starts.
-    declare_idle(claimed)
-    assert page_state(claimed)["status"]["state"] == "closed"
-    reopened = CliRunner().invoke(cli_model.cli, handoff)
-    assert reopened.exit_code == 0, reopened.output
-    assert page_state(claimed)["status"]["state"] == "open"
+    # Handing off an already-open page appends no `status` event and preserves active starts.
     events_before = events_model.read_events(claimed)
     again = CliRunner().invoke(cli_model.cli, handoff)
     assert again.exit_code == 0, again.output
@@ -876,8 +840,8 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     claimed, monkeypatch
 ):
     """Session `leaf server start` folds in page handoff without clearing active
-    starts on an already-open page; `--lifetime persistent` neither reopens a closed
-    page nor notes unanswered updates."""
+    starts; `--lifetime persistent` neither claims the page nor notes unanswered
+    updates."""
     monkeypatch.setattr(
         hosting_model,
         "start_page",
@@ -911,9 +875,8 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert events_model.read_events(claimed) == events_before
     assert page_state(claimed)["activity"]["detail"] == "Going"
 
-    # A persistent server leaves a closed page closed and skips handoff notes,
-    # both for `--lifetime persistent` and for a bare-shell serve with no session.
-    declare_idle(claimed)
+    # A persistent server skips handoff notes, both for `--lifetime persistent`
+    # and for a bare-shell serve with no session.
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Check this"}
     )
@@ -923,7 +886,6 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
     assert "on_user" not in persistent_body and "findings" not in persistent_body
-    assert page_state(claimed)["status"]["state"] == "closed"
 
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
@@ -931,7 +893,6 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert bare.exit_code == 0, bare.output
     bare_body = json.loads(bare.stdout)
     assert "on_user" not in bare_body and "findings" not in bare_body
-    assert page_state(claimed)["status"]["state"] == "closed"
 
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):
@@ -962,7 +923,7 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
         captured = presence_model.presence(claimed, [comment], process=False)
         assert captured["cursor"] == live["cursor"]
         assert captured["pending"] == live["pending"] == 1
-        assert captured["status"] == {"state": "open"}
+        assert captured["status"] == {}
         assert captured["agent"] == schema_model.UNNAMED_AGENT
         assert not captured["listening"]
         for field in (
@@ -1025,11 +986,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             )
         else:
             claims_model.CLAIM.remove(claims_model.claim_path(d))
-        declare_status(
-            d,
-            "open" if state == "working" else state,
-            ts=ts.isoformat(timespec="seconds"),
-        )
+        declare_status(d, ts=ts.isoformat(timespec="seconds"))
         if state == "working":
             declare_work(
                 d,
@@ -1235,9 +1192,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
 
     agent, activity = declare("working", "revising the plan", agent="Codex")
     assert (agent, activity["state"]) == ("Codex", "running")
-
-    _, activity = declare("closed")
-    assert activity["presence"] == "closed"
 
 
 def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):

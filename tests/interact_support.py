@@ -1911,17 +1911,18 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
 
 
 def declare_open(page_dir):
-    """Write the page's `open` declaration directly, for a test whose subject is
-    how a `status: open` event behaves (reopening a closed page or clearing starts)."""
+    """Write a `status` declaration directly, for a test whose subject is how
+    one behaves (handing over saved source or clearing starts)."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page, "open")
+        return set_status(page)
 
 
-def declare_idle(page_dir):
-    """Write the page's `closed` declaration directly, past `leaf page close`'s refusal
-    over unanswered moves, for a test whose subject is what a closed page does."""
-    with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page, "closed")
+def drop_claim(page_dir):
+    """Drop `page_dir`'s claim directly, past `leaf page close`'s refusal over
+    unanswered moves, for a test whose subject is what an unclaimed page does."""
+    from leaf.base.claims import claim_path, remove_claim
+
+    remove_claim(claim_path(page_dir))
 
 
 def declared(page_dir):
@@ -1931,16 +1932,15 @@ def declared(page_dir):
     return declaration(events_model.read_events(page_dir))
 
 
-def declare(page_dir, state="open", *, ts=None, **voice):
-    """Seed the agent's declaration as the log holds it, a `status` event, for a test
-    of how a page reads it: `state`, dated `ts` (now by default) and
-    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past."""
+def declare(page_dir, *, ts=None, **voice):
+    """Seed a `status` declaration as the log holds it, dated `ts` (now by
+    default) and spoken in `voice` (`agent`, `session`). Raw, so a test can date
+    it in the past."""
     return append_carried_log_record(
         page_dir,
         {
             "kind": "status",
             "author": "agent",
-            "state": state,
             **({"ts": ts} if ts else {}),
             **voice,
         },
@@ -2098,7 +2098,7 @@ def comment_once_served():
                     )
                     return
                 if time.monotonic() > deadline:
-                    declare_idle(page_dir)
+                    drop_claim(page_dir)
                     return
 
         thread = threading.Thread(target=post, daemon=True)

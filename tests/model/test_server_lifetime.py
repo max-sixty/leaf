@@ -360,16 +360,13 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     assert pre_row["url"] == fresh_url
     assert pre_row["on_user"] is None
 
-    # Publishing a closed row flips restarting back to False (closed != starting).
-    append_carried_log_record(
-        fresh, {"kind": "status", "author": "agent", "state": "closed"}
-    )
+    # Publishing a row flips restarting back to False.
     server_id = read_record(fresh / "service.json")["server_id"]
     RowPublisher(fresh, server_id).refresh()
-    closed = by_page()[fresh_key]
-    assert closed["restarting"] is False
-    assert closed["url"] == fresh_url
-    assert closed["on_user"] is None
+    refreshed = by_page()[fresh_key]
+    assert refreshed["restarting"] is False
+    assert refreshed["url"] == fresh_url
+    assert refreshed["on_user"] == 0
 
     # 3. Unclaimed persistent page stays listed while restarting (row kept until
     # done), and drops out once a failed start lets the lock go.

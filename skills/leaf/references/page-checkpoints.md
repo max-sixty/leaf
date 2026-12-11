@@ -72,8 +72,8 @@ obligations and standing reports (an unstamped page can close directly), then ru
 leaf page close <page>
 ```
 
-`page close` ends the agent's side of the page (refusing while unread updates, worker
-reports, page errors, owed answers, or open to-dos remain, and settling no obligations),
-removes it from the watch, and stops the watcher when no watched pages remain — without
-stopping the server or deleting the page (`serving-pages.md`, "Page lifetime"). Leave a
-persistent page open when only one session's work on it finishes.
+`page close` drops this session's claim without deleting the page's files. It refuses
+while unread updates, worker reports, page errors, owed answers, or open to-dos remain,
+and settles no obligation. A session-lifetime server stops once no session holds its
+page; a persistent server keeps serving it with no session connected
+(`serving-pages.md`, "Page lifetime").

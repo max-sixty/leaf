@@ -1323,35 +1323,6 @@ def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
     assert state["activity"]["detail"] == "Drafting the second plan"
 
 
-def test_work_taken_in_hand_reopens_an_idle_page(page_dir):
-    """`idle` says the agent is done with the page, so every watcher stands down; a
-    start after it says the agent is back. The page reads waiting from that start
-    on, with no declaration written for it, since one would put the start down."""
-    publish(page_dir)
-    written(leaf("page", "close", page_dir))
-    assert state_json(page_dir)["status"]["state"] == "closed"
-    comment = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "One more."},
-    )
-
-    start = written(
-        leaf(
-            "task",
-            "status",
-            page_dir,
-            comment["id"],
-            "running",
-            "--text",
-            "Looking again",
-        )
-    )
-    assert events_model.read_events(page_dir)[-1]["id"] == start["id"]
-    state = state_json(page_dir)
-    assert (state["status"]["state"], state["status"]["ts"]) == ("open", start["ts"])
-    assert state["activity"]["detail"] == "Looking again"
-
-
 def test_idle_refuses_over_an_open_todo(page_dir):
     """Closing the page discharges no to-do: idle names each open one and how to end
     it, and goes through once they have ended."""
@@ -2065,7 +2036,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
     before_pickup = before_state["activity"]
     acknowledgments = before_state["workflows"]
     assert any(receipt["input"] == answer["id"] for receipt in acknowledgments)
-    assert before_pickup["presence"] == "away"
+    assert before_pickup["presence"] == "gone"
     assert before_pickup["counts"] == {
         "running": 0,
         "waiting": 0,

@@ -374,7 +374,7 @@ def build() -> dict:
 # a start's line stays current for (`activity.WORKING_GRACE`).
 HELD = {
     **UNCLAIMED,
-    "status": {"state": "open", "ts": NOW},
+    "status": {"ts": NOW},
     "listening": True,
     "session_alive": True,
     "claim_session": "served-records",

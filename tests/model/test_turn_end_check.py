@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, claim_page
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import carrier as carrier_model
@@ -20,6 +20,8 @@ from leaf.commands import tasks as tasks_model
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
+from leaf.pages import hosting as hosting_model
+from leaf.pages import vendoring as vendoring_model
 from leaf.records.revisioning import activate_source
 from leaf.source.registry.kernel import title_limit
 
@@ -1304,18 +1306,10 @@ def test_a_fenced_answer_is_read():
 def test_closed_pages_are_omitted_from_the_turn_end_check_and_receive_no_writes(
     claimed, tmp_path, capsys
 ):
-    """A page the session closed stays claimed so its server can keep serving it,
-    but the turn-end check neither reads its text into the fork nor writes asks
-    or diagnostics to it."""
-    from interact_support import claim_page
-
-    from leaf.pages import vendoring as vendoring_model
-
+    """Closing a page drops its claim so the turn-end check neither reads its
+    text into the fork nor writes asks or diagnostics to it."""
     hook(capsys, "UserPromptSubmit")
-    events_model.append_event(
-        claimed,
-        {"kind": "status", "author": "agent", "state": "closed", "attention": False},
-    )
+    hosting_model.cmd_close(claimed)
     assert hooks_model.cmd_fork({"session_id": "s1", "turn_end": True}) is None
 
     sibling = tmp_path / "open-sibling"

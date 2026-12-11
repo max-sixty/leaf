@@ -1057,13 +1057,11 @@ def append_all_admitted(
     return [append_admitted(page, event, view=view)[0] for event in events]
 
 
-def set_status(page: OpenTransaction, state: str) -> dict:
-    """Append the page's `open` or `closed` declaration, a `status` event in the
-    posting session's voice that `activity.declaration` reads, and return the record.
+def set_status(page: OpenTransaction) -> dict:
+    """Append a `status` declaration in the posting session's voice that
+    `activity.declaration` reads, and return the record.
 
     The work the agent has in hand is no status: it is the log's `start` events, and
     a declaration puts every start before it down (`todos.item_starts`)."""
-    record, _ = append_admitted(
-        page, {"kind": "status", "author": "agent", "state": state}
-    )
+    record, _ = append_admitted(page, {"kind": "status", "author": "agent"})
     return record

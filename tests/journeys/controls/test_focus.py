@@ -12,38 +12,61 @@ from leaf.source.render_checks import rendered
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
+def _tab_stops_on_diff_code(page, diff):
+    """Whether Tab, pressed once round the page's whole sequence, lands on the code box
+    `diff` draws: the reach the browser gives an overflowing scroller natively."""
+    page.evaluate("document.activeElement?.blur()")
+    page.evaluate("window.tabStops = new Map()")
+    first, landed = None, False
+    for _ in range(200):
+        page.keyboard.press("Tab")
+        stop = page.evaluate(
+            """(diff) => {
+            const at = document.activeElement;
+            if (!at || at === document.body) return null;
+            const seen = window.tabStops;
+            if (!seen.has(at)) seen.set(at, seen.size);
+            return { id: seen.get(at),
+                     code: at.matches(`#${diff} code[data-code]`) };
+        }""",
+            diff,
+        )
+        if stop is None:
+            continue
+        if stop["id"] == first:
+            return landed
+        first = stop["id"] if first is None else first
+        landed = landed or stop["code"]
+    raise AssertionError("Tab never came round the page")
+
+
 def test_a_scroll_box_a_diff_draws_takes_the_keyboard(browser, serve):
     """Anything a mouse can scroll, a keyboard can reach — including the code box a
     diff draws, which has no tab stop of its own, and unlike a board no control inside
-    to borrow one from. The axe sweep says so too, and only while some example's diff
-    happens to carry a line this long; this is the same rule asked of the widget rather
-    than of the corpus."""
+    to borrow one from. The browser makes an overflowing scroller a Tab stop natively,
+    so this asks that Tab arrive there, and that a diff that fits takes no stop."""
     page = open_page(browser, serve(WIDE_DIFF_PAGE))
     resized(page, 420, 900)
-    measured = page.locator("#wide-diff").evaluate(
-        """(d) => {
-        const viewport = d.querySelector('code[data-code]');
-        return { scrolls: Math.round(viewport.scrollWidth - viewport.clientWidth),
-                 tab: viewport.tabIndex };
-    }"""
+    scrolls = page.locator("#wide-diff code[data-code]").evaluate(
+        "(viewport) => Math.round(viewport.scrollWidth - viewport.clientWidth)"
     )
     # The reach, then that there was anything to reach: a diff narrow enough to fit
     # takes no tab stop and is right not to, which would pass the first assertion
     # while saying nothing about the rule.
-    assert measured["scrolls"] > 0, "this diff fits, so it proves nothing"
-    assert measured["tab"] == 0, "a diff that scrolls is unreachable from the keyboard"
+    assert scrolls > 0, "this diff fits, so it proves nothing"
+    assert _tab_stops_on_diff_code(page, "wide-diff"), (
+        "a diff that scrolls is unreachable from the keyboard"
+    )
     page.close()
 
     page = open_page(browser, serve(DIFF_PAGE))
     resized(page, 1200, 900)
     fitted = page.locator("#patch").evaluate(
-        """(d) => [...d.querySelectorAll('code[data-code]')].map(viewport => ({
-          scrolls: Math.round(viewport.scrollWidth - viewport.clientWidth),
-          tab: viewport.tabIndex,
-        }))"""
+        """(d) => [...d.querySelectorAll('code[data-code]')].map(viewport =>
+          Math.round(viewport.scrollWidth - viewport.clientWidth))"""
     )
-    assert fitted and all(item["scrolls"] == 0 for item in fitted), fitted
-    assert all(item["tab"] == -1 for item in fitted), (
+    assert fitted and all(item == 0 for item in fitted), fitted
+    assert not _tab_stops_on_diff_code(page, "patch"), (
         "a diff that fits added a keyboard stop with nowhere to scroll"
     )
 

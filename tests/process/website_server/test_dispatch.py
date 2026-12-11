@@ -686,7 +686,7 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
             page.take_claim(
                 website_server.website_harness("hosted-thread", os.getpid())
             )
-            set_status(page, "open")
+            set_status(page)
         winner["epoch"] = session_record("hosted-thread")
         winner["status"] = declared(page_dir)
 

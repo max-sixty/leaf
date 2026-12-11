@@ -191,7 +191,6 @@ const seqPart = selectPart(
   (root) => root.authoritative?.browser.basis.through_seq ?? null,
 );
 const readingPart = selectPart((root) => root.authoritative?.reading ?? null);
-const eventsPart = selectPart((root) => root.authoritative?.events ?? []);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
@@ -213,7 +212,6 @@ export const runtimeAtoms = Object.freeze({
   data: dataPart.atom,
   seq: seqPart.atom,
   reading: readingPart.atom,
-  events: eventsPart.atom,
 });
 
 // Whether a host capability, such as a bound file, a connection or the model, can
@@ -291,10 +289,5 @@ export const runtime = {
   // The gestures that can still be taken back, newest first; empty between versions.
   get undo() {
     return readAtom(runtimeAtoms.undo);
-  },
-  // The log as the adopted reading holds it; an event carrying an `attempt` is the
-  // receipt of the gesture that sent it.
-  get events() {
-    return readAtom(runtimeAtoms.events);
   },
 };

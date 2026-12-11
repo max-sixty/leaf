@@ -138,7 +138,9 @@ class _PageContext:
     errors: list
     registry: dict
     declarations: dict
-    state: dict
+    # The page's log as logged (`GET /api/events`), which the state answer holds only
+    # the part of a tab reads.
+    log: list
     markup: str
     here: int
     replayed: bool
@@ -160,7 +162,7 @@ def _retired_holders(context: _PageContext) -> list[dict]:
         return []
     reading = page_reading(
         SourceReading(SourceDocument(context.markup), context.registry),
-        context.state["events"],
+        context.log,
         context.here,
     )
     outcomes = retirement_outcomes(reading.projection.actions)

@@ -54,7 +54,7 @@ def test_only_serving_or_claiming_a_page_puts_the_session_under_the_guard(
 from interact_support import (
     _interaction_prompt_evidence,
     adapter_lease,
-    declare_idle,
+    drop_claim,
     receive_through,
     yaml_document,
 )
@@ -141,5 +141,5 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         {"parent": comment["id"], "responds": comment["id"]},
         "so it does",
     )
-    declare_idle(page)
+    drop_claim(page)
     assert hook() is None

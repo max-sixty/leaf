@@ -9,7 +9,7 @@
    destination, and the refusal's notice names that address, for every gesture the
    refusal took down (`keepRefusedWords`).
 
-   An editor's Discard (and a message rewrite's Escape) throws its changed words away
+   An editor's Discard throws its changed words away
    (`discardDraft`): the draft settles in every tab, as Cancel settles it, and the words
    go to the page's undo, which keeps them as a gesture ⌘Z takes back (records/undo.js,
    `keepDiscard`) and gives them back here (`giveBackWords`).

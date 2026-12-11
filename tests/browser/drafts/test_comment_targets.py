@@ -515,7 +515,7 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     write(rewrite, "Rewritten opening comment.")
     expect(drafts).to_have_count(1)
     expect(p41.locator(".lf-margin-face:visible")).to_have_count(1)
-    page.keyboard.press("Escape")
+    page.locator(".lf-margin-preview").get_by_role("button", name="Discard").click()
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")

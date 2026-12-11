@@ -230,8 +230,6 @@ NAMED = (
         "controlContributions faces placements commandScopes claimArrivals "
         "controlArrivals",
     ),
-    # Markdown as data.
-    ("lib/markdown.ts", "paintMarkdown markdownReady"),
     # Remaining chrome shells.
     ("records/media.ts", "loading showing preparing requested"),
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),

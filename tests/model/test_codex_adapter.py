@@ -34,7 +34,6 @@ from interact_support import (
     append_command,
     codex_records,
     declare_work,
-    declared,
     delivered,
     delivered_ref,
     fresh_imports,
@@ -753,7 +752,6 @@ def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
 
     assert acknowledged_through(page_dir) == 0
     assert service_model.page_claim(page_dir) == successor
-    assert declared(page_dir)["state"] == "open"
     pickups = [
         event
         for event in events_model.read_events(page_dir)

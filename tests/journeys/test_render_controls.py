@@ -14,7 +14,6 @@ from browser.threads import open_panel_thread
 from browser_sources import browser_function
 from interact_support import (
     append_carried_log_record,
-    declare,
     record_claim,
     wait_for,
 )
@@ -1097,7 +1096,7 @@ def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
         "focusedLeaf === document.activeElement && focusedLeaf.isConnected"
     )
 
-    declare(other_dir, "closed")
+    hosting_model.cmd_stop(other_dir)
     expect(rows).to_have_count(2)
     expect(rows.nth(1).locator(".lf-fp-label")).to_have_text("Middle leaf")
     assert page.locator(LEAVES).evaluate(
@@ -1981,18 +1980,18 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         expect(
             frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
         ).to_be_visible()
-    first_state = first.locator("body").evaluate(
-        "new URL('api/state', document.baseURI).href"
+    first_log = first.locator("body").evaluate(
+        "new URL('api/events', document.baseURI).href"
     )
     first.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     wait_for(
-        lambda: [e["kind"] for e in page.request.get(first_state).json()["events"]],
+        lambda: [e["kind"] for e in page.request.get(first_log).json()],
         lambda kinds: "resolve" in kinds,
         failure="the first sample's Resolve never reached its own log",
     )
     other_events = page.request.get(
-        other.locator("body").evaluate("new URL('api/state', document.baseURI).href")
-    ).json()["events"]
+        other.locator("body").evaluate("new URL('api/events', document.baseURI).href")
+    ).json()
     assert [event["kind"] for event in other_events if event["kind"] != "read"] == [
         "comment",
         "reply",
@@ -2003,14 +2002,14 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
     ).click()
     expect(page.locator("#arrivals")).to_have_text("3")
     expect(first.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
-    state = page.request.get(
-        first.locator("body").evaluate("new URL('api/state', document.baseURI).href")
+    log = page.request.get(
+        first.locator("body").evaluate("new URL('api/events', document.baseURI).href")
     ).json()
-    assert [event["kind"] for event in state["events"] if event["kind"] != "read"] == [
+    assert [event["kind"] for event in log if event["kind"] != "read"] == [
         "comment",
         "reply",
     ]
-    assert state["events"][1]["parent"] == "question"
+    assert log[1]["parent"] == "question"
     assert events_model.read_events(serve.page_dir) == parent_before
 
 
@@ -2133,8 +2132,8 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
     assert (
         page.request.get(
-            other.evaluate("new URL('api/state', document.baseURI).href")
-        ).json()["events"]
+            other.evaluate("new URL('api/events', document.baseURI).href")
+        ).json()
         == []
     )
     assert events_model.read_events(serve.page_dir) == parent_before

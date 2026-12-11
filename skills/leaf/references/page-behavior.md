@@ -4,9 +4,10 @@ Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/
 or from an external `http(s)://` URL. Leaf mounts the page's body from
 `<template id="lf-source">` into one Effect UI tree, then runs every authored script once
 in document order inside `<head>` after first commit. `document.write` is a no-op,
-scripts see the mounted body, `DOMContentLoaded` and `load` listeners fire right after
-scripts run, and inline HTML handlers like `onload` can race definitions (attach
-listeners from script instead).
+scripts see the mounted body, and inline HTML handlers like `onload` can race
+definitions (attach listeners from script instead). A script runs after the document
+has parsed, so one that waits for `DOMContentLoaded` or `load` checks
+`document.readyState` first, as on any page.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or

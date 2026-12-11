@@ -62,6 +62,7 @@ import {
 import { afterDraw } from "../readings/effect-root.js";
 import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush, type SeatFlushHook } from "../readings/seat.js";
+import { clearHighlights } from "../readings/syntax.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -999,6 +1000,7 @@ const SeatHostMount = Mount.makeStream(
               producer?.release();
               producer = null;
               stopOwner();
+              clearHighlights(activeHost);
             }),
         );
 

@@ -57,7 +57,6 @@ const story = (run, kept) =>
       ...(kept && { kept }),
     });
     steps.shared(StoryAges, {});
-    steps.resolve(steps.pending[0].command, { _tag: "LoadedMarkdown", ready: true });
     run(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -187,14 +186,6 @@ test("a feed whose source empties reports the empty draw", async () => {
   /** @type {(number | null)[]} */
   const reported = [];
   let heard = () => {};
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  const announced = new Promise((resolve) => {
-    container.addEventListener("pending-task", resolve, { once: true });
-  });
-  container.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
   const tree = mountTree(container, walkSource(tpl.content));
   const feed = /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
   assert.ok(feed);
@@ -223,10 +214,7 @@ test("a feed whose source empties reports the empty draw", async () => {
       heard = check;
     });
   try {
-    // The feed's first draw, of no value, announces the work it starts, and that work
-    // is in before a value arrives.
-    await announced;
-    await Promise.all(pending);
+    // The feed's first draw, of no value, is in before a value arrives.
     await afterDraw(() => {});
     const populated = reports(value.items.length);
     await setFeedData(value);

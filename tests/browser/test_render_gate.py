@@ -4630,23 +4630,42 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
     """
     page = open_page(browser, serve(CODE_FAULT_PAGE))
     population = page.evaluate(
-        """() => ({
-          document: [...new Set([...document.querySelectorAll('[data-lf-syn]')]
-            .map(span => span.style.color))].sort(),
-          diff: [...new Set([...document.querySelector('#code-diff')
-            .querySelectorAll('[data-lf-syn]')].map(span => span.style.color))].sort(),
-          comment: getComputedStyle(document.querySelector('#snippet [data-lf-syn]')).fontStyle,
-          names: ['#snippet', '#snippet-faint-name'].map(selector => {
-            const block = document.querySelector(selector);
-            const token = [...block.querySelectorAll('[data-lf-syn]')]
-              .find(span => span.textContent === 'ceiling');
-            return {style: token.style.cssText, ink: getComputedStyle(token).color,
-              background: getComputedStyle(block).backgroundColor};
-          }),
-        })"""
+        """() => {
+          const highlightVars = (root) => {
+            const vars = new Set();
+            for (const [name, highlight] of CSS.highlights) {
+              if (!name.startsWith('lf-syntax-')) continue;
+              for (const range of highlight)
+                if (root.contains(range.startContainer))
+                  vars.add(`var(--lf-${name.slice('lf-syntax-'.length)})`);
+            }
+            return [...vars].sort();
+          };
+          const snippetComment = document.querySelector('#code-diff [data-lf-syn][style*="syn-comment"]');
+          return {
+            document: highlightVars(document.querySelector('#snippet')),
+            documentSpans: document.querySelectorAll('#snippet [data-lf-syn]').length,
+            diff: [...new Set([...document.querySelector('#code-diff')
+              .querySelectorAll('[data-lf-syn]')].map(span => span.style.color))].sort(),
+            comment: getComputedStyle(snippetComment).fontStyle,
+            names: ['#snippet', '#snippet-faint-name'].map(selector => {
+              const block = document.querySelector(selector);
+              const range = [...CSS.highlights.get('lf-syntax-syn-name')]
+                .find(r => block.contains(r.startContainer)
+                  && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'ceiling');
+              const holder = range.startContainer.parentElement;
+              return {
+                style: 'color: var(--lf-syn-name);',
+                ink: getComputedStyle(holder, '::highlight(lf-syntax-syn-name)').color,
+                background: getComputedStyle(block).backgroundColor,
+              };
+            }),
+          };
+        }"""
     )
     syntax = unread_syntax(page)
     page.close()
+    assert population["documentSpans"] == 0, population
     assert {
         "var(--lf-syn-comment)",
         "var(--lf-syn-keyword)",
@@ -4675,10 +4694,18 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
 
     page = open_page(browser, serve(CODE_CONTROL_PAGE))
     population = page.evaluate(
-        """() => ({
-          document: document.querySelectorAll('[data-lf-syn]').length,
-          diff: document.querySelectorAll('#default-diff [data-lf-syn]').length,
-        })"""
+        """() => {
+          const snippet = document.querySelector('#snippet');
+          let docTokens = 0;
+          for (const [name, highlight] of CSS.highlights)
+            if (name.startsWith('lf-syntax-'))
+              for (const range of highlight)
+                if (snippet.contains(range.startContainer)) docTokens++;
+          return {
+            document: docTokens,
+            diff: document.querySelectorAll('#default-diff [data-lf-syn]').length,
+          };
+        }"""
     )
     assert population["document"] > 0 and population["diff"] > 0, population
     assert unread_syntax(page) == []

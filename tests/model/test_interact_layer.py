@@ -183,6 +183,7 @@ def test_agent_interaction_command_help(regtest):
         "delivery ack",
         "page state",
         "page claim",
+        "page release",
         "server start",
         "thread summarize",
         "page close",

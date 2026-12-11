@@ -12,7 +12,7 @@ import pytest
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    declare_idle,
+    declare_open,
     declare_work,
     record_claim,
     working,
@@ -3452,7 +3452,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     page.mouse.click(5, 5)
     expect(field(page)).to_have_attribute("placeholder", status)
     sheen(True)
-    declare_idle(serve.page_dir)
+    declare_open(serve.page_dir)
     told(page)
     expect(field(page)).not_to_have_attribute("placeholder", status)
     sheen(False)
@@ -3480,7 +3480,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
 
     page.route("**/api/state*", lambda route: route.fulfill(status=401, body="{}"))
-    declare_idle(serve.page_dir)
+    declare_open(serve.page_dir)
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile("^This tab lost access")
@@ -6679,11 +6679,6 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
     room. An item's source marker shows instead while the caret touches it, and its
     words stay where they stood."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
-    # The renderer the draft is read by loads lazily, and its arrival redraws a field
-    # already holding words; load it first, so the list is drawn as it is typed.
-    page.evaluate(
-        "async () => (await import('/runtime/lib/markdown.js')).loadMarkdown()"
-    )
     field(page).click()
     # The first item wraps to two lines both in the field and in the sent message's
     # wider column, so the two hold the same lines.

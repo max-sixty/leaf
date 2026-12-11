@@ -66,11 +66,10 @@ const AS_TYPED = {
 };
 
 test("the field draws each construct its message or body renders, or keeps one listed as typed", async () => {
-  const module = await import("/vendor/markdown-it.esm.js");
   const gaps = [];
   const listed = new Set();
   for (const message of [true, false]) {
-    const markdown = makeMarkdown(module, message);
+    const markdown = makeMarkdown(message);
     // The exceptions for markup and typography rest on these.
     assert.equal(markdown.options.html, false);
     assert.equal(markdown.options.typographer, false);

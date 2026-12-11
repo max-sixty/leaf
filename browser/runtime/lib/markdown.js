@@ -5,21 +5,20 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string;
-   `inlineMarkdownFragment` and `markdownFileFragment` return a fragment and
-   `paintMarkdown` writes into an element. Each is safe for any source, since it shows a
-   tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps raw HTML,
-   and `markdownFileFragment`, which keeps a file's HTML but its script. A destination the reading
-   doesn't admit leaves its words and no link. The caller passes `links`
-   (`MarkdownLinks`), which say how to write each link and picture the reading admits:
-   `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`, from
-   `/runtime/widget-api.js`.
+   A renderer returns an HTML string, which a view draws as the page's Source data
+   (records/page-markdown.js, `markdownSource`), and `inlineMarkdownFragment` and
+   `markdownFileFragment` return a fragment. Each is safe for any source, since it
+   shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
+   raw HTML, and `markdownFileFragment`, which keeps a file's HTML but its script. A
+   destination the reading doesn't admit leaves its words and no link. The caller passes
+   `links` (`MarkdownLinks`), which say how to write each link and picture the reading
+   admits: `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`,
+   from `/runtime/widget-api.js`.
 
-   The parser stays lazy, since most pages hold no Markdown supplied at runtime. Until
-   it loads, each renderer returns the escaped source; `loadMarkdown()` resolves once it
-   has, and `markdownReady()` says whether it has, so a widget showing changing prose
-   paints again then. */
+   The parser loads with this module, so every reading is a function of its source,
+   ready the first time a view draws it. */
 import { alignText } from "./text-alignment.js";
+import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 
 
 
@@ -68,18 +67,6 @@ import { alignText } from "./text-alignment.js";
 const escapeHtml = (text        ) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const escapedSource = (text        ) => escapeHtml(text);
-let render                                                                   =
-  escapedSource;
-let renderInline                                                                   =
-  escapedSource;
-let renderAuthored                                                 = escapedSource;
-let renderFile                                    = async (text) => escapedSource(text);
-let tokenize
-
-         = null;
-let ready                           ;
-
 // `message` picks the reading. A message keeps each line break its writer typed, and
 // reads neither a line's leading spaces as code nor a `---` under a line as a heading's
 // underline, since a person typing a message rarely means either; a fence is a
@@ -88,13 +75,13 @@ let ready                           ;
 // Markdown file reads as CommonMark and GitHub
 // render a file: a soft line break is a space, since a file's lines wrap for its editor
 // rather than its reader, four spaces after a blank line open code, and a line of `=`
-// or `-` underlines a heading. A Markdown body (`paintMarkdown`), such as a draft,
-// reads as a file.
+// or `-` underlines a heading. A Markdown body (records/page-markdown.js,
+// `markdownSource`), such as a draft, reads as a file.
 export const renderMarkdown = (
   text        ,
   links               ,
   message          = true,
-) => render(text, links, message);
+) => dialect(message).render(text, { links });
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
 // so it is for markup its caller has already checked. Every other reading shows a tag
@@ -104,7 +91,7 @@ export const renderMarkdown = (
 // and a `<code>` holding its words as written, since no author knows either rule from
 // Markdown.
 export const renderAuthoredMarkdown = (text        , links               ) =>
-  renderAuthored(text, links);
+  (authored ??= makeMarkdown(true, true)).render(text, { links });
 // A Markdown file with the HTML its author wrote, so a README's folds, pictures, styles
 // and centred headers draw. DOMPurify's defaults take out what would run script, which
 // would act as the user on the page, and elements HTML doesn't define, such as Leaf's
@@ -123,8 +110,14 @@ export async function markdownFileFragment(
   text        ,
   links               ,
 )                            {
+  const parser = (fileHtml ??= makeMarkdown(false, true));
+  const env = { links: {} };
+  const tokens = parser.parse(text, env);
+  const markup = parser.renderer.render(tokens, parser.options, env);
   const parsed = document.createElement("template");
-  parsed.innerHTML = await renderFile(text);
+  parsed.innerHTML = tokens.some(holdsHtml)
+    ? (await sanitizer()).sanitize(markup, { ALLOW_DATA_ATTR: false })
+    : markup;
   for (const link of parsed.content.querySelectorAll("a[href]")) {
     const children                                        = [];
     for (const node of link.childNodes) {
@@ -151,9 +144,8 @@ export async function markdownFileFragment(
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
-// text: an excerpt, a label, a passage. Until the parser lands they are the source.
-// With `imageAlt`, an image counts as the words its control is named by, its alt text,
-// else Image.
+// text: an excerpt, a label, a passage. With `imageAlt`, an image counts as the words
+// its control is named by, its alt text, else Image.
 export function renderedWords(html        , imageAlt          = false) {
   const parsed = document.createElement("template");
   parsed.innerHTML = html;
@@ -182,7 +174,7 @@ export const renderInlineMarkdown = (
   text        ,
   links               ,
   message          = true,
-) => renderInline(text, links, message);
+) => dialect(message).renderInline(text, { links });
 // Passage readings recognize the fragment's semantic <br> as visible separation.
 export function inlineMarkdownFragment(
   text        ,
@@ -192,23 +184,6 @@ export function inlineMarkdownFragment(
   const parsed = document.createElement("template");
   parsed.innerHTML = renderInlineMarkdown(text, links, message);
   return parsed.content;
-}
-
-// Keep the exact source on its reading surface, as `data-lf-source-words`, so a click
-// on the rendering finds its place in the source (`markdownSourceOffset`). Passage
-// capture reads the rendered children; revision
-// comparison reads source, so formatting never becomes state. An element stamped with
-// this source already holds its rendering and is left as it is; a paint before the
-// parser loads leaves the element unstamped, so the next paint renders. The body reads
-// as a Markdown file (`renderMarkdown`), matching file-side passage reading
-// (`leaf.source.passages.markdown_markup`) and the field editing it in place
-// (annotations/composing/field-editor-reading.js, `read`).
-export function paintMarkdown(element         , source        , links               ) {
-  if (element.getAttribute("data-lf-source-words") === source) return;
-  const markup = renderMarkdown(source, links, false);
-  if (markdownReady()) element.setAttribute("data-lf-source-words", source);
-  else element.removeAttribute("data-lf-source-words");
-  if (element.innerHTML !== markup) element.innerHTML = markup;
 }
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -342,7 +317,6 @@ export function placedMarkdownTokens(
   html          = false,
 )                {
   const tokens = markdownTokens(source, message, html);
-  if (!tokens) return [];
   const starts = [0];
   for (let at = 0; at < source.length; at++) {
     if (source[at] === "\r" && source[at + 1] === "\n") at++;
@@ -367,7 +341,7 @@ export function placedMarkdownTokens(
     const to = map ? parserItem(starts, map[1]) : source.length;
     if (!isPositionedInline(token)) {
       // Every block the parser maps is placed: an opening, a block it emits whole,
-      // and a link's definition, which the field's parser keeps (`tokenize`).
+      // and a link's definition, which the field's parser keeps (`markdownTokens`).
       const placed                     = token.map
         ? {
             token,
@@ -478,7 +452,7 @@ export function placedMarkdownTokens(
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
 // holds the rendering of `source`, read as a Markdown file, and `html` says which
 // rendering: one that keeps the file's HTML (`markdownFileFragment`), or one that shows
-// its tags as words (`paintMarkdown`). Placement parses the source as that rendering
+// its tags as words (`renderMarkdown`). Placement parses the source as that rendering
 // did, so the HTML's words, and the Markdown it wraps, stand in the order drawn.
 export function markdownSourceOffset(
   body             ,
@@ -625,11 +599,6 @@ function lineAfter(source        , at        ) {
   return ending.exec(source) ? ending.lastIndex : source.length;
 }
 
-// Whether a rendering taken now is the parser's or the escaped source location in for
-// it. A caller that keeps what it painted needs to know which it kept, so the words can
-// be given their Markdown once the import lands.
-export const markdownReady = () => render !== escapedSource;
-
 const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 function admittedUrl(href                        ) {
@@ -652,8 +621,19 @@ function renderedElement(markup        , tag        ) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const markdownTokens = (text        , message         , html         ) =>
-  tokenize?.(text, message, html) ?? null;
+const positioned                          = new Map();
+function markdownTokens(text        , message         , html         ) {
+  let parser = positioned.get(`${message} ${html}`);
+  if (!parser) {
+    parser = makeMarkdown(message, html);
+    // The field reads the lines a link's definition stands on from the block the
+    // parser reads it as, before it drops the definitions from its tokens.
+    parser.core.ruler.disable("strip_references");
+    sourcePositions(parser);
+    positioned.set(`${message} ${html}`, parser);
+  }
+  return parser.parse(text, {});
+}
 
 // Source spans are recorded where the parser consumes them, before its presentation
 // passes join text tokens or recognize bare links. No second Markdown grammar lives
@@ -949,7 +929,7 @@ const sanitizer = () =>
   (purifier ??= import("/vendor/purify.esm.js").then(
     ({ DOMPurify }) => DOMPurify,
     (error) => {
-      // A later draw tries again, as a failed parser load does (`loadMarkdown`).
+      // A later draw tries again.
       purifier = undefined;
       throw error;
     },
@@ -962,16 +942,12 @@ const holdsHtml = (token             )          =>
 
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`), which
 // passages.py reads the same (`markdown_dialect`).
-export function makeMarkdown(
-  module                                             ,
-  message         ,
-  html          = false,
-) {
-  const markdown = new module.MarkdownIt({
+export function makeMarkdown(message         , html          = false) {
+  const markdown = new Parser({
     html,
     breaks: message,
     linkify: true,
-  }).use(module.taskLists, { enabled: false });
+  }).use(taskLists, { enabled: false });
   if (message) {
     markdown.disable(["lheading", "code"]);
     // CommonMark takes all of a fence's opening line as its info string and shows none
@@ -1145,49 +1121,12 @@ export function makeMarkdown(
   return markdown;
 }
 
-export function loadMarkdown(onError                                    = null) {
-  const attempt = (ready ??= import("/vendor/markdown-it.esm.js").then((module) => {
-    const markdown = makeMarkdown(module, true);
-    let file                        ;
-    const dialect = (message                     ) =>
-      message ? markdown : (file ??= makeMarkdown(module, false));
-    render = (text, links, message) => dialect(message).render(text, { links });
-    renderInline = (text, links, message) =>
-      dialect(message).renderInline(text, { links });
-    let authored                        ;
-    renderAuthored = (text, links) =>
-      (authored ??= makeMarkdown(module, true, true)).render(text, { links });
-    let fileHtml                        ;
-    renderFile = async (text) => {
-      const parser = (fileHtml ??= makeMarkdown(module, false, true));
-      const env = { links: {} };
-      const tokens = parser.parse(text, env);
-      const markup = parser.renderer.render(tokens, parser.options, env);
-      return tokens.some(holdsHtml)
-        ? (await sanitizer()).sanitize(markup, { ALLOW_DATA_ATTR: false })
-        : markup;
-    };
-    const positioned                          = new Map();
-    tokenize = (text, message, html) => {
-      let parser = positioned.get(`${message} ${html}`);
-      if (!parser) {
-        parser = makeMarkdown(module, message, html);
-        // The field reads the lines a link's definition stands on from the block the
-        // parser reads it as, before it drops the definitions from its tokens.
-        parser.core.ruler.disable("strip_references");
-        sourcePositions(parser);
-        positioned.set(`${message} ${html}`, parser);
-      }
-      return parser.parse(text, {});
-    };
-  }));
-  return attempt
-    .then(() => true)
-    .catch((error) => {
-      // A transient resource failure can recover on a later state read. Until then the
-      // renderer remains the escaped source, which preserves every supplied word.
-      if (ready === attempt) ready = undefined;
-      onError?.(error);
-      return false;
-    });
-}
+// The parsers, each made as a reading first asks for it.
+let messageParser                        ;
+let fileParser                        ;
+let authored                        ;
+let fileHtml                        ;
+const dialect = (message         ) =>
+  message
+    ? (messageParser ??= makeMarkdown(true))
+    : (fileParser ??= makeMarkdown(false));

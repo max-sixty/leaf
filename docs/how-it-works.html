@@ -796,18 +796,18 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
               <section id="page-ending-flow">
                 <h3>Wait for updates or finish</h3>
                 <p id="waiting-flow">
-                  <code>leaf server start ./review</code> activates the source, reopens
-                  a closed page, and leaves it available for feedback. Questions that
-                  need an answer go in thread messages with <code>--obligation</code>,
-                  which puts them in On Me. The harness integration keeps watching after
-                  the turn ends and sends later updates back to the same session.
+                  <code>leaf server start ./review</code> activates the source and
+                  leaves the page available for feedback. Questions that need an answer
+                  go in thread messages with <code>--obligation</code>, which puts them
+                  in On Me. The harness integration keeps watching after the turn ends
+                  and sends later updates back to the same session.
                 </p>
                 <p id="page-ending">
-                  <code>leaf page close ./review</code> marks the page finished and
-                  stops watching it. Leaf refuses it while an update awaits receipt or
-                  an answer, or an agent to-do is open. If the agent ends a turn with a
-                  delivered update unanswered, the Stop hook tells it so (<a
-                    href="#turn-end"
+                  <code>leaf page close ./review</code> drops this session’s claim and
+                  stops watching the page (a session server stops once no session holds
+                  it). Leaf refuses it while an update awaits receipt or an answer, or
+                  an agent to-do is open. If the agent ends a turn with a delivered
+                  update unanswered, the Stop hook tells it so (<a href="#turn-end"
                     >Stop hook checks</a
                   >).
                 </p>
@@ -3432,13 +3432,12 @@ flowchart TD
                 <code>leaf page state</code>, and All pages all read the same result.
               </p>
               <figure id="updates-decision" class="diagram-figure gist">
-                <lf-diagram id="updates-decision-diagram" data-height="914">
+                <lf-diagram id="updates-decision-diagram" data-height="763">
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. A closed page is done, a stopped owner is not on this page, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
-  Idle["Page closed&lt;br/&gt;Status: Done with this page"] --&gt;|otherwise| Owner["Owner stopped&lt;br/&gt;Status: Not on this page right now"]
-  Owner --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  Owner["No live session&lt;br/&gt;Status: Not on this page right now"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Stale["Takes input, start stale&lt;br/&gt;Status: Stopped /&lt;br/&gt;Last checked in"]
   Stale --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
@@ -3551,12 +3550,9 @@ flowchart TD
                   <tr id="updates-reading-unheld">
                     <th scope="row">Not on this page right now</th>
                     <td>
-                      Attached session exited; another session can resume the page.
+                      No session holds the page (its session ended, closed the page, or
+                      never connected); another session can claim it.
                     </td>
-                  </tr>
-                  <tr id="updates-reading-closed">
-                    <th scope="row">Done with this page</th>
-                    <td>The agent ran <code>leaf page close …</code>.</td>
                   </tr>
                 </tbody>
               </table>
@@ -3683,7 +3679,7 @@ flowchart TD
                   </tr>
                   <tr>
                     <th scope="row">Page close</th>
-                    <td>Clears starts and marks <em>Done with this page</em></td>
+                    <td>Drops this session’s claim; stops a session server</td>
                     <td><code>leaf page close</code></td>
                   </tr>
                   <tr>
@@ -3731,10 +3727,10 @@ flowchart TD
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">
-                    <strong><code>leaf page close …</code></strong> Marks the page
-                    <em>Done with this page</em> (<a href="#page-ending-flow"
+                    <strong><code>leaf page close …</code></strong> Drops this session’s
+                    claim once nothing is owed (<a href="#page-ending-flow"
                       >when Leaf refuses it</a
-                    >).
+                    >), stopping a session server.
                   </li>
                   <li id="updates-written-reply">
                     <strong><code>leaf thread reply &lt;answer.ref&gt;</code></strong>

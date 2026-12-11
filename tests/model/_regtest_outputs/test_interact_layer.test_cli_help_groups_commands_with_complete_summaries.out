@@ -85,7 +85,7 @@ Options:
 Commands:
   check         Check the mutable page source.
   claim         Connect a page to this session.
-  close         Finish a page and stop watching for feedback.
+  close         Finish a page and drop this session's claim.
   events        Print the event log as JSON lines.
   export        Export a stamped version or current draft to one HTML file.
   init          Create a page directory or change its packages.
@@ -95,6 +95,7 @@ Commands:
   list          List this machine's pages and who holds each.
   media         Add images, video, or audio and print their page paths.
   picture       Picture a drawing comment as the user saw it.
+  release       Drop this session's claim on a page.
   report        Report a state change onto a page widget, as a worker.
   stamp         Stamp the current source as the next version.
   state         Print where the page, a thread, or a widget stands.

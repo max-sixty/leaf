@@ -17,6 +17,7 @@ from interact_support import (
     page_state,
     publish,
     response_reference,
+    served_thread,
 )
 from model.test_interact_product import PAGE_FIXTURES
 
@@ -312,6 +313,11 @@ def test_the_wire_ships_a_message_as_logged(page_dir):
         ],
     )
     assert result.exit_code == 0, result.output
-    wire = {e["kind"]: e for e in page_state(page_dir)["events"]}
-    assert wire["comment"]["text"] == "two things:\n\n- one\n- **two**"
-    assert wire["reply"]["text"].startswith("Fixed in `poll()`.\n\n<lf-diagram")
+    state = page_state(page_dir)
+    [thread] = served_thread(state["browser"])["threads"]
+    comment, reply = thread["msgs"]
+    assert comment["text"] == "two things:\n\n- one\n- **two**"
+    assert reply["text"].startswith("Fixed in `poll()`.\n\n<lf-diagram")
+    assert {event["id"] for event in state["events"]}.isdisjoint(
+        {comment["id"], reply["id"]}
+    )

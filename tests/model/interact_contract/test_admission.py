@@ -770,13 +770,13 @@ def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page
             f"{server}/api/event",
             data=json.dumps({"kind": "comment", "revision": 1, "text": "hi"}).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     resolved = json.loads(
         fetch(
             f"{server}/api/event",
             data=json.dumps({"kind": "resolve", "parent": posted["id"]}).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     agent_closed = append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "agent", "parent": posted["id"]}
     )
@@ -804,7 +804,7 @@ def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page
     undone = {"kind": "undo", "undoes": resolved["id"]}
     status, body = fetch(f"{server}/api/event", data=json.dumps(undone).encode())
     assert status == 200, body
-    took_back = json.loads(body)["state"]["events"][-1]
+    took_back = json.loads(body)["event"]
 
     # Once, and never the undo itself: repeated presses walk back through the
     # user's history rather than toggling the last gesture on and off.
@@ -839,13 +839,13 @@ def test_two_concurrent_undos_cannot_both_take_back_one_gesture(
                 {"kind": "comment", "revision": 1, "text": "close this"}
             ).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     target = json.loads(
         fetch(
             f"{server}/api/event",
             data=json.dumps({"kind": "resolve", "parent": comment["id"]}).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
 
     # The old handler validated outside the append transaction. Hold its first
     # validation until the second request states where it is: on that shape both
@@ -965,7 +965,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
                 {"kind": "comment", "revision": 1, "text": "why?"}
             ).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     for bad, says in [
         (
             {"kind": "comment", "revision": 1, "emoji": "ok"},
@@ -1001,7 +1001,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
                 }
             ).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     assert reaction["author"] == "user" and "text" not in reaction
     nod = json.loads(
         fetch(
@@ -1010,7 +1010,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
                 {"kind": "reply", "revision": 1, "parent": root["id"], "emoji": "👍"}
             ).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     assert nod["emoji"] == "👍" and nod["parent"] == root["id"]
 
     # The mark on the thread comes off with one press.
@@ -1056,7 +1056,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
                 }
             ).encode(),
         )[1]
-    )["state"]["events"][-1]
+    )["event"]
     assert mark["parent"] == reaction["id"]
     thread_model.post_reply(page_dir, {"parent": reaction["id"]}, "Which part is long?")
     status, body = fetch(
@@ -1098,7 +1098,7 @@ def test_admission_names_dependencies_and_revendoring_preserves_their_meaning(
         f"{server}/api/event", data=json.dumps(command).encode()
     )
     assert retried_status == 200
-    assert json.loads(retried)["state"]["events"][-1]["id"] == accepted["id"]
+    assert json.loads(retried)["event"]["id"] == accepted["id"]
     assert set(accepted["meaning"]["depends"]) == {"picks", "flag-first"}
     within = passages_model.enclosing_ids(structure_model.SourceDocument(source))
     assert revision is not None

@@ -114,8 +114,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     parent's session, so a worker's start is the main thread's.
     `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
-    start consumer reads either form through `todos.start_reading`. A start on a page
-    declared `closed` reopens it (`activity.declaration`)."""
+    start consumer reads either form through `todos.start_reading`."""
     record, _ = append_admitted(page, start_event(page.claim, item, text, identity))
     return record
 

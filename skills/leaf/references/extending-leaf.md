@@ -152,7 +152,10 @@ flags on drawn elements. Scope native listeners, observers, third-party librarie
 timers in a `Mount` (`Mount.make` / `Mount.makeStream` with `Effect.acquireRelease`).
 Place and decorate authored `Source` children directly with
 `drawSource(h, node, overrides)` (or `drawAuthored(h, children)` when re-entering the
-reading face inside a generated box). Use
+reading face inside a generated box). Draw Markdown the widget holds, such as a body
+record's words, as the page draws a `"markdown"` body with
+`drawSource(h, markdownSource(words, key))`, where `key` prefixes its elements' keys.
+Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a
 failure by dispatching `new ErrorEvent("error")` or calling `failSoft` (`failure.js`);

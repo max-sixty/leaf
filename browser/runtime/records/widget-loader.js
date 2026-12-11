@@ -28,7 +28,6 @@ import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
 import { runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent, watchQuietWords } from "./native-content.js";
-import { loadDeclaredMarkdown } from "./page-markdown.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -41,10 +40,7 @@ const widgetUrl = (tag        ) =>
     : runtimeResource(`/widgets/${tag}.js`);
 
 export async function loadWidgetDependencies(scope       ) {
-  await Promise.all([
-    loadDeclaredMarkdown(scope),
-    ...(widgetImports(scope, registry).shadow ? [loadShadowRules()] : []),
-  ]);
+  if (widgetImports(scope, registry).shadow) await loadShadowRules();
 }
 
 

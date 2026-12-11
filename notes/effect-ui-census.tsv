@@ -1,5 +1,4 @@
 class	file	declaration	sites
-atom-pump	browser/runtime/age.ts	<module>	1
 atom-pump	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-pump	browser/runtime/annotations/annotation-layer.ts	<module>	1
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
@@ -104,7 +103,7 @@ atom-read	browser/runtime/records/undo.ts	gestureWords	2
 atom-read	browser/runtime/records/undo.ts	placeOf	1
 atom-read	browser/runtime/records/undo.ts	writtenIn	2
 atom-read	browser/runtime/records/widget-descriptors.ts	widgetDescriptorFor	1
-atom-read	browser/runtime/state/context.ts	runtime	16
+atom-read	browser/runtime/state/context.ts	runtime	15
 atom-read	browser/runtime/state/context.ts	serverReachable	1
 atom-read	browser/runtime/state/context.ts	shownActive	2
 atom-read	browser/runtime/state/page-search.ts	publishPageSearch	1
@@ -378,8 +377,6 @@ named	browser/runtime/lib/frame-pass.ts	afterPaint	1
 named	browser/runtime/lib/frame-pass.ts	queued	1
 named	browser/runtime/lib/frame-pass.ts	running	1
 named	browser/runtime/lib/icon-paths.ts	iconElement	1
-named	browser/runtime/lib/markdown.ts	markdownReady	1
-named	browser/runtime/lib/markdown.ts	paintMarkdown	1
 named	browser/runtime/lib/roving.ts	rove	1
 named	browser/runtime/panel/box-motion-controller.ts	createBoxMotionController	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.afterCommit	1
@@ -494,7 +491,6 @@ named	browser/runtime/state/widget-reading.ts	selections	1
 named	browser/runtime/threads.ts	primaryHosts	1
 named	browser/runtime/transport/copy-control.ts	copyControl	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
-service-bridge	browser/runtime/age.ts	<module>	1
 service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1
 service-bridge	browser/runtime/annotations/annotation-layer.ts	ANNOTATIONS_TOGGLE	1
 service-bridge	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
@@ -563,7 +559,6 @@ service-bridge	browser/runtime/records/thread/folding.ts	settleThread	1
 service-bridge	browser/runtime/records/thread/landing.ts	declareThreadKeys	1
 service-bridge	browser/runtime/records/thread/message-edit.ts	attachRewriteEditor	4
 service-bridge	browser/runtime/records/thread/messages.ts	editedWords	1
-service-bridge	browser/runtime/records/thread/messages.ts	loadMessageMarkdown	1
 service-bridge	browser/runtime/records/thread/messages.ts	threadPreview	1
 service-bridge	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
 service-bridge	browser/runtime/records/thread/read.ts	createReadTracking	3

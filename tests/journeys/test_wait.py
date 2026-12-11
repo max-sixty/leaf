@@ -70,7 +70,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
             data=json.dumps({"kind": "comment", "revision": 1, "text": text}).encode(),
         )
         assert status == 200, body
-        return json.loads(body)["state"]["events"][-1]["seq"]
+        return json.loads(body)["event"]["seq"]
 
     def messages(session_id):
         try:
@@ -196,7 +196,6 @@ from interact_support import (
     available_loopback_port,
     claim_and_wait_command,
     claim_only_command,
-    declare_idle,
     held_selection,
     page_state,
     printed,
@@ -296,7 +295,6 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "replacement")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     claim_page(page)
-    declare_idle(page)
 
     first_out, first_err = first.communicate(input="continue\n", timeout=STATED_TIMEOUT)
     assert first.returncode == 2, first_out + first_err

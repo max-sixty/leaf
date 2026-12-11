@@ -87,6 +87,7 @@ import { focusDestination } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
 import { dressBlock } from "../../readings/code-dressing.js";
+import { clearHighlights } from "../../readings/syntax.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -388,7 +389,10 @@ const MarkdownWords = Mount.make(
         drawWords(text, markup);
         dressBlock(text);
       }),
-    ).pipe(Effect.as(Component.noop)),
+    ).pipe(
+      Effect.ensuring(Effect.sync(() => clearHighlights(text))),
+      Effect.as(Component.noop),
+    ),
 );
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
@@ -495,7 +499,7 @@ const RejectRewrite = Command.make(
 );
 
 /** Closes message `id`'s rewrite editor and returns focus to its Edit button once the
- *  closing flush commits (or falls back to `land` on Escape/Discard). */
+ *  closing flush commits (or falls back to `land` on Discard or unchanged Escape). */
 export const CloseAndLandRewrite = Command.make(
   "ThreadMessage.CloseAndLandRewrite",
   {

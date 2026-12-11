@@ -307,8 +307,9 @@ def markdown_dialect(message: bool, html: bool = False):
 
 
 def markdown_markup(source: str) -> str:
-    """A Markdown body (`content: markdown`) as the browser paints it, read as
-    a file (lib/markdown.js, `paintMarkdown`), as inert markup for passage reading."""
+    """A Markdown body (`content: markdown`) as the browser draws it, read as
+    a file (records/page-markdown.js, `markdownSource`), as inert markup for passage
+    reading."""
     return markdown_dialect(False).render(source)
 
 

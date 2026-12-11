@@ -112,12 +112,14 @@ def browser_thread(
         rendered_threads.append(
             {
                 # A thread's turn, rewrite and closure histories are the server's to
-                # read (`unanswered_turns`, `events.exchange`, `obligations`).
+                # read (`unanswered_turns`, `events.exchange`, `obligations`), and its
+                # root is the first of its messages.
                 **{
                     key: value
                     for key, value in thread.items()
                     if key
                     not in (
+                        "root",
                         "turns",
                         "revisions",
                         "closings",
@@ -126,11 +128,6 @@ def browser_thread(
                     )
                 },
                 "msgs": messages,
-                "root": next(
-                    message
-                    for message in messages
-                    if message["id"] == thread["root"]["id"]
-                ),
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
                 "gone_element": gone_element(thread, work.within),
                 "seat": seat_root(thread),

@@ -13,7 +13,7 @@ import type { ServedState } from "../../types/contract.js";
 // the wrong clock. It is set unpinned, so a reading inside `atClock` never pins it. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
 const clock = createStateAtom(Date.now());
-export const clockAtom = clock.atom;
+const clockAtom = clock.atom;
 
 export type PresenceService = Readonly<{
   clockNow: () => number;
@@ -135,6 +135,9 @@ const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const ts = key.slice(key.indexOf(" ") + 1);
   return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
 });
+/** The words of each moment's age as `ago` reads them, for a view that draws one, keyed
+ *  `ago <moment>` (age.js). */
+export const AgeWords = UiAtom.family(ageAtoms, { name: "AgeWords" });
 const ageWith = (get: AtomRead, ts: string | null | undefined, compact: boolean) =>
   ts
     ? wordsWith(get, ageAtoms(`${compact ? "short" : "ago"} ${ts}`), (now) =>

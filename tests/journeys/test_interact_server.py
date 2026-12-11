@@ -239,7 +239,9 @@ def test_server_round_trip(server, page_dir):
         {"version": 1, "revision": 2, "url": "/versions/v1.html"}
     ]
     assert state["cursor"] == 0  # no user event acknowledged yet
-    assert state["events"][-1]["id"] == posted["id"]
+    assert posted["id"] in {
+        thread["id"] for thread in state["browser"]["views"]["2"]["thread"]["threads"]
+    }
     # A widget action rides the same channel; half-formed ones are refused at the edge.
     # A move is made on the newest revision, which the vendored file above made r3.
     newest = files_model.list_revisions(page_dir)[-1]
@@ -674,7 +676,7 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
     )
 
     assert status == 200, body
-    event = json.loads(body)["state"]["events"][-1]
+    event = json.loads(body)["event"]
     assert event["widget"] == "local-draft"
     assert event["detail"] == {"value": "New words."}
 
@@ -730,7 +732,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
         )
     )
     end_work(neighbor)
-    declare(neighbor, "open")
+    declare(neighbor)
     session = sessions_model.session_record("invisible")
     assert session is not None
     sessions_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})

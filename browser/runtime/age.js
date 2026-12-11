@@ -26,12 +26,15 @@
      page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
      export draws the words too, or the clock time where the author wrote none
      (src/leaf/pages/static-export.js).
-   - It follows the clock with one subscription of its own and writes one text node. A
-     mounted widget would make each age a stage Leaf dresses and watches
-     (dom/shadow-stage.js), which a list of ages pays once for each. It says its age at
-     the clock as it stands when it paints (`clockNow`), not at the last tick, which on
-     a page nothing ticks, such as an interactive export, may be long past.
-   - That text stands straight in the shadow root. Leaf finds the element holding a
+   - It is an Effect UI component published as a custom element
+     (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
+     the one exception to one root per document. A mounted widget would make each age a
+     stage Leaf dresses and watches (dom/shadow-stage.js), which a list of ages pays
+     once for each. Its view reads its words from the clock as every age the page draws
+     reads them (state/presence.js, `AgeWords`), so a tick that leaves the words as they
+     were draws nothing, and a page nothing ticks, such as an interactive export, keeps
+     the age its last tick gave.
+   - Its one text node stands straight in the shadow root. Leaf finds the element holding a
      letter there through the root's host (lib/shadow-tree.js, `holdingElement`), as
      it does for any widget's top-level text, so a span round the words would add an
      element to every age and change nothing.
@@ -50,57 +53,36 @@
      an inline block takes no underline or strike from a link or an `<s>` round it,
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
-import { documentRuntime } from "./base/effect-runtime.js";
-import { getService } from "./base/document-context.js";
-import { agePreview, agoAt, clockAtom, Presence } from "./state/presence.js";
+import { BrowserHost, Html, Schema } from "/vendor/effect-ui.js";
+import { callbackRef } from "./lib/effect-helpers.js";
+import { AgeWords, agePreview } from "./state/presence.js";
 
-const unbroken = new CSSStyleSheet();
-unbroken.replaceSync(":host { white-space: nowrap; }");
-
-customElements.define(
-  "lf-age",
-  class extends HTMLElement {
-    static observedAttributes = ["datetime"];
-
-    #moment                = null;
-    #words = new Text("");
-    #following                      = null;
-
-    lfPreview = agePreview;
-
-    constructor() {
-      super();
-      const root = this.attachShadow({ mode: "open" });
-      root.adoptedStyleSheets = [unbroken];
-      root.append(this.#words);
-    }
-
-    // The words for the page's clock as it stands.
-    #paint() {
-      const words = `\ufeff${agoAt(this.#moment, getService(Presence, this.ownerDocument).clockNow())}`;
-      if (this.#words.data !== words) this.#words.data = words;
-    }
-
-    attributeChangedCallback(
-      _name        ,
-      _was               ,
-      moment               ,
-    ) {
-      this.#moment = moment;
-      if (this.#following) this.#paint();
-    }
-
-    connectedCallback() {
-      this.#following ??= documentRuntime.registry.subscribe(
-        clockAtom,
-        () => this.#paint(),
-        { immediate: true },
-      );
-    }
-
-    disconnectedCallback() {
-      this.#following?.();
-      this.#following = null;
-    }
+const Age = Html.component({
+  name: "leaf/Age",
+  props: Schema.Struct({
+    datetime: Schema.NullOr(Schema.String),
+    lfPreview: callbackRef                   (),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    words: {
+      provider: AgeWords,
+      select: (_model, { datetime }) => `ago ${datetime ?? ""}`         ,
+    },
   },
-);
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.text(`\ufeff${h.reads.words}`),
+});
+
+/** Defines `<lf-age>` as its Layer is built; the entry module provides it with the
+ *  document's other Layers, before any widget's module loads, so a template that draws
+ *  an age needs no import. `lfPreview` is a property of every age, as of every element
+ *  that previews the clock time behind it. */
+export const AgeElement = BrowserHost.defineElement("lf-age", Age, {
+  props: { datetime: null, lfPreview: agePreview },
+  attributes: { datetime: Schema.String },
+  shadow: { styles: [":host { white-space: nowrap; }"] },
+});

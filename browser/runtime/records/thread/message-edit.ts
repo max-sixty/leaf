@@ -6,11 +6,11 @@
 
    - Its words are a draft under `rewrite:<message id>` (records/drafts.js), once the user
      changes them, so they survive a reload, reach every tab, and come back on a
-     refusal. Escape, Discard and Save settle them; words left by a reload or a refusal
-     wait in the draft, the message saying it holds them (`KeptRewrite`), and opening the
-     rewrite again finds them. Words the message already says, and no words at all, are
-     no rewrite to keep: neither is kept, and a box with no draft holds the message's own
-     words, in this tab and in every other.
+     refusal. Discard and Save settle them; words left by Escape, Back, a reload, or a
+     refusal wait in the draft, the message saying it holds them (`KeptRewrite`), and
+     opening the rewrite again finds them. Words the message already says, and no words
+     at all, are no rewrite to keep: neither is kept, and a box with no draft holds the
+     message's own words, in this tab and in every other.
    - That an editor stands open is disclosure, this document's mechanical state, held
      here by message id. One view of the message draws it: the one it was opened in,
      or, once that view goes while the editor holds changed words or focus, another
@@ -23,24 +23,15 @@
      until a key or press of theirs puts it away, so a second press elsewhere in the
      thread opens a second editor beside it, each named for its message.
 
-   Escape discards changed words, as Discard does, so one Escape undoes the ↑ that opened
-   the rewrite, as in Slack, Discord and Telegram (the user's decision).
-   Rejected: Escape keeping them as an unsaved edit, as a reply box keeps its draft,
-   which left the user a draft to find and drop that the message could barely show.
-   Android's back gesture, which may be an accidental edge swipe, keeps them instead
-   (`keep`, dom/keyboard/close-requests.js): the editor closes as on Escape, a notice says
-   "Edit kept", and the message's head says "unsaved edit" until the user opens the
-   rewrite again, which finds them, or Resume writing does. Back lands on the message's
-   Edit control rather than the reply box, whose caret would raise a phone's keyboard.
-   So an accidental Escape or Discard loses nothing for good: ⌘Z puts the discarded
-   words back in the rewrite's draft and opens its message on them (records/undo.js,
-   `takeDiscard`). Where the close leaves the user decides when ⌘Z reaches it (below).
-   On the message's Edit control ⌘Z is Leaf's, and the discard's notice shows its Undo
-   at once. The thread's reply box keeps ⌘Z for its own words, so from there ⌘Z
-   reaches the discard once the user leaves the box, and the notice shows its Undo
-   then. The notice answers the user's own gesture with a press, so it stays past its
-   time until the first input after it (transport/notifications.js, `showNotice`), and the
-   Escape that leaves the box within that time shows its Undo.
+   Only explicit Discard throws changed words away, and an accidental Discard loses
+   nothing for good: ⌘Z puts the discarded words back in the rewrite's draft and opens its
+   message on them (records/undo.js, `takeDiscard`). Where the close leaves the user
+   decides when ⌘Z reaches it (below). On the message's Edit control ⌘Z is Leaf's, and the
+   discard's notice shows its Undo at once. The thread's reply box keeps ⌘Z for its own
+   words, so from there ⌘Z reaches the discard once the user leaves the box, and the
+   notice shows its Undo then. The notice answers the user's own gesture with a press, so
+   it stays past its time until the first input after it (transport/notifications.js,
+   `showNotice`), and the Escape that leaves the box within that time shows its Undo.
 
    The editor stands where the message stood and as it read (browser/AGENTS.md,
    "Typed words survive"): a comment box over the message's body, every line of its words
@@ -69,15 +60,18 @@
    mode does among them: one owner per thread (`threadRewrites`) gives each the same
    ↑, landing and putting aside, over the views that reader draws. Resume writing
    (`g i`) opens a rewrite whose words were kept on the message where a message part
-   opens (`openMessageEditIn`). Opening brings the editor into view. Enter saves; Escape and
-   Discard close it, throwing away changed words; opening another rewrite in the thread
-   puts this one aside, keeping them. Escape and Discard take back the gesture that
-   opened the rewrite, so they return the user to where that gesture started (the
-   user's decision). A rewrite ↑ opened is a rung below the thread's reply box, and
-   closing it hands the user to that box, or, in a thread showing none, onto the thread
-   (`land`). A rewrite opened on its message, by a press on Edit, a double click,
-   Resume writing or ⌘Z, returns the user to the message's Edit control, where Back
-   lands too.
+   opens (`openMessageEditIn`). Opening brings the editor into view. Enter and Mod+s save;
+   Discard closes it and throws away changed words; Escape and Back close it while
+   keeping changed words (showing an "Edit kept" notice and an "unsaved edit" badge until
+   reopened or resumed); opening another rewrite in the thread puts this one aside,
+   keeping them. Discard and an unchanged Escape take back the gesture that opened the
+   rewrite, so they return the user to where that gesture started. A rewrite ↑ opened is
+   a rung below the thread's reply box, and discarding or closing it unchanged hands the
+   user to that box, or, in a thread showing none, onto the thread (`land`). A rewrite
+   opened on its message, by a press on Edit, a double click, Resume writing or ⌘Z,
+   returns the user to the message's Edit control, where a changed Escape or Back lands
+   too (beside the badge, rather than in the reply box whose caret would raise a phone's
+   keyboard and cover the notice).
    Rejected: every close handing the user to the reply box, where ⌘Z is the box's own,
    so after a stray press on Discard ⌘Z seemed to do nothing and no Undo showed until
    the user left the box. Enter leaves the box for the thread, as every send does (`saved`;
@@ -359,7 +353,7 @@ export function threadRewrites({
   };
   return {
     edit: {
-      // The rung above a rewrite Escape or Discard takes back is the thread's reply box,
+      // The rung above a rewrite Discard or unchanged Escape takes back is the thread's reply box,
       // where ↑ came from, while it is in view; a thread showing none, as a resolved
       // one, or one whose box is off screen, hands the user on as a send does.
       land: (message: Element) => {
@@ -509,11 +503,6 @@ export function attachRewriteEditor(
     if (walked) return leave(true, { says });
     finishClose(true, true, says);
   };
-  // Back's way out (`keep`, dom/keyboard/close-requests.js): closing as Escape does, but
-  // changed words stay in the draft, which the message says it holds, and opening the
-  // rewrite again finds them. The user lands on the message's Edit control, beside
-  // that sign, rather than in the reply box, whose caret would raise a phone's
-  // keyboard just as back put it away and would cover the notice.
   const keep = () => {
     if (unchanged()) return close();
     finishClose(false, false, null);
@@ -599,9 +588,11 @@ export function attachRewriteEditor(
         {
           id: "message.edit.close",
           keys: ["Escape"],
-          title: "discard",
-          run: () => close(),
-          keep,
+          title: (get) => {
+            fieldCaret(get, input);
+            return unchanged() ? "close" : "close — edit kept";
+          },
+          run: () => keep(),
         },
       ],
       { escape: "inner" },

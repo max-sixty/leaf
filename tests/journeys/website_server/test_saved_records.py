@@ -159,6 +159,11 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         state = json.loads(body("api/state"))
         assert {chosen["id"], comment["id"], reply["id"]} <= {
             event["id"] for event in state["events"]
+        } | {
+            message["id"]
+            for view in state["browser"]["views"].values()
+            for thread in view["thread"]["threads"]
+            for message in thread["msgs"]
         }
         assert state["cursor"] == reply["seq"]
         assert state["pending"] == 0

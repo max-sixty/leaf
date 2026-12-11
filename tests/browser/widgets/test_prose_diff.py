@@ -74,6 +74,11 @@ c_0
 ```math
 J(X) = \\frac{g\\,F(X)}{X - K}
 ```
+
+```python
+def cost(x):
+    return x
+```
 """
 
 MATH_AFTER_MD = """Threshold $`X^*(0)`$ minimizes cost using $`\\max`$ over $`x^3`$ and $`K`$.
@@ -84,6 +89,11 @@ c(x) = h\\,x + c_0
 
 ```math
 J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}
+```
+
+```python
+def cost(x):
+    return x
 ```
 """
 
@@ -153,6 +163,13 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
             "text": "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}",
         },
     ]
+    code_block = math_diff.locator("pre > code.language-python")
+    expect(code_block).to_have_attribute("data-lf-syntax", "python")
+    assert code_block.evaluate(
+        """code => [...(CSS.highlights.get('lf-syntax-syn-keyword') ?? [])].some(
+          r => code.contains(r.startContainer)
+            && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'def')"""
+    )
 
     diff = page.locator("#readme-diff")
     page.wait_for_function(

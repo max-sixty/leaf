@@ -32,7 +32,7 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { Presence, clockAtom } = await import("/runtime/state/presence.js");
+const { Clock, Presence } = await import("/runtime/state/presence.js");
 const { getService } = await import("/runtime/base/document-context.js");
 const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
 
@@ -565,7 +565,7 @@ test("a clock render reports its failure once and recovers on the next reading",
   const region = documentStage({
     region: "clocked",
     reading: (get) => {
-      get(clockAtom);
+      get(Clock.atom);
       return { tick: clock };
     },
     paint: ({ tick }) => {

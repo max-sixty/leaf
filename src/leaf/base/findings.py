@@ -2572,6 +2572,27 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
+    # `page release` over a readable page that still has unread input, owed answers,
+    # or open to-dos (`hosting.cmd_release`):
+    "page-released-with-work": lambda at, v: (
+        f"released {v['page']} with "
+        + ", ".join(
+            part
+            for part in (
+                f"{v['pending']} unread update{'s' if v['pending'] != 1 else ''}"
+                if v["pending"]
+                else "",
+                f"{v['owed']} owed answer{'s' if v['owed'] != 1 else ''}"
+                if v["owed"]
+                else "",
+                f"{v['todos']} open to-do{'s' if v['todos'] != 1 else ''}"
+                if v["todos"]
+                else "",
+            )
+            if part
+        )
+        + f" still on it; run `leaf page claim {v['page']}` to take it back"
+    ),
     # `delivery read` (single/final part without `--no-ack`) or `delivery ack`
     # confirming receipt of a delivery (`delivery_ack.confirm_delivery`):
     "delivery-acknowledged": lambda at, v: (
@@ -2681,10 +2702,6 @@ _TEXT = {
             if v["page"]
             else "no page named and none claimed by this session"
         )
-    ),
-    "pages-idle": lambda at, v: (
-        f"the {'page' if len(v['pages']) == 1 else 'pages'} closed;"
-        f" {', '.join(v['pages'])} {'is' if len(v['pages']) == 1 else 'are'} idle"
     ),
     "wait-active": lambda at, v: (
         f"another `leaf wait` is already active for {v['target']}"

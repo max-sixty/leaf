@@ -411,7 +411,7 @@ function withheld(was              , now              ) {
     root,
     resolved: was.resolved,
     msgs: Object.freeze(held),
-    turns: Object.freeze(turns({ msgs: held, root })),
+    turns: Object.freeze(turns({ msgs: held })),
     summaries: was.summaries,
   });
 }

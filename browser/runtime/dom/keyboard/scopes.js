@@ -278,15 +278,16 @@ function apply(source         , { shortcuts, refused, ownValid }         ) {
 // step travels, and the command it will say it ran, if any yet.
 let gesture                                                                          =
   null;
-const saidOf = (
-  invocation                                                                     ,
-  title                = null,
-)       => {
+const saidOf = (invocation
+
+
+
+ )       => {
   const { row, entry } = invocation;
   const route = entry.route;
   return {
     id: invocation.id,
-    title: title ?? titleOf(readAtom, route?.title === undefined ? row : route),
+    title: titleOf(readAtom, route?.title === undefined ? row : route),
     description: descriptionOf(
       readAtom,
       route?.description === undefined ? row : route,
@@ -309,8 +310,7 @@ const saidOf = (
 // and reported once the click bubbles, unless an `invoke` already recorded the gesture
 // or a capture guard stopped it. A key on a button whose view declines the press while
 // drawing it available still says its row ran. Each command's words are read as it
-// starts, since its run changes them. `title` names a step the row takes in place of its
-// `run`, as a close request's `keep`. A command that ran may have moved what any key
+// starts, since its run changes them. A command that ran may have moved what any key
 // reads, the document and a package's own state included, so it asks for the frame,
 // which reads every key again (bindings.js, `holds`).
 
@@ -318,7 +318,7 @@ let viewedClick                      = null;
 export function invoke(
   invocation                                                                     ,
   run               ,
-  { key, title = null }                                                      = {},
+  { key }                               = {},
 ) {
   if (viewedClick) viewedClick.invoked = true;
   const { row } = invocation;
@@ -331,7 +331,7 @@ export function invoke(
   const mine = (gesture = {
     key: outer ? outer.key : key,
     travels: Boolean(outer?.travels || row.travels),
-    said: own ? saidOf(invocation, title) : null,
+    said: own ? saidOf(invocation) : null,
   });
   try {
     run();

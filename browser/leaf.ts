@@ -93,9 +93,7 @@ import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel
 import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
-// Defined before any widget's module loads, so a template that draws an age needs no
-// import.
-import "./runtime/age.js";
+import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
@@ -142,6 +140,7 @@ async function boot() {
     Presence.layer,
     Traffic.layer(),
     seatLayer,
+    AgeElement,
   );
   const telemetryLayer = Layer.mergeAll(
     InteractionLog.layer,
@@ -299,6 +298,12 @@ async function boot() {
     });
   }
 
+  document.adoptedStyleSheets = [
+    ...document.adoptedStyleSheets,
+    ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+    marksSheet,
+  ];
+
   // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
   // and form controls stand on first draw) and start preloading its widget modules.
   warmWidgetModules(initialDocument.fragment);
@@ -310,14 +315,7 @@ async function boot() {
     pageSourceAtom,
     buildPageSource(initialDocument.fragment),
   );
-
   if (!offlineInteractive) {
-    document.adoptedStyleSheets = [
-      ...document.adoptedStyleSheets,
-      ...annotationSheets,
-      chromeSheet,
-      marksSheet,
-    ];
     // One permanent home for the chrome's foreground; none of these live descendants is
     // reparented.
     chromeForeground.append(

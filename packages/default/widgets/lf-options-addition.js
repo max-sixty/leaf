@@ -193,13 +193,6 @@ export const AddField = Mount.make(
     }),
 );
 
-/** Inline Markdown (or escaped plain text until the Markdown renderer loads) for one
- *  user-added option's words. */
-export const addedWordsHtml = (text        , markdown         )         =>
-  markdown ? renderInlineMarkdown(text, pageLinks) : escaped(text);
-
-const escaped = (text        ) => {
-  const span = document.createElement("span");
-  span.textContent = text;
-  return span.innerHTML;
-};
+/** Inline Markdown for one user-added option's words. */
+export const addedWordsHtml = (text        )         =>
+  renderInlineMarkdown(text, pageLinks);

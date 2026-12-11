@@ -18,7 +18,6 @@
  * open to simpler designs that preserve the same behavior.
  */
 import { leafEditorView } from "../editor-view.js";
-import { loadMarkdown } from "../../lib/markdown.js";
 import { createFieldReading, differing } from "./field-editor-reading.js";
 import { createFieldPreview } from "./field-editor-preview.js";
 import { createFieldDeletion } from "./field-editor-deletion.js";
@@ -49,12 +48,10 @@ import { createFieldSettling } from "./field-editor-settling.js";
 
 
 let loaded                                                 = null;
-/** The field's editor, CodeMirror loaded under it. The renderer loads beside it, so an
- * editor never stands without the reading its preview and Shift+Enter (`continueBlocks`)
- * take, which made a Shift+Enter pressed as the field opened a plain line. */
+/** The field's editor, CodeMirror loaded under it. */
 export const loadFieldEditor = () =>
-  (loaded ??= Promise.all([import("/vendor/codemirror.esm.js"), loadMarkdown()]).then(
-    ([codemirror]) => fieldEditor(codemirror, leafEditorView(codemirror)),
+  (loaded ??= import("/vendor/codemirror.esm.js").then((codemirror) =>
+    fieldEditor(codemirror, leafEditorView(codemirror)),
   ));
 
 /** What a field's editor needs CodeMirror for, built from the loaded module. */

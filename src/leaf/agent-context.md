@@ -110,7 +110,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
 - **Carries**: `turn_end_check` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
-  every open page the session owns (closed pages are skipped). `line_fork` sends
+  every page the session owns. `line_fork` sends
   its prompt, active tool arguments, and full thread JSON (`whole=True`).
   `summary_fork` sends its prompt, two guidance paragraphs from
   `skills/leaf/references/threads.md`, and full thread JSON (`whole=True`). The

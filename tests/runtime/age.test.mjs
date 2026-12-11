@@ -3,9 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import "../../browser/runtime/age.js";
 import { getService } from "/runtime/base/document-context.js";
-import { agoAt, clockTime, Presence } from "../../browser/runtime/state/presence.js";
+import { agoAt, clockTime, Presence } from "/runtime/state/presence.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
 const presence = () => getService(Presence);
@@ -22,9 +21,12 @@ const drawn = (markup) => {
   // The words it draws, without the zero-width no-break space that leads them.
   return { holder, age, shows: () => age.shadowRoot.textContent.trim() };
 };
+// An age draws a change in Effect UI's flush, a microtask after the change.
+const flushed = () => Promise.resolve();
 
 test("an age stands in place of its author's words and follows the clock", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  await tick();
   const { holder, age, shows } = drawn(
     '<p>Ran <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>.</p>',
   );
@@ -41,44 +43,34 @@ test("an age stands in place of its author's words and follows the clock", async
   await tick();
   assert.equal(shows(), "1m ago");
   // Every age reads one wording.
-  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", presence().clockNow()));
+  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", NOW + 60_000));
 
-  // Another moment shows at once, without waiting for a tick.
+  // Another moment shows in the flush that follows, without waiting for a tick.
   age.setAttribute("datetime", "2026-11-24T15:06:00Z");
+  await flushed();
   assert.equal(shows(), "3h ago");
   // A moment it can't read shows no age.
   for (const moment of ["yesterday", null]) {
     if (moment === null) age.removeAttribute("datetime");
     else age.setAttribute("datetime", moment);
+    await flushed();
     assert.equal(shows(), "");
   }
 });
 
-test("an age out of the page follows nothing, and reads the clock again on return", async (t) => {
+test("an age put back in the page reads the clock again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  await tick();
   const { holder, age, shows } = drawn(
     '<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>',
   );
   t.after(() => holder.remove());
   assert.equal(shows(), "just now");
   age.remove();
+  await flushed();
   t.mock.timers.setTime(NOW + 5 * 60_000);
   await tick();
-  assert.equal(shows(), "just now");
   holder.append(age);
-  assert.equal(shows(), "5m ago");
-});
-
-test("an age drawn between ticks says its age at the clock as it stands", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  // One age already follows the clock, which last ticked at `NOW`.
-  const standing = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
-  t.after(() => standing.holder.remove());
-  await tick();
-  // A page nothing ticks, as an interactive export is, keeps that tick.
-  t.mock.timers.setTime(NOW + 5 * 60_000);
-  const { holder, shows } = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
-  t.after(() => holder.remove());
   assert.equal(shows(), "5m ago");
 });
 

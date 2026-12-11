@@ -30,8 +30,7 @@ from interact_support import (
     append_carried_log_record,
     available_loopback_port,
     codex_records,
-    declare_idle,
-    declared,
+    drop_claim,
     fetch,
     owed_answers,
     page_state,
@@ -286,7 +285,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
 
         for comment in comments[1:]:
             answer(comment, "received")
-        declare_idle(page)
+        drop_claim(page)
     finally:
         sessions_model.end_session("codex-thread")
 
@@ -398,7 +397,7 @@ print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
 """
     try:
         with cleanup_model.flocked(start_lock):
-            declare_idle(first)
+            drop_claim(first)
             with open(read_gate, "wb") as gate:
                 gate.write(b"1")
             wait_for(
@@ -448,7 +447,7 @@ print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
         if starter is not None and starter.poll() is None:
             starter.terminate()
             starter.wait(timeout=STATED_TIMEOUT)
-        declare_idle(second)
+        drop_claim(second)
         sessions_model.end_session("codex-thread")
         subprocess.run([*LEAF_COMMAND, "server", "stop", second], check=True)
 
@@ -673,7 +672,7 @@ def test_codex_restart_finishes_an_accepted_batch_without_queueing_again(
             ["queue", "--help"]
         ]
     finally:
-        declare_idle(page)
+        drop_claim(page)
         sessions_model.end_session("codex-thread")
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
@@ -696,8 +695,6 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
         page,
         """\
 from leaf.commands import codex_run as adapter
-from leaf.records.activity import declaration
-from leaf.log.event_log import read_events
 from leaf.base.files import read_json
 from leaf.base.server import SERVICE
 from leaf.base.state import write_json
@@ -706,12 +703,11 @@ passes = 0
 def completed_read(*args, **kwargs):
     global passes
     page = Path(os.environ["PAGE"])
-    state = declaration(read_events(page))["state"]
     enabled = read_json(SERVICE.file(page / "service.json"))["enabled"]
     result = native_read(*args, **kwargs)
     passes += 1
     write_json(Path(os.environ["CHECKS"]), {
-        "passes": passes, "state": state, "enabled": enabled,
+        "passes": passes, "enabled": enabled,
     })
     return result
 adapter.read_watch_pass = completed_read
@@ -727,12 +723,11 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
         CHECKS=checks,
     )
     try:
-        waiting = wait_for(
+        wait_for(
             lambda: files_model.read_json(checks),
             lambda reading: (
                 reading is not None
                 and reading["passes"] >= 2
-                and reading["state"] == "open"
                 and not reading["enabled"]
             ),
             failure=lambda: (
@@ -741,17 +736,6 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             ),
         )
         assert codex_adapter_model.adapter_is_live("codex-thread")
-        declare_idle(page)
-        wait_for(
-            lambda: files_model.read_json(checks),
-            lambda reading: (
-                reading["passes"] >= waiting["passes"] + 2
-                and reading["state"] == "closed"
-            ),
-            failure="the adapter never completed its idle-page reads",
-        )
-        assert codex_adapter_model.adapter_is_live("codex-thread")
-        hosting_model.handoff_page(page)
         asked = append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Continue this review"}
         )
@@ -762,6 +746,12 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
                 for event in events
             ),
             failure="resumed feedback did not reach the existing adapter",
+        )
+        drop_claim(page)
+        wait_for(
+            lambda: codex_adapter_model.adapter_is_live("codex-thread"),
+            lambda live: not live,
+            failure="closing the page did not retire the adapter",
         )
         sessions_model.end_harness_instance("codex-thread")
         wait_for(
@@ -832,7 +822,7 @@ def test_a_later_claim_joins_the_running_adapter(
         out, err = started.communicate(timeout=STATED_TIMEOUT)
         assert started.returncode == 0, f"{out}{err}"
     finally:
-        declare_idle(page)
+        drop_claim(page)
         sessions_model.end_session("codex-thread")
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
@@ -929,7 +919,7 @@ start_server(live, harness=session_harness())
             token=server_model.host_key(),
         )
         assert status == 200, body
-        comment = json.loads(body)["state"]["events"][-1]
+        comment = json.loads(body)["event"]
 
         wait_for(
             lambda: acknowledged_through(live),
@@ -957,7 +947,7 @@ start_server(live, harness=session_harness())
         )
     finally:
         for page in (offline, live):
-            declare_idle(page)
+            drop_claim(page)
         sessions_model.end_session("codex-thread")
 
 
@@ -1125,7 +1115,7 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
         assert queued["state"] == "running"
         assert [item["queued"] for item in queued["obligations"]] == [True]
 
-        declare_idle(page)
+        drop_claim(page)
     finally:
         sessions_model.end_session("codex-thread")
 
@@ -1227,9 +1217,7 @@ def test_serving_preserves_a_direct_codex_wait(
 import json, subprocess, sys, time
 from pathlib import Path
 from leaf.base.leases import wait_is_live, adapter_is_live
-from leaf.records.transaction import PageTransaction
 from leaf.pages.hosting import handoff_page
-from leaf.records.event_contracts import set_status
 page = Path(sys.argv[1])
 claim_page(page)
 handoff_page(page)
@@ -1255,8 +1243,8 @@ try:
     reason = json.loads(stopped.stdout)["reason"]
     assert "leaf wait" in reason and "no delivery adapter" not in reason
 finally:
-    with PageTransaction(page) as held:
-        set_status(held, "closed")
+    from leaf.base.claims import claim_path, remove_claim
+    remove_claim(claim_path(page))
     output, errors = watch.communicate(timeout=30)
     assert watch.returncode == 2, (output, errors)
 """
@@ -1355,12 +1343,7 @@ finally:
     assert task.returncode == 0, f"{output}{errors}"
 
 
-# A page's idle declaration matters only once delivery connects, so a refused
-# delivery runs from a busy page alone.
-@pytest.mark.parametrize(
-    ("initially_idle", "delivery_available"),
-    [(False, True), (True, True), (False, False), (False, "missing")],
-)
+@pytest.mark.parametrize("delivery_available", [True, False, "missing"])
 @pytest.mark.parametrize("handoff", ["preview", "start", "run"])
 def test_serving_connects_codex_feedback_before_handing_over_its_url(
     page_dir,
@@ -1370,7 +1353,6 @@ def test_serving_connects_codex_feedback_before_handing_over_its_url(
     codex_queue,
     delivery_available,
     handoff,
-    initially_idle,
 ):
     """HTTP feedback reaches the current task without a second `page claim`.
 
@@ -1379,8 +1361,6 @@ def test_serving_connects_codex_feedback_before_handing_over_its_url(
     task and delivery pointer instead of starting a model turn.
     """
     stamp(page_dir)
-    if initially_idle:
-        declare_idle(page_dir)
     queued = Path(codex_queue["PREVIEW_QUEUE_RECORD"])
     ready = tmp_path / "ready.json"
     done = tmp_path / "done"
@@ -1500,12 +1480,6 @@ finally:
             "detached child replaced its launching harness lifetime"
         )
         assert codex_adapter_model.adapter_is_live("preview-thread")
-        if initially_idle:
-            if handoff == "start":
-                assert declared(page_dir)["state"] == "open"
-            else:
-                assert declared(page_dir)["state"] == "closed"
-                hosting_model.handoff_page(page_dir)
         endpoint = urlsplit(url)._replace(path="/api/event").geturl()
         status, body = fetch(
             endpoint,

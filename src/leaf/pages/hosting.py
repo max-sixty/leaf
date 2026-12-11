@@ -21,13 +21,14 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from leaf.base.claims import claim_path, remove_claim
 from leaf.base.detached import Handshake, StartRefused, starting_detached
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
@@ -46,7 +47,7 @@ from leaf.base.leases import (
 )
 from leaf.base.machine import caller_exited
 from leaf.base.refusals import Refused
-from leaf.base.schema import SERVER_LOCK, SERVICE_FILE
+from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
@@ -62,11 +63,14 @@ from leaf.base.server import (
 from leaf.base.service import (
     claim_is_active,
     claimant_matches,
+    held_elsewhere,
     page_claim,
+    page_holder,
     prepare_claim,
     refuse_held,
     same_claim,
 )
+from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
@@ -603,15 +607,15 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
 
 
 def handoff_page(page_dir: Path) -> dict:
-    """Activate the saved source, reopen a closed page, and return a compact
-    summary of where the page stands (`on_user`, `on_agent`, `source_error`).
+    """Activate the saved source and return a compact summary of where the page
+    stands (`on_user`, `on_agent`, `source_error`).
 
     Updates still owed an answer are noted with the command that answers each.
     Returns an empty dict when this Leaf cannot write the page (for example,
     when `page claim` takes an older-protocol page whose renewal failed so the
     caller can repair it with `page init`)."""
     from leaf.records.activity import answer_command
-    from leaf.records.event_contracts import set_status, write_refusal
+    from leaf.records.event_contracts import write_refusal
     from leaf.records.revisioning import activate_source
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
@@ -620,8 +624,6 @@ def handoff_page(page_dir: Path) -> dict:
         return {}
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
-        if page.status["state"] == "closed":
-            set_status(page, "open")
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
         owed = context.work.obligations
@@ -649,6 +651,110 @@ def cmd_claim(page_dir: Path) -> dict:
         raise Refused("only an agent session can claim a page")
     claim_for_harness(page_dir, harness)
     return {"session": harness.session}
+
+
+@contextlib.contextmanager
+def _dropping_claim(page_dir: Path, verb: str) -> Generator[dict | None]:
+    """Refuse while another session holds `page_dir`, yield its stored claim,
+    and remove it when the block finishes. Holds the serving lock and the log's
+    lock, under which a wake rewrites the claim (`PageTransaction.update_wake`)."""
+    with serving_locked(page_dir), flocked(page_dir / EVENTS_FILE):
+        if (holder := held_elsewhere(page_dir, session_harness())) is not None:
+            raise Refused(
+                f"{page_dir} is held by {holder}; only that session can {verb} it"
+            )
+        claim = page_claim(page_dir)
+        yield claim
+        remove_claim(claim_path(page_dir))
+
+
+def cmd_close(page_dir: Path) -> dict:
+    """Finish `page_dir` by dropping this session's claim once nothing on the
+    page still owes work (`presence.page_debt`).
+
+    Closing over an event nobody has answered ends the leaf on a user still owed
+    one — unread, or read and left. It counts the watcher's whole batch, not the
+    user-facing count, so a worker's report cannot be left in place as
+    provisional state forever either. The answers it holds the page for are
+    `activity.blocking_obligations`, a started update's included: the Stop hook
+    lets the turn that started one end over it, but closing the page answers
+    nothing. It holds the page for every open to-do too, which only its ending
+    discharges. Holds the serving lock and the log's lock so the ownership
+    check, the debt check, and the claim's removal are ordered against a server
+    start, an appended event, or a wake."""
+    from leaf.agents.presence import page_debt
+    from leaf.base.refusals import reading_page
+    from leaf.log.event_log import read_events
+    from leaf.records.activity import unanswered
+
+    with _dropping_claim(page_dir, "close") as claim:
+        with reading_page(page_dir):
+            events = read_events(page_dir)
+        debt = page_debt(page_dir, events)
+        active = claim if claim_is_active(claim) else None
+        harness = claim_harness(active)
+        if debt.pending:
+            holder = page_holder(page_dir, claim, None)
+            if harness:
+                remedy = harness.input_unpicked(
+                    page_dir, listening=debt.state["listening"]
+                )
+            elif isinstance(holder, str):
+                remedy = (
+                    f"{holder} holds the page; `leaf server start {page_dir}` in an "
+                    "agent session takes it over."
+                )
+            else:
+                remedy = "`leaf wait` prints them."
+            raise Refused(
+                f"{debt.pending} event{'s' if debt.pending != 1 else ''} nobody has picked up, "
+                f"so the page cannot close yet. {remedy}"
+            )
+        if debt.owed:
+            raise Refused(
+                f"{unanswered(debt.owed, page_dir, 'acknowledged')}; answer before closing. "
+                + ANSWER_INSTRUCTION
+            )
+        # A to-do is work the agent still owes, which closing the page would leave
+        # open on a page nobody holds.
+        if debt.todos:
+            named = "; ".join(
+                f"{todo['id']} ({todo['prompt']['text']})" for todo in debt.todos
+            )
+            raise Refused(
+                f"{len(debt.todos)} open to-do{'s' if len(debt.todos) != 1 else ''}: {named}. "
+                "End each before closing with "
+                '`leaf task status <page> <id> done --text "<where the result is>"`, or '
+                '`leaf task status <page> <id> dropped --text "<why>"`.'
+            )
+    return {"session": claim["id"] if claim else None}
+
+
+def cmd_release(page_dir: Path) -> dict:
+    """Remove `page_dir`'s claim unless another session holds the page, without
+    requiring its log to be readable, so a page this Leaf can't read can be
+    released. When the log is readable, notes any unread input, owed answers, or
+    open to-dos left behind (`page-released-with-work`)."""
+    from leaf.agents.presence import page_debt
+    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.log.event_log import read_events
+    from leaf.records.event_contracts import write_refusal
+
+    left_behind = None
+    with _dropping_claim(page_dir, "release") as claim:
+        if claim is not None and write_refusal(page_dir) is None:
+            with contextlib.suppress(PageUnreadable), reading_page(page_dir):
+                debt = page_debt(page_dir, read_events(page_dir))
+                if debt.pending or debt.owed or debt.todos:
+                    left_behind = {
+                        "page": str(page_dir),
+                        "pending": debt.pending,
+                        "owed": len(debt.owed),
+                        "todos": len(debt.todos),
+                    }
+    if left_behind is not None:
+        note(Finding("page-released-with-work", values=left_behind))
+    return {"session": claim["id"] if claim else None}
 
 
 def cmd_serve(

@@ -39,7 +39,7 @@ class PagesReadError extends Schema.TaggedError<
 }) {}
 
 const NONE: readonly LivePage[] = Object.freeze([]);
-// The live neighbours, in title order; a closed one is not among them (presence.py).
+// The live neighbours, in title order (presence.py).
 const neighbours = createStateAtom(NONE);
 
 export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()(

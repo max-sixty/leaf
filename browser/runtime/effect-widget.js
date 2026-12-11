@@ -73,6 +73,7 @@ export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef,                    } from "./readings/seat.js";
 export {                                     } from "./state/page-source.js";
 export { sourceDataBody, sourceText };
@@ -239,7 +240,6 @@ const widgetRowFields = {
   bindingBadge: Schema.optional(ElementTargetSchema),
   ready: Schema.optional(FnSchema),
   when: Schema.optional(WhenSchema),
-  keep: Schema.optional(FnSchema),
   decision: Schema.optional(Schema.Boolean),
   commits: Schema.optional(Schema.Boolean),
   recommended: Schema.optional(Schema.Boolean),

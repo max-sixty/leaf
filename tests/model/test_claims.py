@@ -21,6 +21,8 @@ from interact_support import (
     append_carried_log_record,
     claim_and_wait_command,
     claim_page,
+    declare_open,
+    end_work,
     lock_contention,
     page_state,
     record_claim,
@@ -28,6 +30,7 @@ from interact_support import (
     serving,
     spawn_probe,
     wait_for,
+    working,
 )
 
 from leaf.agents import presence as presence_model
@@ -690,6 +693,86 @@ def test_page_claim_takes_a_page_without_watching_it(page_dir, monkeypatch):
     assert result.exit_code == 0, result.output
     assert transaction_model.owned_pages("s7") == [page_dir.resolve()]
     assert not leases_model.wait_is_live(page_dir, "s7")
+
+
+def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeypatch):
+    """`leaf page release` drops this session's claim, is a no-op once unclaimed,
+    and refuses while another session holds the page."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-owner")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    record_claim(page_dir, id="s-owner")
+    assert transaction_model.owned_pages("s-owner") == [page_dir.resolve()]
+
+    released = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert released.exit_code == 0, released.output
+    assert json.loads(released.output) == {"session": "s-owner"}
+    assert transaction_model.owned_pages("s-owner") == []
+
+    again = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert again.exit_code == 0, again.output
+    assert json.loads(again.output) == {"session": None}
+
+    record_claim(page_dir, id="s-owner")
+    declare_open(page_dir)
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Wait, one more thing.",
+        },
+    )
+    with_work = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert with_work.exit_code == 0, with_work.output
+    body = json.loads(with_work.output)
+    assert body["session"] == "s-owner"
+    assert [f["code"] for f in body["findings"]] == ["page-released-with-work"]
+    assert "1 unread update" in body["findings"][0]["text"]
+    assert f"leaf page claim {page_dir}" in body["findings"][0]["text"]
+    assert transaction_model.owned_pages("s-owner") == []
+    assert page_state(page_dir)["activity"]["presence"] == "gone"
+
+    record_claim(page_dir, id="s-other")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-intruder")
+    refused_other = CliRunner().invoke(
+        cli_model.cli, ["page", "release", str(page_dir)]
+    )
+    assert refused_other.exit_code != 0
+    assert "s-other" in refused_other.output
+    assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
+
+    for name in harness_model.IDENTITY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    refused_bare = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert refused_bare.exit_code != 0
+    assert "s-other" in refused_bare.output
+
+
+def test_page_close_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeypatch):
+    """`leaf page close` drops this session's claim once nothing is owed,
+    leaving the page unconnected (`presence == 'gone'`), and refuses while
+    another live session holds the page."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-owner")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    record_claim(page_dir, id="s-owner")
+    working(page_dir, "wrapping up")
+    end_work(page_dir)
+    declare_open(page_dir)
+    assert transaction_model.owned_pages("s-owner") == [page_dir.resolve()]
+
+    closed = CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])
+    assert closed.exit_code == 0, closed.output
+    assert json.loads(closed.output) == {"session": "s-owner"}
+    assert transaction_model.owned_pages("s-owner") == []
+    assert page_state(page_dir)["activity"]["presence"] == "gone"
+
+    record_claim(page_dir, id="s-other")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-intruder")
+    refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])
+    assert refused.exit_code != 0
+    assert "s-other" in refused.output
+    assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
 
 
 def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(

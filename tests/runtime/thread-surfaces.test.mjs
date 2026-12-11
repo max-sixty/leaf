@@ -565,7 +565,8 @@ test("a held reply shown after its words changed shows them as they now stand", 
   });
   const { region, end } = seatingRegion("probe-held-change", owner, collection);
   const words = () =>
-    owner.querySelector('[data-lf-message="m3"] .lf-msg-text')?.textContent ?? null;
+    owner.querySelector('[data-lf-message="m3"] .lf-msg-text')?.textContent.trim() ??
+    null;
   const notice = () => owner.querySelector(".lf-thread-news");
   try {
     await region.present();

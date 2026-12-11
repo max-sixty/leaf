@@ -184,14 +184,6 @@ exempts a boundary only where the census would otherwise count it.
   observes mutations outside its subtree and stops on scope close (three engines).
   _Ends:_ those producers drawing their own control and words, or the maintainer
   withdrawing automatic enhancement of their output.
-- **A page script moving a widget's element** (`dom/arrivals.ts`'s
-  `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
-  when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
-  watch a page script take their element out and put it back: `lf-sample` destroys its
-  child as the element leaves and makes a fresh one as it returns, and `lf-playground`
-  pauses as it returns.
-  _Ends:_ the maintainer withdrawing support for a page script moving a widget's
-  element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
   awaits one `dressCode` pass before presentation, for code and math present when the
   head scripts finish; it moves with the document scheduler's `afterScript`. _Ends:_
@@ -369,7 +361,15 @@ change no module in common.
     and only a reload reads: the line, the open thread, typed words, a reply at its caret,
     focus, the selection and open disclosures, which the per-entry record and the handoff
     for Leaf's own reloads each keep part of today. Prepaint's carrier of typed values
-    holds the checkpoint's values, since only it works before the root starts. The rest
+    holds the checkpoint's values, since only it works before the root starts. The
+    maintainer chose (11 Dec) how far typed words carry. A failed page is readable but
+    takes no typing until it recovers by reloading; links, disclosures and the
+    selection still work. After a reload or a revision, typed words go back in place only
+    into a field with an `id` or into Leaf's own editors, and other words move once to
+    the page's draft, recorded with their line breaks as the reader types. A revision
+    that would overwrite active writing waits, through `records/leaf-root.ts`'s
+    `retains` check; other revisions apply at once. Leaf names no field by `name` across
+    documents, replays no rich markup and keeps no caret encoding of its own. The rest
     of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
     what only it keeps: an inner scroller's or bounded region's place, an open popover,
@@ -410,9 +410,12 @@ change no module in common.
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) and `lf-options-addition`'s `whileConnected` go as those widgets
-    measure and watch from their views' Mounts. `lf-playground` and `lf-sample` keep
-    theirs, which hear a page script move their element (an edge above). The seat holds readiness in its own lifecycle and places the module's own component as
+    `shot-component`) go as those widgets measure from their views' Mounts. The
+    maintainer chose (11 Dec) that a widget lives exactly as long as Leaf's view draws
+    it: `whileConnected` leaves the widget interface, and `lf-playground`, `lf-sample`
+    and `lf-options-addition` stop watching their host's connection, so a widget a page
+    script takes out of the page keeps running while it is out, as the scripting guide
+    implies. The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
@@ -444,12 +447,13 @@ change no module in common.
       read today through `PublishedOutput.host`. A widget's own async work holds a claim
       in the seat's scope, and the `pending-task` adapter stays for foreign custom
       elements, nested ones included; item 12 says which waits the claims hold. A
-      seat's claims pause while a page script holds its element out of the page until
-      the maintainer withdraws that support (the edge above). Cases: a foreign task
+      seat's claims last as long as its scope, with no pause while a page script holds
+      its element out of the page, which Leaf no longer supports. Cases: a foreign task
       nested in a widget, a stale task's rejection, one message drawn twice, and
       deliveries to unrelated widgets. Retires `lfReading`, `earlyPendingTasks`, output
       publication bound to the element, the render check's lookup of a seat by element,
-      and a claim's read of `bound.host.isConnected` as it settles.
+      the seat's `watchOwner` of its element, and a claim's read of
+      `bound.host.isConnected` as it settles.
     - **B. Drawn data and physical targets.** Each declared input reaches its widget
       as one reading, its value and origin together (`host/data.ts`, `InputReading`),
       and the component that decides what is visible keeps the reading whole. A widget

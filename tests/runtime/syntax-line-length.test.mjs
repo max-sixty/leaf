@@ -14,10 +14,9 @@ test("a line past the cap stays plain, and the next line is still coloured", asy
   const { tokens } = await syntax(long + after, "javascript");
   assert.equal(tokens.map((token) => token.text).join(""), long + after);
   assert.deepEqual(tokens[0], { text: long + "\n", style: {} });
-  assert.equal(
-    tokens.find((token) => token.text === "// keep the source")?.style.color,
-    "var(--lf-syn-comment)",
-  );
+  const comment = tokens.find((token) => token.text === "// keep the source");
+  assert.equal(comment?.style.color, "var(--lf-syn-comment)");
+  assert.equal(comment?.style.fontStyle, undefined);
 });
 
 test("a line under the cap is coloured to its end", async () => {

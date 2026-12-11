@@ -125,12 +125,12 @@ function drawOptions(
   return { ...spec, width, height };
 }
 
-/* Plot reads some of a mark's options as one number for the whole mark (`this.dy =
- * +dy`), such as its offsets, margins and insets, so a function there, such as a dy
- * chosen per datum to keep end labels apart, leaves NaN on the mark, and all the page
- * hears is the browser's "Trailing garbage" about a transform, logged from Plot's
- * bundle. No mark holds NaN otherwise, so the chart refuses a mark holding it and names
- * the mark and the option. */
+/* Plot reads some of a mark's options, such as its offsets, margins and insets, as one
+ * number for the whole mark (`this.dy = +dy`). A function given there, as a dy chosen
+ * per datum to keep end labels apart, leaves NaN on the mark, and all the page hears is
+ * the browser's "Trailing garbage" about a transform, logged from Plot's bundle. A mark
+ * built from options Plot can read holds no NaN, so the chart refuses a mark holding
+ * NaN in any field and names the mark and the field. */
 function refuseNaN(marks         , place = "marks") {
   if (!Array.isArray(marks)) return;
   marks.forEach((mark, index) => {

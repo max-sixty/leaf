@@ -106,7 +106,7 @@ export function retains(
     }
     if (!next) return false;
     if (sameSource(step, next, roots)) return true;
-    if (drawnAnew(step, next, roots)) return false;
+    if (drawnAnew(step, next)) return false;
     prevChildren = step.children;
     nextChildren = next.children;
   }

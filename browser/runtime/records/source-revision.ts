@@ -158,18 +158,10 @@ export function sameSource(
   return true;
 }
 
-export const drawnAnew = (
-  before: SourceElement,
-  after: SourceElement,
-  roots: Roots,
-): boolean => {
+export const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
-  // A link that leads somewhere else is another link: kept, its node and the focus in
-  // it would carry the reader where they never chose, as an element paired by its
-  // place beside a new one would.
-  if (!sameValue(before.attrs.href ?? "", after.attrs.href ?? "", roots)) return true;
   // Adding, removing, or changing a declarative shadow root's configuration requires
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
@@ -198,16 +190,31 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
+// The elements of each tag in `elements`, in order.
+const runsByTag = (elements: readonly SourceElement[]) => {
+  const runs = new Map<string, SourceElement[]>();
+  for (const el of elements) {
+    let run = runs.get(el.tag);
+    if (!run) runs.set(el.tag, (run = []));
+    run.push(el);
+  }
+  return runs;
+};
+
 /** Match incoming sibling `SourceElement`s (`after`) against previous siblings (`before`):
  *  1. Compatible authored `id` + tag
  *  2. Unique identical unrooted markup signature (forms anchor boundaries)
  *  3. Within each interval bounded by monotonically increasing anchors: duplicate
  *     identical signatures, first at the interval's two ends and then in order, then,
- *     within the gaps those leave, same-`name`
- *     form controls, then positional same-tag pairing. Interval bounding ensures
- *     removing an earlier unnamed control never steals the DOM node (or typed words) of
- *     a later surviving control across unchanged siblings, and that no pairing inside
- *     an interval crosses another, which would move nodes whose order never changed. */
+ *     within the gaps those leave, same-`name` form controls, then same-tag elements by
+ *     position where the gap holds as many of the tag on each side. Interval bounding
+ *     ensures removing an earlier unnamed control never steals the DOM node (or typed
+ *     words) of a later surviving control across unchanged siblings, and that no
+ *     pairing inside an interval crosses another, which would move nodes whose order
+ *     never changed. Where a gap holds more of a tag on one side, which new element
+ *     stands for which old one is a guess, and a wrong guess keeps a node, and the
+ *     focus in it, while it becomes another element, such as a link or a button that
+ *     leads elsewhere; so those are drawn anew, and the focus falls back. */
 export function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],
@@ -369,11 +376,19 @@ export function matchSourceElements(
     for (const [gapPrev, next] of gaps) {
       if (!gapPrev.length || !next.length) continue;
       // 3b. Same tag + `name` attribute (named form controls without `id`), then
-      // 3c. positional same-tag pairing.
+      // 3c. same tag by position, where the gap holds as many of the tag on each side.
       pairBy(gapPrev, next, (el) =>
         el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
       );
-      pairBy(gapPrev, next, (el) => el.tag);
+      const prevRuns = runsByTag(gapPrev.filter((el) => !used.has(el)));
+      for (const [tag, run] of runsByTag(next.filter((el) => !matched.has(el)))) {
+        const prevRun = prevRuns.get(tag);
+        if (prevRun?.length !== run.length) continue;
+        run.forEach((el, at) => {
+          matched.set(el, prevRun[at]!);
+          used.add(prevRun[at]!);
+        });
+      }
     }
   };
 
@@ -403,7 +418,7 @@ export function reviseSource(
       const prior = matches.get(node);
       if (!prior) return node;
       if (sameSource(prior, node, roots)) return prior;
-      if (drawnAnew(prior, node, roots)) return sealed({ ...node, key: freshKey() });
+      if (drawnAnew(prior, node)) return sealed({ ...node, key: freshKey() });
       // Keep prior attribute spelling when only the revision's delivery root changed
       // so untouched images/media never reload.
       const attrs: Record<string, string> = {};

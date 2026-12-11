@@ -226,8 +226,9 @@ def test_a_revision_leaves_the_page_everything_it_did_not_write(browser, serve):
     node is the same, and no second copy arrives where the source wrote it. Above the
     other it inserts a paragraph, the one shape the gap cannot decide: both are
     paragraphs, neither carries a name, and the words that would have paired them are
-    the words that changed. The user's node survives either way, and the page is whole
-    and in order whichever way the diff falls.
+    the words that changed. Both are drawn anew, so the old node stands for neither
+    and takes no focus or selection somewhere the reader never chose, and the page is
+    whole and in order.
     """
     body = """
 <h1 id="ow-title">Owners</h1>
@@ -341,8 +342,8 @@ def test_a_revision_leaves_the_page_everything_it_did_not_write(browser, serve):
         "inBox": "mv-box",
         "copies": 1,
         "twins": ["A finding above it.", "The twins finished on the second attempt."],
-        "twinKept": True,
-        "twinConnected": True,
+        "twinKept": False,
+        "twinConnected": False,
     }, f"the revision did not reach what it rewrote in place: {rewritten}"
 
 

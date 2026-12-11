@@ -235,7 +235,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and a link turned elsewhere", () => {
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and even gaps", () => {
   const declarations = {
     "lf-sample": { exhibit: true },
     "lf-options": {},
@@ -322,37 +322,40 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   );
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
 
-  // 8. A link that a paragraph paired by its place would turn to another destination is
-  // a new node, so focus on it never moves somewhere the reader didn't choose; one that
-  // keeps its destination keeps its node, and so does one whose root alone moved.
+  // 8. Between anchors, same-tag elements pair by position only where the gap holds as
+  // many on each side. An insertion with an edit beside it leaves more on one side, so
+  // the edited element and the new one are both drawn anew, rather than the old node
+  // becoming the newcomer and leading wherever it leads; an edit alone keeps the node.
+  // A named control in such a gap still pairs by its name, keeping its typed words.
+  const revise = (before, after) =>
+    reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" });
   const link = (name, words = "") =>
     `<p>See <a href="https://example.com/${name}">${name}</a>.${words}</p>`;
   const lBefore = parseNodes(`<h2>Links</h2>${link("Bravo")}<p>End.</p>`);
-  const lRev = reviseSource(
+  const uneven = revise(
     lBefore,
-    parseNodes(
-      `<h2>Links</h2>${link("Charlie")}${link("Bravo", " Revised.")}<p>End.</p>`,
-    ),
-    { held: "/r1", arriving: "/r2" },
+    `<h2>Links</h2>${link("Charlie")}${link("Bravo", " Revised.")}<p>End.</p>`,
   );
-  const elementsOf = (nodes) => nodes.filter((n) => typeof n !== "string");
-  const anchorKey = (nodes, at) => elementsOf(elementsOf(nodes)[at].children)[0].key;
-  assert.equal(elementsOf(lRev)[1].key, keysOf(lBefore)[1]);
-  assert.notEqual(anchorKey(lRev, 1), anchorKey(lBefore, 1));
-  const kRev = reviseSource(
+  assert.deepEqual(
+    keysOf(uneven).map((key) => keysOf(lBefore).indexOf(key)),
+    [0, -1, -1, 2],
+  );
+  const even = revise(
     lBefore,
-    parseNodes(`<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`),
-    {
-      held: "/r1",
-      arriving: "/r2",
-    },
+    `<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`,
   );
-  assert.equal(anchorKey(kRev, 1), anchorKey(lBefore, 1));
-  const rooted = (root) =>
-    parseNodes(`<p><a href="${root}/page/notes.html">Notes from ${root}</a>.</p>`);
-  const rBefore = rooted("/r1");
-  const rRev = reviseSource(rBefore, rooted("/r2"), { held: "/r1", arriving: "/r2" });
-  assert.equal(anchorKey(rRev, 0), anchorKey(rBefore, 0));
+  assert.deepEqual(keysOf(even), keysOf(lBefore));
+  const cBefore = parseNodes(
+    '<h2>Ask</h2><input name="q" placeholder="old"><p>End.</p>',
+  );
+  const named = revise(
+    cBefore,
+    '<h2>Ask</h2><input placeholder="new"><input name="q" placeholder="newer"><p>End.</p>',
+  );
+  assert.deepEqual(
+    keysOf(named).map((key) => keysOf(cBefore).indexOf(key)),
+    [0, -1, 1, 2],
+  );
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

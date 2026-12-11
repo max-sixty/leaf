@@ -431,7 +431,7 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     """A revision draws each element it keeps in the node it had, so the link the reader
     is on keeps its words, its focus and its place among the links, whether a paragraph
     arrives before it, its own paragraph changes, or a copy of its paragraph appears;
-    and a focused node never stays focused while it turns to lead elsewhere."""
+    and a focused link or button never stays focused while it turns into another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -503,9 +503,9 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 4]
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
-        # Bravo's paragraph no longer matches itself, so its place pairs it with the
-        # newcomer's; the link that would then lead to Charlie is a new node, and the
-        # focus leaves rather than following it there.
+        # Bravo's paragraph no longer matches itself, and the gap now holds two
+        # paragraphs for its one, so which is Bravo's would be a guess: both draw anew,
+        # and the focus leaves rather than following a link to Charlie.
         same, _, href, _ = focus_through(
             [ALPHA, BRAVO],
             "Alpha",
@@ -514,3 +514,31 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         )
         assert not same
         assert href != "https://example.com/Charlie"
+
+    def form(name, words=""):
+        return (
+            f'<form action="https://example.com/{name}">'
+            f"<button>Show {name}{words}</button></form>"
+        )
+
+    with subtests.test("a form arrives before its own as its button is reworded"):
+        # The same hazard for any element, not links alone: a button kept in focus
+        # would submit Charlie's form.
+        write_text("links-after", document(form("bravo")))
+        bravo_button = diff.get_by_role("button", name="Show bravo", exact=True)
+        expect(bravo_button).to_be_visible()
+        bravo_button.focus()
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Tab")
+        expect(bravo_button).to_be_focused()
+        page.evaluate("() => { globalThis.focusedButton = document.activeElement; }")
+        write_text("links-after", document(form("charlie"), form("bravo", " notes")))
+        expect(diff.get_by_role("button", name="Show bravo notes")).to_be_visible()
+        same, action = page.evaluate(
+            """() => {
+              const focused = document.activeElement;
+              return [focused === globalThis.focusedButton, focused.form?.action ?? null];
+            }"""
+        )
+        assert not same
+        assert action != "https://example.com/charlie"

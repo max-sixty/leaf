@@ -3142,6 +3142,92 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
   }
 });
 
+test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigation from Effect context without getService", async () => {
+  const { leafServicesLayer, ComposeThread, Navigate, OpenThread, TakeBack, ThreadAction } =
+    await import("/runtime/host/leaf-services.js");
+  const { Notifications } = await import("/runtime/transport/notifications.js");
+  /** @type {Array<[string, ...unknown[]]>} */
+  const calls = [];
+  const host = document.createElement("div");
+  const identity = Object.freeze({
+    id: "isolated-widget",
+    tag: "lf-plan",
+    scope: PAGE_OUTPUT_SCOPE,
+  });
+  const deps = Layer.mergeAll(
+    Layer.succeed(
+      Notifications,
+      /** @type {any} */ ({
+        announce: () => {},
+        notice: () => {},
+        answerStep: () => {},
+        setNoticeContext: () => {},
+        gesture: () => {},
+      }),
+    ),
+    Layer.succeed(
+      ThreadActions,
+      /** @type {any} */ ({
+        composeThread: (el, datum) => calls.push(["compose", el, datum]),
+        threadActions: {
+          open: (thread, opts) => calls.push(["open", thread, opts]),
+          reply: (...args) => {
+            calls.push(["reply", args]);
+            return Promise.resolve({ id: "r1" });
+          },
+        },
+      }),
+    ),
+    Layer.succeed(
+      CommandDispatch,
+      /** @type {any} */ ({
+        recordWidgetAction: (who, detail) => {
+          calls.push(["record", who, detail]);
+          return Promise.resolve({ id: "e1" });
+        },
+        takeBackWidgetAction: (who, args) => {
+          calls.push(["takeBack", who, args]);
+          return Promise.resolve({ id: "u1" });
+        },
+      }),
+    ),
+    Layer.succeed(
+      PageNavigation,
+      /** @type {any} */ ({
+        openObligation: (id, from) => {
+          calls.push(["openObligation", id, from]);
+          return Promise.resolve(true);
+        },
+      }),
+    ),
+  );
+  const serviceLayer = leafServicesLayer(identity, () => host).pipe(Layer.provide(deps));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* Effect.flatMap(OpenThread, (invoke) =>
+        invoke({ thread: "t-open", part: "reply" }),
+      );
+      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:2" }));
+      yield* Effect.flatMap(ThreadAction, (invoke) =>
+        invoke({ action: { kind: "reply", thread: "t1", text: "ok" } }),
+      );
+      yield* Effect.flatMap(RecordAction, (invoke) =>
+        invoke({ verb: "choose", detail: { value: "a" } }),
+      );
+      yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
+      yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { obligation: "ob-2" } }));
+    }).pipe(Effect.provide(serviceLayer)),
+  );
+  assert.deepEqual(calls, [
+    ["open", "t-open", { part: "reply" }],
+    ["compose", host, "row:2"],
+    ["reply", ["t1", "ok", {}]],
+    ["record", identity, { verb: "choose", detail: { value: "a" } }],
+    ["takeBack", identity, { verb: "choose" }],
+    ["openObligation", "ob-2", host],
+  ]);
+});
+
 test("HoldPresentation supports until: 'arrived' alongside 'presented' in one view", async () => {
   const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
 

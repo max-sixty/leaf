@@ -785,3 +785,110 @@ test("freshness transitions and tick action decisions stay pure across states", 
     "none",
   );
 });
+
+test("stalled state and news response bodies abort on cancellation and free the read slot", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  /** @type {AbortController[]} */
+  const timeouts = [];
+  t.mock.method(globalThis.AbortSignal, "timeout", () => {
+    const controller = new AbortController();
+    timeouts.push(controller);
+    return controller.signal;
+  });
+  const looks = [];
+  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
+    if (delay === 250 || delay === 2000) looks.push(callback);
+    return 1;
+  });
+  t.mock.method(globalThis, "clearTimeout", () => {});
+
+  const stalledBody = () =>
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"partial":'));
+      },
+    });
+  /** @type {AbortSignal[]} */
+  const stateSignals = [];
+  /** @type {AbortSignal[]} */
+  const newsSignals = [];
+  let stallState = true;
+  let stallNews = false;
+  let newsReading = "initial";
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") {
+      newsSignals.push(init.signal);
+      if (stallNews) return new Response(stalledBody(), { status: 200 });
+      return Response.json({ reading: newsReading, pages: null, drafts: DRAFTS });
+    }
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    stateSignals.push(init.signal);
+    if (stallState) return new Response(stalledBody(), { status: 200 });
+    return Response.json(state("recovered"));
+  });
+
+  startFeed(
+    t,
+    {
+      stateApplying: () => false,
+      stateInHand: () => runtime.state,
+      invalidateDom: async () => {},
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    async () => {},
+    Promise.resolve({ state: state("initial") }),
+  );
+  await setImmediate();
+
+  // Trigger a state read whose headers arrive immediately but body stalls.
+  newsReading = "moved";
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(stateSignals.length, 1);
+  assert.equal(stateSignals[0].aborted, false);
+
+  // Aborting its timeout after headers arrived must abort the wire request signal and free the slot.
+  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(stateSignals[0].aborted, true, "state body read aborted its wire signal");
+
+  // Because the read slot was freed, a follow-up look starts another state read and recovers.
+  stallState = false;
+  newsReading = "recovered";
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(stateSignals.length, 2);
+  assert.equal(runtime.reading, "recovered");
+
+  // Same for /api/news: a stalled body must abort its wire signal so later looks run.
+  stallNews = true;
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  const stalledNewsSignal = newsSignals.at(-1);
+  assert.equal(stalledNewsSignal.aborted, false);
+  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(stalledNewsSignal.aborted, true, "news body read aborted its wire signal");
+
+  stallNews = false;
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});

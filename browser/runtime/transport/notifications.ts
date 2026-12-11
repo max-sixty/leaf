@@ -55,10 +55,11 @@ import {
   Context,
   Effect,
   FiberHandle,
+  FiberSet,
   Layer,
 } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
@@ -120,7 +121,6 @@ export type NotificationsService = Readonly<{
   answerStep: () => void;
   setNoticeContext: (active: boolean) => void;
   gesture: (moment: Moment) => void;
-  gestureReading: () => GestureBeat;
 }>;
 
 export const liveEl = el("div", "lf-ui lf-live");
@@ -141,37 +141,43 @@ type NoticeSeat = {
 type StepSeat = { kind: "step" };
 type Seat = IdleSeat | NoticeSeat | StepSeat;
 
-const stepping = createStateAtom(false);
-// What the seat says, whether it shows, the press it offers, or null: the action it
-// is, the keys that would make the same press now, what it does, and whether it still
-// can, as `{action, keys, run, stands}`; and whether it is news, which answers
-// no gesture of the user's. Errors are no notices: they go through errors.js, which
-// keeps them until they are dealt with.
-const IDLE_NOTICE = Object.freeze({
+type NoticeReading = Readonly<{
+  message: Words;
+  visible: boolean;
+  press: NoticePress | null;
+  about: string | null;
+  news: boolean;
+}>;
+
+const IDLE_NOTICE: NoticeReading = Object.freeze({
   message: "",
   visible: false,
   press: null as NoticePress | null,
   about: null as string | null,
   news: false,
 });
-const noticePresentation = createStateAtom<
-  Readonly<{
-    message: Words;
-    visible: boolean;
-    press: NoticePress | null;
-    about: string | null;
-    news: boolean;
-  }>
->(IDLE_NOTICE);
-
-export const noticeReadingAtom = noticePresentation.atom;
-
 const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
-const gestureState = createStateAtom<GestureBeat>(INITIAL_GESTURE);
 
+const steppingState = Atom.make(false);
+const noticeState = Atom.make<NoticeReading>(IDLE_NOTICE);
+const gestureState = Atom.make<GestureBeat>(INITIAL_GESTURE);
+
+// What the seat says, whether it shows, the press it offers, or null: the action it
+// is, the keys that would make the same press now, what it does, and whether it still
+// can, as `{action, keys, run, stands}`; and whether it is news, which answers
+// no gesture of the user's. Errors are no notices: they go through errors.js, which
+// keeps them until they are dealt with.
+export const answeringStepAtom: Atom.Atom<boolean> = Atom.make((get) =>
+  get(steppingState),
+);
+export const noticeReadingAtom: Atom.Atom<NoticeReading> = Atom.make((get) =>
+  get(noticeState),
+);
 // The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
-export const gestureAtom: Atom.Atom<GestureBeat> = gestureState.atom;
+export const gestureAtom: Atom.Atom<GestureBeat> = Atom.make((get) =>
+  get(gestureState),
+);
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
 // relays the agent's words too is given as parts, each said by whoever says it
@@ -180,23 +186,12 @@ export const gestureAtom: Atom.Atom<GestureBeat> = gestureState.atom;
 export const noticeWords = (message: Words) =>
   typeof message === "string" ? [leafSays(message)] : message;
 
-// The reading changes in the gesture's task. Its seat paints visible news immediately
-// and coalesces a withdrawal until the script ends, so replacing a notice paints once.
-const presentNotice = (
-  message: Words,
-  visible: boolean,
-  press: NoticePress | null = null,
-  about: string | null = null,
-  news: boolean = false,
-) => {
-  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
-};
-
 function premisesHold(
+  read: AtomRead,
   stands: NoticePremise | null,
   press: NoticePress | null,
 ): boolean {
-  return (stands?.(readAtom) ?? true) && (press?.stands(readAtom) ?? true);
+  return (stands?.(read) ?? true) && (press?.stands(read) ?? true);
 }
 
 // How long a notice stands is one rule, kept in one place (`showNotice`) so a better
@@ -226,10 +221,31 @@ export class Notifications extends Context.Service<
     Notifications,
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      const readInRegistry: AtomRead = (atom) => registry.get(atom);
+      const mounted = [
+        registry.mount(gestureAtom),
+        registry.mount(noticeReadingAtom),
+        registry.mount(answeringStepAtom),
+      ];
+      const setAtom = <T>(writable: Atom.Writable<T>, next: T) => {
+        if (Object.is(registry.get(writable), next)) return;
+        Atom.batch(() => registry.set(writable, next));
+      };
+      // The reading changes in the gesture's task. Its seat paints visible news immediately
+      // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
+      const presentNotice = (
+        message: Words,
+        visible: boolean,
+        press: NoticePress | null = null,
+        about: string | null = null,
+        news: boolean = false,
+      ) => {
+        setAtom(noticeState, Object.freeze({ message, visible, press, about, news }));
+      };
+
       const seatTimer = yield* FiberHandle.make<void>();
       const runSeatTimer = yield* FiberHandle.runtime(seatTimer)<never>();
-      const announceHandle = yield* FiberHandle.make<void>();
-      const runAnnounce = yield* FiberHandle.runtime(announceHandle)<never>();
+      const runAnnounce = yield* FiberSet.makeRuntime();
 
       // The seat holds at most one occupant (`idle`, `notice`, or `step`). One fiber
       // handle owns the active occupant's timer, released with its premise watch by
@@ -237,14 +253,11 @@ export class Notifications extends Context.Service<
       let seat: Seat = { kind: "idle" };
       const waitingBackground: Background[] = [];
       let userContext = false;
-      let localGesture = INITIAL_GESTURE;
 
       function gestureInLayer(moment: Moment) {
-        localGesture = Object.freeze({ moment, beat: localGesture.beat + 1 });
-        gestureState.set(localGesture);
+        const beat = registry.get(gestureState).beat + 1;
+        setAtom(gestureState, Object.freeze({ moment, beat }));
       }
-
-      const gestureReadingInLayer = (): GestureBeat => localGesture;
 
       function textBackground(
         message: Words,
@@ -283,7 +296,7 @@ export class Notifications extends Context.Service<
           if (requeueBackground && previous.background)
             queueBackground(previous.background, true);
         } else if (previous.kind === "step") {
-          stepping.set(false);
+          setAtom(steppingState, false);
         }
       }
 
@@ -327,12 +340,12 @@ export class Notifications extends Context.Service<
       function retireNotice() {
         leaveSeat(false);
         if (drainBackground()) return;
-        presentNotice(noticePresentation.peek().message, false);
+        presentNotice(registry.get(noticeState).message, false);
       }
 
       function yieldNotice() {
         leaveSeat(true);
-        presentNotice(noticePresentation.peek().message, false);
+        presentNotice(registry.get(noticeState).message, false);
       }
 
       function showNotice(
@@ -343,7 +356,7 @@ export class Notifications extends Context.Service<
         about: string | null = null,
         holds: boolean = false,
       ) {
-        if (!premisesHold(stands, press)) return false;
+        if (!premisesHold(readInRegistry, stands, press)) return false;
         leaveSeat(!background);
         const stays = holds || Boolean(press && !background);
         const current: NoticeSeat = {
@@ -395,7 +408,7 @@ export class Notifications extends Context.Service<
           holds = false,
         }: NoticeOptions = {},
       ) {
-        if (!group && !premisesHold(stands, press)) return;
+        if (!group && !premisesHold(readInRegistry, stands, press)) return;
         if (speak) announceInLayer(msg);
         if (background) {
           const entry = group ?? textBackground(msg, stands, press);
@@ -418,7 +431,7 @@ export class Notifications extends Context.Service<
             ),
           ),
         );
-        stepping.set(true);
+        setAtom(steppingState, true);
       }
 
       function setNoticeContextInLayer(active: boolean) {
@@ -433,7 +446,6 @@ export class Notifications extends Context.Service<
         answerStep: answerStepInLayer,
         setNoticeContext: setNoticeContextInLayer,
         gesture: gestureInLayer,
-        gestureReading: gestureReadingInLayer,
       };
 
       const onAnnounce = ({ detail }: WindowEventMap[typeof ANNOUNCE]) =>
@@ -470,12 +482,12 @@ export class Notifications extends Context.Service<
           leaveSeat(false);
           waitingBackground.length = 0;
           presentNotice("", false);
-          gestureState.set(INITIAL_GESTURE);
+          setAtom(steppingState, false);
+          setAtom(gestureState, INITIAL_GESTURE);
+          for (const unlisten of mounted) unlisten();
         }),
       );
       return service;
     }),
   );
 }
-
-export const answeringStepAtom: Atom.Atom<boolean> = stepping.atom;

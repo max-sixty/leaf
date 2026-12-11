@@ -46,12 +46,10 @@
    disposable log, not the page that embeds it. */
 
 import {
-  Atom,
+  type Atom,
   AtomRegistry,
-  Cause,
   Context,
   Effect,
-  Exit,
   FiberHandle,
   FiberSet,
   HttpClient,
@@ -251,9 +249,7 @@ const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 
 export type LayerClientService = Readonly<{
-  config: DocumentConfigShape;
   pageUrl: (path: string) => string;
-  sessionActiveAtom: Atom.Atom<boolean>;
   leafReloads: () => boolean;
   takeLeafUnload: () => boolean;
   reloadDocument: () => void;
@@ -323,19 +319,6 @@ function createLayerClient({
   const notify = notifications.notice;
   const logInteraction = interactionLog.record;
   const holdWaiting = errors.holdingError();
-  const runHttpWithClient = async (
-    url: string,
-    init: RequestInit,
-  ): Promise<Response> => {
-    const exit = await runPromise(
-      executeHttp(url, init).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.exit,
-      ),
-    );
-    if (Exit.isSuccess(exit)) return exit.value;
-    throw Cause.squash(exit.cause);
-  };
   const {
     layer: layerGeneration,
     release,
@@ -372,8 +355,6 @@ function createLayerClient({
   let layerReloading = false;
   let flushReload: (() => void) | null = null;
   let agentStopped = false;
-  let sessionMode: "unknown" | "passive" | "active" = release ? "unknown" : "active";
-  const ownedSessionActive = sessionActive;
   const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
     Promise.withResolvers();
   let layerKnown = false;
@@ -435,9 +416,8 @@ function createLayerClient({
   }
 
   function activateSession(broadcast: boolean) {
-    const activated = sessionMode !== "active";
-    sessionMode = "active";
-    ownedSessionActive.set(true);
+    const activated = !sessionActive.peek();
+    sessionActive.set(true);
     if (broadcast && activated) onBroadcastActive?.();
   }
 
@@ -447,10 +427,6 @@ function createLayerClient({
       runtime.sessionReference = reference;
     const mode = response.headers.get("Leaf-Session");
     if (mode === "active") activateSession(true);
-    else if (mode === "passive" && sessionMode !== "active") {
-      sessionMode = "passive";
-      ownedSessionActive.set(false);
-    }
     if (mode !== null)
       agentStopped =
         mode === "passive" || response.headers.get("Leaf-State-Source") === "durable";
@@ -548,32 +524,26 @@ function createLayerClient({
     return answer;
   };
 
-  async function requestJsonFn<T>(
-    url: string,
-    init: RequestInit,
-    what: string,
-  ): Promise<T> {
-    const response = await runHttpWithClient(url, {
-      ...init,
-      headers: layerHeadersFn(init.headers),
-    });
-    return parseJsonResponse<T>(response, what);
-  }
-
   const requestJsonEffectFn = <T>(
     url: string,
     init: RequestInit,
     what: string,
   ): Effect.Effect<T, unknown> =>
-    executeHttp(url, { ...init, headers: layerHeadersFn(init.headers) }).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.andThen((response) =>
+    executeHttp(
+      url,
+      { ...init, headers: layerHeadersFn(init.headers) },
+      (response) =>
         Effect.tryPromise({
           try: () => parseJsonResponse<T>(response, what),
           catch: (error) => error,
         }),
-      ),
-    );
+    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+
+  const requestJsonFn = <T>(
+    url: string,
+    init: RequestInit,
+    what: string,
+  ): Promise<T> => runPromise(requestJsonEffectFn<T>(url, init, what));
 
   const postEventEffectFn = (
     event: BrowserCommand,
@@ -601,10 +571,11 @@ function createLayerClient({
             attempt: event.attempt ?? null,
           });
         }),
-        () =>
-          Effect.gen(function* () {
-            const body = JSON.stringify(event);
-            const response = yield* executeHttp(urlFor("api/event"), {
+        () => {
+          const body = JSON.stringify(event);
+          return executeHttp(
+            urlFor("api/event"),
+            {
               method: "POST",
               headers: layerHeadersFn({
                 "Content-Type": "application/json",
@@ -617,57 +588,59 @@ function createLayerClient({
               // keepalive bodies in flight and the browser refuses a request past that, so
               // a longer message goes out tied to its document.
               keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
-            }).pipe(
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.tapError((error) =>
-                Effect.sync(() => {
-                  logInteraction("event_response", {
-                    kind: event.kind,
-                    attempt: event.attempt ?? null,
-                    error: String(error),
+            },
+            (response) =>
+              Effect.gen(function* () {
+                logInteraction("event_response", {
+                  kind: event.kind,
+                  attempt: event.attempt ?? null,
+                  status: response.status,
+                });
+                if (!admitResponseFn(response)) return null;
+                // A refused key is no answer to the event: the server read none of it, so the
+                // send failed the way a lost connection fails and is retried as one. The page
+                // status names the link that ends it.
+                if (response.status === KEY_REFUSED)
+                  return yield* new EventPostError({
+                    message: "the server refused this page's key",
                   });
-                }),
-              ),
-            );
-            logInteraction("event_response", {
-              kind: event.kind,
-              attempt: event.attempt ?? null,
-              status: response.status,
-            });
-            if (!admitResponseFn(response)) return null;
-            // A refused key is no answer to the event: the server read none of it, so the
-            // send failed the way a lost connection fails and is retried as one. The page
-            // status names the link that ends it.
-            if (response.status === KEY_REFUSED)
-              return yield* new EventPostError({
-                message: "the server refused this page's key",
-              });
-            const decoded: { answer: any } | { error: unknown } =
-              response.status === 503
-                ? { error: "503" }
-                : yield* Effect.promise(() =>
-                    response.json().then(
-                      (answer) => ({ answer }),
-                      (error) => ({ error }),
-                    ),
-                  );
-            return { response, decoded };
-          }),
+                const decoded: { answer: any } | { error: unknown } =
+                  response.status === 503
+                    ? { error: "503" }
+                    : yield* Effect.promise(() =>
+                        response.json().then(
+                          (answer) => ({ answer }),
+                          (error) => ({ error }),
+                        ),
+                      );
+                return { response, decoded };
+              }),
+          ).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.tapError((error) =>
+              error instanceof EventPostError
+                ? Effect.void
+                : Effect.sync(() => {
+                    logInteraction("event_response", {
+                      kind: event.kind,
+                      attempt: event.attempt ?? null,
+                      error: String(error),
+                    });
+                  }),
+            ),
+          );
+        },
         () => Effect.sync(() => traffic.count("acked")),
       );
     });
 
-  const postEventFn = async (
+  const postEventFn = (
     event: BrowserCommand,
     held = heldReading(),
   ): Promise<{
     response: Response;
     decoded: { answer: any } | { error: unknown };
-  } | null> => {
-    const exit = await runPromise(postEventEffectFn(event, held).pipe(Effect.exit));
-    if (Exit.isSuccess(exit)) return exit.value;
-    throw Cause.squash(exit.cause);
-  };
+  } | null> => runPromise(postEventEffectFn(event, held));
 
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
@@ -718,9 +691,7 @@ function createLayerClient({
   return {
     activateSession,
     service: {
-      config,
       pageUrl: urlFor,
-      sessionActiveAtom: ownedSessionActive.atom,
       leafReloads: () => leafReloading,
       takeLeafUnload: () => {
         const asked = unloadAsked;
@@ -740,9 +711,9 @@ function createLayerClient({
       sameLayer: sameLayerFn,
       admitResponse: admitResponseFn,
       admitReading: admitReadingFn,
-      sessionIsActive: () => ownedSessionActive.peek(),
+      sessionIsActive: () => sessionActive.peek(),
       onSessionActive: (listener: () => void) =>
-        subscribeActive(ownedSessionActive.atom, listener),
+        subscribeActive(sessionActive.atom, listener),
       writeLaunchesAgent: () => agentStopped,
       revealLayer: () => {
         layerKnown = true;
@@ -799,7 +770,11 @@ export class LayerClient extends Context.Service<LayerClient, LayerClientService
         subscribeActive: (atom, listener) =>
           registry.subscribe(atom, (active) => {
             if (!active) return;
-            listener();
+            try {
+              listener();
+            } catch (error) {
+              service.reportCarried(error, "Session activation listener failed");
+            }
           }),
         onBroadcastActive: () => channel?.postMessage({ active: true }),
       });

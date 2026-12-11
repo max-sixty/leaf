@@ -22,6 +22,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import {
   Notifications,
+  gestureAtom,
   liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
@@ -146,7 +147,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
-  assert.equal(getService(Notifications).gestureReading().moment, "error");
+  assert.equal(readAtom(gestureAtom).moment, "error");
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "No g Z shortcut");
 

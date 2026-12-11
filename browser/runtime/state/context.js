@@ -52,6 +52,14 @@ export function shareUrl(root        ) {
 }
 
 /** Read a document's mechanical delivery and addressing configuration from its DOM markers. */
+let cachedConfig
+
+
+
+
+
+         = null;
+
 function readDocumentConfig(doc           = document)                      {
   const pagePath = doc.location?.pathname ?? location.pathname;
   const liveRoot = pagePath.endsWith("/");
@@ -71,15 +79,38 @@ function readDocumentConfig(doc           = document)                      {
     probe: served?.dataset.lfProbe,
   });
   const shareRoot = served?.dataset.lfShareUrl;
-  const offlinePayload = offlineMarker
-    ? JSON.parse(offlineMarker.textContent || "null")
-    : null;
-  const offlineInteractive = offlinePayload !== null;
 
   const allocation =                              (name   )                        =>
     doc.body?.getAttribute(name)                         ;
   const annotationMode                                  =
     allocation("data-annotations") ?? "overlay";
+  const servedLayerRoot = layerRoot(doc);
+  const offlineText = offlineMarker?.textContent ?? "";
+  const signature = [
+    pagePath,
+    doc.baseURI,
+    pageRoot ?? "",
+    delivery.layer ?? "",
+    delivery.release ?? "",
+    delivery.runtime ?? "",
+    delivery.probe ?? "",
+    shareRoot ?? "",
+    annotationMode,
+    servedLayerRoot ?? "",
+  ].join("\0");
+  if (
+    cachedConfig &&
+    cachedConfig.doc === doc &&
+    cachedConfig.signature === signature &&
+    cachedConfig.offlineMarker === offlineMarker &&
+    cachedConfig.offlineText === offlineText
+  ) {
+    return cachedConfig.value;
+  }
+  const offlinePayload = offlineMarker
+    ? JSON.parse(offlineText || "null")
+    : null;
+  const offlineInteractive = offlinePayload !== null;
   const offlineMediaUrls                      = new Set(
     offlinePayload
       ? Object.entries(offlinePayload.resources                          )
@@ -87,7 +118,6 @@ function readDocumentConfig(doc           = document)                      {
           .map(([, url]) => url)
       : [],
   );
-  const servedLayerRoot = layerRoot(doc);
   const pageUrl = (path        ) => new URL(path, pageRoot ?? undefined).href;
   const isOfflineMediaUrl = (url        ) => {
     if (!offlineMediaUrls.size) return false;
@@ -120,7 +150,7 @@ function readDocumentConfig(doc           = document)                      {
       throw new Error(`Leaf's interactive export is missing ${path}`);
     return resource + located.hash;
   };
-  return Object.freeze({
+  const value = Object.freeze({
     liveRoot,
     pageRoot,
     delivery,
@@ -133,6 +163,14 @@ function readDocumentConfig(doc           = document)                      {
     isOfflineMediaUrl,
     offlineState,
   });
+  cachedConfig = {
+    doc,
+    signature,
+    offlineMarker,
+    offlineText,
+    value,
+  };
+  return value;
 }
 
 export class DocumentConfig extends Context.Service

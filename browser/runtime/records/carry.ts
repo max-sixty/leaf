@@ -50,7 +50,6 @@
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
-import { TEXT_BOX } from "../dom/control-selectors.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -77,19 +76,7 @@ import type { Caret } from "../base/held-place.js";
 // the host.
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
-const { controlState } = inputs;
-
-const holdsTick = (node: Element): node is HTMLInputElement =>
-  node instanceof HTMLInputElement &&
-  (node.type === "checkbox" || node.type === "radio");
-
-const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
-  node instanceof HTMLElement &&
-  (node.matches(TEXT_BOX) ||
-    (node instanceof HTMLInputElement &&
-      node.type !== "file" &&
-      node.type !== "password" &&
-      !holdsTick(node)));
+const { controlState, holdsTick, holdsValue } = inputs;
 
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control

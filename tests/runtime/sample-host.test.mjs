@@ -14,16 +14,16 @@ entry.setAttribute("data-lf-entry", "");
 document.head.append(canonical, entry);
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
+const { provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-const { SampleRuntime, ensureSampleRuntime } = await import("/runtime/host/sample.js");
+const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
 const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
 provideDocumentLayer(document, coreServicesLayer);
-ensureSampleRuntime(document);
+const sampleRuntime = ensureSampleRuntime(document);
 const mountSample = (frame, options) =>
-  getService(SampleRuntime).mountSample(frame, options);
+  sampleRuntime.mountSample(frame, options);
 markPagePresented();
 await whenArrived();
 

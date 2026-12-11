@@ -29,6 +29,7 @@ import { getService, provideDocumentLayer } from "/runtime/base/document-context
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
+  gestureAtom,
   liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
@@ -315,7 +316,7 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
     leafSays(" shortcut"),
   ]);
   assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut");
-  assert.equal(getService(Notifications).gestureReading().moment, "error");
+  assert.equal(readAtom(gestureAtom).moment, "error");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
   assert.deepEqual(map.taken, []);

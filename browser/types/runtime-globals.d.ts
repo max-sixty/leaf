@@ -9,6 +9,8 @@ type ControlState =
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
+  holdsTick(node: Element): node is HTMLInputElement;
+  holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
   readonly count: number;

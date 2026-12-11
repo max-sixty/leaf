@@ -7,10 +7,11 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
+  Cause,
   Context,
   Effect,
+  Exit,
   FiberHandle,
-  HttpClient,
   Layer,
   Schedule,
   Schema,
@@ -108,12 +109,10 @@ function createDelivery({
   settlementChanged,
   layerClient,
   errors,
-  httpClient,
   runDrain,
 }: DeliveryOptions & {
   layerClient: LayerClientService;
   errors: ErrorsService;
-  httpClient: HttpClient.HttpClient;
   runDrain: (
     effect: Effect.Effect<void, never, never>,
     options?: { readonly onlyIfMissing?: boolean },
@@ -132,7 +131,6 @@ function createDelivery({
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
       const answered = yield* layerClient.postEventEffect(event, held).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -284,7 +282,18 @@ function createDelivery({
   });
 
   const drain = () => {
-    runDrain(drainEffect, { onlyIfMissing: true });
+    runDrain(
+      drainEffect.pipe(
+        Effect.onExit((exit) =>
+          Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+            ? Effect.sync(() =>
+                layerClient.reportCarried(Cause.squash(exit.cause), "event delivery"),
+              )
+            : Effect.void,
+        ),
+      ),
+      { onlyIfMissing: true },
+    );
   };
 
   return { drain, drainEffect };
@@ -331,14 +340,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       Effect.gen(function* () {
         const layerClient = yield* LayerClient;
         const errors = yield* Errors;
-        const httpClient = yield* HttpClient.HttpClient;
         const drainHandle = yield* FiberHandle.make<void>();
         const runDrain = yield* FiberHandle.runtime(drainHandle)<never>();
         const { drain, drainEffect } = createDelivery({
           ...options,
           layerClient,
           errors,
-          httpClient,
           runDrain,
         });
         return {

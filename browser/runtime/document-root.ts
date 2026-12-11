@@ -21,6 +21,7 @@ import {
   Cause,
   Command,
   Component,
+  Context,
   Effect,
   Exit,
   Html,
@@ -47,10 +48,10 @@ import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { seatLayer } from "./host/widget-seat.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import { Errors } from "./transport/errors.js";
+import { documentContextFor, openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
@@ -215,31 +216,37 @@ const coreTelemetryLayer = Layer.mergeAll(
   Notifications.layer,
   LiveLeaves.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
-const coreErrorsAndSeatLayer = Layer.mergeAll(Errors.layer, seatLayer).pipe(
-  Layer.provideMerge(coreTelemetryLayer),
-);
-const coreClientLayer = LayerClient.layer.pipe(
-  Layer.provideMerge(coreErrorsAndSeatLayer),
-);
+const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
+const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
- *  Sample hosting and `<lf-age>` stay out so `host/sample.ts` loads lazily and custom
- *  elements compose at the document root alongside any `DevTools.layer()`. */
+ *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+ *  compose above this core at the document root or test boot layer. */
 export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
 
-/** Mounts the document's root over `<html>`, providing `rootLayer` at the one root,
- *  removing the body the document parsed, and reloading if the root itself fails. */
-export function mountDocument<A>(
+/** Mounts the document's root over `<html>` inside one composition Scope, acquiring any
+ *  mounting environment (such as DevTools) before removing the body the document parsed,
+ *  and reloading if the root fails. */
+export async function mountDocument<A, Env = never, E = never>(
   rootLayer: Layer.Layer<Errors | A, never, AtomRegistry.AtomRegistry>,
-): () => Promise<void> {
+  mountEnvLayer?: Layer.Layer<Env, E, AtomRegistry.AtomRegistry>,
+  scope: Scope.Closeable = Scope.makeUnsafe(),
+): Promise<() => Promise<void>> {
   const parsed = document.body;
-  const scope = Scope.makeUnsafe();
-  Effect.runSync(
-    mountRoot(
-      Component.provide(
-        LeafDocument,
-        reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
-      ),
+  let closed = false;
+  const close = () => {
+    if (closed) return Promise.resolve();
+    closed = true;
+    return Effect.runPromise(Scope.close(scope, Exit.void));
+  };
+  try {
+    const { context: rootContext } = openDocumentLayer(
+      document,
+      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      scope,
+    );
+    const mount = mountRoot(
+      Component.provide(LeafDocument, Layer.succeedContext(rootContext)),
       {},
       document.documentElement,
       {
@@ -249,8 +256,31 @@ export function mountDocument<A>(
           return h.span;
         },
       },
-    ).pipe(Scope.provide(scope)),
-  );
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const envContext = mountEnvLayer
+          ? yield* Layer.buildWithScope(
+              mountEnvLayer.pipe(
+                Layer.provide(
+                  Layer.succeedContext(
+                    documentContextFor(document) as Context.Context<AtomRegistry.AtomRegistry>,
+                  ),
+                ),
+              ),
+              scope,
+            )
+          : Context.empty();
+        yield* mount.pipe(
+          Scope.provide(scope),
+          Effect.provideContext(envContext),
+        );
+      }),
+    );
+  } catch (error) {
+    await close().catch(() => {});
+    throw error;
+  }
   parsed?.remove();
-  return () => Effect.runPromise(Scope.close(scope, Exit.void));
+  return close;
 }

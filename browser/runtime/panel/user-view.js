@@ -152,8 +152,6 @@ export const userViewLayer = Layer.effectDiscard(
     const layerClient = yield* LayerClient;
     const pendingHandle = yield* FiberHandle.make      ();
     const runPending = yield* FiberHandle.runtime(pendingHandle)       ();
-    const heartbeatHandle = yield* FiberHandle.make      ();
-    const runHeartbeatLoop = yield* FiberHandle.runtime(heartbeatHandle)       ();
     const runHttpFork = yield* FiberSet.makeRuntime                       ();
     let checks                                       = null;
     let checkedBasis                = null;
@@ -236,27 +234,25 @@ export const userViewLayer = Layer.effectDiscard(
     const onSemantic = () => {
       if (document.visibilityState !== "hidden") schedule();
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onPageHide);
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    document.addEventListener("visibilitychange", onVisibility, { signal });
+    window.addEventListener("pagehide", onPageHide, { signal });
+    window.addEventListener("pageshow", schedule, { signal });
+    for (const preference of [darkPreference, coarsePointer])
+      preference.addEventListener("change", schedule, { signal });
     const stopActive = layerClient.onSessionActive(schedule);
     const stopSemantic = watchSemantic(onSemantic);
     const stopRoom = watchRoom(schedule);
-    window.addEventListener("pageshow", schedule);
     const stopMotion = onMotionPreferenceChange(schedule);
-    for (const preference of [darkPreference, coarsePointer])
-      preference.addEventListener("change", schedule);
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        document.removeEventListener("visibilitychange", onVisibility);
-        window.removeEventListener("pagehide", onPageHide);
+        listeners.abort();
         stopActive();
         stopSemantic();
         stopRoom();
-        window.removeEventListener("pageshow", schedule);
         stopMotion();
-        for (const preference of [darkPreference, coarsePointer])
-          preference.removeEventListener("change", schedule);
       }),
     );
 
@@ -267,9 +263,7 @@ export const userViewLayer = Layer.effectDiscard(
         Effect.sync(() => layerClient.reportCarried(defect, "user view heartbeat")),
       ),
     );
-    runHeartbeatLoop(
-      Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)).pipe(Effect.asVoid),
-    );
+    yield* Effect.forkScoped(Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)));
     // Let the presented frame paint before importing or measuring checks.
     schedule();
   }),

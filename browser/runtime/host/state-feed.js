@@ -121,42 +121,51 @@ function readStateEffectWith({
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
         // state decoding escapes so the caller retains the recovery boundary.
-        const res = yield* executeHttp(config.pageUrl("api/state"), {
-          headers: layerClient.layerHeaders(heldHeaders(held)),
-          signal: globalThis.AbortSignal.any([
-            globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
-            ...(signal !== undefined ? [signal] : []),
-          ]),
-        }).pipe(
+        const fetched = yield* executeHttp(
+          config.pageUrl("api/state"),
+          {
+            headers: layerClient.layerHeaders(heldHeaders(held)),
+            signal: globalThis.AbortSignal.any([
+              globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
+              ...(signal !== undefined ? [signal] : []),
+            ]),
+          },
+          (res) =>
+            Effect.gen(function* () {
+              if (!layerClient.admitResponse(res))
+                return { kind: "done", value: NOTHING }         ;
+              // A refusal is not state: the server answers a missing key with error-shaped JSON
+              // at 401. A live server refusing the key and a dead one both leave the page
+              // unreachable from here; the page status says which, since only the refused key has a
+              // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
+              // behind it that isn't there, such as the website's edge while a container starts,
+              // is no answer either. Any other failure is the live server's own, which names
+              // itself (http.py, `_answer`): the page says that fault rather than calling the
+              // server offline, and asks again as it would of an absent one.
+              if (!res.ok) {
+                if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
+                  return { kind: "done", value: NOTHING }         ;
+                const answer = yield* Effect.tryPromise(() => res.json()).pipe(
+                  Effect.orElseSucceed(() => null),
+                );
+                return {
+                  kind: "done",
+                  value: { state: null, fault: answer?.error ?? `HTTP ${res.status}` },
+                }         ;
+              }
+              // Receiving headers does not complete delivery: the body can still be lost.
+              // Keep transport failure separate from parsing a fully delivered answer.
+              const text = yield* Effect.tryPromise(() => res.text());
+              return { kind: "text", text }         ;
+            }),
+        ).pipe(
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.orElseSucceed(() => null                   ),
+          Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING })         ),
         );
-        if (res === null) return NOTHING;
-        if (!layerClient.admitResponse(res)) return NOTHING;
-        // A refusal is not state: the server answers a missing key with error-shaped JSON
-        // at 401. A live server refusing the key and a dead one both leave the page
-        // unreachable from here; the page status says which, since only the refused key has a
-        // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
-        // behind it that isn't there, such as the website's edge while a container starts,
-        // is no answer either. Any other failure is the live server's own, which names
-        // itself (http.py, `_answer`): the page says that fault rather than calling the
-        // server offline, and asks again as it would of an absent one.
-        if (!res.ok) {
-          if (res.status === 401 || NO_SERVER_BEHIND.has(res.status)) return NOTHING;
-          const answer = yield* Effect.tryPromise(() => res.json()).pipe(
-            Effect.orElseSucceed(() => null),
-          );
-          return { state: null, fault: answer?.error ?? `HTTP ${res.status}` };
-        }
-        // Receiving headers does not complete delivery: the body can still be lost.
-        // Keep transport failure separate from parsing a fully delivered answer.
-        const text = yield* Effect.tryPromise(() => res.text()).pipe(
-          Effect.orElseSucceed(() => null                 ),
-        );
-        if (text === null) return NOTHING;
+        if (fetched.kind === "done") return fetched.value;
         return yield* Effect.try({
           try: () => {
-            const state              = JSON.parse(text);
+            const state              = JSON.parse(fetched.text);
             return { state: completeState(state, held), fault: null };
           },
           catch: (error) => error,
@@ -579,26 +588,34 @@ export class StateFeed extends Context.Service                             ()(
             // session state, abandons reads, or reschedules.
             const lookOnce                        = Effect.gen(function* () {
               const returned = readingReturn();
-              const response = yield* executeHttp(config.pageUrl("api/news"), {
-                headers: layerClient.layerHeaders(),
-                signal: globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
-              }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
-              const admitted = yield* Effect.try(() =>
-                layerClient.admitResponse(response),
-              );
-              if (!admitted)
-                return yield* new NewsLookError({
-                  message: "news belongs to another delivery",
-                });
-              if (!response.ok)
-                return yield* new NewsLookError({
-                  message: `news returned HTTP ${response.status}`,
-                });
               const {
                 reading: observed,
                 pages,
                 drafts: draftsNews,
-              }                   = yield* Effect.tryPromise(() => response.json());
+              }                   = yield* executeHttp(
+                config.pageUrl("api/news"),
+                {
+                  headers: layerClient.layerHeaders(),
+                  signal: globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
+                },
+                (response) =>
+                  Effect.gen(function* () {
+                    const admitted = yield* Effect.try(() =>
+                      layerClient.admitResponse(response),
+                    );
+                    if (!admitted)
+                      return yield* new NewsLookError({
+                        message: "news belongs to another delivery",
+                      });
+                    if (!response.ok)
+                      return yield* new NewsLookError({
+                        message: `news returned HTTP ${response.status}`,
+                      });
+                    return (yield* Effect.tryPromise(() =>
+                      response.json(),
+                    ))                    ;
+                  }),
+              ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
               const needsReturnPresentation = yield* Effect.try(() => {
                 // The machine's other pages, and the user's drafts, each followed on its own.
                 liveLeaves.hearPages(pages);

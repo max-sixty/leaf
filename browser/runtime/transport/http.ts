@@ -33,25 +33,18 @@ function buildHttpRequest(
   fetchInit: RequestInit;
 } {
   const method = (init.method ?? "GET").toUpperCase();
-  const headers = new globalThis.Headers(init.headers);
-  const record: Record<string, string> = {};
-  headers.forEach((value, name) => {
-    record[name] = value;
-  });
-  let body: HttpBody.HttpBody = HttpBody.empty;
-  if (init.body !== undefined && init.body !== null) {
-    if (init.body instanceof window.FormData) body = HttpBody.formData(init.body);
-    else {
-      const contentType =
-        headers.get("content-type") ??
-        (init.body instanceof window.Blob && init.body.type
-          ? init.body.type
-          : undefined);
-      body = HttpBody.raw(init.body, contentType ? { contentType } : undefined);
-    }
-  }
+  const requestHeaders = Headers.fromInput(init.headers as Headers.Input);
+  const contentType =
+    requestHeaders["content-type"] ??
+    (init.body instanceof window.Blob && init.body.type
+      ? init.body.type
+      : undefined);
+  const body =
+    init.body === undefined || init.body === null
+      ? HttpBody.empty
+      : HttpBody.raw(init.body, contentType ? { contentType } : undefined);
   const request = HttpClientRequest.make(method as never)(url, {
-    headers: Headers.fromRecordUnsafe(record),
+    headers: requestHeaders,
     body,
   });
   const {
@@ -65,54 +58,76 @@ function buildHttpRequest(
 }
 
 const toWebResponse = (response: HttpClientResponse.HttpClientResponse): Response =>
-  Option.getOrUndefined(HttpClientResponse.toWeb(response)) ??
-  new Response(null, {
-    status: response.status,
-    headers: new globalThis.Headers(response.headers),
-  });
+  Option.getOrThrowWith(
+    HttpClientResponse.toWeb(response),
+    () => new Error("Unexpected non-Web HTTP response"),
+  );
 
-/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`. */
-export const executeHttp = (
+const abortError = (signal: AbortSignal) =>
+  signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+
+const raceSignal = <A, E, R>(
+  signal: AbortSignal | undefined,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, unknown, R> =>
+  !signal
+    ? effect
+    : Effect.suspend(() => {
+        if (signal.aborted) return Effect.fail(abortError(signal));
+        const aborted = Effect.callback<never, unknown>((resume) => {
+          const onAbort = () => resume(Effect.fail(abortError(signal)));
+          signal.addEventListener("abort", onAbort, { once: true });
+          return Effect.sync(() => signal.removeEventListener("abort", onAbort));
+        });
+        return Effect.raceFirst(effect, aborted);
+      });
+
+const unwrapClientError = (error: unknown) =>
+  HttpClientError.isHttpClientError(error) &&
+  "cause" in error.reason &&
+  error.reason.cause !== undefined
+    ? error.reason.cause
+    : error;
+
+/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`.
+ *  When `read` is supplied, headers and body read share a `HttpClient.withScope` lifetime
+ *  so cancellation aborts an in-flight streaming body too. */
+export function executeHttp(
+  url: string,
+  init?: RequestInit,
+): Effect.Effect<Response, unknown, HttpClient.HttpClient>;
+export function executeHttp<A, E = unknown>(
+  url: string,
+  init: RequestInit,
+  read: (response: Response) => Effect.Effect<A, E>,
+): Effect.Effect<A, unknown, HttpClient.HttpClient>;
+export function executeHttp<A, E = unknown>(
   url: string,
   init: RequestInit = {},
-): Effect.Effect<Response, unknown, HttpClient.HttpClient> => {
+  read?: (response: Response) => Effect.Effect<A, E>,
+): Effect.Effect<Response | A, unknown, HttpClient.HttpClient> {
   const { request, fetchInit } = buildHttpRequest(url, init);
-  const run = Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client
+  const execute = <R = never>(
+    client: HttpClient.HttpClient.With<HttpClientError.HttpClientError, R>,
+  ) =>
+    client
       .execute(request)
       .pipe(
         Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
         Effect.provideService(HttpClient.TracerPropagationEnabled, false),
       );
-    return toWebResponse(response);
-  }).pipe(
-    Effect.mapError((error) =>
-      HttpClientError.isHttpClientError(error) &&
-      "cause" in error.reason &&
-      error.reason.cause !== undefined
-        ? error.reason.cause
-        : error,
-    ),
-  );
-  const signal = init.signal;
-  if (!signal) return run;
-  return Effect.suspend(() => {
-    if (signal.aborted)
-      return Effect.fail(
-        signal.reason ?? new DOMException("The operation was aborted.", "AbortError"),
-      );
-    const aborted = Effect.callback<never, unknown>((resume) => {
-      const onAbort = () =>
-        resume(
-          Effect.fail(
-            signal.reason ??
-              new DOMException("The operation was aborted.", "AbortError"),
-          ),
-        );
-      signal.addEventListener("abort", onAbort, { once: true });
-      return Effect.sync(() => signal.removeEventListener("abort", onAbort));
-    });
-    return Effect.raceFirst(run, aborted);
-  });
-};
+  const effect: Effect.Effect<Response | A, unknown, HttpClient.HttpClient> = read
+    ? Effect.scoped(
+        Effect.gen(function* () {
+          const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+          const response = yield* execute(client);
+          return yield* read(toWebResponse(response));
+        }).pipe(Effect.mapError(unwrapClientError)),
+      )
+    : Effect.gen(function* () {
+        const client = yield* HttpClient.HttpClient;
+        const response = yield* execute(client);
+        return toWebResponse(response);
+      }).pipe(Effect.mapError(unwrapClientError));
+  return raceSignal(init.signal ?? undefined, effect);
+}

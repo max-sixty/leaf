@@ -98,6 +98,8 @@
   const state                 = {
     textField,
     textBox,
+    holdsTick,
+    holdsValue,
     controlState,
     get count() {
       return inputs;

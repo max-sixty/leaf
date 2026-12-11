@@ -68,6 +68,7 @@ import {
   BrowserHost,
   Cause,
   Component,
+  Context,
   Effect,
   Exit,
   Html,
@@ -136,7 +137,7 @@ export const mountRoot =                               (
 
    ,
 ) =>
-  Effect.suspend(() =>
+  Effect.flatMap(Effect.context       (), (outer) =>
     BrowserHost.mountEffect                                                     (
       Component.provide(component, leafHost),
       props,
@@ -145,7 +146,11 @@ export const mountRoot =                               (
         head: false,
         ...options,
       },
-    ).pipe(Effect.provide(documentContextFor(container.ownerDocument))),
+    ).pipe(
+      Effect.provideContext(
+        Context.merge(documentContextFor(container.ownerDocument), outer),
+      ),
+    ),
   );
 
 /** Works around Effect: a root's owner hears no commit of its draws.

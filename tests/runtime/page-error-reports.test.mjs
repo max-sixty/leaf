@@ -240,3 +240,34 @@ test("a departing document holds its faults until it stays, and drops them as it
   assert.deepEqual(faults, ["restored startup fault"]);
   assert.equal(root.dataset.lfStartupError, "restored startup fault");
 });
+
+test("a throwing session-activation listener is reported without discarding admitResponse", (t) => {
+  const served = document.createElement("script");
+  served.dataset.lfRuntime = "";
+  served.dataset.lfServer = "";
+  served.dataset.lfRelease = "r1";
+  document.head.append(served);
+  t.after(() => served.remove());
+  t.after(provideDocumentLayer(document, coreServicesLayer));
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  const releaseClient = getService(LayerClient);
+  t.after(
+    releaseClient.onSessionActive(() => {
+      throw new Error("activation boom");
+    }),
+  );
+
+  let admitted = false;
+  const lines = reported(() => {
+    admitted = releaseClient.admitResponse(
+      new Response(null, {
+        status: 200,
+        headers: { "Leaf-Release": "r1", "Leaf-Session": "active" },
+      }),
+    );
+  });
+  assert.equal(admitted, true);
+  assert.deepEqual(lines, ["leaf: Session activation listener failed: activation boom"]);
+});

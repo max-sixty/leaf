@@ -684,17 +684,18 @@ test("a reading's news gives the leaf one moment, its most pressing", () => {
 
 test("a notice of the user's own command, and an error about no field, each give the leaf a moment", async (t) => {
   const { getService } = await import("/runtime/base/document-context.js");
-  const { Notifications } = await import("/runtime/transport/notifications.js");
+  const { Notifications, gestureAtom } = await import("/runtime/transport/notifications.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
   const { Errors } = await import("/runtime/transport/errors.js");
-  const { notice, gestureReading } = getService(Notifications);
+  const { notice } = getService(Notifications);
   const { dismissErrors, raiseError } = getService(Errors);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
   const moments = [];
   const step = (run) => {
-    const before = gestureReading().beat;
+    const before = readAtom(gestureAtom).beat;
     run();
-    const after = gestureReading();
+    const after = readAtom(gestureAtom);
     if (after.beat !== before) moments.push(after.moment);
   };
   // The user's own command, and the same words again.

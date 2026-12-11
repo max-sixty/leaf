@@ -35,7 +35,6 @@ import {
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
-  bindDocumentContext,
   getService,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
@@ -781,12 +780,10 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   const rootLayer = Layer.unwrap(
     Effect.gen(function* () {
       const core = yield* Layer.build(coreServicesLayer);
-      return bindDocumentContext(document).pipe(
-        Layer.provideMerge(Layer.succeedContext(Context.omit(LayerClient)(core))),
-      );
+      return Layer.succeedContext(Context.omit(LayerClient)(core));
     }),
   );
-  closeDocument = mountDocument(rootLayer);
+  closeDocument = await mountDocument(rootLayer);
 
   assert.equal(staleBody.isConnected, false);
   assert.equal(document.body.getAttribute("data-page-body"), "live");
@@ -831,4 +828,255 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   );
   assert.equal(documentRuntime.registry.get(aboutOpening), null);
   getService(Errors).dismissErrors();
+});
+
+test("mountDocument acquires async DevTools in the mounting Effect environment and awaits it before removing parsed body", async (t) => {
+  let closeDocument = () => Promise.resolve();
+  /** @type {unknown} */
+  let pendingMount;
+  t.after(async () => {
+    if (typeof pendingMount === "function") await pendingMount();
+    await closeDocument();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  staleBody.innerHTML = "<p>Stale pre-upgrade body</p>";
+  documentRuntime.registry.set(pageBodyAttributesAtom, { "data-page-body": "live" });
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Rendered body"] }),
+  ]);
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const devTags = [];
+  const registered = [];
+  const frameLoaded = Promise.withResolvers();
+  /** @type {HTMLIFrameElement | null} */
+  let frame = null;
+  const asyncDevToolsLayer = withDevToolsFrame(
+    document,
+    Layer.effectContext(
+      Effect.gen(function* () {
+        const installedFrame = document.createElement("iframe");
+        installedFrame.setAttribute("data-effect-ui-devtools", "");
+        frame = installedFrame;
+        document.body.append(installedFrame);
+        yield* Effect.addFinalizer(() => Effect.sync(() => installedFrame.remove()));
+        yield* Effect.promise(() => frameLoaded.promise);
+        return Context.make(MessageLog, {
+          enabled: true,
+          record: (entry) => devTags.push(entry._tag),
+        }).pipe(
+          Context.add(BrowserHost.Controllables, {
+            register: (root) => {
+              registered.push(root);
+              return () => {};
+            },
+          }),
+        );
+      }),
+    ),
+  );
+
+  class BootState extends Context.Service()("leaf/TestBootState") {}
+  const rootLayer = Layer.mergeAll(
+    Layer.succeed(BootState, { ready: true }),
+    coreServicesLayer,
+  );
+
+  pendingMount = mountDocument(rootLayer, asyncDevToolsLayer);
+  await Promise.resolve();
+  // While DevTools iframe load is pending, the parsed body stays connected so the iframe stays live.
+  assert.equal(staleBody.isConnected, true);
+  assert.ok(frame?.isConnected, "DevTools iframe appends into live body while awaiting load");
+
+  frameLoaded.resolve();
+  closeDocument = await pendingMount;
+
+  assert.equal(staleBody.isConnected, false);
+  assert.equal(
+    document.documentElement.querySelector(":scope > iframe[data-effect-ui-devtools]"),
+    frame,
+  );
+  assert.equal(getService(BootState).ready, true);
+  assert.ok(devTags.includes("Mounted"), "DevTools MessageLog attaches to LeafDocument root");
+  assert.equal(registered.length, 1, "DevTools Controllables attaches to LeafDocument root");
+});
+
+test("lazy runtime layers attach under the root entry scope without trapping finalized root services in getService", async (t) => {
+  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+  let closeDocument = () => Promise.resolve();
+  t.after(async () => {
+    await closeDocument();
+    if (!document.body) document.documentElement.append(document.createElement("body"));
+  });
+  t.mock.method(globalThis, "reportError", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const staleBody = document.body ?? document.createElement("body");
+  if (!staleBody.isConnected) document.documentElement.append(staleBody);
+  documentRuntime.registry.set(pageBodyAttributesAtom, {});
+  documentRuntime.registry.set(pageSourceAtom, [
+    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
+  ]);
+
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  let rootFinalized = false;
+  class ProbeRootService extends Context.Service()("leaf/TestProbeRootService") {}
+  const probeLayer = Layer.effect(
+    ProbeRootService,
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => (rootFinalized = true)));
+      return { alive: () => !rootFinalized };
+    }),
+  );
+
+  const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
+  closeDocument = await mountDocument(rootLayer);
+
+  assert.equal(getService(ProbeRootService).alive(), true);
+  // Install a lazy Layer after mount (production ensureSampleRuntime path).
+  const sampleRuntime = ensureSampleRuntime(document);
+  assert.equal(typeof sampleRuntime.mountSample, "function");
+
+  await closeDocument();
+  closeDocument = () => Promise.resolve();
+  assert.equal(rootFinalized, true);
+  assert.throws(() => getService(ProbeRootService), /Service not found/);
+});
+
+test("DocumentConfig.layer reuses unchanged DOM snapshot without re-parsing offline payload and refreshes on DOM config change", async (t) => {
+  const { DocumentConfig } = await import("/runtime/state/context.js");
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/config-cache/";
+  const offline = document.createElement("script");
+  offline.type = "application/json";
+  offline.dataset.lfRuntime = "";
+  offline.dataset.lfOffline = "";
+  offline.dataset.lfLayer = "offline-layer";
+  offline.textContent = JSON.stringify({
+    data: "data:text/plain,ok",
+    resources: { "/media/a.png": "data:image/png;base64,AA==" },
+    state: {},
+  });
+  document.head.append(canonical, offline);
+
+  const realParse = JSON.parse;
+  let parses = 0;
+  t.after(() => {
+    JSON.parse = realParse;
+    offline.remove();
+    canonical.remove();
+  });
+  JSON.parse = (...args) => {
+    parses += 1;
+    return realParse(...args);
+  };
+
+  const first = await Effect.runPromise(
+    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+  );
+  const second = await Effect.runPromise(
+    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+  );
+  assert.equal(parses, 1);
+  assert.equal(second, first);
+  assert.equal(first.offlineInteractive, true);
+
+  offline.remove();
+  const served = document.createElement("script");
+  served.dataset.lfRuntime = "";
+  served.dataset.lfServer = "";
+  served.dataset.lfRelease = "release-2";
+  document.head.append(served);
+  t.after(() => served.remove());
+
+  const updated = await Effect.runPromise(
+    Effect.scoped(Effect.map(Layer.build(DocumentConfig.layer), (ctx) => Context.get(ctx, DocumentConfig))),
+  );
+  assert.equal(updated.offlineInteractive, false);
+  assert.equal(updated.delivery.release, "release-2");
+});
+
+test("userViewLayer aborts native listeners and stops forkScoped heartbeat when its scope closes", async (t) => {
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.dataset.lfRuntime = "";
+  canonical.href = "https://leaf.test/pages/user-view-scope/";
+  document.head.append(canonical);
+  t.after(() => canonical.remove());
+
+  const { userViewLayer } = await import("/runtime/panel/user-view.js");
+  const { documentContextFor } = await import("/runtime/base/document-context.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const priorCw = Object.getOwnPropertyDescriptor(document.documentElement, "clientWidth");
+  const priorCh = Object.getOwnPropertyDescriptor(document.documentElement, "clientHeight");
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, get: () => 1024 });
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, get: () => 768 });
+  applicationState.identify(1, null, true);
+
+  const posted = [];
+  const priorFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    posted.push({ url: String(url), init });
+    return new Response(null, { status: 204 });
+  };
+  const restore = provideDocumentLayer(document, coreServicesLayer);
+  const viewScope = Scope.makeUnsafe();
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(async () => {
+    t.mock.timers.reset();
+    if (priorCw) Object.defineProperty(document.documentElement, "clientWidth", priorCw);
+    else delete /** @type {any} */ (document.documentElement).clientWidth;
+    if (priorCh) Object.defineProperty(document.documentElement, "clientHeight", priorCh);
+    else delete /** @type {any} */ (document.documentElement).clientHeight;
+    globalThis.fetch = priorFetch;
+    await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
+    restore();
+  });
+
+  await Effect.runPromise(
+    Layer.buildWithScope(
+      userViewLayer.pipe(
+        Layer.provide(Layer.succeedContext(documentContextFor(document))),
+      ),
+      viewScope,
+    ),
+  );
+  const countPosts = () =>
+    posted.filter((call) => call.url.endsWith("/api/user-view")).length;
+
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  t.mock.timers.tick(0);
+  await new Promise((resolve) => queueMicrotask(resolve));
+  const afterVisibility = countPosts();
+  assert.ok(afterVisibility >= 1);
+
+  t.mock.timers.tick(10_000);
+  await new Promise((resolve) => queueMicrotask(resolve));
+  const afterHeartbeat = countPosts();
+  assert.ok(afterHeartbeat > afterVisibility);
+
+  await Effect.runPromise(Scope.close(viewScope, Exit.void));
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  window.dispatchEvent(new window.Event("pagehide"));
+  t.mock.timers.tick(20_000);
+  await new Promise((resolve) => queueMicrotask(resolve));
+  assert.equal(countPosts(), afterHeartbeat);
 });

@@ -456,3 +456,39 @@ test("an unexpected defect in delivery fails fast, clears held errors, and does 
   delivery.drain();
   assert.equal((await second.answer).attempt, second.event.attempt);
 });
+
+test("a comment POST returning JSON null in delivery.drain() reaches the defect reporter", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const logged = [];
+  const postedErrors = [];
+  t.mock.method(console, "error", (...args) => logged.push(args.join(" ")));
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    const payload = JSON.parse(String(init?.body ?? "{}"));
+    if (payload.kind === "error") {
+      postedErrors.push(payload.text);
+      return Response.json({ ok: true });
+    }
+    return new Response("null", {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "null answer" });
+  delivery.drain();
+  await setImmediate();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.ok(
+    logged.some((line) => /event delivery/i.test(line) && /TypeError/.test(line)),
+    `expected defect console log, got: ${JSON.stringify(logged)}`,
+  );
+  assert.ok(
+    postedErrors.some((text) => /event delivery/i.test(text) && /TypeError/.test(text)),
+    `expected reported error event, got: ${JSON.stringify(postedErrors)}`,
+  );
+  ledger.refuse(first);
+});

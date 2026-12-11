@@ -46,7 +46,6 @@ const notice = (...args) => notifications.notice(...args);
 const answerStep = () => notifications.answerStep();
 const setNoticeContext = (active) => notifications.setNoticeContext(active);
 const gesture = (moment) => notifications.gesture(moment);
-const gestureReading = () => notifications.gestureReading();
 
 const press = {
   action: "show-changes",
@@ -273,7 +272,7 @@ test("answeringStepAtom and gestureAtom are read-only and publish synchronously 
 
 test("gestureAtom notifies document-registry subscribers on repeated identical moments with distinct beats", async (t) => {
   const { registry } = documentRuntime;
-  const startBeat = gestureReading().beat;
+  const startBeat = readAtom(gestureAtom).beat;
   const seen = [];
   const stop = registry.subscribe(gestureAtom, (next) => {
     seen.push(next);
@@ -284,28 +283,52 @@ test("gestureAtom notifies document-registry subscribers on repeated identical m
   gesture("notice");
   gesture("walk");
 
-  assert.deepEqual(seen, [
+  const expectedSeen = [
     { moment: "notice", beat: startBeat + 1 },
     { moment: "notice", beat: startBeat + 2 },
     { moment: "walk", beat: startBeat + 3 },
-  ]);
-  assert.deepEqual(gestureReading(), { moment: "walk", beat: startBeat + 3 });
+  ];
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
 
-  // An isolated Notifications layer scope keeps its own gesture beat independent from
-  // existing beats and resets when its Scope closes.
-  stop();
+  // An isolated Notifications layer scope keeps its own registry's gesture, notice, and
+  // stepping atoms independent from A's panel and leaves A's intact when closed.
   const isolatedScope = Scope.makeUnsafe();
   const isolatedCtx = Effect.runSync(
-    Layer.buildWithScope(Notifications.layer, isolatedScope).pipe(
-      Effect.provide(AtomRegistry.layer),
+    Layer.buildWithScope(
+      Notifications.layer.pipe(Layer.provideMerge(AtomRegistry.layer)),
+      isolatedScope,
     ),
   );
   const isolated = Context.get(isolatedCtx, Notifications);
-  assert.deepEqual(isolated.gestureReading(), { moment: null, beat: 0 });
+  const isolatedRegistry = Context.get(isolatedCtx, AtomRegistry.AtomRegistry);
+  const isolatedSeen = [];
+  t.after(
+    isolatedRegistry.subscribe(gestureAtom, (next) => {
+      isolatedSeen.push(next);
+    }),
+  );
+
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: null, beat: 0 });
   isolated.gesture("error");
-  assert.deepEqual(isolated.gestureReading(), { moment: "error", beat: 1 });
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: "error", beat: 1 });
+  isolated.notice("Isolated notice", { announce: false });
+  isolated.answerStep();
+  assert.deepEqual(isolatedRegistry.get(gestureAtom), { moment: "notice", beat: 2 });
+  assert.equal(isolatedRegistry.get(answeringStepAtom), true);
+  assert.equal(readAtom(answeringStepAtom), false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
+
   Effect.runSync(Scope.close(isolatedScope, Exit.void));
-  assert.deepEqual(gestureReading(), { moment: "walk", beat: startBeat + 3 });
+  assert.deepEqual(isolatedSeen, [
+    { moment: "error", beat: 1 },
+    { moment: "notice", beat: 2 },
+    { moment: null, beat: 0 },
+  ]);
+  assert.deepEqual(seen, expectedSeen);
+  assert.deepEqual(readAtom(gestureAtom), { moment: "walk", beat: startBeat + 3 });
 });
 
 test("retiring notices with premise watches leaves no extra registry nodes behind", async (t) => {
@@ -324,4 +347,37 @@ test("retiring notices with premise watches leaves no extra registry nodes behin
   }
   await setImmediate();
   assert.equal(registry.getNodes().size, baseline);
+});
+
+test("overlapping announcements deliver each announcement instead of cancelling the earlier one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  liveEl.replaceChildren();
+
+  const spoken = [];
+  const observer = new MutationObserver(() => {
+    const words = liveEl.textContent;
+    if (words) spoken.push(words);
+  });
+  observer.observe(liveEl, { childList: true, subtree: true });
+  t.after(() => observer.disconnect());
+
+  notifications.announce("First");
+  t.mock.timers.tick(10);
+  notifications.announce("Second");
+  t.mock.timers.tick(20);
+  await setImmediate();
+  t.mock.timers.tick(10);
+  await setImmediate();
+  assert.deepEqual(spoken, ["First", "Second"]);
+
+  spoken.length = 0;
+  notifications.announce("Same update");
+  t.mock.timers.tick(10);
+  notifications.announce("Same update");
+  t.mock.timers.tick(20);
+  await setImmediate();
+  t.mock.timers.tick(10);
+  await setImmediate();
+  assert.deepEqual(spoken, ["Same update", "Same update"]);
 });

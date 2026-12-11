@@ -2532,27 +2532,10 @@
   const judgeAim = (rendering) => {
     const aim = rendering.aim;
     if (!aim?.scrolled || aim.foreign) return;
-    const typedControl = (node) =>
-      node instanceof Element &&
-      (node.matches("textarea, leaf-text, [role='textbox'], [role='searchbox']") ||
-        node.isContentEditable ||
-        (node instanceof HTMLInputElement &&
-          ![
-            "button",
-            "checkbox",
-            "color",
-            "file",
-            "hidden",
-            "image",
-            "radio",
-            "range",
-            "reset",
-            "submit",
-          ].includes(node.type)));
     if (
       aim.event.type === "keydown" &&
       (!aim.event.defaultPrevented ||
-        (caretKeys.includes(aim.event.key) && typedControl(aim.node)))
+        (caretKeys.includes(aim.event.key) && checkTypesText?.(aim.node)))
     ) {
       rendering.aim = null;
       return;
@@ -2826,6 +2809,7 @@
       );
     }
   };
+  let checkTypesText = null;
   const connectContinuity = () => {
     if (
       continuityAttached ||
@@ -2838,7 +2822,8 @@
     continuityAttached = true;
     void window
       .__lfCheckApi()
-      .then(({ watchReadingContinuity, readingIsContinuous }) => {
+      .then(({ typesText, watchReadingContinuity, readingIsContinuous }) => {
+        checkTypesText = typesText;
         if (!readingIsContinuous()) onContinuity(false);
         watchReadingContinuity(onContinuity);
       });

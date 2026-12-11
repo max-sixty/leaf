@@ -9,7 +9,7 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
-import "./runtime/host/widget-seat.js";
+import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
   offlineInteractive,
   runtime,
@@ -32,10 +32,9 @@ import {
 } from "./runtime/base/stylesheets.js";
 import { LayerClient } from "./runtime/transport/layer-client.js";
 import {
-  bindDocumentContext,
-  documentContextFor,
+  buildInDocumentScope,
   getService,
-  provideDocumentLayer,
+  openDocumentLayer,
 } from "./runtime/base/document-context.js";
 import {
   prepareDocument,
@@ -124,8 +123,10 @@ installMoveSelection(holdSelection);
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
-  const coreLayer = coreServicesLayer;
-  provideDocumentLayer(document, coreLayer);
+  const { scope: entryScope, context: coreContext } = openDocumentLayer(
+    document,
+    coreServicesLayer,
+  );
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();
   if (!(await prepareDocument(initialDocument))) return;
@@ -191,15 +192,13 @@ async function boot() {
   }
 
   const app = mountApplication({ initialDocument, annotationRenderer });
-  const coreContext = documentContextFor<Layer.Success<typeof coreLayer>>(document);
-  const rootLayer = bindDocumentContext(document).pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        app.layer,
-        AgeElement,
-        ...(devToolsLayer ? [devToolsLayer] : []),
-      ).pipe(Layer.provideMerge(Layer.succeedContext(coreContext))),
-    ),
+  const appWithCore = app.layer.pipe(
+    Layer.provideMerge(Layer.succeedContext(coreContext)),
+  );
+  const rootLayer = Layer.mergeAll(
+    appWithCore,
+    seatLayer.pipe(Layer.provide(appWithCore)),
+    AgeElement,
   );
   const {
     version,
@@ -299,7 +298,7 @@ async function boot() {
       chromeForeground,
     );
     // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    mountDocument(rootLayer);
+    await mountDocument(rootLayer, devToolsLayer ?? undefined, entryScope);
     version.mount();
     mountPageStatus();
     floatingPanel.mount(chromeForeground);
@@ -336,7 +335,7 @@ async function boot() {
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
-    mountDocument(rootLayer);
+    await mountDocument(rootLayer, devToolsLayer ?? undefined, entryScope);
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
@@ -463,7 +462,9 @@ async function boot() {
     if (!offlineInteractive)
       nextFrame(() => {
         void import("./runtime/panel/user-view.js").then(
-          ({ userViewLayer }) => provideDocumentLayer(document, userViewLayer),
+          ({ userViewLayer }) => {
+            buildInDocumentScope(document, userViewLayer);
+          },
           () => {},
         );
       });

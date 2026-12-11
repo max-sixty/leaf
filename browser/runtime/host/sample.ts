@@ -104,9 +104,8 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 import {
-  documentContextFor,
-  getService,
-  provideDocumentLayer,
+  buildInDocumentScope,
+  documentScopeFor,
 } from "../base/document-context.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -1080,10 +1079,16 @@ export class SampleRuntime extends Context.Service<
   );
 }
 
-/** Provide `SampleRuntime` to `doc`'s document context on first lazy sample mount. */
+const sampleRuntimes = new WeakMap<Scope.Scope, SampleRuntimeService>();
+
+/** Provide `SampleRuntime` under `doc`'s root Scope on first lazy sample mount. */
 export function ensureSampleRuntime(doc: Document = document): SampleRuntimeService {
-  const existing = Context.getOrUndefined(documentContextFor(doc), SampleRuntime);
+  const scope = documentScopeFor(doc);
+  const existing = sampleRuntimes.get(scope);
   if (existing) return existing;
-  provideDocumentLayer(doc, SampleRuntime.layer);
-  return getService(SampleRuntime, doc);
+  const built = buildInDocumentScope(doc, SampleRuntime.layer);
+  if (!built) throw new Error("Cannot mount sample on a closed document");
+  const service = Context.get(built, SampleRuntime);
+  sampleRuntimes.set(scope, service);
+  return service;
 }

@@ -5,7 +5,12 @@
    link a page's server adds, imports them only after. */
 import { Layer } from "/vendor/effect-ui.js";
 import { AgeElement } from "/runtime/age.js";
-import { ThreadActions, WidgetProjection } from "/runtime/host/app-services.js";
+import {
+  CommandDispatch,
+  PageNavigation,
+  ThreadActions,
+  WidgetProjection,
+} from "/runtime/host/app-services.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
@@ -19,6 +24,8 @@ provideDocumentLayer(
     coreServicesLayer,
     AgeElement,
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
+    Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
+    Layer.succeed(PageNavigation, /** @type {any} */ ({})),
     Layer.succeed(WidgetProjection, {
       projectMarked,
       invalidateDom: () => Promise.resolve(),

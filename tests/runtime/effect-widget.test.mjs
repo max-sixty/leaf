@@ -50,6 +50,7 @@ import {
 } from "/runtime/base/document-context.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
+import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -1443,11 +1444,7 @@ async function mountThrower(first) {
     },
   });
   await whenApplicationPresented();
-  await settled();
-  const deliver = async (/** @type {unknown} */ value) => {
-    void pushData({ [id]: value });
-    await settled();
-  };
+  const deliver = (/** @type {unknown} */ value) => pushData({ [id]: value });
   return { errors, deliver, el: mountedTree.host.querySelector(tag), mountedTree };
 }
 
@@ -1522,7 +1519,6 @@ test("each widget of a tag reports the new failure when another seat's mount loa
   let second = null;
   try {
     await whenApplicationPresented();
-    await settled();
     assert.equal(errors.first.length, 1);
     assert.match(String(errors.first[0]), /module failed to load/);
 
@@ -1531,8 +1527,6 @@ test("each widget of a tag reports the new failure when another seat's mount loa
     registerWidget(tag, Unstartable);
     second = mountOne("second");
     await whenApplicationPresented();
-    await settled();
-    await settled();
     assert.equal(errors.second.length, 1);
     assert.match(String(errors.second[0]), /cannot start/);
     assert.equal(errors.first.length, 2);
@@ -1542,6 +1536,37 @@ test("each widget of a tag reports the new failure when another seat's mount loa
   } finally {
     second?.close();
     first.close();
+  }
+});
+
+test("a module whose load failed once is reported once for each widget of its tag, however many mount", async () => {
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {unknown[]} */
+  const errors = [];
+  const onError = (/** @type {Event} */ event) => {
+    errors.push(/** @type {ErrorEvent} */ (event).error);
+    event.stopPropagation();
+  };
+  /** @type {ReturnType<typeof mountMarkup>[]} */
+  const trees = [];
+  try {
+    // Each mount loads the module again, which throws the same Error it threw first, and
+    // shows that failure again in every widget of the tag.
+    for (const id of ["a", "b", "c", "d"]) {
+      trees.push(mountMarkup(`<${tag} id="${tag}-${id}"></${tag}>`, { onError }));
+      await whenApplicationPresented();
+    }
+    await lazyWidgetFor(tag).preload();
+    await settled();
+    assert.equal(errors.length, 4);
+    assert.equal(new Set(errors).size, 1);
+    for (const tree of trees)
+      assert.equal(tree.host.querySelector(tag)?.hasAttribute("data-lf-failed"), true);
+  } finally {
+    for (const tree of trees) tree.close();
   }
 });
 

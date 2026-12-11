@@ -88,7 +88,9 @@ import {
   DispatchWidgetEvent,
   DrawingScope,
   EmittedEventRef,
+
   failureIn,
+  FailureRef,
   HostMarks,
   PresentationReport,
   renderFailureBox,
@@ -806,8 +808,8 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
-  // The failure standing that the seat has told the page of (`failureStanding`).
-  told: Schema.NullOr(Schema.String),
+  // The failure the seat last told the page of, until the widget next draws.
+  told: Schema.NullOr(FailureRef),
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
 });
@@ -843,19 +845,23 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// The failure standing in the seat, which it tells the page of once: a failure view, by
-// its own number, or a mark on `<tag>` that Leaf refuses (`MarkHost`). Each lasts while
-// its view or error stands. A reading that leaves the failure as it was keeps its view,
-// so it is told once, and Effect UI draws a new view for each try that fails, and for
-// each load of the module that fails, whatever it threw.
+// The failure standing in the seat: the one its failure view stands for, or a mark on
+// `<tag>` that Leaf refuses (`MarkHost`), which stands outside any try.
 const failureStanding = (
   reports                               ,
   hostError               ,
-)                                                            => {
-  const view = failureIn(reports);
-  if (view) return { key: `view ${view.failed}`, reason: view.reason };
-  return hostError === null ? null : { key: `mark ${hostError}`, reason: hostError };
-};
+)                 =>
+  failureIn(reports) ??
+  (hostError === null ? null : { attempt: -1, reason: hostError });
+
+// The seat tells the page of each value a try of the widget throws once, until the
+// widget next draws: a reading that leaves a failure as it was tells nothing, nor does a
+// module whose cached failure another seat's mount shows again, and each try that fails
+// is told, whatever it threw.
+const toldBefore = (told                , failure         ) =>
+  told !== null &&
+  told.attempt === failure.attempt &&
+  Object.is(told.reason, failure.reason);
 
 // The `<tag>` `SeatRoot` draws, which its own Commands act on.
 const SeatElement = Renderer.ref             ("leaf/Seat.element");
@@ -1265,6 +1271,7 @@ const SeatInner = Html.component({
             ? SeatFailure(h, {
                 props: {
                   tag: node.tag,
+                  attempt: model.attempt,
                   reason: Cause.squash(result.cause),
                   children: authoredChildren,
                 },
@@ -1319,16 +1326,19 @@ const SeatRoot = Html.component({
   }),
   update: {
     PresentationChanged: ($) => {
+      const ext = $.reads.external;
       const reports = $.reads.presentation;
-      const failure = failureStanding(reports, $.reads.host.error);
+      const hostError = $.reads.host.error;
+      const rendered =
+        !failureIn(reports) && ($.model.rendered || canRenderNow(ext, reports));
+      const drawn = seatStatus({ ...$.model, rendered }, ext, reports, hostError);
+      const failure = failureStanding(reports, hostError);
+      const tell = failure && !toldBefore($.model.told, failure) ? failure : null;
       const next = $.evolve({
-        rendered: (was) =>
-          !failureIn(reports) && (was || canRenderNow($.reads.external, reports)),
-        told: () => failure?.key ?? null,
+        rendered,
+        told: drawn === "rendered" ? null : (tell ?? $.model.told),
       });
-      return failure && failure.key !== $.model.told
-        ? next.run(ReportFailure.make({ reason: failure.reason }))
-        : next;
+      return tell ? next.run(ReportFailure.make({ reason: tell.reason })) : next;
     },
     ExternalChanged: ($, { waitingData }) => {
       const reports = $.reads.presentation;

@@ -1,6 +1,12 @@
 /* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
-import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Command as UiCommand,
+  Equal,
+  Html,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage,                     } from "../lib/failure.js";
 import { drawSource, SourceNodes } from "./authored-tree.js";
@@ -54,17 +60,26 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
+/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+ *  attempt) and what the widget's code or module threw, untouched. Each failure view
+ *  makes a record of its own, which compares by reference: Effect's `Equal` finds two
+ *  `Error`s with the same message equal, so the seat would otherwise not hear a new view
+ *  whose failure reads like the one before it. */
+
+export const FailureRef = strictRef         (
+  (value)                   => typeof value === "object" && value !== null,
+);
+
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,
- *  the failure view while it stands there (`failed`, the view's own number, and the
- *  `reason` the widget's code or module threw), `"arrived"` and each
+ *  the `failed` failure while the failure view stands there, `"arrived"` and each
  *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
  *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
  *  one producer's landing is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
-  Schema.Struct({ failed: Schema.Number, reason: Schema.Any }),
+  Schema.Struct({ failed: FailureRef }),
 ]);
 
 
@@ -74,12 +89,12 @@ export const presentedHolds = (reports                               ) =>
     typeof report === "object" && "presented" in report ? [report.presented] : [],
   );
 
-/** The failure view's report, where one stands in the widget's place. */
+/** The failure the failure view stands for, where one stands in the widget's place. */
 export const failureIn = (reports                               ) =>
   reports.find(
-    (report)                                                            =>
+    (report)                                         =>
       typeof report === "object" && "failed" in report,
-  );
+  )?.failed;
 
 /** Share provider mounted by `Seat` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
@@ -264,34 +279,33 @@ const fixedElement = (node               )                => {
     : sealed({ ...node, attrs, markup, children: sealed(children) });
 };
 
-let nextFailure = 0;
-
 /** The view that stands in a widget's place while its module failed to load or its
  *  code threw: Leaf's `.lf-error` box beside the widget's authored children, so a
  *  failure never hides authored content. The authored children stay readable, and their
  *  links usable by pointer, keyboard and screen reader outside inert subtrees
  *  (`fixFor`); their fields and editable boxes take no input that the widget's recovery
- *  would replace. It reports the reason it shows to the seat (`WidgetPresentation`), as
+ *  would replace. It reports the failure it shows to the seat (`WidgetPresentation`), as
  *  the loading view reports that it stands, so the seat counts the widget failed for
  *  exactly as long as this view stands. */
 export const SeatFailure = Html.component({
   name: "leaf/SeatFailure",
   props: Schema.Struct({
     tag: Schema.String,
+    attempt: Schema.Number,
     reason: Schema.Any,
     children: SourceNodes,
   }),
-  // The view's own number, which tells one standing failure from the next.
-  model: Schema.Number,
+  model: FailureRef,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      report: (model, props) => ({ failed: model, reason: props.reason }),
+      report: (model) => ({ failed: model }),
     },
   },
 }).make({
-  init: () => ++nextFailure,
+  init: ({ props }) =>
+    Equal.byReferenceUnsafe({ attempt: props.attempt, reason: props.reason }),
   update: {},
   view: (h) =>
     contents(h, [

@@ -782,7 +782,9 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
     scrollTop: { get: () => top },
     scrollLeft: { get: () => left },
     scrollTo: {
-      value: (/** @type {ScrollToOptions} */ { top: down = top, left: across = left }) => {
+      value: (
+        /** @type {ScrollToOptions} */ { top: down = top, left: across = left },
+      ) => {
         top = down;
         left = across;
       },

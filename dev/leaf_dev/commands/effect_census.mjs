@@ -7,24 +7,33 @@
 //
 //   node dev/leaf_dev/commands/effect_census.mjs ROOT < NAMED.json
 //
-// Each module is read with oxc (as tests/js_facts.mjs reads modules), so a call wrapped
-// across lines, made under an import's alias or written in a comment reads as the
-// module means it. A site's declaration is the top-level statement that holds it: a
-// function, class or variable by its name, or `<module>` for a statement that runs at
-// import. A named pair's name is a top-level declaration, or `outer.inner` for an
-// `inner` (a binding, function, class member or object key) declared inside the
-// top-level `outer`. A widget module is read again through ESLint for the widget
-// classes (`widgetSites`), whose scope analysis says which binding each name stands for.
+// Each module is parsed once, by the Babel TypeScript parser eslint.config.mjs lints
+// `.ts` with, so a call wrapped across lines, made under an import's alias or written
+// in a comment reads as the module means it. A widget module also gets ESLint's scope
+// analysis from it, which says which binding each name stands for. A site's
+// declaration is the top-level statement that holds it: a function, class or variable
+// by its name, or `<module>` for a statement that runs at import. A named pair's name is
+// a top-level declaration, or `outer.inner` for an `inner` (a binding, function, class
+// member or object key) declared inside the top-level `outer`.
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseSync } from "oxc-parser";
 
 const root = process.argv[2];
 const named = JSON.parse(readFileSync(0, "utf8"));
-// Loaded after stdin is read: with ESLint loaded first, the read found the pipe empty
-// (EAGAIN).
-const { Linter } = await import("eslint");
-const { default: babelParser } = await import("@babel/eslint-parser");
+// Loaded after stdin is read: with ESLint's parser loaded first, the read found the
+// pipe empty (EAGAIN).
+const { default: parser } = await import("@babel/eslint-parser");
+const options = {
+  requireConfigFile: false,
+  sourceType: "module",
+  ecmaVersion: 2024,
+  babelOptions: {
+    babelrc: false,
+    configFile: false,
+    parserOpts: { plugins: ["typescript"] },
+  },
+};
+const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty.ts" });
 
 // Leaf's event names heard or sent outside the runtime: the package interface's
 // (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
@@ -178,22 +187,22 @@ const widgetModules = new Set(
   scanned(["browser/widgets/**/*.ts", "packages/*/widgets/**/*.ts"]),
 );
 const modules = [...scanned(["browser/runtime/**/*.ts"]), ...widgetModules].sort();
-const parsed = new Map();
-const parse = (file) => {
-  if (!parsed.has(file)) {
-    const source = readFileSync(path.join(root, file), "utf8");
-    const { program, errors } = parseSync(file, source, { sourceType: "module" });
-    if (errors.length) throw new Error(`${file}: ${errors[0].message}`);
-    parsed.set(file, { source, program });
-  }
-  return parsed.get(file);
-};
+function parse(file) {
+  const source = readFileSync(path.join(root, file), "utf8");
+  const configured = { ...options, filePath: file };
+  if (!widgetModules.has(file))
+    return { source, program: parser.parse(source, configured) };
+  const { ast: program, scopeManager } = parser.parseForESLint(source, configured);
+  walk(program, (node, above) => (node.parent = above.at(-1)));
+  return { source, program, scopeManager };
+}
 
 const children = function* (node) {
-  for (const value of Object.values(node))
-    if (Array.isArray(value))
-      yield* value.filter((child) => typeof child?.type === "string");
-    else if (typeof value?.type === "string") yield value;
+  for (const key of visitorKeys[node.type] ?? []) {
+    const child = node[key];
+    if (Array.isArray(child)) yield* child.filter(Boolean);
+    else if (child) yield child;
+  }
 };
 // Every node below `node`, with the nodes above it, outermost first.
 const walk = (node, visit, above = []) => {
@@ -290,16 +299,16 @@ function declaration(statement, node) {
 
 // A string an event's name argument gives: a literal, or a constant the module declares
 // or imports. Null where the name is computed.
-function eventName(file, node) {
+function eventName(file, node, program) {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   if (node?.type === "TemplateLiteral" && !node.expressions.length)
     return node.quasis[0].value.cooked;
   if (node?.type !== "Identifier") return null;
-  for (const statement of parse(file).program.body) {
+  for (const statement of program.body) {
     const declared = statement.declaration ?? statement;
     if (declared.type === "VariableDeclaration" && declared.kind === "const")
       for (const { id, init } of declared.declarations)
-        if (id.name === node.name) return eventName(file, init);
+        if (id.name === node.name) return eventName(file, init, program);
     if (statement.type === "ImportDeclaration")
       for (const specifier of statement.specifiers)
         if (specifier.local.name === node.name && specifier.imported) {
@@ -314,7 +323,11 @@ function eventName(file, node) {
               : path.posix.join(path.posix.dirname(file), source)
           ).replace(/\.js$/, ".ts");
           return modules.includes(from)
-            ? eventName(from, { type: "Identifier", name: specifier.imported.name })
+            ? eventName(
+                from,
+                { type: "Identifier", name: specifier.imported.name },
+                parse(from).program,
+              )
             : null;
         }
   }
@@ -376,15 +389,18 @@ const heldType = (collection, typeArguments) =>
   typeArguments?.params[/Map$/.test(collection) ? 1 : 0];
 
 const sites = [];
-for (const [file, name] of named)
-  if (modules.includes(file) && declaresName(parse(file).program, name.split(".")))
-    sites.push({ kind: "named", file, declaration: name });
-
 for (const file of modules) {
-  const { source, program } = parse(file);
+  const { source, program, scopeManager } = parse(file);
+  for (const [holder, name] of named)
+    if (holder === file && declaresName(program, name.split(".")))
+      sites.push({ kind: "named", file, declaration: name });
   const text = (node) => source.slice(node.start, node.end);
-  const add = (kind, node, above) =>
-    sites.push({ kind, file, declaration: declaration(above[1] ?? node, node) });
+  const add = (kind, node, above) => {
+    let statement = above?.[1] ?? node;
+    while (statement.parent?.type !== "Program" && statement.parent)
+      statement = statement.parent;
+    sites.push({ kind, file, declaration: declaration(statement, node) });
+  };
 
   // The name each import of the module has where it is declared, so a call under an
   // alias reads as the call it is, and the name a callee or receiver stands for.
@@ -554,7 +570,7 @@ for (const file of modules) {
       const made = canonical(node.callee).replace(/^window\./, "");
       const name =
         made === "CustomEvent" || made === "Event"
-          ? eventName(file, node.arguments[0])
+          ? eventName(file, node.arguments[0], program)
           : null;
       if (name?.startsWith("lf-") && !OPEN_EVENTS.has(name)) add("bus", node, above);
       return;
@@ -601,73 +617,17 @@ for (const file of modules) {
       add("stage", node, above);
   });
 
-  if (widgetModules.has(file)) widgetSites(file, source);
-}
-
-// The widget classes answer which binding a name stands for from ESLint's scope
-// analysis, over the parser the repository lints its TypeScript with
-// (eslint.config.mjs), rather than from the module's syntax alone.
-function widgetSites(file, source) {
-  const messages = new Linter({ configType: "flat" }).verify(
-    source,
-    [
-      {
-        files: ["**/*.ts"],
-        languageOptions: {
-          parser: babelParser,
-          parserOptions: {
-            requireConfigFile: false,
-            babelOptions: { presets: ["@babel/preset-typescript"] },
-          },
-        },
-        plugins: {
-          census: {
-            rules: {
-              widget: {
-                create: (context) => ({
-                  "Program:exit": (program) =>
-                    widgetClasses(file, program, context.sourceCode),
-                }),
-              },
-            },
-          },
-        },
-        rules: { "census/widget": "error" },
-      },
-    ],
-    { filename: file },
-  );
-  const fatal = messages.find((message) => message.fatal);
-  if (fatal) throw new Error(`${file}: ${fatal.message}`);
-}
-
-// The sites of the widget classes in a widget module (effect_census.py's header says
-// what each is). A component's `init`, `update` and `view` are the properties of the
-// object an `Html.component(…).make` call takes.
-function widgetClasses(file, program, sourceCode) {
-  const { scopeManager, visitorKeys } = sourceCode;
-  const text = (node) => sourceCode.getText(node);
-  const top = (node) => {
-    while (node.parent && node.parent.type !== "Program") node = node.parent;
-    return node;
-  };
-  const add = (kind, node) =>
-    sites.push({ kind, file, declaration: declaration(top(node), node) });
-  const nodesOf = (node) =>
-    (visitorKeys[node.type] ?? [])
-      .flatMap((key) => node[key] ?? [])
-      .filter((child) => typeof child?.type === "string");
-  const visit = (node, each) => {
-    each(node);
-    for (const child of nodesOf(node)) visit(child, each);
-  };
+  // The widget classes, in a widget module (effect_census.py's header says what each
+  // is). A component's `init`, `update` and `view` are the properties of the object an
+  // `Html.component(…).make` call takes.
+  if (!widgetModules.has(file)) continue;
   // What a function does as it runs: its body and the callbacks it hands an array's
   // iteration, but not a function it makes for later, such as a handler, a predicate
   // or a Command's reply.
   const visitNow = (fn, each) => {
     const step = (node) => {
       each(node);
-      for (const child of nodesOf(node))
+      for (const child of children(node))
         if (
           !ANY_FUNCTION.has(child.type) ||
           (node.type === "CallExpression" &&
@@ -679,32 +639,15 @@ function widgetClasses(file, program, sourceCode) {
     step(fn.body);
   };
 
-  // The name each import has where it is declared, so a call under an alias reads as
-  // the call it is.
-  const imported = new Map();
-  for (const statement of program.body)
-    if (statement.type === "ImportDeclaration")
-      for (const { local, imported: name } of statement.specifiers)
-        if (name) imported.set(local.name, name.name ?? name.value);
-  const canonical = (node) =>
-    node.type === "Identifier"
-      ? (imported.get(node.name) ?? node.name)
-      : node.type === "MemberExpression" && !node.computed
-        ? `${canonical(node.object)}.${node.property.name}`
-        : node.type === "CallExpression"
-          ? `${canonical(node.callee)}(…)`
-          : text(node);
   const isNode = (receiver) =>
     !(receiver.type === "Identifier" && /^[A-Z]/.test(receiver.name));
 
-  // The reference a name makes where it stands, and the variable it resolves to.
-  const referenceOf = (identifier) => {
-    for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
-      const found = scope.references.find((each) => each.identifier === identifier);
-      if (found) return found;
-    }
-    return null;
-  };
+  const references = new WeakMap(
+    scopeManager.scopes.flatMap((scope) =>
+      scope.references.map((ref) => [ref.identifier, ref]),
+    ),
+  );
+  const referenceOf = (identifier) => references.get(identifier);
   // The identifier a member chain or a non-null assertion starts from.
   const rootOf = (node) => {
     while (node?.type === "MemberExpression" || node?.type === "TSNonNullExpression")
@@ -732,49 +675,30 @@ function widgetClasses(file, program, sourceCode) {
   const moduleScope = scopeManager.globalScope.childScopes.find(
     (scope) => scope.type === "module",
   );
-  // The module's top-level functions, and those that write to its state or reach for
-  // the browser's globals as they run, directly or through another.
-  const functions = new Map();
-  for (const variable of moduleScope.variables) {
-    const def = variable.defs[0];
-    const node =
-      def?.type === "FunctionName"
-        ? def.node
-        : def?.type === "Variable" && FUNCTIONS.has(def.node.init?.type)
-          ? def.node.init
-          : null;
-    if (node) functions.set(variable, node);
-  }
-  const impure = new Set();
-  const isImpure = (node) => {
+  // Whether `node` writes the module's state or reaches for the browser's globals as it
+  // runs, or calls a module function that does, followed through the calls it makes
+  // and those not yet seen.
+  const isImpure = (node, seen = new Set()) => {
     if (node.type !== "Identifier") return false;
     const reference = referenceOf(node);
     if (!reference) return false;
     const variable = reference.resolved;
     if (!variable) return BROWSER_GLOBALS.has(node.name);
-    return (
-      (variable.scope === moduleScope &&
-        variable.defs[0]?.type !== "ImportBinding" &&
-        changes(reference)) ||
-      (impure.has(variable) &&
-        node.parent?.type === "CallExpression" &&
-        node.parent.callee === node)
-    );
+    const def = variable.defs[0];
+    if (variable.scope !== moduleScope || !def || def.type === "ImportBinding")
+      return false;
+    if (changes(reference)) return true;
+    if (node.parent?.type !== "CallExpression" || node.parent.callee !== node)
+      return false;
+    const fn = def.type === "FunctionName" ? def.node : def.node.init;
+    if (!fn || !ANY_FUNCTION.has(fn.type) || seen.has(fn)) return false;
+    seen.add(fn);
+    let found = false;
+    visitNow(fn, (inner) => {
+      found ||= isImpure(inner, seen);
+    });
+    return found;
   };
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const [variable, fn] of functions) {
-      if (impure.has(variable)) continue;
-      let found = false;
-      visitNow(fn, (node) => {
-        found ||= isImpure(node);
-      });
-      if (found) {
-        impure.add(variable);
-        grown = true;
-      }
-    }
-  }
 
   // `module-state`: each top-level `let`, and each top-level `const` other than a
   // function that the module changes, as a table, a cache or a queue.
@@ -797,7 +721,7 @@ function widgetClasses(file, program, sourceCode) {
     let found = false;
     for (const member of def.node.body.body)
       if (member.kind !== "constructor" && member.value)
-        visit(member.value, (node) => {
+        walk(member.value, (node) => {
           const target =
             node.type === "AssignmentExpression"
               ? node.left
@@ -816,7 +740,7 @@ function widgetClasses(file, program, sourceCode) {
     identifier &&
     referenceOf(identifier)?.resolved?.defs[0]?.node.init?.type === "ObjectExpression";
 
-  visit(program, (node) => {
+  walk(program, (node) => {
     // `impure-component`: a write to module state or a reach for the browser's globals,
     // directly or through a module function, in a component's `init`, `update` or
     // `view` as it runs.

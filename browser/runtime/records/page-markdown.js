@@ -6,7 +6,6 @@
 import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
-import { readAtom } from "../base/state-atom.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import { reviseSource } from "./source-revision.js";
@@ -76,7 +75,7 @@ export function markdownSource(
   from                                ,
 )                        {
   if (typeof from !== "string")
-    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, false, readAtom);
+    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, false);
   let at = 0;
   return walkSource(reading, { keyOf: () => `${from}/${at++}` });
 }

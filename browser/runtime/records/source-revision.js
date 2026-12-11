@@ -167,7 +167,7 @@ export function sameSource(
 export const drawnAnew = (
   before               ,
   after               ,
-  get          ,
+  get           = readAtom,
 )          => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.

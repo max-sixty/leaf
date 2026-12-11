@@ -178,7 +178,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
 
 test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
   const { renderMarkdown } = await import("/runtime/lib/markdown.js");
-  const { markdownFileFragment } = await import("/runtime/lib/markdown-file.js");
+  const { markdownFileFragment } = await import("/widgets/markdown-file.js");
   const { pageLinks } = await import("/runtime/records/page-markdown.js");
   const body = document.createElement("div");
   body.innerHTML = renderMarkdown(

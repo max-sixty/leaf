@@ -156,11 +156,13 @@ listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.mak
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
 `drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
 the reading face inside a generated box). Draw Markdown the widget holds, such as a body
-record's words, as the page draws a `"markdown"` body with
+record's words, as the page draws a `"markdown"` body:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`
-(`runtime/lib/markdown.js`), where `key` prefixes its elements' keys; a file with the
-HTML its author wrote reads as a file's preview reads it with `markdownFileFragment`
-(`runtime/lib/markdown-file.js`) in place of `markdownBodyFragment`.
+(`runtime/lib/markdown.js`), where `key` prefixes its elements' keys. A Markdown file
+with its author's HTML reads as a file's preview reads it with `markdownFileFragment`
+(`/widgets/markdown-file.js`) in place of `markdownBodyFragment`. To keep the reader's
+focus where it was as the words change, pass the reading the widget last drew as a
+third argument: each element the new reading keeps takes its key.
 Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a

@@ -316,9 +316,9 @@ def markdown_markup(source: str) -> str:
 @lru_cache(maxsize=16)
 def file_words(text: str) -> str:
     """The words a Markdown file's preview shows, collapsed: the file read as Markdown
-    with the HTML its author wrote (lib/markdown-file.js, `markdownFileFragment`). The
-    preview's sanitizer takes out script, whose words this keeps. Cached, since each
-    thread on a bound file asks of the same text."""
+    with the HTML its author wrote (widgets/markdown-file.js, `markdownFileFragment`).
+    The preview's sanitizer takes out script, whose words this keeps. Cached, since
+    each thread on a bound file asks of the same text."""
     return collapse(_rendered_words(markdown_dialect(False, html=True).render(text)))
 
 

@@ -3,6 +3,7 @@ alignment, formatting/link marks, atomic inline and display math typesetting, fo
 unchanged stretches, the reader's presses on the folds, a file's own HTML and media,
 live data updates, and commenting on rendered diff words."""
 
+import re
 import shutil
 
 import pytest
@@ -290,6 +291,13 @@ HTML_AFTER = HTML_BEFORE.replace("old installer", "new installer").replace(
     f"![Old](/media/{OLD_PICTURE})", f"![New](/media/{NEW_PICTURE})"
 )
 
+IDS_BEFORE = """<figure><pre><code id="first">x = 1</code></pre></figure>
+
+A formula <code class="language-math"><a id="install">x</a></code> beside words.
+"""
+
+IDS_AFTER = IDS_BEFORE.replace('id="first"', 'id="second"')
+
 
 def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
     browser, serve, subtests
@@ -299,6 +307,7 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             "Prose diff folds",
             '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
             '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
+            '<lf-prose-diff id="ids-diff" before="ids-before" after="ids-after"></lf-prose-diff>'
             '<p id="install">The page\'s own install notes.</p>',
         )
     )
@@ -307,6 +316,8 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ("folds-after", FOLDS_AFTER),
         ("html-before", HTML_BEFORE),
         ("html-after", HTML_AFTER),
+        ("ids-before", IDS_BEFORE),
+        ("ids-after", IDS_AFTER),
     ]:
         page_data_model.cmd_data_set(
             serve.page_dir, name, {"name": "notes.md", "text": text}
@@ -388,16 +399,38 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             expect(opener).to_have_attribute("aria-label", words)
             expect(opener).to_have_attribute("data-lf-media-url", f"/media/{name}")
 
+    with subtests.test("a file's ids count as a change and draw on neither side"):
+        diff = page.locator("#ids-diff")
+        # Only an id in a code block changed: the change shows.
+        expect(diff.locator(".lf-prose-diff-summary")).to_have_text("1 changed block")
+        expect(
+            diff.locator(".lf-prose-diff-body [id], .lf-prose-diff-body a[name]")
+        ).to_have_count(0)
+        # A formula's anchor takes no name from the page.
+        expect(page.locator("[id='install']")).to_have_text(
+            "The page's own install notes."
+        )
 
-def links(*names: str) -> str:
-    """A list of documents, each a paragraph linking to one of `names`."""
-    lines = [f"Consult [{name}](https://example.com/{name})." for name in names]
-    return "\n\n".join(["List of documents.", *lines, "End."]) + "\n"
+
+def link(name: str, words: str = "") -> str:
+    """A paragraph linking to `name`, with `words` after the link's sentence."""
+    return f"Consult [{name}](https://example.com/{name}).{words}"
 
 
-def test_a_link_in_focus_stays_itself_as_a_paragraph_arrives_before_it(browser, serve):
-    """A revision draws each block it leaves in the node it had, so the link the reader
-    is on keeps its words and its focus rather than taking the arriving paragraph's."""
+def document(*paragraphs: str) -> str:
+    """A list of documents holding `paragraphs`."""
+    return "\n\n".join(["List of documents.", *paragraphs, "End."]) + "\n"
+
+
+ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
+
+
+def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
+    browser, serve, subtests
+):
+    """A revision draws each element it keeps in the node it had, so the link the reader
+    is on keeps its words, its focus and its place among the links, whether a paragraph
+    arrives before it, its own paragraph changes, or a copy of its paragraph appears."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -410,24 +443,60 @@ def test_a_link_in_focus_stays_itself_as_a_paragraph_arrives_before_it(browser, 
             serve.page_dir, name, {"name": "readme.md", "text": text}
         )
 
-    write_text("links-before", links())
-    write_text("links-after", links("Alpha", "Bravo"))
+    write_text("links-before", document())
+    write_text("links-after", document(ALPHA))
     page = open_page(browser, live_url(url))
     diff = page.locator("#links-diff")
-    diff.get_by_role("link", name="Alpha").focus()
-    page.keyboard.press("Tab")
-    expect(diff.get_by_role("link", name="Bravo")).to_be_focused()
-    page.evaluate("() => { globalThis.focusedLink = document.activeElement; }")
+    bravos = diff.get_by_role("link", name="Bravo", exact=True)
 
-    write_text("links-after", links("Alpha", "Charlie", "Bravo"))
-    expect(diff.get_by_role("link", name="Charlie")).to_be_visible()
-    assert page.evaluate(
-        """() => {
-          const focused = document.activeElement;
-          return [
-            focused === globalThis.focusedLink,
-            focused.textContent,
-            focused.getAttribute("href"),
-          ];
-        }"""
-    ) == [True, "Bravo", "https://example.com/Bravo"]
+    def focus_through(original, behind, updated, arrived):
+        """Show `original`, Tab from the link `behind` onto the Bravo after it, show
+        `updated` once `arrived` reads it drawn, and say where focus stands."""
+        write_text("links-after", document(*original))
+        expect(diff.locator("a[href]")).to_have_text(
+            re.findall(r"\[(\w+)\]", "".join(original))
+        )
+        diff.get_by_role("link", name=behind, exact=True).focus()
+        page.keyboard.press("Tab")
+        expect(page.locator(":focus")).to_have_text("Bravo")
+        page.evaluate("() => { globalThis.focusedLink = document.activeElement; }")
+        write_text("links-after", document(*updated))
+        arrived()
+        return page.evaluate(
+            """() => {
+              const focused = document.activeElement;
+              const links = [...document.querySelectorAll("#links-diff a[href]")];
+              return [
+                focused === globalThis.focusedLink,
+                focused.textContent,
+                focused.getAttribute("href"),
+                links.indexOf(focused),
+              ];
+            }"""
+        )
+
+    bravo = ["Bravo", "https://example.com/Bravo"]
+
+    with subtests.test("a paragraph arrives before it"):
+        assert focus_through(
+            [ALPHA, BRAVO],
+            "Alpha",
+            [ALPHA, CHARLIE, BRAVO],
+            lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
+        ) == [True, *bravo, 2]
+
+    with subtests.test("its own paragraph gains words"):
+        assert focus_through(
+            [ALPHA, BRAVO, CHARLIE],
+            "Alpha",
+            [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
+            lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
+        ) == [True, *bravo, 1]
+
+    with subtests.test("a copy of its paragraph arrives before it"):
+        assert focus_through(
+            [ALPHA, BRAVO, CHARLIE, BRAVO],
+            "Charlie",
+            [ALPHA, BRAVO, BRAVO, CHARLIE, BRAVO],
+            lambda: expect(bravos).to_have_count(3),
+        ) == [True, *bravo, 4]

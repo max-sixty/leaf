@@ -13,7 +13,7 @@ import "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
-import { reviseSource } from "/runtime/records/leaf-root.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { adoptRegistry } from "/runtime/state/registry.js";

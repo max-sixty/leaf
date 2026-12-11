@@ -8,6 +8,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
+import { reviseSource } from "./source-revision.js";
 import type { MarkdownLinks } from "../lib/markdown.js";
 import type { SourceNode } from "../state/page-source.js";
 
@@ -52,30 +53,26 @@ export const pageLinks: MarkdownLinks = {
   },
 };
 
+// A reading's URLs are its own, with no delivery roots to read past.
+const WITHOUT_ROOTS = { held: null, arriving: null } as const;
+
 /** A Markdown reading's elements as Source, walked as the author's markup is
  * (`walkSource`), so a view draws them as the page draws what the author wrote,
  * dressing their code as it dresses the author's. The reading is an inert fragment: a
  * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup Python reads
  * for passages (`leaf.source.passages.markdown_markup`), or a file's with its HTML
- * (lib/markdown-file.js, `markdownFileFragment`). Each block is keyed after `key` by
- * its markup and the identical blocks before it, and each element in a block by its
- * place there, so a block an edit leaves keeps its elements wherever the edit falls,
- * and an element in focus stays the one it was. Keys are unique among siblings, which
- * is what drawing them asks. */
+ * (the default package's `/widgets/markdown-file.js`, `markdownFileFragment`). Each
+ * element is keyed by its place after `key`. Given the reading this one replaces
+ * (`previous`), each element the new reading keeps takes the key of the one it stands
+ * for, as the page's own revisions match (`reviseSource`), and each other a key no
+ * element has held: so an element in focus stays the one it was across an insertion
+ * before it, an edit inside its block or a copy of its block. */
 export function markdownSource(
   reading: DocumentFragment,
   key: string,
+  previous?: readonly SourceNode[],
 ): readonly SourceNode[] {
-  const blocks = new Map<string, number>();
+  if (previous) return reviseSource(previous, walkSource(reading), WITHOUT_ROOTS);
   let at = 0;
-  return walkSource(reading, {
-    keyOf: (element) => {
-      if (element.parentNode !== reading) return `${key}/${at++}`;
-      at = 0;
-      const markup = element.outerHTML;
-      const seen = (blocks.get(markup) ?? 0) + 1;
-      blocks.set(markup, seen);
-      return `${key}#${seen}:${markup}`;
-    },
-  });
+  return walkSource(reading, { keyOf: () => `${key}/${at++}` });
 }

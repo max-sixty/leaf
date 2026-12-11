@@ -1,11 +1,11 @@
-/* A Markdown file's reading for its preview (lib/markdown-file.js, `markdownFileFragment`)
-   writes the host's links and pictures after the rendering, so a host that moves a
-   picture into an element of its own, as a Leaf page does with its media, gets that
-   element in the picture's place. */
+/* A Markdown file's reading for its preview (`markdownFileFragment`, the default
+   package's widgets/markdown-file.js) writes the host's links and pictures after the
+   rendering, so a host that moves a picture into an element of its own, as a Leaf page
+   does with its media, gets that element in the picture's place. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { markdownFileFragment } from "/runtime/lib/markdown-file.js";
+import { markdownFileFragment } from "/widgets/markdown-file.js";
 
 test("a host's picture stands where the file's picture stood", () => {
   const fragment = markdownFileFragment("Before ![Chart](chart.png) after.", {

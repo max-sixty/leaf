@@ -24,7 +24,6 @@ import {
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
-import { escapeHtml } from "/runtime/lib/markdown.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -171,17 +170,43 @@ function sameMathSource(before: string, after: string): boolean {
   return normalizeSpaces(before) === normalizeSpaces(after);
 }
 
-/** The element without the ids a second copy of it would repeat, keeping every node
- * that holds none. */
+/** The element without the ids a second copy of it would repeat, the page's own
+ * among them, keeping every node that holds none. The diff compares the texts as they
+ * stand and takes the ids out only of what it draws. */
 function bare(node: SourceElement): SourceElement {
   const children = node.children.map((child) =>
     typeof child === "string" ? child : bare(child),
   );
+  const markup = node.markup === undefined ? undefined : bareMarkup(node.markup);
   const named =
     Object.hasOwn(node.attrs, "id") ||
     (node.tag === "a" && Object.hasOwn(node.attrs, "name"));
-  if (!named && children.every((child, at) => child === node.children[at])) return node;
-  return { ...node, attrs: bareAttrs(node), children };
+  if (
+    !named &&
+    markup === node.markup &&
+    children.every((child, at) => child === node.children[at])
+  )
+    return node;
+  return {
+    ...node,
+    attrs: bareAttrs(node),
+    children,
+    ...(markup !== undefined && { markup }),
+  };
+}
+
+/** Markup an element holds whole, such as a code block's or a formula's, without its
+ * ids and anchor names: the same markup where it holds none. */
+function bareMarkup(markup: string): string {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  const named = parsed.content.querySelectorAll("[id], a[name]");
+  if (!named.length) return markup;
+  for (const element of named) {
+    element.removeAttribute("id");
+    if (element.localName === "a") element.removeAttribute("name");
+  }
+  return parsed.innerHTML;
 }
 
 function bareAttrs(node: SourceElement): Attrs {
@@ -504,6 +529,13 @@ function wordSimilarity(left: string, right: string): number {
   return (2 * shared) / (leftWords.size + rightWords.size);
 }
 
+/** `text` as markup, as the platform writes a Text node. */
+function markupOf(text: string): string {
+  const holder = document.createElement("template");
+  holder.content.append(text);
+  return holder.innerHTML;
+}
+
 /** A code block that changed (`sameBlock` says which did): a formula on either side
  * whole, and code by line. Its Source holds its markup whole, as the page draws code,
  * so its lines are dressed as any code block's are. */
@@ -526,7 +558,7 @@ function diffPre(before: SourceElement, after: SourceElement): ProseDiffBlock {
   const lines = runs
     .filter(([, text]) => text)
     .map(([kind, text]) =>
-      kind ? `<${kind}>${escapeHtml(text)}</${kind}>` : escapeHtml(text),
+      kind ? `<${kind}>${markupOf(text)}</${kind}>` : markupOf(text),
     )
     .join("");
   return {

@@ -212,6 +212,7 @@ dom-read	packages/default/widgets/lf-toc.ts	Toc	3
 dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
+dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
 dom-read	packages/default/widgets/option-face.ts	ReadGroupThread	1
 dom-read	packages/default/widgets/option-face.ts	activeGroup	3
 dom-read	packages/default/widgets/option-face.ts	groupOf	2
@@ -257,9 +258,9 @@ dom-read	packages/diff/widgets/lf-diff.ts	headerOf	1
 dom-read	packages/diff/widgets/lf-diff.ts	headsIn	1
 dom-read	packages/diff/widgets/lf-diff.ts	lineFromNode	3
 dom-read	packages/diff/widgets/lf-diff.ts	pathSizes	3
-dom-read	packages/diff/widgets/lf-prose-diff.ts	readingOf	1
 dom-read	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 dom-read	packages/diff/widgets/pierre.ts	markSyntax	1
+dom-read	packages/diff/widgets/prose-diff.ts	bareMarkup	1
 dom-read	packages/diff/widgets/prose-diff.ts	isMathPre	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
@@ -320,6 +321,7 @@ dom-write	packages/default/widgets/lf-text-document.ts	row	2
 dom-write	packages/default/widgets/lf-text-document.ts	run	3
 dom-write	packages/default/widgets/lf-text-document.ts	sizeRuns	4
 dom-write	packages/default/widgets/lf-toc.ts	MapFit	13
+dom-write	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
 dom-write	packages/default/widgets/shot-component.ts	loadImage	1
 dom-write	packages/default/widgets/shot-component.ts	shotQueries	1
 dom-write	packages/diagram/widgets/lf-diagram.ts	Paint	1
@@ -327,9 +329,10 @@ dom-write	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
 dom-write	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	3
 dom-write	packages/diff/widgets/lf-diff.ts	extractRendering	4
 dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2
-dom-write	packages/diff/widgets/lf-prose-diff.ts	readingOf	2
 dom-write	packages/diff/widgets/pierre.ts	markSyntax	1
+dom-write	packages/diff/widgets/prose-diff.ts	bareMarkup	4
 dom-write	packages/diff/widgets/prose-diff.ts	isMathPre	2
+dom-write	packages/diff/widgets/prose-diff.ts	markupOf	2
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	Details	5

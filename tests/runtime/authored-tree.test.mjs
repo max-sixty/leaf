@@ -22,7 +22,7 @@ import { renderingState } from "/runtime/base/rendering.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { reviseSource } from "/runtime/records/leaf-root.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { indexSourceById, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";

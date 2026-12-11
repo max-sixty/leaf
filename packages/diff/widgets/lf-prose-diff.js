@@ -6,9 +6,11 @@
  * same bindings `lf-diff` accepts), so a prose diff can compare two snapshots or follow
  * a live editor (`lf-file-editor` / `lf-draft`) with no new data contract.
  *
- * The view reads each text as a Markdown file with its HTML (`markdownFileFragment`)
- * into Source (`markdownSource`), diffs the two readings (`diffProse`) and folds long
- * unchanged stretches (`foldProse`), again only when a text changes (`h.lazy`).
+ * Each text is read as a Markdown file with its HTML (`markdownFileFragment`) into
+ * Source (`markdownSource`), continuing its last reading, so a revision keeps the nodes
+ * it leaves, and the focus in them; the readings are the Model's. The view diffs them
+ * (`diffProse`) and folds long unchanged stretches (`foldProse`), again only when a
+ * reading changes (`h.lazy`).
  * `FoldedProse` draws the result as the page draws Source (`drawSource`), which
  * dresses whole code blocks and formulas, beneath its toolbar, and owns which folds
  * stand open: the reader's toggles and Expand all or Collapse all, which sets the folds
@@ -31,11 +33,12 @@ import {
   markdownSource,
   widgetProps,
 
+
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
-import { markdownFileFragment } from "/runtime/lib/markdown-file.js";
+import { markdownFileFragment } from "/widgets/markdown-file.js";
 import { counted } from "/runtime/lib/words.js";
 
 import { diffProse, foldProse,                } from "./prose-diff.js";
@@ -48,23 +51,34 @@ function nameOf(doc                  )                {
   return typeof doc === "string" ? null : doc.name;
 }
 
-/** A text's reading as Source, keyed after `side`. A code block's Source holds its
- * markup whole, beyond the diff's reach, so the ids in it go first, as a file's preview
- * takes them out: a second copy would repeat them, and a file's anchor would stand
- * before the page's own. */
-function readingOf(doc                  , side        ) {
-  const reading = markdownFileFragment(textOf(doc), pageLinks);
-  for (const named of reading.querySelectorAll("pre [id], pre a[name]")) {
-    named.removeAttribute("id");
-    if (named.localName === "a") named.removeAttribute("name");
-  }
-  return markdownSource(reading, side);
-}
-
 const TextDocument = strictRef(
   (value         )                            =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
+
+/** A text and its reading as Source. */
+
+
+
+
+
+const ReadingRef = strictRef(
+  (value         )                   => typeof value === "object" && value !== null,
+);
+
+/** `doc` read as a Markdown file with its HTML, keyed after `side`, continuing `held`,
+ * the reading it replaces: an element the new reading keeps keeps its key, so the node
+ * it draws in, and the focus in that node, stay its own (`markdownSource`). */
+function readingOf(
+  doc                         ,
+  side        ,
+  held                ,
+)                 {
+  if (doc === null) return null;
+  if (held?.doc === doc) return held;
+  const reading = markdownFileFragment(textOf(doc), pageLinks);
+  return { doc, nodes: markdownSource(reading, side, held?.nodes) };
+}
 
 
 
@@ -201,14 +215,14 @@ const ReportDrawn = Mount.make(
 );
 
 const drawProseDiff = (
-  h               ,
-  before                         ,
-  after                         ,
+  h                          ,
+  before                ,
+  after                ,
 ) => {
   const frame = h.div
     .class("lf-prose-diff-frame")
     .attr("data-lf-gen", "1")
-    .onMount(ReportDrawn({ afterText: before !== null ? after : null }));
+    .onMount(ReportDrawn({ afterText: before && after && after.doc }));
   if (before === null || after === null)
     return frame.children(
       h.div
@@ -217,15 +231,12 @@ const drawProseDiff = (
         .children("Waiting for before and after text."),
       h.div.key("body").class("lf-prose-diff-body lf-markdown-body"),
     );
-  const { blocks, changedBlocks } = diffProse(
-    readingOf(before, "before"),
-    readingOf(after, "after"),
-  );
+  const { blocks, changedBlocks } = diffProse(before.nodes, after.nodes);
   return frame.children(
     FoldedProse(h, {
       key: "diff",
       props: {
-        title: nameOf(after) || nameOf(before),
+        title: nameOf(after.doc) || nameOf(before.doc),
         changedBlocks,
         parts: foldProse(blocks),
       },
@@ -233,6 +244,13 @@ const drawProseDiff = (
   );
 };
 
+const ProseDiffMessage = UiSchema.TaggedEnum({ ChangedTexts: {} });
+
+
+// Each text's reading, continued from the last, so a revision keeps the nodes it
+// leaves (`readingOf`). A reading follows its text as the guide's draft follows its
+// value (effect/ui's "Resetting a draft when its value changes"): read in `init`, and
+// again when a text changes (`onPropsChange`).
 export const ProseDiff = Html.component({
   name: "ProseDiff",
   props: Schema.Struct({
@@ -240,13 +258,28 @@ export const ProseDiff = Html.component({
     beforeText: Schema.optional(Schema.NullOr(TextDocument)),
     afterText: Schema.optional(Schema.NullOr(TextDocument)),
   }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({
+    before: Schema.NullOr(ReadingRef),
+    after: Schema.NullOr(ReadingRef),
+  }),
+  message: ProseDiffMessage,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.lazy(drawProseDiff, h.props.beforeText ?? null, h.props.afterText ?? null),
+  init: ({ props }) => ({
+    before: readingOf(props.beforeText ?? null, "before", null),
+    after: readingOf(props.afterText ?? null, "after", null),
+  }),
+  onPropsChange: (props, previous) =>
+    props.beforeText === previous.beforeText && props.afterText === previous.afterText
+      ? undefined
+      : ProseDiffMessage.ChangedTexts(),
+  update: {
+    ChangedTexts: ($) =>
+      $.evolve({
+        before: readingOf($.props.beforeText ?? null, "before", $.model.before),
+        after: readingOf($.props.afterText ?? null, "after", $.model.after),
+      }),
+  },
+  view: (h, { before, after }) => h.lazy(drawProseDiff, before, after),
 });
 
 export default defineWidget("lf-prose-diff", ProseDiff);

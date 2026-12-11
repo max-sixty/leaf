@@ -9,7 +9,8 @@
    `inlineMarkdownFragment` return an inert fragment, which a view walks into Source
    (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
-   raw HTML; a file's reading with its HTML is `markdown-file.js`'s. A destination the
+   raw HTML; a file's reading with its HTML is the default package's
+   `/widgets/markdown-file.js`. A destination the
    reading doesn't admit leaves its words and no link. The caller passes `links`
    (`MarkdownLinks`), which say how to write each link and picture the reading admits:
    `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`, from
@@ -62,10 +63,6 @@ export type TokenSource = {
   beforeLinks?: BeforeLink[];
   aligns?: string[];
 };
-
-/** `text` as markup that reads as those words. */
-export const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // `message` picks the reading. A message keeps each line break its writer typed, and
 // reads neither a line's leading spaces as code nor a `---` under a line as a heading's
@@ -269,8 +266,8 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
   placed.token.type === type;
 
 /** @param message the reading (`renderMarkdown`)
- * @param html whether the reading keeps the source's HTML (markdown-file.js,
- *   `markdownFileFragment`) rather than showing its tags as words */
+ * @param html whether the reading keeps the source's HTML (`markdownFileFragment`)
+ *   rather than showing its tags as words */
 export function placedMarkdownTokens(
   source: string,
   message: boolean = true,
@@ -411,10 +408,9 @@ export function placedMarkdownTokens(
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
 // holds the rendering of `source`, read as a Markdown file, and `html` says which
-// rendering: one that keeps the file's HTML (markdown-file.js, `markdownFileFragment`),
-// or one that shows its tags as words (`renderMarkdown`). Placement parses the source
-// as that rendering did, so the HTML's words, and the Markdown it wraps, stand in the
-// order drawn.
+// rendering: one that keeps the file's HTML (`markdownFileFragment`), or one that shows
+// its tags as words (`renderMarkdown`). Placement parses the source as that rendering
+// did, so the HTML's words, and the Markdown it wraps, stand in the order drawn.
 export function markdownSourceOffset(
   body: HTMLElement,
   source: string,
@@ -1052,7 +1048,7 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
       true,
     );
     token.attrSet("alt", alt);
-    if (href === null) return escapeHtml(alt);
+    if (href === null) return markdown.utils.escapeHtml(alt);
     const markup = renderer.renderToken(tokens, at, options);
     const picture = linksOf(env)?.picture;
     // The image stands in the parser's inert template document, where its source

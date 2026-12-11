@@ -125,7 +125,7 @@ import {
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress, PRESS } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
-import { markdownFileFragment } from "/runtime/lib/markdown-file.js";
+import { markdownFileFragment } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {

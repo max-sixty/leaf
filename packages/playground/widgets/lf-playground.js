@@ -1353,7 +1353,6 @@ const Show = Mount.makeStream(
             if (reset) keeps(reset, ACTION, "reset");
           }
           if (submit) {
-            if (formId) keeps(submit, "form", formId);
             keeps(submit, "aria-disabled", next.choosable ? null : "true");
             keeps(submit, "data-lf-room", next.submitRoom);
             setSubmitFace(submit, next.chosen);

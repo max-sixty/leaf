@@ -1683,9 +1683,11 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(tools).to_have_attribute("data-size", "2")
 
     # A page-authored submit button with inner markup preserves its nodes on mount,
-    # switches to Undo choice while chosen, and restores its authored markup on undo.
+    # switches to Undo choice while chosen, and restores its authored markup on undo;
+    # Enter in a text field does not submit it, matching Leaf-drawn submit buttons.
     rich_page = PAGE_ACTIONS_PAGE.replace(
         '<button type="submit" class="tile-save">Keep this size</button>',
+        '<input type="text" name="note" value="check">'
         '<button type="submit" class="tile-save">'
         '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
         '<circle cx="6" cy="6" r="5"></circle></svg>'
@@ -1702,6 +1704,12 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     rich_save = page.locator("#tile-config .tile-save")
     expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
     expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
+    note = page.locator('#tile-config input[name="note"]')
+    note.focus()
+    note.press("Enter")
+    round_trip(page)
+    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
+    assert actions(serve.page_dir) == []
     with sending(page, "the rich-button choice"):
         rich_save.click()
     expect(rich_save).to_have_text("Undo choice")

@@ -472,12 +472,14 @@ test("page-authored submit buttons keep their authored inner markup intact", asy
   try {
     const plainBtn = plain.host.querySelector(".save-plain");
     assert.equal(plainBtn?.getAttribute("data-lf-playground-action"), "submit");
+    assert.equal(plainBtn?.hasAttribute("form"), false);
     assert.equal(plainBtn?.getAttribute("data-lf-room"), "Save settings\nUndo choice");
     assert.equal(plainBtn?.firstElementChild, null);
     assert.equal(plainBtn?.textContent, "Save settings");
 
     const richBtn = rich.host.querySelector(".save-rich");
     assert.equal(richBtn?.getAttribute("data-lf-playground-action"), "submit");
+    assert.equal(richBtn?.hasAttribute("form"), false);
     assert.equal(richBtn?.hasAttribute("data-lf-room"), false);
     assert.ok(richBtn?.querySelector(":scope > svg.save-icon"));
     assert.equal(

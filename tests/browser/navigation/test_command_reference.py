@@ -1578,10 +1578,11 @@ def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, ser
 
 
 @pytest.mark.parametrize("dialog", ["Page Map", "About this page"])
-def test_going_back_leaves_page_map_and_about_standing(browser, serve, dialog):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_leaves_page_map_and_about_standing(request, serve, engine, dialog):
     """A step back with Page Map or About open goes through and leaves the dialog as it
     stands."""
-    page = open_page(browser, serve(NOTED_PAGE))
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
     page.wait_for_url(re.compile(r"#second$"))
     if dialog == "Page Map":
@@ -1604,7 +1605,8 @@ def test_going_back_leaves_page_map_and_about_standing(browser, serve, dialog):
     expect(shown).to_be_visible()
 
 
-def test_going_back_with_the_image_viewer_open_goes_through(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_with_the_image_viewer_open_goes_through(request, serve, engine):
     """A step back with the image viewer open goes through, as it does with no viewer
     open."""
     url = serve(
@@ -1616,7 +1618,7 @@ def test_going_back_with_the_image_viewer_open_goes_through(browser, serve):
         ),
         media={f"media/{DIAGRAM}": DIAGRAM_SVG},
     )
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
     page.wait_for_url(re.compile(r"#second$"))
     page.locator("#diagram a").click()

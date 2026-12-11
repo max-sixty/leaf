@@ -724,9 +724,9 @@ export class CaptureReference extends UiCommand.Service<CaptureReference>()(
  *  Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
  *  its id still reaches a declaration on `place`, the place it was listed for; one that
- *  doesn't opens the reference again, saying so. An opening `key` that no longer stands,
- *  or whose user no longer stands on the place it was read at, has ended, as a
- *  navigation ends it (`KeepPlace`), so it runs nothing and hands nobody back. */
+ *  doesn't opens the reference again, saying so. An opening `key` that no longer stands
+ *  has ended, as a navigation ends it (`KeepPlace`), so it runs nothing and hands nobody
+ *  back. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
   {
@@ -784,7 +784,6 @@ export const commandReferenceLayer = Layer.mergeAll(
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key || current.ended) return;
-          if (current.captured && !standsOn(current.captured.place)) return;
           const refs = yield* Renderer.Refs;
           const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
           closeLayer(

@@ -26,7 +26,7 @@ import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { MarginLayout } from "./host/app-services.js";
 import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
-import type { SampleHost, SampleMountOptions } from "./host/sample.js";
+import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";

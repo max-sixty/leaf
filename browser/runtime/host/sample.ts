@@ -150,8 +150,6 @@ import type {
   SampleRuntimeService,
 } from "../base/sample-protocol.js";
 import type { ServedSampleAnswer } from "../../types/contract.js";
-
-export type { SampleHost, SampleMountOptions, SampleRuntimeService };
 type SampleRecordDetail = {
   reloading?: boolean;
   operation?: "release";

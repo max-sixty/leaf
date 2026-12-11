@@ -466,8 +466,13 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
 
 
 def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
+    """Every reference a document makes to a page file, including a `<link>` of any
+    relation, is delivered at the address where the revision serves the file. A
+    preload left at its authored address would ask the server's root for a file that
+    only the revision serves."""
     authored = tmp_path / "page"
     authored.mkdir()
+    (authored / "font.woff2").write_bytes(b"wOF2")
     (authored / "app.js").write_text('import "./helper.js";')
     (authored / "helper.js").write_text('document.body.dataset.helper = "ready";')
     (authored / "style.css").write_text(
@@ -477,6 +482,9 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     (authored / "image-2.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
     source = PAGE.replace(
         "</head>",
+        '<link rel="preload" href="/page/font.woff2" as="font" crossorigin>'
+        '<link rel="modulepreload" href="/page/helper.js">'
+        '<link rel="icon" href="page/image.svg">'
         '<script type="module" src="./page/app.js"></script>'
         '<link rel="stylesheet" href="page/style.css"></head>',
     ).replace(
@@ -495,7 +503,7 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     assert isinstance(srcset, str)
     entries = [
         delivered.authoring.external_scripts[0]["attrs"]["src"],
-        delivered.authoring.links[0]["attrs"]["href"],
+        *(link["attrs"]["href"] for link in delivered.authoring.links),
         find_result_6.attrs["href"],
         *(candidate.split()[0] for candidate in srcset.split(",")),
     ]

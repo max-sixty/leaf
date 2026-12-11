@@ -51,8 +51,7 @@ export class LiveLeaves extends Context.Service                               ()
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
-      const pagesHandle = yield* FiberHandle.make      ();
-      const runPages = yield* FiberHandle.runtime(pagesHandle)       ().pipe(
+      const runPages = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
       // The list's reading it was last asked for, null for none live, or undefined

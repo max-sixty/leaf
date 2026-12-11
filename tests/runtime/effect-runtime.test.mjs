@@ -44,7 +44,11 @@ import {
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  documentContextFor,
+  getService,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Presence } from "/runtime/state/presence.js";
@@ -728,8 +732,11 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   const scope = Scope.makeUnsafe();
   t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
   const box = doc.createElement("div");
-  Effect.runSync(
-    mountRoot(UiProbe, {}, box, { key: "ui-probe" }).pipe(Scope.provide(scope)),
+  await Effect.runPromise(
+    mountRoot(UiProbe, {}, box, { key: "ui-probe" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
   );
   box.querySelector("button").click();
   await Promise.resolve();

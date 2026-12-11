@@ -149,11 +149,8 @@ export const mountRoot =                               (
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(
-          documentContextFor(container.ownerDocument).pipe(
-            Context.add(Scheduler.Scheduler, syncScheduler),
-          ),
-          outer,
+        Context.merge(documentContextFor(container.ownerDocument), outer).pipe(
+          Context.add(Scheduler.Scheduler, syncScheduler),
         ),
       ),
     ),

@@ -14,7 +14,6 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
-import { unhandledRunner } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
@@ -283,9 +282,7 @@ function createDelivery({
   const drain = () => {
     runDrain(
       drainEffect.pipe(
-        Effect.tapDefect((defect) =>
-          Effect.sync(() => layerClient.reportCarried(defect, "event delivery")),
-        ),
+        Effect.ignoreCause({ log: "Unhandled", message: "event delivery" }),
       ),
       { onlyIfMissing: true },
     );
@@ -335,10 +332,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       Effect.gen(function* () {
         const layerClient = yield* LayerClient;
         const errors = yield* Errors;
-        const drainHandle = yield* FiberHandle.make<void>();
-        const runDrain = yield* FiberHandle.runtime(drainHandle)<never>().pipe(
-          Effect.map(unhandledRunner),
-        );
+        const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const { drain, drainEffect } = createDelivery({
           ...options,
           layerClient,

@@ -271,18 +271,13 @@ export async function mountDocument   (
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(
-        Component.provide(LeafDocument, Layer.succeedContext(docContext)),
-        {},
-        document.documentElement,
-        {
-          key: "document",
-          fallback: (_failure, h) => {
-            queueMicrotask(() => reloadAt(new URL(location.href)));
-            return h.span;
-          },
+      mountRoot(LeafDocument, {}, document.documentElement, {
+        key: "document",
+        fallback: (_failure, h) => {
+          queueMicrotask(() => reloadAt(new URL(location.href)));
+          return h.span;
         },
-      ).pipe(Scope.provide(scope)),
+      }).pipe(Effect.provideContext(docContext), Scope.provide(scope)),
     );
   } catch (error) {
     await close().catch(() => {});

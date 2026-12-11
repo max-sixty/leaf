@@ -151,8 +151,7 @@ export const userViewLayer = Layer.effectDiscard(
     const config = yield* DocumentConfig;
     if (config.offlineInteractive) return;
     const layerClient = yield* LayerClient;
-    const pendingHandle = yield* FiberHandle.make<void>();
-    const runPending = yield* FiberHandle.runtime(pendingHandle)<never>().pipe(
+    const runPending = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
       Effect.map(unhandledRunner),
     );
     const runHttpFork = yield* FiberSet.makeRuntime<HttpClient.HttpClient>().pipe(
@@ -272,7 +271,11 @@ export const userViewLayer = Layer.effectDiscard(
         Effect.sync(() => layerClient.reportCarried(defect, "user view heartbeat")),
       ),
     );
-    yield* Effect.forkScoped(Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)));
+    yield* Effect.forkScoped(
+      Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)).pipe(
+        Effect.ignoreCause({ log: "Unhandled" }),
+      ),
+    );
     // Let the presented frame paint before importing or measuring checks.
     schedule();
   }),

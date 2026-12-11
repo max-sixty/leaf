@@ -739,8 +739,7 @@ export class LayerClient extends Context.Service                                
       const notifications = yield* Notifications;
       const interactionLog = yield* InteractionLog;
 
-      const probeHandle = yield* FiberHandle.make      ();
-      const runProbe = yield* FiberHandle.runtime(probeHandle)       ().pipe(
+      const runProbe = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();

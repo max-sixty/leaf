@@ -310,16 +310,13 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         const liveLeaves = yield* LiveLeaves;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
-        const readHandle = yield* FiberHandle.make<void>();
-        const runReadHandle = yield* FiberHandle.runtime(readHandle)<never>().pipe(
+        const runReadHandle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
           Effect.map(unhandledRunner),
         );
-        const earHandle = yield* FiberHandle.make<void>();
-        const runEar = yield* FiberHandle.runtime(earHandle)<never>().pipe(
+        const runEar = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
           Effect.map(unhandledRunner),
         );
-        const clockHandle = yield* FiberHandle.make<void>();
-        const runClock = yield* FiberHandle.runtime(clockHandle)<never>().pipe(
+        const runClock = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
           Effect.map(unhandledRunner),
         );
         const runHttpPromise = yield* FiberSet.makeRuntimePromise();

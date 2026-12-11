@@ -21,6 +21,7 @@
 import {
   AtomRegistry,
   Cause,
+  Context,
   Effect,
   Exit,
 
@@ -63,10 +64,10 @@ import { reportedFailure } from "../lib/failure.js";
  *  and defect reporter. */
 export function createDocumentRuntime()                  {
   const registry = AtomRegistry.make();
-  // Explicit async scheduler so `Effect.runSync` used to start fibers synchronously does
-  // not leak its sync scheduler (which turns `Effect.sleep(0)` and op-budget yields into
-  // microtasks) onto document-scoped fibers.
-  const scheduler = new Scheduler.MixedScheduler("async");
+  // Effect's shared default async scheduler so `Effect.runSync` used to start fibers
+  // synchronously does not leak its sync scheduler (which turns `Effect.sleep(0)` and
+  // op-budget yields into microtasks) onto document-scoped services.
+  const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
   let scope = Scope.makeUnsafe();
   let reportDefect                 = (error) => {
     if (typeof reportError === "function") reportError(error);
@@ -82,6 +83,7 @@ export function createDocumentRuntime()                  {
   const layer = Layer.mergeAll(
     Layer.succeed(AtomRegistry.AtomRegistry, registry),
     Logger.layer([failures], { mergeWithExisting: true }),
+    Layer.succeed(Scheduler.Scheduler, scheduler),
   );
 
   const observe =       (
@@ -194,12 +196,6 @@ export const unhandledKeyedRunner =
   ) =>
         (key   , effect                        , options       ) =>
     run(key, Effect.ignoreCause(effect, UNHANDLED), options);
-
-/** Async macrotask scheduler provided when building document services. */
-export const serviceScheduler                     = Layer.succeed(
-  Scheduler.Scheduler,
-  new Scheduler.MixedScheduler("async"),
-);
 
 /** UI rendering and Component Command scheduler kept strictly on Effect UI roots. */
 export const syncScheduler                      = new Scheduler.MixedScheduler("sync");

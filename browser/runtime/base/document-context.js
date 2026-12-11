@@ -8,7 +8,7 @@ import {
   Layer,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor, serviceScheduler } from "./effect-runtime.js";
+import { documentRuntimeFor } from "./effect-runtime.js";
 
 
 
@@ -27,8 +27,6 @@ const documentEntries = new WeakMap                         ();
 const isEntryOpen = (entry                                  )                         =>
   Boolean(entry && entry.scope.state._tag !== "Closed");
 
-const baseDocumentLayer = (doc          ) => documentRuntimeFor(doc).layer;
-
 /** Build `layer` against `doc`'s shared scheduler and registry inside `scope`
  *  without publishing into `documentEntries` (used to acquire an optional mounting
  *  environment before committing the root entry once). */
@@ -42,9 +40,8 @@ export function buildDocumentBaseLayer                         (
     Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(
-          baseDocumentLayer(doc)                                              ,
+          documentRuntimeFor(doc).layer                                              ,
         ),
-        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,
@@ -77,7 +74,7 @@ const documentEntryFor = (doc          )                => {
   const scope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const context = Effect.runSync(
-    Layer.buildWithMemoMap(baseDocumentLayer(doc), memoMap, scope),
+    Layer.buildWithMemoMap(documentRuntimeFor(doc).layer, memoMap, scope),
   )                   ;
   return createEntry(doc, scope, context, memoMap);
 };
@@ -118,14 +115,13 @@ export function provideDocumentLayer              (
   const existing = documentEntries.get(doc);
   const base = isEntryOpen(existing)
     ? Layer.succeedContext(existing.context)
-    : baseDocumentLayer(doc);
+    : documentRuntimeFor(doc).layer;
   const scope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const next = Effect.runSync(
     Layer.buildWithMemoMap(
       layer.pipe(
         Layer.provideMerge(base                                              ),
-        Layer.provide(serviceScheduler),
       ),
       memoMap,
       scope,

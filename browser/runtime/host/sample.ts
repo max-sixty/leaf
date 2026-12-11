@@ -104,7 +104,6 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 import type { DocumentEntry } from "../base/document-context.js";
-import { serviceScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import type { Traffic } from "../transport/traffic.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -232,10 +231,7 @@ export class SampleRuntime extends Context.Service<
       const layerClient = yield* LayerClient;
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
-      const fiberSet = yield* FiberSet.make();
-      const runFork = yield* FiberSet.runtime(fiberSet)<never>().pipe(
-        Effect.map(unhandledRunner),
-      );
+      const runFork = yield* FiberSet.makeRuntime();
       const runHttpPromise =
         yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
       let nextHost = 0;
@@ -251,7 +247,11 @@ export class SampleRuntime extends Context.Service<
             Effect.gen(function* () {
               const permitScope = yield* Scope.make();
               const release = () => {
-                runFork(Scope.close(permitScope, Exit.void));
+                runFork(
+                  Scope.close(permitScope, Exit.void).pipe(
+                    Effect.ignoreCause({ log: "Unhandled" }),
+                  ),
+                );
               };
               return yield* Effect.gen(function* () {
                 yield* loadSemaphore
@@ -272,7 +272,6 @@ export class SampleRuntime extends Context.Service<
                   else reject(Cause.squash(exit.cause));
                 }),
               ),
-              Effect.ignoreCause,
             ),
           );
           // Destruction cancels pending queue waits; once a slot is handed over, the load
@@ -515,6 +514,7 @@ export class SampleRuntime extends Context.Service<
                     arrive();
                   }),
                 ),
+                Effect.ignoreCause({ log: "Unhandled" }),
               ),
             );
             sizing = () => {
@@ -1063,11 +1063,7 @@ export function ensureSampleRuntime(
   return Effect.suspend(() => {
     if (entry.sampleRuntime) return entry.sampleRuntime;
     return Effect.cached(
-      Layer.buildWithMemoMap(
-        SampleRuntime.layer.pipe(Layer.provide(serviceScheduler)),
-        entry.memoMap,
-        entry.scope,
-      ).pipe(
+      Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
         Effect.provide(
           entry.context as Context.Context<
             | AtomRegistry.AtomRegistry

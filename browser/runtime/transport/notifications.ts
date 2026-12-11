@@ -242,8 +242,7 @@ export class Notifications extends Context.Service<
         setAtom(noticeState, Object.freeze({ message, visible, press, about, news }));
       };
 
-      const seatTimer = yield* FiberHandle.make<void>();
-      const runSeatTimer = yield* FiberHandle.runtime(seatTimer)<never>().pipe(
+      const runSeatTimer = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
       const runAnnounce = yield* FiberSet.makeRuntime().pipe(

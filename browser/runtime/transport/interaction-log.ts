@@ -224,12 +224,10 @@ export class InteractionLog extends Context.Service<
       let nextSequence = 0;
       let inFlightCount = 0;
 
-      const flushHandle = yield* FiberHandle.make<void>();
-      const runFlush = yield* FiberHandle.runtime(flushHandle)<never>().pipe(
+      const runFlush = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
-      const keepaliveHandle = yield* FiberHandle.make<void>();
-      const runKeepalive = yield* FiberHandle.runtime(keepaliveHandle)<never>().pipe(
+      const runKeepalive = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
 
@@ -378,7 +376,7 @@ export class InteractionLog extends Context.Service<
 
       // Input values, selected text and keyboard input go in the page's trace, for
       // debugging (`interaction_log.py` records the choice).
-      const listeners = new AbortController();
+      const signal = yield* Effect.abortSignal;
       for (const type of [
         "pointerdown",
         "pointerup",
@@ -428,10 +426,7 @@ export class InteractionLog extends Context.Service<
         "cancel",
         "close",
       ] as const)
-        document.addEventListener(type, onCapture, {
-          capture: true,
-          signal: listeners.signal,
-        });
+        document.addEventListener(type, onCapture, { capture: true, signal });
       for (const type of [
         "pageshow",
         "pagehide",
@@ -442,17 +437,9 @@ export class InteractionLog extends Context.Service<
         "offline",
         "fullscreenchange",
       ] as const)
-        window.addEventListener(type, onCapture, {
-          capture: true,
-          signal: listeners.signal,
-        });
-      document.addEventListener("lf-command-invoked", onCommandInvoked, {
-        signal: listeners.signal,
-      });
-      window.addEventListener("pagehide", onPageHide, {
-        capture: true,
-        signal: listeners.signal,
-      });
+        window.addEventListener(type, onCapture, { capture: true, signal });
+      document.addEventListener("lf-command-invoked", onCommandInvoked, { signal });
+      window.addEventListener("pagehide", onPageHide, { capture: true, signal });
 
       const observer = new window.PerformanceObserver((list) => {
         for (const resource of list.getEntries()) {
@@ -476,12 +463,7 @@ export class InteractionLog extends Context.Service<
       });
       observer.observe({ type: "resource", buffered: true });
 
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          observer.disconnect();
-          listeners.abort();
-        }),
-      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
 
       enqueue({
         type: "session_start",

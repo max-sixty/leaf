@@ -83,7 +83,7 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
-import { documentRuntime, serviceScheduler } from "./runtime/base/effect-runtime.js";
+import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
@@ -545,11 +545,9 @@ async function boot() {
                 const { userViewLayer } = yield* Effect.promise(
                   () => import("./runtime/panel/user-view.js"),
                 );
-                yield* Layer.buildWithMemoMap(
-                  userViewLayer.pipe(Layer.provide(serviceScheduler)),
-                  memoMap,
-                  entryScope,
-                ).pipe(Effect.provide(baseAndEnv));
+                yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
+                  Effect.provide(baseAndEnv),
+                );
               }).pipe(Effect.ignore),
               entryScope,
             ),

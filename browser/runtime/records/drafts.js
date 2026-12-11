@@ -461,10 +461,11 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const layerClient = yield* LayerClient;
-      const readHandle = yield* FiberHandle.make      ();
-      const runRead = yield* FiberHandle.runtime(
-        readHandle,
-      )                       ().pipe(Effect.map(unhandledRunner));
+      const runRead = yield* FiberHandle.makeRuntime
+
+
+
+       ().pipe(Effect.map(unhandledRunner));
       const writeMap = yield* FiberMap.make        ();
       const runWrite = yield* FiberMap.runtime(writeMap)                       ().pipe(
         Effect.map(unhandledKeyedRunner),

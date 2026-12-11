@@ -1047,7 +1047,7 @@ const Feed = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
     return h.span
       .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
       .children(JSON.stringify(value));

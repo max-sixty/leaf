@@ -414,9 +414,9 @@ change no module in common.
     same marks as it commits its nodes; a key drawn twice detaches both copies and
     leaves the other rows their provenance. The watch that hears a widget's datums
     change (`watchData`), which moves the anchor index and presents the page, retires
-    once item 4's readings take that index and DOM invalidation. A comment on a datum is outdated only
-    when the value at its place changed, not when its source moved on, which keeps a
-    comment exact across polls of other keys and across a reload. The mechanism is open:
+    once item 4's readings take that index and DOM invalidation. A comment on a datum
+    is outdated only when the value at its place changed, not when its source moved on,
+    which keeps a comment exact across polls of other keys and across a reload. The mechanism is open:
     a digest per place that the server also computes, or placement that compares the
     value at the path; this item's builder chooses, with the cost of each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a

@@ -11,10 +11,10 @@
    that names the box scrolling a node (`scrollerFor`, and `scrollersOf` for the boxes
    around it) gets that box rather than the page: a pane's body, the Threads list, a
    compound widget's parts, and a block a view draws bounded with `bound` or data-bound,
-   which `bounds.js` holds. A box page CSS makes scroll is none of these, and nor is one
-   a `data-lf-bound` no view draws bounds in CSS alone. Such a box stays unsupported:
-   `page check` advises bounding the block instead, and nothing here searches the DOM
-   for scrollers.
+   which `bounds.js` holds. A box that page CSS makes scroll is not a region, and
+   neither is a box that a `data-lf-bound` no view draws bounds in CSS alone. Such a
+   box stays unsupported: `page check` advises bounding the block instead, and nothing
+   here searches the DOM for scrollers.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 

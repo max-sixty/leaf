@@ -4,21 +4,32 @@ keyboard layer."""
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import serve_obligations
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
+    command_reference_rows,
+    consume_browser_errors,
     leaf_page,
     open_page,
+    open_threads,
     panel_control,
     panel_menu,
     panel_view,
+    put_preview_away,
     resized,
     round_trip,
+    sending,
+    tab_onto,
 )
 
+from browser.threads import open_panel_thread
+from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
+from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -107,27 +118,22 @@ def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, s
 
 
 def test_a_first_keyboard_opening_wires_the_references_close_control(browser, serve):
-    """A first render's retained Close invokes the command its Escape key names."""
+    """A first opening's Close closes it, and names the Escape that does the same. The
+    catalog is read where `?` was pressed, before the dialog takes focus, so it lists
+    the page's commands and none of the reference's own keys, which work only inside
+    it."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_have_attribute("open", "")
     expect(reference).to_be_visible()
-    # The catalog is captured before the native dialog opens and takes focus. Its
-    # own instructions must still appear on that first opening.
-    for command in ["next", "previous", "activate"]:
-        expect(
-            reference.locator(
-                f'[data-lf-command="command.reference.command.{command}"].lf-command-reference-row'
-            )
-        ).to_have_count(1)
     expect(
-        reference.locator(
-            '[data-lf-command="command.reference.close"].lf-command-reference-row'
-        )
-    ).to_have_count(1)
+        reference.locator('[data-lf-command="command.reference.close"]')
+    ).to_have_count(0)
+    close = page.get_by_role("button", name="Close the command reference")
+    expect(close).to_have_attribute("aria-keyshortcuts", "Escape")
     page.get_by_role("combobox", name="Search commands").fill("comment")
-    page.get_by_role("button", name="Close the command reference").click()
+    close.click()
     expect(reference).to_be_hidden()
 
 
@@ -177,23 +183,14 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(opener).to_be_focused()
     panel_control(page, "keyboard").click()
     expect(search).to_be_focused()
+    # Opened from the page, it lists no command of a control the user isn't on, nor the
+    # palette of reactions that isn't open.
     for command in [
         "test.projected-only",
         "response.reaction.choose",
-        "response.move",
-        "response.activate",
         "response.close",
     ]:
-        expect(
-            help_el.locator(
-                f'.lf-command-reference-command[data-lf-command="{command}"]'
-            )
-        ).to_have_count(1)
-
-    # The reference advertises the whole palette even while its controls are closed.
-    expect(
-        help_el.locator('[role=option][data-lf-command="response.reaction.choose"] kbd')
-    ).to_have_text("1–6")
+        expect(help_el.locator(f'[data-lf-command="{command}"]')).to_have_count(0)
 
     # Tab is the browser's in the modal: it walks the reference and out to the browser's
     # own interface on its way round, never onto the page beneath.
@@ -236,6 +233,12 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     page_control.click()
     page.keyboard.press("?")
     expect(search).to_be_focused()
+    # Opened on the control, it lists the control's command.
+    expect(
+        help_el.locator(
+            '.lf-command-reference-command[data-lf-command="test.projected-only"]'
+        )
+    ).to_have_count(1)
     page.mouse.click(2, 2)
     expect(help_el).to_be_hidden()
     expect(page_control).to_be_focused()
@@ -386,7 +389,7 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
     reference = page.locator(".lf-command-reference")
     search = page.get_by_role("combobox", name="Search commands")
     result = reference.locator(
-        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
+        '.lf-command-reference-command[data-lf-command="thread.next"]'
     )
     page.evaluate(
         """() => {
@@ -394,24 +397,29 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
             '.lf-command-reference-search');
           window.__commandReferenceResults = document.querySelector(
             '.lf-command-reference-results');
-          window.__resolutionCommandKeys = document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence');
-          window.__resolutionCommandFirstKey = window.__resolutionCommandKeys.querySelector(
-            'kbd');
         }"""
     )
 
-    search.fill("rresolve")
+    search.fill("tnext")
     search.evaluate("input => input.setSelectionRange(1, 1)")
     page.keyboard.type(" ")
-    expect(search).to_have_value("r resolve")
+    expect(search).to_have_value("t next")
     assert search.evaluate("input => input.selectionStart") == 2
+    # A command the words go on showing keeps its row as they narrow.
+    page.evaluate(
+        """() => {
+          window.__nextCommandKeys = document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence');
+          window.__nextCommandFirstKey = window.__nextCommandKeys.querySelector(
+            'kbd');
+        }"""
+    )
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    expect(result).to_have_attribute("aria-selected", "true")
 
-    search.fill("r")
-    expect(result).to_have_attribute("data-lf-selected", "true")
+    search.fill("t")
+    expect(result).to_have_attribute("aria-selected", "true")
     expect(result).to_have_attribute("tabindex", "0")
     row = result
     expect(row).to_have_attribute("aria-selected", "true")
@@ -425,24 +433,17 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
             '.lf-command-reference-search') &&
           window.__commandReferenceResults === document.querySelector(
             '.lf-command-reference-results') &&
-          window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
-          window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
+          window.__nextCommandKeys === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence') &&
+          window.__nextCommandFirstKey === document.querySelector(
+            '[data-lf-command="thread.next"] .lf-binding-sequence kbd')"""
     )
 
     search.fill("no command has these words")
     expect(reference.locator(".lf-rows-empty")).to_be_visible()
     assert search.evaluate("input => input.ariaActiveDescendantElement") is None
-    search.fill("r resolve")
-    expect(result).to_have_attribute("data-lf-selected", "false")
-    assert page.evaluate(
-        """() =>
-          window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
-          window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
-    )
+    search.fill("t next")
+    expect(result).to_have_attribute("aria-selected", "false")
 
 
 def test_the_reference_revalidates_a_captured_command_before_running_it(browser, serve):
@@ -549,7 +550,9 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
 </lf-options></lf-group>""",
     )
 
+    # Read where the user stands on the page's first open option group.
     def read_options_section(page):
+        page.keyboard.press("m")
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         return page.evaluate(
@@ -589,21 +592,14 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
         cmd.startswith("option.choose-") or cmd in {"option.write", "option.done"}
         for cmd, _, _ in multi_catalog["rows"]
     ), multi_catalog["rows"]
-    assert ["option.reach", "Move to an option", ["⇥"]] in multi_catalog["rows"]
     assert "While answering" not in multi_catalog["headings"]
     assert "On a reaction" not in multi_catalog["headings"]
 
-    # Keyless label rows across the reference keep their keycaps.
+    # A keyless label row keeps its keycap.
     reference = multi.locator(".lf-command-reference")
-    for command, chip in [
-        ("option.reach", "⇥"),
-        ("aim.comment", re.compile(r"^(⌥|Alt) click$")),
-        ("design.mode.comment", "click"),
-        ("draw.mode.stroke", "drag"),
-    ]:
-        expect(
-            reference.locator(f'[role=option][data-lf-command="{command}"] kbd')
-        ).to_have_text(chip)
+    expect(
+        reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
+    ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
     expect(
         reference.locator('[role=option][data-lf-command="option.choose"]')
     ).to_have_attribute("aria-disabled", "true")
@@ -630,13 +626,13 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     browser, serve
 ):
     """Opening `?` inside an option group or thread puts its active scope first above
-    On this page, keeps that order when toggling Quick shortcuts, and still dispatches
-    the group's digit routes."""
+    On this page, keeps the order of the rest when toggling Quick shortcuts, and still
+    dispatches the group's digit routes."""
     page = open_page(browser, serve_obligations(serve, comments=1))
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
-    # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
-    # and preserving keyless gesture chips (`⇥`, `⌥ click`). The group opens with its
+    # into `While answering`, and toggling Quick shortcuts off takes its 1–9 away while
+    # keeping the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
     page.keyboard.press("?")
@@ -656,16 +652,15 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     expect(choose).to_have_attribute("aria-disabled", "true")
     expect(choose.locator("kbd")).to_have_text("1–9")
 
+    # With quick shortcuts off the digits do nothing, so the row that names them goes,
+    # and its section with it; the gesture chip stays.
     quick = reference.get_by_role("checkbox", name="Quick keyboard shortcuts")
     quick.uncheck()
     headings_quick_off = page.evaluate(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    assert headings_quick_off == headings, (headings, headings_quick_off)
-    expect(choose.locator("kbd")).to_have_count(0)
-    expect(
-        reference.locator('[role=option][data-lf-command="option.reach"] kbd')
-    ).to_have_text("⇥")
+    assert headings_quick_off == headings[1:], (headings, headings_quick_off)
+    expect(choose).to_have_count(0)
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
@@ -697,20 +692,17 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 
 
 def test_the_reference_reads_the_same_way_twice(browser, serve):
-    """A widget registers its scope at upgrade, and the set the reference walks is
-    insertion-ordered, so read in that order the sections would come out in whatever
-    order the modules happened to finish in, which differs between two reads of the same
-    build. A reference whose headings move between loads is one a user cannot learn the
-    shape of, and any assertion on it flakes rather than fails.
-
-    So the widgets' sections read in the order the page holds them. Asserted twice over:
-    the same page loaded twice gives the same list, and that list is the document's own
-    order rather than any order at all — a stable-but-wrong order would pass the first
-    check alone."""
+    """A widget registers its scope at upgrade, in whatever order the modules happen to
+    finish in. A reference whose headings moved between loads is one a user could not
+    learn the shape of, and any assertion on it would flake rather than fail. So its
+    sections read in the order the user stands in them, innermost first: opened on a
+    tab, the tab's section leads, and the same page loaded twice lists the same
+    headings."""
     url = serve(CONTROL_LABEL_PAGE)
     seen = []
     for _ in range(2):
         page = open_page(browser, url)
+        page.get_by_role("tab", name="Winter feeders").focus()
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         seen.append(
@@ -721,16 +713,19 @@ def test_the_reference_reads_the_same_way_twice(browser, serve):
         page.close()
 
     assert seen[0] == seen[1], f"the reference reordered between loads: {seen}"
-    assert "On a tab" in seen[0], seen[0]
+    assert seen[0][0] == "On a tab", seen[0]
 
 
 def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
     """Read once for the leaf's menu and once for the open view, the floating panel's
-    section would list ↑ ↓ Home End twice under the same words. One walk over the open
-    view's list, the menu's among them and Versions' Compare buttons too, lists each
-    walk key once, beside the ← → that turn the panel's tabs and the ← → that cross a
-    version row to its Compare."""
-    page = open_page(browser, serve(LONG_PAGE))
+    section would list ↑ ↓ Home End twice under the same words. Opened on a row of the
+    open view's list, one walk over that list lists each walk key once, beside the ← →
+    that turn the panel's tabs."""
+    page = open_page(browser, serve(NOTED_PAGE, comments=2))
+    open_threads(page)
+    row = page.locator(f"{panel_view('threads')} .lf-fp-thread").first
+    row.focus()
+    expect(row).to_be_focused()
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
     rows = page.evaluate(
@@ -738,6 +733,7 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
           const listed = []; let inside = false;
           for (const row of document.querySelectorAll(
             '.lf-command-reference h3, .lf-command-reference [role=option]')) {
+            if (row.closest('[hidden]')) continue;
             if (row.matches('h3')) { inside = row.textContent === 'In the floating panel'; continue; }
             if (!inside || !row.dataset.lfCommand) continue;
             listed.push([
@@ -750,16 +746,14 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
         }"""
     )
     assert [(command, title) for command, _, title in rows] == [
+        ("panel.floating.threads.find", "Find a thread"),
         ("panel.floating.rows.previous", "Previous row"),
         ("panel.floating.rows.next", "Next row"),
         ("panel.floating.rows.first", "First row"),
         ("panel.floating.rows.last", "Last row"),
         ("panel.floating.tabs", "Move through the tabs"),
-        ("panel.floating.versions.column", "Switch between version and Compare"),
     ], rows
-    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →", "← →"], (
-        rows
-    )
+    assert [keys for _, keys, _ in rows] == ["/", "↑", "↓", "home", "end", "← →"], rows
 
 
 def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, serve):
@@ -814,3 +808,910 @@ def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, ser
     assert bounds["top"] >= bounds["low"] - 1, bounds
     assert bounds["bottom"] <= bounds["high"] + 1, bounds
     assert page.evaluate("scrollY") == before
+
+
+def test_escape_puts_a_preview_away_before_the_reference_and_returns_to_its_door(
+    browser, serve
+):
+    """Inside the reference a preview stands over it like anywhere else, so Escape's
+    first step puts the preview away and leaves the reference open. The next Escape
+    closes the reference and hands the user back to the control they pressed `?` on."""
+    page = open_page(browser, serve(CONTROL_LABEL_PAGE))
+    door = page.get_by_role("button", name=re.compile(".")).first
+    door.focus()
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    close = page.get_by_role("button", name="Close the command reference")
+    tab_onto(close)
+    put_preview_away(page)
+    expect(reference).to_be_visible()
+    expect(close).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    expect(door).to_be_focused()
+
+
+def test_question_mark_on_a_command_puts_the_user_back_in_the_search(browser, serve):
+    """`?` is the one key that reaches through the reference: pressed on one of its
+    commands it puts the user back in its search, keeping what they typed there."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    search.fill("page")
+    first = page.locator(".lf-command-reference-command:visible").first
+    first.focus()
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("page")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+
+
+def test_the_reference_lists_only_what_works_where_it_opened(browser, serve):
+    """`?` lists the commands that work where it was pressed. From the page a thread's
+    commands work nowhere, so it omits them; pressed inside a thread it lists them
+    first, and pressing one there runs it on that thread."""
+    url = serve(NOTED_PAGE)
+    thread_id = append_carried_log_record(
+        serve.page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "A thought."},
+    )["id"]
+    page = open_page(browser, url)
+    reference = page.locator(".lf-command-reference")
+    resolve = reference.locator(
+        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
+    )
+
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    headings = reference.locator("h3:not([hidden])")
+    expect(headings.filter(has_text="On this page")).to_have_count(1)
+    expect(headings.filter(has_text="In a thread")).to_have_count(0)
+    expect(resolve).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.keyboard.press("t")
+    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
+    expect(thread).to_be_focused()
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    expect(headings.first).to_have_text("In a thread")
+    expect(
+        command_reference_rows(page, "In a thread").get_by_text("Resolve", exact=True)
+    ).to_have_count(1)
+    with sending(page, "the resolve"):
+        resolve.click()
+    expect(reference).to_be_hidden()
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+
+
+# Two scopes, one inside the other: the inner control takes `x` and `z` from the outer
+# scope's rows, and declares nothing live under the title they share, while the outer
+# scope's `F8` still works. `window.ran` records what each press ran.
+NESTED_SCOPES = """async () => {
+  const { setContributedCommands } = await window.__lfCheckApi();
+  const outer = document.createElement('div');
+  outer.id = 'outer';
+  const inner = document.createElement('button');
+  inner.id = 'inner';
+  inner.textContent = 'Inner';
+  outer.append(inner);
+  document.querySelector('main').append(outer);
+  window.ran = [];
+  const ran = (what) => () => { window.ran.push(what); };
+  setContributedCommands(outer, { title: 'In the outer box', rows: [
+    { id: 'test.outer', keys: ['x', 'y'], title: 'Run outer', run: ran('outer') },
+    { id: 'test.outer.note', keys: ['z'], title: 'Outer note' },
+    { id: 'test.shared', keys: ['F8'], title: 'Run shared', run: ran('shared') },
+  ] });
+  setContributedCommands(inner, { title: 'In the outer box', rows: [
+    { id: 'test.inner', keys: ['x', 'z'], title: 'Run inner', run: ran('inner') },
+    { id: 'test.shared', keys: ['F9'], title: 'Run shared', when: () => false,
+      run: ran('dead shared') },
+  ] });
+  inner.focus();
+}"""
+
+
+def _listed(page):
+    """Each command the reference shows, with the keys it shows, in order."""
+    return page.evaluate(
+        """() => [...document.querySelectorAll(
+            '.lf-command-reference [role=option][data-lf-command]')]
+          .filter((row) => !row.closest('[hidden]'))
+          .map((row) => [row.dataset.lfCommand,
+            [...row.querySelectorAll('kbd')].map((key) => key.textContent).join(' ')])"""
+    )
+
+
+def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
+    """Each key the reference shows beside a command is one whose press runs that
+    command where `?` was pressed: `x` and `z` run the inner control's command, so the
+    outer command shows only `y` and the outer note none, and an inner declaration of
+    the same command that is dead leaves the outer one's `F8`. A section's heading
+    stands where its first listed row does."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(NESTED_SCOPES)
+    for key in ("x", "y", "z", "F8"):
+        page.keyboard.press(key)
+    assert page.evaluate("() => window.ran") == ["inner", "outer", "inner", "shared"]
+
+    page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    listed = dict(_listed(page))
+    assert listed["test.inner"] == "x z", listed
+    assert listed["test.outer"] == "y", listed
+    assert listed["test.shared"] == "F8", listed
+    assert "test.outer.note" not in listed, listed
+    headings = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3:not([hidden])')]"
+        ".map((h) => h.textContent)"
+    )
+    assert headings[0] == "In the outer box", headings
+    page.get_by_role("option", name=re.compile(r"^Run shared\b")).click()
+    assert page.evaluate("() => window.ran") == [
+        "inner",
+        "outer",
+        "inner",
+        "shared",
+        "shared",
+    ]
+
+
+def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, serve):
+    """A command picked from the reference runs where `?` was pressed. Where that place
+    has gone, as a control removed while the reference stood, the command doesn't run
+    on whatever shares its id where focus lands instead: the reference opens again and
+    says so."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+      const { setContributedCommands } = await window.__lfCheckApi();
+      const outer = document.createElement('div');
+      outer.tabIndex = -1;
+      const words = document.createElement('p');
+      words.textContent = 'Words beside the control, where a landing can stand.';
+      const inner = document.createElement('button');
+      inner.id = 'inner-act';
+      inner.textContent = 'Inner';
+      outer.append(words, inner);
+      document.querySelector('main').prepend(outer);
+      window.ran = [];
+      setContributedCommands(outer, { title: 'In the box', rows: [
+        { id: 'test.act', keys: ['F7'], title: 'Run outer act',
+          run: () => window.ran.push('outer') },
+      ] });
+      setContributedCommands(inner, { title: 'On the control', rows: [
+        { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+          run: () => window.ran.push('inner') },
+      ] });
+      inner.focus();
+    }"""
+    )
+    page.keyboard.press("F7")
+    assert page.evaluate("() => window.ran") == ["inner"]
+    reference = page.locator(".lf-command-reference")
+    meta = reference.locator(".lf-command-reference-meta")
+
+    # The control keeps its place but stops declaring the command: the box's command
+    # of the same id would answer F7 there now, and the pick doesn't run it.
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          setContributedCommands(document.getElementById('inner-act'), null);
+        }"""
+    )
+    page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
+    expect(meta).to_have_text("That command is no longer available")
+    assert page.evaluate("() => window.ran") == ["inner"]
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    # The control goes while the reference stands.
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const inner = document.getElementById('inner-act');
+          setContributedCommands(inner, { title: 'On the control', rows: [
+            { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+              run: () => window.ran.push('inner') },
+          ] });
+          inner.focus();
+        }"""
+    )
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate("() => document.getElementById('inner-act').remove()")
+    page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
+    expect(meta).to_have_text("That command is no longer available")
+    assert page.evaluate("() => window.ran") == ["inner"]
+
+
+def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
+    """The menu's Keyboard shortcuts row and its search for a command both open the
+    reference from where the user stood before stepping into the panel, so both find
+    the command of the control the user was on."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(NESTED_SCOPES)
+    reference = page.locator(".lf-command-reference")
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.locator("#inner").focus()
+    panel_menu(page)
+    page.keyboard.type("Run inner")
+    page.locator('[data-lf-walk-key="find-commands"]').click()
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_have_value("Run inner")
+    expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
+
+
+def test_question_mark_in_the_reference_follows_typing_and_the_preference(
+    browser, serve
+):
+    """`?` in the reference's search is a character the user types. On a command, it
+    puts the user back in the search while quick keyboard shortcuts are on, and does
+    nothing while they are off."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    search.fill("test")
+    page.keyboard.press("?")
+    expect(search).to_have_value("test?")
+
+    quick = page.get_by_role("checkbox", name="Quick keyboard shortcuts")
+    quick.uncheck()
+    search.fill("")
+    row = page.locator(".lf-command-reference-command").first
+    row.focus()
+    page.keyboard.press("?")
+    expect(row).to_be_focused()
+    quick.focus()
+    page.keyboard.press("?")
+    expect(quick).to_be_focused()
+    quick.check()
+    row.focus()
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+
+
+def test_the_reference_announces_only_the_command_it_shows_chosen(browser, serve):
+    """The line under the search says the chosen command while the results show it
+    chosen, and goes back to the count once they don't."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    meta = page.locator(".lf-command-reference-meta")
+    search.fill("t next")
+    page.keyboard.press("ArrowDown")
+    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t · ⏎ activate$"))
+    page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
+    expect(
+        page.locator('.lf-command-reference [role=option][aria-selected="true"]')
+    ).to_have_count(0)
+    expect(meta).to_have_text(re.compile(r" commands · ↑↓ choose · ⏎ activate$"))
+
+
+def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
+    browser, serve
+):
+    """A pick runs the command where the reference found it: one declaration attached
+    to the control and to the page's body runs nothing once the control has gone, though
+    the body's still stands, and a control that declares its command afresh while the
+    reference stands runs it, as its key would."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const inner = document.createElement('button');
+          inner.id = 'inner-shared';
+          inner.textContent = 'Inner';
+          document.querySelector('main').prepend(inner);
+          window.ran = [];
+          const declaration = { title: 'Shared', rows: [
+            { id: 'test.shared-act', keys: ['F8'], title: 'Act here',
+              run: () => window.ran.push(document.activeElement.id || 'BODY') },
+          ] };
+          setContributedCommands(document.body, declaration);
+          setContributedCommands(inner, declaration);
+          inner.focus();
+        }"""
+    )
+    reference = page.locator(".lf-command-reference")
+    meta = reference.locator(".lf-command-reference-meta")
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate("() => document.getElementById('inner-shared').remove()")
+    page.get_by_role("option", name=re.compile(r"^Act here\b")).click()
+    expect(meta).to_have_text("That command is no longer available")
+    assert page.evaluate("() => window.ran") == []
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const button = document.createElement('button');
+          button.id = 'republished';
+          button.textContent = 'Republished';
+          document.querySelector('main').prepend(button);
+          window.declare = () => setContributedCommands(button, { title: 'Again', rows: [
+            { id: 'test.again', keys: ['F7'], title: 'Act again',
+              run: () => window.ran.push('again') },
+          ] });
+          window.declare();
+          button.focus();
+        }"""
+    )
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.evaluate("() => window.declare()")
+    page.get_by_role("option", name=re.compile(r"^Act again\b")).click()
+    expect(reference).to_be_hidden()
+    assert page.evaluate("() => window.ran") == ["again"]
+
+
+def test_holding_enter_on_the_menu_row_opens_the_reference_and_runs_nothing(
+    browser, serve
+):
+    """Enter held on the menu's Keyboard shortcuts row opens the reference once; the
+    press repeating in its search runs no command."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    row = panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]')
+    row.focus()
+    page.keyboard.down("Enter")
+    reference = page.locator(".lf-command-reference")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(reference).to_be_visible()
+    expect(search).to_be_focused()
+
+
+def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
+    """A row whose keys a nearer scope takes in part shows the keys left to it, not its
+    label for all of them; a row shows no key whose own command stands unavailable;
+    and from a field, a command reached through Go-to shows no `g`, which the field
+    types."""
+    html = leaf_page(
+        "keycaps",
+        """<h1 id="title">Keycaps</h1>
+<p>Words to read.</p>
+<label>Note <input id="note" type="text" /></label>""",
+    )
+    page = open_page(browser, serve(html))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const outer = document.createElement('div');
+          outer.id = 'arrows-outer';
+          const inner = document.createElement('button');
+          inner.id = 'arrows-inner';
+          inner.textContent = 'Inner';
+          outer.append(inner);
+          document.querySelector('main').append(outer);
+          window.ran = [];
+          setContributedCommands(outer, { title: 'Outer box', rows: [
+            { id: 'test.arrows', keys: ['ArrowLeft', 'ArrowRight'], label: '← →',
+              title: 'Move along' },
+            { id: 'test.routes', keys: ['F7', 'F8'], title: 'Routes',
+              runFromCommandReference: false, routes: [
+                { id: 'test.routes.f7', binding: 'F7', title: 'Seven',
+                  run: () => window.ran.push('F7') },
+                { id: 'test.routes.f8', binding: 'F8', title: 'Eight',
+                  when: () => false, run: () => window.ran.push('F8') },
+              ] },
+          ] });
+          setContributedCommands(inner, { title: 'Inner control', rows: [
+            { id: 'test.left', keys: ['ArrowLeft'], title: 'Inner left',
+              run: () => window.ran.push('left') },
+          ] });
+          inner.focus();
+        }"""
+    )
+    page.keyboard.press("F7")
+    assert page.evaluate("() => window.ran") == ["F7"]
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+
+    def keys(command):
+        return reference.locator(
+            f'[role=option][data-lf-command="{command}"] kbd'
+        ).all_text_contents()
+
+    expect(reference.locator('[data-lf-command="test.arrows"]')).to_have_count(1)
+    assert keys("test.arrows") == ["→"], keys("test.arrows")
+    assert keys("test.routes") == ["F7"], keys("test.routes")
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+
+    page.locator("#note").focus()
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference).to_be_visible()
+    for command in ("navigation.page-map", "navigation.panel.threads"):
+        assert "g" not in keys(command), (command, keys(command))
+
+
+def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
+    """Opening the reference asks each command for its keys and whether it is available
+    a number of times that doesn't grow with how many commands, each with a key of its
+    own, stand beside it."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    reference = page.locator(".lf-command-reference")
+
+    def asked(n):
+        page.evaluate(
+            """async (n) => {
+              const { setContributedCommands } = await window.__lfCheckApi();
+              const box = document.createElement('button');
+              box.className = 'counted';
+              box.textContent = 'Counted';
+              document.querySelector('main').prepend(box);
+              window.asked = 0;
+              const letters = [...'abcdefghijklmnopqrstuvwxyz'];
+              const keys = [
+                ...['Alt', 'Mod+Alt', 'Alt+Shift', 'Mod+Alt+Shift'].flatMap((mods) =>
+                  letters.map((letter) => `${mods}+${letter}`)),
+                ...[...'0123456789'].flatMap((digit) => [`Alt+${digit}`, `Mod+Alt+${digit}`]),
+              ];
+              setContributedCommands(box, { title: 'Counted', rows: Array.from(
+                { length: n }, (_, k) => ({
+                  id: `test.counted${n}.c${k}`, title: `Counted ${k}`,
+                  keys: () => { window.asked += 1; return [keys[k]]; },
+                  when: () => { window.asked += 1; return true; },
+                  run: () => {},
+                })) });
+              box.focus();
+              window.asked = 0;
+            }""",
+            n,
+        )
+        # The press and the reading it starts run in one task, before any frame paints
+        # the page's keys, which read the commands too.
+        count = page.evaluate(
+            """async () => {
+              const { referenceOpening } = await import(
+                '/runtime/panel/page-keys/command-reference.js');
+              const { readAtom } = await import('/runtime/base/state-atom.js');
+              window.asked = 0;
+              document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+                { key: '?', bubbles: true, cancelable: true }));
+              while (!readAtom(referenceOpening)?.captured) await Promise.resolve();
+              return window.asked;
+            }"""
+        )
+        expect(reference).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(reference).to_be_hidden()
+        page.evaluate(
+            """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
+              for (const box of document.querySelectorAll('.counted')) {
+                setContributedCommands(box, null);
+                box.remove();
+              }
+            }"""
+        )
+        return count
+
+    few, many = asked(8), asked(64)
+    assert few > 0
+    assert many <= 8 * few + 8, (few, many)
+
+
+def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
+    """A row whose label names keys the quick shortcuts preference turns off shows the
+    keys left to it, there and on opening again."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const button = document.createElement('button');
+          button.id = 'labelled';
+          button.textContent = 'Labelled';
+          document.querySelector('main').prepend(button);
+          window.ran = [];
+          setContributedCommands(button, { title: 'Labelled', rows: [
+            { id: 'test.labelled', keys: ['z', 'F9'], label: 'z / F9',
+              title: 'Labelled act', run: () => window.ran.push('labelled') },
+          ] });
+          button.focus();
+        }"""
+    )
+    reference = page.locator(".lf-command-reference")
+    keys = reference.locator('[role=option][data-lf-command="test.labelled"] kbd')
+    page.keyboard.press("?")
+    expect(keys).to_have_text(["z / F9"])
+    page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
+    expect(keys).to_have_text(["F9"])
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    page.locator("#labelled").focus()
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference).to_be_visible()
+    expect(keys).to_have_text(["F9"])
+
+
+def test_a_door_s_keys_show_wherever_they_work_touch_or_not(browser, serve):
+    """A command reached through Go-to shows the presses that reach it wherever they
+    work, on a device with a touch screen and a keyboard as on one without."""
+    context = browser.new_context(
+        viewport={"width": 1280, "height": 800}, has_touch=True
+    )
+    page = open_page(browser, serve(NOTED_PAGE), context=context)
+    assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    threads = reference.locator(
+        '[role=option][data-lf-command="navigation.panel.threads"] kbd'
+    )
+    expect(threads).to_have_text(["g", "T"])
+
+
+def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serve):
+    """In a dialog the page opened, Escape is the browser's, which closes it; a row
+    that names that press is listed beside the commands that work there."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const dialog = document.createElement('dialog');
+          dialog.id = 'external';
+          const button = document.createElement('button');
+          button.textContent = 'Inside';
+          dialog.append(button);
+          document.querySelector('main').append(dialog);
+          setContributedCommands(dialog, { title: 'In the external dialog', rows: [
+            { id: 'test.dismiss', keys: ['Escape'], title: 'Dismiss external dialog' },
+          ] });
+          dialog.showModal();
+          button.focus();
+        }"""
+    )
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    expect(
+        reference.locator('[role=option][data-lf-command="test.dismiss"] kbd')
+    ).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#external")).not_to_have_attribute("open", "")
+
+
+# A page's own handling of a step back: none; an update of the entry once the step has
+# committed, while Leaf still lands it; or a handler that fails after the commit.
+PAGE_HANDLERS = {
+    "plain": None,
+    "page-updates-entry": """() => navigation.addEventListener('currententrychange',
+        (event) => {
+          if (event.navigationType === 'traverse')
+            queueMicrotask(() => navigation.updateCurrentEntry(
+              { state: navigation.currentEntry.getState() }));
+        })""",
+    "page-handler-fails": """() => navigation.addEventListener('navigate', (event) => {
+          if (event.navigationType === 'traverse' && event.canIntercept)
+            event.intercept({ handler: () => Promise.reject(new Error('page')) });
+        })""",
+}
+
+
+@pytest.mark.parametrize("handler", list(PAGE_HANDLERS))
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_under_the_reference_lands_where_going_back_does(
+    request, serve, engine, handler
+):
+    """Going back in the browser's history while the reference stands moves the user
+    to the place they came from, so the reference closes as the step commits, and the
+    step shows the earlier thread at its address and puts focus where it does with no
+    reference open, whatever the page's own handler does with the step. No pick then
+    runs a command meant for the place they left."""
+    url = serve(NOTED_PAGE)
+    first, second = (
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": text},
+        )["id"]
+        for text in ("The first thought.", "The second thought.")
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    if PAGE_HANDLERS[handler]:
+        page.evaluate(PAGE_HANDLERS[handler])
+    open_panel_thread(page, first)
+    reference = page.locator(".lf-command-reference")
+    shown = page.locator(PANEL_THREAD)
+
+    def back_from_the_second(reference_open):
+        # From the first thread's view, `t` moves on to the second.
+        rendered(page)
+        page.locator(f'{PANEL_THREAD}[data-lf-thread="{first}"]').focus()
+        page.keyboard.press("t")
+        expect(shown).to_have_attribute("data-lf-thread", second)
+        rendered(page)
+        expect(shown).to_be_focused()
+        if reference_open:
+            page.keyboard.press("?")
+            expect(reference).to_be_visible()
+        page.go_back()
+        expect(shown).to_have_attribute("data-lf-thread", first)
+        expect(reference).to_be_hidden()
+        rendered(page)
+        return page.evaluate(
+            """() => {
+              const at = document.activeElement;
+              return [location.search,
+                [...document.querySelectorAll('.lf-fp-view')]
+                  .filter((view) => view.checkVisibility())
+                  .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null]),
+                at?.tagName ?? null, at?.className ?? null,
+                at?.closest('.lf-fp-view')?.dataset.lfThread ?? null];
+            }"""
+        )
+
+    plain = back_from_the_second(False)
+    under = back_from_the_second(True)
+    assert under == plain, (under, plain)
+    assert [event["kind"] for event in events_model.read_events(serve.page_dir)].count(
+        "resolve"
+    ) == 0
+
+
+def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve):
+    """A row shows a key only where its press runs that row's own declaration. A control
+    that declares its own press, inside a box that binds F8 to a different press of the
+    same control, lists the command the reference runs, the control's, with no F8: F8
+    runs the box's."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const box = document.createElement('div');
+          const button = document.createElement('button');
+          button.id = 'pressed';
+          button.textContent = 'Pressed';
+          window.ran = [];
+          box.append(button);
+          document.querySelector('main').prepend(box);
+          setContributedCommands(box, { title: 'Outer box', rows: [
+            { id: 'test.press', keys: ['F8'], title: 'Press it', control: button,
+              run: () => window.ran.push('outer') },
+          ] });
+          setContributedCommands(button, { title: 'On the control', rows: [
+            { id: 'test.press', title: 'Press it', control: button,
+              run: () => window.ran.push('inner') },
+          ] });
+          button.focus();
+        }"""
+    )
+    page.keyboard.press("F8")
+    assert page.evaluate("() => window.ran") == ["outer"]
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    row = reference.locator('[role=option][data-lf-command="test.press"]')
+    expect(row).to_have_count(1)
+    expect(row.locator("kbd")).to_have_count(0)
+    row.click()
+    expect(reference).to_be_hidden()
+    assert page.evaluate("() => window.ran") == ["outer", "inner"]
+
+
+def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
+    browser, serve
+):
+    """A step back the page cancels leaves the user where they were, so the reference
+    stays open with the words typed into its search."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    page.evaluate(
+        """() => {
+          window.cancelled = 0;
+          navigation.addEventListener('navigate', (event) => {
+            if (event.navigationType === 'traverse' && event.cancelable) {
+              window.cancelled += 1;
+              event.preventDefault();
+            }
+          });
+        }"""
+    )
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("thread")
+    page.evaluate("() => history.back()")
+    page.wait_for_function("() => window.cancelled > 0")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    expect(search).to_have_value("thread")
+    assert page.evaluate("() => location.hash") == "#second"
+
+
+def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, serve):
+    """A page's script pushing a fragment entry while the reference stands moves the
+    user to another place: the reference closes as the push commits, and an Enter
+    meant for the command it showed runs nothing. The words typed into its search,
+    which the user didn't put away, are where the next `?` starts."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const button = document.createElement('button');
+          button.id = 'pushed';
+          button.textContent = 'Pushed';
+          document.querySelector('main').prepend(button);
+          window.ran = [];
+          setContributedCommands(button, { title: 'Pushed', rows: [
+            { id: 'test.pushed', keys: ['F7'], title: 'Pushed act',
+              run: () => window.ran.push('pushed') },
+          ] });
+          button.focus();
+        }"""
+    )
+    reference = page.locator(".lf-command-reference")
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("Pushed act")
+    expect(reference.locator('[data-lf-command="test.pushed"]')).to_have_count(1)
+    page.evaluate("() => { location.hash = 'after'; }")
+    expect(reference).to_be_hidden()
+    # The words leave the screen with the reference, kept for its next opening.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Pushed act"})
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert page.evaluate("() => window.ran") == []
+    page.locator("#pushed").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("Pushed act")
+
+
+@pytest.mark.parametrize("dialog", ["Page Map", "About this page"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_leaves_page_map_and_about_standing(request, serve, engine, dialog):
+    """A step back with Page Map or About open goes through and leaves the dialog as it
+    stands."""
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    if dialog == "Page Map":
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+p")
+    else:
+        panel_control(page, "inspection").click()
+    shown = page.get_by_role("dialog", name=dialog, exact=True)
+    expect(shown).to_be_visible()
+    page.evaluate(
+        """() => {
+          window.stepped = false;
+          navigation.addEventListener('navigatesuccess', () => (window.stepped = true),
+            { once: true });
+        }"""
+    )
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    page.wait_for_function("() => window.stepped")
+    expect(shown).to_be_visible()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_with_the_image_viewer_open_goes_through(request, serve, engine):
+    """A step back with the image viewer open goes through, as it does with no viewer
+    open."""
+    url = serve(
+        leaf_page(
+            "Image",
+            f"""<h1>Image</h1>
+      <figure id="diagram"><a href="/media/{DIAGRAM}">
+        <img src="/media/{DIAGRAM}" alt="Release flow"></a></figure>""",
+        ),
+        media={f"media/{DIAGRAM}": DIAGRAM_SVG},
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    page.locator("#diagram a").click()
+    viewer = page.get_by_role("dialog", name="Image preview")
+    expect(viewer).to_be_visible()
+    page.evaluate(
+        """() => {
+          window.stepped = false;
+          navigation.addEventListener('navigatesuccess', () => (window.stepped = true),
+            { once: true });
+        }"""
+    )
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    page.wait_for_function("() => window.stepped")
+
+
+# A command that records the address it runs at, on a control the user stands on.
+RECORDING_CONTROL = """async () => {
+  const { setContributedCommands } = await window.__lfCheckApi();
+  const button = document.createElement('button');
+  button.id = 'recording';
+  button.textContent = 'Recording';
+  document.querySelector('main').prepend(button);
+  window.records = [];
+  setContributedCommands(button, { title: 'Recording', rows: [
+    { id: 'test.record', keys: ['F7'], title: 'Record this place',
+      run: () => window.records.push(location.hash) },
+  ] });
+  button.focus();
+}"""
+
+
+def test_a_move_as_the_reference_opens_ends_it(browser, serve):
+    """A page that moves the user as the reference takes focus, as a `focusin` handler
+    pushing a fragment does, moves them away from the place the reference read: it
+    ends, and no pick runs at the new place."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'from-focusin'; }")
+    page.wait_for_url(re.compile(r"#from-focusin$"))
+    page.evaluate(RECORDING_CONTROL)
+    page.evaluate(
+        """() => document.addEventListener('focusin', (event) => {
+          if (!window.pushed && event.target.matches?.('.lf-search-input')) {
+            window.pushed = true;
+            location.hash = 'to-focusin';
+          }
+        }, true)"""
+    )
+    page.keyboard.press("?")
+    page.wait_for_function("() => window.pushed")
+    page.wait_for_url(re.compile(r"#to-focusin$"))
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert page.evaluate("() => window.records") == []
+
+
+def test_words_a_move_interrupts_come_back_whole_with_their_selection(browser, serve):
+    """The words in the reference's search as a move ends it, the last one typed
+    included, come back on the next opening with the selection they had."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(RECORDING_CONTROL)
+    search = page.get_by_role("combobox", name="Search commands")
+    reference = page.locator(".lf-command-reference")
+
+    # The page moves on the very keystroke that completes the word.
+    page.evaluate(
+        """() => document.addEventListener('input', (event) => {
+          if (event.target.value === 'page' && !window.pushed) {
+            window.pushed = true;
+            location.hash = 'typed';
+          }
+        }, true)"""
+    )
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+    page.keyboard.type("page")
+    expect(reference).to_be_hidden()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "page"})
+    page.locator("#recording").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("page")
+
+    # A selection drawn backwards comes back as it was.
+    search.fill("page map")
+    search.evaluate("input => input.setSelectionRange(1, 4, 'backward')")
+    page.evaluate("() => { location.hash = 'selected'; }")
+    expect(reference).to_be_hidden()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "page map"})
+    page.locator("#recording").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("page map")
+    assert search.evaluate(
+        "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
+    ) == [1, 4, "backward"]

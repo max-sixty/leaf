@@ -998,7 +998,6 @@ export function createGoToSequence({
     root: () => document,
     reach: "with g armed",
     sequence: sequenceKeys,
-    liveInCommandReference: true,
     at: (get) => get(armed.atom),
     claims: allButCommandReference,
     onMiss: onGoToMiss,

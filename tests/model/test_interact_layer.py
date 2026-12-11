@@ -4569,7 +4569,12 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     a button takes a button's Enter and Space as their default action
     (lib/controls.js), on any page; the register names that press as native
     activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses.
+    a key it misses. The command reference's results answer their own list keys,
+    ↑ and ↓ on a command and in the search, and Enter in the search, in their view's
+    `keydown` handlers (panel/page-keys/command-reference.js), as a list box's own
+    navigation, which the reference lists as no command. The media viewer lets
+    PhotoSwipe's own `keydown` hook pan the image the user is in (records/media.js),
+    and answers no command there.
     Another is how every
     drift this register replaced began — a
     `keydown` beside a display list, the two of them free to disagree about which keys the
@@ -4596,6 +4601,8 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         "preview.js": 1,
         "controls.js": 1,
         "field-keys.js": 1,
+        "command-reference.js": 2,
+        "media.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in the "
         "register (keys(el, title, rows)), which is what lets a surface promise it."

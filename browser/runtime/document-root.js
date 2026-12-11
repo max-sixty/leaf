@@ -51,6 +51,12 @@ import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import {
+  CommandReference,
+  commandReferenceLayer,
+  referenceOpening,
+
+} from "./panel/page-keys/command-reference.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -67,6 +73,7 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
+const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef                                     ();
@@ -80,6 +87,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   },
   AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
+  // The command reference opened as `key` has closed; a newer opening stands.
+  ClosedReference: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service                  ()(
@@ -132,6 +141,19 @@ export const ShowOnPage = Command.make(
  *  failures or About keeps load errors in place. */
 const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
 
+// The command reference stands open while an opening stands, each opening a new
+// instance (panel/page-keys/command-reference.js).
+const referenceView = (h                                   , opening                ) =>
+  opening && !opening.ended
+    ? CommandReference(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () => ChromeMessage.ClosedReference({ key: opening.key }),
+        },
+      })
+    : null;
+
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -139,11 +161,16 @@ export const ChromeRoot = Html.component({
   reads: {
     hidden: AnnotationsHidden,
     about: AboutOpening,
+    reference: ReferenceOpening,
   },
 }).make({
   init: () => null,
   update: {
     ClosedAbout: ($) => $.run(AboutOpening.set(null)),
+    ClosedReference: ($, { key }) =>
+      $.reads.reference?.key === key && !$.reads.reference.ended
+        ? $.run(ReferenceOpening.set(null))
+        : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -184,6 +211,7 @@ export const ChromeRoot = Html.component({
                   : contents(h, []),
             })
           : null,
+        referenceView(h, h.reads.reference),
       ),
 });
 
@@ -266,7 +294,9 @@ export async function mountDocument   (
   try {
     const docContext = openDocumentLayer(
       document,
-      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
+        Layer.provideMerge(rootLayer),
+      ),
       scope,
       memoMap,
     );

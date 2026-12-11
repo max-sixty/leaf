@@ -1,4 +1,4 @@
-/* The panel's keys follow what they read through `get`: a scope over a surface stands
+/* A surface's keys follow what they read through `get`: a scope over a surface stands
    while the surface stands among the browser's layers, read again as the layer opens
    and closes rather than when a writer repaints the keys. */
 import assert from "node:assert/strict";
@@ -6,7 +6,9 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
+import { pageScope } from "/runtime/dom/keyboard/register.js";
 import { stack } from "/runtime/dom/keyboard/dispatch.js";
+import { nativeLayers } from "/runtime/dom/layer-stack.js";
 
 // A reading through `get`, mounted as a reflection or a view is, and what it reads now.
 const follow = (read) => {
@@ -16,23 +18,28 @@ const follow = (read) => {
 };
 const standing = (get, title) => stack(get).some((scope) => scope.title === title);
 
-test("the command reference's keys stand while it does", async () => {
-  const { commandReferenceDialog, findCommands } =
-    await import("/runtime/panel/page-keys/command-reference.js");
-  document.body.append(commandReferenceDialog);
-  const reading = follow((get) => standing(get, "In the command reference"));
+test("a modal surface's keys stand while it does", () => {
+  const dialog = document.createElement("dialog");
+  document.body.append(dialog);
+  const withdraw = pageScope("page map", {
+    title: "In the test dialog",
+    root: () => dialog,
+    at: (get) => nativeLayers(get).some(({ root }) => root === dialog),
+    rows: [{ id: "test.dialog.key", touch: false, keys: ["F9"], title: "test key" }],
+  });
+  const reading = follow((get) => standing(get, "In the test dialog"));
   try {
     assert.equal(reading.now(), false);
-    findCommands("");
+    dialog.showModal();
     reflectKeys();
-    assert.equal(commandReferenceDialog.open, true);
     assert.equal(reading.now(), true);
-    commandReferenceDialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    dialog.close();
+    dialog.dispatchEvent(new Event("close"));
     reflectKeys();
-    assert.equal(commandReferenceDialog.open, false);
     assert.equal(reading.now(), false);
   } finally {
     reading.stop();
-    commandReferenceDialog.remove();
+    withdraw();
+    dialog.remove();
   }
 });

@@ -722,7 +722,7 @@ def canonical_activity(
     owed = {record["id"] for record in owing.values()}
     status_dropped = _dropped(status.get("ts"), turn.ended)
     # A page that no session claims and no wait watches, as when Leaf runs from
-    # a bare shell, stays held only while a start on work still owed is fresh.
+    # a bare shell, stays held only while an active start is fresh.
     unclaimed_work = max(
         (
             start["ts"]
@@ -730,7 +730,7 @@ def canonical_activity(
                 *(
                     item["start"]
                     for item in interaction_evidence
-                    if item["obligation"] in owed and item["start"] is not None
+                    if item["start"] is not None
                 ),
                 *(todo["start"] for todo in log.owed if todo["start"] is not None),
             )

@@ -25,6 +25,7 @@ from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
 from leaf.serving import user_views as user_views_model
 from leaf.source.render_checks import wait_until_ready
+from leaf_dev.browser import scroll_settled
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -963,6 +964,54 @@ def test_a_region_whose_view_stops_naming_a_subject_shows_none(browser, serve):
         shown.append(page.evaluate(subject))
         page.get_by_role("button", name="Switch").click()
     assert shown == ["a", None, "a"]
+
+
+def test_a_subject_regains_its_place_on_a_box_another_region_also_holds(browser, serve):
+    """On a bounded box that a widget's named region also holds, a reader who returns to
+    a subject is returned to where they left it, not where they read the other one."""
+    view = """(h, shown) => {
+  const box = h.div.attr('id', 'reader').attr('data-lf-bound', '')
+    .style({height: '240px', overflow: 'auto'});
+  const held = shown === 0 ? box
+    : box.pipe(asReadingRegion(shown % 2 ? {name: 'reader', subject: 'a'} : {name: 'reader'}));
+  return h.section.children(
+    h.button.on('click', Message.Next()).children('Switch'),
+    held.children(Array.from({length: 130}, (_, row) =>
+      h.p.children(`Row ${row} of ${shown % 2 ? 'subject A' : 'no subject'}`))));
+}"""
+    page = open_page(
+        browser,
+        widget_page(
+            serve,
+            "lf-shared-box",
+            view,
+            model="Schema.Int",
+            update="{Next: ($) => $.set($.model + 1)}",
+        ),
+    )
+    page.evaluate("async () => { window.regionsApi = await window.__lfCheckApi(); }")
+    page.wait_for_function(
+        """() => window.regionsApi.readingRegions()
+          .some(({id}) => id === 'lf-region:reader:bound')"""
+    )
+    reader = page.locator("#reader")
+    switch = page.get_by_role("button", name="Switch")
+    switch.click()
+    expect(reader).to_contain_text("Row 0 of subject A")
+    rendered(page)
+    for amount in [550, 950]:
+        before = reader.evaluate("box => box.scrollTop")
+        reader.hover()
+        page.mouse.wheel(0, amount)
+        page.wait_for_function(
+            "before => document.querySelector('#reader').scrollTop > before",
+            arg=before,
+        )
+        scroll_settled(page, "#reader")
+        switch.click()
+        rendered(page)
+    expect(reader).to_contain_text("Row 0 of subject A")
+    assert reader.evaluate("box => box.scrollTop") == pytest.approx(550, abs=1)
 
 
 def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):

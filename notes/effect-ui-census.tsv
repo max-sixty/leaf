@@ -149,8 +149,6 @@ atom-read	browser/runtime/panel/navigation.ts	stepStart	1
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	withQuick	1
 atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	4
 atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	12
 atom-read	browser/runtime/panel/page-keys/page.ts	<module>	1

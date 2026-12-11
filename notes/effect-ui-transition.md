@@ -165,11 +165,10 @@ exempts a boundary only where the census would otherwise count it.
   wrappers also tell a script-given source from a declarative invoker, which
   `beforetoggle` doesn't, since Leaf returns focus differently for the two. Inside a
   closed shadow tree, markup openings (`command="show-modal"`, `popovertarget`) and
-  `togglePopover(true)` escape detection, and a scripted manual popover with focus
-  inside registers a layer without a mode; the `?` reference item, which moves the rest
-  of the layer stack, fixes the last (`entry.root.matches(':focus-within')` finds focus
-  in three engines). Finding foreign layers from the key event's path instead fails in
-  three engines: once focus moves into a foreign layer, Leaf's own close watcher takes
+  `togglePopover(true)` escape detection; a scripted manual popover with focus inside
+  is a mode, which `entry.root.matches(':focus-within')` finds in three engines.
+  Finding foreign layers from the key event's path instead fails in three engines:
+  once focus moves into a foreign layer, Leaf's own close watcher takes
   Escape, and a viewer Leaf seats in a component's popover leaves the page inert after
   the popover closes. A version that passes adds a second route from focus to key
   dispatch, and more code than the wrappers. _Ends:_ the browser reporting foreign
@@ -232,21 +231,21 @@ change no module in common.
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was
-   pressed (the maintainer's pick): help opened outside a scope omits its commands, and
-   opened inside it lists them. Tests that assert the old listing, such as a closed
-   palette's shortcuts (`tests/browser/navigation/test_command_reference.py`) or Resolve
-   listed before focus enters a thread (`test_threads.py`), change to that outcome.
-   Retires `CommandReference`'s root and props and commit path, and moves the layer
-   stack (`dom/layer-stack.ts`, `dom/focus-layers.ts`) and keyboard scopes
-   (`dom/keyboard/scopes.ts`, `register.ts`, `control-keys.ts`) into state the
-   reference reads; each of their old paths retires with its last caller. Fall-through
-   lives in which keys each scope's `keySequences` lists, gated on its Model, with the
-   rows in force collected by a provider, and `dom/keyboard/dispatch.ts` retires: an
-   element's `keydown` handler takes a key even when it declines it
+   pressed (the maintainer's pick): each key shown is one whose press there runs its
+   row. The document root draws one keyed reference per opening. Item 2 remains open
+   until a provider collects the reference and preview's active rows, the catalog and
+   input handling agree on the winning bindings at the opening location, and keyboard
+   and platform dismissal use the same layer state. Move the remaining declarations
+   through their shared entry points (`pageScope`, `keys`, `setContributedCommands`)
+   and retire `dom/keyboard/dispatch.ts` and the old focus and layer paths
+   (`dom/layer-stack.ts`, `dom/focus-layers.ts`, `dom/keyboard/scopes.ts`,
+   `register.ts`, `control-keys.ts`) with their last consumers. Fall-through lives in
+   which keys each scope's `keySequences` lists, gated on its Model: an element's
+   `keydown` handler takes a key even when it declines it
    (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
-   state would keep the old register. Chrome,
-   widgets and the shared controls of the UI kit that follows this item declare their
-   keys through the same scopes. Fan out to other dialogs only once this works.
+   state would keep the old register. Chrome, widgets and the shared controls of the UI
+   kit that follows this item declare their keys through the same scopes. Establish
+   this pattern before copying it to other dialogs.
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
 3. **Page Map, media viewer and previews**, on the `?` reference's form
    (`panel/page-map-dialog.ts`, `records/media.ts`, `annotations/preview.ts`,

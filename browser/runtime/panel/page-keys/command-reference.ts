@@ -289,7 +289,9 @@ function captureCatalog(get: AtomRead, quick: boolean) {
     if (!prior || (!prior.actionable && candidate.actionable))
       chosen.set(candidate.id, candidate);
   }
-  const listed = candidates.filter((candidate) => chosen.get(candidate.id) === candidate);
+  const listed = candidates.filter(
+    (candidate) => chosen.get(candidate.id) === candidate,
+  );
   const exit = ({ keys }: Candidate) => (keys.includes("Escape") ? 1 : 0);
   const titles = [...new Set(listed.map(({ sectionTitle }) => sectionTitle))];
   const catalog: ReferenceCatalog = {
@@ -1039,133 +1041,135 @@ export const CommandReference = Html.component({
     const { catalog } = shownOf(h.props.opening, h.reads.quick);
     const shown = projectCommandReference(catalog, model);
     const anyShown = shown.visibleCommands.length > 0;
-    return h.dialog
-      .ref(DialogRef)
-      .attr("id", "lf-command-reference")
-      .class("lf-ui lf-command-reference")
-      .attr("aria-label", "Command reference")
-      .attr("closedby", "any")
-      // Focused as it opens, so the dialog is not silent to a screen reader.
-      .attr("tabindex", "-1")
-      .modal(!model.closing)
-      .on("cancel", CommandReferenceMessage.Dismissed(), {
-        preventDefault: "always",
-      })
-      .on("close", CommandReferenceMessage.ClosedByBrowser())
-      .onMount(DeclareKeys({ keys: REFERENCE_KEYS }))
-      .children(
-        h.div.class("lf-command-reference-view").children(
-          h.div
-            .class("lf-dialog-head lf-command-reference-head")
-            .children(
-              h.div.class("lf-dialog-title").children("Command reference"),
-              actionPress(
-                h,
-                "symbol",
-                "lf-command-reference-close",
-                "Close the command reference",
-                { action: "close" },
-              )
-                .ref(CloseRef)
-                .on("click", CommandReferenceMessage.Dismissed()),
-            ),
-          h.label.class("lf-choice lf-command-reference-preference").children(
-            h.input
-              .attr("type", "checkbox")
-              .attr("name", "quick-keyboard-shortcuts")
-              .attr("autocomplete", "off")
-              .attr("aria-labelledby", "lf-quick-keyboard-label")
-              .attr("aria-describedby", "lf-quick-keyboard-help")
-              .prop("checked", h.reads.quick)
-              .on("change", ({ checked }) =>
-                CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
+    return (
+      h.dialog
+        .ref(DialogRef)
+        .attr("id", "lf-command-reference")
+        .class("lf-ui lf-command-reference")
+        .attr("aria-label", "Command reference")
+        .attr("closedby", "any")
+        // Focused as it opens, so the dialog is not silent to a screen reader.
+        .attr("tabindex", "-1")
+        .modal(!model.closing)
+        .on("cancel", CommandReferenceMessage.Dismissed(), {
+          preventDefault: "always",
+        })
+        .on("close", CommandReferenceMessage.ClosedByBrowser())
+        .onMount(DeclareKeys({ keys: REFERENCE_KEYS }))
+        .children(
+          h.div.class("lf-command-reference-view").children(
+            h.div
+              .class("lf-dialog-head lf-command-reference-head")
+              .children(
+                h.div.class("lf-dialog-title").children("Command reference"),
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-command-reference-close",
+                  "Close the command reference",
+                  { action: "close" },
+                )
+                  .ref(CloseRef)
+                  .on("click", CommandReferenceMessage.Dismissed()),
               ),
-            h.span
-              .attr("id", "lf-quick-keyboard-label")
-              .children("Quick keyboard shortcuts"),
-            h.small
-              .class("lf-command-reference-help")
-              .attr("id", "lf-quick-keyboard-help")
-              .children("Use letters, numbers and symbols for Leaf actions."),
+            h.label.class("lf-choice lf-command-reference-preference").children(
+              h.input
+                .attr("type", "checkbox")
+                .attr("name", "quick-keyboard-shortcuts")
+                .attr("autocomplete", "off")
+                .attr("aria-labelledby", "lf-quick-keyboard-label")
+                .attr("aria-describedby", "lf-quick-keyboard-help")
+                .prop("checked", h.reads.quick)
+                .on("change", ({ checked }) =>
+                  CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
+                ),
+              h.span
+                .attr("id", "lf-quick-keyboard-label")
+                .children("Quick keyboard shortcuts"),
+              h.small
+                .class("lf-command-reference-help")
+                .attr("id", "lf-quick-keyboard-help")
+                .children("Use letters, numbers and symbols for Leaf actions."),
+            ),
+            searchFieldView(h, SEARCH, {
+              value: model.query,
+              input: (field) =>
+                field
+                  .ref(SearchRef)
+                  .attrs({
+                    role: "combobox",
+                    "aria-autocomplete": "list",
+                    "aria-expanded": "true",
+                    "aria-haspopup": "listbox",
+                  })
+                  .value(model.query)
+                  .on("input", ({ value: query }) =>
+                    CommandReferenceMessage.Searched({ query }),
+                  )
+                  // ↑, ↓ and Enter choose and press a command while the words show one;
+                  // otherwise they move the caret, as in any field.
+                  .on(
+                    "keydown",
+                    (key) => {
+                      if (!anyShown) return undefined;
+                      const step = stepOf(key);
+                      if (step)
+                        return CommandReferenceMessage.Stepped({ step, from: null });
+                      return key.key === "Enter" && unmodified(key)
+                        ? CommandReferenceMessage.PressedCommand({ id: null })
+                        : undefined;
+                    },
+                    { preventDefault: true },
+                  )
+                  .onMount(WireSearch({ selected: shown.selectedCommandId })),
+              onClear: CommandReferenceMessage.ClearedSearch(),
+            }),
+            h.div
+              .class("lf-command-reference-meta")
+              .attr("aria-live", "polite")
+              .children(shown.metadata),
+            // The results scroll under their group headings, a reading region of their
+            // own, which takes a Tab stop where it has something out of sight.
+            ReadingRegions(h, {
+              view: (regions) =>
+                regions
+                  .region(h.div, { name: "command-reference" })
+                  .ref(ResultsRef)
+                  .attr("id", "lf-command-reference-results")
+                  .class("lf-command-reference-results lf-rows-group")
+                  .attr("role", "listbox")
+                  .attr("aria-label", "Command reference")
+                  .onMount(
+                    PlaceWalk({
+                      ids: shown.visibleCommands.map(({ id }) => id),
+                      chosen: shown.selectedCommandId,
+                      walked: model.walked,
+                    }),
+                  )
+                  .children([
+                    ...shown.rows.map((item) =>
+                      item.kind === "heading"
+                        ? HeadingView(h, item)
+                        : h.lazy(
+                            EntryView,
+                            item.entry,
+                            item.promoted,
+                            item.entry.id === shown.selectedCommandId,
+                            item.entry.id === shown.tabStopCommandId,
+                          ),
+                    ),
+                    h.div
+                      .key("empty")
+                      .class("lf-rows-empty")
+                      .attr("role", "option")
+                      .attr("aria-disabled", "true")
+                      .attr("hidden", shown.shown !== 0 ? "" : undefined)
+                      .children("No matching commands."),
+                  ]),
+            }),
           ),
-          searchFieldView(h, SEARCH, {
-            value: model.query,
-            input: (field) =>
-              field
-                .ref(SearchRef)
-                .attrs({
-                  role: "combobox",
-                  "aria-autocomplete": "list",
-                  "aria-expanded": "true",
-                  "aria-haspopup": "listbox",
-                })
-                .value(model.query)
-                .on("input", ({ value: query }) =>
-                  CommandReferenceMessage.Searched({ query }),
-                )
-                // ↑, ↓ and Enter choose and press a command while the words show one;
-                // otherwise they move the caret, as in any field.
-                .on(
-                  "keydown",
-                  (key) => {
-                    if (!anyShown) return undefined;
-                    const step = stepOf(key);
-                    if (step)
-                      return CommandReferenceMessage.Stepped({ step, from: null });
-                    return key.key === "Enter" && unmodified(key)
-                      ? CommandReferenceMessage.PressedCommand({ id: null })
-                      : undefined;
-                  },
-                  { preventDefault: true },
-                )
-                .onMount(WireSearch({ selected: shown.selectedCommandId })),
-            onClear: CommandReferenceMessage.ClearedSearch(),
-          }),
-          h.div
-            .class("lf-command-reference-meta")
-            .attr("aria-live", "polite")
-            .children(shown.metadata),
-          // The results scroll under their group headings, a reading region of their
-          // own, which takes a Tab stop where it has something out of sight.
-          ReadingRegions(h, {
-            view: (regions) =>
-              regions
-                .region(h.div, { name: "command-reference" })
-                .ref(ResultsRef)
-                .attr("id", "lf-command-reference-results")
-                .class("lf-command-reference-results lf-rows-group")
-                .attr("role", "listbox")
-                .attr("aria-label", "Command reference")
-                .onMount(
-                  PlaceWalk({
-                    ids: shown.visibleCommands.map(({ id }) => id),
-                    chosen: shown.selectedCommandId,
-                    walked: model.walked,
-                  }),
-                )
-                .children([
-                  ...shown.rows.map((item) =>
-                    item.kind === "heading"
-                      ? HeadingView(h, item)
-                      : h.lazy(
-                          EntryView,
-                          item.entry,
-                          item.promoted,
-                          item.entry.id === shown.selectedCommandId,
-                          item.entry.id === shown.tabStopCommandId,
-                        ),
-                  ),
-                  h.div
-                    .key("empty")
-                    .class("lf-rows-empty")
-                    .attr("role", "option")
-                    .attr("aria-disabled", "true")
-                    .attr("hidden", shown.shown !== 0 ? "" : undefined)
-                    .children("No matching commands."),
-                ]),
-          }),
-        ),
-      );
+        )
+    );
   },
 });
 

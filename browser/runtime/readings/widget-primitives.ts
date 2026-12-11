@@ -16,7 +16,8 @@ import {
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage, type FailureDetails } from "../lib/failure.js";
 import { drawSource, SourceNodes } from "./authored-tree.js";
-import type { SourceNode } from "../state/page-source.js";
+import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
+import { upgrades } from "../state/registry.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -69,7 +70,7 @@ export const DrawingScope = Html.component({
  *  the seat gives each its own rendering hold and one producer's landing is never
  *  credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literals(["mounted", "arrived"]),
+  Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
 ]);
 export type PresentationReport = typeof PresentationReport.Type;
@@ -78,8 +79,9 @@ export type PresentationReport = typeof PresentationReport.Type;
 export const presentedHolds = (reports: readonly PresentationReport[]) =>
   reports.flatMap((report) => (typeof report === "object" ? [report.presented] : []));
 
-/** Share provider mounted by `Seat` collecting live `"mounted"` status and active
- *  `HoldPresentation` reports from the seated widget subtree. */
+/** Share provider mounted by `Seat` collecting live `"mounted"` status, the loading
+ *  view's `"loading"`, and active `HoldPresentation` reports from the seated widget
+ *  subtree. */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
   model: Schema.Null,
@@ -230,10 +232,12 @@ export const renderFailureBox = <
   failure: FailureDetails,
   mount?: Mount.Issued<MountMsg, never, Element>,
 ) => {
+  // The box takes no typing where the page around it is editable.
   const baseBox = h.div
     .class("lf-error")
     .attr("data-lf-gen", "1")
-    .attr("role", "alert");
+    .attr("role", "alert")
+    .attr("contenteditable", "false");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return errorBox.children(
     failure.message,
@@ -241,8 +245,72 @@ export const renderFailureBox = <
   );
 };
 
+// The controls HTML gives a value the user enters, which `disabled` takes out of use.
+const FIELDS = new Set(["input", "textarea", "select"]);
+// The elements that draw another document inside them.
+const FRAMES = new Set(["iframe", "object", "embed"]);
+
+// The attribute a failure view sets on an element so it takes no input the widget's
+// recovery would replace: `inert` where Leaf can't see what the element draws (a custom
+// element no seat draws, which may draw its own shadow root, or a frame's document),
+// `disabled` on a field, which keeps it visible and announced, and
+// `contenteditable="false"` on a box the author made editable.
+const fixFor = (
+  tag: string,
+  editable: string | null | undefined,
+): readonly [string, string] | null =>
+  tag.includes("-") || FRAMES.has(tag)
+    ? ["inert", ""]
+    : FIELDS.has(tag)
+      ? ["disabled", ""]
+      : editable != null && editable !== "false"
+        ? ["contenteditable", "false"]
+        : null;
+
+// Markup Leaf holds as a string (`<pre>`, math), with each element in it fixed as a
+// source element is, so a code block stays selectable and announced.
+const fixedMarkup = (markup: string): string => {
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  let changed = false;
+  for (const element of template.content.querySelectorAll("*")) {
+    const fix = fixFor(element.localName, element.getAttribute("contenteditable"));
+    if (!fix || element.getAttribute(fix[0]) === fix[1]) continue;
+    element.setAttribute(fix[0], fix[1]);
+    changed = true;
+  }
+  return changed ? template.innerHTML : markup;
+};
+
+// Authored children as a failure view shows them, each element fixed (`fixFor`) and a
+// declared shadow root's host inert, so none takes input the widget's recovery would
+// replace, while the rest of its prose, links and fields stay readable, usable where
+// they are links, and announced. The host itself takes no typing either (`SeatRoot`).
+// A widget Leaf seats stands as it is: its own seat draws it, live, and answers for its
+// own loading and failure.
+const fixedSource = (nodes: readonly SourceNode[]): readonly SourceNode[] =>
+  nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
+const fixedElement = (node: SourceElement): SourceElement => {
+  if (!node.opaque && upgrades(node.tag)) return node;
+  const fix = node.shadow
+    ? (["inert", ""] as const)
+    : fixFor(node.tag, node.attrs.contenteditable);
+  const attrs = fix ? Object.freeze({ ...node.attrs, [fix[0]]: fix[1] }) : node.attrs;
+  if (fix?.[0] === "inert") return sealed({ ...node, attrs });
+  const markup = node.markup === undefined ? undefined : fixedMarkup(node.markup);
+  const children = fixedSource(node.children);
+  return attrs === node.attrs &&
+    markup === node.markup &&
+    children.every((child, i) => child === node.children[i])
+    ? node
+    : sealed({ ...node, attrs, markup, children: sealed(children) });
+};
+
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
- *  load, input, or runtime failure never hides authored content. */
+ *  load, input, or runtime failure never hides authored content. The authored children
+ *  stay readable, and their links usable by pointer, keyboard and screen reader outside
+ *  inert subtrees (`fixFor`); their fields and editable boxes take no input that the
+ *  widget's recovery would replace. */
 export const renderFailureWithAuthored = <
   Msg,
   MountMsg extends Msg | Component.Noop = Component.Noop,
@@ -255,7 +323,7 @@ export const renderFailureWithAuthored = <
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   return contents(h, [
-    ...(drawSource(h, authoredChildren) as unknown[]),
+    ...(drawSource(h, fixedSource(authoredChildren)) as unknown[]),
     renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
   ]);
 };

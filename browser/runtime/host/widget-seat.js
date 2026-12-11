@@ -11,9 +11,12 @@
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
      scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
      updates never re-render `<tag>` or touch focus.
-   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy` (showing `inert`
-     authored children while waiting for the module or initial page data, and Leaf's
-     failure box beside authored children on load, input, or render failure).
+   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy`, showing the
+     authored children in an `inert` `<tag>` while waiting for the module or initial page
+     data, and Leaf's failure box beside authored children on a load or render failure.
+     A failed input fails a widget that has not drawn the same way, and stands beside
+     the view of one that has, which keeps drawing the value that input's binding last
+     delivered (`host/data.ts`).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -21,6 +24,7 @@
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
+  AsyncResult,
   Atom,
   Cause,
   Command,
@@ -31,6 +35,7 @@ import {
   Html,
   Layer,
   Mount,
+  Option,
   Queue,
   Schema,
   Stream,
@@ -47,7 +52,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import {
   failureDetails,
   failureMessage,
@@ -288,10 +293,12 @@ const recordedAttrsFor = (
 
 
 
-const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) => {
-  const reader = seatInputReader(tag, scope, attrs, input);
-  return Atom.make((get) => reader(get));
-});
+// A failed reading keeps the binding's last success (`AsyncResult`'s
+// `previousSuccess`), so a widget already drawing keeps drawing that value beside the
+// failure while its other inputs keep coming.
+const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) =>
+  seatInputReader(tag, scope, attrs, input),
+);
 
 const boundInputsFor = (
   node               ,
@@ -377,14 +384,12 @@ const seatExternalAtom = Atom.family(
       for (const entry of boundInputs) {
         if (!entry.bound || !entry.atom) continue;
         const read = get(entry.atom);
-        if (!read.ok) {
-          inputError ??= read.error;
-          continue;
-        }
-        const value = read.snapshot ? read.snapshot.value : null;
+        if (AsyncResult.isFailure(read)) inputError ??= Cause.squash(read.cause);
+        const snapshot = Option.getOrNull(AsyncResult.value(read));
+        const value = snapshot ? snapshot.value : null;
         if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
-        primitiveSnapshots.push([entry.property, value, read.snapshot]);
+        primitiveSnapshots.push([entry.property, value, snapshot]);
       }
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
@@ -678,10 +683,7 @@ const SoftFailureRecord = Schema.NullOr(
 const SeatMsg = UiSchema.TaggedEnum({
   PresentationChanged: {},
   BoxFailed: { cause: Schema.Any },
-  ExternalChanged: {
-    waitingData: Schema.Boolean,
-    hasInputError: Schema.Boolean,
-  },
+  ExternalChanged: { waitingData: Schema.Boolean },
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
@@ -828,10 +830,7 @@ const SeatHostMount = Mount.makeStream(
           for (const complete of open)
             if (!producerHolds.has(complete))
               producerHolds.set(complete, ownerConnected ? holdRendering() : null);
-          const failed =
-            currentBox === "failed" ||
-            currentExt.inputError !== null ||
-            currentHasSoftFailure;
+          const failed = currentStatus === "failed";
           const drawingBox =
             currentBox !== "settled" && !currentExt.waitingData && !failed;
           if (drawingBox || open.size > 0 || pendingPublish > 0) {
@@ -847,9 +846,7 @@ const SeatHostMount = Mount.makeStream(
           }
           // Wait until `SeatRoot` has committed `data-lf-rendered` before settling the
           // render ticket when the box is ready to render.
-          if (currentBox === "settled" && !failed && !currentExt.waitingData) {
-            if (currentStatus !== "rendered") return;
-          }
+          if (currentBox === "settled" && currentStatus === "loading") return;
           const ticket = activeTicket;
           activeTicket = null;
           const release = readyHold;
@@ -1038,14 +1035,8 @@ const SeatHostMount = Mount.makeStream(
               currentHoldArrived = holdArrived;
               currentHasSoftFailure = hasSoftFailure;
               if (seenFirst && ext !== prevExt) {
-                if (ext.waitingData || ext.inputError !== null || prevHasSoftFailure) {
-                  emit(
-                    SeatMsg.ExternalChanged({
-                      waitingData: ext.waitingData,
-                      hasInputError: ext.inputError !== null,
-                    }),
-                  );
-                }
+                if (ext.waitingData || prevHasSoftFailure)
+                  emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
               }
               recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
               if (status === "rendered") reportedError = null;
@@ -1054,12 +1045,7 @@ const SeatHostMount = Mount.makeStream(
                 reportOnce(failureCause);
               // Notify layout and presentation once the seat reaches `rendered`, since
               // initially held widgets mount `settled` while still showing placeholders.
-              if (
-                prevStatus !== "rendered" &&
-                status === "rendered" &&
-                !ext.waitingData &&
-                ext.inputError === null
-              ) {
+              if (prevStatus !== "rendered" && status === "rendered") {
                 void presentDocument();
                 if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
               } else if (seenFirst && ext !== prevExt) {
@@ -1073,30 +1059,43 @@ const SeatHostMount = Mount.makeStream(
     ),
 );
 
-// While a widget loads, its authored children stand inert, with every view but the
-// open one hidden as the loaded widget will hide them.
-const drawInertAuthored =      (
+// The loading view, which says it stands, so `SeatRoot` keeps the `<tag>` inert for
+// exactly as long as it does: while the widget's code or first data is on its way. A
+// widget whose code has arrived mounts at once and never draws it.
+const SeatLoading = Html.component({
+  name: "leaf/SeatLoading",
+  model: Schema.Null,
+  message: Schema.Never,
+  slots: ["children"],
+  reads: {
+    presentation: { provider: WidgetPresentation, report: () => "loading"          },
+  },
+}).make({ init: () => null, update: {}, view: (h) => h.slots.children });
+
+// While a widget loads, its authored children show as written, with every view but the
+// open one hidden as the loaded widget will hide them, inside the inert `<tag>`
+// (`SeatRoot`).
+const drawLoadingAuthored =      (
   h             ,
   node               ,
   authoredChildren                       ,
   activeView                           ,
 ) => {
   const memberSelector = registry[node.tag]?.views?.members;
-  return contents(
-    h,
-    authoredChildren.map((child) => {
-      if (typeof child === "string") return drawSource(h, child);
-      const isMember =
-        memberSelector &&
-        activeView !== undefined &&
-        matchesSourceSelector(child, memberSelector);
-      if (!isMember) return drawSource(h, child, { attrs: { inert: "" } });
-      const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
-      return drawSource(h, child, {
-        attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "", inert: "" },
-      });
-    }),
-  );
+  const children = authoredChildren.map((child) => {
+    if (
+      typeof child === "string" ||
+      !memberSelector ||
+      activeView === undefined ||
+      !matchesSourceSelector(child, memberSelector)
+    )
+      return drawSource(h, child);
+    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    return drawSource(h, child, {
+      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+    });
+  });
+  return SeatLoading(h, { slots: { children } });
 };
 
 const SeatInner = Html.component({
@@ -1124,13 +1123,11 @@ const SeatInner = Html.component({
   view: (h) => {
     const { ext } = h.props;
     const { node, authoredChildren } = ext;
-    if (ext.inputError !== null)
-      return renderFailureWithAuthored(h, node.tag, ext.inputError, authoredChildren);
     const Target = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Target.preload().catch(() => {});
-        return drawInertAuthored(h, node, authoredChildren, ext.activeView);
+        return drawLoadingAuthored(h, node, authoredChildren, ext.activeView);
       }
       const kept = h.reads.kept;
       return Target(h, {
@@ -1163,7 +1160,7 @@ const SeatInner = Html.component({
                 authoredChildren,
                 FailedMount({ cause: result.cause }),
               )
-            : drawInertAuthored(h, node, authoredChildren, ext.activeView),
+            : drawLoadingAuthored(h, node, authoredChildren, ext.activeView),
       });
     };
     return registry[node.tag]?.outputs
@@ -1182,7 +1179,6 @@ const canRenderNow = (
 ) =>
   !failed &&
   !ext.waitingData &&
-  ext.inputError === null &&
   reports.includes("mounted") &&
   presentedHolds(reports).length === 0;
 
@@ -1237,17 +1233,11 @@ const SeatRoot = Html.component({
         rendered: () => false,
         failureCause: () => cause,
       }),
-    ExternalChanged: ($, { waitingData, hasInputError }) => {
+    ExternalChanged: ($, { waitingData }) => {
       if (waitingData) {
         return $.evolve({
           failed: () => false,
           failureCause: () => null,
-          rendered: () => false,
-          softFailure: () => null,
-        });
-      }
-      if (hasInputError) {
-        return $.evolve({
           rendered: () => false,
           softFailure: () => null,
         });
@@ -1272,10 +1262,11 @@ const SeatRoot = Html.component({
     const reports = h.reads.presentation;
     const host = h.reads.host;
     const hostError = host.error;
+    const mounted = reports.includes("mounted");
     const box               =
       model.failed || hostError !== null
         ? "failed"
-        : reports.includes("mounted") && !ext.waitingData
+        : mounted && !ext.waitingData
           ? "settled"
           : "loading";
     const holdPresented = presentedHolds(reports);
@@ -1286,7 +1277,24 @@ const SeatRoot = Html.component({
         ? { message: failureMessage(node.tag, hostError), source: "" }
         : null);
     const status = hostError !== null ? "failed" : seatStatus(model, ext);
+    // A failed input beside the view the widget keeps drawing (`SeatInner`).
+    const failure =
+      softFailure ??
+      (ext.inputError !== null && mounted
+        ? { message: failureMessage(node.tag, ext.inputError), source: "" }
+        : null);
+    // A failed input fails a widget that has drawn nothing yet. One whose view stands
+    // keeps drawing, with what the user did in it, and the failure stands beside it.
+    const inputFailureView = ext.inputError !== null && !mounted;
+    // While the loading view stands, nothing in it takes focus or typing, which the
+    // draw would replace. A failure view shown in its place stays readable and usable,
+    // and takes no typing where the page around it is editable
+    // (`renderFailureWithAuthored`).
+    const loading = reports.includes("loading") && status !== "failed";
+    const failureView = model.failed || inputFailureView;
     const seatMarks                                     = {
+      ...(loading ? { inert: "" } : {}),
+      ...(failureView ? { contenteditable: "false" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": status === "failed" ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
@@ -1319,16 +1327,16 @@ const SeatRoot = Html.component({
       failureCause: model.failureCause ?? hostError,
       hasSoftFailure: softFailure !== null,
     });
-    const inner = SeatInner(h, {
-      key: "inner",
-      props: { ext },
-      onEmit: {
-        Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
-      },
-    });
-    const softFailureBox = softFailure
-      ? renderFailureBox(h, softFailure).key("soft-failure")
-      : null;
+    const inner = inputFailureView
+      ? renderFailureWithAuthored(h, node.tag, ext.inputError, ext.authoredChildren)
+      : SeatInner(h, {
+          key: "inner",
+          props: { ext },
+          onEmit: {
+            Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
+          },
+        });
+    const softFailureBox = failure ? renderFailureBox(h, failure).key("failure") : null;
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.

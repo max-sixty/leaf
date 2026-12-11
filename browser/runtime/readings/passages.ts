@@ -1983,9 +1983,10 @@ const pageVersion = version(catchUpReading);
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
 // Where `node`, come or gone, changed a widget's data, found in one visit of its tree
 // and the declared stages under it: the widgets under it, itself included, whose tags
-// declare bound data, and every place anything under it came or went (`moved`); null
-// where it holds no item and nothing under it was one as the batch began, as an item
-// whose marks the batch changed (`marked`) may have been.
+// declare bound data, every place it came or went, and every place anything under it
+// came from (`moved`), since where that now stands the visit covers; null where it
+// holds no item and nothing under it was one as the batch began, as an item whose
+// marks the batch changed (`marked`) may have been.
 function dataUnder(
   node: Element,
   moved: ReadonlyMap<Element, readonly Node[]>,
@@ -1999,7 +2000,15 @@ function dataUnder(
       (element.hasAttribute("data-lf-datum") &&
         element.hasAttribute("data-lf-projection"));
     if (registry[element.localName]?.inputs) places.push(element);
-    places.push(...(moved.get(element) ?? []));
+    const { parentNode } = element;
+    const here =
+      element === node
+        ? null
+        : parentNode && isShadowRoot(parentNode)
+          ? parentNode.host
+          : parentNode;
+    for (const place of moved.get(element) ?? [])
+      if (place !== here) places.push(place);
     return stageOf(element);
   });
   return holds ? places : null;

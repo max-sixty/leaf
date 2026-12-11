@@ -13,7 +13,7 @@ import { datumMarks, InputReading, widgetProps } from "/runtime/effect-widget.js
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { elementReading } from "/runtime/readings/passages.js";
+import { elementReading, hearPageWords } from "/runtime/readings/passages.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -706,6 +706,45 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     );
     document.body.removeAttribute("data-lf-presented");
   }
+  document.body.replaceChildren();
+});
+
+// A row moved into wrappers made one inside another in the same task tells where it
+// came from and where the outermost went, and the wrappers between tell nothing the
+// walk under the outermost doesn't cover, so the places heard, each of which the
+// projection climbs from to its widget, don't grow with the wrappers.
+test("a row moved into wrappers nested in one task tells the places it came from and the outermost", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  /** The places heard as a row moves into `n` nested wrappers. @param {number} n */
+  const heard = (n) => {
+    document.body.innerHTML =
+      '<main><lf-marked id="nest"></lf-marked><div id="plain"></div></main>';
+    const widget = document.querySelector("#nest");
+    const row = document.createElement("p");
+    row.textContent = "Row a";
+    mark(row, datumMarks("a", null));
+    widget.append(row);
+    projectedDatum(widget, "a");
+    const plain = document.querySelector("#plain");
+    let inner = plain;
+    for (let at = 0; at < n; at += 1)
+      inner = inner.appendChild(document.createElement("div"));
+    inner.append(row);
+    const places = new Set();
+    const stop = hearPageWords(({ data }) =>
+      data.forEach((place) => places.add(place)),
+    );
+    try {
+      assert.equal(projectedDatum(widget, "a"), null);
+    } finally {
+      stop();
+    }
+    return [...places].map((place) => place.id || place.localName);
+  };
+  assert.deepEqual(heard(8), heard(32));
+  assert.deepEqual(heard(8).sort(), ["nest", "plain"]);
   document.body.replaceChildren();
 });
 

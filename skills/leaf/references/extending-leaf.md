@@ -95,9 +95,9 @@ exports only `default` and any documented Effect UI share keys its children impo
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
 `state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
-`/runtime/effect-widget.js`), each declared `inputs` prop directly on `h.props` (under
-the input's `property` or input name), Model, `h.queries`, and Effect UI `reads`. Guard
-interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
+`/runtime/effect-widget.js`), each declared input directly on `h.props` (under the
+input's `property`, which it needs to reach the component), Model, `h.queries`, and
+Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
 exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
 depends on standing inside a thread message (for example, omitting a secondary
 free-text field when the thread's own reply box sits underneath, or skipping
@@ -172,7 +172,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
 | Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (by `property` or input name)                                                  |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`)                                                 |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                            |
 
 ### Verbs, `state`, obligations, and bound data

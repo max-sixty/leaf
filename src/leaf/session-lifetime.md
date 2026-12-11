@@ -145,9 +145,8 @@ which generations SessionEnd ends and which, such as a desktop Codex chat's or a
 background job's, outlive the harness instance. A command acts in its session's turn
 whoever ran it, a subagent the session spawned included (`sessions.acting_turn`).
 
-A page with no live claim and no wait reads `gone` unless an active start is under a
-quarter of an hour old. A page with a persistent service spends most of its life
-unheld, and picks up again when a session takes it.
+A page with no live claim and no wait reads `gone`. A page with a persistent service
+spends most of its life unheld, and picks up again when a session takes it.
 
 ## Watchers
 

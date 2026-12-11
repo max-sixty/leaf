@@ -76,12 +76,13 @@
   const textBox = `textarea, ${textField}`;
   // A box the page made editable, read from its markup so that a box in a tree nobody
   // renders, as the authored source is, answers as it does on the page: WebKit says
-  // such a box isn't `isContentEditable`. A box inside another is part of its words.
+  // such a box isn't `isContentEditable`. A box inside another is part of its words,
+  // unless a part of the outer box that isn't editable holds it.
   const editing = '[contenteditable]:not([contenteditable="false" i])';
   const editingHost = (node         )                      =>
     node instanceof HTMLElement &&
     node.matches(editing) &&
-    !node.parentElement?.closest(editing);
+    !node.parentElement?.closest("[contenteditable]")?.matches(editing);
   // The state a reload carries for a control (prepaint.js, `handingOn`; records/carry.js),
   // each where the control holds it: whether a disclosure is open; the tick of a
   // checkbox or radio; the values of the options chosen in a select, several where it
@@ -109,7 +110,10 @@
   // A select takes back the chosen options it still has. Where it has none of them, as
   // after a revision that took the chosen option away, it keeps what it shows. A control
   // already holding the state is left unwritten, since a reload puts the state back
-  // twice, around the page's own startup scripts (features/version-continuity.js).
+  // twice, around the page's own startup scripts (features/version-continuity.js). An
+  // editable box takes its markup whole, which suits a page no root has drawn
+  // (prepaint.js); a running page puts a box's words back into the nodes its root drew
+  // (records/carry.js).
   const putControlState                                    = (node, state) => {
     if (node instanceof HTMLDetailsElement && "open" in state) {
       if (node.open !== state.open) node.open = state.open;
@@ -125,35 +129,17 @@
     } else if (holdsValue(node) && "value" in state) {
       if (node.value !== state.value) node.value = state.value;
     } else if (editingHost(node) && "markup" in state) {
-      if (node.innerHTML === state.markup) return;
-      const saved = node.ownerDocument.createElement("template");
-      saved.innerHTML = state.markup;
-      keepNodes(node, saved.content);
+      if (node.innerHTML !== state.markup) node.innerHTML = state.markup;
     }
   };
-  // Puts the nodes of `saved` into `live` as typing does, keeping each node of `live`
-  // that stands where `saved` has one of the same name, so a box keeps the nodes Leaf's
-  // root drew in it: the root patches those as revisions arrive, and fails on nodes a
-  // replacement took away (document-root.js).
-  const keepNodes = (live      , saved      ) => {
-    const had = [...live.childNodes];
-    [...saved.childNodes].forEach((node, index) => {
-      const kept = had[index];
-      if (kept?.nodeName !== node.nodeName) {
-        const arrived = live.ownerDocument?.importNode(node, true) ?? node;
-        if (kept) live.replaceChild(arrived, kept);
-        else live.appendChild(arrived);
-      } else if (kept.nodeType === Node.ELEMENT_NODE) keepNodes(kept, node);
-      else if (kept.nodeValue !== node.nodeValue) kept.nodeValue = node.nodeValue;
-    });
-    for (const extra of had.slice(saved.childNodes.length)) extra.remove();
-  };
   // Where the user is inside a control, as plain numbers another document can read back
-  // (`Caret`, base/held-place.js): offsets into the words of a text box or of an input
-  // whose selection the platform answers for, which throws for any other type, or of
-  // an editable box, counted over its text as its selection's range reads it.
-  const CARETED = new Set(["text", "search", "url", "tel", "password"]);
-  const fieldCaret = (
+  // (`Caret`, base/held-place.js). In a text box, or an input whose selection the
+  // platform answers for (it answers `null` for any other type), they are offsets into
+  // its value. In an editable box, each boundary point counts the characters before it
+  // and one more for each element that starts before it, so the end of one paragraph
+  // and the start of the next stay apart; another document reads them back where the
+  // box holds the same markup.
+  const textControl = (
     node         ,
 
 
@@ -161,11 +147,38 @@
 
     ) =>
     node instanceof HTMLElement &&
-    (node.matches(textBox) ||
-      (node instanceof HTMLInputElement && CARETED.has(node.type)));
+    "setSelectionRange" in node &&
+    (node                    ).selectionStart !== null;
+  const pointIn = (box      , container      , offset        ) => {
+    const text = container.nodeType === Node.TEXT_NODE;
+    // The node the point stands just before, or none at the box's end.
+    let before              = text ? container : (container.childNodes[offset] ?? null);
+    for (let at              = container; !before && at && at !== box; at = at.parentNode)
+      before = at.nextSibling;
+    let count = 0;
+    const walk = box.ownerDocument?.createTreeWalker(box);
+    for (let node = walk?.nextNode(); node && node !== before; node = walk?.nextNode())
+      count += node instanceof Text ? node.length : node instanceof Element ? 1 : 0;
+    return text ? count + offset : count;
+  };
+  const pointAt = (box      , point        )                 => {
+    let count = 0;
+    const walk = box.ownerDocument?.createTreeWalker(box);
+    for (let node = walk?.nextNode(); node; node = walk?.nextNode()) {
+      if (node instanceof Text) {
+        if (count + node.length >= point) return [node, point - count];
+        count += node.length;
+      } else if (node instanceof Element && node.parentNode) {
+        if (count === point)
+          return [node.parentNode, [...node.parentNode.childNodes].indexOf(node)];
+        count += 1;
+      }
+    }
+    return [box, box.childNodes.length];
+  };
   const readCaret                              = (node) => {
     if (!node) return null;
-    if (fieldCaret(node)) {
+    if (textControl(node)) {
       const { selectionStart, selectionEnd, selectionDirection } = node;
       if (
         selectionStart === null ||
@@ -179,88 +192,80 @@
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
     if (!editingHost(node) || !range || !node.contains(range.commonAncestorContainer))
       return null;
-    const upTo = (container      , offset        ) => {
-      const words = node.ownerDocument.createRange();
-      words.selectNodeContents(node);
-      words.setEnd(container, offset);
-      return words.toString().length;
-    };
     const backward =
       !range.collapsed &&
       selection?.anchorNode === range.endContainer &&
       selection.anchorOffset === range.endOffset;
     return [
-      upTo(range.startContainer, range.startOffset),
-      upTo(range.endContainer, range.endOffset),
+      pointIn(node, range.startContainer, range.startOffset),
+      pointIn(node, range.endContainer, range.endOffset),
       backward ? "backward" : "forward",
     ];
   };
-  const putCaret                             = (node, [start, end, direction]) => {
-    if (fieldCaret(node)) return node.setSelectionRange(start, end, direction);
+  const putCaret                             = (
+    node,
+    [start, end, direction],
+    select = (anchor, focus) =>
+      node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus),
+  ) => {
+    if (textControl(node)) return node.setSelectionRange(start, end, direction);
     if (!editingHost(node)) return;
-    // The text node and offset where `offset` characters of the box's words end.
-    const at = (offset        )                 => {
-      const texts = node.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      let before = 0;
-      for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-        const length = (text        ).length;
-        if (before + length >= offset) return [text, offset - before];
-        before += length;
-      }
-      return [node, node.childNodes.length];
-    };
-    const [anchor, focus] =
-      direction === "backward" ? [at(end), at(start)] : [at(start), at(end)];
-    node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
+    const [from, to] = [pointAt(node, start), pointAt(node, end)];
+    if (direction === "backward") select(to, from);
+    else select(from, to);
   };
   // The page's editables under `root`, in document order: each element holding state a
   // reload carries that the author wrote (`wrote`), since in a running page a widget's
-  // own controls stand beside them. A reload names one without an `id` by its place
-  // among those like it, its tag and any `name`, so a field the page names keeps its
-  // place where fields of other names come and go around it.
+  // own controls stand beside them.
   const editables                              = (root, wrote = () => true) =>
     [...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`)].filter(
       (node) => controlState(node) !== null && wrote(node),
     );
-  const like = (node         ) => {
+  // How a reload names one of the page's editables (`among`): by its id, or else by its
+  // place among those like it, its tag and any `name`, inside the nearest element the
+  // author wrote with an id (`owner`), so a field keeps its place where controls in
+  // other named parts of the page come and go or trade places.
+  const peers = (among                    , owner                , like        ) =>
+    among.filter((node) => (!owner || owner.contains(node)) && node.matches(like));
+  const controlKey                               = (node, among, wrote = () => true) => {
+    if (node.id) return { id: node.id, name: node.localName };
+    let owner = node.parentElement;
+    while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
     const name = node.getAttribute("name");
-    return name === null
-      ? node.localName
-      : `${node.localName}[name="${CSS.escape(name)}"]`;
+    const like =
+      name === null ? node.localName : `${node.localName}[name="${CSS.escape(name)}"]`;
+    return {
+      ...(owner && { owner: owner.id }),
+      at: [like, peers(among, owner, like).indexOf(node)],
+      name: node.localName,
+    };
   };
-  const atPlace                            = ([selector, nth], among) =>
-    among.filter((node) => node.matches(selector))[nth] ?? null;
+  // The control `record` names among `among`, looking up an id with `byId`, where its tag
+  // is the record's.
+  const controlAt                              = (record, among, byId) => {
+    const owner = record.owner === undefined ? null : byId(record.owner);
+    const node = record.at
+      ? record.owner !== undefined && !owner
+        ? null
+        : (peers(among, owner, record.at[0])[record.at[1]] ?? null)
+      : record.id === undefined
+        ? null
+        : byId(record.id);
+    return node?.localName === record.name ? node : null;
+  };
   const edited                           = (node) => {
     if (changed.has(node)) return true;
     const group = groupOf(node);
     return Boolean(group && changedGroups.get(group[0])?.has(group[1]));
-  };
-  // How a reload carries `node`, one of `among`: by its id, or else its place, with its
-  // state where the user changed it, and where it holds `focus`, the caret.
-  const carried                            = (node, among, focus) => {
-    const held = edited(node) && controlState(node);
-    const caret = node === focus && readCaret(node);
-    return {
-      ...(node.id
-        ? { id: node.id }
-        : {
-            at: [
-              like(node),
-              among.filter((other) => other.matches(like(node))).indexOf(node),
-            ],
-          }),
-      name: node.localName,
-      ...(held && { state: held }),
-      ...(node === focus && { focus: true, ...(caret && { caret }) }),
-    };
   };
   // What records carry of the document itself, the state of its controls, which a Back
   // within one document keeps too, without where the user was in it, focus, caret and
   // scroll offsets, which belong to the entry the records were read on
   // (features/version-continuity.js, `installArrival`).
   const documentState                                  = (records) =>
-    (records ?? []).map(({ id, at, name, state }) => ({
+    (records ?? []).map(({ id, owner, at, name, state }) => ({
       ...(id !== undefined && { id }),
+      ...(owner !== undefined && { owner }),
       ...(at && { at }),
       name,
       ...(state && { state }),
@@ -275,8 +280,8 @@
     readCaret,
     putCaret,
     editables,
-    atPlace,
-    carried,
+    controlKey,
+    controlAt,
     documentState,
     get count() {
       return inputs;

@@ -662,7 +662,7 @@ EVERY_EDITABLE = (
     '<h1>Form</h1><form autocomplete="off">'
     '<p><label>Town <input id="town"></label></p>'
     '<p><label>Name <input name="who"></label></p></form>'
-    '<div contenteditable="true"><p>Notes</p></div>'
+    '<div contenteditable="true"><p>Notes</p><p>Two</p></div>'
 )
 
 
@@ -671,18 +671,29 @@ def test_words_in_a_field_the_page_names_only_by_name_or_a_box_it_made_editable_
 ):
     """Words the user typed into a field the page names only by `name`, and into a box
     it made editable, come back after a reload Leaf asks for, as a field's the page
-    names by `id` do."""
-    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    names by `id` do, and after the user's own reload next, untouched since. A revision
+    that then adds a paragraph to the box draws it beside the user's words, as it does
+    in a box they typed into without a reload."""
+    source = leaf_page("Restarted", EVERY_EDITABLE)
+    page = open_page(browser, live_url(serve(source)))
     page.locator('[name="who"]').fill("Grace")
     page.locator("#town").fill("Paris")
-    page.locator("[contenteditable] p").click()
+    page.locator("[contenteditable] p").first.click()
     page.keyboard.press("End")
     page.keyboard.type(" for Monday")
     page.evaluate("document.activeElement.blur()")
-    restart_under_another_runtime(page, serve)
-    expect(page.locator('[name="who"]')).to_have_value("Grace")
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator("[contenteditable]")).to_have_text("Notes for Monday")
+    paragraphs = page.locator("[contenteditable] p")
+    for reload in (lambda: restart_under_another_runtime(page, serve), page.reload):
+        reload()
+        wait_until_ready(page)
+        expect(page.locator('[name="who"]')).to_have_value("Grace")
+        expect(page.locator("#town")).to_have_value("Paris")
+        expect(paragraphs).to_have_text(["Notes for Monday", "Two"])
+    (serve.page_dir / "index.html").write_text(
+        source.replace("<p>Notes</p>", "<p>Lead</p><p>Notes</p>")
+    )
+    told(page)
+    expect(paragraphs).to_have_text(["Lead", "Notes for Monday", "Two"])
 
 
 def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
@@ -877,13 +888,15 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     page.keyboard.type(" for Monday")
     page.locator('[name="who"]').click()
     page.keyboard.type("Grace")
+    page.keyboard.press("ArrowLeft")
     if caret == "box":
+        # The start of the box's second paragraph, which reads at the same place in the
+        # box's text as the end of the first.
         box.click()
         page.evaluate(
             """() => getSelection().collapse(
-              document.querySelector("[contenteditable] p").firstChild, 5)"""
+              document.querySelectorAll("[contenteditable] p")[1].firstChild, 1)"""
         )
-    page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
     left = page.evaluate(CARET)
     assert left["in"] == ("box" if caret == "box" else "who"), left
@@ -901,7 +914,7 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     take_browser_errors(page)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(page.locator('[name="who"]')).to_have_value("Grace")
-    expect(box).to_have_text("Notes for Monday")
+    expect(box.locator("p")).to_have_text(["Notes for Monday", "Two"])
     page.wait_for_function(
         f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
     )

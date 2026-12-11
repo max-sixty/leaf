@@ -6,15 +6,19 @@ type ControlState =
   | { value: string }
   | { markup: string };
 
-/** Where a control without an `id` stands among the page's editables like it. */
-type ControlPlace = [like: string, nth: number];
-
-/** A control a reload carries, named by its `id` or else its place (`at`), with its tag
- * (`name`), its state, and whether focus was on it, with the caret. */
-interface CarriedControl {
+/** How a reload names one of the page's editables: by its `id`, or else by its place
+ * (`at`) among the editables like it inside the nearest element with an id (`owner`). */
+interface ControlKey {
   id?: string;
-  at?: ControlPlace;
+  owner?: string;
+  at?: [like: string, nth: number];
+  /** The control's tag. */
   name: string;
+}
+
+/** A control a reload carries: its key, its state, and whether focus was on it, with the
+ * caret. */
+interface CarriedControl extends ControlKey {
   state?: ControlState;
   focus?: boolean;
   part?: string;
@@ -32,16 +36,24 @@ interface DocumentInputs {
   putControlState(node: Element, state: ControlState): void;
   /** Where the user is inside a control, which another document can read back. */
   readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
-  putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
+  /** Puts the caret back, an editable box's through `select`. */
+  putCaret(
+    node: Element,
+    caret: import("../runtime/base/held-place.js").Caret,
+    select?: (anchor: [Node, number], focus: [Node, number]) => void,
+  ): void;
   /** The page's editables under `root` the author wrote, in document order. */
   editables(root: ParentNode, wrote?: (node: Element) => boolean): Element[];
-  atPlace(place: ControlPlace, among: readonly Element[]): Element | null;
-  /** How a reload carries `node`, one of `among`, focus on it where it is `focus`. */
-  carried(
+  controlKey(
     node: Element,
     among: readonly Element[],
-    focus: Element | null,
-  ): CarriedControl;
+    wrote?: (node: Element) => boolean,
+  ): ControlKey;
+  controlAt(
+    key: ControlKey,
+    among: readonly Element[],
+    byId: (id: string) => Element | null,
+  ): Element | null;
   /** What `records` carry of the document itself, without where the user was in it. */
   documentState(
     records: readonly CarriedControl[] | null | undefined,

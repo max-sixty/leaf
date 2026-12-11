@@ -47,7 +47,6 @@
  * changed height.
  */
 import { inputs } from "../base/inputs.js";
-import { authorWrote } from "../base/ui-marks.js";
 import { pointerAt, restorePointer } from "../base/pointer.js";
 import {
   afterSettling,
@@ -116,7 +115,7 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { captureCarry, restoreCarry, standingFor } from "../records/carry.js";
+import { captureForReload, restoreCarry, standingIn } from "../records/carry.js";
 
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 
@@ -257,16 +256,7 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    // The controls with an id `captureCarry` names, and the others the user changed, by
-    // their place among the page's editables (base/document-inputs.js), which a reload
-    // to this revision or a newer one keeps finding as a document's own handoff does.
-    const among = inputs.editables(pageDocument(), authorWrote);
-    const records = [
-      ...captureCarry(pageDocument(), getAuthoredSource()).records,
-      ...among
-        .filter((node) => !node.id && inputs.edited(node))
-        .map((node) => inputs.carried(node, among, null)),
-    ];
+    const records = captureForReload(pageDocument(), getAuthoredSource());
     const content = { comparison: selectedBase(), pointer: pointerAt(), revision };
     if (!anchoringIsReady())
       return { ...content, carry: inputs.documentState(records) };
@@ -1199,11 +1189,13 @@ export function createVersionContinuity({
           ? captureHandoff()
           : null,
     );
-    const unchanged = (records                                           ) =>
-      (records ?? []).filter((record) => {
-        const node = standingFor(record);
+    const unchanged = (records                                           ) => {
+      const standing = standingIn(pageDocument());
+      return (records ?? []).filter((record) => {
+        const node = standing(record);
         return !node || !inputs.edited(node);
       });
+    };
     const initialCarry = handoff
       ? placed
         ? handoff.carry

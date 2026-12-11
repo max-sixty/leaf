@@ -9,11 +9,12 @@
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing here. A reload's
- * handoff adds each other control the user changed, named by its place among the
- * editables like it that the author wrote (`at`, base/document-inputs.js, `carried`),
- * as a document whose runtime never started names every control it hands on
- * (prepaint.js, `handingOn`), and restore finds those too.
+ * and drawing. Other unnamed elements and changed tags carry nothing here. A reload
+ * adds each other control whose state differs (`captureForReload`), named by its
+ * place among the editables like it that the author wrote (`at`,
+ * base/document-inputs.js, `controlKey`), as a document whose runtime never started
+ * names every control it hands on (prepaint.js, `handingOn`), and restore finds those
+ * too.
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -56,6 +57,7 @@
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
+import { setRenderedChildren } from "../dom/dom-children.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret } from "../dom/focus-targets.js";
@@ -285,16 +287,54 @@ export function captureCarry(root            , authored            ) {
   return { records, held };
 }
 
-// The element standing for `record` in the page now, or null: the element with its id,
-// or at its place among the editables the author wrote, where its tag is the record's.
-export function standingFor(record             ) {
-  const page = pageDocument();
-  const node = record.at
-    ? inputs.atPlace(record.at, inputs.editables(page, authorWrote))
-    : record.id === undefined
-      ? null
-      : elementById(record.id, page);
-  return node?.localName === record.name ? node : null;
+// What finds the element standing for a record in `root` now, or null: the element with
+// its id, or at its place among the editables the author wrote, read once for the
+// records it is asked about (base/document-inputs.js, `controlAt`).
+export function standingIn(root         ) {
+  let among                   = null;
+  return (record             ) =>
+    inputs.controlAt(
+      record,
+      record.at ? (among ??= inputs.editables(root, authorWrote)) : [],
+      (id) => elementById(id, root),
+    );
+}
+
+// What a reload carries of the page, in its handoff or in its entry's record
+// (features/version-continuity.js, records/history.js): `captureCarry`'s records, and
+// each control without an id whose state differs from the authored source's, named by
+// its place. A revision matches those controls itself (`matchSourceElements`), so only
+// a reload takes them.
+export function captureForReload(root         , authored            )                {
+  const among = inputs.editables(root, authorWrote);
+  const wrote = inputs.editables(authored);
+  const byId = (id        ) => authored.querySelector(`#${CSS.escape(id)}`);
+  return [
+    ...captureCarry(root, authored).records,
+    ...among.flatMap((node) => {
+      if (node.id) return [];
+      const key = inputs.controlKey(node, among, authorWrote);
+      const source = inputs.controlAt(key, wrote, byId);
+      const state = controlState(node);
+      return state &&
+        JSON.stringify(state) !== JSON.stringify(source && controlState(source))
+        ? [{ ...key, state }]
+        : [];
+    }),
+  ];
+}
+
+// An editable box's words go back into the nodes the root drew in it, which later
+// revisions patch, as a message's words are drawn (dom/dom-children.js); markup set
+// whole would leave the root patching nodes the box no longer holds.
+function putState(node         , state              ) {
+  const holds = "markup" in state ? controlState(node) : null;
+  if (!holds || !("markup" in holds) || !("markup" in state))
+    return putControlState(node, state);
+  if (holds.markup === state.markup) return;
+  const parsed = document.createElement("template");
+  parsed.innerHTML = state.markup;
+  setRenderedChildren(node, parsed.content.childNodes, { bounded: true });
 }
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
@@ -311,12 +351,13 @@ export function restoreCarry(
   handoffFocus                                = (move) => move(),
 ) {
   const positions                = [];
+  const standing = standingIn(pageDocument());
   for (const record of records ?? []) {
-    const arrived = standingFor(record);
+    const arrived = standing(record);
     if (!arrived) continue;
     const kept = record.id !== undefined && arrived === held.get(record.id);
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
-      putControlState(arrived, record.state);
+      putState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.
     if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
       const layer = arrived               ;
@@ -330,9 +371,10 @@ export function restoreCarry(
   // input generation and adopts the synchronous transfer when still permitted.
   const restoreFocus = (parts         ) =>
     handoffFocus(() => {
+      const standing = standingIn(pageDocument());
       for (const record of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const arrived = standingFor(record);
+        const arrived = standing(record);
         const target = arrived && keyedFocus(arrived, record);
         if (target)
           focusDestination(
@@ -344,8 +386,9 @@ export function restoreCarry(
     });
   restoreFocus(false);
   return () => {
+    const standing = standingIn(pageDocument());
     for (const record of positions) {
-      const arrived = standingFor(record);
+      const arrived = standing(record);
       if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
       setScroll(arrived, {
         top: record.scrollTop || arrived.scrollTop,

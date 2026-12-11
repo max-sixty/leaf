@@ -301,22 +301,15 @@
   // them back (`place`), as an arrival's does (features/version-continuity.js), so the
   // handoff then puts them back at this entry and in that control, and carries of what
   // it was given only the state of the controls they didn't change here.
-  const standing = (record                , among           ) => {
-    const node = record.at
-      ? inputs.atPlace(record.at, among)
-      : record.id === undefined
-        ? null
-        : document.getElementById(record.id);
-    return node?.localName === record.name ? node : null;
-  };
   let handingOn                      = () => {
     const among = inputs.editables(document);
+    const byId = (id        ) => document.getElementById(id);
     const acted = inputs.count !== inputs.away;
     const focus = acted ? document.activeElement : null;
     const changed = among.filter((node) => inputs.edited(node) || node === focus);
     if (!handoff && !changed.length) return null;
     const kept = (handoff?.carry ?? []).filter((record) => {
-      const node = standing(record, among);
+      const node = inputs.controlAt(record, among, byId);
       return !node || !inputs.edited(node);
     });
     return {
@@ -327,7 +320,15 @@
       }),
       carry: [
         ...(acted ? inputs.documentState(kept) : kept),
-        ...changed.map((node) => inputs.carried(node, among, focus)),
+        ...changed.map((node) => {
+          const state = inputs.edited(node) && inputs.controlState(node);
+          const caret = node === focus && inputs.readCaret(node);
+          return {
+            ...inputs.controlKey(node, among),
+            ...(state && { state }),
+            ...(node === focus && { focus: true, ...(caret && { caret }) }),
+          };
+        }),
       ],
     };
   };
@@ -336,12 +337,13 @@
   // where the handoff puts the user back here and they haven't acted since.
   function putBack() {
     const among = inputs.editables(document);
+    const byId = (id        ) => document.getElementById(id);
     for (const record of handoff?.carry ?? []) {
-      const node = standing(record, among);
+      const node = inputs.controlAt(record, among, byId);
       if (node && record.state) inputs.putControlState(node, record.state);
     }
     if (!handedFocus || !placesUser() || inputs.count !== inputs.away) return;
-    const node = standing(handedFocus, among);
+    const node = inputs.controlAt(handedFocus, among, byId);
     if (!(node instanceof HTMLElement)) return;
     node.focus();
     if (handedFocus.caret) inputs.putCaret(node, handedFocus.caret);

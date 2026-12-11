@@ -43,6 +43,7 @@ import { keeps } from "../lib/keeps.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import { inputs } from "../base/inputs.js";
+import { selectEnds } from "./native-selection.js";
 import {
   eachRenderedElement,
   hostIn,
@@ -152,7 +153,7 @@ export function focusDestination(
   // word as one that moves there: a closer handing the user back to an opener the
   // platform already returned them to has decided, and a hold waiting gives way to it.
   if (landed && landed === before && !restoring && !focusInSuppressed) placements += 1;
-  if (caret) inputs.putCaret(element, caret);
+  if (caret) inputs.putCaret(element, caret, selectEnds);
   return landed;
 }
 

@@ -132,7 +132,7 @@ export async function mountSample(
   frame                   ,
   options                    ,
 )                      {
-  options.signal?.throwIfAborted();
+  options.signal.throwIfAborted();
   const entry = captureDocumentEntry(frame.ownerDocument ?? document);
   if (!entry) throw new Error("Cannot mount sample on a closed document");
   const landing                                    =
@@ -146,16 +146,16 @@ export async function mountSample(
           const { ensureSampleRuntime } = yield* Effect.promise(() =>
             deferredArrival(import("./host/sample.js")),
           );
-          options.signal?.throwIfAborted();
+          options.signal.throwIfAborted();
           const runtime = yield* ensureSampleRuntime(entry);
-          options.signal?.throwIfAborted();
+          options.signal.throwIfAborted();
           return runtime.mountSample(frame, options, landing && landing.resolve);
         }),
         entry.scope,
         { startImmediately: true },
       ).pipe(Effect.flatMap(Fiber.await)),
     );
-    options.signal?.throwIfAborted();
+    options.signal.throwIfAborted();
     if (Exit.isFailure(exit)) {
       throw Cause.hasInterruptsOnly(exit.cause)
         ? new Error("Cannot mount sample on a closed document")

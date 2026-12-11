@@ -2339,7 +2339,8 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
         const {mountSample} = await window.__lfWidgetApi();
         window.practiceFrame = document.createElement('iframe');
         document.body.append(practiceFrame);
-        window.practiceHost = await mountSample(practiceFrame, {template: 'first-source'});
+        window.practiceHost = await mountSample(practiceFrame, {
+          template: 'first-source', signal: new AbortController().signal});
         await practiceHost.ready;
     }""")
     # The host gives the frame its page's height; the module that mounted it sets none.
@@ -2395,7 +2396,8 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     assert (
         page.evaluate("""async () => {
         const {mountSample} = await window.__lfWidgetApi();
-        window.practiceHost = await mountSample(practiceFrame, {template: 'first-source'});
+        window.practiceHost = await mountSample(practiceFrame, {
+          template: 'first-source', signal: new AbortController().signal});
         const failure = () => practiceHost.ready.then(
           () => new Promise(resolve => {
             const stop = practiceHost.on('loading', () => { stop(); resolve(); });
@@ -2426,7 +2428,8 @@ def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
       window.practiceHosts = await Promise.all(Array.from({length: 4}, () => {
         const frame = document.createElement('iframe');
         document.body.append(frame);
-        return mountSample(frame, {template: 'first-source'});
+        return mountSample(frame, {
+          template: 'first-source', signal: new AbortController().signal});
       }));
     }""")
     holding(page, held, 4, "four sample state reads")
@@ -2448,12 +2451,13 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
         ._replace(fragment="")
         .geturl()
     )
+    # A script that detaches the widget and puts it back gets a fresh child: the
+    # widget's frame is drawn anew as it returns, and the departed child goes with the
+    # frame that held it.
     page.evaluate("""() => {
         window.detachedPractice = document.querySelector('#first-practice');
-        window.detachedFrame = detachedPractice.querySelector('iframe');
         detachedPractice.remove();
     }""")
-    page.wait_for_function("!detachedFrame.hasAttribute('src')")
     page.evaluate("document.querySelector('main').append(detachedPractice)")
     expect(reset).to_be_enabled()
     expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_visible()
@@ -2466,7 +2470,8 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
         const {mountSample} = await window.__lfWidgetApi();
         window.pendingFrame = document.createElement('iframe');
         document.body.append(pendingFrame);
-        window.pendingHost = await mountSample(pendingFrame, {template: 'first-source'});
+        window.pendingHost = await mountSample(pendingFrame, {
+          template: 'first-source', signal: new AbortController().signal});
         window.pendingResult = pendingHost.ready.catch(error => error.name);
     }""")
     holding(page, held, 1, "the child allocation")
@@ -2484,15 +2489,17 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
     page.route(re.compile(r"/api/samples/[^/]+/$"), lambda route: held.append(route))
     page.evaluate("""async () => {
         const {mountSample} = await window.__lfWidgetApi();
-        window.pendingHost = await mountSample(pendingFrame, {template: 'first-source'});
+        window.pendingLifetime = new AbortController();
+        window.pendingHost = await mountSample(pendingFrame, {
+          template: 'first-source', signal: pendingLifetime.signal});
         window.pendingResult = pendingHost.ready.catch(error => error.name);
     }""")
-    holding(page, held, 1, "a child detached before its document arrives")
+    holding(page, held, 1, "a child whose lifetime ends before its document arrives")
     held_release = []
     page.route("**/api/release", lambda route: held_release.append(route))
-    page.evaluate("pendingFrame.remove()")
+    page.evaluate("pendingLifetime.abort()")
     assert page.evaluate("pendingResult") == "AbortError"
-    holding(page, held_release, 1, "the detached child's allocation release")
+    holding(page, held_release, 1, "the ended child's allocation release")
     assert page.request.get(held[0].request.url + "api/state").status == 200
     held_release[0].continue_()
     page.evaluate("pendingHost.destroy()")
@@ -2509,7 +2516,8 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
         window.pendingHosts = await Promise.all(Array.from({length: 5}, async (_, index) => {
             const frame = document.createElement('iframe');
             document.body.append(frame);
-            const host = await mountSample(frame, {template: 'first-source'});
+            const host = await mountSample(frame, {
+              template: 'first-source', signal: new AbortController().signal});
             host.ready.then(
                 () => { pendingResults[index] = 'ready'; },
                 error => { pendingResults[index] = error.name; });

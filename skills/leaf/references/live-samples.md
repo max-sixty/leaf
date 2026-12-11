@@ -131,16 +131,19 @@ which is checked on its own.
 
 A page module can render newly generated Leaf source without changing the surrounding
 page. Import `mountSample` from `/runtime/widget-api.js`, connect an iframe to the
-document, then pass a complete HTML document as `source`:
+document, then pass a complete HTML document as `source` and an `AbortSignal` for the
+sample's lifetime:
 
 ```js
 import { mountSample } from "/runtime/widget-api.js";
 
-const host = await mountSample(frame, { source });
+const lifetime = new AbortController();
+const host = await mountSample(frame, { source, signal: lifetime.signal });
 await host.ready;
+// Later, to drop the sample with its frame:
+lifetime.abort();
+frame.remove();
 ```
-
-Pass `{ source, signal }` (an `AbortSignal`) to tie mounting and disposal to a lifetime.
 
 The host gives the frame the sample's height, and holds a resize the user didn't ask
 for while it would move what they are reading, so set no height on the frame. The
@@ -152,7 +155,8 @@ credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
 declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
 `mountSample`'s `window` option and the host it returns). Reset
-starts a fresh child from the same source, and removing the iframe destroys its child.
+starts a fresh child from the same source, and aborting the signal destroys the child;
+removing the iframe alone does not.
 
 `ready` resolves after Leaf upgrades the interface and rejects if startup fails.
 It does not establish that the generated widget meets the user's request.

@@ -41,7 +41,6 @@ import {
   setScroll,
   startReaderScroll,
   stopWhereItStands,
-  watchOwner,
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
@@ -115,7 +114,9 @@ export const scrollsFor = (event       ) => {
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
-// sequences doesn't make the next one layout's.
+// sequences doesn't make the next one layout's. The watch lasts as long as the box: it
+// keeps nothing that stops the browser collecting a box that has left the page, which
+// Chromium and Firefox then do, and a box put back goes on being watched.
 const ended = new WeakMap                 ();
 const scrollSteps = new WeakMap                 ();
 const layoutMoved = new WeakSet         ();
@@ -170,14 +171,6 @@ function watchLayout(box         ) {
     }
   });
   mutation.observe(root, { childList: true });
-  if (box === pageScroller) return;
-  watchOwner(box, {
-    disconnect() {
-      observer.disconnect();
-      mutation.disconnect();
-      watchedLayout.delete(box);
-    },
-  });
 }
 // The page is watched from the start, so where it stands now counts as its last end.
 watchLayout(pageScroller);

@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from interact_support import wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     PANEL,
     consume_browser_errors,
@@ -18,7 +19,9 @@ from render_harness import (
     page_comment,
     said,
     scroll_settled,
+    stamp_page,
     take_browser_errors,
+    wait_for_revision,
     write,
 )
 
@@ -185,10 +188,11 @@ def sample_records(page, serve, *, wait_phase=None):
 def test_samples_keep_native_loaders_forms_and_reload(browser, serve):
     page = open_page(
         browser,
-        serve(
-            leaf_page(
-                "Native sample delivery",
-                """
+        live_url(
+            serve(
+                leaf_page(
+                    "Native sample delivery",
+                    """
 <h1>Containing page</h1>
 <lf-sample id="practice" label="Practice" window>
   <template id="practice-source" data-sample>
@@ -204,11 +208,11 @@ def test_samples_keep_native_loaders_forms_and_reload(browser, serve):
   </template>
 </lf-sample>
 """,
-            ),
-            page_files={
-                "native.css": "h1 { color: rgb(12, 34, 56); }",
-                "native.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
-                "native.js": """
+                ),
+                page_files={
+                    "native.css": "h1 { color: rgb(12, 34, 56); }",
+                    "native.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
+                    "native.js": """
 window.nativeModuleUrl = import.meta.url;
 window.nativeXhr = () => new Promise((resolve, reject) => {
   const xhr = new XMLHttpRequest();
@@ -231,7 +235,8 @@ document.querySelector('#popup').addEventListener('click', () => {
   window.open('about:blank', '_blank');
 });
 """,
-            },
+                },
+            )
         ),
     )
     sample = page.locator("#practice")
@@ -357,8 +362,18 @@ document.querySelector('#popup').addEventListener('click', () => {
     assert command_error["message"] == "Sample command failed"
     assert "rejectSampleCommand" in command_error["stack"]
     consume_browser_errors(page, "Sample command failed")
-    sample.evaluate("sample => sample.remove()")
-    destroyed = sample_records(page, serve)
+    # A revision that takes the sample away ends its lifetime, which destroys its child.
+    stamp_page(
+        serve.page_dir,
+        leaf_page("Native sample delivery", "<h1>Containing page</h1>"),
+        "take the sample away",
+    )
+    wait_for_revision(page, 2)
+    destroyed = wait_for(
+        lambda: sample_records(page, serve),
+        lambda records: records[-1]["phase"] == "retired",
+        failure="the taken sample's retirement",
+    )
     assert destroyed[-2]["phase"] == "destroyed"
     assert destroyed[-1]["phase"] == "retired"
     assert destroyed[-1]["reason"] == "destroyed"

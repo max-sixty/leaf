@@ -119,7 +119,7 @@ def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):
         ),
         init_script=COUNT_ASKS,
     )
-    page.locator("#draft .lf-draft-body").dblclick()
+    page.locator('#draft [data-lf-draft-action="edit"]').click()
     editor = page.locator("#draft leaf-text")
     write(editor, "An unfinished durable draft")
     editor.press("Home")

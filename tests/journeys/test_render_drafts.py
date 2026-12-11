@@ -66,8 +66,8 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     second_draft = second.locator("#draft-ops")
 
     edited = "Run the migration after the backup."
-    first_draft.locator(".lf-draft-body").dblclick()
-    second_draft.locator(".lf-draft-body").dblclick()
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
+    second_draft.locator('[data-lf-draft-action="edit"]').click()
     write(first_draft.locator("leaf-text"), edited)
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", edited)
 
@@ -83,7 +83,7 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     # the fact to consume before reading an absence: the drafts read carrying them is
     # the same task that would have opened a box here.
     discarded = "This tab discards these words."
-    first_draft.locator(".lf-draft-body").dblclick()
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
     write(first_draft.locator("leaf-text"), discarded)
     heard_draft(second, "widget:edit:draft-ops", discarded)
     assert second_draft.locator("leaf-text").count() == 0, (
@@ -92,7 +92,7 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     cancel_draft(first)
     until_draft_settled(second, "widget:edit:draft-ops")
     heard_draft(second, "widget:edit:draft-ops", None)
-    second_draft.locator(".lf-draft-body").dblclick()
+    second_draft.locator('[data-lf-draft-action="edit"]').click()
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", edited)
 
     events = [
@@ -276,7 +276,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     url = serve(JOURNEY_V1)
     page = open_page(browser, live_url(url))
     draft = page.locator("#draft-ops")
-    draft.locator(".lf-draft-body").dblclick()
+    draft.locator('[data-lf-draft-action="edit"]').click()
     write(draft.locator("leaf-text"), "")
     assert stored_draft_text(page, "widget:edit:draft-ops") == ""
 
@@ -346,7 +346,7 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     page.keyboard.press("ArrowRight")
     caret = box.evaluate("el => el.selectionStart")
     page.keyboard.press("Escape")
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     expect(page.locator("#editable .lf-draft-edit")).to_be_focused()
     page.keyboard.press("Escape")  # focusing an editor is not an edit
     page.keyboard.press("g")
@@ -400,7 +400,7 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     # Leaving the reply keeps its card; close that layer before editing beneath it.
     leave_card(page)
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     edit = page.locator("#editable .lf-draft-edit")
     write(edit, "Rewritten page text")
     page.keyboard.press("Home")

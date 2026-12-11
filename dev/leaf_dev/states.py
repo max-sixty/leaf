@@ -3577,7 +3577,7 @@ def hub_workers(page: Page) -> None:
 
 def draft_edit(page: Page) -> None:
     """A passage opened in its shared editor, with Markdown source and a focused caret."""
-    page.locator("#rn-cli .lf-draft-body").click()
+    page.locator('#rn-cli [data-lf-draft-action="edit"]').click()
     page.keyboard.press("Tab")
     page.locator("#rn-cli .lf-draft-edit").focus()
 
@@ -3585,14 +3585,14 @@ def draft_edit(page: Page) -> None:
 def gallery_draft_edit(page: Page) -> None:
     """A draft of several blocks opened in its editor, each blank line of its source
     a row where its prose stood a line of space."""
-    page.locator("#bg-draft .lf-draft-body").click()
+    page.locator('#bg-draft [data-lf-draft-action="edit"]').click()
     page.keyboard.press("ControlOrMeta+End")
     expect(page.locator("#bg-draft .lf-draft-edit")).to_be_focused()
 
 
 def draft_long_edit(page: Page) -> None:
     """Open a visible word after scrolling through a long Markdown draft."""
-    page.locator("#rn-cli .lf-draft-body").click()
+    page.locator('#rn-cli [data-lf-draft-action="edit"]').click()
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.insert_text(
         "\n".join(
@@ -3613,14 +3613,18 @@ def draft_long_edit(page: Page) -> None:
     point = body.evaluate(word)
     page.evaluate("y => window.scrollBy(0, y - 350)", point[1])
     scroll_settled(page)
-    page.mouse.click(*body.evaluate(word))
+    page.keyboard.down("ControlOrMeta")
+    try:
+        page.mouse.click(*body.evaluate(word))
+    finally:
+        page.keyboard.up("ControlOrMeta")
     expect(page.locator("#rn-cli .lf-draft-edit")).to_be_focused()
 
 
 def draft_typing(page: Page) -> None:
     """Words being typed into a question's draft, the pointer resting where the click
     opened it: the draft's frame alone rings it, and its toolbar is away."""
-    page.locator("#ledger-cargo .lf-draft-body").click()
+    page.locator('#ledger-cargo [data-lf-draft-action="edit"]').click()
     page.keyboard.press("End")
     page.keyboard.type(" Pasted.")
     settle(page)

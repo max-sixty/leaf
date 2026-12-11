@@ -18,6 +18,7 @@ import { clearAim, labelAim, paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne, keepsText } from "../../lib/keeps.js";
+import { watchModifier } from "../../lib/keys.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -189,10 +190,7 @@ export function createAim({
     aiming = on;
     armChanged();
   }
-  const keyDown = (ev: KeyboardEvent) => ev.key === AIM.modifier && setAiming(true);
-  const keyUp = (ev: KeyboardEvent) => ev.key === AIM.modifier && setAiming(false);
-  const blur = () => setAiming(false);
-  // The keydown above can go unheard: a page reloaded under a held key — the poll following
+  // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
   // a new version — never hears it, and claimPress reads live modifier state, so every
   // press on the new page was claimed while nothing could paint the promise. Mouse events
   // carry that same live state, so the move re-derives the arm from the freshest carrier,
@@ -327,10 +325,12 @@ export function createAim({
     else if (claimedPress.designMode) designMode.open(claimedPress.designMode);
   }
   function mount() {
-    // In capture, since ⌥ pressed while writing stops at the field (base/field-keys.js).
-    addEventListener("keydown", keyDown, true);
-    addEventListener("keyup", keyUp, true);
-    addEventListener("blur", blur);
+    watchModifier(
+      (ev) => (ev.key === AIM.modifier ? ev.type === "keydown" : aiming),
+      (on) => {
+        if (on !== aiming) setAiming(on);
+      },
+    );
     document.addEventListener("pointermove", pointerMove);
     document.addEventListener("pointerout", pointerOut);
     for (const type of PRESS_EVENTS) document.addEventListener(type, claimPress, true);

@@ -368,11 +368,19 @@ change no module in common.
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
     sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Drawing `<tag>` is what
     binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
-    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it.
-    Before any widget draws its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
-    a widget whose code throws keeps its unsent draft in state outside its nodes, since
-    Effect UI's failure fallback replaces them; one whose bound input fails stays drawn
-    with no value for it. Each widget
+    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it. The
+    seat holds readiness in its own lifecycle and places the module's own component as
+    the lazy child. Where the module fails to load or the widget's code throws, a failure
+    view stands in the child's place and reports the failure to the seat; `SeatRoot`
+    tells the page once, from its own update, and the child's `onFailure` tells
+    `SeatInner` when to try the widget again. A widget keeps unsent words in
+    `draft(id, verb)` or `Kept`, outside the nodes Effect UI's failure fallback replaces,
+    though the failure view doesn't show them yet, and one whose bound input fails stays
+    drawn with no value for it. What remains before a widget draws its own `<tag>` is
+    what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
+    registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
+    rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
+    themselves. Each widget
     that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
     `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (`host/data.ts`)
     once it is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
@@ -385,8 +393,7 @@ change no module in common.
     that compares the value at the path; this item's builder chooses, with the cost of
     each. _Test first:_
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
-    datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
-    view throws while the user types in it keeps their draft where they can find it.
+    datum whose key a revision reuses or makes ambiguous stays detached.
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
 17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`

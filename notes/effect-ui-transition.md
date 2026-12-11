@@ -259,8 +259,11 @@ change no module in common.
    `keydown` handler takes a key even when it declines it
    (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
    state would keep the old register. Chrome, widgets and the shared controls of the UI
-   kit that follows this item declare their keys through the same scopes. Establish
-   this pattern before copying it to other dialogs.
+   kit that follows this item declare their keys through the same scopes. A dialog
+   belongs to the place it opened on: a committed move elsewhere ends the opening and
+   the destination owns focus; until the opening scope's commands are state, the
+   reference hears that move itself. Establish this pattern before copying it to other
+   dialogs.
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
 3. **Page Map, media viewer and previews**, on the `?` reference's form
    (`panel/page-map-dialog.ts`, `records/media.ts`, `annotations/preview.ts`,

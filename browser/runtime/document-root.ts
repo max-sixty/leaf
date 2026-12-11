@@ -144,7 +144,7 @@ const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.vo
 // The command reference stands open while an opening stands, each opening a new
 // instance (panel/page-keys/command-reference.js).
 const referenceView = (h: Html.H<typeof ChromeMessage.Type>, opening: Opening | null) =>
-  opening
+  opening && !opening.ended
     ? CommandReference(h, {
         key: String(opening.key),
         props: { opening },
@@ -168,7 +168,9 @@ export const ChromeRoot = Html.component({
   update: {
     ClosedAbout: ($) => $.run(AboutOpening.set(null)),
     ClosedReference: ($, { key }) =>
-      $.reads.reference?.key === key ? $.run(ReferenceOpening.set(null)) : $.model,
+      $.reads.reference?.key === key && !$.reads.reference.ended
+        ? $.run(ReferenceOpening.set(null))
+        : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>

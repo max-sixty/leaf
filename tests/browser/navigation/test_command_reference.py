@@ -11,6 +11,7 @@ from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
     command_reference_rows,
+    consume_browser_errors,
     leaf_page,
     open_page,
     open_threads,
@@ -25,6 +26,7 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
+from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
@@ -1390,16 +1392,33 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     expect(page.locator("#external")).not_to_have_attribute("open", "")
 
 
-@pytest.mark.parametrize("updates", [False, True], ids=["plain", "page-updates-entry"])
+# A page's own handling of a step back: none; an update of the entry once the step has
+# committed, while Leaf still lands it; or a handler that fails after the commit.
+PAGE_HANDLERS = {
+    "plain": None,
+    "page-updates-entry": """() => navigation.addEventListener('currententrychange',
+        (event) => {
+          if (event.navigationType === 'traverse')
+            queueMicrotask(() => navigation.updateCurrentEntry(
+              { state: navigation.currentEntry.getState() }));
+        })""",
+    "page-handler-fails": """() => navigation.addEventListener('navigate', (event) => {
+          if (event.navigationType === 'traverse' && event.canIntercept)
+            event.intercept({ handler: () => Promise.reject(new Error('page')) });
+        })""",
+}
+
+
+@pytest.mark.parametrize("handler", list(PAGE_HANDLERS))
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_going_back_under_the_reference_lands_where_going_back_does(
-    request, serve, engine, updates
+    request, serve, engine, handler
 ):
     """Going back in the browser's history while the reference stands moves the user
-    to the place they came from, so the reference closes as the step lands, and the
+    to the place they came from, so the reference closes as the step commits, and the
     step shows the earlier thread at its address and puts focus where it does with no
-    reference open, also where the page's own handler updates the entry as the step
-    goes. No pick then runs a command meant for the place they left."""
+    reference open, whatever the page's own handler does with the step. No pick then
+    runs a command meant for the place they left."""
     url = serve(NOTED_PAGE)
     first, second = (
         append_carried_log_record(
@@ -1409,15 +1428,8 @@ def test_going_back_under_the_reference_lands_where_going_back_does(
         for text in ("The first thought.", "The second thought.")
     )
     page = open_page(request.getfixturevalue(engine), url)
-    if updates:
-        # Once the step back has committed, while Leaf still lands it.
-        page.evaluate(
-            """() => navigation.addEventListener('currententrychange', (event) => {
-              if (event.navigationType === 'traverse')
-                queueMicrotask(() => navigation.updateCurrentEntry(
-                  { state: navigation.currentEntry.getState() }));
-            })"""
-        )
+    if PAGE_HANDLERS[handler]:
+        page.evaluate(PAGE_HANDLERS[handler])
     open_panel_thread(page, first)
     reference = page.locator(".lf-command-reference")
     shown = page.locator(PANEL_THREAD)
@@ -1524,3 +1536,99 @@ def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
     expect(page.locator(".lf-command-reference")).to_be_visible()
     expect(search).to_have_value("thread")
     assert page.evaluate("() => location.hash") == "#second"
+
+
+def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, serve):
+    """A page's script pushing a fragment entry while the reference stands moves the
+    user to another place: the reference closes as the push commits, and an Enter
+    meant for the command it showed runs nothing. The words typed into its search,
+    which the user didn't put away, are where the next `?` starts."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const button = document.createElement('button');
+          button.id = 'pushed';
+          button.textContent = 'Pushed';
+          document.querySelector('main').prepend(button);
+          window.ran = [];
+          setContributedCommands(button, { title: 'Pushed', rows: [
+            { id: 'test.pushed', keys: ['F7'], title: 'Pushed act',
+              run: () => window.ran.push('pushed') },
+          ] });
+          button.focus();
+        }"""
+    )
+    reference = page.locator(".lf-command-reference")
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("Pushed act")
+    expect(reference.locator('[data-lf-command="test.pushed"]')).to_have_count(1)
+    page.evaluate("() => { location.hash = 'after'; }")
+    expect(reference).to_be_hidden()
+    # The words leave the screen with the reference, kept for its next opening.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Pushed act"})
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert page.evaluate("() => window.ran") == []
+    page.locator("#pushed").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("Pushed act")
+
+
+@pytest.mark.parametrize("dialog", ["Page Map", "About this page"])
+def test_going_back_leaves_page_map_and_about_standing(browser, serve, dialog):
+    """A step back with Page Map or About open goes through and leaves the dialog as it
+    stands."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    if dialog == "Page Map":
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+p")
+    else:
+        panel_control(page, "inspection").click()
+    shown = page.get_by_role("dialog", name=dialog, exact=True)
+    expect(shown).to_be_visible()
+    page.evaluate(
+        """() => {
+          window.stepped = false;
+          navigation.addEventListener('navigatesuccess', () => (window.stepped = true),
+            { once: true });
+        }"""
+    )
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    page.wait_for_function("() => window.stepped")
+    expect(shown).to_be_visible()
+
+
+def test_going_back_with_the_image_viewer_open_goes_through(browser, serve):
+    """A step back with the image viewer open goes through, as it does with no viewer
+    open."""
+    url = serve(
+        leaf_page(
+            "Image",
+            f"""<h1>Image</h1>
+      <figure id="diagram"><a href="/media/{DIAGRAM}">
+        <img src="/media/{DIAGRAM}" alt="Release flow"></a></figure>""",
+        ),
+        media={f"media/{DIAGRAM}": DIAGRAM_SVG},
+    )
+    page = open_page(browser, url)
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    page.locator("#diagram a").click()
+    viewer = page.get_by_role("dialog", name="Image preview")
+    expect(viewer).to_be_visible()
+    page.evaluate(
+        """() => {
+          window.stepped = false;
+          navigation.addEventListener('navigatesuccess', () => (window.stepped = true),
+            { once: true });
+        }"""
+    )
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    page.wait_for_function("() => window.stepped")

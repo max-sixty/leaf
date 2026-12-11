@@ -15,6 +15,7 @@ import {
   CaptureReference,
   CloseReference,
   CommandReference,
+  KeepPlace,
   PlaceWalk,
   WireSearch,
 } from "/runtime/panel/page-keys/command-reference.js";
@@ -69,6 +70,7 @@ const readings = {
 const opening = (facts = {}, read = {}) => ({
   key: 1,
   query: "",
+  ended: false,
   notice: null,
   held: null,
   returnTo: null,
@@ -168,6 +170,7 @@ test("a press closes the reference and runs the declaration it listed, from wher
     assert.equal(s.model.closing, true);
     s.expectExact(CloseReference).keepPending(CloseReference);
     assert.deepEqual(s.pending[0].command.args, {
+      key: 1,
       land: null,
       run: "page.align",
       place: toolbar,
@@ -185,6 +188,7 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
     s.send({ _tag: "Dismissed" }).keepPending(CloseReference);
     s.send({ _tag: "Dismissed" }).expectExact(CloseReference);
     assert.deepEqual(s.pending[0].command.args, {
+      key: 1,
       land: null,
       run: null,
       place: null,
@@ -234,6 +238,7 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.resolve(HtmlCommand.Focus, { found: true });
     // `?` and Escape stand in the register, beside the preview over it.
     s.mounted(DeclareKeys);
+    s.expectMount(KeepPlace({ key: 1, query: "" }));
     s.expectMount(WireSearch({ selected: null }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
     // Each command the words show stands in a group of its own.
@@ -259,6 +264,7 @@ test("the reference draws once it has read, the chosen command the results' one 
       closing: false,
     };
     s.given(model).mounted(DeclareKeys);
+    s.expectMount(KeepPlace({ key: 1, query: "" }));
     s.expectMount(WireSearch({ selected: "page.align" }));
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
@@ -268,11 +274,13 @@ test("the reference draws once it has read, the chosen command the results' one 
     ]);
     // Words that filter it away give the stop to the first command shown.
     s.given({ ...model, query: "next" }).mounted(DeclareKeys);
+    s.expectMount(KeepPlace({ key: 1, query: "next" }));
     s.expectMount(WireSearch({ selected: null }));
     s.expectMount(PlaceWalk({ ids: ["page.next"], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), [["page.next", "0"]]);
     // Words that show nothing say so.
     s.given({ ...model, query: "zzz" }).mounted(DeclareKeys);
+    s.expectMount(KeepPlace({ key: 1, query: "zzz" }));
     s.expectMount(WireSearch({ selected: null }));
     s.expectMount(PlaceWalk({ ids: [], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), []);

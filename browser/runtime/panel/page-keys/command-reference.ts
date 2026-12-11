@@ -39,10 +39,11 @@
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
    runs there in the same task, only where its id still reaches a declaration on the
-   place it was listed for; one that doesn't opens the reference again, saying so. A
-   step through history under it, as the browser's Back, closes it as the step lands,
-   before the step places the user (records/history.js, `uncover`). The dialog's `close`
-   event, whether the reference closed it or something else did, ends the opening.
+   place it was listed for; one that doesn't opens the reference again, saying so. The
+   reference belongs to the place it opened on, so a navigation that commits a move
+   elsewhere, as the browser's Back, ends the opening as it commits, and the navigation
+   places the user (`KeepPlace`). The dialog's `close` event, whether the reference
+   closed it or something else did, ends the opening.
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
    line under the search shows it in place of the title for the row ↑↓ chooses, so the
@@ -73,7 +74,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "../../lib/words.js";
-import { dismissPopovers } from "../../dom/layer-stack.js";
+import { closeNativeLayer, dismissPopovers } from "../../dom/layer-stack.js";
 import {
   bindingEnabledFor,
   QuickShortcuts,
@@ -570,6 +571,9 @@ const HeldSchema = strictRef<WorkingPlace>(
 const ReferenceOpeningSchema = Schema.Struct({
   key: Schema.Number,
   query: Schema.String,
+  // A navigation ended the opening, which holds the words typed into its search for
+  // the next opening to start on (`KeepPlace`).
+  ended: Schema.Boolean,
   notice: Schema.NullOr(Schema.String),
   held: Schema.NullOr(HeldSchema),
   returnTo: Schema.NullOr(ElementRefSchema),
@@ -584,8 +588,9 @@ const ReferenceOpeningSchema = Schema.Struct({
 });
 export type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
 
-/** The reference's opening while it stands open, null while it doesn't. The document's
- *  root draws `CommandReference` from it (document-root.js). */
+/** The reference's opening while it stands open, null while it doesn't, or `ended`
+ *  where a navigation ended it with words typed in its search. The document's root
+ *  draws `CommandReference` from an opening that stands (document-root.js). */
 export const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(
   Atom.keepAlive,
 );
@@ -594,14 +599,17 @@ const opening =
   (fields: Pick<ReferenceOpening, "query" | "notice" | "held" | "returnTo">) =>
   (current: ReferenceOpening | null): ReferenceOpening => ({
     ...fields,
+    query: fields.query || (current?.ended ? current.query : ""),
     key: (current?.key ?? 0) + 1,
+    ended: false,
     captured: null,
   });
 
 /** Open the reference: from the place the user held before stepping into the panel
  *  (`held`), where one is given, else from where they stand, with dismissal handing them
  *  back to `returnTo`, else to where they stood, and the search starting on `query`, as
- *  the leaf's menu passes on the words its own search holds. */
+ *  the leaf's menu passes on the words its own search holds, else on the words an
+ *  opening a navigation ended held. */
 export function openCommandReference({
   held = null,
   returnTo = null,
@@ -696,11 +704,14 @@ export class CaptureReference extends UiCommand.Service<CaptureReference>()(
  *  Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
  *  its id still reaches a declaration on `place`, the place it was listed for; one that
- *  doesn't opens the reference again, saying so. */
+ *  doesn't opens the reference again, saying so. An opening `key` that no longer stands
+ *  has ended, as a navigation ends it (`KeepPlace`), so it runs nothing and hands nobody
+ *  back. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
   {
     args: {
+      key: Schema.Number,
       land: Schema.NullOr(ElementRefSchema),
       run: Schema.NullOr(Schema.String),
       place: Schema.NullOr(PlaceSchema),
@@ -748,8 +759,10 @@ export const commandReferenceLayer = Layer.mergeAll(
   CloseReference.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      return ({ land, run, place, returnTo }) =>
+      return ({ key, land, run, place, returnTo }) =>
         Effect.gen(function* () {
+          const current = registry.get(referenceOpening);
+          if (current?.key !== key || current.ended) return;
           const refs = yield* Renderer.Refs;
           const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
           closeLayer(
@@ -808,6 +821,54 @@ export const WireSearch = Mount.make(
 // among the commands the search shows, once the draw that chose it has committed, and
 // go on saying it as the search narrows them, while that command stays chosen
 // (records/walk-position.js, `beginWalk`).
+// The reference belongs to the place it opened on. A navigation that commits a move to
+// another entry or address, as the browser's Back or a page's push of a fragment, ends
+// the opening in its own task: the dialog closes, the platform returning the user to
+// where they stood as it opened, and the opening ends, so no pick runs on the place
+// they left and the navigation places them. The words typed into the search, `query`,
+// stay on the ended opening, where the next `?` starts with them, since the user didn't
+// put them away. A write to the entry's state alone, or a navigation the page cancels,
+// leaves the opening standing.
+export const KeepPlace = Mount.make(
+  "CommandReference.place",
+  { args: { key: Schema.Number, query: Schema.String } },
+  (
+    _view: HTMLElement,
+    args: { key: number; query: string },
+    changes: Stream.Stream<{ key: number; query: string }>,
+  ) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const refs = yield* Renderer.Refs;
+      const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
+      const { navigation } = window;
+      const opened = navigation.currentEntry;
+      let { query } = args;
+      const moved = () => {
+        const now = navigation.currentEntry;
+        if (now?.key === opened?.key && now?.url === opened?.url) return;
+        if (dialog) closeNativeLayer(dialog);
+        registry.update(referenceOpening, (current) =>
+          current?.key !== args.key
+            ? current
+            : query
+              ? { ...current, query, ended: true, captured: null }
+              : null,
+        );
+      };
+      navigation.addEventListener("currententrychange", moved);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => navigation.removeEventListener("currententrychange", moved)),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          query = next.query;
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
 export const PlaceWalk = Mount.make(
   "CommandReference.walk",
   {
@@ -1058,6 +1119,7 @@ export const CommandReference = Html.component({
       if (!entry) return $.model;
       return $.evolve({ closing: true }).run(
         CloseReference.make({
+          key: $.props.opening.key,
           land: captured.origin,
           run: entry.id,
           place: places.get(entry.id) ?? null,
@@ -1076,6 +1138,7 @@ export const CommandReference = Html.component({
         ? $.model
         : $.evolve({ closing: true }).run(
             CloseReference.make({
+              key: $.props.opening.key,
               land: back,
               run: null,
               place: null,
@@ -1108,119 +1171,122 @@ export const CommandReference = Html.component({
         .on("close", CommandReferenceMessage.Closed())
         .onMount(DeclareKeys({ keys: REFERENCE_KEYS }))
         .children(
-          h.div.class("lf-command-reference-view").children(
-            h.div
-              .class("lf-dialog-head lf-command-reference-head")
-              .children(
-                h.div.class("lf-dialog-title").children("Command reference"),
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-command-reference-close",
-                  "Close the command reference",
-                  { action: "close" },
-                )
-                  .ref(CloseRef)
-                  .on("click", CommandReferenceMessage.Dismissed()),
-              ),
-            h.label.class("lf-choice lf-command-reference-preference").children(
-              h.input
-                .attr("type", "checkbox")
-                .attr("name", "quick-keyboard-shortcuts")
-                .attr("autocomplete", "off")
-                .attr("aria-labelledby", "lf-quick-keyboard-label")
-                .attr("aria-describedby", "lf-quick-keyboard-help")
-                .prop("checked", h.reads.quick)
-                .on("change", ({ checked }) =>
-                  CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
+          h.div
+            .class("lf-command-reference-view")
+            .onMount(KeepPlace({ key: h.props.opening.key, query: model.query }))
+            .children(
+              h.div
+                .class("lf-dialog-head lf-command-reference-head")
+                .children(
+                  h.div.class("lf-dialog-title").children("Command reference"),
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-command-reference-close",
+                    "Close the command reference",
+                    { action: "close" },
+                  )
+                    .ref(CloseRef)
+                    .on("click", CommandReferenceMessage.Dismissed()),
                 ),
-              h.span
-                .attr("id", "lf-quick-keyboard-label")
-                .children("Quick keyboard shortcuts"),
-              h.small
-                .class("lf-command-reference-help")
-                .attr("id", "lf-quick-keyboard-help")
-                .children("Use letters, numbers and symbols for Leaf actions."),
+              h.label.class("lf-choice lf-command-reference-preference").children(
+                h.input
+                  .attr("type", "checkbox")
+                  .attr("name", "quick-keyboard-shortcuts")
+                  .attr("autocomplete", "off")
+                  .attr("aria-labelledby", "lf-quick-keyboard-label")
+                  .attr("aria-describedby", "lf-quick-keyboard-help")
+                  .prop("checked", h.reads.quick)
+                  .on("change", ({ checked }) =>
+                    CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
+                  ),
+                h.span
+                  .attr("id", "lf-quick-keyboard-label")
+                  .children("Quick keyboard shortcuts"),
+                h.small
+                  .class("lf-command-reference-help")
+                  .attr("id", "lf-quick-keyboard-help")
+                  .children("Use letters, numbers and symbols for Leaf actions."),
+              ),
+              searchFieldView(h, SEARCH, {
+                value: model.query,
+                input: (field) =>
+                  field
+                    .ref(SearchRef)
+                    .attrs({
+                      role: "combobox",
+                      "aria-autocomplete": "list",
+                      "aria-expanded": "true",
+                      "aria-haspopup": "listbox",
+                    })
+                    .value(model.query)
+                    .on("input", ({ value: query }) =>
+                      CommandReferenceMessage.Searched({ query }),
+                    )
+                    // ↑, ↓ and Enter choose and press a command while the words show one;
+                    // otherwise they move the caret, as in any field. Enter presses only
+                    // as it goes down, so an Enter held from the control that opened the
+                    // reference runs nothing as it repeats; the arrows repeat.
+                    .on(
+                      "keydown",
+                      (key) => {
+                        if (!anyShown) return undefined;
+                        const step = stepOf(key);
+                        if (step)
+                          return CommandReferenceMessage.Stepped({ step, from: null });
+                        return key.key === "Enter" && unmodified(key) && !key.repeat
+                          ? CommandReferenceMessage.PressedCommand({ id: null })
+                          : undefined;
+                      },
+                      { preventDefault: true },
+                    )
+                    .onMount(WireSearch({ selected: shown.selectedCommandId })),
+                onClear: CommandReferenceMessage.ClearedSearch(),
+              }),
+              h.div
+                .class("lf-command-reference-meta")
+                .attr("aria-live", "polite")
+                .children(shown.metadata),
+              // The results scroll under their group headings, a reading region of their
+              // own, which takes a Tab stop where it has something out of sight.
+              ReadingRegions(h, {
+                view: (regions) =>
+                  regions
+                    .region(h.div, { name: "command-reference" })
+                    .ref(ResultsRef)
+                    .attr("id", "lf-command-reference-results")
+                    .class("lf-command-reference-results lf-rows-group")
+                    .attr("role", "listbox")
+                    .attr("aria-label", "Command reference")
+                    .onMount(
+                      PlaceWalk({
+                        ids: shown.visibleCommands.map(({ id }) => id),
+                        chosen: shown.selectedCommandId,
+                        walked: model.walked,
+                      }),
+                    )
+                    .children([
+                      ...shown.rows.map((item) =>
+                        item.kind === "heading"
+                          ? HeadingView(h, item)
+                          : h.lazy(
+                              EntryView,
+                              item.entry,
+                              item.promoted,
+                              item.entry.id === shown.selectedCommandId,
+                              item.entry.id === shown.tabStopCommandId,
+                            ),
+                      ),
+                      h.div
+                        .key("empty")
+                        .class("lf-rows-empty")
+                        .attr("role", "option")
+                        .attr("aria-disabled", "true")
+                        .attr("hidden", shown.shown !== 0 ? "" : undefined)
+                        .children("No matching commands."),
+                    ]),
+              }),
             ),
-            searchFieldView(h, SEARCH, {
-              value: model.query,
-              input: (field) =>
-                field
-                  .ref(SearchRef)
-                  .attrs({
-                    role: "combobox",
-                    "aria-autocomplete": "list",
-                    "aria-expanded": "true",
-                    "aria-haspopup": "listbox",
-                  })
-                  .value(model.query)
-                  .on("input", ({ value: query }) =>
-                    CommandReferenceMessage.Searched({ query }),
-                  )
-                  // ↑, ↓ and Enter choose and press a command while the words show one;
-                  // otherwise they move the caret, as in any field. Enter presses only
-                  // as it goes down, so an Enter held from the control that opened the
-                  // reference runs nothing as it repeats; the arrows repeat.
-                  .on(
-                    "keydown",
-                    (key) => {
-                      if (!anyShown) return undefined;
-                      const step = stepOf(key);
-                      if (step)
-                        return CommandReferenceMessage.Stepped({ step, from: null });
-                      return key.key === "Enter" && unmodified(key) && !key.repeat
-                        ? CommandReferenceMessage.PressedCommand({ id: null })
-                        : undefined;
-                    },
-                    { preventDefault: true },
-                  )
-                  .onMount(WireSearch({ selected: shown.selectedCommandId })),
-              onClear: CommandReferenceMessage.ClearedSearch(),
-            }),
-            h.div
-              .class("lf-command-reference-meta")
-              .attr("aria-live", "polite")
-              .children(shown.metadata),
-            // The results scroll under their group headings, a reading region of their
-            // own, which takes a Tab stop where it has something out of sight.
-            ReadingRegions(h, {
-              view: (regions) =>
-                regions
-                  .region(h.div, { name: "command-reference" })
-                  .ref(ResultsRef)
-                  .attr("id", "lf-command-reference-results")
-                  .class("lf-command-reference-results lf-rows-group")
-                  .attr("role", "listbox")
-                  .attr("aria-label", "Command reference")
-                  .onMount(
-                    PlaceWalk({
-                      ids: shown.visibleCommands.map(({ id }) => id),
-                      chosen: shown.selectedCommandId,
-                      walked: model.walked,
-                    }),
-                  )
-                  .children([
-                    ...shown.rows.map((item) =>
-                      item.kind === "heading"
-                        ? HeadingView(h, item)
-                        : h.lazy(
-                            EntryView,
-                            item.entry,
-                            item.promoted,
-                            item.entry.id === shown.selectedCommandId,
-                            item.entry.id === shown.tabStopCommandId,
-                          ),
-                    ),
-                    h.div
-                      .key("empty")
-                      .class("lf-rows-empty")
-                      .attr("role", "option")
-                      .attr("aria-disabled", "true")
-                      .attr("hidden", shown.shown !== 0 ? "" : undefined)
-                      .children("No matching commands."),
-                  ]),
-            }),
-          ),
         )
     );
   },

@@ -4100,6 +4100,53 @@ test("a seat whose element a script takes out of the document holds nothing and 
   }
 });
 
+test("a pending task that lands in the turn a script takes its widget away reports its work given up", async () => {
+  const deferred = Promise.withResolvers();
+  const Start = UiSchema.TaggedEnum({ Pressed: {} });
+  const StartTask = Mount.make("StartTask", {}, (el) =>
+    Effect.sync(() => {
+      el.dispatchEvent(new PendingTaskEvent(deferred.promise));
+      return Component.noop;
+    }),
+  );
+  const Tasked = Html.component({
+    name: "TaskOnPress",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Boolean,
+    message: Start,
+  }).make({
+    init: () => false,
+    update: { Pressed: () => true },
+    view: (h, started) =>
+      h.div.children(
+        h.button.on("click", Start.Pressed()).children("Go"),
+        started ? h.span.onMount(StartTask()).children("working") : null,
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Tasked);
+  /** @type {string[]} */
+  const phases = [];
+  const stop = observePreparations((phase) => phases.push(phase));
+  const mountedTree = mountMarkup(`<${tag} id="tasked-${tags}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {Element} */ (mountedTree.host.querySelector(tag));
+    phases.length = 0;
+    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    await settled();
+    assert.deepEqual(phases, ["begin"]);
+
+    deferred.resolve(undefined);
+    el.remove();
+    await settled();
+    assert.deepEqual(phases, ["begin", "cancel"]);
+  } finally {
+    stop();
+    mountedTree.close();
+  }
+});
+
 test("a revision that redraws a data-bound widget as another tag at its id holds the data version until the new widget has drawn", async () => {
   const holding = createStateAtom(false);
   const inputs = {

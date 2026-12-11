@@ -138,14 +138,10 @@ import {
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
 
-const SeatBoxPhaseSchema = Schema.Literals(["loading", "settled", "failed"]);
 
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
-// Keyed by a DOM `PendingTaskEvent`'s promise or a `HoldPresentation`'s id.
-
-
-
+// Keyed by a DOM `PendingTaskEvent`'s promise.
 
 
 
@@ -597,6 +593,7 @@ function projectDrawn(
 
 
 
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -628,8 +625,8 @@ const seatKey = (node               , drawing               )          => {
 
 // What a seat owes the page's presentation lives for the seat's life, across the
 // nodes its widget's element is drawn as. Its region stands from the seat's first
-// draw and holds one ticket while any claim on it is outstanding, or until the seat
-// first says what it owes, and while the element stands in the document.
+// draw and holds one ticket while any claim on it is outstanding, the seat's start
+// among them, and while the element stands in the document.
 const makeSeatLayer = ({ region: named, ...identity }         ) => {
   let bound                     = null;
   const regionName = named ?? `seat:${identity.tag}:${++seatRegions}`;
@@ -641,11 +638,9 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
       const leaveData = hasInputs ? joinDataDelivery(regionName) : null;
       const claims = new Set      ();
       let connected = true;
-      let beginning = true;
       let ticket                            = null;
       const sync = () => {
-        const owes =
-          connected && (beginning || [...claims].some(({ claim }) => claim.ticket));
+        const owes = connected && [...claims].some(({ claim }) => claim.ticket);
         if (owes) ticket ??= region.present();
         else {
           ticket?.resolve(undefined);
@@ -665,23 +660,20 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
         held.arrival?.resolve();
         held.arrival = null;
       };
-      sync();
+      const claim = (claim           )               => {
+        const held       = { claim, hold: null, arrival: null };
+        claims.add(held);
+        if (connected) resume(held);
+        sync();
+        return (phase = bound?.host.isConnected ? "settle" : "cancel") => {
+          if (!claims.delete(held)) return;
+          pause(held, phase);
+          sync();
+        };
+      };
       const service                  = {
-        claim: (claim) => {
-          const held       = { claim, hold: null, arrival: null };
-          claims.add(held);
-          if (connected) resume(held);
-          sync();
-          return (phase = bound?.host.isConnected ? "settle" : "cancel") => {
-            if (!claims.delete(held)) return;
-            pause(held, phase);
-            sync();
-          };
-        },
-        begin: () => {
-          beginning = false;
-          sync();
-        },
+        claim,
+        begin: claim({ ticket: true }),
         connect: (now) => {
           if (now === connected) return;
           connected = now;
@@ -925,8 +917,10 @@ const SeatHostMount = Mount.makeStream(
           if (disposed || tasks.has(complete)) return;
           tasks.set(complete, seatHost.claim({ ticket: true, render: true }));
           const startedExt = currentExt;
+          // A task that lands after a page script took the element away gave
+          // nothing to the page, as the claim's own release tells.
           const settle = () => {
-            tasks.get(complete)?.("settle");
+            tasks.get(complete)?.();
             tasks.delete(complete);
           };
           Promise.resolve(complete).then(settle, (reason         ) => {
@@ -974,7 +968,11 @@ const SeatHostMount = Mount.makeStream(
             seatHost.connect(activeHost.isConnected);
             const stopOwner = watchOwner(activeHost, {
               connect: () => seatHost.connect(true),
-              disconnect: () => seatHost.connect(false),
+              // The renderer letting the element go ends this Mount, not the seat's
+              // claims, which carry on to the node that replaces it.
+              disconnect: () => {
+                if (!disposed) seatHost.connect(false);
+              },
             });
             const early = earlyPendingTasks.get(activeHost);
             if (early) {

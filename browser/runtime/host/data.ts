@@ -45,7 +45,7 @@ const NOTHING: Supplied = Object.freeze({ ok: true, snapshot: null });
 // The regions that hold the data version until they have drawn a delivery, one entry
 // for each registration, so one that retires as another of the same region joins
 // leaves the other standing.
-const joined = new Set<{ readonly regions: readonly string[] }>();
+const joined = new Set<readonly string[]>();
 // Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
 // and `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
@@ -58,10 +58,9 @@ export function acceptData(
 }
 
 export function joinDataDelivery(...regions: string[]) {
-  const registration = { regions };
-  joined.add(registration);
+  joined.add(regions);
   return () => {
-    joined.delete(registration);
+    joined.delete(regions);
   };
 }
 
@@ -70,7 +69,7 @@ export async function notifyDataSubscribers() {
   const version = snapshot.version;
   deliveredData.set(snapshot);
   await whenApplicationRegionsPresented(
-    [...joined].flatMap(({ regions }) => regions),
+    [...joined].flat(),
     () => runtime.data.version === version,
   );
   if (version !== null && runtime.data.version === version)

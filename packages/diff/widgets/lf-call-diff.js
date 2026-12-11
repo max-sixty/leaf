@@ -31,8 +31,8 @@
  * the row itself rather than its location link (effect-widget.js), and a folded
  * destination opens to show it, since the user's place outweighs a fold made before
  * the row arrived. A row moved without focus leaves its destination's fold as it was.
- * The frame names where the value it draws came from (`DrawnData`), so Leaf stamps
- * the rows' datum marks with that value's snapshot as they are drawn. */
+ * Each row draws its datum marks with the origin of the reading it shows
+ * (`datumMarks`), so a comment on it names that value's snapshot. */
 import {
   Command,
   Effect,
@@ -47,8 +47,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
+  datumMarks,
   defineWidget,
-  DrawnData,
+  InputReading,
   Navigate,
   asReadingRegion,
   widgetProps,
@@ -167,8 +168,7 @@ function labelOf(record            ) {
   return `${record.status} call ${record.label}${location}`;
 }
 
-// The CallDiff document, compared by identity: Leaf names the snapshot that supplied
-// a drawing by the value object it set.
+// The CallDiff document, compared by identity.
 const Document = strictRef(
   (value         )                        =>
     typeof value === "object" && value !== null,
@@ -176,7 +176,7 @@ const Document = strictRef(
 
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
-  value: Schema.optional(Schema.NullOr(Document)),
+  value: Schema.optional(InputReading              ()),
 });
 
 const CallDiffModel = Schema.Struct({
@@ -291,8 +291,9 @@ export const CallDiff = Html.component({
   init: () => ({ expand: false }),
   update: {
     ClickedToggleAll: ($) =>
-      $.run(ToggleAllGroups.make({ keys: groupKeys($.props.value) })),
-    ToggledGroup: ($) => $.run(ReadExpand.make({ keys: groupKeys($.props.value) })),
+      $.run(ToggleAllGroups.make({ keys: groupKeys($.props.value?.value) })),
+    ToggledGroup: ($) =>
+      $.run(ReadExpand.make({ keys: groupKeys($.props.value?.value) })),
     SyncedExpand: ($, { expand }) =>
       $.model.expand === expand ? $ : $.evolve({ expand }),
     Folded: ($, { open }) =>
@@ -315,17 +316,14 @@ export const CallDiff = Html.component({
       ),
   },
   view: (h, model) => {
-    const value = h.props.value ?? null;
-    const frame = h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }));
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
+    const frame = h.div.attr("data-lf-gen", "1").style({ display: "contents" });
     if (!value)
       return frame.children(
         h.div
           .class("lf-call-line lf-call-missing")
-          .attr("data-lf-datum", "unavailable")
-          .attr("data-lf-datum-label", "Call-diff data unavailable")
+          .attrs(datumMarks("unavailable", null, { label: "Call-diff data unavailable" }))
           .children("Waiting for call-diff data."),
       );
 
@@ -357,13 +355,14 @@ export const CallDiff = Html.component({
         .children(location.text);
     };
     // A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data").
-    const marks = (record            )                         => ({
+    const marks = (record            ) => ({
       "data-lf-status": record.status,
       ...(record.root && { "data-lf-root": "" }),
       ...(record.meta && { "data-lf-meta": "" }),
-      "data-lf-datum": record.key,
-      "data-lf-datum-label": labelOf(record),
-      "data-lf-origin-path": JSON.stringify(record.originPath),
+      ...datumMarks(record.key, origin, {
+        label: labelOf(record),
+        place: record.originPath,
+      }),
     });
     const words = (record            , count                = null) => [
       h.span

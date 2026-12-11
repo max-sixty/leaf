@@ -192,7 +192,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     }
     module = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Feed = Html.component({
   name: 'Feed',
@@ -203,17 +203,16 @@ const Feed = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const rows = value?.rows ?? [];
     return h.div
       .style({ display: 'contents' })
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
       .children(
         ...rows.map((row) =>
           h.p
             .key(`${row.id}-${row.updated}`)
-            .attr('data-lf-datum', `${row.id}-${row.updated}`)
-            .attr('data-lf-identity', row.id)
+            .attrs(datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }))
             .children(`${row.label} ${row.updated}`),
         ),
       );
@@ -480,7 +479,7 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
@@ -518,14 +517,10 @@ const Derived = Html.component({
       .style({ display: 'contents' })
       .onMount(DerivedHost())
       .children(
-        h.span
-          .key('data')
-          .attr('hidden', '')
-          .onMount(DrawnData({ origin: null, marked: JSON.stringify(model.rows) })),
         ...model.rows.map(({ key, value }) =>
           h.p
             .key(key)
-            .attr('data-lf-datum', key)
+            .attrs(datumMarks(key, null))
             .children(
               value,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),

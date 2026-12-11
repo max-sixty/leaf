@@ -1,29 +1,18 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-
-const Worktree = Schema.Struct({
-  branch: Schema.String,
-  base: Schema.String,
-  head: Schema.String,
-  ahead: Schema.Number,
-  behind: Schema.Number,
-  additions: Schema.Number,
-  deletions: Schema.Number,
-  commits: Schema.Number,
-  tests: Schema.String,
-  observedAt: Schema.String,
-  files: Schema.optional(Schema.String),
-  diff: Schema.optional(Schema.String),
-});
-const Snapshot = Schema.NullOr(Schema.Record(Schema.String, Worktree));
+import {
+  datumMarks,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const TestTree = Html.component({
   name: "TestTree",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Snapshot),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -32,15 +21,17 @@ const TestTree = Html.component({
   update: {},
   view: (h) => {
     const id = h.props.id ?? "";
-    const view = h.props.value ?? null;
+    const view = h.props.value?.value ?? null;
     const present = Boolean(view && id && Object.hasOwn(view, id));
     const record = present ? view[id] : null;
     return h.details
       .class("atlas-tree")
-      .attr("data-lf-datum", id)
-      .attr("data-lf-identity", present ? id : undefined)
-      .attr("data-lf-origin-path", present ? JSON.stringify([id]) : undefined)
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
+      .attrs(
+        datumMarks(id, h.props.value?.origin ?? null, {
+          identity: present ? id : undefined,
+          place: present ? [id] : undefined,
+        }),
+      )
       .children(
         h.summary.children("Worktree evidence"),
         record

@@ -176,7 +176,7 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     widget = page.locator("#reviewed-pr")
     card = widget.locator("article.pr-brief")
 
-    expect(card).to_have_attribute("data-lf-projection", "reviewed-pr")
+    expect(card).to_have_attribute("data-lf-projection", "")
     expect(card).to_have_attribute("data-lf-datum", "acme/leaf#1842")
     expect(card).to_contain_text("acme/leaf · PR #1842")
     expect(card).to_contain_text("Preserve request identity through retries")

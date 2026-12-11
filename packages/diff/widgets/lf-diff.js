@@ -124,9 +124,9 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   Contribute,
+  datumMarks,
   declare,
   defineWidget,
-  DrawnData,
   drawSource,
   HoldPresentation,
   Kept,
@@ -134,7 +134,9 @@ import {
   SourceNodes,
   WidgetOutput,
   asReadingRegion,
+  InputReading,
   widgetProps,
+
 
 
 
@@ -210,7 +212,9 @@ import { markSyntax, pierre } from "./pierre.js";
 
 
 
-/** A source's files, or the error that refused the whole source. */
+/** A source's files, or the error that refused the whole source, and where the texts
+ *  they were parsed from came from. */
+
 
 
 
@@ -327,15 +331,28 @@ const parses = new Map                                                          
 
 
 
-/** The source the props hold: two compared texts while both stand, else `value`. */
+/** Where the texts of a source came from: a patch's, or each compared text's. A removed
+ *  line shows the earlier text, so it names `before` where two texts are compared. */
+
+
+/** The source the props hold: two compared texts while both stand, else `value`, and
+ *  where its texts came from. */
 function sourceOf({ value, beforeText, afterText }             ) {
-  if (beforeText != null && afterText != null)
+  if (beforeText?.value != null && afterText?.value != null)
     return {
-      key: afterText,
-      before: beforeText,
-      source: { before: beforeText, after: afterText },
+      key: afterText.value,
+      before: beforeText.value,
+      source: { before: beforeText.value, after: afterText.value },
+      origins: { before: beforeText.origin, after: afterText.origin },
     };
-  return value == null ? null : { key: value, before: undefined, source: value };
+  return value?.value == null
+    ? null
+    : {
+        key: value.value,
+        before: undefined,
+        source: value.value,
+        origins: { before: null, after: value.origin },
+      };
 }
 
 /** The files of the source the props hold, or null while there is none. */
@@ -347,11 +364,12 @@ function recordsOf(props             )                 {
   if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
   let records         ;
   try {
-    records = { files: sourceFiles(held.source) };
+    records = { files: sourceFiles(held.source), origins: held.origins };
   } catch (error) {
     records = {
       error,
       text: typeof held.source === "string" ? held.source : null,
+      origins: held.origins,
     };
   }
   if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
@@ -873,6 +891,8 @@ export function expansionForLine(
 
 
 
+
+
 const OPTIONS                                     = Object.freeze({
   diffStyle: "unified",
   diffIndicators: "classic",
@@ -1106,13 +1126,10 @@ async function renderFile(
 
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
-const UnifiedDiff = Schema.declare(
-  (value)                           => typeof value === "string" || isObject(value),
-);
-const TextDocument = Schema.declare(
-  (value)                            => typeof value === "string" || isObject(value),
-);
 const RenderingSchema = strictRef((value)                     => isObject(value));
+// Origins compared as themselves: a source's parse keeps one (`recordsOf`).
+const OriginsSchema = strictRef((value)                   => isObject(value));
+const NO_ORIGINS          = Object.freeze({ before: null, after: null });
 // An authored note's address, its `SourceElement`, and its index in `props.children`.
 const Note = Schema.Struct({
   place: Schema.Number,
@@ -1135,9 +1152,9 @@ const DiffProps = Schema.Struct({
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
   notes: Schema.Array(Note),
-  value: Schema.optional(Schema.NullOr(UnifiedDiff)),
-  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+  value: Schema.optional(InputReading                 ()),
+  beforeText: Schema.optional(InputReading                  ()),
+  afterText: Schema.optional(InputReading                  ()),
 });
 
 
@@ -2166,15 +2183,6 @@ const Present = Mount.makeStream(
 // The view
 // ---------------------------------------------------------------------------
 
-// The marks that make a drawn file row or line a datum on a Leaf page
-// (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). A manifest names the field each datum came
-// from; a patch text's datums take the whole delivery's origin.
-const marks = (key        , label        , origin               )             => ({
-  "data-lf-datum": key,
-  "data-lf-datum-label": label,
-  ...(origin !== null && { "data-lf-origin-path": origin }),
-});
-
 // A path separates ancestors, the immediate parent, and the basename. A narrow row
 // elides ancestors first so repeated basenames keep their distinguishing parent; a
 // rename shares the space between both basenames before folders (styles/diff-drawn.css).
@@ -2250,13 +2258,15 @@ function gutter(h   , row         , coordinate                , opener         )
     .children(cells);
 }
 
-// A source line's row: its numbers, and the line Pierre highlighted, which is the datum.
+// A source line's row: its numbers, and the line Pierre highlighted, which is the datum,
+// drawn from the text `origin` names, at the manifest's file `patch` where there is one.
 function lineRow(
   h   ,
   row         ,
   path        ,
   opener         ,
-  origin               ,
+  patch               ,
+  origin                   ,
 ) {
   const coordinate                 = {
     path,
@@ -2275,7 +2285,10 @@ function lineRow(
         .attrs({
           ...row.attrs,
           "data-lf-line": row.key,
-          ...marks(row.key, lineLabel(coordinate), origin),
+          ...datumMarks(row.key, origin, {
+            label: lineLabel(coordinate),
+            place: patch === null ? undefined : ["files", patch, "patch"],
+          }),
           ...(row.head && { "data-lf-hunk-head": "" }),
         })
         .prop("innerHTML", row.html),
@@ -2403,7 +2416,8 @@ function fileRows(
   rendering           ,
   path        ,
   opener         ,
-  origin               ,
+  patch               ,
+  origins         ,
   seats        ,
   notes        ,
   children                                   ,
@@ -2422,7 +2436,14 @@ function fileRows(
       ];
     const seat = seated.has(row.key);
     return [
-      h.lazy(lineRow, row, path, opener, origin),
+      h.lazy(
+        lineRow,
+        row,
+        path,
+        opener,
+        patch,
+        row.side === "old" && origins.before ? origins.before : origins.after,
+      ),
       ...(under.get(row.key) ?? []).map(([place = ""]) => {
         const node = noteNodeAt(children, Number(place));
         return node ? noteOutlet(h, node) : null;
@@ -2484,6 +2505,8 @@ function fileEntry(h   , props           ) {
     source,
     index,
     rendering,
+    origins,
+    rowOrigins,
     error,
     openAtFirst,
     filtered,
@@ -2499,11 +2522,10 @@ function fileEntry(h   , props           ) {
   const { path } = source;
   const summary              = "file" in source ? source.file.record : { path };
   const verified = error === null;
-  const head = marks(
-    fileKey(path),
-    fileLabel({ path }),
-    manifest ? JSON.stringify(["files", index, "path"]) : null,
-  );
+  const head = datumMarks(fileKey(path), origins.after, {
+    label: fileLabel({ path }),
+    place: manifest ? ["files", index, "path"] : undefined,
+  });
   const fileSeat = fileKey(path);
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;
@@ -2548,7 +2570,8 @@ function fileEntry(h   , props           ) {
                   rendering,
                   path,
                   opener,
-                  manifest ? JSON.stringify(["files", index, "patch"]) : null,
+                  manifest ? index : null,
+                  rowOrigins,
                   lineSeats,
                   lineNotes,
                   children,
@@ -2733,6 +2756,13 @@ function files(
         source: entry.source,
         index: entry.index,
         rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
+        origins: derived.records?.origins ?? NO_ORIGINS,
+        // Rows of an earlier parse, which stand while the current one draws, name the
+        // texts they were drawn from.
+        rowOrigins:
+          (entry.current ? null : entry.rendering?.origins) ??
+          derived.records?.origins ??
+          NO_ORIGINS,
         error: entry.error,
         openAtFirst: entry.openAtFirst,
         filtered: entry.filtered,
@@ -2767,6 +2797,8 @@ const FileProps = Schema.Struct({
   source: Schema.declare((value)                      => isObject(value)),
   index: Schema.Number,
   rendering: Schema.NullOr(RenderingSchema),
+  origins: OriginsSchema,
+  rowOrigins: OriginsSchema,
   error: Schema.NullOr(Schema.String),
   openAtFirst: Schema.Boolean,
   filtered: Schema.Boolean,
@@ -3054,8 +3086,6 @@ function view(h   , props           , model           ) {
             derived.tools ? tools(h, derived, model.query) : null,
             files(h, props, model, derived, places),
           );
-  const held = sourceOf(props);
-  const compared = held !== null && held.before !== undefined;
   return h.div
     .attr("data-lf-gen", "1")
     .style({ display: "contents" })
@@ -3084,27 +3114,6 @@ function view(h   , props           , model           ) {
               }),
             )
             .children(
-              // The datums name the value they were drawn from, once every wanted
-              // file is drawn from its current parse (`marked`), so Leaf stamps the
-              // marks with the value they show.
-              h.span
-                .key("data")
-                .attr("hidden", "")
-                .onMount(
-                  DrawnData({
-                    origin:
-                      (compared ? props.origins?.afterText : props.origins?.value) ??
-                      null,
-                    marked: derived.settled
-                      ? joined(
-                          derived.entries.map(
-                            ({ path, source, current, expandedKey: expKey }) =>
-                              `${path}\t${current && "serial" in source ? `${source.serial}\t${expKey}` : ""}`,
-                          ),
-                        )
-                      : null,
-                  }),
-                ),
               places
                 .filter((place) => place.path === null)
                 .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
@@ -3125,6 +3134,7 @@ const renderOne = (
   overflow          ,
   expanded               ,
   expKey        ,
+  origins         ,
 ) =>
   Subscription.make(
     `render:${source.path}:${overflow}:${source.serial}:${expKey}`,
@@ -3135,7 +3145,10 @@ const renderOne = (
       }).pipe(
         Effect.match({
           onSuccess: (rendering) =>
-            DiffMessage.RenderedFile({ path: source.path, rendering }),
+            DiffMessage.RenderedFile({
+              path: source.path,
+              rendering: { ...rendering, origins },
+            }),
           onFailure: (error) =>
             DiffMessage.FailedRenderFile({
               path: source.path,
@@ -3291,12 +3304,13 @@ export const Diff = Html.component({
   },
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
+    const origins = derived.records?.origins;
     return [
       ...retainThreadExpansions($.props, $.model, derived),
       ...derived.entries.flatMap(
         ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
-          "file" in source && wanted && !current
-            ? [renderOne(source, overflow, expanded, expKey)]
+          "file" in source && wanted && !current && origins
+            ? [renderOne(source, overflow, expanded, expKey, origins)]
             : [],
       ),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),
@@ -3551,9 +3565,9 @@ const authoredNotesOf = (
 
 const DiffHostProps = Schema.Struct({
   ...widgetProps,
-  value: Schema.optional(Schema.NullOr(UnifiedDiff)),
-  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+  value: Schema.optional(InputReading                 ()),
+  beforeText: Schema.optional(InputReading                  ()),
+  afterText: Schema.optional(InputReading                  ()),
 });
 
 const DiffHost = Html.component({

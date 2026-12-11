@@ -18,8 +18,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  DrawnData,
   Kept,
+  datumMarks,
   defineWidget,
   drawSource,
   widgetProps,
@@ -151,8 +151,9 @@ const Shards = Html.component({
     },
   },
   view: (h, model) => {
-    const readings = h.props.metrics;
-    const log = h.props.log;
+    const readings = h.props.metrics?.value ?? null;
+    const origin = h.props.metrics?.origin ?? null;
+    const log = h.props.log?.value ?? null;
     const notes = new Map(
       (h.props.children ?? [])
         .filter((c) => typeof c !== "string" && c.attrs["data-after"])
@@ -191,7 +192,7 @@ const Shards = Html.component({
     SHARDS.forEach((s, k) => {
       const note = notes.get(s);
       rows.push(
-        shardRow(h, { s, k, readings, lag, idx, log, start, span, note, model }),
+        shardRow(h, { s, k, readings, origin, lag, idx, log, start, span, note, model }),
       );
       if (note)
         rows.push(
@@ -208,10 +209,6 @@ const Shards = Html.component({
       .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })
       .onMount(Pointer({}))
       .children(
-        h.span
-          .key("drawn")
-          .attr("hidden", "")
-          .onMount(DrawnData({ origin: h.props.origins?.metrics ?? null })),
         head,
         rows,
         axis(h, lag),
@@ -229,7 +226,10 @@ function nowHead(h, readings, at) {
     .children(clock(lag.at - (lag.n - 1 - i) * LAG_STEP * 1000));
 }
 
-function shardRow(h, { s, k, readings, lag, idx, log, start, span, note, model }) {
+function shardRow(
+  h,
+  { s, k, readings, origin, lag, idx, log, start, span, note, model },
+) {
   const m = readings.metrics;
   const disk = m[`shard_disk.${s}`];
   const dv = disk?.value;
@@ -257,9 +257,7 @@ function shardRow(h, { s, k, readings, lag, idx, log, start, span, note, model }
     .class(cls.join(" "))
     .attr("id", datum)
     .attr("role", "row")
-    .attr("data-lf-datum", datum)
-    .attr("data-lf-identity", datum)
-    .attr("data-lf-datum-label", `Shard ${s}`)
+    .attrs(datumMarks(datum, origin, { identity: datum, label: `Shard ${s}` }))
     .children(
       h.span.class("sid").attr("role", "rowheader").children(s),
       h.span

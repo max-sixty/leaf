@@ -21,9 +21,10 @@
      by the child's `onFailure`, tries the widget again under a new key once what it
      would draw changes. A failed input gives the widget no value, so it stays drawn,
      with what the user did in it, and shows no old value as current, and the page says
-     once why the input failed (`inputFailure`). Beside each input's value under its
-     property, the widget gets where the value came from under `origins`, which it
-     gives `DrawnData` with the data it draws from that value (effect-widget.js).
+     once why the input failed (`inputFailure`). Under each input's property the
+     widget gets the input's reading (host/data.js, `InputReading`): its value and
+     where the value came from, which the widget draws on the data it draws from that
+     value (`datumMarks`, records/projection/data.js).
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
@@ -56,6 +57,7 @@ import type { View } from "effect/ui";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { PresentationTicket } from "../base/presentation.js";
+import { immutable } from "../base/snapshot.js";
 import { holdRendering, type PreparationPhase } from "../base/rendering.js";
 import { readAtom } from "../base/state-atom.js";
 import { isWidgetHost, MESSAGE_BODY } from "../base/ui-marks.js";
@@ -107,6 +109,7 @@ import {
   unitOriginsAtom,
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
+import { WidgetProjection } from "./app-services.js";
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
@@ -147,10 +150,11 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import { widgetStateWith } from "../state/widget-reading.js";
-import type { DataOrigin, WidgetState } from "../../types/domain.js";
+import type { WidgetState } from "../../types/domain.js";
 import {
   awaitsDataAttrs,
   joinDataDelivery,
+  NO_READING,
   seatInput,
   type InputReading,
 } from "./data.js";
@@ -229,9 +233,9 @@ type DerivedExternal = Readonly<{
   recorded: Readonly<Record<string, string | undefined>> | null;
   settlement: string | null;
   activeView: string | null | undefined;
+  // Each input's reading, its value and where the value came from, under its property,
+  // and the authored body's words under `value` where no input supplies it.
   inputProps: Readonly<Record<string, unknown>>;
-  // Where each input's value came from, under its property (`DataOrigin`).
-  dataOrigins: Readonly<Record<string, DataOrigin | null>>;
   inputFailed: boolean;
   waitingData: boolean;
   quietWords: string;
@@ -344,7 +348,18 @@ const seatExternalAtom = Atom.family(
     const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
     const decl = registry[tag];
     const scopeKey = scopeKeyOf(scope);
+    // The value the element's authored body holds, under `value` while no input
+    // supplies it: the reading of an input declared there, as words no source supplied,
+    // with no origin, and otherwise the words alone.
     const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
+    const authoredData =
+      dataBody === null
+        ? null
+        : Object.values<InputDeclaration>(decl?.inputs ?? {}).some(
+              ({ property }) => property === "value",
+            )
+          ? immutable({ value: dataBody, origin: null })
+          : dataBody;
 
     // Structural equality keeps the reference `Seat` holds as its current snapshot when a
     // recomputation changes nothing, so `externalChanged()` reports only a real change.
@@ -364,7 +379,6 @@ const seatExternalAtom = Atom.family(
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps: Record<string, unknown> = {};
-      const dataOrigins: Record<string, DataOrigin | null> = {};
       let inputFailed = false;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
@@ -375,13 +389,10 @@ const seatExternalAtom = Atom.family(
           inputFailed = true;
           get(inputFailure(describeFailure(Cause.squash(read.cause))));
         }
-        const reading = AsyncResult.isSuccess(read) ? read.value : null;
-        const value = reading ? reading.value : null;
-        inputProps[entry.property] = value;
-        dataOrigins[entry.property] = value === null ? null : (reading?.origin ?? null);
+        inputProps[entry.property] = AsyncResult.isSuccess(read) ? read.value : NO_READING;
       }
-      if (dataBody !== null && inputProps.value === undefined)
-        inputProps.value = dataBody;
+      if (authoredData !== null && inputProps.value === undefined)
+        inputProps.value = authoredData;
 
       const origins =
         id && (decl?.verbs || decl?.owners?.length)
@@ -401,7 +412,6 @@ const seatExternalAtom = Atom.family(
         settlement,
         activeView,
         inputProps: Object.freeze(inputProps),
-        dataOrigins: Object.freeze(dataOrigins),
         inputFailed,
         waitingData,
         quietWords,
@@ -787,9 +797,10 @@ const seatElementFor = (tag: string) => {
 // Post-commit mount on `<tag>` holding what Leaf registers on the widget's element for
 // as long as it stands: the seat its `pending-task`s, `failSoft` calls and replays
 // reach, its output producer, the element Leaf's services act on, whether the element
-// stands in the document, and its notice of a first draw. What the seat owes the page's
-// presentation (`makeSeatLayer`, `SeatInner`) and its report of a failure (`SeatRoot`)
-// are the seat's own.
+// stands in the document, the watch on its data that tells readers it changed
+// (records/projection/data.js, `watchData`), and its notice of a first draw. What the
+// seat owes the page's presentation (`makeSeatLayer`, `SeatInner`) and its report of a
+// failure (`SeatRoot`) are the seat's own.
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
   {
@@ -804,6 +815,8 @@ const SeatHostMount = Mount.makeStream(
     Stream.callback<typeof SeatMsg.Type, never, SeatHost>((queue) =>
       Effect.gen(function* () {
         const seatHost = yield* SeatHost;
+        // A story draws a widget with no page to present its data to.
+        const projection = yield* Effect.serviceOption(WidgetProjection);
         const activeHost = hostNode as Element;
         const emit = (msg: typeof SeatMsg.Type) => Queue.offerUnsafe(queue, msg);
         let currentExt = initial.ext;
@@ -892,6 +905,11 @@ const SeatHostMount = Mount.makeStream(
               );
             }
             const detach = seatHost.attach({ host: activeHost, publishOutputs });
+            // Readers of the widget's data hear each change to it while it stands.
+            const unwatch =
+              decl?.inputs && Option.isSome(projection)
+                ? projection.value.watchData(activeHost)
+                : null;
             // The seat holds its claims while the element stands in the document, and
             // takes them up again, in the task that brings it back, once it returns.
             seatHost.connect(activeHost.isConnected);
@@ -908,11 +926,12 @@ const SeatHostMount = Mount.makeStream(
               earlyPendingTasks.delete(activeHost);
               for (const complete of early) holdPendingTask(complete);
             }
-            return { detach, unplaceFailure, stopOwner };
+            return { detach, unwatch, unplaceFailure, stopOwner };
           }),
-          ({ detach, unplaceFailure, stopOwner }) =>
+          ({ detach, unwatch, unplaceFailure, stopOwner }) =>
             Effect.sync(() => {
               disposed = true;
+              unwatch?.();
               unplaceFailure();
               detach();
               liveSeats.delete(activeHost);
@@ -1194,7 +1213,6 @@ const widgetPropsOf = (
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-  ...(Object.keys(ext.dataOrigins).length > 0 && { origins: ext.dataOrigins }),
   ...ext.inputProps,
 });
 

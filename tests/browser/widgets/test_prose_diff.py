@@ -412,10 +412,9 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         )
 
 
-def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):
-    """A card takes inputs of its own, so a report of the diff's text reaching the
-    card's seat would fail it: the diff draws, names its text, and the card stays
-    whole."""
+def test_a_diff_on_a_card_draws_and_leaves_the_card_whole(browser, serve):
+    """A card takes inputs of its own, and the diff drawn inside it is a data widget of
+    its own: the diff draws its texts, and the card stays whole."""
     url = serve(
         leaf_page(
             "Prose diff on a card",
@@ -435,7 +434,6 @@ def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, se
     page = open_page(browser, url)
     diff = page.locator("#card-diff")
     expect(diff.locator("ins")).to_have_text(["After text."])
-    expect(diff).to_have_attribute("data-lf-source", "card-after")
     expect(page.locator("#review-card")).not_to_have_attribute("data-lf-failed", "")
     expect(page.locator("#review-card .lf-error")).to_have_count(0)
 

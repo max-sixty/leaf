@@ -46,7 +46,7 @@ const props = {
   host: document.createElement("lf-diff"),
   commentable: true,
   notes: [],
-  value: patch("a.py") + patch("b.py"),
+  value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -249,7 +249,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
         .resolve(Announce, Component.noop);
       assert.equal(s.model.step, null);
     },
-    { collapsed: true, value: patch("a.py", 3) + patch("b.py", 3) },
+    { collapsed: true, value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null } },
   ));
 
 /** Let the Seat mount and Effect UI's draws and Mounts settle. */
@@ -262,7 +262,12 @@ const settled = async () => {
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
-    "lf-diff": { content: "data" },
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
     $modules: { "lf-diff": true },
   });
   const host = document.createElement("div");
@@ -494,6 +499,8 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     seats: "",
     lineNotes: "",
     footNotes: "",
+    origins: { before: null, after: null },
+    rowOrigins: { before: null, after: null },
   };
   // What the file's instance keeps between its draws (`View.LazyStore`).
   const store = { lazy: undefined };
@@ -637,11 +644,12 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
         ],
       });
     },
-    { value },
+    { value: { value, origin: null } },
   );
-  const scene = Scene.start(Diff, { ...props, value });
+  const reading = { value, origin: null };
+  const scene = Scene.start(Diff, { ...props, value: reading });
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
-  scene.props({ ...props, value, collapsed: true });
+  scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
 });
 

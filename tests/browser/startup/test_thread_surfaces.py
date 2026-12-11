@@ -85,7 +85,7 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -126,11 +126,10 @@ const TestSurface = Html.component({
       .style({ display: 'contents' })
       .onMount(SurfaceControl({}))
       .children(
-        h.span.key('data').attr('hidden', '').onMount(DrawnData({ origin: null })),
         ['first', 'second'].map((key) =>
           h.section
             .key(key)
-            .attr('data-lf-datum', key)
+            .attrs(datumMarks(key, null))
             .children(
               h.p.key('words').children(`${h.props.id ?? ''} ${key} datum`),
               model.seated
@@ -556,7 +555,7 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -593,14 +592,11 @@ const MoveSeat = Html.component({
   },
   view: (h, model) =>
     h.section
-      .attr('data-lf-datum', 'row')
+      .attrs(datumMarks('row', null))
       .style({ display: 'block', height: '360px', overflow: 'auto' })
       .onMount(MoveSeatControl({}))
       .children(
-        h.p
-          .key('label')
-          .onMount(DrawnData({ origin: null }))
-          .children('Source row'),
+        h.p.key('label').children('Source row'),
         h.button.key('open').class('open-compose').on('click', Message.Compose()).children('Comment'),
         ...(['a', 'b']).map((name) =>
           h.div

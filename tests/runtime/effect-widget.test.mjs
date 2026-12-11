@@ -26,6 +26,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
   HoldPresentation,
+  InputReading,
   Kept,
   MarkHost,
   RecordAction,
@@ -257,7 +258,7 @@ const Verdict = Html.component({
   name: "Verdict",
   props: Schema.Struct({
     ...widgetProps,
-    note: Schema.optional(Schema.String),
+    note: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Message,
@@ -278,7 +279,7 @@ const Verdict = Html.component({
       h.output.children(
         String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
       ),
-      h.span.class("note").children(h.props.note ?? ""),
+      h.span.class("note").children(h.props.note?.value ?? ""),
       h.button.on("click", Message.ClickedShip()).children("Ship"),
       h.props.children?.length ? drawAuthored(h, h.props.children) : null,
     ),
@@ -982,7 +983,7 @@ const Jotting = Html.component({
   name: "Jotting",
   props: Schema.Struct({
     ...widgetProps,
-    note: Schema.optional(Schema.String),
+    note: Schema.optional(InputReading()),
   }),
   model: Schema.String,
   message: JotMessage,
@@ -991,7 +992,7 @@ const Jotting = Html.component({
   update: { Jotted: (_$, { words }) => words },
   view: (h, model) =>
     h.div.children(
-      h.span.class("note").children(h.props.note ?? ""),
+      h.span.class("note").children(h.props.note?.value ?? ""),
       h.input
         .class("jot")
         .prop("value", model)
@@ -1086,7 +1087,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     name: "RecoveringMount",
     props: Schema.Struct({
       ...widgetProps,
-      note: Schema.optional(Schema.String),
+      note: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -1097,7 +1098,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     view: (h) =>
       h.output
         .onMount(Drop())
-        .children(h.reads.gone ? "none" : (h.props.note ?? "none")),
+        .children(h.reads.gone ? "none" : (h.props.note?.value ?? "none")),
   });
   const recTag = registerWidget(`lf-effect-${++tags}`, Recovering, READS_NOTE);
   const pid2 = `prod2-${tags}`;
@@ -1179,7 +1180,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
   // `drawing` says it is still drawing.
   const HeldNote = Html.component({
     name: "HeldNote",
-    props: Schema.Struct({ ...widgetProps, note: Schema.optional(Schema.String) }),
+    props: Schema.Struct({ ...widgetProps, note: Schema.optional(InputReading()) }),
     model: Schema.Null,
     message: Schema.Never,
     reads: { drawing: shared(drawing, "held-note-drawing") },
@@ -1188,7 +1189,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
     update: {},
     view: (h) =>
       h.div.children(
-        h.span.class("note").children(h.props.note ?? ""),
+        h.span.class("note").children(h.props.note?.value ?? ""),
         h.reads.drawing ? HoldPresentation(h, {}) : null,
       ),
   });
@@ -1248,14 +1249,14 @@ const Failing = Html.component({
   name: "Failing",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.div.onMount(Drawing({ value: h.props.value ?? "" })),
+  view: (h) => h.div.onMount(Drawing({ value: h.props.value?.value ?? "" })),
 });
 
 test("a failure its drawing reported goes with the next draw a set starts", async () => {
@@ -1343,7 +1344,7 @@ const Picky = Html.component({
   name: "Picky",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -1351,8 +1352,8 @@ const Picky = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    if (h.props.value === "bad") throw CANNOT_DRAW;
-    return h.output.children(h.props.value ?? "");
+    if (h.props.value?.value === "bad") throw CANNOT_DRAW;
+    return h.output.children(h.props.value?.value ?? "");
   },
 });
 
@@ -1411,7 +1412,7 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
 let drawn = 0;
 const Thrower = Html.component({
   name: "Thrower",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Unknown) }),
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -1419,7 +1420,7 @@ const Thrower = Html.component({
   update: {},
   view: (h) => {
     drawn += 1;
-    const value = h.props.value;
+    const value = h.props.value?.value;
     if (value && typeof value === "object") throw value;
     if (value === "null") throw null;
     throw new Error("cannot draw that");
@@ -1606,7 +1607,7 @@ test("a module that fails to load again as it failed before is told once for eac
 // while its value is "bad".
 const Marked = Html.component({
   name: "Marked",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -1617,9 +1618,9 @@ const Marked = Html.component({
       HoldPresentation(h, { key: "hold" }),
       MarkHost(h, {
         key: "host",
-        props: { attrs: h.props.value === "bad" ? { "data-custom": "1" } : {} },
+        props: { attrs: h.props.value?.value === "bad" ? { "data-custom": "1" } : {} },
       }),
-      h.output.children(h.props.value ?? ""),
+      h.output.children(h.props.value?.value ?? ""),
     ]),
 });
 
@@ -1686,7 +1687,7 @@ const Sayer = Html.component({
   name: "Sayer",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -1694,7 +1695,7 @@ const Sayer = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    if (h.props.value?.startsWith("bad")) throw new Error("cannot draw bad");
+    if (h.props.value?.value?.startsWith("bad")) throw new Error("cannot draw bad");
     return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
   },
 });
@@ -1768,7 +1769,7 @@ const Pinger = Html.component({
   name: "Pinger",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Number,
   message: PingMessage,
@@ -1780,7 +1781,7 @@ const Pinger = Html.component({
       $.set($.model + 1).emit(PingEvent["lf-pinged"]({ times: $.model + 1 })),
   },
   view: (h) => {
-    if (h.props.value === "bad") throw new Error("cannot ping bad");
+    if (h.props.value?.value === "bad") throw new Error("cannot ping bad");
     return h.button.on("click", PingMessage.Pressed()).children("Ping");
   },
 });
@@ -2173,12 +2174,12 @@ const Shelves = Html.component({
   name: "Shelves",
   props: Schema.Struct({
     ...widgetProps,
-    data: Schema.optional(Schema.Unknown),
+    data: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
   children: ({ props }) => {
-    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.data);
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.data?.value);
     return {
       items: Component.childMany(ShelfItem, {
         keys: state?.kept ? state.shelves.flat() : [],
@@ -2192,7 +2193,7 @@ const Shelves = Html.component({
   view: (h) => {
     const { shelves: lists, kept: isKept } =
       /** @type {{shelves: string[][], kept?: boolean}} */ (
-        h.props.data ?? { shelves: [] }
+        h.props.data?.value ?? { shelves: [] }
       );
     const items = (/** @type {string[]} */ list) =>
       isKept
@@ -2267,7 +2268,7 @@ test("a row a new state moves or removes lands the user on the row, never on a c
     name: "Acts",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2277,7 +2278,7 @@ test("a row a new state moves or removes lands the user on the row, never on a c
     view: (h) =>
       h.div.children(
         /** @type {{shelves: string[][]}} */ (
-          h.props.data ?? { shelves: [] }
+          h.props.data?.value ?? { shelves: [] }
         ).shelves.map((items, shelf) =>
           h.section.key(`shelf-${shelf}`).children(
             items.map((item) =>
@@ -2330,7 +2331,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     name: "InnerRows",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2338,7 +2339,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     init: () => ({}),
     update: {},
     view: (h) => {
-      const state = /** @type {{shelves?: string[][]}} */ (h.props.data);
+      const state = /** @type {{shelves?: string[][]}} */ (h.props.data?.value);
       return h.div.children(
         (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
           h.section
@@ -2356,7 +2357,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     name: "Around",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2365,7 +2366,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     update: {},
     view: (h) =>
       h.div.children(
-        h.p.children(/** @type {{label?: string}} */ (h.props.data)?.label ?? ""),
+        h.p.children(/** @type {{label?: string}} */ (h.props.data?.value)?.label ?? ""),
         drawSource(h, h.props.children ?? []),
       ),
   });
@@ -2426,7 +2427,7 @@ test("a widget's hold finds the user's item among its own, not a nested widget's
     name: "OuterSameKey",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2434,7 +2435,7 @@ test("a widget's hold finds the user's item among its own, not a nested widget's
     init: () => ({}),
     update: {},
     view: (h) => {
-      const moved = /** @type {{moved?: boolean}} */ (h.props.data)?.moved;
+      const moved = /** @type {{moved?: boolean}} */ (h.props.data?.value)?.moved;
       const row = h.input.key("same").class("outer").attr("data-lf-datum", "same");
       return h.div.children(
         h.section.key("first").children(moved ? null : row),
@@ -2504,7 +2505,7 @@ const Tally = Html.component({
   name: "Tally",
   props: Schema.Struct({
     ...widgetProps,
-    data: Schema.optional(Schema.Unknown),
+    data: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({ presses: Schema.Number }),
   message: Pressed,
@@ -2514,7 +2515,7 @@ const Tally = Html.component({
   view: (h, model) =>
     h.div.children(
       h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      /** @type {{items: string[]}} */ (h.props.data ?? { items: [] }).items.map(
+      /** @type {{items: string[]}} */ (h.props.data?.value ?? { items: [] }).items.map(
         (name) => h.input.key(name).attr("data-lf-datum", name),
       ),
     ),
@@ -2586,14 +2587,14 @@ test("the user's place a pass holds is where they stood at its latest draw that 
 
 const OutputRelay = Html.component({
   name: "OutputRelay",
-  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
   reads: {
     output: {
       provider: WidgetOutput,
       optional: true,
-      report: (_m, props) => ({ rows: props.data ?? null }),
+      report: (_m, props) => ({ rows: props.data?.value ?? null }),
     },
   },
 }).make({ init: () => ({}), update: {}, view: (h) => h.span.children("relay") });
@@ -3039,7 +3040,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     name: "OutputCloseWidget",
     props: Schema.Struct({
       ...widgetProps,
-      note: Schema.optional(Schema.String),
+      note: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3047,14 +3048,14 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
       output: {
         provider: WidgetOutput,
         optional: true,
-        report: (_model, { note }) => ({ note: note ?? "" }),
+        report: (_model, { note }) => ({ note: note?.value ?? "" }),
       },
     },
   }).make({
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(h.button.attr("type", "button").children(h.props.note ?? "")),
+      h.div.children(h.button.attr("type", "button").children(h.props.note?.value ?? "")),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, OutputWidget, {
     decl: {
@@ -3173,7 +3174,7 @@ test("HoldPresentation holds presentation per key and releases when its key disa
     name: "HoldWidget",
     props: Schema.Struct({
       ...widgetProps,
-      keys: Schema.optional(Schema.Array(Schema.String)),
+      keys: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3182,8 +3183,8 @@ test("HoldPresentation holds presentation per key and releases when its key disa
     update: {},
     view: (h) =>
       h.div.children(
-        h.output.children((h.props.keys ?? []).join(",")),
-        (h.props.keys ?? []).map((key) => HoldPresentation(h, { key })),
+        h.output.children((h.props.keys?.value ?? []).join(",")),
+        (h.props.keys?.value ?? []).map((key) => HoldPresentation(h, { key })),
       ),
   });
 
@@ -3897,12 +3898,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     name: "DualHoldWidget",
     props: Schema.Struct({
       ...widgetProps,
-      flags: Schema.optional(
-        Schema.Struct({
-          holdPresented: Schema.Boolean,
-          holdArrived: Schema.Boolean,
-        }),
-      ),
+      flags: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3912,8 +3908,8 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     view: (h) =>
       h.div.children(
         h.span.children("ok"),
-        h.props.flags?.holdPresented ? HoldPresentation(h, { key: "presented" }) : null,
-        h.props.flags?.holdArrived
+        h.props.flags?.value?.holdPresented ? HoldPresentation(h, { key: "presented" }) : null,
+        h.props.flags?.value?.holdArrived
           ? HoldPresentation(h, {
               key: "arrived",
               props: { until: "arrived" },
@@ -4511,7 +4507,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
 const heldReader = (/** @type {string} */ name, holding) =>
   Html.component({
     name,
-    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+    props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
     model: Schema.Null,
     message: Schema.Never,
     reads: { holding: shared(holding, `${name}-holding`) },
@@ -4520,7 +4516,7 @@ const heldReader = (/** @type {string} */ name, holding) =>
     update: {},
     view: (h) =>
       h.div.children(
-        h.output.children(h.props.value ?? ""),
+        h.output.children(h.props.value?.value ?? ""),
         h.reads.holding ? HoldPresentation(h, {}) : null,
       ),
   });
@@ -4735,7 +4731,7 @@ test("Seat shows a soft failure from a PendingTaskEvent rejection until valid da
     name: "MountReject",
     props: Schema.Struct({
       ...widgetProps,
-      value: Schema.optional(Schema.String),
+      value: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -4752,7 +4748,7 @@ test("Seat shows a soft failure from a PendingTaskEvent rejection until valid da
               );
             return Component.noop;
           }),
-        )({ fail: h.props.value === "reject" }),
+        )({ fail: h.props.value?.value === "reject" }),
       ),
   });
   const tag = registerWidget(`lf-soft-direct-${++tags}`, MountReject, {

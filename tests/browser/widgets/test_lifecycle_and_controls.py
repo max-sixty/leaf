@@ -426,7 +426,7 @@ const NoteView = Html.component({
   update: {},
   view: (h) =>
     h.div.children(
-      h.output.children(String(h.props.note ?? '')),
+      h.output.children(String(h.props.note?.value ?? '')),
       drawSource(h, h.props.children ?? []),
     ),
 });

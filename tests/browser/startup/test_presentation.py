@@ -172,7 +172,7 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text("""
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const FeedLinks = Html.component({
   name: 'FeedLinks',
@@ -186,17 +186,15 @@ const FeedLinks = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const raw = h.props.value ?? null;
+    const raw = h.props.value?.value ?? null;
     const list = Array.isArray(raw) ? raw : [];
     return h.div
       .style({ display: 'contents' })
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
       .children(
         list.map(({ key, value }) =>
           h.p
             .key(key)
-            .attr('data-lf-datum', key)
-            .attr('data-lf-datum-label', key)
+            .attrs(datumMarks(key, h.props.value?.origin ?? null, { label: key }))
             .children(
               h.a
                 .attr('href', value === 'Ready' ? 'https://example.com/status' : '#title')

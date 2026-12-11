@@ -542,7 +542,7 @@ dom-write	packages/playground/widgets/lf-playground.ts	Details	5
 dom-write	packages/playground/widgets/lf-playground.ts	Show	22
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playwright/widgets/lf-trace.ts	<module>	3
-dom-write	packages/playwright/widgets/lf-trace.ts	ViewPicture	8
+dom-write	packages/playwright/widgets/lf-trace.ts	ViewPicture	5
 draw-wait	browser/leaf.ts	boot	2
 draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
@@ -1130,7 +1130,7 @@ module-state	browser/runtime/prepaint.ts	runtimeStyles	1
 module-state	browser/runtime/prepaint.ts	tabStore	1
 module-state	browser/runtime/prepaint.ts	worn	1
 module-state	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
-module-state	browser/runtime/readings/anchor-resolution.ts	stamps	1
+module-state	browser/runtime/readings/anchor-resolution.ts	changes	1
 module-state	browser/runtime/readings/authored-tree.ts	keys	1
 module-state	browser/runtime/readings/bounds.ts	byBox	1
 module-state	browser/runtime/readings/content-layout.ts	documentLayoutOpen	1

@@ -16,15 +16,23 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  DrawnData,
   Kept,
+  datumMarks,
   declare,
   defineWidget,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
+import {
+  Delivered,
+  SHARDS,
+  clock,
+  icon,
+  lane,
+  median,
+  secs,
+} from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { field: Schema.Literals(["view", "client", "shard"]), value: Schema.String },
@@ -139,7 +147,8 @@ const Log = Html.component({
     },
   },
   view: (h, model) => {
-    const log = h.props.log;
+    const log = h.props.log?.value ?? null;
+    const origin = h.props.log?.origin ?? null;
     const rows = log?.rows ?? [];
     const queries = rows.filter((r) => r.kind !== "control");
     const counts = new Map();
@@ -202,20 +211,11 @@ const Log = Html.component({
         body.push(groupRow(h, item, maxDur, open));
         if (open) body.push(groupDetail(h, item));
       } else {
-        body.push(queryRow(h, item, maxDur, open));
+        body.push(queryRow(h, item, maxDur, open, origin));
         if (open) body.push(queryDetail(h, item, bySql.get(item.r.statement)));
       }
     }
     return h.div.class("log-body").children(
-      h.span
-        .key("drawn")
-        .attr("hidden", "")
-        .onMount(
-          DrawnData({
-            origin: h.props.origins?.log ?? null,
-            marked: list.map((i) => i.key).join(" "),
-          }),
-        ),
       h.span.key("reveal").attr("hidden", "").onMount(Reveal({})),
       h.p
         .key("sub")
@@ -338,7 +338,7 @@ const chevron = (h, key, open, what) =>
         .children(icon(h, "i-chev")),
     );
 
-function queryRow(h, { key, r: q }, maxDur, open) {
+function queryRow(h, { key, r: q }, maxDur, open, origin) {
   const datum = `q-${q.id}`;
   const toggle = Msg.Toggled({ key });
   return h.div
@@ -346,11 +346,11 @@ function queryRow(h, { key, r: q }, maxDur, open) {
     .class(open ? "lrow q open" : "lrow q")
     .attr("id", datum)
     .attr("role", "row")
-    .attr("data-lf-datum", datum)
-    .attr("data-lf-identity", datum)
-    .attr(
-      "data-lf-datum-label",
-      `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
+    .attrs(
+      datumMarks(datum, origin, {
+        identity: datum,
+        label: `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
+      }),
     )
     .children(
       chevron(h, key, open, `the query that finished at ${clock(q.at)}`),

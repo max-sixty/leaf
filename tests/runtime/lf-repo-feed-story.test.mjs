@@ -46,12 +46,14 @@ const value = {
     score_components: [],
   })),
 };
+// The stories as the reading Leaf hands the feed, which it compares as itself.
+const reading = Object.freeze({ value, origin: null });
 
 const story = (run, kept) =>
   Effect.gen(function* () {
     const steps = yield* Story.make(RepoFeed, {
       id: "repo-feed",
-      value,
+      value: reading,
       exhibit: false,
       threads: { 1: "discussion" },
       ...(kept && { kept }),
@@ -113,15 +115,17 @@ test("only an explicit request starts live exploration and a held refresh stays 
       reveal: false,
     })
       .end(CollectStories)
-      .send({ _tag: "ReadFeed", shown: value, pending: live })
+      .send({ _tag: "ReadFeed", shown: reading, pending: live })
       .expectNone();
-    assert.equal(s.model.reading.shown, value);
+    assert.equal(s.model.reading.shown, reading);
     const previousLimit = s.model.limit;
     s.send({ _tag: "ClickedNews" }).expectNone();
     assert.equal(s.model.limit, previousLimit + 1);
     assert.equal(s.model.release, 1);
-    s.send({ _tag: "ReadFeed", shown: live, pending: null }).expectNone();
-    assert.equal(s.model.reading.shown, live);
+    // The stories the feed collected came from no source.
+    assert.deepEqual(s.model.live, { value: live, origin: null });
+    s.send({ _tag: "ReadFeed", shown: s.model.live, pending: null }).expectNone();
+    assert.equal(s.model.reading.shown, s.model.live);
   }));
 
 test("discussing a story opens its existing discussion or starts a thread on its GitHub id", () =>
@@ -142,9 +146,9 @@ test("discussing a story opens its existing discussion or starts a thread on its
       .resolve(ThreadAction, "admitted");
   }));
 
-// The cards a feed draws are its data on a Leaf page, named with the stories they show
+// The cards a feed draws are its data on a Leaf page, each naming the stories it shows
 // (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that
-// takes every card away leaves none of them data, and the feed names no source.
+// takes every card away leaves none of them data.
 test("a feed whose source empties leaves no card its data", async () => {
   let dataSeq = 0;
   adoptRegistry({
@@ -185,12 +189,15 @@ test("a feed whose source empties leaves no card its data", async () => {
   const tree = mountTree(container, walkSource(tpl.content));
   const feed = /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
   assert.ok(feed);
-  // The feed's data: how many cards it stamped, and the source and revision it names.
-  const data = () => [
-    feed.querySelectorAll("[data-lf-projection][data-lf-datum]").length,
-    feed.dataset.lfSource ?? null,
-    feed.dataset.lfSourceRevision ?? null,
-  ];
+  // The feed's data: how many cards it draws as data, and the sources and revisions
+  // they name.
+  const data = () => {
+    const cards = [...feed.querySelectorAll("[data-lf-projection][data-lf-datum]")];
+    const named = cards.map(
+      (card) => `${card.dataset.lfSource}@${card.dataset.lfSourceRevision}`,
+    );
+    return [cards.length, [...new Set(named)]];
+  };
   // Settles once the feed's data reads `expected`, or fails, naming it, if it hasn't in
   // ten seconds, hundreds of times what a draw takes.
   /** @param {unknown[]} expected */
@@ -206,9 +213,9 @@ test("a feed whose source empties leaves no card its data", async () => {
     await afterDraw(() => {});
     await setFeedData(value);
     // The feed draws its first batch of twelve cards.
-    await reads([12, "discoveries", "rev-2"]);
+    await reads([12, ["discoveries@rev-2"]]);
     await setFeedData(null);
-    await reads([0, null, null]);
+    await reads([0, []]);
     assert.equal(feed.querySelector("[data-lf-datum]"), null);
   } finally {
     tree.close();

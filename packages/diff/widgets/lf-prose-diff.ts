@@ -17,15 +17,14 @@
  * it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
  * change makes or brings back arrives closed. */
 
-import { Equal, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
   defineWidget,
-  DrawnData,
   drawSource,
+  InputReading,
   markdownSource,
   widgetProps,
-  type DataOrigin,
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
@@ -45,15 +44,9 @@ function nameOf(doc: DataTextDocument): string | null {
   return typeof doc === "string" ? null : doc.name;
 }
 
-const TextDocument = strictRef(
-  (value: unknown): value is DataTextDocument =>
-    typeof value === "string" || (typeof value === "object" && value !== null),
-);
-
-/** A text, where it came from, and its reading as Source. */
+/** A text and its reading as Source. */
 type Reading = {
   readonly doc: DataTextDocument;
-  readonly origin: DataOrigin | null;
   readonly nodes: readonly SourceNode[];
 };
 
@@ -61,21 +54,18 @@ const ReadingRef = strictRef(
   (value: unknown): value is Reading => typeof value === "object" && value !== null,
 );
 
-/** `doc`, from `origin`, read as a Markdown file with its HTML, keyed after `side`,
- * continuing `held`, the reading it replaces: an element the new reading keeps keeps its
- * key, so the node it draws in, and the focus in that node, stay its own
- * (`markdownSource`). */
+/** `doc` read as a Markdown file with its HTML, keyed after `side`, continuing `held`,
+ * the reading it replaces: an element the new reading keeps keeps its key, so the node
+ * it draws in, and the focus in that node, stay its own (`markdownSource`). */
 function readingOf(
   doc: DataTextDocument | null,
-  origin: DataOrigin | null,
   side: string,
   held: Reading | null,
 ): Reading | null {
   if (doc === null) return null;
-  if (held?.doc === doc)
-    return Equal.equals(held.origin, origin) ? held : { ...held, origin };
+  if (held?.doc === doc) return held;
   const reading = markdownFileFragment(textOf(doc), pageLinks);
-  return { doc, origin, nodes: markdownSource(reading, held?.nodes ?? side) };
+  return { doc, nodes: markdownSource(reading, held?.nodes ?? side) };
 }
 
 type ProsePart = SourceElement | ProseFold;
@@ -201,11 +191,7 @@ const drawProseDiff = (
   before: Reading | null,
   after: Reading | null,
 ) => {
-  const frame = h.div
-    .class("lf-prose-diff-frame")
-    .attr("data-lf-gen", "1")
-    // The element's source and revision name the after text the diff shows.
-    .onMount(DrawnData({ origin: before && after ? after.origin : null }));
+  const frame = h.div.class("lf-prose-diff-frame").attr("data-lf-gen", "1");
   if (before === null || after === null)
     return frame.children(
       h.div
@@ -238,8 +224,8 @@ export const ProseDiff = Html.component({
   name: "ProseDiff",
   props: Schema.Struct({
     ...widgetProps,
-    beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-    afterText: Schema.optional(Schema.NullOr(TextDocument)),
+    beforeText: Schema.optional(InputReading<DataTextDocument>()),
+    afterText: Schema.optional(InputReading<DataTextDocument>()),
   }),
   model: Schema.Struct({
     before: Schema.NullOr(ReadingRef),
@@ -248,13 +234,8 @@ export const ProseDiff = Html.component({
   message: ProseDiffMessage,
 }).make({
   init: ({ props }) => ({
-    before: readingOf(props.beforeText ?? null, null, "before", null),
-    after: readingOf(
-      props.afterText ?? null,
-      props.origins?.afterText ?? null,
-      "after",
-      null,
-    ),
+    before: readingOf(props.beforeText?.value ?? null, "before", null),
+    after: readingOf(props.afterText?.value ?? null, "after", null),
   }),
   onPropsChange: (props, previous) =>
     props.beforeText === previous.beforeText && props.afterText === previous.afterText
@@ -263,13 +244,8 @@ export const ProseDiff = Html.component({
   update: {
     ChangedTexts: ($) =>
       $.evolve({
-        before: readingOf($.props.beforeText ?? null, null, "before", $.model.before),
-        after: readingOf(
-          $.props.afterText ?? null,
-          $.props.origins?.afterText ?? null,
-          "after",
-          $.model.after,
-        ),
+        before: readingOf($.props.beforeText?.value ?? null, "before", $.model.before),
+        after: readingOf($.props.afterText?.value ?? null, "after", $.model.after),
       }),
   },
   view: (h, { before, after }) => h.lazy(drawProseDiff, before, after),

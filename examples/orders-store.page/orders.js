@@ -1,7 +1,6 @@
 /* What the orders-store widgets share: the readings' formats, the thresholds, and the
  * lane that offers Ask. */
-import { Schema } from "/vendor/effect-ui.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { InputReading } from "/runtime/effect-widget.js";
 
 export const SHARDS = Array.from({ length: 8 }, (_, i) => `s${i}`);
 export const LAG_WARN = 10;
@@ -22,10 +21,8 @@ export const median = (xs) => {
   return s[Math.floor((s.length - 1) / 2)];
 };
 
-// A bound value, compared by identity, as Leaf hands each reading's value.
-export const Delivered = Schema.NullOr(
-  strictRef((value) => typeof value === "object" && value !== null),
-);
+// A bound input's reading, its value and where it came from, compared by identity.
+export const Delivered = InputReading();
 
 /** An icon from the page's sprite. */
 export const icon = (h, id, cls = "i") =>

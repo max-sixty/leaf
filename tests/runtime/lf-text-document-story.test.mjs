@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Contribute, DrawnData, Navigate } from "/runtime/effect-widget.js";
+import { Contribute, Navigate } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ReadingsMount,
@@ -23,8 +23,11 @@ const config = {
   name: "config.toml",
   text: "a = 1\nb = 2\nc = 3\nd = 4\n",
 };
+// Each file as the reading Leaf hands the view, which it compares as itself.
+const readmeReading = Object.freeze({ value: readme, origin: null });
+const configReading = Object.freeze({ value: config, origin: null });
 const props = {
-  value: readme,
+  value: readmeReading,
   id: "readme-view",
   attrs: {
     for: "editor",
@@ -35,7 +38,6 @@ const props = {
 };
 const rest = {
   drawn: undefined,
-  origin: null,
   settled: undefined,
   all: false,
   overflows: false,
@@ -92,7 +94,6 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
 const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
   ReadingsMount({
     value,
-    origin: null,
     drawn,
     preview: "markdown",
     language: "markdown",
@@ -130,19 +131,16 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.tag("button"))
         .toHaveText(`Show all ${count} lines`);
-    // The view names no value's origin until its readings have drawn one.
-    s.expectMount(readings(readme, undefined));
-    s.expectMount(DrawnData({ origin: null, marked: null }));
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readme, origin: null }));
-    s.expectMount(readings(readme, readme));
-    s.expectMount(DrawnData({ origin: null, marked: undefined }));
+    s.expectMount(readings(readmeReading, undefined));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
+    s.expectMount(readings(readmeReading, readmeReading));
     named(readme, "4");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
-    s.props({ ...props, value: config });
-    s.expectMount(readings(config, readme));
+    s.props({ ...props, value: configReading });
+    s.expectMount(readings(configReading, readmeReading));
     named(readme, "4");
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: config, origin: null }));
-    s.expectMount(readings(config, config));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
+    s.expectMount(readings(configReading, configReading));
     named(config, "5");
   }).pipe(Effect.scoped, Effect.runSync));

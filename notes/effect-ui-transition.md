@@ -386,8 +386,8 @@ change no module in common.
     sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. `makeSeatLayer`'s
     `let bound` stays when a widget draws `<tag>`, because it serves the element's
     consumers rather than whoever draws it: the services that act on the widget's host
-    (composing on a datum, opening an obligation from it), output publication, `drawn`
-    reports, the widget events page scripts hear, and the readiness claim's check that
+    (composing on a datum, opening an obligation from it), output publication, the
+    watch on the widget's data, the widget events page scripts hear, and the readiness claim's check that
     a page script took the element out. It goes once each has another owner (items 5,
     8 and 12, and the provenance below). `frameFor`'s callers (`lf-diagram`,
     `shot-component`) and `lf-options-addition`'s `whileConnected` go as those widgets
@@ -406,11 +406,15 @@ change no module in common.
     rejection); the loading and failure views then draw `<tag>` themselves. Effect UI
     lets nothing the seat places reach the widget's root, so that work goes on through
     one Leaf root part each widget applies, or waits for its consumers to move; the
-    maintainer is choosing between the two. Each widget that draws data names the
-    origin of the value it shows with `DrawnData`, from the origin its input's reading
-    carries (`host/data.ts`, `DataOrigin`); the scan that stamps provenance after the
-    draw (`records/projection/data.ts`) retires once item 4's readings take its anchor
-    index and DOM invalidation. A comment on a datum is outdated only
+    maintainer is choosing between the two. Each declared input reaches the widget as
+    one reading, its value and origin together (`host/data.ts`, `InputReading`), and
+    the component that decides what is visible keeps the reading whole. A widget draws
+    each datum's provenance where it draws the datum, in the same `.attrs()` as its key
+    (`datumMarks`, `records/projection/data.ts`), and an imperative writer applies the
+    same marks as it commits its nodes; a key drawn twice detaches both copies and
+    leaves the other rows their provenance. The watch that hears a widget's datums
+    change (`watchData`), which moves the anchor index and presents the page, retires
+    once item 4's readings take that index and DOM invalidation. A comment on a datum is outdated only
     when the value at its place changed, not when its source moved on, which keeps a
     comment exact across polls of other keys and across a reload. The mechanism is open:
     a digest per place that the server also computes, or placement that compares the

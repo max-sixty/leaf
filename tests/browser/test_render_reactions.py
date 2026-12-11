@@ -1236,14 +1236,29 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
 <section id="outer"><p>Context above an unadorned picture.</p><figure><svg
   viewBox="0 0 80 40" width="160" height="80" role="img" aria-label="Nested picture">
   <rect x="2" y="2" width="76" height="36" /></svg></figure></section>
-<section id="source"><figure id="projected-source"><pre>Current instructions.</pre></figure></section>
+<lf-projecting id="source"><figure id="projected-source"><pre>Current instructions.</pre></figure></lf-projecting>
 """,
     )
-    page = open_page(browser, serve(page_markup))
+    # `<lf-projecting>`'s tag declares bound data, so the datum the test marks in it is
+    # its own.
+    page = open_page(
+        browser,
+        serve(
+            page_markup,
+            layer_registry={
+                "lf-projecting": {
+                    "description": "An element whose tag declares bound data.",
+                    "attributes": {"properties": {"source": {"type": "string"}}},
+                    "inputs": {"text": {"contract": "text-document", "source": "source"}},
+                    "example": '<lf-projecting id="example"></lf-projecting>',
+                }
+            },
+        ),
+    )
     field = page.locator(".lf-fab-input")
     page.locator("#projected-source").evaluate(
         """figure => Object.assign(figure.dataset, {
-          lfProjection: 'source', lfDatum: 'document',
+          lfProjection: '', lfDatum: 'document',
           lfDatumLabel: 'Captured document',
         })"""
     )

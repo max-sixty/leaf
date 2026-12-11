@@ -798,7 +798,7 @@ def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Message = UiSchema.TaggedEnum({
   Show: { words: Schema.String, key: Schema.String },
@@ -839,15 +839,12 @@ const DraftSubject = Html.component({
       .onMount(AttachShow())
       .children(
         h.p
-          .onMount(
-            DrawnData({
-              origin: h.props.origins?.value ?? null,
-              marked: `${model.key}\n${model.words}`,
+          .attrs(
+            datumMarks(model.key, null, {
+              label: 'Datum',
+              identity: IDENTITY,
             }),
           )
-          .attr('data-lf-datum-label', 'Datum')
-          .attr('data-lf-datum', model.key)
-          .attr('data-lf-identity', IDENTITY)
           .children(model.words),
         h.p.children('Other words in the same widget.'),
       ),

@@ -1252,7 +1252,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         )
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
-    owner = target.get_attribute("data-lf-projection")
+    owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
     revision = target.get_attribute("data-lf-source-revision")
     assert datum and owner and revision
     page.keyboard.press("e")

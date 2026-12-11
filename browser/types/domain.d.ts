@@ -64,11 +64,11 @@ type EmptiedNews = {
 export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string];
 /** Where a widget input's value came from: the source, contract and revision it was
  *  read from, or the widgets whose output it is, and the place in that value the input
- *  reads, where not the whole of it. Each reading carries one (runtime/host/data.js), a
- *  widget names it with what it draws from the value (`DrawnData`,
- *  runtime/effect-widget.js), and Leaf writes it on each datum as `data-lf-origin`, with
- *  the datum's own place after the input's (runtime/records/projection/data.js). One
- *  reading's origin is one object, so a widget can tell a new reading by it. */
+ *  reads, where not the whole of it. Each reading carries one beside its value
+ *  (runtime/host/data.js, `InputReading`), and a widget draws it on each datum it draws
+ *  from the value (`datumMarks`, runtime/records/projection/data.js), with the datum's
+ *  own place after the input's. One reading's origin is one object, so a widget can
+ *  tell a new reading by it. */
 export type DataOrigin = (
   | {
       readonly source: string;

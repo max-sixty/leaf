@@ -94,8 +94,8 @@ exports only `default` and any documented Effect UI share keys its children impo
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `origins` in
-`/runtime/effect-widget.js`), each declared input directly on `h.props` (under the
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`/runtime/effect-widget.js`), each declared input's reading on `h.props` (under the
 input's `property`, which it needs to reach the component), Model, `h.queries`, and
 Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
 exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
@@ -107,6 +107,7 @@ document-edge sticky headers inside a thread transcript).
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  InputReading,
   Kept,
   WidgetOutput,
   widgetProps,
@@ -115,7 +116,7 @@ import {
 const Msg = UiSchema.TaggedEnum({ Toggled: {} });
 const Demo = Html.component({
   name: "lf-demo",
-  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Msg,
   reads: {
@@ -144,7 +145,7 @@ export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
-widget rendering `<tag>` and passing `widgetProps` plus each declared `inputs` prop
+widget rendering `<tag>` and passing `widgetProps` plus each declared input's reading
 whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or `data-lf-failed` (plus any scalar `value`-record
 attributes) on `<tag>` and mounts the widget's view directly inside `<tag>` with no
 intermediate wrapper. To set widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom
@@ -183,7 +184,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
 | Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (under the input's `property`)                                                 |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> the input's reading on `h.props` (under the input's `property`)                                                    |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                            |
 
 ### Verbs, `state`, obligations, and bound data
@@ -195,24 +196,24 @@ Declare child-member id sets on `"markup"` or `"members"` containers with
 A widget that draws one place in an input's value, such as one reading on a dashboard,
 names it in `defineWidget`'s `select`: for each input, a function from the element's
 attributes to the field names that lead there, as `lf-metric` gives
-`(attrs) => ["metrics", attrs.key]`. The input's prop is then the value at that place,
-and a poll that leaves it as it was redraws nothing; a page revision that changes the place
-draws the element anew, as one that rebinds its source does. An input whose source fails gives
-the widget `null`, and Leaf tells the user once why the source failed. Every widget
-bound to a value shares it, so Leaf freezes it: derive from it rather than change it.
+`(attrs) => ["metrics", attrs.key]`. The input's reading then holds the value at that
+place, and a poll that leaves it as it was redraws nothing; a page revision that changes
+the place draws the element anew, as one that rebinds its source does. Each reading is
+one object, `{ value, origin }`, typed `InputReading<T>()` in the props: `value` is the
+input's value, `null` while its source holds none or has failed (Leaf tells the user
+once why it failed), and `origin` is where the value came from. Every widget bound to a
+value shares it, so Leaf freezes it: derive from it rather than change it.
 
-For bound structured data, key projected rows with `.key(id)`, `data-lf-datum`, and
-`data-lf-identity`. The rows become data that a thread, a link or
-`ComposeThread({ datum })` finds only once the view names where the value they show came
-from: give any element of the view the Mount `DrawnData({ origin })`, with the origin
-Leaf hands the widget beside the value, `h.props.origins[property]`, or `null` for rows
-no bound value supplied. A widget that draws a value later than it receives it keeps
-the value's origin with it. Leaf stamps the rows with the source and revision the value
-came from, and its place where the widget selects one, once the draw has run. A widget
-that marks one value's rows over several draws, such as a diff's lines as each file
-opens, also passes `marked`, a key naming which rows the draw marks, or `null` until it
-has drawn them. A poll that leaves the value as it was keeps its origin, so comments on
-the rows stay placed.
+For bound structured data, key projected rows with `.key(id)` and spread
+`datumMarks(key, origin, { label, identity, place })` into the same `.attrs()`. `origin`
+is the reading's, or `null` for rows no bound value supplied; `identity` is a subject
+that lasts across new values; `place` is where in the value the row's words come from,
+such as `["items", index]`. The marks make the row data a thread, a link or
+`ComposeThread({ datum })` finds, naming the source and revision of the value it shows,
+so a poll that leaves the value as it was keeps comments on the rows placed. A widget
+that holds a value or draws it later keeps the whole reading until it draws, and one
+that writes its own nodes applies the marks as it commits them. A key drawn twice names
+neither copy: a comment on it detaches, and the widget fails softly naming the key.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in
@@ -231,7 +232,7 @@ Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `
 (page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
 Publish derived state to sibling widgets referenced by `id` via `outputs` in
 `registry.json` and `reads: { output: { provider: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
-read through the consumer's declared input prop directly on `h.props`. Trigger sibling
+read through the consumer's declared input's reading on `h.props`. Trigger sibling
 controls with `<button commandfor command="--name">`; each widget records only its own
 verbs.
 

@@ -1,6 +1,6 @@
 /* The review packet draws the forge facts from its bound value. The article's key
- * retains its nodes across updates to the same pull request. The article names where
- * the value it shows came from, for comments. */
+ * retains its nodes across updates to the same pull request, and its datum marks name
+ * where the value came from, for comments. */
 import {
   Component,
   Effect,
@@ -10,7 +10,12 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
@@ -64,7 +69,7 @@ const PrBrief = Html.component({
   name: "PrBrief",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Value),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -72,25 +77,19 @@ const PrBrief = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const drawing = h.div.style({ display: "contents" }).onMount(Present({ value }));
-    const named = h.span
-      .key("data")
-      .attr("hidden", "")
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }));
     if (!value)
       return drawing.children(
-        named,
         h.p
-          .key("waiting")
-          .attr("data-lf-datum", "unavailable")
+          .attrs(datumMarks("unavailable", null))
           .children("Waiting for pull request data."),
       );
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
     return drawing.children(
-      named,
       h.article
         .key(identity)
         .class("pr-brief")
@@ -98,8 +97,7 @@ const PrBrief = Html.component({
           "aria-label",
           `${value.repository} pull request ${value.number}: ${value.title}`,
         )
-        .attr("data-lf-datum", identity)
-        .attr("data-lf-identity", identity)
+        .attrs(datumMarks(identity, origin, { identity }))
         .children(
           h.header.children(
             h.p.children(`${value.repository} · PR #${value.number} · ${value.status}`),

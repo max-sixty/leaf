@@ -13,20 +13,15 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { keepsHidden } from "/runtime/lib/keeps.js";
 
-const CaseItem = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-});
-
-const RunValue = Schema.NullOr(
-  Schema.Struct({
-    cases: Schema.Array(CaseItem),
-  }),
-);
 // Shows the first case once the shown one leaves the run.
 const ShowTarget = Mount.makeStream(
   "TestReviewShowTarget",
@@ -82,7 +77,7 @@ const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(RunValue),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),
@@ -95,7 +90,8 @@ const TestReview = Html.component({
       $.model.shown === id ? $.model : { ...$.model, shown: id },
   },
   view: (h, model) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const cases = value?.cases ?? [];
     const shown = cases.some(({ id }) => id === model.shown)
       ? model.shown
@@ -105,19 +101,18 @@ const TestReview = Html.component({
       .style({ display: "contents" })
       .onMount(ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))))
       .children(
-        h.span
-          .key("data")
-          .attr("hidden", "")
-          .onMount(DrawnData({ origin: h.props.origins?.value ?? null })),
         cases.map(({ id, title }, index) => {
           const active = id === shown;
           return h.article
             .key(id)
             .class("test-case")
-            .attr("data-lf-datum", id)
-            .attr("data-lf-identity", id)
-            .attr("data-lf-datum-label", title)
-            .attr("data-lf-origin-path", JSON.stringify(["cases", index]))
+            .attrs(
+              datumMarks(id, origin, {
+                identity: id,
+                label: title,
+                place: ["cases", index],
+              }),
+            )
             .onMount(
               CaseVisibility({ id, active }).pipe(
                 Mount.map((matched) => Message.ShowCase({ id: matched })),

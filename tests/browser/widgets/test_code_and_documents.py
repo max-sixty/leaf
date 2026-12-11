@@ -1156,9 +1156,9 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
     """A document in a tab nobody opened draws once the page has presented, each in a
     task of its own, so presentation waits only for the document in view. Drawn first,
     many long documents in tabs would hold presentation for seconds in Firefox, which
-    can then restyle every row of every closed tab as the page presents. Each announces
-    its draw as it draws (`drawn`), which stamps its data's provenance then
-    (records/projection/data.js says when the page presents the stamps)."""
+    can then restyle every row of every closed tab as the page presents. Each draws its
+    data's provenance with its words (records/projection/data.js says when the page
+    presents them)."""
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
         f'source="text-{at}"></lf-text-document></lf-tab>'
@@ -1173,8 +1173,6 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
         )
     order = """(() => {
       window.order = [];
-      document.addEventListener('drawn', ({target}) => order.push('announced ' + target.id),
-                                {capture: true});
       new MutationObserver((records) => {
         for (const {target, attributeName} of records)
           if (attributeName === 'data-lf-presented') order.push('presented');
@@ -1190,15 +1188,7 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
         page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
     ).to_have_count(3)
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
-    assert page.evaluate("order") == [
-        "announced doc-0",
-        "doc-0",
-        "presented",
-        "announced doc-1",
-        "doc-1",
-        "announced doc-2",
-        "doc-2",
-    ]
+    assert page.evaluate("order") == ["doc-0", "presented", "doc-1", "doc-2"]
 
 
 # Closed tabs' documents draw once the page has presented, one a task after a

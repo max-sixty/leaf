@@ -213,7 +213,7 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  const { projectMarked } = createDataProjection({ invalidateDom });
+  const { watchData } = createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -1124,7 +1124,7 @@ function createApplication({
       },
     }),
     Layer.succeed(WidgetProjection, {
-      projectMarked,
+      watchData,
       invalidateDom,
     }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),

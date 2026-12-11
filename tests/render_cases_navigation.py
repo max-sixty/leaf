@@ -998,7 +998,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 
 DATA_PROJECTION_MODULE = """
 import { Component, Effect, Equal, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 import { failSoft } from '/runtime/lib/failure.js';
 
@@ -1043,21 +1043,16 @@ const Feed = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
     const rows = Array.isArray(value) ? value : [];
     return h.div
       .style({ display: 'contents' })
       .onMount(ShowFeed({ token: tokenFor(value) }))
       .children(
-        h.span
-          .key('data')
-          .attr('hidden', '')
-          .onMount(DrawnData({ origin: h.props.origins?.value ?? null })),
         ...rows.map(({ key, value: words }, index) =>
           h.p
             .key(key)
-            .attr('data-lf-datum', key)
-            .attr('data-lf-origin-path', JSON.stringify([index, 'value']))
+            .attrs(datumMarks(key, h.props.value?.origin ?? null, { place: [index, 'value'] }))
             .children(
               words,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),

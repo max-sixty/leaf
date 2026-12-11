@@ -915,7 +915,7 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     old = "The original requirement keeps a human review before release. " * 12
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { DrawnData, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Message = UiSchema.TaggedEnum({
   Show: { label: Schema.String, words: Schema.String },
@@ -958,13 +958,10 @@ const QuoteSubject = Html.component({
       .onMount(AttachShow())
       .children(
         h.p
-          .attr('data-lf-datum', 'plan')
-          .attr('data-lf-identity', 'plan')
-          .attr('data-lf-datum-label', model.label)
-          .onMount(
-            DrawnData({
-              origin: h.props.origins?.value ?? null,
-              marked: `${model.label}\\n${model.words}`,
+          .attrs(
+            datumMarks('plan', null, {
+              identity: 'plan',
+              label: model.label,
             }),
           )
           .children(model.words),

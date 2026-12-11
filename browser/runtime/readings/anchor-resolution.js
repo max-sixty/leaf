@@ -30,6 +30,7 @@ import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   closedOver,
   closestAcross,
+  composedParentNode,
   shadowHost,
   under,
   upFrom,
@@ -76,7 +77,6 @@ import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
@@ -125,25 +125,33 @@ export function setAnchoringReady(ready         ) {
 export const sectionOf = (anchor                                                ) =>
   anchor?.section ? elementById(anchor.section) : null;
 
-// How many times Leaf has stamped the data each widget drew (records/projection/data.js,
-// `projectMarked`), moved as each stamp ends, so a reader after it finds what the widget
-// drew, in the task that drew it too, as travel to a datum just drawn is.
-const stamps = new WeakMap                  ();
-const stampsOf = (source         ) => {
-  let counted = stamps.get(source);
-  if (!counted) stamps.set(source, (counted = version()));
+/** The widget whose data `node` is part of: the nearest element up the composed tree,
+ *  `node` aside, whose tag declares bound data (records/projection/data.js). */
+export const dataOwner = (node         ) => {
+  for (let at = composedParentNode(node); at; at = composedParentNode(at))
+    if (at instanceof Element && registry[at.localName]?.inputs) return at;
+  return null;
+};
+
+// How many times each widget's data has changed (records/projection/data.js,
+// `watchData`), moved as Leaf hears each change, so a reader after it finds what the
+// widget drew.
+const changes = new WeakMap                  ();
+const changesOf = (source         ) => {
+  let counted = changes.get(source);
+  if (!counted) changes.set(source, (counted = version()));
   return counted;
 };
-export const dataStamped = (source         ) => stampsOf(source).move();
+export const dataChanged = (source         ) => changesOf(source).move();
 
 // The data a widget drew, by key and by identity. What says which they are, their
 // source and identity among it, is not what the page's reading hears, so the index is
-// kept until Leaf stamps the widget's data again or the document changes
-// (`documentPresented`), and so is whatever a reader reads of them after. Each
-// presentation places every thread on a widget's data and names it in several views,
-// and those reads share one search of the widget.
-const drawnData = keptEach((source         , id        ) => {
-  stampsOf(source).read();
+// kept until the widget's data changes or the document does (`documentPresented`), and
+// so is whatever a reader reads of them after. Each presentation places every thread on
+// a widget's data and names it in several views, and those reads share one search of
+// the widget.
+const drawnData = keptEach((source         ) => {
+  changesOf(source).read();
   documentPresented();
   const byKey = new Map                   ();
   const byIdentity = new Map                   ();
@@ -158,7 +166,7 @@ const drawnData = keptEach((source         , id        ) => {
     else index.set(value, [datum]);
   };
   for (const datum of queryAllUnder(source, DATUM))
-    if (datum.getAttribute("data-lf-projection") === id) {
+    if (dataOwner(datum) === source) {
       file(byKey, datum.getAttribute("data-lf-datum"), datum);
       file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
     }
@@ -174,11 +182,28 @@ function currentDatums(
 ) {
   documentPresented();
   if (!source?.id) return [];
-  const { byKey, byIdentity } = drawnData(source, source.id);
+  const { byKey, byIdentity } = drawnData(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
   return dataSource === null
     ? drawn
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
+}
+
+// What a widget drew from the source an anchor names, beside a datum it hasn't drawn
+// (`resolveAnchor`): the item it offers for the key, else the first it drew from that
+// source; null where it drew none.
+function undrawnBasis(source                , anchor        ) {
+  if (!source?.id) return null;
+  const fromSource = (item         )                  =>
+    item instanceof Element &&
+    item.matches(DATUM) &&
+    dataOwner(item) === source &&
+    item.getAttribute("data-lf-source") === anchor.source;
+  const offered = anchor.datum ? source.lfDataDatum?.(anchor.datum) : null;
+  if (fromSource(offered)) return offered;
+  for (const items of drawnData(source).byKey.values())
+    for (const item of items) if (fromSource(item)) return item;
+  return null;
 }
 
 export const projectedDatum = (source                , key        ) => {
@@ -211,8 +236,8 @@ export function datumLabel(anchor                           ) {
 function suppliedDatum(source         , key        ) {
   const supplied = source.lfDataDatum?.(key);
   return supplied instanceof Element &&
-    under(supplied, source) &&
-    supplied.getAttribute("data-lf-projection") === source.id
+    supplied.matches(DATUM) &&
+    dataOwner(supplied) === source
     ? supplied
     : null;
 }
@@ -495,9 +520,9 @@ const anchorForDatum = (
   datum         ,
   fields                                    = {},
 )                => {
-  const section = datum.getAttribute("data-lf-projection");
+  const section = dataOwner(datum)?.id;
   const key = datum.getAttribute("data-lf-datum");
-  if (section === null || key === null) return null;
+  if (!section || key === null || !datum.hasAttribute("data-lf-projection")) return null;
   const sourceRevision = datum.getAttribute("data-lf-source-revision");
   const source = datum.getAttribute("data-lf-source");
   const identity = datum.getAttribute("data-lf-identity");
@@ -510,10 +535,11 @@ const anchorForDatum = (
   };
 };
 
-// Whether a widget drew two datums from one value: the same projection, source and
+// Whether a widget drew two datums from one value: the same widget, source and
 // revision, which both ends of a passage across its data share.
-const DRAWN = ["data-lf-projection", "data-lf-source", "data-lf-source-revision"];
+const DRAWN = ["data-lf-source", "data-lf-source-revision"];
 const drawnTogether = (a         , b         ) =>
+  dataOwner(a) === dataOwner(b) &&
   DRAWN.every((name) => a.getAttribute(name) === b.getAttribute(name));
 
 export function datumAimTarget(datum             )                   {
@@ -1123,23 +1149,22 @@ export function resolveAnchor(anchor        )                                   
     // to the value the user saw.
     const anchoredToData =
       typeof anchor.source === "string" && typeof anchor.source_revision === "string";
-    const basis = datums[0] ?? source;
+    // A datum the widget hasn't drawn is judged by what it drew from the anchor's
+    // source: the item it offers for the key (`lfDataDatum`), as a diff offers a closed
+    // file's head for a line in it, else any item it drew from that source.
+    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
     const basisMatches =
       !anchoredToData ||
       (basis !== null &&
-        basis.getAttribute("data-lf-source") === anchor.source &&
         (anchor.identity
           ? datums.length > 0 &&
             basis.getAttribute("data-lf-identity") === anchor.identity
           : basis.getAttribute("data-lf-source-revision") === anchor.source_revision));
-    // A widget whose draw Leaf has yet to stamp shows no revision at all, as a closed tab's
-    // document does until it draws after presentation (lf-text-document.js,
-    // `drawLater`), so an anchor on its data stands on the widget, not on earlier data.
-    if (
-      !basisMatches &&
-      source &&
-      !source.hasAttribute(PAGE_PAINT_ATTRIBUTE.drawReported)
-    )
+    // A widget that has drawn nothing from the source shows no revision at all, as a
+    // closed tab's document does until it draws after presentation
+    // (lf-text-document.js, `drawLater`), so an anchor on its data stands on the
+    // widget, not on earlier data.
+    if (anchoredToData && basis === null && source)
       return {
         ...resolvedElement({ element: source }),
         datumElement: null,

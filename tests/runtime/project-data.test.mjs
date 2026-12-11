@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  Component,
   Effect,
   Html,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { DrawnData, widgetProps } from "/runtime/effect-widget.js";
+import { datumMarks, InputReading, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -42,7 +42,14 @@ const settle = async () => {
   await afterDraw(() => {});
 };
 
-test("a widget's marks become its datums, and a nested widget keeps its own", () => {
+// Write `marks` (`datumMarks`) on `node`, as a widget that commits its own nodes does.
+const mark = (node, marks) => {
+  for (const [name, value] of Object.entries(marks))
+    if (value === undefined) node.removeAttribute(name);
+    else node.setAttribute(name, value);
+};
+
+test("a datum's marks name its key, its label and where its value came from, and a nested widget's datums are its own", () => {
   adoptRegistry({
     "lf-marked": {
       inputs: { rows: { contract: "rows", source: "source" } },
@@ -51,76 +58,47 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
       inputs: { rows: { contract: "rows", source: "source" } },
     },
   });
-  const { projectMarked } = createDataProjection({ invalidateDom() {} });
-  document.body.innerHTML = `<main><lf-marked id="outer" source="rows">
-      <p data-lf-datum="api" data-lf-identity="api" data-lf-datum-label="API"
-        data-lf-origin-path='["rows",0]'>Ready</p>
-      <lf-marked-inner id="inner" source="rows"><p data-lf-datum="api">Inner</p></lf-marked-inner>
+  const origin = { source: "rows", contract: "rows", revision: "r1", path: ["rows"] };
+  const marks = datumMarks("api", origin, { label: "API", identity: "api", place: [0] });
+  assert.deepEqual(marks, {
+    "data-lf-datum": "api",
+    "data-lf-projection": "",
+    "data-lf-datum-label": "API",
+    "aria-description": "API",
+    "data-lf-identity": "api",
+    "data-lf-source": "rows",
+    "data-lf-source-revision": "r1",
+    "data-lf-origin":
+      '{"source":"rows","contract":"rows","revision":"r1","path":["rows",0]}',
+  });
+  // Words no bound value supplied carry no source or origin.
+  const unsourced = datumMarks("api", null);
+  assert.deepEqual(
+    ["data-lf-source", "data-lf-source-revision", "data-lf-origin"].map(
+      (name) => unsourced[name],
+    ),
+    [undefined, undefined, undefined],
+  );
+
+  document.body.innerHTML = `<main><lf-marked id="outer" source="rows"><p>Ready</p>
+      <lf-marked-inner id="inner" source="rows"><p>Inner</p></lf-marked-inner>
     </lf-marked></main>`;
-  const outer = document.querySelector("#outer");
   const [row, inner] = document.querySelectorAll("p");
-  const origin = { input: "rows", source: "rows", contract: "rows", revision: "r1" };
-  projectMarked(outer, origin);
-  const stamp = (node) => ({
-    ...node.dataset,
-    description: node.getAttribute("aria-description"),
-  });
-  assert.deepEqual(stamp(row), {
-    lfDatum: "api",
-    lfIdentity: "api",
-    lfDatumLabel: "API",
-    lfOriginPath: '["rows",0]',
-    lfProjection: "outer",
-    lfSource: "rows",
-    lfSourceRevision: "r1",
-    lfOrigin:
-      '{"input":"rows","source":"rows","contract":"rows","revision":"r1","path":["rows",0]}',
-    description: "API",
-  });
+  mark(row, marks);
+  mark(inner, datumMarks("api", origin));
   // Projected datums stay in `says` and out of authored `wrote` without wearing widget
   // chrome (`data-lf-gen`), so theme styling still reaches them.
   assert.equal(elementReading(readAtom, row, "says"), "Ready");
   assert.equal(elementReading(readAtom, row, "wrote"), "");
-  // The inner widget's mark is its own: the outer stamp leaves it unprojected.
-  assert.equal(inner.dataset.lfProjection, undefined);
-
-  // A new label replaces the one Leaf mirrored, and words no bound value supplied
-  // carry no source or origin.
-  row.dataset.lfDatumLabel = "API service";
-  projectMarked(outer, null);
-  assert.equal(row.getAttribute("aria-description"), "API service");
+  // Each widget's datum is its own, though both draw the key.
   assert.deepEqual(
-    [row.dataset.lfProjection, row.dataset.lfSourceRevision, row.dataset.lfOrigin],
-    ["outer", undefined, undefined],
+    ["#outer", "#inner"].map((id) => projectedDatum(document.querySelector(id), "api")),
+    [row, inner],
   );
-  // A widget's own `data-lf-gen` chrome marker survives when its datum mark retires.
-  row.dataset.lfGen = "1";
-  // A dropped mark retires the datum, leaving the widget's other marks to it.
-  delete row.dataset.lfDatum;
-  projectMarked(outer, origin);
-  assert.deepEqual(stamp(row), {
-    lfGen: "1",
-    lfIdentity: "api",
-    lfDatumLabel: "API service",
-    lfOriginPath: '["rows",0]',
-    description: null,
-  });
-
-  // A mark that couldn't anchor a comment to one datum is refused.
-  row.dataset.lfDatum = "";
-  assert.throws(() => projectMarked(outer, origin), /keys must be non-empty strings/);
-  row.dataset.lfDatum = "api";
-  row.dataset.lfOriginPath = "rows.0";
-  assert.throws(() => projectMarked(outer, origin), /must be a JSON array/);
-  row.dataset.lfOriginPath = '["rows",0]';
-  const twin = row.cloneNode(true);
-  delete twin.dataset.lfIdentity;
-  row.after(twin);
-  assert.throws(() => projectMarked(outer, origin), /duplicate key api/);
   document.body.replaceChildren();
 });
 
-test("a draw reported after a newer value arrived keeps the revision it drew", async () => {
+test("a value drawn after a newer one arrived names the revision it shows", async () => {
   adoptRegistry({
     $layer: { generation: "project-data-valued" },
     $modules: { "lf-valued": true },
@@ -139,33 +117,29 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
     sources: { note: { contract: "text-document", revision, value } },
   });
   acceptData(reading("first", "First"), 1);
-  // A widget that receives `value` and draws each value when the test releases it, so
-  // an older draw can finish after a newer one. Its Model holds the origin of the value
-  // it shows, which it names to Leaf.
+  // A widget that draws each reading it is handed when the test releases it, so an
+  // older draw can finish after a newer one, and marks the words with the reading's
+  // origin as it commits them.
   const releases = new Map();
-  const ValuedMessage = UiSchema.TaggedEnum({ Shown: { origin: Schema.Any } });
-  const DrawValued = Mount.makeStream(
+  const DrawValued = Mount.make(
     "DrawValued",
-    { args: { value: Schema.Any, origin: Schema.Any } },
+    { args: { value: Schema.Any } },
     (node, _initial, changes) =>
-      Stream.callback((queue) =>
-        Stream.runForEach(changes, ({ value: next, origin }) =>
-          Effect.sync(() => {
-            const release = Promise.withResolvers();
-            releases.set(next, release.resolve);
-            if (next === "First") release.resolve();
-            const shown = release.promise.then(() => {
-              const p =
-                node.querySelector("p") ??
-                node.appendChild(document.createElement("p"));
-              p.textContent = next;
-              p.dataset.lfDatum = "text";
-              Queue.offerUnsafe(queue, ValuedMessage.Shown({ origin }));
-            });
-            node.dispatchEvent(new PendingTaskEvent(shown));
-          }),
-        ),
-      ),
+      Stream.runForEach(changes, ({ value: handed }) =>
+        Effect.sync(() => {
+          if (handed.value === null) return;
+          const release = Promise.withResolvers();
+          releases.set(handed.value, release.resolve);
+          if (handed.value === "First") release.resolve();
+          const shown = release.promise.then(() => {
+            const p =
+              node.querySelector("p") ?? node.appendChild(document.createElement("p"));
+            p.textContent = handed.value;
+            mark(p, datumMarks("text", handed.origin));
+          });
+          node.dispatchEvent(new PendingTaskEvent(shown));
+        }),
+      ).pipe(Effect.as(Component.noop)),
   );
   defineTestWidget(
     "lf-valued",
@@ -173,28 +147,15 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
       name: "Valued",
       props: Schema.Struct({
         ...widgetProps,
-        value: Schema.optional(Schema.Any),
+        value: Schema.optional(InputReading()),
       }),
-      model: Schema.Struct({ shown: Schema.Any }),
-      message: ValuedMessage,
+      model: Schema.Null,
+      message: Schema.Never,
     }).make({
-      init: () => ({ shown: undefined }),
-      update: { Shown: ($, { origin }) => $.set({ shown: origin }) },
-      view: (h, { shown }) =>
-        h.div.children(
-          h.div.onMount(
-            DrawValued({
-              value: h.props.value ?? null,
-              origin: h.props.origins?.value ?? null,
-            }),
-          ),
-          h.span.onMount(
-            DrawnData({
-              origin: shown ?? null,
-              marked: shown === undefined ? null : undefined,
-            }),
-          ),
-        ),
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.onMount(DrawValued({ value: h.props.value ?? { value: null, origin: null } })),
     }),
   );
   const main = document.createElement("main");
@@ -257,34 +218,31 @@ test("a value the widget holds keeps its source and revision however many newer 
       inputs: { text: { contract: "rows", source: "source", property: "value" } },
     },
   });
-  // A widget that keeps drawing the first value it was handed, as a held reading does,
-  // and names where that value came from, beside the value it is handed now.
+  // A widget that keeps drawing the first reading it was handed, as a held reading
+  // does, beside the value it is handed now.
   const HeldMessage = UiSchema.TaggedEnum({ Handed: {} });
-  const holding = (props) => ({
-    value: props.value ?? null,
-    origin: props.origins?.value ?? null,
-  });
   for (const tag of ["lf-held", "lf-held-text"])
     defineTestWidget(
       tag,
       Html.component({
         name: tag,
-        props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
-        model: Schema.Struct({ value: Schema.Any, origin: Schema.Any }),
+        props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
+        model: Schema.Struct({ held: Schema.Any }),
         message: HeldMessage,
       }).make({
-        init: ({ props }) => holding(props),
+        init: ({ props }) => ({ held: props.value ?? null }),
         onPropsChange: () => HeldMessage.Handed(),
         update: {
-          Handed: ($) => ($.model.value === null ? $.set(holding($.props)) : $),
+          Handed: ($) =>
+            $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
-        view: (h, held) =>
-          h.div
-            .onMount(DrawnData({ origin: held.origin }))
-            .children(
-              h.p.attr("data-lf-datum", "row").children(JSON.stringify(held.value)),
-              h.span.class("current").children(JSON.stringify(h.props.value ?? null)),
-            ),
+        view: (h, { held }) =>
+          h.div.children(
+            h.p
+              .attrs(datumMarks("row", held?.origin ?? null))
+              .children(JSON.stringify(held?.value ?? null)),
+            h.span.class("current").children(JSON.stringify(h.props.value?.value ?? null)),
+          ),
       }),
     );
   // A row object for `lf-held`, another for `alt`, and its revision as a string for
@@ -351,70 +309,41 @@ test("a value the widget holds keeps its source and revision however many newer 
 });
 
 // Readers of a widget's data keep one search of it until something announces a change
-// (readings/anchor-resolution.js, `drawnData`). A stamp is such an announcement, so a
-// reader in the task that drew the data, as travel to a datum just drawn is, finds the
-// widget's data as it now stands.
-test("a datum a widget's draw stamps is found in the task that drew it", () => {
+// (readings/anchor-resolution.js, `drawnData`). While a widget stands, Leaf hears each
+// change to its datums (`watchData`), so a reader after the draw, as travel to a datum
+// just drawn is, finds the widget's data as it now stands.
+test("readers find a widget's data as it stands after each draw", async () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
-  const { projectMarked } = createDataProjection({ invalidateDom() {} });
+  const { watchData } = createDataProjection({ invalidateDom() {} });
   document.body.innerHTML = `<main><lf-marked id="drawn" source="rows">
-      <p data-lf-datum="a">Row a</p><p data-lf-datum="b">Row b</p>
+      <p>Row a</p><p>Row b</p>
     </lf-marked></main>`;
   const widget = document.querySelector("#drawn");
   const [first, second] = widget.querySelectorAll("p");
-  projectMarked(widget, null);
-  assert.equal(projectedDatum(widget, "a"), first);
-  assert.equal(projectedDatum(widget, "c"), null);
+  mark(first, datumMarks("a", null));
+  mark(second, datumMarks("b", null));
+  const stop = watchData(widget);
+  try {
+    assert.equal(projectedDatum(widget, "a"), first);
+    assert.equal(projectedDatum(widget, "c"), null);
 
-  // The widget swaps two rows' keys and draws a third, and reports the draw.
-  first.dataset.lfDatum = "b";
-  second.dataset.lfDatum = "a";
-  const third = document.createElement("p");
-  third.dataset.lfDatum = "c";
-  widget.append(third);
-  projectMarked(widget, null);
-  assert.deepEqual(
-    ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
-    [second, first, third],
-  );
-
-  // A draw with a duplicate key is refused and leaves none of the widget's rows data;
-  // a reader finds what the page now holds.
-  first.dataset.lfDatum = "d";
-  third.dataset.lfDatum = "a";
-  assert.throws(() => projectMarked(widget, null), /duplicate key a/);
-  assert.deepEqual(
-    ["a", "b", "d"].map((key) => projectedDatum(widget, key)),
-    [null, null, null],
-  );
-
-  // A datum's own callback for an attribute the stamp writes reads the widget's data
-  // with the stamp half made; a reader after the stamp finds every row.
-  customElements.define(
-    "lf-reads-itself",
-    class extends HTMLElement {
-      static observedAttributes = ["aria-description"];
-      attributeChangedCallback() {
-        projectedDatum(widget, this.dataset.lfDatum);
-      }
-    },
-  );
-  third.dataset.lfDatum = "c";
-  const reader = document.createElement("lf-reads-itself");
-  reader.dataset.lfDatum = "e";
-  reader.dataset.lfDatumLabel = "Row e";
-  const last = document.createElement("p");
-  last.dataset.lfDatum = "f";
-  widget.prepend(reader);
-  widget.append(last);
-  projectMarked(widget, null);
-  assert.deepEqual(
-    ["e", "f"].map((key) => projectedDatum(widget, key)),
-    [reader, last],
-  );
-  document.body.replaceChildren();
+    // The widget swaps two rows' keys and draws a third.
+    first.dataset.lfDatum = "b";
+    second.dataset.lfDatum = "a";
+    const third = document.createElement("p");
+    mark(third, datumMarks("c", null));
+    widget.append(third);
+    await null;
+    assert.deepEqual(
+      ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
+      [second, first, third],
+    );
+  } finally {
+    stop();
+    document.body.replaceChildren();
+  }
 });
 
 // The page presents a draw it shows at once. Draws in boxes the reader hasn't opened,
@@ -427,24 +356,28 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   });
   const presented = [];
   let finishPresenting = () => {};
-  const { projectMarked } = createDataProjection({
+  const { watchData } = createDataProjection({
     invalidateDom() {
       presented.push(presented.length);
       return new Promise((resolve) => (finishPresenting = resolve));
     },
   });
+  const row = '<p data-lf-projection data-lf-datum="a">A</p>';
   document.body.innerHTML = `<main>
-      <details><summary>One</summary><lf-marked id="one"><p data-lf-datum="a">A</p></lf-marked></details>
-      <details><summary>Two</summary><lf-marked id="two"><p data-lf-datum="a">A</p></lf-marked></details>
-      <lf-marked id="shown"><p data-lf-datum="a">A</p></lf-marked>
+      <details><summary>One</summary><lf-marked id="one">${row}</lf-marked></details>
+      <details><summary>Two</summary><lf-marked id="two">${row}</lf-marked></details>
+      <lf-marked id="shown">${row}</lf-marked>
     </main>`;
   const tick = () => new Promise((resolve) => setTimeout(resolve));
   let arrive = () => {};
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
 
-  projectMarked(document.querySelector("#one"), null);
+  const stops = ["#one", "#two", "#shown"].map((id) =>
+    watchData(document.querySelector(id)),
+  );
+  document.querySelector("#one p").dataset.lfDatum = "b";
   await tick();
-  projectMarked(document.querySelector("#two"), null);
+  document.querySelector("#two p").dataset.lfDatum = "b";
   await tick();
   assert.equal(presented.length, 0);
 
@@ -458,18 +391,19 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   await tick();
   assert.equal(arrived, true);
 
-  // With nothing arriving, a closed draw is presented as soon as it is reported, and a
+  // With nothing arriving, a closed draw is presented as soon as it is made, and a
   // shown one always is.
-  projectMarked(document.querySelector("#one"), null);
+  document.querySelector("#one p").dataset.lfDatum = "c";
   await tick();
   assert.equal(presented.length, 2);
   finishPresenting();
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
-  projectMarked(document.querySelector("#shown"), null);
+  document.querySelector("#shown p").dataset.lfDatum = "b";
   await tick();
   assert.equal(presented.length, 3);
   arrive();
   await whenArrived();
+  for (const stop of stops) stop();
   document.body.replaceChildren();
 });
 
@@ -481,7 +415,7 @@ const { WidgetOutput } = await import("/runtime/effect-widget.js");
 // `lf-record` reads one record of a `records` value, from a source or from `lf-records`'
 // output, at the place its module selects (`["records", key]`). It draws the record's
 // label as a datum whose path runs within the record, the whole record as a datum with
-// none, and a field the user types in, and it reports each record it draws. `lf-records` publishes
+// none, and a field the user types in, each naming where the record came from. `lf-records` publishes
 // whatever `published` holds each time its button is pressed.
 let published = null;
 const RecordsMessage = UiSchema.TaggedEnum({ Published: {} });
@@ -507,22 +441,22 @@ const adoptRecords = ({ delivered = true } = {}) => {
     "lf-record",
     Html.component({
       name: "Record",
-      props: Schema.Struct({ ...widgetProps, record: Schema.optional(Schema.Any) }),
+      props: Schema.Struct({ ...widgetProps, record: Schema.optional(InputReading()) }),
       model: Schema.Null,
       message: Schema.Never,
     }).make({
       init: () => null,
       update: {},
-      view: (h) =>
-        h.div
-          .onMount(DrawnData({ origin: h.props.origins?.record ?? null }))
-          .children(
-            h.p
-              .attrs({ "data-lf-datum": "label", "data-lf-origin-path": '["label"]' })
-              .children(h.props.record?.label ?? ""),
-            h.p.attr("data-lf-datum", "whole").children("whole"),
-            h.textarea.key("words"),
-          ),
+      view: (h) => {
+        const origin = h.props.record?.origin ?? null;
+        return h.div.children(
+          h.p
+            .attrs(datumMarks("label", origin, { place: ["label"] }))
+            .children(h.props.record?.value?.label ?? ""),
+          h.p.attrs(datumMarks("whole", origin)).children("whole"),
+          h.textarea.key("words"),
+        );
+      },
     }),
     { select: { records: (attrs) => ["records", attrs.key ?? ""] } },
   );
@@ -804,22 +738,21 @@ const adoptRows = () => {
     "lf-rows",
     Html.component({
       name: "Rows",
-      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
       model: Schema.Null,
       message: Schema.Never,
     }).make({
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.onMount(DrawnData({ origin: h.props.origins?.value ?? null })).children(
+        h.div.children(
           // Keyed by place, so two rows may carry one datum key.
-          (h.props.value?.rows ?? []).map((row, at) =>
+          (h.props.value?.value?.rows ?? []).map((row, at) =>
             h.p
               .key(String(at))
-              .attrs({
-                "data-lf-datum": row.id,
-                "data-lf-origin-path": JSON.stringify(["rows", at]),
-              })
+              .attrs(
+                datumMarks(row.id, h.props.value?.origin ?? null, { place: ["rows", at] }),
+              )
               .children(row.text),
           ),
         ),
@@ -907,8 +840,8 @@ test("a comment on a datum whose key a new value reuses or makes ambiguous stays
     assert.deepEqual(placed("c1"), ["outdated", null]);
     assert.deepEqual(placed("c2"), ["exact", "Another"]);
     // A value that draws key `a` twice is refused, and names neither copy to a comment
-    // on either value.
-    await deliverRows(rows("c3", ["a", "One"], ["a", "Two"]), 203);
+    // on either value; its other rows stay data.
+    await deliverRows(rows("c3", ["a", "One"], ["a", "Two"], ["b", "Beta"]), 203);
     const widget = main.querySelector("#keys");
     assert.match(
       widget.querySelector(".lf-error")?.textContent ?? "",
@@ -917,6 +850,11 @@ test("a comment on a datum whose key a new value reuses or makes ambiguous stays
     assert.deepEqual(
       ["c2", "c3"].map((revision) => placed(revision)?.[1] ?? null),
       [null, null],
+    );
+    const other = resolveAnchor({ ...comment("c3"), datum: "b" });
+    assert.deepEqual(
+      [other?.status, other?.datumElement?.textContent],
+      ["exact", "Beta"],
     );
   } finally {
     tree.close();

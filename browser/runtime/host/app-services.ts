@@ -89,7 +89,7 @@ export class PageNavigation extends Context.Service<
 export class WidgetProjection extends Context.Service<
   WidgetProjection,
   Readonly<{
-    projectMarked: ProjectionMethods["projectMarked"];
+    watchData: ProjectionMethods["watchData"];
     invalidateDom: () => Promise<void>;
   }>
 >()("leaf/WidgetProjection") {}

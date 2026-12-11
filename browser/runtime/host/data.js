@@ -111,8 +111,10 @@ export function awaitsDataAttrs(
 
 
 
-/** What an input reads: the value, `null` where there is none, and where it came from
- *  (`DataOrigin`), `null` where no source or output supplied it. */
+/** What an input reads, and what a widget receives under the input's property: the
+ *  value, `null` where there is none, and where it came from (`DataOrigin`), `null`
+ *  where no source or output supplied it. One reading is one object, so a widget can
+ *  compare readings as themselves. */
 
 
 
@@ -120,7 +122,8 @@ export function awaitsDataAttrs(
 
 
 
-const NO_READING               = immutable({ value: null, origin: null });
+/** The reading of an input no source or output supplies. */
+export const NO_READING               = immutable({ value: null, origin: null });
 
 // The place a binding names, as an origin carries it.
 const at = (path          ) => (path.length > 0 ? { path } : {});

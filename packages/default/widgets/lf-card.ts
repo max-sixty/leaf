@@ -22,6 +22,7 @@ import {
   Contribute,
   defineWidget,
   drawSource,
+  InputReading,
   widgetProps,
   type DrawnRow,
 } from "/runtime/effect-widget.js";
@@ -224,7 +225,7 @@ export const Card = Html.component({
   name: "Card",
   props: Schema.Struct({
     ...widgetProps,
-    choice: Schema.optional(Schema.NullOr(Choice)),
+    choice: Schema.optional(InputReading<Choice>()),
   }),
   model: Schema.Null,
   message: CardMessage,
@@ -235,7 +236,7 @@ export const Card = Html.component({
       report: (_model, props): CardChoiceReport => ({
         id: props.id ?? "",
         shows: props.attrs?.shows || null,
-        choice: props.choice ?? null,
+        choice: props.choice?.value ?? null,
       }),
     },
   },

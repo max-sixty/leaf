@@ -5,21 +5,19 @@
 // it. Each Drop is an invoker command to that widget, which owns the picks:
 // `command="--toggle"` with the candidate's key as the button's value.
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { DrawnData, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-
-const Candidate = Schema.Struct({
-  key: Schema.String,
-  name: Schema.String,
-  picked: Schema.Boolean,
-});
-const Shortlist = Schema.NullOr(Schema.Struct({ candidates: Schema.Array(Candidate) }));
 
 const Finalists = Html.component({
   name: "Finalists",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Shortlist),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -28,7 +26,8 @@ const Finalists = Html.component({
   update: {},
   view: (h) => {
     const target = h.props.attrs?.for ?? null;
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const candidates = value?.candidates;
     const picked = candidates?.filter((candidate) => candidate.picked) ?? [];
     const content = !candidates
@@ -40,11 +39,14 @@ const Finalists = Html.component({
               h.li
                 .key(candidate.key)
                 .class("lf-finalists-row")
-                .attrs({
-                  "data-lf-datum": candidate.key,
-                  "data-lf-identity": candidate.key,
-                  "data-lf-datum-label": candidate.name,
-                })
+                // The row names the shortlist it shows, so a comment on it follows
+                // its candidate across new values.
+                .attrs(
+                  datumMarks(candidate.key, origin, {
+                    identity: candidate.key,
+                    label: candidate.name,
+                  }),
+                )
                 .children(
                   h.span.class("lf-finalists-name").children(candidate.name),
                   h.button
@@ -59,12 +61,7 @@ const Finalists = Html.component({
                 ),
             ),
           );
-    // Name the value these rows show, so a comment on a row follows its candidate
-    // across new values.
-    return h.div
-      .style({ display: "contents" })
-      .onMount(DrawnData({ origin: h.props.origins?.value ?? null }))
-      .children(content);
+    return h.div.style({ display: "contents" }).children(content);
   },
 });
 

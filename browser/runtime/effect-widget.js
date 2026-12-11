@@ -1,6 +1,7 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `Contribute`, `DrawnData`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`, `PageSearch`, and Leaf
+   Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
 
@@ -9,7 +10,6 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
   Renderer,
   Schema,
@@ -45,9 +45,7 @@ import {
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
-import { failSoft, reportFailure } from "./lib/failure.js";
-import { WidgetProjection } from "./host/app-services.js";
-import { dataOwner } from "./records/projection/data.js";
+import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
@@ -62,6 +60,7 @@ import {
 
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
+
 
 
 export {
@@ -85,6 +84,8 @@ export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef,                    } from "./readings/seat.js";
 export {                                     } from "./state/page-source.js";
 
+
+export { datumMarks } from "./records/projection/data.js";
 export { sourceDataBody, sourceText };
 
 
@@ -110,20 +111,17 @@ export const widgetProps = {
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
-  // Where each declared input's value came from, under the input's property, for
-  // `DrawnData` to name with what the widget draws from the value.
-  origins: Schema.optional(
-    strictRef((value         )                                                       =>
-      isRecord(value),
-    ),
-  ),
 };
 
-// An origin as a widget received it, compared as itself: one reading's origin is one
-// object (`DataOrigin`).
-const OriginRef = Schema.NullOr(
-  strictRef((value         )                      => isRecord(value)),
-);
+/** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
+ *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
+ *  item it shows from the value (`datumMarks`). */
+
+export const InputReading =              () =>
+  strictRef(
+    (reading         )                        =>
+      isRecord(reading) && "value" in reading && "origin" in reading,
+  );
 
 /** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
  *  widgets do not repeat `data-lf-authored` wrappers by hand. */
@@ -520,55 +518,6 @@ export const MarkHost = Component.define({
   init: () => null,
   update: {},
 });
-
-/** Mount once on any element of a widget's view that draws data: Leaf makes the items
- *  the widget marks as data (`data-lf-datum`) ones a comment, a link or `ComposeThread`
- *  can stand on, naming where the value they show came from. `origin` is that value's
- *  origin as the widget received it beside the value (`h.props.origins[property]`),
- *  kept with the value where the widget draws it later, or null for items no bound
- *  value supplied. A widget that marks one value's items over several draws, such as a
- *  file's lines as the file opens, names which items a draw marks in `marked`, and
- *  gives `null` until it has drawn them, which leaves the items as Leaf last stamped
- *  them. Leaf stamps the items once the flush that drew them has run, its Mounts
- *  included, so a Mount that writes items itself needs nothing more. A mark Leaf
- *  refuses, such as a key drawn twice, fails the widget softly and leaves none of its
- *  items data (records/projection/data.js). */
-export const DrawnData = Mount.make(
-  "leaf/DrawnData",
-  {
-    args: {
-      origin: OriginRef,
-      marked: Schema.optional(Schema.NullOr(Schema.String)),
-    },
-  },
-  (node         , initial, changes) =>
-    Effect.gen(function* () {
-      // A story draws a widget with no page to stamp.
-      const projection = yield* Effect.serviceOption(WidgetProjection);
-      if (Option.isNone(projection)) return Component.noop;
-      let drawn = initial;
-      let stamped                        = null;
-      const stamp = () => {
-        if (drawn === stamped || drawn.marked === null) return;
-        stamped = drawn;
-        const root = dataOwner(node);
-        if (!root) return;
-        try {
-          projection.value.projectMarked(root, drawn.origin);
-        } catch (error) {
-          failSoft(root, error);
-        }
-      };
-      stamp();
-      yield* Renderer.onFlush({ after: stamp });
-      yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => {
-          drawn = next;
-        }),
-      );
-      return Component.noop;
-    }),
-);
 
 let nextHold = 0;
 

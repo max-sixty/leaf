@@ -52,6 +52,7 @@ import {
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressBlock } from "./code-dressing.js";
+import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
 
 export type ExtractedScript = Readonly<{
@@ -451,6 +452,7 @@ const CodeBlock = Mount.make(
   { args: { markup: Schema.String } },
   (element: Element, _args, changes) =>
     Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
+      Effect.ensuring(Effect.sync(() => clearHighlights(element))),
       Effect.as(Component.noop),
     ),
 );

@@ -5,7 +5,8 @@
    runs over what it placed: the page's draw (readings/authored-tree.js, `CodeBlock`), a
    message's draw and a widget's own draw (extending-leaf.md, "Connection and Effect
    lifetimes"), such as a draft's repaint of its body. The lines are boxed first, so the
-   tokens land in their lines. */
+   tokens land in their lines. Syntax highlighting paints only connected blocks
+   (syntax.js), so dress markup once it stands in the page. */
 import { PendingTaskEvent } from "../lib/pending-task.js";
 import { boxLines } from "./code-lines.js";
 import { highlightBlocks } from "./syntax.js";

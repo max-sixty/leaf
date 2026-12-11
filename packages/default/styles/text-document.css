@@ -114,11 +114,12 @@ lf-text-document .lf-text-document-run > *::before {
   color: var(--lf-code-muted);
   text-align: end;
 }
-/* Syntax colour on a listing's text (lf-text-document.js, `tokenHighlight`): one
+/* Syntax colour on a listing's text (lib/syntax-tokens.js, `tokenHighlight`): one
    highlight for each colour of the token theme (build/entries/syntax/entry.mjs,
-   `leafTheme`), named by its variable. A test holds this list to the theme's. Each
-   rule names the rows, whose text is all these ranges paint (browser/runtime/marks.css
-   says why). */
+   `leafTheme`), named by its variable. A test holds this list to the theme's. Keyed on
+   the rows (`> *`) rather than `.lf-text-document-run` or `code[data-lf-syntax]`, so
+   off-screen `content-visibility: auto` run wrappers don't pay highlight style recalc
+   and `lf-text-document` stays on the public package interface. */
 lf-text-document .lf-text-document-run > *::highlight(lf-token-syn-comment) {
   color: var(--lf-syn-comment);
 }

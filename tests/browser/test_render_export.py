@@ -298,6 +298,9 @@ def test_an_export_draws_the_page_as_it_stands_with_scripts_off(
 <img id="shot" src="{shot}" width="64" height="40" alt="A captured screen">
 <lf-offline-test id="offline-widget" choice="idle"></lf-offline-test>
 <p id="rule"><lf-suggestion id="sug"><lf-old>Refill every feeder each morning</lf-old><lf-new>Refill each feeder when it runs empty</lf-new></lf-suggestion>.</p>
+<pre id="sample-code"><code class="language-python">def ready():
+    return "ok"
+</code></pre>
 <details id="fold"><summary>More</summary><p>Not drawn</p></details>
 <section id="panel" hidden="until-found"><p>Not drawn</p></section>
 <canvas id="plot" width="30" height="20">A red bar</canvas>
@@ -373,6 +376,13 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sug lf-old").evaluate(
         "slot => getComputedStyle(slot).backgroundColor"
     )
+    keyword = page.locator('#sample-code [data-lf-highlight~="lf-syntax-syn-keyword"]')
+    expect(keyword.first).to_have_text("def")
+    assert keyword.first.evaluate(
+        "token => getComputedStyle(token).color"
+    ) != page.locator("#sample-code code").evaluate(
+        "code => getComputedStyle(code).color"
+    )
 
 
 def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_path):
@@ -386,7 +396,10 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
   <lf-tab id="first" label="First"><lf-text-document id="one" source="notes-one" label="one.md"></lf-text-document></lf-tab>
   <lf-tab id="second" label="Second"><lf-text-document id="two" source="notes-two" label="two.md"></lf-text-document></lf-tab>
 </lf-tabs>
-<lf-diff id="patch" source="review-patch" collapsed></lf-diff>""",
+<lf-diff id="patch" source="review-patch" collapsed></lf-diff>
+<pre id="sample-code"><code class="language-python">def ready():
+    return "ok"
+</code></pre>""",
         )
     )
     # Text a layer of escaping would mangle: a script end, quotes, a backslash, a
@@ -444,6 +457,23 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
         expect(
             page.locator(f'lf-diff [data-lf-datum=\'["{name}","new",1]\']')
         ).to_contain_text(f"{name} new")
+    expect(page.locator("#sample-code code")).to_have_attribute(
+        "data-lf-syntax", "python"
+    )
+    keyword = page.locator("#sample-code code").evaluate("""code => {
+      const range = [...(CSS.highlights.get('lf-syntax-syn-keyword') ?? [])]
+        .find(r => code.contains(r.startContainer));
+      return range
+        ? {
+            token: getComputedStyle(
+              range.startContainer.parentElement,
+              '::highlight(lf-syntax-syn-keyword)',
+            ).color,
+            plain: getComputedStyle(code).color,
+          }
+        : null;
+    }""")
+    assert keyword is not None and keyword["token"] != keyword["plain"], keyword
     assert external == []
 
 

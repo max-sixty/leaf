@@ -4,6 +4,7 @@ import base64
 import gzip
 import hashlib
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -372,3 +373,70 @@ def test_release_verifier_waits_for_the_revision_to_finish_presenting(browser):
         "document.querySelector('script[data-lf-entry]').lfReadiness = () => null"
     )
     assert page.evaluate("window.__leafVerifier.revisionAtLeast(2)")
+
+
+def test_a_sent_gesture_is_found_though_the_page_cancels_its_post(browser):
+    """The runtime cancels a gesture's POST once a state read of its own shows the
+    gesture admitted, so the wait for it reads state for the gesture's attempt rather
+    than waiting on the POST's answer."""
+    admitted = threading.Event()
+    released = threading.Event()
+    page_html = b"""<button>Send</button><script>
+      document.querySelector("button").onclick = async () => {
+        const cancel = new AbortController();
+        fetch("/api/event", {
+          method: "POST", signal: cancel.signal,
+          body: JSON.stringify({kind: "comment", attempt: "a1"}),
+        }).catch(() => {});
+        for (;;) {
+          const state = await (await fetch("/api/state")).json();
+          if (state.events.some((event) => event.attempt === "a1")) break;
+        }
+        cancel.abort();
+      };
+    </script>"""
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def answer(self, body: bytes, kind: str, **headers: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/":
+                self.answer(page_html, "text/html")
+                return
+            events = [{"id": "c1", "attempt": "a1"}] if admitted.is_set() else []
+            self.answer(
+                json.dumps({"events": events}).encode(),
+                "application/json",
+                **{"Leaf-Session-Reference": "123456789012"},
+            )
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            admitted.set()
+            # The server's answer comes after the page has given up the request.
+            released.wait(timeout=30)
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd.daemon_threads = True
+    with running_http_server(httpd):
+        try:
+            origin = f"http://127.0.0.1:{httpd.server_address[1]}"
+            page = browser.new_page()
+            page.goto(origin + "/")
+            event, read = website.sent_gesture(
+                page, origin + "/api/state", lambda: page.click("button")
+            )
+            assert event == {"id": "c1", "attempt": "a1"}
+            assert read.headers["leaf-session-reference"] == "123456789012"
+        finally:
+            released.set()

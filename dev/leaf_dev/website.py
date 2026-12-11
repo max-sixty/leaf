@@ -175,6 +175,63 @@ def read_state(
     )
 
 
+# How long a gesture the page sent may take to reach the log before the wait for it
+# fails, as long as Playwright's own wait for an answer once took.
+ADMISSION_LIMIT = 120
+
+
+def sent_gesture(
+    page: Page,
+    state_url: str,
+    send: Callable[[], object],
+    *,
+    headers: dict[str, str] | None = None,
+) -> tuple[dict, APIResponse]:
+    """Run `send`, which makes the page post one gesture, and return the event the log
+    holds for it with the state read that carried it.
+
+    The gesture's request names its attempt, and state is read until an event carries
+    it. The request's own answer may never arrive: the runtime cancels the request once
+    a state read of its own shows the gesture admitted. A bookkeeping send (`seen`,
+    `read`) can go out beside the gesture; only a gesture carries an attempt."""
+    with page.expect_request(
+        lambda request: (
+            request.url.split("?")[0].endswith("/api/event")
+            and request.method == "POST"
+            and "attempt" in (request.post_data_json or {})
+        )
+    ) as sent:
+        send()
+    request = sent.value
+    attempt = request.post_data_json["attempt"]
+    deadline = time.monotonic() + ADMISSION_LIMIT
+    while True:
+        read = read_state(page.context.request, state_url, headers=headers)
+        event = next(
+            (
+                event
+                for event in read.json().get("events", [])
+                if event.get("attempt") == attempt
+            ),
+            None,
+        )
+        if event is not None:
+            return event, read
+        # Until the gesture is admitted its request stands, so this waits for its
+        # answer; a cancelled request has none, and the next read finds the event.
+        answer = request.response()
+        if answer is not None and not answer.ok:
+            raise RuntimeError(
+                f"{state_url} refused the gesture: {answer.status} "
+                + answer.text().strip()[:400]
+            )
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"{state_url} did not admit the gesture within {ADMISSION_LIMIT} s"
+            )
+        page.wait_for_timeout(250)
+
+
 def observe_startup(page: Page) -> list[Finding]:
     """Every verifier page records milestones and the errors that stop reaching them."""
     record_startup(page)

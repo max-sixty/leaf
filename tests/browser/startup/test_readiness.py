@@ -832,6 +832,67 @@ CARET = """() => {
 }"""
 
 
+# The notice the readable page a failed entry module leaves shows.
+WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+
+
+def recover_from_a_failed_entry(page, replacement, meanwhile):
+    """Reload `page` into a document whose entry module fails to load, run `meanwhile`
+    in the readable page it reveals while startup recovery's probe of the source, the
+    registry at the server's root, waits, then let recovery reload it. Returns once the
+    document recovery asks for is ready, where `replacement` is "starts", or shows its
+    own readable page, where its entry fails too ("fails too")."""
+    documents = {"count": 0}
+    held, failed = [], []
+
+    def navigated(request):
+        if request.is_navigation_request() and request.frame == page.main_frame:
+            documents["count"] += 1
+
+    def lose(route):
+        if documents["count"] == 1 or replacement == "fails too":
+            failed.append(route.request.url)
+            route.abort("internetdisconnected")
+        else:
+            route.continue_()
+
+    def probe(route):
+        if documents["count"] == 1 and urlsplit(route.request.url).path == (
+            "/registry.json"
+        ):
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.on("request", navigated)
+    page.route("**/runtime/base/rendering.js", lose)
+    page.route("**/registry.json", probe)
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "startup recovery's probe")
+    expect(page.get_by_text(WAITING)).to_be_visible()
+    meanwhile()
+    with page.expect_navigation(wait_until="commit"):
+        held.pop().continue_()
+    if replacement == "starts":
+        wait_until_ready(page)
+    else:
+        page.wait_for_function("() => !document.getElementById('lf-source')")
+        expect(page.get_by_text(WAITING)).to_be_visible()
+    page.unroute("**/runtime/base/rendering.js")
+    page.unroute("**/registry.json")
+    page.remove_listener("request", navigated)
+    assert len(failed) == (1 if replacement == "starts" else 2), failed
+    take_browser_errors(page)
+
+
+def revise(page, serve, source):
+    """Make `source` the page's newest revision, behind a page that hears nothing of it,
+    as the server's next answer for the page has it."""
+    (serve.page_dir / "index.html").write_text(source)
+    origin = urlsplit(page.url)
+    assert page.request.get(f"{origin.scheme}://{origin.netloc}/api/state").ok
+
+
 @pytest.mark.parametrize("replacement", ["starts", "fails too"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("caret", ["field", "box"])
@@ -849,78 +910,187 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     url = live_url(serve(leaf_page("Restarted", EVERY_EDITABLE)))
     page = open_page(request.getfixturevalue(engine), url)
     page.locator("h1").click()
-    documents = {"count": 0}
-    held, failed = [], []
-
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            documents["count"] += 1
-
-    def lose(route):
-        if documents["count"] == 1 or replacement == "fails too":
-            failed.append(route.request.url)
-            route.abort("internetdisconnected")
-        else:
-            route.continue_()
-
-    # Recovery's probe of the source, the registry at the server's root, waits while the
-    # user types.
-    def probe(route):
-        if documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
-        ):
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.on("request", navigated)
-    page.route("**/runtime/base/rendering.js", lose)
-    page.route("**/registry.json", probe)
-    page.reload(wait_until="commit")
-    holding(page, held, 1, "startup recovery's probe")
-    notice = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
-    expect(notice).to_be_visible()
-    page.locator("#town").click()
-    page.keyboard.type("Paris")
     box = page.locator("[contenteditable]")
-    box.click()
-    page.evaluate(
-        """() => getSelection().collapse(
-          document.querySelector("[contenteditable] p").firstChild, 5)"""
-    )
-    page.keyboard.type(" for Monday")
-    page.locator('[name="who"]').click()
-    page.keyboard.type("Grace")
-    page.keyboard.press("ArrowLeft")
-    if caret == "box":
-        # The start of the box's second paragraph, which reads at the same place in the
-        # box's text as the end of the first.
+    left = {}
+
+    def type_and_leave_the_caret():
+        page.locator("#town").click()
+        page.keyboard.type("Paris")
         box.click()
         page.evaluate(
             """() => getSelection().collapse(
-              document.querySelectorAll("[contenteditable] p")[1].firstChild, 1)"""
+              document.querySelector("[contenteditable] p").firstChild, 5)"""
         )
-    page.keyboard.press("ArrowLeft")
-    left = page.evaluate(CARET)
-    assert left["in"] == ("box" if caret == "box" else "who"), left
-    with page.expect_navigation(wait_until="commit"):
-        held.pop().continue_()
-    if replacement == "starts":
-        wait_until_ready(page)
-    else:
-        page.wait_for_function("() => !document.getElementById('lf-source')")
-        expect(notice).to_be_visible()
-    page.unroute("**/runtime/base/rendering.js")
-    page.unroute("**/registry.json")
-    page.remove_listener("request", navigated)
-    assert len(failed) == (1 if replacement == "starts" else 2), failed
-    take_browser_errors(page)
+        page.keyboard.type(" for Monday")
+        page.locator('[name="who"]').click()
+        page.keyboard.type("Grace")
+        page.keyboard.press("ArrowLeft")
+        if caret == "box":
+            # The start of the box's second paragraph, which reads at the same place in
+            # the box's text as the end of the first.
+            box.click()
+            page.evaluate(
+                """() => getSelection().collapse(
+                  document.querySelectorAll("[contenteditable] p")[1].firstChild, 1)"""
+            )
+        page.keyboard.press("ArrowLeft")
+        left.update(page.evaluate(CARET))
+        assert left["in"] == ("box" if caret == "box" else "who"), left
+
+    recover_from_a_failed_entry(page, replacement, type_and_leave_the_caret)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(page.locator('[name="who"]')).to_have_value("Grace")
     expect(box.locator("p")).to_have_text(["Notes for Monday", "Two"])
     page.wait_for_function(
         f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
     )
+
+
+# A form whose next revision puts a field like the one the user answers before it and
+# takes away a field the page names by `id`.
+PURPOSE_AND_FRUIT = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Old purpose <input name="purpose"></label></p>'
+    '<p><label>Fruit <input id="fruit"></label></p></form>'
+)
+NEW_PURPOSE = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>New purpose <input name="purpose"></label></p>'
+    '<p><label>Old purpose <input name="purpose"></label></p></form>'
+)
+
+
+@pytest.mark.parametrize("replacement", ["starts", "fails too"])
+def test_words_a_revision_leaves_no_place_for_stay_where_the_user_finds_them(
+    browser, serve, replacement
+):
+    """Words the user typed into the readable page a failed entry module leaves go back
+    into no field that a revision made since might have put in their field's place, as
+    one like it before it, and none goes where the revision took its field away. They
+    join the page's own draft, after the label of the field they answered, where the
+    page starts; where it fails too, its readable page shows them where the user can
+    copy them."""
+    source = leaf_page("Restarted", PURPOSE_AND_FRUIT)
+    page = open_page(browser, live_url(serve(source)))
+
+    def answer_then_revise():
+        page.locator('[name="purpose"]').fill("orange")
+        page.locator("#fruit").fill("lemons")
+        revise(page, serve, source.replace(PURPOSE_AND_FRUIT, NEW_PURPOSE))
+
+    recover_from_a_failed_entry(page, replacement, answer_then_revise)
+    expect(page.get_by_label("New purpose")).to_have_value("")
+    expect(page.get_by_label("Old purpose")).to_have_value("")
+    kept = "Old purpose: orange\n\nFruit: lemons"
+    if replacement == "starts":
+        expect(panel_field(page)).to_have_js_property("value", kept)
+    else:
+        expect(page.locator("label[data-lf-runtime] textarea")).to_have_value(kept)
+
+
+def held_back(page, serve, source):
+    """Make `source` the page's newest revision while the page hears nothing of it, so
+    the user's next reload is the first to bring it."""
+    page.route("**/api/**", lambda route: None)
+    revise(page, serve, source)
+    page.unroute("**/api/**")
+
+
+# A box whose words the next revision rewrites, one paragraph a link out of the page,
+# which Leaf marks as it draws it.
+LINKED_NOTE = (
+    '<h1>Note</h1><div id="note" contenteditable="true">'
+    '<p><a href="https://example.com/">Original link</a></p><p>on Monday</p></div>'
+)
+
+
+@pytest.mark.parametrize("edits", [False, True])
+def test_a_reload_into_a_revision_that_rewrote_a_box_shows_the_author_s_words(
+    browser, serve, edits
+):
+    """A reload into a revision that rewrote an editable box shows the box as the
+    revision wrote it. A box the user left alone carries nothing, though Leaf's drawing
+    marked its link; words they wrote in it join the page's own draft rather than undo
+    the author's correction."""
+    source = leaf_page("Restarted", LINKED_NOTE)
+    page = open_page(browser, live_url(serve(source)))
+    if edits:
+        page.locator("#note p").nth(1).click()
+        page.keyboard.press("End")
+        page.keyboard.type(" with Bob")
+        page.evaluate("document.activeElement.blur()")
+    held_back(
+        page,
+        serve,
+        source.replace("Original link", "Revision two").replace("Monday", "Friday"),
+    )
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#note p")).to_have_text(["Revision two", "on Friday"])
+    expect(panel_field(page)).to_have_js_property(
+        "value", "Original link\non Monday with Bob" if edits else ""
+    )
+
+
+def test_a_reload_into_a_revision_takes_its_defaults_where_the_body_is_named(
+    browser, serve
+):
+    """A field the user left alone takes the next revision's default after a reload,
+    on a page whose body has an id of its own."""
+    content = '<h1>Form</h1><p><label>Plan <input name="plan" value="Starter"></label></p>'
+    source = leaf_page("Restarted", content).replace("<body", '<body id="main-body"', 1)
+    page = open_page(browser, live_url(serve(source)))
+    held_back(page, serve, source.replace('value="Starter"', 'value="Team"'))
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Plan")).to_have_value("Team")
+
+
+def test_words_typed_into_a_page_whose_body_is_editable_ride_a_reload(browser, serve):
+    """Words the user typed into a page whose whole body is editable come back after
+    their reload."""
+    source = leaf_page("Restarted", "<h1>Notes</h1><p>One</p><p>Two</p>").replace(
+        "<body", '<body contenteditable="true"', 1
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_text("Two").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" by user")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("body > p, main > p")).to_have_text(["One", "Two by user"])
+
+
+def test_recovery_stays_where_the_tab_can_t_keep_the_user_s_words(browser, serve):
+    """A page whose entry module failed doesn't reload onto the answering server when
+    the tab can't keep the words the user typed for the reload, as when they outgrow its
+    storage: the readable page keeps them, and its notice says why."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    navigations = []
+    page.on(
+        "request",
+        lambda request: request.is_navigation_request() and navigations.append(1),
+    )
+    page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
+    held = []
+    page.route("**/registry.json", lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "startup recovery's probe")
+    page.locator("#town").fill("Paris")
+    page.locator("[contenteditable] p").first.click()
+    page.keyboard.insert_text("x" * 6_000_000)
+    page.unroute("**/registry.json")
+    held.pop().continue_()
+    expect(
+        page.get_by_text(
+            "Leaf has updated, but couldn't keep your changes through a reload."
+        )
+    ).to_be_visible()
+    assert len(navigations) == 1, navigations
+    expect(page.locator("#town")).to_have_value("Paris")
+    page.close()
+    take_browser_errors(page)
 
 
 def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(

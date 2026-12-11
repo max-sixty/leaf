@@ -304,74 +304,110 @@
     [];
   const incomingFocus =
     incoming.find((record) => record.focus && record.part === undefined) ?? null;
-  const handedFocus = handoff ? incomingFocus : null;
-  // A document whose runtime never starts shows the page as its author wrote it, once a
-  // fault reveals it (`revealSource`), and hands on, until the runtime says what it
-  // hands on (`handOnWith`), what the user changed there: each of the page's controls
-  // they changed (base/document-inputs.js), by its id or else its place, and the one
-  // focus is on, with the caret. Their input ends where the handoff it was given puts
-  // them back (`place`), as an arrival's does (features/version-continuity.js), so the
-  // handoff then puts them back at this entry and in that control, and carries of what
-  // came before only the state of the controls they didn't change here.
-  let handingOn: () => object | null = () => {
-    const controls = inputs.controlsIn(document);
-    const byId = (id: string) => document.getElementById(id);
-    const acted = inputs.count !== inputs.away;
-    const focus = acted ? document.activeElement : null;
-    const changed = controls.list.filter(
-      (node) => inputs.edited(node) || node === focus,
+  // The page's controls as the page a fault revealed holds them, in the source revision
+  // its delivery names, apart from what Leaf placed there itself (base/document-inputs.js).
+  const pageControls = () => {
+    const said = document
+      .querySelector('meta[name="lf-revision"][data-lf-runtime]')
+      ?.getAttribute("content");
+    return inputs.controlsIn(document.body, said ? Number(said) : null, (node) =>
+      !node.closest("[data-lf-runtime]"),
     );
-    if (!handoff && !changed.length) return null;
-    const kept = incoming.filter((record) => {
-      const node = controls.find(record, byId);
-      return !node || !inputs.edited(node);
-    });
-    return {
-      ...handoff,
-      ...(acted && {
+  };
+  // A document whose runtime never starts hands on, until the runtime says what it hands
+  // on (`handOnWith`), the controls a fault revealed (`revealSource`) whose state is the
+  // user's (base/document-inputs.js, `captureControls`), and the one focus is on, with
+  // the caret; and what came before that nothing here held (`unplaced`). Their input ends
+  // where the handoff it was given puts them back (`place`), as an arrival's does
+  // (features/version-continuity.js), so the handoff then puts them back at this entry and
+  // in that control. Before they act, it hands on what it was given as it came.
+  const handsOn =
+    (
+      read: () => PageControls | null,
+      authoredIn: (controls: PageControls) => (box: Element) => number | null,
+      unplaced: CarriedControl[],
+    ) =>
+    () => {
+      if (inputs.count === inputs.away) return handoff;
+      const controls = read();
+      const captured = controls
+        ? inputs.captureControls(controls, document.activeElement, authoredIn(controls))
+        : [];
+      if (!handoff && !captured.length && !unplaced.length) return null;
+      return {
+        ...handoff,
         place: null,
         entry: window.navigation?.currentEntry?.key ?? null,
-      }),
-      carry: [
-        ...(acted ? inputs.documentState(kept) : kept),
-        ...changed.map((node) => {
-          const state = inputs.edited(node) && inputs.controlState(node);
-          const caret = node === focus && inputs.readCaret(node);
-          return {
-            ...controls.key(node),
-            ...(state && { state }),
-            ...(node === focus && { focus: true, ...(caret && { caret }) }),
-          };
-        }),
-      ],
+        carry: [...captured, ...inputs.documentState(unplaced)],
+      };
     };
-  };
+  let handingOn: () => object | null = handsOn(
+    () => null,
+    () => () => null,
+    incoming,
+  );
   // What came before goes back into the page a fault reveals, as a runtime that started
-  // would put it back: each control's state, and focus with its caret where the handoff
-  // puts the user back here and they haven't acted since. An editable box's markup goes
-  // first and takes the controls inside it with it, so the rest are found after it.
+  // would put it back: each control's state, an editable box's first, since its markup
+  // takes the controls inside it with it, and focus with its caret where the handoff puts
+  // the user back here and they haven't acted since. Words with nowhere to go stay where
+  // the user can copy them (`keepWords`), and go on with what the page hands on.
   function putBack() {
     const byId = (id: string) => document.getElementById(id);
-    const markup = (record: CarriedControl) =>
+    const revealed = pageControls();
+    // What the author wrote in each editable box, by its key, before any words go back.
+    const wrote = new Map(
+      revealed.list.flatMap((node) =>
+        "markup" in (inputs.controlState(node) ?? {})
+          ? [[JSON.stringify(revealed.key(node)), inputs.wroteIn(node)]]
+          : [],
+      ),
+    );
+    const authoredIn = (controls: PageControls) => (box: Element) =>
+      wrote.get(JSON.stringify(controls.key(box))) ?? null;
+    const { placed, unplaced } = inputs.placeControls(
+      incoming,
+      revealed,
+      byId,
+      authoredIn(revealed),
+    );
+    const markup = ([, record]: [Element, CarriedControl]) =>
       Boolean(record.state && "markup" in record.state);
-    let controls = inputs.controlsIn(document);
-    for (const record of [
-      ...incoming.filter(markup),
-      ...incoming.filter((r) => !markup(r)),
-    ]) {
+    for (const [node, record] of placed.filter(markup))
+      inputs.putControlState(node, record.state!);
+    let controls = pageControls();
+    for (const [, record] of placed.filter((entry) => !markup(entry))) {
       const node = controls.find(record, byId);
-      if (!node || !record.state) continue;
-      inputs.putControlState(node, record.state);
-      if (markup(record)) controls = inputs.controlsIn(document);
+      if (node && record.state) inputs.putControlState(node, record.state);
     }
+    handingOn = handsOn(pageControls, authoredIn, unplaced);
+    keepWords(inputs.wordsOf(unplaced));
     // The entry's own record puts the user back at that entry, as a handoff does where
     // it was written at it (`placesUser`).
     const places = handoff ? placesUser() : true;
     if (!incomingFocus || !places || inputs.count !== inputs.away) return;
+    controls = pageControls();
     const node = controls.find(incomingFocus, byId);
     if (!(node instanceof HTMLElement)) return;
     node.focus();
     if (incomingFocus.caret) inputs.putCaret(node, incomingFocus.caret);
+  }
+  // Words the user typed that this version of the page holds no control for, after the
+  // notice that the page couldn't start, in a box they can copy them from.
+  function keepWords(words: string) {
+    if (!words) return;
+    const kept = document.createElement("label");
+    kept.className = "lf-chrome";
+    kept.setAttribute("data-lf-runtime", "");
+    const box = document.createElement("textarea");
+    box.readOnly = true;
+    box.value = words;
+    box.rows = Math.min(8, words.split("\n").length + 1);
+    box.style.display = "block";
+    box.style.width = "100%";
+    kept.append("Words you typed that this version of the page has no place for", box);
+    const notice = document.body.querySelector(':scope > [role="status"][data-lf-runtime]');
+    if (notice) notice.after(kept);
+    else document.body.prepend(kept);
   }
   const handOn = (value: object | null) =>
     tabStore.set(
@@ -396,11 +432,13 @@
     tabStore,
     handoff,
     placesUser,
-    handedFocus,
+    handsFocus: Boolean(handoff && incomingFocus),
     handOnWith: (next) => {
       handingOn = next;
     },
+    handOn: () => handOn(handingOn()),
   };
+
 
   const keepsAttribute = (
     node: Element | null | undefined,

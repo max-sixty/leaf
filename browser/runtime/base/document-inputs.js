@@ -74,15 +74,29 @@
   };
   const textField = "leaf-text";
   const textBox = `textarea, ${textField}`;
-  // A box the page made editable, read from its markup so that a box in a tree nobody
-  // renders, as the authored source is, answers as it does on the page: WebKit says
-  // such a box isn't `isContentEditable`. A box inside another is part of its words,
-  // unless a part of the outer box that isn't editable holds it.
-  const editing = '[contenteditable]:not([contenteditable="false" i])';
+  // A box the page made editable: an element whose `contenteditable` says true or
+  // plaintext-only, read from its markup so that a box in a tree nobody renders, as the
+  // authored source is, answers as it does on the page (WebKit says such a box isn't
+  // `isContentEditable`). Any other value, `inherit` among them, leaves an element as
+  // its parent is. A box inside another is part of its words, unless a part of the
+  // outer box that says it isn't editable holds it.
+  const editing =
+    '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
+  const decided = `${editing}, [contenteditable="false" i]`;
   const editingHost = (node         )                      =>
     node instanceof HTMLElement &&
     node.matches(editing) &&
-    !node.parentElement?.closest("[contenteditable]")?.matches(editing);
+    !node.parentElement?.closest(decided)?.matches(editing);
+  // What Leaf itself places in a page whose runtime never started, as its failure
+  // notice, which no box's words hold.
+  const own = "[data-lf-runtime]";
+  // An editable box's markup, without what Leaf placed in it.
+  const markupOf = (box         ) => {
+    if (!box.querySelector(own)) return box.innerHTML;
+    const copy = box.cloneNode(true)           ;
+    for (const placed of copy.querySelectorAll(own)) placed.remove();
+    return copy.innerHTML;
+  };
   // The state a reload carries for a control (prepaint.js, `handingOn`; records/carry.js),
   // each where the control holds it: whether a disclosure is open; the tick of a
   // checkbox or radio; the values of the options chosen in a select, several where it
@@ -104,17 +118,29 @@
       return { chosen: [...node.selectedOptions].map((option) => option.value) };
     if (holdsTick(node)) return { checked: node.checked };
     if (holdsValue(node)) return { value: node.value };
-    if (editingHost(node)) return { markup: node.innerHTML };
+    if (editingHost(node)) return { markup: markupOf(node) };
     return null;
   };
+  // The controls a document before this one handed their state back to here, which a
+  // reload hands on again as the user's, as it does the controls they change.
+  const handedBack                   = new WeakSet();
   // A select takes back the chosen options it still has. Where it has none of them, as
   // after a revision that took the chosen option away, it keeps what it shows. A control
   // already holding the state is left unwritten, since a reload puts the state back
   // twice, around the page's own startup scripts (features/version-continuity.js). An
-  // editable box takes its markup whole, which suits a page no root has drawn
-  // (prepaint.js); a running page puts a box's words back into the nodes its root drew
-  // (records/carry.js).
-  const putControlState                                    = (node, state) => {
+  // editable box takes its markup whole by default, keeping what Leaf placed in it,
+  // which suits a page no root has drawn (prepaint.js); a running page puts a box's
+  // words back into the nodes its root drew (`putMarkup`, records/carry.js).
+  const putControlState                                    = (
+    node,
+    state,
+    putMarkup = (box, markup) => {
+      const placed = [...box.querySelectorAll(`:scope > ${own}`)];
+      box.innerHTML = markup;
+      box.prepend(...placed);
+    },
+  ) => {
+    handedBack.add(node);
     if (node instanceof HTMLDetailsElement && "open" in state) {
       if (node.open !== state.open) node.open = state.open;
     } else if (node instanceof HTMLSelectElement && "chosen" in state) {
@@ -129,7 +155,7 @@
     } else if (holdsValue(node) && "value" in state) {
       if (node.value !== state.value) node.value = state.value;
     } else if (editingHost(node) && "markup" in state) {
-      if (node.innerHTML !== state.markup) node.innerHTML = state.markup;
+      if (markupOf(node) !== state.markup) putMarkup(node, state.markup);
     }
   };
   // Where the user is inside a control, as plain numbers another document can read back
@@ -229,19 +255,32 @@
     const [anchor, focus] = direction === "backward" ? [to, from] : [from, to];
     node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
   };
-  // The page's controls under `root`, in document order: each element holding state a
-  // reload carries that the author wrote (`wrote`), since in a running page a widget's
-  // own controls stand beside them. A reload names one by its id, or else by its place
-  // among those like it, its tag and any `name`, whose nearest element the author wrote
-  // with an id (`owner`) is its own, so a field keeps its place where controls in other
-  // named parts of the page come and go or trade places. A control with an id holds its
-  // place too, so a revision that gives a field an id moves no other field's words; one
-  // that inserts a control like it before another moves that other's words onto it,
-  // since a reload has no earlier source to tell the two apart. `find` takes a key back
-  // to the control it names, looking an id up with
-  // `byId`, where its tag is the key's. The page is read once, when a key or place is
+  // What an editable box's author wrote in it, as a number two documents compare: its
+  // markup without what Leaf placed in it or any script, which a revealed page drops
+  // and a running page draws apart.
+  const wroteIn                            = (box) => {
+    const copy = box.cloneNode(true)           ;
+    for (const placed of copy.querySelectorAll(`${own}, script`)) placed.remove();
+    let hash = 0x811c9dc5;
+    for (const unit of copy.innerHTML) hash = Math.imul(hash ^ unit.charCodeAt(0), 16777619);
+    return hash >>> 0;
+  };
+  // The page's controls under `root`, the root among them, in document order: each
+  // element holding state a reload carries that the author wrote (`wrote`), since in a
+  // running page a widget's own controls stand beside them. A reload names one by its
+  // id, or else by its place among those like it, its tag and any `name`, whose nearest
+  // element inside `root` the author wrote with an id (`owner`) is its own, in the source
+  // `revision` the page shows. A place names a control only in that revision: another
+  // revision may have put a control like it before it, and a field takes another's
+  // words only where it is the same field. `find` takes a key back to the control it
+  // names, looking an id up with `byId`, where its tag is the key's, and finds nothing
+  // for a place read in another revision. The page is read once, when a key or place is
   // first asked for.
-  const controlsIn                               = (root, wrote = () => true) => {
+  const controlsIn                               = (
+    root,
+    revision,
+    wrote = () => true,
+  ) => {
     let read
 
 
@@ -250,13 +289,16 @@
     const reading = () => {
       if (read) return read;
       const list = [
+        ...(root instanceof Element ? [root] : []),
         ...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`),
       ].filter((node) => controlState(node) !== null && wrote(node));
       const groups = new Map                                        ();
       const keys = new Map                     ();
       for (const node of list) {
-        let owner = node.parentElement;
-        while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
+        let owner = node === root ? null : node.parentElement;
+        while (owner && owner !== root && !(owner.id && wrote(owner)))
+          owner = owner.parentElement;
+        if (owner === root) owner = null;
         const name = node.getAttribute("name");
         const like =
           name === null
@@ -271,6 +313,7 @@
             : {
                 ...(owner && { owner: owner.id }),
                 at: [like, peers.length],
+                revision,
                 name: node.localName,
               },
         );
@@ -286,7 +329,7 @@
       find(key, byId) {
         const owner = key.owner === undefined ? null : byId(key.owner);
         const node = key.at
-          ? key.owner !== undefined && !owner
+          ? (key.owner !== undefined && !owner) || (key.revision ?? null) !== revision
             ? null
             : (reading().groups.get(owner)?.get(key.at[0])?.[key.at[1]] ?? null)
           : key.id === undefined
@@ -301,28 +344,115 @@
     const group = groupOf(node);
     return Boolean(group && changedGroups.get(group[0])?.has(group[1]));
   };
+  // What names a control to the reader, so words it held read as the answer to its
+  // question wherever they are kept: its label, else its name for assistive technology,
+  // else its `name`.
+  const labelOf = (node         ) =>
+    (
+      (node                    ).labels?.[0]?.textContent ??
+      node.getAttribute("aria-label") ??
+      node.getAttribute("name")
+    )
+      ?.replace(/\s+/g, " ")
+      .trim() || null;
+  // What a reload carries of the page's controls: each the user changed here, or whose
+  // state a document before this one handed back here, with its state, its label and,
+  // for an editable box, what its author wrote in it (`authoredIn`); and the one
+  // `focus` is on, with the caret.
+  const captureControls                                    = (
+    controls,
+    focus,
+    authoredIn,
+  ) =>
+    controls.list.flatMap((node) => {
+      const state = (edited(node) || handedBack.has(node)) && controlState(node);
+      if (!state && node !== focus) return [];
+      const label = state && labelOf(node);
+      const wrote = state && "markup" in state ? authoredIn(node) : null;
+      const caret = node === focus && readCaret(node);
+      return [
+        {
+          ...controls.key(node),
+          ...(state && { state }),
+          ...(label && { label }),
+          ...(wrote !== null && { wrote }),
+          ...(node === focus && { focus: true, ...(caret && { caret }) }),
+        },
+      ];
+    });
+  // Where each record goes back among `controls`: to the control it names, unless it is
+  // an editable box whose author has since written other words in it (`authoredIn`),
+  // which the user's words would undo. A record with state that goes nowhere is
+  // `unplaced`, and its words go where the user can find them (`wordsOf`).
+  const placeControls                                  = (
+    records,
+    controls,
+    byId,
+    authoredIn,
+  ) => {
+    const placed                              = [];
+    const unplaced                   = [];
+    for (const record of records) {
+      const node = controls.find(record, byId);
+      const rewritten =
+        node && record.state && "markup" in record.state
+          ? record.wrote === undefined || authoredIn(node) !== record.wrote
+          : false;
+      if (node && !rewritten) placed.push([node, record]);
+      else if (record.state) unplaced.push(record);
+    }
+    return { placed, unplaced };
+  };
+  // The words records hold, each after the label of the control it held them in, for
+  // records that go back nowhere (`placeControls`); none where they hold no words.
+  const wordsOf                            = (records) =>
+    records
+      .flatMap(({ state, label }) => {
+        let words = state && "value" in state ? state.value : null;
+        if (state && "markup" in state) {
+          const box = document.createElement("template");
+          box.innerHTML = state.markup;
+          words = [...box.content.childNodes]
+            .map((node) => node.textContent?.trim() ?? "")
+            .filter(Boolean)
+            .join("\n");
+        }
+        return words?.trim() ? [label ? `${label}: ${words}` : words] : [];
+      })
+      .join("\n\n");
   // What records carry of the document itself, the state of its controls, which a Back
   // within one document keeps too, without where the user was in it, focus, caret and
   // scroll offsets, which belong to the entry the records were read on
-  // (features/version-continuity.js, `installArrival`).
+  // (features/version-continuity.js, `installArrival`); a record holding no state goes.
   const documentState                                  = (records) =>
-    (records ?? []).map(({ id, owner, at, name, state }) => ({
-      ...(id !== undefined && { id }),
-      ...(owner !== undefined && { owner }),
-      ...(at && { at }),
-      name,
-      ...(state && { state }),
-    }));
+    (records ?? []).flatMap(
+      ({ id, owner, at, revision, name, state, label, wrote }) =>
+        state
+          ? [
+              {
+                ...(id !== undefined && { id }),
+                ...(owner !== undefined && { owner }),
+                ...(at && { at, revision: revision ?? null }),
+                name,
+                state,
+                ...(label !== undefined && { label }),
+                ...(wrote !== undefined && { wrote }),
+              },
+            ]
+          : [],
+    );
   const state                 = {
     textField,
     textBox,
-    holdsTick,
-    holdsValue,
     controlState,
     putControlState,
     readCaret,
     putCaret,
+    wroteIn,
     controlsIn,
+    captureControls,
+    placeControls,
+    wordsOf,
     documentState,
     get count() {
       return inputs;

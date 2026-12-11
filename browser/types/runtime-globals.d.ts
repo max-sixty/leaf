@@ -6,46 +6,70 @@ type ControlState =
   | { value: string }
   | { markup: string };
 
-/** How a reload names one of the page's editables: by its `id`, or else by its place
- * (`at`) among the editables like it inside the nearest element with an id (`owner`). */
+/** How a reload names one of the page's controls: by its `id`, or else by its place
+ * (`at`) among the controls like it whose nearest element with an id is `owner`, in the
+ * source `revision` the place was read in. */
 interface ControlKey {
   id?: string;
   owner?: string;
   at?: [like: string, nth: number];
+  revision?: number | null;
   /** The control's tag. */
   name: string;
 }
 
-/** A control a reload carries: its key, its state, and whether focus was on it, with the
- * caret. */
+/** A control a reload carries: its key, its state, what names it to the reader
+ * (`label`), what the author wrote in an editable box (`wrote`), and whether focus was
+ * on it, with the caret. */
 interface CarriedControl extends ControlKey {
   state?: ControlState;
+  label?: string;
+  wrote?: number;
   focus?: boolean;
   part?: string;
   caret?: import("../runtime/base/held-place.js").Caret;
+}
+
+/** The page's controls in one reading, and how a reload names each (`controlsIn`). */
+interface PageControls {
+  readonly list: readonly Element[];
+  key(node: Element): ControlKey;
+  find(key: ControlKey, byId: (id: string) => Element | null): Element | null;
 }
 
 /** Document input vocabulary and intent, from the earliest installed owner. */
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
-  holdsTick(node: Element): node is HTMLInputElement;
-  holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
-  putControlState(node: Element, state: ControlState): void;
+  putControlState(
+    node: Element,
+    state: ControlState,
+    putMarkup?: (box: Element, markup: string) => void,
+  ): void;
   /** Where the user is inside a control, which another document can read back. */
   readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
   putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
-  /** The page's controls under `root` the author wrote, and how a reload names each. */
+  /** What an editable box's author wrote in it, as a number two documents compare. */
+  wroteIn(box: Element): number;
   controlsIn(
     root: ParentNode,
+    revision: number | null,
     wrote?: (node: Element) => boolean,
-  ): {
-    readonly list: readonly Element[];
-    key(node: Element): ControlKey;
-    find(key: ControlKey, byId: (id: string) => Element | null): Element | null;
-  };
+  ): PageControls;
+  captureControls(
+    controls: PageControls,
+    focus: Element | null,
+    authoredIn: (box: Element) => number | null,
+  ): CarriedControl[];
+  placeControls(
+    records: readonly CarriedControl[],
+    controls: PageControls,
+    byId: (id: string) => Element | null,
+    authoredIn: (box: Element) => number | null,
+  ): { placed: [Element, CarriedControl][]; unplaced: CarriedControl[] };
+  wordsOf(records: readonly CarriedControl[]): string;
   /** What `records` carry of the document itself, without where the user was in it. */
   documentState(
     records: readonly CarriedControl[] | null | undefined,
@@ -143,13 +167,15 @@ interface Window {
     tabStore: LeafStore;
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
     readonly handoff: object | null;
-    /** The carried record of the control of the page's own the handoff puts focus back
-     * in (prepaint.js). */
-    readonly handedFocus: CarriedControl | null;
+    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
+    readonly handsFocus: boolean;
     /** Whether the handoff puts the user back where they were, here (prepaint.js). */
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
+    /** Writes what this document hands on now, answering whether the tab kept it, so a
+     * reload Leaf starts loses nothing (prepaint.js). */
+    handOn(): boolean;
   };
   lfRootState: LeafRootState;
 }

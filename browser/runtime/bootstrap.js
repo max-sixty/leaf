@@ -182,9 +182,9 @@
   // takes `data-lf-interactive` off the root for each such fault, the first or a
   // later one): it lacks that however far it gets, so the notice stands until a load
   // brings it. The load may have failed on its way from a server that is still
-  // there, as when the machine's network changes under the request, and the browser
-  // keeps a failed module for the document's life, so once that server answers the
-  // page asks it for the document once more, marked. One that comes back incomplete
+  // there, as when the machine's network changes under the request, and WebKit keeps
+  // an entry whose dependency failed to load failed for the document's life, so once
+  // that server answers the page asks it for the document once more, marked. One that comes back incomplete
   // from it waits for a server that can start the page to replace this one. A page
   // that only met an uncaught error in code that did load waits for that server
   // alone: the same server would serve the same bytes, so if the page upgrades it has
@@ -277,8 +277,14 @@
         // The stopped server has not been replaced yet.
       }
       if (started) return;
-      if (restart) restart();
-      else setTimeout(check, 1000);
+      // The reload hands the words the user typed here on through the tab (prepaint.js,
+      // `handOn`). Where the tab can't keep them, as when they outgrow its storage, the
+      // page stays with them and says why, and asks again in case it can later.
+      if (restart && window.lfStorage.handOn()) return restart();
+      if (restart)
+        status.textContent =
+          "Leaf has updated, but couldn't keep your changes through a reload. Copy them before you reload.";
+      setTimeout(check, 1000);
     };
     void check();
   }

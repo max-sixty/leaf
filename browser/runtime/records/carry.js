@@ -9,12 +9,16 @@
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing here. A reload
- * adds each other control whose state differs (`captureForReload`), named by its
- * place among the editables like it that the author wrote (`at`,
- * base/document-inputs.js, `controlsIn`), as a document whose runtime never started
- * names every control it hands on (prepaint.js, `handingOn`), and restore finds those
- * too.
+ * and drawing. Other unnamed elements and changed tags carry nothing here.
+ *
+ * A reload replaces the document, so it carries the page's controls as a document whose
+ * runtime never started does (prepaint.js), through one owner (base/document-inputs.js):
+ * each control whose state is the user's, named by its id or by its place in the
+ * revision it was read in, and placed back only where it is still that control and, for
+ * an editable box, where the author still wrote what the user's words were written
+ * over (`captureControls`, `placeCarried`). The rest of what this module captures, open
+ * layers, scroll offsets and a widget control's focus, rides beside them in the
+ * handoff of a reload Leaf asks for (`captureBesideControls`).
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -287,60 +291,85 @@ export function captureCarry(root            , authored            ) {
   return { records, held };
 }
 
+
+// The page's controls the author wrote in `root`, in the revision the page shows
+// (base/document-inputs.js, `controlsIn`).
+const pageControls = (root         ) =>
+  inputs.controlsIn(root, runtime.currentRevision, authorWrote);
+
 // What finds the element standing for a record in `root` now, or null: the element with
 // its id, or at its place among the controls the author wrote, read once for the
-// records it is asked about (base/document-inputs.js, `controlsIn`).
+// records it is asked about.
 export function standingIn(root         ) {
-  const controls = inputs.controlsIn(root, authorWrote);
+  const controls = pageControls(root);
   return (record             ) => controls.find(record, (id) => elementById(id, root));
 }
 
-// What a reload carries of the page, in its handoff or in its entry's record
-// (features/version-continuity.js, records/history.js): `captureCarry`'s records, and
-// each control without an id whose state differs from the authored source's, or that
-// focus is on, with its caret, named by its place. A revision matches those controls
-// itself (`matchSourceElements`), so only a reload takes them.
-export function captureForReload(root         , authored            )                {
-  const controls = inputs.controlsIn(root, authorWrote);
-  const wrote = inputs.controlsIn(authored);
-  const byId = (id        ) => authored.querySelector(`#${CSS.escape(id)}`);
-  const focus = focused(readAtom);
-  return [
-    ...captureCarry(root, authored).records,
-    ...controls.list.flatMap((node) => {
-      if (node.id) return [];
-      const key = controls.key(node);
-      const source = wrote.find(key, byId);
-      const state = controlState(node);
-      const changed =
-        state &&
-        JSON.stringify(state) !== JSON.stringify(source && controlState(source));
-      const caret = node === focus && readCaret(node);
-      return changed || node === focus
-        ? [
-            {
-              ...key,
-              ...(changed && { state }),
-              ...(node === focus && { focus: true, ...(caret && { caret }) }),
-            },
-          ]
-        : [];
-    }),
-  ];
+// What the author wrote in each editable box of `root`, read from the authored source
+// of the revision the page shows (`source`) rather than from the box, where the root's
+// drawing marks what the author wrote, as a link it says leaves the page.
+const authoredIn = (controls              , source         ) => {
+  const written = inputs.controlsIn(source, runtime.currentRevision);
+  const byId = (id        ) =>
+    source.id === id ? source : source.querySelector(`#${CSS.escape(id)}`);
+  return (box         ) => {
+    const wrote = written.find(controls.key(box), byId);
+    return wrote ? inputs.wroteIn(wrote) : null;
+  };
+};
+
+// What a reload carries of the page's controls, in its handoff or in its entry's record
+// (features/version-continuity.js, records/history.js): each whose state is the user's,
+// and the one focus is on, with its caret (base/document-inputs.js, `captureControls`).
+export function captureControls(root         , source         ) {
+  const controls = pageControls(root);
+  return inputs.captureControls(
+    controls,
+    focused(readAtom),
+    authoredIn(controls, source),
+  );
+}
+
+// What a reload Leaf asks for carries beside the page's controls: the layers the
+// browser holds open, inner scroll offsets, and focus on what isn't one of the page's
+// controls, as a widget's own control (`captureCarry`).
+export function captureBesideControls(root         , authored            ) {
+  const controls = new Set(pageControls(root).list);
+  const { records, held } = captureCarry(root, authored);
+  return records.flatMap(({ state: _state, ...record }) => {
+    const { focus: _focus, caret: _caret, ...unfocused } = record;
+    const kept              = controls.has(held.get(record.id)) ? unfocused : record;
+    return Object.keys(kept).length > 2 ? [kept] : [];
+  });
+}
+
+// Which of a reload's records go back into the page (base/document-inputs.js,
+// `placeControls`), as the records to restore, and the rest, whose words go where the
+// user can find them.
+export function placeCarried(
+  records                        ,
+  root         ,
+  source         ,
+)                                                     {
+  const controls = pageControls(root);
+  const { placed, unplaced } = inputs.placeControls(
+    records,
+    controls,
+    (id) => elementById(id, root),
+    authoredIn(controls, source),
+  );
+  return { placed: placed.map(([, record]) => record), unplaced };
 }
 
 // An editable box's words go back into the nodes the root drew in it, which later
 // revisions patch, as a message's words are drawn (dom/dom-children.js); markup set
 // whole would leave the root patching nodes the box no longer holds.
-function putState(node         , state              ) {
-  const holds = "markup" in state ? controlState(node) : null;
-  if (!holds || !("markup" in holds) || !("markup" in state))
-    return putControlState(node, state);
-  if (holds.markup === state.markup) return;
-  const parsed = document.createElement("template");
-  parsed.innerHTML = state.markup;
-  setRenderedChildren(node, parsed.content.childNodes, { bounded: true });
-}
+const putState = (node         , state              ) =>
+  putControlState(node, state, (box, markup) => {
+    const parsed = document.createElement("template");
+    parsed.innerHTML = markup;
+    setRenderedChildren(box, parsed.content.childNodes, { bounded: true });
+  });
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after

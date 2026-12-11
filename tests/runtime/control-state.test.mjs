@@ -61,7 +61,7 @@ test("a box inside a part of another box that isn't editable holds its own words
   const inner = outer.querySelector("div");
   assert.deepEqual(inputs.controlState(inner), { markup: "<p>Inner</p>" });
   assert.deepEqual(
-    inputs.controlsIn(outer.parentNode).list.filter((node) => outer.contains(node)),
+    inputs.controlsIn(outer.parentNode, null).list.filter((node) => outer.contains(node)),
     [outer, inner],
   );
   outer.remove();
@@ -73,11 +73,12 @@ test("a control keeps its place among those its nearest named owner holds", () =
     '<form id="billing"><fieldset id="extra"><input name="address"></fieldset>' +
     '<input name="address"></form><form id="shipping"><input name="address"></form>';
   document.body.append(page);
-  const controls = inputs.controlsIn(page);
+  const controls = inputs.controlsIn(page, null);
   const [, billing, shipping] = controls.list;
   assert.deepEqual(controls.key(billing), {
     owner: "billing",
     at: ['input[name="address"]', 0],
+    revision: null,
     name: "input",
   });
   // The forms trade places, the billing form loses its fieldset, and its field gains an
@@ -85,9 +86,33 @@ test("a control keeps its place among those its nearest named owner holds", () =
   page.innerHTML =
     '<form id="shipping"><input name="address"></form>' +
     '<form id="billing"><input id="street" name="address"></form>';
-  const after = inputs.controlsIn(page);
+  const after = inputs.controlsIn(page, null);
   const byId = (id) => page.querySelector(`#${id}`);
   assert.equal(after.find(controls.key(billing), byId), after.list[1]);
   assert.equal(after.find(controls.key(shipping), byId), after.list[0]);
+  page.remove();
+});
+
+test("a place names a control only in the revision it was read in", () => {
+  const page = document.createElement("main");
+  page.innerHTML = '<input name="purpose"><input id="fruit">';
+  document.body.append(page);
+  const read = inputs.controlsIn(page, 3);
+  const [purpose, fruit] = read.list;
+  const byId = (id) => page.querySelector(`#${id}`);
+  assert.equal(inputs.controlsIn(page, 3).find(read.key(purpose), byId), purpose);
+  assert.equal(inputs.controlsIn(page, 4).find(read.key(purpose), byId), null);
+  // An id names its control in any revision.
+  assert.equal(inputs.controlsIn(page, 4).find(read.key(fruit), byId), fruit);
+  page.remove();
+});
+
+test("a box whose parent's `contenteditable` says `inherit` is a box of its own", () => {
+  const page = document.createElement("main");
+  page.innerHTML =
+    '<div contenteditable="inherit"><div contenteditable="true"><p>Note</p></div></div>';
+  document.body.append(page);
+  const box = page.querySelector('[contenteditable="true"]');
+  assert.deepEqual(inputs.controlsIn(page, null).list, [box]);
   page.remove();
 });

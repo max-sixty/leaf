@@ -115,7 +115,13 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { captureForReload, restoreCarry, standingIn } from "../records/carry.js";
+import {
+  captureBesideControls,
+  captureControls,
+  placeCarried,
+  restoreCarry,
+  standingIn,
+} from "../records/carry.js";
 
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 
@@ -125,6 +131,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
+import { keepOnPage } from "../records/draft-resume.js";
 import { pendingRestoration, retarget } from "../records/history.js";
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
@@ -256,7 +263,10 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const records = captureForReload(pageDocument(), getAuthoredSource());
+    const records = [
+      ...captureControls(pageDocument(), getAuthoredSource()),
+      ...captureBesideControls(pageDocument(), getAuthoredSource()),
+    ];
     const content = { comparison: selectedBase(), pointer: pointerAt(), revision };
     if (!anchoringIsReady())
       return { ...content, carry: inputs.documentState(records) };
@@ -1059,7 +1069,7 @@ export function createVersionContinuity({
       hasEntryRecord: Boolean(restoration?.record),
       hasHandoff: Boolean(handoff),
       handoffPlacesUser: Boolean(handoff && window.lfStorage.placesUser()),
-      handoffHandedFocus: Boolean(window.lfStorage.handedFocus),
+      handoffHandedFocus: window.lfStorage.handsFocus,
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
       threadId,
@@ -1196,14 +1206,25 @@ export function createVersionContinuity({
         return !node || !inputs.edited(node);
       });
     };
-    const initialCarry = handoff
-      ? placed
-        ? handoff.carry
-        : inputs.documentState(handoff.carry)
-      : inputs.documentState(restoration.record?.controls);
-    const restoreCarryScroll =
-      initialCarry &&
-      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+    // Of what came before, the records still naming a control of this page go back, and
+    // the words of the rest join the page's own draft once the page presents
+    // (records/carry.js, `placeCarried`; records/draft-resume.js, `keepOnPage`).
+    const { placed: initialCarry, unplaced } = placeCarried(
+      unchanged(
+        handoff
+          ? placed
+            ? handoff.carry
+            : inputs.documentState(handoff.carry)
+          : inputs.documentState(restoration.record?.controls),
+      ),
+      pageDocument(),
+      getAuthoredSource(),
+    );
+    const restoreCarryScroll = restoreCarry(
+      initialCarry,
+      new Map(),
+      currentIntent.handoff,
+    );
     // The rest of what the handoff carries of the document comes back here too,
     // whatever becomes of the arrival: the pointer, which is where the user's pointer
     // stands, not where they were in the entry, and stands until it moves (base/pointer.js);
@@ -1223,7 +1244,7 @@ export function createVersionContinuity({
           const place = placed?.place;
           if (place) {
             restoreView(place.view, currentIntent);
-            restoreCarryScroll?.();
+            restoreCarryScroll();
             // A reply being written keeps its session open across the record's return, so
             // the record's claim opens its thread where the session stands, a resolved
             // thread's card included; the words being written go back after that return,
@@ -1249,15 +1270,14 @@ export function createVersionContinuity({
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
           showComparison(handoff.comparison);
+        keepOnPage(inputs.wordsOf(unplaced));
       });
     return {
       arrival,
       landFragment,
       landArrival,
-      reapplyCarry: () => {
-        if (initialCarry)
-          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
-      },
+      reapplyCarry: () =>
+        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff),
     };
   }
 

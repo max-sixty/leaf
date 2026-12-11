@@ -70,7 +70,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
-import { captureCarry, captureForReload, restoreCarry } from "../records/carry.js";
+import { captureCarry, captureControls, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -1065,7 +1065,7 @@ export function createVersionController({
     PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () => captureForReload(pageDocument(), authoredSource),
+    captureControls: () => captureControls(pageDocument(), authoredSource),
     mount,
   };
 }

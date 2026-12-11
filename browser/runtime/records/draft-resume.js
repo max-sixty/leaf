@@ -27,6 +27,7 @@ import {
   moveDraft,
   noticeDraftKept,
   pageDraftContext,
+  saveDraft,
   tellDraft,
 } from "./drafts.js";
 import {
@@ -65,6 +66,18 @@ function moveToPage(ctx        ) {
   });
   tellDraft(PAGE_DRAFT, moved);
   return true;
+}
+
+// Words a reload carried that nothing on the page holds a control for any more, as after
+// a version that took their field away or rewrote their box, join the page's own draft
+// after the words it already holds, as `moveToPage`'s do, and the user hears they were
+// kept (features/version-continuity.js, `installArrival`).
+export function keepOnPage(words        ) {
+  if (!words) return;
+  const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+  saveDraft(PAGE_DRAFT, text);
+  tellDraft(PAGE_DRAFT, text);
+  noticeDraftKept();
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the

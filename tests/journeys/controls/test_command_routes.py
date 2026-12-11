@@ -419,10 +419,12 @@ def test_widget_context_keys_work_without_an_obligation(
     expect(result).to_have_text("1")
     expect(badge).to_be_visible()
     expect(badge).to_have_text("1")
+    # The outer command the widget's own `1` takes doesn't work here, so `?` omits it.
     page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
     expect(
         page.locator('.lf-command-reference-command[data-lf-command="probe.outer"]')
-    ).to_have_attribute("data-lf-available", "false")
+    ).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Tab")
     editor = widget.get_by_role("textbox", name="Practice note")
@@ -653,12 +655,14 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(
-        reference.locator('[data-lf-command="probe.second"][data-lf-available="true"]')
+        reference.locator(
+            '.lf-command-reference-command[data-lf-command="probe.second"]'
+        )
     ).to_have_count(1)
     expect(
         reference.locator(
-            '[data-lf-command="probe.first"][data-lf-available="true"], '
-            '[data-lf-command="probe.outer"][data-lf-available="true"]'
+            '.lf-command-reference-command:is([data-lf-command="probe.first"], '
+            '[data-lf-command="probe.outer"])'
         )
     ).to_have_count(0)
 
@@ -704,7 +708,7 @@ def test_context_commands_keep_widget_assigned_aliases_and_source_lifetime(
     unbound = page.locator(
         '.lf-command-reference [role=option][data-lf-command="probe.action-11"]'
     )
-    expect(unbound).to_have_attribute("data-lf-available", "true")
+    expect(unbound).to_have_count(1)
     expect(unbound).to_contain_text("Action 11")
     unbound.click()
     expect(result).to_have_text("Action 11 applied")
@@ -843,7 +847,7 @@ export default defineWidget('lf-keyboard-probe', EscapeProbe);
         '.lf-command-reference [role=option][data-lf-command="probe.escape"]'
         ".lf-command-reference-command"
     )
-    expect(reference_action).to_have_attribute("data-lf-available", "true")
+    expect(reference_action).to_have_count(1)
     reference_action.click()
     expect(result).to_have_text("Applied 2")
     expect(page.locator("#question")).to_be_focused()
@@ -945,14 +949,11 @@ export default defineWidget('lf-keyboard-probe', AliasProbe);
             row = page.locator(
                 f'.lf-command-reference [role=option][data-lf-command="{command_id}"]'
             )
-            expect(row).to_have_count(1)
-            expect(row).to_contain_text(title)
-            expect(row).to_have_attribute(
-                "data-lf-available",
-                str(
-                    current_location == "question" and command_id == "probe.apply"
-                ).lower(),
-            )
+            # Only the question's own command works on it, and nothing of it outside.
+            works = current_location == "question" and command_id == "probe.apply"
+            expect(row).to_have_count(1 if works else 0)
+            if works:
+                expect(row).to_contain_text(title)
         page.keyboard.press("Escape")
         if current_location == "outside":
             page.keyboard.press("m")

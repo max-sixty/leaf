@@ -12,8 +12,8 @@
    an Effect UI view it draws with `DeclareKeys`; a package widget declares the same
    scope as data on its element, `lfCommands`, which this module reads
    when the element says it changed (`lf-commands`, lib/widget-events.js). A module
-   loaded on a page with no instance must contribute no scope or reference section. Runtime
-   scopes live in `SCOPES`; the command reference gathers their section presentations.
+   loaded on a page with no instance must contribute no scope. The command reference
+   lists the scopes the user stands in, by title (panel/page-keys/command-reference.js).
    A scope may declare `ready` for incomplete inputs shared by its rows; a row or
    route may override that reading. Decision commands queue until the first saved read
    answers; their owning actions supply availability, including after a failed read.
@@ -21,8 +21,8 @@
    a command row naming a button as `control` without `run`/`runKey` lets keys press
    that button via native click, projects `aria-keyshortcuts`/tooltips/badges onto it,
    and records `lf-command-invoked` when the user clicks it. Preserve the order of the
-   scope list because the dispatcher and hints walk inward to outward while the full
-   reference groups the same scopes for reading.
+   scope list because the dispatcher, the hints and the reference walk it inward to
+   outward.
 
    Scopes stand wherever their element does, but this module follows only the trees
    dom/arrivals.js observes: the document, open shadow trees, and stages (`shadow`,
@@ -613,12 +613,12 @@ export function contextScopes(
   return () => contextScopeReaders.delete(read);
 }
 
-// The weak map is the dispatcher's lookup. The reference also has to enumerate every
-// connected contributor, so keep weak references beside it. A live-version replacement
+// The weak map is the dispatcher's lookup. A full paint reads every scoped element
+// again (`paintKeys`), so keep weak references beside it. A live-version replacement
 // can then be collected, while an element temporarily moved out of the document keeps
 // its declaration when it reconnects. Holding the elements or merged closures here
 // retained an entire prior version.
-export const scopeRefs = new Set                  ();
+const scopeRefs = new Set                  ();
 const scopeRefFor = new WeakMap                           ();
 // Each element's place in `scopeRefs`, which orders declarations wherever they are merged.
 const scopeOrder = new WeakMap                 ();
@@ -633,7 +633,7 @@ function rememberScopedElement(el         ) {
   scopeRefs.add(ref);
   scopeOrder.set(el, (remembered += 1));
 }
-// The reference stops enumerating an element once nothing stands on it: no local
+// A full paint stops reading an element once nothing stands on it: no local
 // declaration and no projected one.
 function forgetScopedElement(el         ) {
   if (scoped(el)) return;
@@ -651,15 +651,13 @@ function forgetScopedElement(el         ) {
  * A link, button or other native control inside `where` keeps its own activation
  * press (`nativeActivationAt`).
  *
- * A scope's `when` and a row's `when` are different questions, and keeping them apart is
- * what lets one declaration feed both surfaces. The scope's is the capability — does this
- * machine have neighbours to walk, does this page have a second version — and it gates the
- * reference. The row's is whether this press would move now — is a card held, has this
- * thread a box to reply into — and it gates the press, and the reference's rows where the
- * user is in the scope and can see the answer. So the reference names Enter
- * wherever the page has threads, and Enter answers only on a focused thread with a reply
- * or reopen action.
- * One `when` answering both left Enter live over the whole page, where the press no-opped.
+ * A scope's `when` and a row's `when` are different questions. The scope's is the
+ * capability — does this machine have neighbours to walk, does this page have a second
+ * version — and it says whether the scope stands at all. The row's is whether this press
+ * would move now — is a card held, has this thread a box to reply into — and it gates the
+ * press and the row's place in the reference. So Enter answers only on a focused thread
+ * with a reply or reopen action. One `when` answering both left Enter live over the whole
+ * page, where the press no-opped.
  *
  * A control whose keys change with its state declares every state's rows at once, each
  * gated by its own row `when`, and holds that state in an atom its rows read through
@@ -667,12 +665,12 @@ function forgetScopedElement(el         ) {
  * does — a grab is Enter on an already-focused grip, so no focus event would repaint its
  * keys.
  *
- * Registering at upgrade rather than at module load is what keeps the reference honest:
+ * Registering at upgrade rather than at module load is what keeps the register honest:
  * a module stays loaded after the last element it upgraded leaves — a version activation
- * replaces the page's content, a panel body is rebuilt — so a scope declared at the top level would go
- * on as reference content for a widget the page no longer has. The dispatch scope leaves through the weak map; the
- * enumerable reference prunes its element when it disconnects. A connected control that
- * stops answering a key says so in the row's `when`, where every surface can read it.
+ * replaces the page's content, a panel body is rebuilt — so a scope declared at the top
+ * level would go on answering for a widget the page no longer has. The scope leaves with
+ * its element through the weak map. A connected control that stops answering a key says
+ * so in the row's `when`, where every surface can read it.
  *
  * Declaring is not reading. `checked` reads the rows as written — ids, shapes, canonical
  * spellings — and refuses a malformed declaration here, where the caller wrote it. What

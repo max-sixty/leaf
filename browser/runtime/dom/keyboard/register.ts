@@ -5,8 +5,8 @@
  * command behavior. Widget element scopes join STACK at ELEMENTS. Every table ranks
  * constructed features; an absent feature registers no scope, rung or command.
  *
- * STACK orders ordinary dispatch, innermost first; the command reference reads it in
- * reverse. Escape additionally resolves inner claims and focused-surface containment.
+ * STACK orders ordinary dispatch, innermost first, as the command reference lists it.
+ * Escape additionally resolves inner claims and focused-surface containment.
  * PAGE_COMMANDS orders the page's commands wherever they are listed.
  *
  * RUNG_LADDER orders sibling fallback steps. `rung` selects the step inside the focused
@@ -52,7 +52,6 @@ const GO_TO = "navigation.go-to.open";
 const STACK: readonly (string | typeof ELEMENTS | typeof PAGE | typeof RUNGS)[] = [
   // A preview standing over whatever the user is in (annotations/preview.js): Escape's first step.
   "preview",
-  "command reference",
   "page map",
   "go to",
   "response options",

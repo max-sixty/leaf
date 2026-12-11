@@ -509,20 +509,18 @@ def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, se
     )
 
 
-# The register's own answer to which commands a press can run, read with focus on the
-# page, since the command reference is a modal scope that shadows the page once open:
-# `runs`, what the page's enabled keys run from here; `runs_any`, what the reference can
-# run from here, a command whose shortcut the user turned off included; `dead`, the
-# commands of a scope the reference filters by liveness (one the user is located in, or one
-# that asks to be) that cannot run now, by the liveness each row declares for the
-# reference (`commandReferenceWhen`, else `when`); and `absent`, the commands of scopes
-# this page has not got. A command id another present scope also declares, where the
-# reference lists it as available there, is neither dead nor absent.
+# The register's own answer to which commands a press can run, read with focus where
+# the user stands, since the command reference is a modal scope that shadows the page
+# once open: `runs`, what the page's enabled keys run from here; `runs_any`, what the
+# reference can run from here, a command whose shortcut the user turned off included;
+# `dead`, the commands of the scopes the user stands in that cannot run now, by the
+# liveness each row declares for the reference (`commandReferenceWhen`, else `when`);
+# and `absent`, the commands of every other scope, which the reference lists nowhere
+# here. A command id a scope the user stands in also declares, where it runs, is
+# neither dead nor absent.
 KEYBOARD_REGISTER = """async () => {
-    const {availableCommandRoutes, stack, allBindings, commandEntries,
-      commandPresentations, live, pageScopes, commandDeclarationsWithin, readAtom} =
-        await window.__lfCheckApi();
-    const scopeIdentity = scope => scope.identity ?? scope;
+    const {availableCommandRoutes, stack, allBindings, commandPresentations, live,
+      pageScopes, commandDeclarationsWithin, readAtom} = await window.__lfCheckApi();
     const running = (options) => {
         const ids = new Set();
         for (const keys of availableCommandRoutes(readAtom, options).values())
@@ -532,30 +530,23 @@ KEYBOARD_REGISTER = """async () => {
     };
     const declared = (rows) => rows.flatMap((row) => commandPresentations(readAtom,
         row, allBindings(readAtom, row), {includeUnavailable: true}).map(({id}) => id));
-    const has = (scope) => !scope.when || scope.when(readAtom);
     const scopes = [
         ...pageScopes().flat().filter((scope) => typeof scope === 'object'),
         ...commandDeclarationsWithin(document.body).map(({scope}) => scope),
     ];
     const open = stack(readAtom);
-    const filtered = new Set([...open, ...scopes.filter(
-        (scope) => has(scope) && scope.liveInCommandReference)].map(scopeIdentity));
+    const openRows = open.flatMap((scope) => scope.rows);
+    const inForce = new Set(declared(openRows));
     const runs = running(), runsAny = running({commands: true});
-    const elsewhere = new Set(declared(scopes.filter(
-        (scope) => has(scope) && !filtered.has(scopeIdentity(scope))
-    ).flatMap((scope) => scope.rows)));
-    const present = new Set(declared(scopes.filter(has).flatMap((scope) => scope.rows)));
-    const dead = declared([...open, ...scopes].filter(
-        (scope) => filtered.has(scopeIdentity(scope))
-    ).flatMap((scope) => scope.rows).filter((row) =>
+    const dead = declared(openRows.filter((row) =>
         !(row.commandReferenceWhen ? row.commandReferenceWhen() : live(readAtom, row))));
-    const missing = declared(scopes.filter((scope) => !has(scope))
+    const elsewhere = declared(scopes.filter((scope) => !open.includes(scope))
         .flatMap((scope) => scope.rows));
     return {
         runs: [...runs],
         runs_any: [...runsAny],
-        dead: [...new Set(dead)].filter((id) => !runsAny.has(id) && !elsewhere.has(id)),
-        absent: [...new Set(missing)].filter((id) => !present.has(id)),
+        dead: [...new Set(dead)].filter((id) => !runsAny.has(id)),
+        absent: [...new Set(elsewhere)].filter((id) => !inForce.has(id)),
     };
 }"""
 
@@ -570,9 +561,9 @@ def shown_commands(page):
     reference = help_el.locator("[role=option][data-lf-command]").evaluate_all(
         "rows => rows.map(r => r.dataset.lfCommand)"
     )
-    runnable = help_el.locator(
-        'button[data-lf-command][data-lf-available="true"]'
-    ).evaluate_all("buttons => buttons.map(b => b.dataset.lfCommand)")
+    runnable = help_el.locator("button[data-lf-command]").evaluate_all(
+        "buttons => buttons.map(b => b.dataset.lfCommand)"
+    )
     page.keyboard.press("Escape")
     expect(help_el).to_be_hidden()
     return (
@@ -585,13 +576,13 @@ def shown_commands(page):
 def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     """Every command a keyboard surface names is one the dispatcher will run.
 
-    The command reference names no command of a scope this page has not got, and none
-    that cannot run in a scope where it filters by liveness; a row it marks runnable
-    runs. Liveness is one declaration the dispatcher and the reference ask, so the test
-    holds the reference to the register by command id rather than by its words, in the
-    states that change what is live: the thread walk with no threads, where it says so,
-    and over resolved ones; a thread's own commands only once the page has one; and the
-    versions open from the page."""
+    The command reference names no command of a scope the user doesn't stand in, and
+    none of one they do that cannot run; every row it runs runs. Liveness is one
+    declaration the dispatcher and the reference ask, so the test holds the reference
+    to the register by command id rather than by its words, in the states that change
+    what is live: the thread walk with no threads, where it says so, and over resolved
+    ones; a thread's own commands only once the user stands in one; and the versions
+    open from the page."""
     url = serve(NOTED_PAGE)
     d = serve.page_dir
     page = open_page(browser, live_url(url))
@@ -608,7 +599,7 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
         )
         assert not reference & register["absent"], (
             f"the command reference names {reference & register['absent']}, "
-            "from a scope this page has not got"
+            "from a scope the user doesn't stand in"
         )
         return register, reference
 
@@ -634,7 +625,8 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     expect_open_threads(page, 2)
     register, reference = surfaces_name_what_runs()
     assert {"thread.next", "thread.previous"} <= register["runs"]
-    assert "thread.primary" in reference
+    # A thread's own commands wait until the user stands in one.
+    assert "thread.resolution.resolve" not in reference
 
     # The walk's key, pressed, stands the user on a thread open in the panel, where the
     # thread's own commands run.
@@ -642,6 +634,7 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     expect(page.locator(PANEL_THREAD)).to_be_focused()
     register, reference = surfaces_name_what_runs()
     assert "thread.resolution.resolve" in register["runs"]
+    assert "thread.resolution.resolve" in reference
     assert "thread.resolution.reopen" not in register["runs"]
 
     # A second version gives the versions somewhere to go. Their walk is the Versions

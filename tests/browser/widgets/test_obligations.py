@@ -679,7 +679,6 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
 
     # The overlay and the dispatcher offer it because there is something to reach.
     page.keyboard.press("?")
-    page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
     assert "m" in available_commands(page).get("queue.walk", [])
@@ -887,18 +886,6 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
         }"""
     )
 
-    # The source scope keeps its intrinsic presentation in the global reference.
-    page.keyboard.press("?")
-    page.keyboard.press("?")
-    inspect_reference = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
-    )
-    expect(inspect_reference.locator("kbd")).to_have_text("I")
-    expect(inspect_reference.locator(".lf-binding-sequence")).to_have_attribute(
-        "aria-label", "I"
-    )
-    page.keyboard.press("Escape")
-
     inspect = page.get_by_role("button", name="Inspect")
     page.keyboard.press("m")
     expect(page.locator("#sug")).to_be_focused()
@@ -958,14 +945,27 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
     page.keyboard.press("3")
     expect(inspect).to_have_attribute("data-activated", "1")
 
-    # The complete reference preserves the command's keycap override while its
-    # contextual and intrinsic bindings still refer to one command identity.
-    page.keyboard.press("?")
+    # On the command's own control, the reference shows the one key of the command's
+    # own that still works there, beside the obligation's digit, which presses the same
+    # control; once the nearer declaration goes, both of its own keys work, and it
+    # wears the command's keycap override for them, its contextual and intrinsic
+    # bindings still one command identity.
     page.keyboard.press("?")
     focused_inspect = page.locator(
         '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
     )
-    expect(focused_inspect.locator("kbd")).to_have_text("I")
+    expect(focused_inspect.locator("kbd")).to_have_text(["y", "3"])
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          setContributedCommands(document.getElementById('inspect-action'), null);
+        }"""
+    )
+    inspect.focus()
+    page.keyboard.press("?")
+    expect(focused_inspect.locator("kbd")).to_have_text(["I", "3"])
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):

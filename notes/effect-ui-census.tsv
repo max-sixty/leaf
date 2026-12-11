@@ -36,7 +36,7 @@ atom-read	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	4
 atom-read	browser/runtime/annotations/annotation-overlay/composing/drawing-paint.ts	postedDrawings	1
 atom-read	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatingEditor	1
-atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	61
+atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	60
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
 atom-read	browser/runtime/annotations/composing/aim.ts	createAim	7
@@ -94,7 +94,6 @@ atom-read	browser/runtime/dom/keyboard/control-keys.ts	stepsIn	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	answerCloseRequest	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	dispatchKey	6
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	executeCommand	1
-atom-read	browser/runtime/dom/keyboard/dispatch.ts	invokeCommand	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	invokePress	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	pressCommand	2
 atom-read	browser/runtime/dom/keyboard/key-sequence.ts	completeRowKeySteps	2
@@ -149,13 +148,7 @@ atom-read	browser/runtime/panel/navigation.ts	createNavigation	5
 atom-read	browser/runtime/panel/navigation.ts	stepStart	1
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	<module>	2
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	availableWhere	2
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	captureCommandReferenceCatalog	12
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	declaredStack	2
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	merge	1
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	showCommandReference	5
-atom-read	browser/runtime/panel/page-keys/command-reference.ts	step	1
+atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
 atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	4
 atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	12
 atom-read	browser/runtime/panel/page-keys/page.ts	<module>	1
@@ -316,6 +309,7 @@ atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 atom-write	browser/runtime/features/version.ts	createVersionController	2
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
+atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
@@ -343,7 +337,6 @@ chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	cre
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/annotations/preview.ts	mountFace	1
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 chrome-root	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
@@ -1095,14 +1088,6 @@ module-state	browser/runtime/lib/syntax-tokens.ts	preLanguageCache	1
 module-state	browser/runtime/lib/syntax-tokens.ts	tokenizerReady	1
 module-state	browser/runtime/lib/text-width.ts	measuring	1
 module-state	browser/runtime/panel/page-about.ts	openings	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	catalog	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	catalogsAtOpen	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	closeInteractions	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	commandReferenceDialog	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	commandReferenceInvoke	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	commandReferenceReturn	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	reference	1
-module-state	browser/runtime/panel/page-keys/command-reference.ts	stopReferenceReading	1
 module-state	browser/runtime/panel/page-keys/page.ts	currentLocationFloor	1
 module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	presses	1
@@ -1654,7 +1639,6 @@ setter	browser/runtime/dom/repaint.ts	mountRepaint	1
 setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
-setter	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 setter	browser/runtime/panel/page-keys/page.ts	declareCurrentLocation	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
 setter	browser/runtime/records/current-target.ts	holdPagePlace	1

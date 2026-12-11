@@ -169,8 +169,12 @@ exempts a boundary only where the census would otherwise count it.
   `togglePopover(true)` escape detection, and a scripted manual popover with focus
   inside registers a layer without a mode; the `?` reference item, which moves the rest
   of the layer stack, fixes the last (`entry.root.matches(':focus-within')` finds focus
-  in three engines). _Ends:_ the browser reporting foreign top-layer state and order, or
-  producers that cooperate. Withdrawing the behavior for foreign layers is the
+  in three engines). Finding foreign layers from the key event's path instead fails in
+  three engines: once focus moves into a foreign layer, Leaf's own close watcher takes
+  Escape, and a viewer Leaf seats in a component's popover leaves the page inert after
+  the popover closes. A version that passes adds a second route from focus to key
+  dispatch, and more code than the wrappers. _Ends:_ the browser reporting foreign
+  top-layer state and order, or producers that cooperate. Withdrawing the behavior for foreign layers is the
   maintainer's call.
 - **Copy and spoken words for markup Leaf didn't draw** (`records/code-copy.ts`
   `watchArrivals`, `records/native-content.ts` `watchQuietWords`): each Leaf view draws

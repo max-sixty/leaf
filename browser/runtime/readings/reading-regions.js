@@ -12,9 +12,11 @@
    around it) gets that box rather than the page: a pane's body, the Threads list, a
    compound widget's parts, and a block a view draws bounded with `bound` or data-bound,
    which `bounds.js` holds. A box that page CSS makes scroll is not a region, and
-   neither is a box that a `data-lf-bound` no view draws bounds in CSS alone. Such a
-   box stays unsupported: `page check` advises bounding the block instead, and nothing
-   here searches the DOM for scrollers.
+   neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
+   here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
+   scroll anchoring keeps the user's line in it through a revision, the reading keys and
+   the wheel find it through CSS (`scrollChainOf`, scroll-containers.js), and a landing
+   in it brings its target into view.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 

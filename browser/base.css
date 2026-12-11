@@ -290,21 +290,14 @@
   inherits: false;
   initial-value: 0px;
 }
-/* Containment keeps the body's background off the canvas (`body`, below), so the root
- * paints the page's ground itself from `--lf-paper` (`Canvas` on an unstyled page,
- * styles/tokens.css). Zero specificity keeps any page or theme `html` background above it. */
-:where(html) {
-  background: var(--lf-paper);
-}
 /* The body's position and box are important against the page's own rules: Leaf's
  * document-anchored paint takes the initial containing block as its origin, so it may
  * not become a containing block, and block samples pad the body's foot, which its height
- * includes only at border-box. It is the shell, the inline-size container a narrow
- * column and a widget's `100cqi` ask (`lf-shell`, panel/page-geometry.js). */
+ * includes only at border-box. The body takes no containment here, so its background
+ * fills the window as on any page; a page Layout's body is a container (layouts.css). */
 body {
   position: static !important;
   box-sizing: border-box !important;
-  container: lf-shell / inline-size;
 }
 /* What the page's body and Leaf's chrome after it both inherit from the root.
  *
@@ -344,9 +337,7 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Its definite height
- * lets the body's minimum fill a short viewport while a longer body still overflows it.
- * Document layouts keep a scrollbar to prevent a later height change from recentering
+ * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a scrollbar to prevent a later height change from recentering
  * the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
  * page's bootstrap marks it live before its graph has loaded (runtime/bootstrap.js);
@@ -356,13 +347,12 @@ body {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
      * reset leaves the safe-area room intact, and a page laying its body out as a grid or
-     * flex row finds no box of Leaf's among its items. `border-box` keeps `height: 100%`
-     * at the viewport height so `body` fills `100% - var(--lf-head-room)` without
-     * overflowing. The foot keeps no room: the floating panel stands over the page
+     * flex row finds no box of Leaf's among its items. `border-box` keeps a root of
+     * `height: 100%`, a page's own or a Layout's (layouts.css), at the window's height
+     * with that room inside it. The foot keeps no room: the floating panel stands over the page
      * (browser/AGENTS.md, "The page holds still under the user's aim") and folds where it
      * covers what the user reads. */
     box-sizing: border-box;
-    height: 100%;
     padding-top: var(--lf-head-room);
     overflow-y: scroll;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
@@ -392,17 +382,6 @@ body {
      * (`test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome`). */
     &[data-lf-floating-editor] {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
-    }
-    /* Every live body but a block sample's (below) fills the window less its own
-     * margins, with or without a Layout. The body is a size container (`lf-shell`),
-     * and containment keeps its background off the canvas, so a short body the page
-     * coloured would otherwise end above a band of the root's colour; a page that
-     * paints the root and the body apart sees its body reach the window's foot.
-     * Firefox lacks `stretch` in the block axis, so there only a Layout's body, which
-     * has no margin, fills the window (layouts.css), and a page with no Layout keeps
-     * the band. */
-    &:not([data-lf-sample-block]) body {
-      min-height: stretch;
     }
   }
   html[data-lf-live][data-lf-layout~="workspace"] {

@@ -805,7 +805,7 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
 @pytest.mark.parametrize("reading", [True, False])
 def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading):
     """A page states its ground and its text once, as `--lf-paper` and `--lf-ink`, and
-    both the root canvas (`:where(html)` in `base.css`) and the neutral colours Leaf
+    both the root canvas under a Layout (layouts.css) and the neutral colours Leaf
     draws in step from the one toward the other (`styles/tokens.css`), with a theme or
     without one. Were each neutral a colour stated for the reading theme's paper, a dark
     page would keep them, and a control's quiet words and a field's edge would lose

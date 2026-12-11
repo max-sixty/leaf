@@ -3207,13 +3207,14 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     )
 
 
-def test_a_checklist_kept_in_view_keeps_the_readers_place_and_takes_their_keys(
-    browser, serve
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
+    engine, request, serve
 ):
-    """A checklist kept in view beside the body, as page-layout.md writes one, is a
-    bounded region inside its sticky aside. A revision that adds checks above the line
-    the reader is on keeps that line where it was, and `d` pressed in the checklist
-    scrolls the checklist rather than the page."""
+    """An aside that page CSS alone sticks beside the body and scrolls behaves as the
+    page around it does. A revision that adds checks above the line the reader is on
+    keeps that line where it was, and after a press in the aside `j` and `d` scroll the
+    aside, as Page Down does, rather than the page."""
     checks = "".join(
         f"<li id='c{n}'>Check {n} before the cutover.</li>" for n in range(60)
     )
@@ -3221,17 +3222,15 @@ def test_a_checklist_kept_in_view_keeps_the_readers_place_and_takes_their_keys(
 
     def source(added):
         return leaf_page(
-            "a checklist kept in view",
-            f"{body}<aside><h2>Checks</h2>"
-            f"<ul id='checks' data-bound='start'>{added}{checks}</ul></aside>",
+            "a checklist beside a log",
+            f"{body}<aside id='checks'><h2>Checks</h2><ul>{added}{checks}</ul></aside>",
             head=KEPT_IN_VIEW,
             layout=None,
         )
 
-    page = open_page(browser, live_url(serve(source(""))))
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source(""))))
     resized(page, 900, 600)
-    listing = page.locator("#checks")
-    assert listing.evaluate("node => node.scrollHeight > node.clientHeight")
+    aside = page.locator("#checks")
     page.evaluate("scrollTo(0, 1500)")
     page.locator("#c40").evaluate("node => node.scrollIntoView({block: 'center'})")
     scroll_settled(page)
@@ -3243,14 +3242,13 @@ def test_a_checklist_kept_in_view_keeps_the_readers_place_and_takes_their_keys(
     scroll_settled(page)
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
-    window, list_top = (
-        page.evaluate("scrollY"),
-        listing.evaluate("node => node.scrollTop"),
-    )
+    window = page.evaluate("scrollY")
     page.locator("#c40").click()
-    page.keyboard.press("d")
-    scroll_settled(page)
-    assert listing.evaluate("node => node.scrollTop") > list_top
+    for key in ("j", "d"):
+        stood = aside.evaluate("node => node.scrollTop")
+        page.keyboard.press(key)
+        scroll_settled(page)
+        assert aside.evaluate("node => node.scrollTop") > stood, key
     assert page.evaluate("scrollY") == window
 
 

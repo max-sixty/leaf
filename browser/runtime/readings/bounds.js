@@ -7,8 +7,9 @@
    (`reading-regions.js`), so every question that names the box scrolling a node gets
    the block rather than the page: where a send lands its thread and which box holds a
    control still, where anchor travel reveals a passage, which margin lane clips a
-   marker, and whose place continuity records and restores. A scroller page CSS makes is none of these: Leaf
-   keeps no place in it, and `page check` advises bounding the block instead.
+   marker, and whose place continuity records and restores. A scroller page CSS makes is
+   none of these (reading-regions.js says what serves it): its place isn't carried into a
+   replacement document.
 
    A block names its own region (reading-regions.js, `regionId`): one of the page's own
    document with an id keeps its place across a revision, and any other keeps it while

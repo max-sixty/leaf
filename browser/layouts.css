@@ -13,8 +13,8 @@
 }
 @layer lf-layouts {
   /* Each page Layout owns its page's geometry, the body's included; a page with no
-   * Layout keeps the browser's margin. A Layout's body drops its margin and, as every
-   * live body but a block sample's does (base.css), fills the window's height. Body
+   * Layout keeps the browser's margin. A Layout's body drops its margin and, but for a
+   * block sample's (base.css), fills the window's height. Body
    * rules key on the root's `data-lf-layout` (revision_delivery.py), since the body is
    * styled before the parser reaches `main`. Every page Layout sets the text measure
    * (`--lf-measure`, read by base.css), so prose stays readable in wide panes and tabs
@@ -30,16 +30,23 @@
    */
   html:is([data-lf-layout~="column"], [data-lf-layout~="workspace"]) body {
     margin: 0;
+    container: lf-shell / inline-size;
   }
-  /* Firefox lacks the `stretch` base.css fills the body with; with no margin, 100% is
-   * the same height. */
+  /* Containment keeps the body's background off the canvas, so under a Layout the root
+   * paints the page's ground itself. Zero specificity keeps a theme's `html` background
+   * above it. */
+  :where(html:is([data-lf-layout~="column"], [data-lf-layout~="workspace"])) {
+    background: var(--lf-paper);
+  }
   @media screen {
     html[data-lf-live]:is(
-        [data-lf-layout~="column"],
-        [data-lf-layout~="workspace"]
-      ):not([data-lf-sample-block])
-      body {
-      min-height: 100%;
+      [data-lf-layout~="column"],
+      [data-lf-layout~="workspace"]
+    ) {
+      height: 100%;
+      &:not([data-lf-sample-block]) body {
+        min-height: 100%;
+      }
     }
   }
   /* Page Layout boxes (`data-lf-layout-box`) and shells (`data-lf-layout-shell`) are
@@ -360,8 +367,8 @@
    * definite height to fill. Where the workspace's shell is too narrow or the window too
    * short, the workspace flows and the page scrolls. A workspace is a screen for pages that act like a dashboard or a TUI,
    * and a pane that runs past its region is trimmed or split by its author
-   * (page-layout.md, "A workspace"); a long read beside a panel scrolls as a page
-   * (page-layout.md, "A region kept in view").
+   * (page-layout.md, "A workspace"); a long read beside a panel scrolls as a page, with
+   * the panel in a sticky `aside` of the page's own grid.
    * Rejected: the main region flowing with the root while the other regions
    * stick, which kept native page scrolling at the cost of reworking full-height
    * widgets, footers, margin lanes and phone stacking.

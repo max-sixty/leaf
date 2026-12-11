@@ -605,13 +605,13 @@ def close_session_turn(
         )
 
 
-def acting_turn(claim: dict | None, session: str | None) -> str | None:
-    """The turn a write of `session` acts in on a page held by `claim`: the claim's
-    turn; None for a write of a session that doesn't hold the page. A command acts in
-    the session's turn whoever ran it, a subagent the session spawned included."""
-    if claim is None or session is None or claim["id"] != session:
-        return None
-    return claim["turn"]
+def acting_turn(session: str | None) -> str | None:
+    """The turn a write of `session` acts in: its live record's, on any page,
+    whether or not the session holds it yet; None where Leaf keeps no live record
+    of the session. A command acts in the session's turn whoever ran it, a subagent
+    the session spawned included."""
+    record = session_record(session) if session else None
+    return record["turn"] if session_live(record) else None
 
 
 def end_session(session_id: str) -> None:
@@ -699,7 +699,8 @@ def end_harness_instance(session_id: str) -> None:
     opens the session. Each lifetime but a pid names
     such an owner, so its claims keep their generation while that owner lives
     (`service.session_lives`); the instance's end closes only turn and hook
-    observations.
+    observations, and ends the session's run of work (`working_since`), since the
+    background work a turn's close carried ran in the instance.
     """
     if not session_id or not _session_paths(session_id):
         return
@@ -708,6 +709,8 @@ def end_harness_instance(session_id: str) -> None:
         if record and record["lifetime"] and "pid" not in record["lifetime"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)
+            elif record["working_since"] is not None:
+                write_session({**record, "working_since": None})
             _retire_runtime_locked(session_id)
             return
         _end_session(session_id)

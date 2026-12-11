@@ -158,16 +158,20 @@
     )
       return;
     continuityAttached = true;
-    void window
-      .__lfCheckApi()
-      .then(({ watchReadingContinuity, readingIsContinuous }) => {
+    // A navigation can cut this import off. The harness reports an import the browser
+    // could not complete from its failed load (`render_harness.py`,
+    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
+    void window.__lfCheckApi().then(
+      ({ watchReadingContinuity, readingIsContinuous }) => {
         const update = (continuous) => {
           returning = !continuous;
           if (continuous) exempt("return");
         };
         if (!readingIsContinuous()) update(false);
         watchReadingContinuity(update);
-      });
+      },
+      () => {},
+    );
   };
   let presented = false;
   const presentation = new MutationObserver(() => {

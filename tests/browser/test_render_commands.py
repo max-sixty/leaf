@@ -1691,25 +1691,26 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     assert render_checks_model.evaluate_probe(page, "coveredWords") == []
 
 
-def test_the_gate_passes_words_set_close_or_declared_decorative(browser, serve):
+def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, serve):
     """Display type set solid overlaps its neighbour's line box with no letter near
-    another, and a faint numeral the page marks aria-hidden sits behind a label on
-    purpose; neither is words drawn on words. Two labels a few pixels apart still are,
-    and so is an opaque aria-hidden word over a label, words over capitals a stylesheet
-    raised from lowercase, and vertical lines laid along each other."""
+    another, and a faint numeral drawn as CSS generated content sits behind a label as
+    the platform's form of decoration; neither is words drawn on words. Two labels a
+    few pixels apart still are, and so is a faint word a page hides from assistive
+    technology over a label, words over capitals a stylesheet raised from lowercase,
+    and vertical lines laid along each other."""
     url = serve(
         leaf_page(
             "close words",
             '<h1>Close words</h1><div style="position:relative;height:400px">'
             '<p id="kpi" style="font:700 44px/1 sans-serif;margin:0">'
             '1,204<span style="display:block">requests</span></p>'
-            '<span aria-hidden="true" style="position:absolute;top:0;left:0;'
-            'font-size:120px;opacity:.08">7</span>'
+            '<span class="numeral" style="position:absolute;top:0;left:0;'
+            'font-size:120px;opacity:.08"></span>'
             '<p id="stacked" style="font:700 80px/.8 Arial;margin:48px 0 0">HIGH<br>TYPE</p>'
             '<p id="warning" style="position:absolute;top:100px;left:400px;margin:0">'
             "Cannot proceed</p>"
             '<span aria-hidden="true" style="position:absolute;top:100px;left:400px;'
-            'background:white">Decoration</span>'
+            'opacity:.08">Decoration</span>'
             '<p id="lower" style="position:absolute;top:150px;left:400px;margin:0">'
             "One label</p>"
             '<p id="upper" style="position:absolute;top:154px;left:400px;margin:0">'
@@ -1730,11 +1731,18 @@ def test_the_gate_passes_words_set_close_or_declared_decorative(browser, serve):
             '<text transform="translate(60 30) rotate(90)" font-size="40">lllll</text>'
             '<text transform="translate(60 65) rotate(90)" font-size="40">iiiii</text>'
             "</svg></div>",
+            head="<style>.numeral::before { content: '7' }</style>",
         )
     )
     page = open_page(browser, url)
     found = render_checks_model.evaluate_probe(page, "coveredWords")
 
+    assert (
+        page.locator(".numeral").evaluate(
+            "el => getComputedStyle(el, '::before').content"
+        )
+        == '"7"'
+    )
     assert sorted(sorted([f["words"], f["covered"]]) for f in found) == [
         ["11111P", "Under the descender"],
         ["Another label", "One label"],

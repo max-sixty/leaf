@@ -491,7 +491,7 @@ export const skipped = (element: Element) => Boolean(skipper(element));
 // browser's find opens only the disclosure and the fold. Each is read from the markup,
 // whatever a stylesheet draws in its place: a package may keep a hidden fold's layout
 // and only make it invisible. A popover alone is also asked its style, since a page may
-// draw one in flow where it stands as no popover, as a tab list's rail does from 44rem
+// draw one in flow where it stands as no popover, as a tab list's rail does from 41.5rem
 // up (tabs.css): it is closed while the UA sheet's `display: none` hides it or it fades
 // out of the top layer (`overlay`), as dom/focus.js reads a layer the user left. An
 // off-screen `content-visibility: auto` box is none of them: it draws what it holds as

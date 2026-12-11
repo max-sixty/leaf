@@ -98,6 +98,7 @@ where a package answers with the browser's own call instead.
 | Which box supplies each edge of what the page shows of an element: its own, a clip's, or the window's | `dom/geometry.js` `shownRectHeld`                                                      |
 | What a node's contents are drawn in                                                                   | `lib/shown-box.js` `contentsRects`                                                     |
 | The parts an element shows as, through what draws no box, leaving what the browser skips              | `lib/shown-box.js` `eachShownPart`                                                     |
+| What draws something to see without words, a native picture                                           | `lib/shown-box.js` `DRAWING`                                                           |
 | How an element's layout pixels map to the viewport, through every transform, and a box carried by it  | `dom/element-axes.js` `elementMatrix`, `elementBorderFrame`, `carriedBox`              |
 | The size a style writes to hold an element as it stands: its own layout pixels, fraction included     | `dom/element-axes.js` `elementBorderFrame`                                             |
 | Whether a box is stuck, and the band sticky headers cover                                             | `dom/geometry.js` `stuckBox`, `visibleBand`                                            |

@@ -87,7 +87,7 @@ import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { boundedBlockOf } from "../../readings/bounds.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
-import { layoutBox } from "../../readings/passages.js";
+import { LEAF_SURFACE, layoutBox } from "../../readings/passages.js";
 import {
   Footprints,
   arrivals,
@@ -625,19 +625,21 @@ function takeFaceRecords() {
 // Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
 // attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
 // box's style is heard as any other restyle. The head is watched as the body's sibling,
-// so a stylesheet put in or taken out there is heard, but not the tab's count title,
-// which the runtime puts in and takes out as On Me fills and empties (base/tab-title.js).
-// Like a change on Leaf's surfaces, it is Leaf's own: a page's CSS that matches it
-// could move a target unheard.
+// so a stylesheet put in or taken out there is heard. After load the runtime puts in
+// and takes out only its own nodes there that draw no box, such as the tab's count
+// title as On Me fills and empties (base/tab-title.js), so a change in the head that
+// moves only Leaf's own nodes (`LEAF_SURFACE`) is not heard. As with a change on Leaf's
+// surfaces, a page's CSS that matches such a node could move a target unheard.
 function heardPage(records                  ) {
   if (!records.length) return false;
-  const countTitle = ({ type, addedNodes, removedNodes }                ) =>
+  const onlyLeafInHead = ({ type, target, addedNodes, removedNodes }                ) =>
     type === "childList" &&
+    target === document.head &&
     [...addedNodes, ...removedNodes].every(
-      (node) => node instanceof Element && node.matches("title[data-lf-runtime]"),
+      (node) => node instanceof Element && node.matches(LEAF_SURFACE),
     );
   const page = records.filter(
-    (record) => !onSurface(record.target) && !countTitle(record),
+    (record) => !onSurface(record.target) && !onlyLeafInHead(record),
   );
   // An attribute written inside a closed box, which draws nothing it holds (a closed
   // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a closed

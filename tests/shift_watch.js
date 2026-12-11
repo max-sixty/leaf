@@ -2820,12 +2820,16 @@
     )
       return;
     continuityAttached = true;
-    void window
-      .__lfCheckApi()
-      .then(({ watchReadingContinuity, readingIsContinuous }) => {
+    // A navigation can cut this import off. The harness reports an import the browser
+    // could not complete from its failed load (`render_harness.py`,
+    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
+    void window.__lfCheckApi().then(
+      ({ watchReadingContinuity, readingIsContinuous }) => {
         if (!readingIsContinuous()) onContinuity(false);
         watchReadingContinuity(onContinuity);
-      });
+      },
+      () => {},
+    );
   };
   // Any page, Leaf's or not, presents first while the HTML parser is still adding its
   // markup: Chrome may paint a half-parsed document, such as a select before its

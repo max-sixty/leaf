@@ -75,6 +75,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { keeps } from "../../lib/keeps.js";
+import { RUNTIME_PROJECTED_ATTRIBUTE } from "../../base/page-paint.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { reportFailure } from "../../lib/failure.js";
 import { strictRef } from "../../lib/effect-helpers.js";
@@ -271,7 +272,7 @@ function apply(source         , { shortcuts, refused, ownValid }         ) {
     }
   }
   if (own && ownValid) own.validated = true;
-  keeps(source, "aria-keyshortcuts", shortcuts || null);
+  keeps(source, RUNTIME_PROJECTED_ATTRIBUTE.keyShortcuts, shortcuts || null);
 }
 
 // The gesture a run belongs to, while it runs: the key it was made with, whether any
@@ -1123,7 +1124,7 @@ export function reflectElementShortcuts(element         ) {
   try {
     keeps(
       element,
-      "aria-keyshortcuts",
+      RUNTIME_PROJECTED_ATTRIBUTE.keyShortcuts,
       elementShortcuts(readAtom, element).shortcuts || null,
     );
   } catch (error) {

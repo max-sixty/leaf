@@ -67,6 +67,7 @@ from leaf.base.harnesses import base as harness_base_model
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
+from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
@@ -862,6 +863,27 @@ def test_a_harness_silent_on_background_work_lets_the_turn_end_over_its_start(
     finally:
         adapter.close()
         leases_model.release_lease(waiter)
+
+
+def test_a_lapsed_start_is_offered_again_only_to_the_session_that_wrote_it():
+    """A reminder of an owed update offers starting it again for the claimant's own
+    start that lapsed, not for one its running turn wrote, nor for another
+    session's, whose work is that session's to restart."""
+    owed = [
+        {
+            "started_by": [
+                {"item": "lapsed", "session": "s1", "turn": "t1"},
+                {"item": "current", "session": "s1", "turn": "t2"},
+                {"item": "theirs", "session": "s2", "turn": "u1"},
+            ]
+        }
+    ]
+
+    advice = hook_transport_model.restart(owed, {"claim_session": "s1", "turn": "t2"})
+
+    assert advice.startswith("; your start on lapsed lapsed:")
+    assert "current" not in advice
+    assert "theirs" not in advice
 
 
 def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):

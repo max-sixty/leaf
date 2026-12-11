@@ -5,18 +5,21 @@
 import { elementFrame } from "../../dom/element-frame.js";
 import { leafSurface } from "../../readings/passages.js";
 import { shadowHost, under, upFrom } from "../../lib/shadow-tree.js";
+import { DRAWING } from "../../lib/shown-box.js";
 import { MAX_DRAWING_FRAME_DEPTH } from "./drawing-record.js";
 
 
-// These native sources own intrinsic coordinates. A semantic figure, paragraph or
-// widget can hold several; its comment identity does not choose one of their frames.
-const INTRINSIC_VISUAL = "svg, img, canvas, video";
+// Ink drawn over a drawing (lib/shown-box.js, `DRAWING`) is recorded in that drawing's
+// own frame (dom/element-frame.js): its intrinsic pixels or SVG units where it has them,
+// else its box, so the ink follows the drawing as it moves or scales. A semantic figure,
+// paragraph or widget can hold several drawings; its comment identity does not choose
+// one of their frames.
 const contentChildren = (root            ) =>
   [...root.children].filter((child) => !leafSurface(child));
 
 export function captureDrawingFrame(target         , hit                ) {
   let source = hit;
-  while (source && !source.matches(INTRINSIC_VISUAL)) source = upFrom(source);
+  while (source && !source.matches(DRAWING)) source = upFrom(source);
   if (!source || !under(source, target)) return undefined;
   const path = [];
   for (let node = source; node !== target;) {
@@ -54,7 +57,7 @@ export function resolveDrawingFrame(target         , reference                  
     if (!child || child.localName !== step.tag) return null;
     node = child;
   }
-  return node.matches(INTRINSIC_VISUAL) ? node : null;
+  return node.matches(DRAWING) ? node : null;
 }
 
 export function drawingGeometry(drawing            , target         ) {

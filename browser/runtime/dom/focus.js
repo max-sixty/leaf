@@ -35,7 +35,10 @@
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  RUNTIME_PROJECTED_ATTRIBUTE,
+} from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
@@ -215,20 +218,21 @@ const lendable = (node         ) => drawn(node) && !node.matches(TAB_STOP);
 const lent = new WeakSet         ();
 const claimedStops = new WeakSet         ();
 const LENT_STOP = PAGE_PAINT_ATTRIBUTE.lentReachStop;
+const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
 
 export function claimReachStop(el         ) {
   if (claimedStops.has(el)) return;
-  if (!lent.has(el) && el.getAttribute("tabindex") !== null) return;
+  if (!lent.has(el) && el.getAttribute(TAB_INDEX) !== null) return;
   claimedStops.add(el);
   keeps(el, LENT_STOP, "");
-  keeps(el, "tabindex", 0);
+  keeps(el, TAB_INDEX, 0);
 }
 
 export function releaseReachStop(el         ) {
   if (!claimedStops.delete(el)) return;
   keeps(el, LENT_STOP, null);
-  if (el.getAttribute("tabindex") === "0")
-    keeps(el, "tabindex", lent.has(el) ? -1 : null);
+  if (el.getAttribute(TAB_INDEX) === "0")
+    keeps(el, TAB_INDEX, lent.has(el) ? -1 : null);
 }
 
 // Run `leave` once, when the user moves off `element` within the document. A window
@@ -249,15 +253,15 @@ function whenLeft(element         , leave               ) {
 }
 
 function lendStop(destination         , options              ) {
-  if (destination.hasAttribute("tabindex")) return;
+  if (destination.hasAttribute(TAB_INDEX)) return;
   // Only the `-1` lent here is taken back: a code block or zoomable image may have
   // claimed `0` meanwhile (`claimReachStop`), which is that claim's to take back.
   // Taking `-1` back while the element is still focused makes it unfocusable under the
   // user, and the browser drops them to the body.
   const giveBack = () => {
     lent.delete(destination);
-    if (destination.getAttribute("tabindex") === "-1")
-      destination.removeAttribute("tabindex");
+    if (destination.getAttribute(TAB_INDEX) === "-1")
+      destination.removeAttribute(TAB_INDEX);
   };
   // A blur that the same script undoes, as when a change removes the node the user was
   // on inside the element and a hold returns them to it, leaves the stop in place
@@ -269,7 +273,7 @@ function lendStop(destination         , options              ) {
       else giveBack();
     });
   lent.add(destination);
-  destination.setAttribute("tabindex", "-1");
+  destination.setAttribute(TAB_INDEX, "-1");
   nativeFocusTarget(destination).focus(options);
   if (!landedOn(destination)) {
     giveBack();

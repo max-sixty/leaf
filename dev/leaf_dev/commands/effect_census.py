@@ -11,8 +11,8 @@ inside the declaration, and a site in another declaration is another entry; the 
 makes a site added beside others in one large factory show too.
 
 The classes the check enforces are uses of an API the scanner identifies, under any
-import alias: the old architecture's own functions and methods, the document runtime's
-atom registry, and Leaf's event names:
+name a named import gives it: the old architecture's own functions and methods, the
+document runtime's atom registry, and Leaf's event names:
 
 - `chrome-root`: `mountChrome`, a root an imperative owner mounts for its surface.
 - `atom-pump`: `subscribe` on the document runtime's atom registry (or a name the module
@@ -45,10 +45,14 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   `documentContextFor`, `captureDocumentEntry`), inside a Layer too, bridging imperative
   callers to the document's provided Layers while callers remain outside
   `LeafDocument`.
+- `atom-write`: the registry's `set`, `update`, `modify` or `refresh` outside an Effect
+  UI owner: code changing state for imperative readers.
 - `module-state`: state a module holds between calls: a binding its top level, or a
   block there, declares as a `let`, or as a `const` other than a function that the
-  module changes, whatever code writes it, a Layer included; and each field that a class
-  the module declares changes after construction.
+  module changes, whatever code changes it, a Layer included; and each field that a
+  class declared anywhere in the module changes after construction, however long its
+  instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
+  since its `set` returns an Effect for an owner to run.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
@@ -68,7 +72,8 @@ only in widget modules:
   `window`, `location`, `matchMedia`, …) itself.
 - `stateful-mount`: a `let`, record, array or collection a Mount declares that a
   function inside it changes, so the Mount holds state from one call of that function
-  to the next.
+  to the next, or an instance it makes of a class the module declares that changes its
+  own fields.
 - `element-channel`: a value or function a widget hands Leaf on an element, through
   `declare`, a view's `.prop("lf…")` or an `lf…` property it assigns.
 
@@ -77,22 +82,25 @@ as Effect's `Array.append`, is no site, and a field of a name bound to an object
 literal is no element's. They point a reviewer at candidates, so a zero there doesn't
 show that ownership moved.
 
-Two kinds of old owner have no rule:
+The census leaves two things to the reviewer:
 
 - A function's own state outside a Mount, such as a factory's `let` that the handlers
-  it registers change. Syntax can't tell a function the factory hands on to be called
-  later, as a handler is, from one called at once, as a tree walk's callback is, so a
-  rule would count helpers' accumulators beside owners' state, and a reader couldn't
-  predict which it counted. `NAMED` lists such state where the roadmap names it.
-- A site that replaces a retired one in its class. The check compares each class's total
-  with its baseline, so a site added in one declaration offsets a site retired in
-  another. Telling that apart from a move would take each site's identity across the
-  edits a move makes, such as a rename or a split, and a check by identity would refuse
-  those moves. The inventory's diff shows both entries, and the reviewer reads it.
+  it registers change, has no class. Syntax can't tell a function the factory hands on
+  to be called later, as a handler is, from one called at once, as a tree walk's
+  callback is, so a rule would count helpers' accumulators beside owners' state, and a
+  reader couldn't predict which it counted. `NAMED` lists such state where the roadmap
+  names it.
+- A site that replaces a retired one in its class passes the check. The check compares
+  each class's total with its baseline, so a site added in one declaration offsets a
+  site retired in another. Telling that apart from a move would take each site's
+  identity across the edits a move makes, such as a rename or a split, and a check by
+  identity would refuse those moves. Between two declarations the inventory's diff
+  shows both entries; within one declaration it shows nothing.
 
 `effect_census.mjs` reads the sites out of each module, with ESLint's scope analysis over
 the parser the repository lints its TypeScript with, which says which binding a name
-stands for; `KEPT` drops the boundaries the roadmap keeps outside Effect UI.
+stands for; `KEPT` drops the boundaries the roadmap keeps outside Effect UI, with every
+site in each declaration it names.
 `notes/effect-ui-census.tsv` holds the census of main. The old architecture can't grow:
 the pre-commit hook runs `--check`, which refuses a change that leaves an enforced class
 with more sites than its baseline, reports the reviewed classes that grew, and asks a
@@ -258,6 +266,7 @@ NAMED = (
     # Remaining chrome shells.
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
+    ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     (

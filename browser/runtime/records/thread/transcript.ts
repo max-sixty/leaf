@@ -495,7 +495,7 @@ const RejectRewrite = Command.make(
 );
 
 /** Closes message `id`'s rewrite editor and returns focus to its Edit button once the
- *  closing flush commits (or falls back to `land` on Escape/Discard). */
+ *  closing flush commits (or falls back to `land` on Discard or unchanged Escape). */
 export const CloseAndLandRewrite = Command.make(
   "ThreadMessage.CloseAndLandRewrite",
   {

@@ -121,9 +121,9 @@
    comment does (`keepRefusedWords`), which carried it under whatever was sent from
    that box next.
 
-   A box's Discard (or a rewrite's Escape) throws its changed words away
-   (records/draft-delivery.js, `discardDraft`), a gesture of the user's that never reaches
-   the log, so this page keeps a stack of discarded edits (`keepDiscard`). ⌘Z takes the
+   A box's Discard throws its changed words away (records/draft-delivery.js,
+   `discardDraft`), a gesture of the user's that never reaches the log, so this page keeps
+   a stack of discarded edits (`keepDiscard`). ⌘Z takes the
    newest discard back while it is the user's newest gesture: while every other gesture
    the page can take back was logged by the reading the page held when it was made, or
    was on its way from this page then. So a newer gesture, in this tab or another, takes
@@ -138,9 +138,8 @@
    menu's Undo row takes it. Those are the one way back: after a newer gesture, the user
    takes that one back first (the user's decision). Rejected, by the user: Restore
    discarded edit (`g D`), which took the discard back past any newer gesture, a second
-   route to one result with a row of its own under a phone's Navigate; and, while only a
-   rewrite's Escape discarded, a timed Undo chip after the discard, a target the user
-   cannot learn (transport/notifications.js). */
+   route to one result with a row of its own under a phone's Navigate; and a timed Undo
+   chip after a discard, a target the user cannot learn (transport/notifications.js). */
 import { notice } from "../transport/notifications.js";
 import {
   applicationState,
@@ -769,7 +768,7 @@ export function createUndo({
     stands: (get) => takeableWith(get)?.has(attempt) ?? true,
   });
 
-  // A box's Discard (or a rewrite's Escape) is a gesture of the user's (the header).
+  // A box's Discard is a gesture of the user's (the header).
   function keepDiscard({ at, ...discarded }: Discarded) {
     const attempt = randomId();
     // What it was an edit of, read while its box stands: a rewrite's message, else the

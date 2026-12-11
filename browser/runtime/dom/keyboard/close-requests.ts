@@ -11,18 +11,6 @@
  * layer in which Escape has no step of Leaf's leaves the page holding none, and back
  * closes it as the browser does.
  *
- * Back never throws away words the user wrote and hasn't sent (Max's decision),
- * though Escape may: on a phone back comes before any key, and an edge
- * swipe made by accident after the keyboard hides would otherwise discard an edit. A
- * row whose `run` discards such words declares `keep` (bindings.js), which back takes
- * instead: it closes the editor without losing the words. A message rewrite saves only
- * on Enter or Save and discards on Escape, so back keeps its words where reopening finds
- * them and says so, as a composer closed over its words does, showing them beside the
- * control that reopens them.
- * Rejected: back taking no step in a changed editor, which held the user on the page,
- * since Chrome and Firefox let a watcher rebuilt after each close catch every back,
- * leaving only Save, Discard or a tap elsewhere.
- *
  * Escape's keydown stays the dispatcher's. A press it answers is canceled, which ends
  * the close request before any watcher hears it, so one key never takes two steps.
  *

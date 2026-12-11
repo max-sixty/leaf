@@ -51,7 +51,8 @@ reading, aiming, and writing. Incoming updates preserve their reading position
 and the controls they are using. Typed words and the editing position survive
 changes around them, in comments, threads, and widgets alike. Leaf drops words
 the user typed only when it knows they no longer want them, as once they sent
-or discarded them; where it can't be sure, it keeps the words where the user
+or explicitly discarded them — Escape keeps or saves words rather than
+discarding them; where it can't be sure, it keeps the words where the user
 can find them, even on a rare path, and better still removes the cause of the
 doubt. A discard can be undone, so Leaf asks no confirmation before it. Changes
 the user requests remain understandable as they happen. Speed serves the user

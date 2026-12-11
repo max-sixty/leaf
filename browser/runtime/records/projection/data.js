@@ -71,8 +71,8 @@
    Each instance batches changed roots until the next microtask; the renderer never
    imports application coordination to discover how a changed datum is presented.
    host/widget-seat.js, which may not import the application, stamps a widget's marks
-   through the module's `projectMarked`, which reaches the owner the application
-   constructed.
+   through the `WidgetProjection` service (host/app-services.ts), which the application
+   provides with this owner's `projectMarked`.
 
    A stamp inside a closed box (`closedOver`), such as a tab nobody opened, is presented
    once the page's arrivals have landed (`afterArrival`), together with every other such

@@ -134,7 +134,7 @@ export type Message = Without<
 export type Attention = string | null;
 export interface Thread {
   id: string;
-  /** In log order, the first the comment that opened the thread (`threadRoot`). */
+  /** In log order; the first is the comment that opened the thread. */
   msgs: readonly Message[];
   title: string | null;
   anchor: Anchor | null;

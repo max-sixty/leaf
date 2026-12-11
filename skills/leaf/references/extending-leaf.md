@@ -156,8 +156,13 @@ listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.mak
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
 `drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
 the reading face inside a generated box). Draw Markdown the widget holds, such as a body
-record's words, as the page draws a `"markdown"` body with
-`drawSource(h, markdownSource(words, key))`, where `key` prefixes its elements' keys.
+record's words, as the page draws a `"markdown"` body:
+`drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`
+(`runtime/lib/markdown.js`), where `key` prefixes its elements' keys. A Markdown file
+with its author's HTML reads as a file's preview reads it with `markdownFileFragment`
+(`/widgets/markdown-file.js`) in place of `markdownBodyFragment`. To keep the reader's
+focus where it was as the words change, pass the reading the widget last drew in place
+of `key`: each element the new reading keeps takes its key.
 Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a
@@ -271,9 +276,20 @@ close.
 
 ### Reading regions, sticky headers, motion, and notices
 
-Declare `reading-role: pane` or mark scroll boxes `data-lf-scroll="NAME"` (unique per
-`id`'d host) so Leaf restores reading position and resets `--lf-top: 0px; --lf-top-covered:
-0px`. Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
+Declare `reading-role: pane`, or make a box the widget scrolls a reading region, so
+Leaf keeps the reading position across revisions and resets `--lf-top: 0px;
+--lf-top-covered: 0px`. On a box the widget draws, apply `asReadingRegion` from
+`/runtime/effect-widget.js` (`h.div.pipe(asReadingRegion({ name }))`); on one that
+carries a mount of its own, apply the `region` part of `ReadingRegions` instead
+(`ReadingRegions(h, { view: (regions) => regions.region(h.div, { name }) … })`). The
+name is unique within the nearest element with an `id`, and
+`data-lf-scroll-host="NAME"` on a box around the scroller makes that box the region's
+host. A region that shows one subject of several in turn, as a tree showing one
+checkpoint at a time, names it as `subject`. An authored child the widget scrolls takes
+the region's mark from `drawSource`'s overrides:
+`drawSource(h, child, { attrs: { "data-lf-scroll": "NAME" } })`.
+
+Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
 var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),
 clip cards with `overflow: clip`, and give scrolled author content passing under sticky
 headers `isolation: isolate` so its z-indexes stay below the header. Animate with CSS

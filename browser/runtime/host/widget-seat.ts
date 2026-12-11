@@ -66,6 +66,7 @@ import { afterDraw } from "../readings/effect-root.js";
 import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush, type SeatFlushHook } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
+import { ReadingRegions } from "../readings/reading-regions.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -1329,14 +1330,21 @@ const SeatRoot = Html.component({
     const softFailureBox = softFailure
       ? renderFailureBox(h, softFailure).key("soft-failure")
       : null;
-    return seatElementFor(node.tag)(h)
-      .key(node.key)
-      .attrs(attrs)
-      .prop("lfSourceNode", node)
-      .prop("lfWidgetHost", true)
-      .onMount(mount)
-      .on("drawn", (detail) => SeatMsg.Drawn({ detail }))
-      .children(inner, softFailureBox);
+    // A widget its marks make a reading region's body, as a pane's body or a
+    // workspace's part, holds the region from a part's own layer for as long as the
+    // marks name it, beside the host's own mount.
+    const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+    return ReadingRegions(h, {
+      view: (regions) => {
+        const host = seatElementFor(node.tag)(h).key(node.key).attrs(attrs);
+        return (region === undefined ? host : regions.region(host, { name: region }))
+          .prop("lfSourceNode", node)
+          .prop("lfWidgetHost", true)
+          .onMount(mount)
+          .on("drawn", (detail) => SeatMsg.Drawn({ detail }))
+          .children(inner, softFailureBox);
+      },
+    });
   },
 });
 

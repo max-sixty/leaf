@@ -11,15 +11,22 @@ const { cases } = JSON.parse(
   readFileSync(new URL("../body_text_cases.json", import.meta.url)),
 );
 
-// A Markdown body as the page draws it (records/page-markdown.js, `markdownSource`).
+// A Markdown body's reading as Source (records/page-markdown.js, `markdownSource`).
+async function bodySource(source) {
+  const { markdownSource, pageLinks } =
+    await import("/runtime/records/page-markdown.js");
+  const { markdownBodyFragment } = await import("/runtime/lib/markdown.js");
+  return markdownSource(markdownBodyFragment(source, pageLinks), "md");
+}
+
+// A Markdown body as the page draws it.
 async function drawnBody(source) {
   await import("./boot.mjs");
-  const { markdownSource } = await import("/runtime/records/page-markdown.js");
   const { mountTree } = await import("./mount-tree.mjs");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
   const body = document.createElement("div");
   document.body.append(body);
-  const tree = mountTree(body, markdownSource(source, "md"));
+  const tree = mountTree(body, await bodySource(source));
   await afterDraw(() => {});
   return {
     body,
@@ -171,8 +178,8 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
 });
 
 test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
-  const { markdownFileFragment, renderMarkdown } =
-    await import("/runtime/lib/markdown.js");
+  const { renderMarkdown } = await import("/runtime/lib/markdown.js");
+  const { markdownFileFragment } = await import("/widgets/markdown-file.js");
   const { pageLinks } = await import("/runtime/records/page-markdown.js");
   const body = document.createElement("div");
   body.innerHTML = renderMarkdown(
@@ -184,7 +191,7 @@ test("pageLinks stamps data-lf-external only on external links with non-media co
     a.hasAttribute("data-lf-external"),
   );
   assert.deepEqual(marked, [true, false, false, true, false]);
-  const frag = await markdownFileFragment(
+  const frag = markdownFileFragment(
     '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
     pageLinks,
   );
@@ -722,18 +729,17 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
 
 test("a Markdown body edited from a formula into plain code draws the code's words", async () => {
   await import("./boot.mjs");
-  const { markdownSource } = await import("/runtime/records/page-markdown.js");
   const { mountTree } = await import("./mount-tree.mjs");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
   const body = document.createElement("div");
   document.body.append(body);
-  const tree = mountTree(body, markdownSource("Value $`x^2`$ here.", "md"));
+  const tree = mountTree(body, await bodySource("Value $`x^2`$ here."));
   try {
     await afterDraw(() => {});
-    tree.revise(markdownSource("Value `x^3` here.", "md"));
+    tree.revise(await bodySource("Value `x^3` here."));
     await afterDraw(() => {});
     assert.equal(body.querySelector("code").textContent, "x^3");
-    tree.revise(markdownSource("Value $`x^4`$ here.", "md"));
+    tree.revise(await bodySource("Value $`x^4`$ here."));
     await afterDraw(() => {});
     assert.equal(body.querySelector("code").textContent, "x^4");
   } finally {

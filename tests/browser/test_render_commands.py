@@ -822,7 +822,8 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     """Once drawn, a focused shot keeps its declared focus allocation through image
     decode, with the pair aligned. A focused pair shows neither image while one has
     loaded and the other is held, rather than half a comparison, and says so when the
-    held one fails, its views still usable."""
+    held one fails, its views still usable. A focused view control keeps focus as the
+    held frame gives way to the error or to the images."""
     focused = {
         "held-focus": [
             solid_png(600, 300, (200, 214, 230)),
@@ -881,20 +882,26 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     expect(shots.locator(".lf-error")).to_have_count(0)
 
     failed = page.locator("#failed-focus")
+    failed_view = failed.get_by_role("radio").first
+    failed_view.focus()
     refuse(route_of(failing))
     refusal = failed.locator(".lf-error")
     expect(refusal).to_contain_text("focus needs two decoded images")
     consume_browser_errors(page, "focus needs two decoded images")
+    expect(failed_view).to_be_focused()
     failed.get_by_role("radio", name="Pair", exact=True).click()
     expect(failed.locator(".lf-shotview")).to_have_attribute(
         "data-lf-shot-mode", "pair"
     )
     expect(refusal).to_contain_text("focus needs two decoded images")
+    held_view = page.locator("#held-focus").get_by_role("radio").first
+    held_view.focus()
     for route in images:
         if not route.request.url.endswith((peer, failing)):
             route.continue_()
     page.unroute("**/media/*.png")
     render_checks_model.wait_until_ready(page)
+    expect(held_view).to_be_focused()
     expect(shots.locator(".lf-shotframe").first).to_be_visible()
     expect(page.locator("#held-focus .lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 600

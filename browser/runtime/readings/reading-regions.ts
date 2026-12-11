@@ -16,21 +16,14 @@
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
-   A module states a region on the box itself: reach's mark with a name,
-   `data-lf-scroll="<name>"`, makes the box a region's body for as long as it stands in
-   the page wearing it, and `data-lf-scroll-host="<name>"` on a box around it makes that
-   box the host. One watch (dom/arrivals.js) keeps those regions registered. Every question
-   asked of the registry first reads the mutations the watch has yet to deliver
-   (`readMarks`), because a question can come in the task that wrote the mark: a widget
-   draws a box and shows its first subject in it (`showReadingSubject`), lands
-   something in it, or brackets its first change with `preserveReadingRegions`. A mark
-   heard only at the watch's delivery would be a region none of those knew. A reading
-   of the marks is one batch, which decides its departures first, so a box that replaces
-   another takes the id the other held. The watch is this module's own: reach's watch
-   of the same mark (dom/reach.js) starts once the page has presented and clears a box's
-   scroll marks where it leaves, which a reading in the middle of a task would do to a
-   box a script is only moving. A region no box wears a mark for registers
-   directly (`registerReadingRegion`).
+   A view states a region where it draws the box, with `asReadingRegion`. It draws the
+   box's `data-lf-scroll` (reach's mark with the region's name), so CSS and reach's
+   sweeps find it (dom/reach.js), and mounts `ReadingRegion`, which makes the box a
+   region's body for as long as it stands, under the name its args give.
+   `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
+   carries a mount of its own holds its region through the `ReadingRegions` part, which
+   applies the same combinator from a layer of its own. An imperative owner no view
+   draws registers its region under an id it composes (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region
@@ -58,9 +51,10 @@
    The reach pass paints continuation at the body's scroll edges.
 
    A region can show one subject of several in turn, as a trace's saved tree shows one
-   checkpoint's elements at a time. Its owner calls `showReadingSubject(body, subject)`
-   once the new subject's contents stand, so a continuity owner keeps the reader's
-   recorded place in the leaving subject and returns them to theirs in the new one.
+   checkpoint's elements at a time. Its view passes the subject to `ReadingRegion`,
+   which announces it (`showReadingSubject`) once the draw that shows the new subject's
+   contents has committed, so a continuity owner keeps the reader's recorded place in
+   the leaving subject and returns them to theirs in the new one.
 
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
    unfocusable words, which update the reading region without a focus arrival, and a
@@ -69,7 +63,9 @@
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
-import { stageOf, watchArrivals } from "../dom/arrivals.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
+import { stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   landingBand,
@@ -100,7 +96,7 @@ export type ReadingRegion = {
   id: string;
   host: Element & Partial<Pick<HTMLElement, "offsetWidth">>;
   body: Element;
-  subject: string | null | undefined;
+  subject: string | null;
 };
 type RegionRegistration = ReadingRegion & {
   scroller: Element | null;
@@ -113,7 +109,7 @@ export type RegionShift =
   | { region: null; band: number };
 type CompositionTransition = { owner: Element; regions: ReadingRegion[] };
 export type ReadingTransition =
-  | { phase: "subject"; region: ReadingRegion; previous: string | null | undefined }
+  | { phase: "subject"; region: ReadingRegion; previous: string | null }
   | { phase: "shift"; shifted: RegionShift[] }
   | (CompositionTransition &
       (
@@ -121,14 +117,6 @@ export type ReadingTransition =
         | { phase: "after"; cancelled: boolean }
       ));
 const regions = new Map<string, RegionRegistration>();
-// Reads the marks written since the watch below last delivered (the header says why).
-// Every question about the registry asks through `registered` or `regionsAround`,
-// which read them first.
-let readMarks = () => {};
-const registered = () => {
-  readMarks();
-  return regions;
-};
 const transitionWatchers: Set<(transition: ReadingTransition) => void> = new Set();
 
 const depthOf = (node: Node) => {
@@ -154,7 +142,6 @@ function* regionsAround(
   node: Node | null | undefined,
   index: WeakMap<Element, RegionRegistration[]>,
 ) {
-  readMarks();
   for (let at = node; at; at = renderedParent(at))
     if (isElement(at))
       for (const region of index.get(at) ?? []) if (current(region)) yield region;
@@ -211,7 +198,7 @@ export function registerReadingRegion({
     id,
     host,
     body,
-    subject: undefined,
+    subject: null,
     scroller: null,
     width: null,
     away: false,
@@ -237,36 +224,33 @@ export function registerReadingRegion({
   };
 }
 
-// Announce that a region now shows `subject` (see the header). A box that is no
-// region's body, or a region already on `subject`, does nothing.
-export function showReadingSubject(body: Element, subject: string | null) {
-  readMarks();
-  const region = byBody.get(body)?.find(current);
-  if (!region || region.subject === subject) return;
+// Announce that a region now shows `subject` (see the header). A region already on
+// `subject` does nothing.
+function showReadingSubject(region: RegionRegistration, subject: string | null) {
+  if (region.subject === subject) return;
   const previous = region.subject;
   region.subject = subject;
   notify({ phase: "subject", region: regionRecord(region), previous });
 }
 
 export const readingRegion = (id: string | null | undefined) => {
-  const region = id == null ? undefined : registered().get(id);
+  const region = id == null ? undefined : regions.get(id);
   return live(region) ? regionRecord(region) : undefined;
 };
 
 // The region whose body is `box`, as a box that scrolls names the region it scrolls.
 export const readingRegionOfBody = (box: Element | null | undefined) => {
-  readMarks();
   const region = box ? byBody.get(box)?.find(current) : undefined;
   return region && regionRecord(region);
 };
 
 export const readingRegions = () =>
-  [...registered().values()].filter(live).map(regionRecord);
+  [...regions.values()].filter(live).map(regionRecord);
 
 // Keep a region in the inventory while an authored disclosure or tab conceals it,
 // but never ask its geometry merely to decide whether to sample it.
 export const unconcealedReadingRegions = () =>
-  [...registered().values()]
+  [...regions.values()]
     .filter((region) => live(region) && !concealed(region) && !skipped(region.body))
     .map(regionRecord);
 
@@ -387,9 +371,9 @@ export const containingReadingRegionFor = (node: Node | null | undefined) => {
 };
 
 const asRegion = (regionOrNode: RegionTarget) => {
-  if (typeof regionOrNode === "string") return registered().get(regionOrNode);
+  if (typeof regionOrNode === "string") return regions.get(regionOrNode);
   if (!regionOrNode) return undefined;
-  const named = registered().get(regionOrNode.id);
+  const named = regions.get(regionOrNode.id);
   if (named || !(regionOrNode instanceof Element)) return named;
   const containing = readingRegionFor(regionOrNode);
   return containing ? regions.get(containing.id) : undefined;
@@ -423,8 +407,8 @@ export function effectiveScroller(regionOrNode: RegionTarget): Element {
 // than search for one. The document's for everything the document holds — and the
 // panel's own list for a widget an agent put in a reply, which is scrolled by that and
 // by nothing else. A drag naming the wrong one sits at the edge waiting for a scroll
-// that never comes. The list answers here as any region does: the panel's view marks
-// itself with `data-lf-scroll` (`panel/panel-view.ts`).
+// that never comes. The list answers here as any region does: the panel's view holds
+// its own region (`PresentView`, `panel/panel-view.ts`).
 export const scrollerFor = (el: Node | null | undefined) => {
   const region = containingReadingRegionFor(el);
   return region ? effectiveScroller(region) : pageScroller;
@@ -540,7 +524,6 @@ const near = nearObserver((entries) => {
 const unannounced = new Set<RegionRegistration>();
 let announcing = 0;
 export function regionsSettled(at: Iterable<Node | null | undefined> = []) {
-  readMarks();
   if (viewportHeight !== innerHeight || pageMoved()) return false;
   const asked = new Set<RegionRegistration | undefined>();
   const moved = (region: RegionRegistration | undefined) => {
@@ -630,10 +613,8 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     visit(body);
     return found;
   };
-  if (viewportChanged || !asked)
-    for (const region of registered().values()) measure(region);
+  if (viewportChanged || !asked) for (const region of regions.values()) measure(region);
   else {
-    readMarks();
     // A region `measure` read already answers that it changed nothing, so a region a
     // walk found is not walked from again.
     for (const region of [
@@ -660,8 +641,10 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
   passive: true,
 });
 
-// The regions the page's marks state (the header): each marked body with the name and
-// host it is registered under, so a body offered again as it stood costs one climb.
+// A region a view draws (the header), held from where its box stands as the Mount
+// starts, and again whenever its name changes. The view draws each region's mark
+// (`asReadingRegion`), so a box's climb meets the marks of the regions around it
+// whichever of their mounts starts first:
 //
 // - The host is the nearest box around the body that names the region, or the body
 //   where none does. The climb stops at a box that is another region's body: a region's
@@ -675,47 +658,77 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 //   box is a region under an id of this document alone, and keeps that id while it
 //   stands. Each answers for what it scrolls, and only the earlier one's place is found
 //   again in a replacement document.
+// - A box with no name scrolls without being a region: it wears the mark for reach and
+//   CSS alone.
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
-const stated: Map<Element, { name: string; host: Element; stop: () => void }> =
-  new Map();
-const hosts = new WeakMap<Element, string>();
-function readBody(body: Element) {
-  const name = body.isConnected ? body.getAttribute(BODY) : null;
+function holdRegion(body: Element, name: string) {
+  if (!name) return null;
   let host = body;
-  for (let at = renderedParent(body); name && at; at = renderedParent(at)) {
+  for (let at = renderedParent(body); at; at = renderedParent(at)) {
     if (at.getAttribute(HOST) === name) host = at;
     if (host === at || at.getAttribute(BODY)) break;
   }
-  const held = stated.get(body);
-  if (held?.name === name && held.host === host) return;
-  held?.stop();
-  stated.delete(body);
-  if (!name) return;
   const named = regionId(closestAcross(host, "[id]"), name, body);
   const id = live(regions.get(named)) ? regionId(null, name, body) : named;
-  stated.set(body, { name, host, stop: registerReadingRegion({ id, host, body }) });
+  const stop = registerReadingRegion({ id, host, body });
+  return { region: regions.get(id)!, stop };
 }
-// A host's mark can be written after its body's region is registered, or taken off
-// while the body stands, so each change to what a box hosts offers again the bodies it
-// hosted and those it may host now: the marked ones in its own tree, and in its shadow
-// stage where the box is a widget hosting a body it drew there.
-function readHost(box: Element) {
-  const name = box.isConnected ? box.getAttribute(HOST) : null;
-  if (name === (hosts.get(box) ?? null)) return;
-  if (name === null) hosts.delete(box);
-  else hosts.set(box, name);
-  for (const region of [...(byHost.get(box) ?? [])]) readBody(region.body);
-  if (name === null) return;
-  const named = `[${BODY}="${CSS.escape(name)}"]`;
-  for (const tree of [box, stageOf(box)])
-    for (const body of tree?.querySelectorAll(named) ?? []) readBody(body);
-}
-const readBox = (box: Element) => {
-  readHost(box);
-  readBody(box);
-};
-readMarks = watchArrivals(`[${BODY}]:not([${BODY}=""]), [${HOST}]`, [BODY, HOST], {
-  arrive: readBox,
-  leave: readBox,
+
+type RegionArgs = Parameters<typeof ReadingRegion>[0];
+
+/** Holds the reading region `asReadingRegion` marks on its box, and announces the
+ *  subject the region shows, no subject where the view names none. */
+export const ReadingRegion = Mount.make(
+  "leaf/ReadingRegion",
+  {
+    args: {
+      name: Schema.String,
+      subject: Schema.optional(Schema.NullOr(Schema.String)),
+    },
+  },
+  // Any element: the `ReadingRegions` part puts it on the host-neutral builder, whose
+  // node is `unknown`.
+  (node: unknown, _initial, changes) => {
+    const body = node as Element;
+    let held: { name: string; hold: ReturnType<typeof holdRegion> } | null = null;
+    return Stream.runForEach(changes, ({ name, subject }) =>
+      Effect.sync(() => {
+        if (held?.name !== name) {
+          held?.hold?.stop();
+          held = { name, hold: holdRegion(body, name) };
+        }
+        if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
+      }),
+    ).pipe(
+      Effect.ensuring(Effect.sync(() => held?.hold?.stop())),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+/** Makes a box scroll a reading region named `name` for as long as it stands (the
+ *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
+ *  paints its edges. An empty `name` marks a box that scrolls without being a region.
+ *  `subject` names what the region shows, once the draw that shows it has committed.
+ *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of
+ *  its own holds its region through `ReadingRegions`. */
+export const asReadingRegion =
+  (args: RegionArgs) =>
+  <B extends View.ElementBuilder<any, any, any, any, any>>(box: B) =>
+    box.attr(BODY, args.name).onMount(ReadingRegion(args));
+
+/** `asReadingRegion` for a box that carries a mount of its own: the `region` part
+ *  holds the region from a layer of the box this component owns, so the region comes
+ *  and goes with the part while the box's own mount runs on. */
+export const ReadingRegions = Html.component({
+  name: "leaf/ReadingRegions",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => ({
+    region: p.part((box, args: RegionArgs) => box.pipe(asReadingRegion(args))),
+  }),
 });

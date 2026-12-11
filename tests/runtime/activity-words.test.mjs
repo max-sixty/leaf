@@ -346,6 +346,43 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   });
 });
 
+test("an unreachable unheld local page reports closure calmly without queues", () => {
+  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
+    kind: "closed",
+    tone: "",
+    summary: "Page closed — the agent left",
+    explanation:
+      "Page closed — the agent left. Reopening it in a session reconnects this tab.",
+    adds: "Reopening it in a session reconnects this tab.",
+  });
+  assert.equal(
+    pageStatus(
+      readAtom,
+      { ...state(GONE), agent: "Agent", publication: { agent: "Agent" } },
+      { reach: "unreachable" },
+    ).kind,
+    "unreachable",
+  );
+  assert.equal(
+    pageStatus(readAtom, state(LISTENING), { reach: "unreachable" }).kind,
+    "unreachable",
+  );
+  const reading = servedReading("queues on both sides");
+  const closed = statusModel(
+    pageStatus(
+      readAtom,
+      { ...reading, activity: servedActivity(GONE) },
+      { reach: "unreachable" },
+    ),
+    publishedQueues(reading),
+    reading.agent,
+  );
+  assert.equal(
+    closed.explanation,
+    "Page closed — the agent left. Reopening it in a session reconnects this tab.",
+  );
+});
+
 test("a status asks the user to act only where its words do", () => {
   const asks = (activity) =>
     statusModel(pageStatus(readAtom, state(activity)), NO_QUEUES, "Claude").asks;

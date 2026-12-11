@@ -1138,20 +1138,30 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
     the refilled log short of its end. A wheel across the log does hold the keeper's
     writes until its scroll ends, and a keeper that stopped reading the box meanwhile
     would take that clamp for the reader's move and leave the log at its top."""
-    page = open_page(browser, live_url(serve(FEED_PAGE)))
+    entries = "<p>Entry</p>" * 60
+    lines = "\n".join(f"line {i}" for i in range(60))
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Logs that follow their ends",
+                    "<h1>Logs</h1>"
+                    '<pre id="text-log" data-bound="end"'
+                    f' style="max-block-size: 200px; overflow: auto">{lines}</pre>'
+                    '<div id="undrawn" style="display: none">'
+                    f'<div id="late-log" data-bound="end">{entries}</div></div>'
+                    f'<div id="keyed-log" data-bound="end" tabindex="0">{entries}</div>'
+                    f'<div id="wheeled-log" data-bound="end">{entries}</div>',
+                )
+            )
+        ),
+    )
     resized(page, 1280, 900)
     at_end = """(id) => { const log = document.getElementById(id);
       return log.scrollHeight > log.clientHeight
         && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; }"""
     with subtests.test(log="text"):
-        page.evaluate(
-            """() => { const pre = document.createElement('pre');
-              pre.id = 'text-log'; pre.dataset.lfBound = 'end';
-              pre.style.cssText = 'max-block-size: 200px; overflow: auto';
-              pre.textContent = Array.from({length: 60}, (_, i) => `line ${i}`)
-                .join('\\n');
-              document.querySelector('main').append(pre); }"""
-        )
         page.wait_for_function(at_end, arg="text-log")
         page.evaluate(
             """() => { const pre = document.getElementById('text-log');
@@ -1159,25 +1169,12 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
         )
         page.wait_for_function(at_end, arg="text-log")
     with subtests.test(log="drawn late"):
-        page.evaluate(
-            """() => { const wrap = document.createElement('div');
-              wrap.id = 'undrawn'; wrap.style.display = 'none';
-              wrap.innerHTML = '<div id="late-log" data-lf-bound="end">'
-                + '<p>Entry</p>'.repeat(60) + '</div>';
-              document.querySelector('main').append(wrap); }"""
-        )
         rendered(page)
         page.evaluate(
             "() => { document.getElementById('undrawn').style.display = ''; }"
         )
         page.wait_for_function(at_end, arg="late-log")
     with subtests.test(log="refilled after a key at its end"):
-        page.evaluate(
-            """() => { const log = document.createElement('div');
-              log.id = 'keyed-log'; log.dataset.lfBound = 'end'; log.tabIndex = 0;
-              log.innerHTML = '<p>Entry</p>'.repeat(60);
-              document.querySelector('main').append(log); }"""
-        )
         page.wait_for_function(at_end, arg="keyed-log")
         page.locator("#keyed-log").focus()
         # Held frames keep End's scroll under way, however slow the machine.
@@ -1192,12 +1189,6 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
             )
         page.wait_for_function(at_end, arg="keyed-log")
     with subtests.test(log="refilled during a wheel across it"):
-        page.evaluate(
-            """() => { const log = document.createElement('div');
-              log.id = 'wheeled-log'; log.dataset.lfBound = 'end';
-              log.innerHTML = '<p>Entry</p>'.repeat(60);
-              document.querySelector('main').append(log); }"""
-        )
         page.wait_for_function(at_end, arg="wheeled-log")
         # The wheel across holds the keeper's writes until its scroll ends, and the log
         # is emptied and refilled as the wheel is heard, inside that scroll: the clamp
@@ -1308,16 +1299,20 @@ def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):
     makes the browser style the hidden panel first, and in Chromium that forced pass can
     leave a decided suggestion's retired words showing."""
     entry = "<p>Entry: the deploy copied a shard to the new key format.</p>"
-    url = serve(
-        leaf_page(
+
+    def source(later):
+        arrived = (
+            f'<div id="later" data-bound="end">{entry * 30}</div>' if later else ""
+        )
+        return leaf_page(
             "Logs in a hidden tab",
             '<h1>Deploy</h1><section><lf-tabs id="views">'
             '<lf-tab id="summary" label="Summary"><p>Running.</p></lf-tab>'
             f'<lf-tab id="history" label="History"><div id="log" data-bound="end">'
-            f"{entry * 30}</div></lf-tab></lf-tabs></section>",
+            f"{entry * 30}</div>{arrived}</lf-tab></lf-tabs></section>",
         )
-    )
-    page = open_page(browser, live_url(url))
+
+    page = open_page(browser, live_url(serve(source(False))))
     resized(page, 1280, 900)
     tabs = page.locator("#views")
     summary = tabs.get_by_role("tab", name="Summary", exact=True)
@@ -1348,17 +1343,14 @@ def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):
     grow = """([id, count]) => document.getElementById(id).append(
       ...Array.from({length: count}, (_, i) => Object.assign(
         document.createElement('p'), {textContent: `Arrived ${i}`})))"""
-    arrive = """() => document.getElementById('history').append(Object.assign(
-      document.createElement('div'), {id: 'later'}))"""
     at_end = """() => ['log', 'later'].every((id) => {
       const log = document.getElementById(id);
       return log.scrollHeight > log.clientHeight
         && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; })"""
 
     expect(summary).to_have_attribute("aria-selected", "true")
-    page.evaluate(arrive)
-    page.evaluate("() => document.getElementById('later').dataset.lfBound = 'end'")
-    page.evaluate(grow, ["later", 30])
+    stamp_page(serve.page_dir, source(True), "a second log arrives")
+    wait_for_revision(page, 2)
     for _ in range(2):
         expect(summary).to_have_attribute("aria-selected", "true")
         page.evaluate(grow, ["log", 20])
@@ -1463,6 +1455,56 @@ def test_a_revision_leaves_a_following_log_at_its_end_and_a_reader_on_their_line
     )
     assert after == pytest.approx(before, abs=2), "the reader lost their line"
     assert not log.evaluate(at_end)
+
+
+def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
+    """A revision that changes a log's bound in place takes effect on the log as it
+    stands: bounded at its start, entries arriving below a reader at its end leave them
+    where they were; rebounded at its end, entries arriving keep a reader at its end
+    there; unbounded, it is no reading region, and bounded again it is the same region
+    it was."""
+
+    def source(bound):
+        attr = f' data-bound="{bound}"' if bound else ""
+        entries = "".join(f"<p>Entry {n}</p>" for n in range(60))
+        return leaf_page(
+            "A rebounded log",
+            f'<h1>Deploy</h1><div id="log"{attr}>{entries}</div>',
+            head="<style>#log { --lf-bound: 160px; }</style>",
+        )
+
+    page = open_page(browser, live_url(serve(source("start"))))
+    log = page.locator("#log")
+    at_end = """log => log.scrollHeight > log.clientHeight
+      && log.scrollHeight - log.scrollTop - log.clientHeight <= 2"""
+    append = """(log, count) => log.append(...Array.from({length: count}, (_, n) =>
+      Object.assign(document.createElement('p'), {textContent: `Arrived ${n}`})))"""
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:log:bound')?.body.id ?? null"""
+    assert page.evaluate(region) == "log"
+    log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
+    scroll_settled(page, "#log")
+    log.evaluate(append, 10)
+    rendered(page)
+    assert not log.evaluate(at_end), "a log bounded at its start followed its entries"
+
+    stamp_page(serve.page_dir, source("end"), "bound the log at its end")
+    wait_for_revision(page, 2)
+    expect(log).to_have_attribute("data-lf-bound", "end")
+    log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
+    scroll_settled(page, "#log")
+    log.evaluate(append, 10)
+    page.wait_for_function(f"({at_end})(document.getElementById('log'))")
+
+    stamp_page(serve.page_dir, source(None), "unbound the log")
+    wait_for_revision(page, 3)
+    expect(log).not_to_have_attribute("data-lf-bound", re.compile(".*"))
+    assert page.evaluate(region) is None
+
+    stamp_page(serve.page_dir, source("end"), "bound the log again")
+    wait_for_revision(page, 4)
+    expect(log).to_have_attribute("data-lf-bound", "end")
+    assert page.evaluate(region) == "log"
 
 
 def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(

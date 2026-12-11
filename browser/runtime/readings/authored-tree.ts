@@ -58,7 +58,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
-import { ReadingRegion, ReadingRegions } from "./reading-regions.js";
+import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
   attrs: Readonly<Record<string, string>>;
@@ -654,11 +654,11 @@ const drawPlainElement = (
   if (!dressing)
     return region === undefined
       ? drawn
-      : drawn.onMount(ReadingRegion({ name: region }));
+      : drawn.onMount(ReadingRegion(regionArgs(attrs)));
   return ReadingRegions(h, {
     key: node.key,
     view: (regions) =>
-      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+      (region === undefined ? drawn : regions.region(drawn, regionArgs(attrs))).onMount(
         dressing as never,
       ) as never,
   });

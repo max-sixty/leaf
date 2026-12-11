@@ -1,6 +1,5 @@
 /* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
 import { Component } from "/vendor/effect-ui.js";
-import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
@@ -115,8 +114,7 @@ export async function prepareDocument(
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, dress any script-inserted code blocks, and open
- *  scrollers. */
+ *  `<head>`, attach native watchers, and dress any script-inserted code blocks. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -146,6 +144,5 @@ export async function upgradeWidgets({
   // outside `LeafDocument`.
   if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
-  reachScrollers(scope);
   return true;
 }

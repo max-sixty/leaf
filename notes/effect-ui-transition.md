@@ -352,11 +352,17 @@ change no module in common.
     and each part of the place a
     reader's own reload keeps (line, open thread, a reply at its caret, focus, selection)
     that no test covers yet.
-14. _Parallel:_ **Registrations from Mounts and scroll reach**: the `watchArrivals`,
-    `watchOwner` and `frameFor` callers outside the copy-and-quiet boundary,
-    `readings/bounds.ts`, `readings/reading-regions.ts`, `dom/reach.ts`'s marks, and
-    `makeSeatLayer`'s `let bound`. _Test first:_ words drawn from data name the snapshot
-    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
+14. _Parallel:_ **Registrations from Mounts**, the rest: the reading-region registry and
+    the reader's region in `readings/reading-regions.ts` (`regions`, `byHost`, `byBody`,
+    the transition and input listeners, the press listeners and the region ids they
+    keep), which become state a root-hosted provider keeps once their readers (reading
+    keys, continuity, landing, the margin) read it in components; the `watchArrivals`
+    callers `records/native-content.ts` (links and folds a widget draws) and
+    `dom/root-headers.ts`, which retire as each package's view draws those marks and
+    holds its header from a Mount, after item 15; and the `watchOwner` callers no other
+    item moves (`dom/scrolling.ts`'s `watchLayout`, `records/walk-position.ts`'s stop,
+    `host/sample.ts`'s frame). `reachScrollers` retires with the command reference's
+    call to it (item 2). _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
@@ -378,7 +384,7 @@ change no module in common.
     is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
     last of them, and so does the scan that stamps provenance after paint
     (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
-    invalidation and item 14's reach takes its rescan of scrollers. A comment on a datum
+    invalidation. A comment on a datum
     is outdated only when the value at its place changed, not when its source moved on,
     which keeps a comment exact across polls of other keys and across a reload. The
     mechanism is open: a digest per place that the server also computes, or placement

@@ -75,7 +75,7 @@ import { afterDraw } from "../readings/effect-root.js";
 import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush,                    } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
-import { ReadingRegions } from "../readings/reading-regions.js";
+import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -1378,7 +1378,7 @@ const SeatRoot = Html.component({
     return ReadingRegions(h, {
       view: (regions) => {
         const host = seatElementFor(node.tag)(h).key(node.key).attrs(attrs);
-        return (region === undefined ? host : regions.region(host, { name: region }))
+        return (region === undefined ? host : regions.region(host, regionArgs(attrs)))
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
           .onMount(mount)

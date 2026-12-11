@@ -628,10 +628,11 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
             import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
           // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
-          const hold = (box, name) => {
+          const hold = (box, name, bound) => {
             box.setAttribute('data-lf-scroll', name);
             Effect.runFork(Mount.run(ReadingRegion, {
-              node: box, args: {name}, send: () => Effect.void,
+              node: box, args: {name, ...(bound === undefined ? {} : {bound})},
+              send: () => Effect.void,
             }).pipe(Effect.scoped));
           };
           const frames = () => new Promise(resolve =>
@@ -707,7 +708,7 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           message.className = 'lf-msg-body';
           message.innerHTML = '<section id="in-message" data-lf-bound></section>';
           main.append(staged, message);
-          hold(message.firstElementChild, 'list');
+          hold(message.firstElementChild, 'list', '');
           // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
           leaf.shadowStage(staged, ['first', 'second'].map((id) => {
             const holder = document.createElement('div');
@@ -1062,7 +1063,7 @@ def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
     """A widget hands its bound to an inner box with `data-lf-bound-box` alone, and that
     box, which scrolls the bound, fades the edge it holds more beyond and starts its own
     sticky-header slot."""
-    view = """(h) => h.section.attr('data-lf-bound', 'start').children(
+    view = """(h) => h.section.pipe(asReadingRegion({name: '', bound: 'start'})).children(
     h.p.children('Toggle'),
     h.div.attr('id', 'inner').attr('data-lf-bound-box', '')
       .attr('style', 'width:140px;white-space:nowrap')
@@ -1079,7 +1080,7 @@ def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve
     """A bounded box a widget draws with no inner box scrolls the bound itself, so it
     starts its own sticky-header slot and fades each edge it holds more beyond, though
     nothing marks it a scroller."""
-    view = """(h) => h.section.attr('id', 'own').attr('data-lf-bound', 'start')
+    view = """(h) => h.section.attr('id', 'own').pipe(asReadingRegion({name: '', bound: 'start'}))
     .attr('style', 'max-block-size:60px;overflow:auto;width:140px;white-space:nowrap')
     .children(h.span.attr('style', 'display:inline-block;width:320px')
       .children('Wide'))"""
@@ -1173,8 +1174,9 @@ export default defineWidget('lf-built', Html.component({
     expect(built).to_have_attribute("data-lf-scrolls", re.compile(".*"))
 
 
-def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
-    """A page holding one layer widget `tag` whose component draws `view`."""
+def widget_page(serve, tag, view, *, model="Schema.Null", update="{}", content=""):
+    """A page holding one layer widget `tag` whose component draws `view`, and
+    `content` after it."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';
 import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({{Next: {{}}}});
@@ -1188,10 +1190,63 @@ export default defineWidget('{tag}', Html.component({{
         "content": "empty",
     }
     return serve(
-        leaf_page("Probe", f'<{tag} id="probe"></{tag}>'),
+        leaf_page("Probe", f'<{tag} id="probe"></{tag}>{content}'),
         layer_widgets={f"{tag}.js": module},
         layer_registry={tag: entry},
     )
+
+
+def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
+    """Words that grow past a scroller's width, without resizing the scroller or any box
+    it holds, mark the edge they pass: words a widget's view draws anew, the line of a
+    `pre` a revision lengthens, and text a page's script adds to a line."""
+    view = """(h, wide) => h.section.children(
+    h.button.on('click', Message.Next()).children('Widen'),
+    h.div.attr('id', 'box')
+      .attr('style', 'width:200px;overflow-x:auto;white-space:nowrap')
+      .pipe(asReadingRegion({name: ''}))
+      .children(h.span.children(wide ? 'wide words '.repeat(40) : 'short')))"""
+
+    def content(line):
+        return "".join(
+            f'<pre id="{id}" style="width:200px;white-space:pre">{text}</pre>'
+            for id, text in (("code", line), ("scripted", "short"))
+        )
+
+    url = widget_page(
+        serve,
+        "lf-widen",
+        view,
+        model="Schema.Int",
+        update="{Next: ($) => $.set($.model + 1)}",
+        content=content("short"),
+    )
+    page = open_page(browser, live_url(url))
+    box, code = page.locator("#box"), page.locator("#code")
+    scripted = page.locator("#scripted")
+    rendered(page)
+    for scroller in (box, code, scripted):
+        expect(scroller).not_to_have_attribute("data-lf-more-after", "")
+
+    page.get_by_role("button", name="Widen").click()
+    expect(box).to_have_attribute("data-lf-more-after", "")
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Probe",
+            '<lf-widen id="probe"></lf-widen>' + content("a long line of code " * 30),
+        ),
+        "lengthen the line",
+    )
+    wait_for_revision(page, 2)
+    expect(code).to_have_attribute("data-lf-more-after", "")
+    scripted.evaluate(
+        """pre => { const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+          let last = null;
+          while (words.nextNode()) last = words.currentNode;
+          last.appendData(' and more words'.repeat(30)); }"""
+    )
+    expect(scripted).to_have_attribute("data-lf-more-after", "")
 
 
 def test_a_region_inside_another_of_its_name_keeps_its_own_identity(browser, serve):
@@ -1259,10 +1314,9 @@ def test_a_subject_regains_its_place_on_a_box_another_region_also_holds(browser,
     """On a bounded box that a widget's named region also holds, a reader who returns to
     a subject is returned to where they left it, not where they read the other one."""
     view = """(h, shown) => {
-  const box = h.div.attr('id', 'reader').attr('data-lf-bound', '')
-    .style({height: '240px', overflow: 'auto'});
-  const held = shown === 0 ? box
-    : box.pipe(asReadingRegion(shown % 2 ? {name: 'reader', subject: 'a'} : {name: 'reader'}));
+  const box = h.div.attr('id', 'reader').style({height: '240px', overflow: 'auto'});
+  const held = box.pipe(asReadingRegion(shown === 0 ? {name: '', bound: ''}
+    : shown % 2 ? {name: 'reader', subject: 'a', bound: ''} : {name: 'reader', bound: ''}));
   return h.section.children(
     h.button.on('click', Message.Next()).children('Switch'),
     held.children(Array.from({length: 130}, (_, row) =>

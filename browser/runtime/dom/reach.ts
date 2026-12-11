@@ -102,7 +102,7 @@ function watchAncestorStyles(scope: Scope) {
 const sideways = new Map<Element, string>();
 // A reading region is the narrower vertical case. Ordinary vertical overflow is often
 // intentional and self-explanatory (a text box, disclosure, or the document itself),
-// so `reachScrollers` must not infer this mark from overflow-y. Reading-region owners
+// so reach must not infer this mark from overflow-y. Reading-region owners
 // opt their bounded body in when they register it. The cue follows remaining content,
 // because the pane's fixed lower edge would otherwise keep promising another part of
 // the reading after the user reaches the end. The body carries `data-lf-more-above`
@@ -210,8 +210,9 @@ export function reachSurface(el: Element) {
   };
 }
 
-// Read every surface held at or under `root` again, and those around it, for an owner
-// that changed what they hold without a size or layout signal.
+// Read every surface held at or under `root` again, and those around it. Reach hears a
+// change to what a surface holds, its size or its style as it comes, so this reads
+// nothing those miss.
 export function reachScrollers(root: Scope) {
   paintReach([root, ...sweep([root])]);
 }
@@ -323,30 +324,27 @@ function classify(el: Element, style: ScrollStyle) {
 }
 // What a box holds moves its overflow as much as its own size does, and can move
 // without it: text rewrapping at a new width inside a pane of fixed height, frames a
-// widget sizes a pass after its host. So a candidate's children are watched beside it,
-// whichever children it holds: one a widget swaps in is watched from its arrival, which
-// is itself a change to what the box holds, and one it takes out is let go, which reads
-// the box again, since no box left standing resized for it.
+// widget sizes a pass after its host, words a view, a revision or a script draws anew
+// that widen a line no box around them resizes for. So a candidate's children are
+// watched beside it for their size, whichever children it holds: one a widget swaps in
+// is watched from its arrival, and one it takes out is let go. And whatever changes in
+// what the box holds, however deep, reads the box again (`paintReach` climbs from the
+// change to the boxes around it).
 const childrenWatched = new WeakSet<Node>();
-const childLists = new MutationObserver((records) => {
+const contents = new MutationObserver((records) => {
   for (const { target, addedNodes, removedNodes } of records) {
     if (!childrenWatched.has(target) || !isElement(target)) continue;
-    let left = false;
-    for (const node of removedNodes)
-      if (isElement(node)) {
-        release(node);
-        left = true;
-      }
+    for (const node of removedNodes) if (isElement(node)) release(node);
     for (const node of addedNodes) if (isElement(node)) reachSizes.observe(node);
-    if (left) paintReach([target]);
   }
+  paintReach(records.map(({ target }) => target));
 });
 function watchReach(el: Element) {
   reachSizes.observe(el);
   if (childrenWatched.has(el)) return;
   childrenWatched.add(el);
   for (const child of el.children) reachSizes.observe(child);
-  childLists.observe(el, { childList: true });
+  contents.observe(el, { childList: true, characterData: true, subtree: true });
 }
 // A MutationObserver lets go of no single target, so a box no longer watched is only
 // left out of what its deliveries do.

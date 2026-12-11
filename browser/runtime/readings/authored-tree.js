@@ -534,7 +534,10 @@ export const mergeSourceAttrs = (
 
 const drawText = (h               , text        ) =>
   /\S/.test(text)
-    ? h.span.attr("data-lf-authored", "text").style({ display: "contents" }).children(text)
+    ? h.span
+        .attr("data-lf-authored", "text")
+        .style({ display: "contents" })
+        .children(text)
     : text;
 
 const drawHeld = (h               , node               , overrides                ) =>
@@ -573,7 +576,11 @@ export function drawSource     (
   return drawHeld(at, target                 , overrides);
 }
 
-const drawChildren = (h               , nodes                       , regions         ) =>
+const drawChildren = (
+  h               ,
+  nodes                       ,
+  regions         ,
+) =>
   nodes.map((node) =>
     typeof node === "string" ? node : drawElement(h, node, regions),
   )         ;

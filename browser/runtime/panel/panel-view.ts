@@ -1344,23 +1344,21 @@ export const FloatingPanelView = Html.component({
     // for matching, so writing it back would erase a space before the next word.
     const searchField = pageSearching ? field : field.value(query);
 
-    const stageEl = h.div
-      .class("lf-fp-stage")
-      .children(
-        stage
-          ? ReadingRegions(h, {
-              key: stage.openingKey,
-              view: (regions) =>
-                stageView(
-                  h,
-                  stage,
-                  callbacks,
-                  { mode: searchMode, selectedKey: activeKey },
-                  regions,
-                ),
-            })
-          : null,
-      );
+    const stageEl = h.div.class("lf-fp-stage").children(
+      stage
+        ? ReadingRegions(h, {
+            key: stage.openingKey,
+            view: (regions) =>
+              stageView(
+                h,
+                stage,
+                callbacks,
+                { mode: searchMode, selectedKey: activeKey },
+                regions,
+              ),
+          })
+        : null,
+    );
     const editors = h.div.class("lf-fp-editors").children(
       props.activeEditor
         ? h.div

@@ -687,9 +687,12 @@ export const ReadingRegion = Mount.make(
       subject: Schema.optional(Schema.NullOr(Schema.String)),
     },
     // A copy of the page that runs no mounts still wears the mark its CSS reads.
-    paint: (body: Element, { name }) => body.setAttribute(BODY, name),
+    paint: (body: unknown, { name }) => (body as Element).setAttribute(BODY, name),
   },
-  (body: Element, _initial, changes) => {
+  // Any element: the `ReadingRegions` part puts it on the host-neutral builder, whose
+  // node is `unknown`.
+  (node: unknown, _initial, changes) => {
+    const body = node as Element;
     let held: { name: string; stop: () => void } | null = null;
     return Stream.runForEach(changes, ({ name, subject }) =>
       Effect.sync(() => {
@@ -718,17 +721,13 @@ export const ReadingRegions = Html.component({
   name: "leaf/ReadingRegions",
   model: Schema.Null,
   message: Schema.Never,
-  restore: false,
 }).make({
   init: () => null,
   update: {},
   parts: (p) => ({
     region: p.part(
       (box, args: { readonly name: string; readonly subject?: string | null }) =>
-        // Any element: a part over the host-neutral builder types its node `unknown`.
-        box.onMount(
-          ReadingRegion(args) as unknown as Mount.Issued<Component.Noop, never, unknown>,
-        ),
+        box.onMount(ReadingRegion(args)),
     ),
   }),
 });

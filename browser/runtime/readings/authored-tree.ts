@@ -534,7 +534,10 @@ type Regions = Component.Headless.Parts<typeof ReadingRegions>;
 
 const drawText = (h: Html.H<never>, text: string) =>
   /\S/.test(text)
-    ? h.span.attr("data-lf-authored", "text").style({ display: "contents" }).children(text)
+    ? h.span
+        .attr("data-lf-authored", "text")
+        .style({ display: "contents" })
+        .children(text)
     : text;
 
 const drawHeld = (h: Html.H<never>, node: SourceElement, overrides?: DrawOverrides) =>
@@ -573,7 +576,11 @@ export function drawSource<Msg>(
   return drawHeld(at, target as SourceElement, overrides);
 }
 
-const drawChildren = (h: Html.H<never>, nodes: readonly SourceNode[], regions: Regions) =>
+const drawChildren = (
+  h: Html.H<never>,
+  nodes: readonly SourceNode[],
+  regions: Regions,
+) =>
   nodes.map((node) =>
     typeof node === "string" ? node : drawElement(h, node, regions),
   ) as never;

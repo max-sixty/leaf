@@ -165,29 +165,27 @@ async function boot() {
   if (validationEntry && annotationRenderer)
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
-  // The document's Layers: `Seat`, and `<lf-age>`, defined before any widget's module
-  // loads so a template that draws an age needs no import.
-  const documentLayers = Layer.merge(seatLayer, AgeElement);
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
-  // preview-served `@effect/ui-devtools` layer and compose it once with the document's
-  // Layers before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
-  // tag and carry no DevTools library.
+  // preview-served `@effect/ui-devtools` layer into the document's context before any
+  // Effect UI root mounts, so every root built after it, `Seat`'s and each age's
+  // included, records to it. Shipped pages emit no `effect-ui-devtools` meta tag and
+  // carry no DevTools library.
   const devToolsMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="effect-ui-devtools"]',
   );
-  let attached = false;
   if (devToolsMeta) {
     try {
       const { devToolsLayer } = (await import(
         JSON.parse(devToolsMeta.content).client
       )) as { devToolsLayer: Layer.Layer<never> };
-      await attachDevTools(document, Layer.mergeAll(documentLayers, devToolsLayer));
-      attached = true;
+      await attachDevTools(document, devToolsLayer);
     } catch (error) {
       reportPageError(error, "Effect UI DevTools failed to start");
     }
   }
-  if (!attached) provideDocumentLayer(document, documentLayers);
+  // The document's Layers: `Seat`, and `<lf-age>`, defined before any widget's module
+  // loads so a template that draws an age needs no import.
+  provideDocumentLayer(document, Layer.merge(seatLayer, AgeElement));
 
   const app = mountApplication({ initialDocument, annotationRenderer });
   provideDocumentLayer(document, app.layer);

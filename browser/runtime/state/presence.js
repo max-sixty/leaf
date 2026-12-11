@@ -24,7 +24,7 @@ export const clockNow = () => serverNow();
 // the wrong clock. It is set unpinned, so a reading inside `atClock` never pins it. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
 const clock = createStateAtom(wallNow());
-export const clockAtom = clock.atom;
+const clockAtom = clock.atom;
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or

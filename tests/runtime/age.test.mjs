@@ -10,25 +10,22 @@ const tick = () =>
   tickClock((message) => {
     throw new Error(message);
   });
-// Each age is a root of its own, which draws in Effect UI's flush, a microtask after
-// what changed it.
-const flushed = () =>
-  new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
 /** @param {string} markup */
-const drawn = async (markup) => {
+const drawn = (markup) => {
   const holder = document.createElement("div");
   holder.innerHTML = markup;
   document.body.append(holder);
-  await flushed();
   const age = holder.querySelector("lf-age");
   // The words it draws, without the zero-width no-break space that leads them.
   return { holder, age, shows: () => age.shadowRoot.textContent.trim() };
 };
+// An age draws a change in Effect UI's flush, a microtask after the change.
+const flushed = () => Promise.resolve();
 
 test("an age stands in place of its author's words and follows the clock", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   await tick();
-  const { holder, age, shows } = await drawn(
+  const { holder, age, shows } = drawn(
     '<p>Ran <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>.</p>',
   );
   t.after(() => holder.remove());
@@ -39,11 +36,9 @@ test("an age stands in place of its author's words and follows the clock", async
 
   t.mock.timers.setTime(NOW + 40_000);
   await tick();
-  await flushed();
   assert.equal(shows(), "just now");
   t.mock.timers.setTime(NOW + 60_000);
   await tick();
-  await flushed();
   assert.equal(shows(), "1m ago");
   // Every age reads one wording.
   assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", NOW + 60_000));
@@ -64,7 +59,7 @@ test("an age stands in place of its author's words and follows the clock", async
 test("an age put back in the page reads the clock again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   await tick();
-  const { holder, age, shows } = await drawn(
+  const { holder, age, shows } = drawn(
     '<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>',
   );
   t.after(() => holder.remove());
@@ -74,12 +69,11 @@ test("an age put back in the page reads the clock again", async (t) => {
   t.mock.timers.setTime(NOW + 5 * 60_000);
   await tick();
   holder.append(age);
-  await flushed();
   assert.equal(shows(), "5m ago");
 });
 
-test("an age previews the clock time of its moment, as every age does", async (t) => {
-  const { holder, age } = await drawn(
+test("an age previews the clock time of its moment, as every age does", (t) => {
+  const { holder, age } = drawn(
     '<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>',
   );
   t.after(() => holder.remove());

@@ -474,10 +474,13 @@ const ContributeMount = Mount.makeStream(
     ),
 );
 
+// A view issues `Contribute` with its message type; a Mount that runs it with
+// `Mount.run` needs its factory, so the export keeps both.
 export const Contribute = ContributeMount
 
 
-                                       ;
+
+                        ;
 
 /** Place in a widget's `view` (at most once per widget) to set widget-owned
  *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without

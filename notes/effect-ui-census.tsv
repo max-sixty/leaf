@@ -282,9 +282,8 @@ dom-read	packages/diff/widgets/prose-diff.ts	wrapWholeBlock	2
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	7
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	9
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	rowInFocus	5
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	6
 dom-read	packages/motion/widgets/lf-motion.ts	ReportDrawFailure	1
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
@@ -364,7 +363,7 @@ dom-write	packages/diff/widgets/prose-diff.ts	wrapWholeBlock	5
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	Details	5
-dom-write	packages/playground/widgets/lf-playground.ts	Show	21
+dom-write	packages/playground/widgets/lf-playground.ts	Show	22
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playwright/widgets/lf-trace.ts	<module>	3
 dom-write	packages/playwright/widgets/lf-trace.ts	ViewPicture	8

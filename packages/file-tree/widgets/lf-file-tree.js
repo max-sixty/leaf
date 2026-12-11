@@ -36,20 +36,19 @@
  * Escape or as the field loses focus. Enter in search selects the focused match and
  * keeps the field's text and focus. Each row is a native button, so Enter or Space on
  * a row presses it as a click does: Trees folds a folder or selects a file, and the
- * mount opens the file Trees selected. The widget's keys (`Contribute`) name those
- * presses and Trees' arrow keys while focus stands on a row, and run nothing
- * themselves: the press names the row in focus as its control, so a press picked in
- * Leaf's key reference presses that row. Both read the platform's focus, which Leaf asks
- * of the widget only while focus is inside it, as the reference does in the task that
- * hands focus back. They can't tell one tree from another, so a tree whose row focus
- * left for another tree's row still names its keys on its `<lf-file-tree>` until Leaf
- * reads them again. */
+ * mount opens the file Trees selected. The widget's keys name those presses and
+ * Trees' arrow keys on `<lf-file-tree>` while focus stands on one of its rows, and run
+ * nothing themselves: the press names the row in focus as its control, so a press
+ * picked in Leaf's key reference presses that row. The mount runs `Contribute` for them
+ * itself, so they read the row in focus from the stage it holds, as Leaf asks of them,
+ * the reference's hand-back of focus included. */
 import {
   Effect,
   Html,
   Mount,
   Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -128,13 +127,6 @@ const selectOnly = (tree       , path        ) => {
 };
 const isRow = (target                                )                    =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
-// The row the user stands on, where focus rests through the shadow roots it stands in.
-const rowInFocus = ()                 => {
-  let at = document.activeElement;
-  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-  return isRow(at) ? at : null;
-};
-const inRow = () => rowInFocus() !== null;
 
 const DrawTreesArgs = Schema.Struct({
   files: Files,
@@ -148,11 +140,38 @@ const DrawTrees = Mount.makeStream(
   "DrawTrees",
   { args: DrawTreesArgs },
   (node             , args, changes) =>
-    Stream.callback                 ((queue) =>
+    Stream.callback                                       ((queue) =>
       Effect.gen(function* () {
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
         const host = node.closest("lf-file-tree");
         const stage = shadowStage(node, []);
+        // The row the user stands on in this tree, which the keys read as they're asked.
+        const rowInFocus = () =>
+          isRow(stage.activeElement) ? stage.activeElement : null;
+        yield* Mount.run(Contribute, {
+          node,
+          args: {
+            keys: {
+              at: "host",
+              title: "In files",
+              when: () => rowInFocus() !== null,
+              rows: [
+                {
+                  id: "files.open",
+                  title: "Open file or toggle folder",
+                  keys: PRESS,
+                  control: rowInFocus,
+                },
+                {
+                  id: "files.walk",
+                  title: "Move among files and folders",
+                  keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
+                },
+              ],
+            },
+          },
+          send: () => Effect.void,
+        }).pipe(Effect.forkScoped);
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const made = new Trees({
@@ -392,37 +411,6 @@ export const FileTree = Html.component({
           : null;
     return h.div
       .class("lf-file-tree lf-ui")
-      .onMount(
-        Contribute                 ({
-          keys:
-            files.length > 0
-              ? {
-                  title: "In files",
-                  when: inRow,
-                  rows: [
-                    {
-                      id: "files.open",
-                      title: "Open file or toggle folder",
-                      keys: PRESS,
-                      control: rowInFocus,
-                    },
-                    {
-                      id: "files.walk",
-                      title: "Move among files and folders",
-                      keys: [
-                        "ArrowUp",
-                        "ArrowDown",
-                        "ArrowLeft",
-                        "ArrowRight",
-                        "Home",
-                        "End",
-                      ],
-                    },
-                  ],
-                }
-              : undefined,
-        }),
-      )
       .children(
         h.div
           .class("lf-file-tree-rows")

@@ -181,10 +181,17 @@ const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
 
 
+
+
+
 const liveSeats = new WeakMap                   ();
 // PendingTaskEvents dispatched by a child mount in the same `tree.committed` pass
-// before the parent `<tag>`'s post-commit `SeatHostMount` registers in `liveSeats`.
-const earlyPendingTasks = new WeakMap                                    ();
+// before the parent `<tag>`'s post-commit `SeatHostMount` registers in `liveSeats`,
+// each with the reading it began on.
+const earlyPendingTasks = new WeakMap
+
+
+ ();
 let seatRegions = 0;
 
 /** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
@@ -797,6 +804,8 @@ const SeatMsg = UiSchema.TaggedEnum({
   ExternalChanged: { waitingData: Schema.Boolean },
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
+  // A task the widget began (`pending-task`) on the reading `began` failed.
+  TaskFailed: { reason: Schema.Any, began: ExtRef },
   Replay: {},
 });
 
@@ -896,7 +905,11 @@ const ReportFailure = Command.make(
 const makeSeatElement = (tag        ) =>
   Html.customElement({
     tag: tag                         ,
-    properties: { lfSourceNode: Schema.Any, lfWidgetHost: Schema.Boolean },
+    properties: {
+      lfSourceNode: Schema.Any,
+      lfWidgetHost: Schema.Boolean,
+      lfReading: ExtRef,
+    },
     events: { drawn: Schema.Unknown },
   });
 const seatElements = new Map                                            ();
@@ -939,10 +952,7 @@ const SeatHostMount = Mount.makeStream(
         let lastOutputs                                           = null;
         let producer                                                = null;
         const sentHistory              = new Map();
-        const tasks = new Map
-
-
-         ();
+        const tasks = new Map                                                        ();
 
         const initialNode = initial.ext.node;
         const initialId = initialNode.attrs.id ?? "";
@@ -989,22 +999,24 @@ const SeatHostMount = Mount.makeStream(
         };
 
         // A `pending-task` holds the seat's region and the page's rendering until it
-        // settles. One that fails fails the widget, unless a newer reading has come
-        // since it began, and once the element has gone it is nobody's to report.
-        const holdPendingTask = (complete                      ) => {
+        // settles, and once the element has gone its failure is nobody's to report.
+        // The seat says whether a failure fails the widget from the reading the task
+        // began on (`TaskFailed`).
+        const holdPendingTask = (
+          complete                  ,
+          began                 ,
+        ) => {
           if (disposed || tasks.has(complete)) return;
           tasks.set(complete, seatHost.claim({ ticket: true, render: true }));
-          const startedExt = currentExt;
           // A task that lands after a page script took the element away gave
           // nothing to the page, as the claim's own release tells.
           const settle = () => {
             tasks.get(complete)?.();
             tasks.delete(complete);
           };
-          Promise.resolve(complete).then(settle, (reason         ) => {
+          complete.then(settle, (reason         ) => {
             if (!disposed) {
-              if (startedExt === currentExt)
-                emit(SeatMsg.SoftFailed(failureDetails(activeHost, reason)));
+              emit(SeatMsg.TaskFailed({ reason, began }));
               reportPresentationError(reason, activeHost.ownerDocument);
             }
             settle();
@@ -1055,7 +1067,7 @@ const SeatHostMount = Mount.makeStream(
             const early = earlyPendingTasks.get(activeHost);
             if (early) {
               earlyPendingTasks.delete(activeHost);
-              for (const complete of early) holdPendingTask(complete);
+              for (const [complete, began] of early) holdPendingTask(complete, began);
             }
             return { detach, unplaceFailure, stopOwner };
           }),
@@ -1524,6 +1536,18 @@ const SeatRoot = Html.component({
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.sentReadings })),
     SoftFailed: ($, { message, source }) =>
       $.evolve({ softFailure: () => ({ message, source, ext: $.reads.external }) }),
+    // A task's failure fails the widget only while the seat still holds the reading
+    // the task began on.
+    TaskFailed: ($, { reason, began }) =>
+      began === $.reads.external
+        ? $.evolve({
+            softFailure: () => ({
+              message: failureMessage($.props.node.tag, reason),
+              source: "",
+              ext: began,
+            }),
+          })
+        : $,
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),
   },
   view: (h, model) => {
@@ -1625,6 +1649,7 @@ const SeatRoot = Html.component({
         return (region === undefined ? host : regions.region(host, region))
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
+          .prop("lfReading", ext)
           .onMount(mount)
           .on("drawn", (detail) => SeatMsg.Drawn({ detail }))
           .children(quiet, inner, softFailureBox);
@@ -1697,15 +1722,17 @@ let unseatedRegions = 0;
 function handlePendingTask(event                  ) {
   const path = event.composedPath();
   for (const node of path) {
-    if (!(node instanceof Element)) continue;
+    if (!(node instanceof Element) || !isWidgetHost(node)) continue;
+    // A task begins on the reading the seat's last commit drew on `<tag>`, which the
+    // args its Mount last heard may not carry yet: a widget's own Mount starts a task
+    // in the commit that draws a new reading.
+    const began = node.lfReading                   ;
     const seat = liveSeats.get(node);
-    if (seat) return seat.holdPendingTask(event.complete);
-    if (isWidgetHost(node)) {
-      let early = earlyPendingTasks.get(node);
-      if (!early) earlyPendingTasks.set(node, (early = new Set()));
-      early.add(event.complete);
-      return;
-    }
+    if (seat) return seat.holdPendingTask(event.complete, began);
+    let early = earlyPendingTasks.get(node);
+    if (!early) earlyPendingTasks.set(node, (early = new Map()));
+    early.set(event.complete, began);
+    return;
   }
   const owner =
     path.find(
@@ -1754,7 +1781,7 @@ function handlePendingTask(event                  ) {
     entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
     entry.holds.delete(event.complete);
   };
-  Promise.resolve(event.complete).then(done, done);
+  event.complete.then(done, done);
   if (owner.isConnected) {
     entry.handle ??= attachApplicationPresentation(entry.regionName);
     entry.handle

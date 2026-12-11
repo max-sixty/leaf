@@ -184,6 +184,8 @@ interface Element {
   lfSourceNode?: unknown;
   /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
   lfWidgetHost?: boolean;
+  /** The reading a widget host's `Seat` drew in its last commit (`host/widget-seat.js`). */
+  lfReading?: unknown;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;

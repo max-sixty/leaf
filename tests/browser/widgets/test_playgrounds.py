@@ -1684,14 +1684,28 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
 
     # A page-authored submit button with inner markup preserves its nodes on mount,
     # switches to Undo choice while chosen, and restores its authored markup on undo;
-    # Enter in a text field does not submit it, matching Leaf-drawn submit buttons.
-    rich_page = PAGE_ACTIONS_PAGE.replace(
-        '<button type="submit" class="tile-save">Keep this size</button>',
-        '<input type="text" name="note" value="check">'
-        '<button type="submit" class="tile-save">'
-        '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
-        '<circle cx="6" cy="6" r="5"></circle></svg>'
-        '<span class="tile-label">Keep this size</span></button>',
+    # Enter in either a playground text field or an enclosing page `<form>` does not
+    # submit the playground button (the outer form still submits normally).
+    rich_page = (
+        PAGE_ACTIONS_PAGE.replace(
+            '<lf-group id="tile-ask"',
+            '<form id="outer" onsubmit="event.preventDefault(); this.dataset.submitted = '
+            "new FormData(this).get('outer');\">"
+            '<input type="text" name="outer" value="x">'
+            '<lf-group id="tile-ask"',
+        )
+        .replace(
+            "</lf-playground></lf-group>",
+            "</lf-playground></lf-group></form>",
+        )
+        .replace(
+            '<button type="submit" class="tile-save">Keep this size</button>',
+            '<input type="text" name="note" value="check">'
+            '<button type="submit" class="tile-save">'
+            '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
+            '<circle cx="6" cy="6" r="5"></circle></svg>'
+            '<span class="tile-label">Keep this size</span></button>',
+        )
     )
     page = open_page(
         browser,
@@ -1704,6 +1718,14 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     rich_save = page.locator("#tile-config .tile-save")
     expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
     expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
+    assert rich_save.evaluate("button => button.form") is None
+    outer_input = page.locator('#outer input[name="outer"]')
+    outer_input.focus()
+    outer_input.press("Enter")
+    round_trip(page)
+    expect(page.locator("#outer")).to_have_attribute("data-submitted", "x")
+    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
+    assert actions(serve.page_dir) == []
     note = page.locator('#tile-config input[name="note"]')
     note.focus()
     note.press("Enter")

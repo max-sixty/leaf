@@ -298,10 +298,34 @@ CASES = (
         " edge. The comments are on the second and fourth rows.",
         _chart_rows(),
         ({"section": "chart-rows-1"}, {"section": "chart-rows-3"}),
-        allow={"words": ("phone",)},
+        allow={"drawings": ("phone",)},
         why="On a phone a pin is a finger's width, too wide for the room past a row's"
         " start, and every other place by the row is on Ask, words or a drawing, so the"
-        " pin stands just left of Ask, over the row's last figure.",
+        " pin stands on a drawing, the end of a meter or a sparkline, rather than over a"
+        " figure.",
+    ),
+    Case(
+        "bar-or-figure",
+        "Rows across the window, each a label, a bar filling the room to its figure, and"
+        " Ask at its right; the comment is on the middle row, where every place by it"
+        " covers the bar, the label, the figure or Ask.",
+        "<div>"
+        + "".join(
+            f'<div id="bar-or-figure-{i}" style="display:grid;align-items:center;'
+            'column-gap:8px;grid-template-columns:auto 1fr auto 24px;min-height:32px">'
+            f"<strong>s{i + 2}</strong>"
+            '<span data-drawn style="height:8px;border-radius:4px;'
+            'background:linear-gradient(to right,#e8a33d 81%,#dde1e6 81%)"></span>'
+            "<span>80.8%</span>"
+            f'<button aria-label="Ask about s{i + 2}" style="padding:0;height:24px">?'
+            "</button></div>"
+            for i in range(3)
+        )
+        + "</div>",
+        ({"section": "bar-or-figure-1"},),
+        allow={"drawings": ("desktop", "phone")},
+        why="No place by the row is clear, so the pin covers the end of the bar rather"
+        " than the figure beside it, which it would misread.",
     ),
     Case(
         "board",

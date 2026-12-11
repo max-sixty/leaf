@@ -323,10 +323,11 @@ function coverIn(
   const cover: Box[] = [];
   const controls: Box[] = [];
   const boxes: { node: Element; box: Box }[] = [];
-  // How many lines of words the browser draws (dom/geometry.js `drawsText`) the walk
-  // has read as cover. A line it hides, as a label shown on hover is, is still cover,
-  // since the pin would stand on it once shown.
-  let words = 0;
+  // The lines of words among `cover`, and how many of them the browser draws
+  // (dom/geometry.js `drawsText`). A line it hides, as a label shown on hover is, is
+  // still cover, since the pin would stand on it once shown.
+  const words: Box[] = [];
+  let drawnWords = 0;
   const meets = (box: Box) => box.bottom > band.top && box.top < band.bottom;
   // What `node` draws inside it: nothing where it skips its children, bare text
   // included, which has no element to ask `skipped` of; and of a closed disclosure only
@@ -349,7 +350,8 @@ function coverIn(
           const shown = clippedContents(line, parent, bands, stop);
           if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1) {
             cover.push(shown);
-            if ((drawn ??= drawsText(parent))) words += 1;
+            words.push(shown);
+            if ((drawn ??= drawsText(parent))) drawnWords += 1;
           }
         }
         continue;
@@ -410,14 +412,14 @@ function coverIn(
       }
       if (node instanceof SVGElement) continue;
       const style = getComputedStyle(node);
-      const read = words + controls.length;
+      const read = drawnWords + controls.length;
       visitInside(node, style);
       // A box that draws round no words or controls is what it draws, as a meter's
       // track is.
       if (
         !boxless &&
         !holds &&
-        words + controls.length === read &&
+        drawnWords + controls.length === read &&
         paints(node, style) &&
         node.checkVisibility()
       ) {
@@ -440,7 +442,7 @@ function coverIn(
       const shown = clippedRect(box, node, bands, stop);
       return shown !== null && overlaps(shown, seat);
     });
-  return { cover, controls, beside };
+  return { cover, words, controls, beside };
 }
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
@@ -676,6 +678,7 @@ export function pinSeating(
       // A passage's own words count twice, so a pin with no clear seat covers its
       // neighbours' words before the ones it is about.
       cover: words ? [...cover, ...words] : cover,
+      words: words ? [...room.words, ...words] : room.words,
       controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),

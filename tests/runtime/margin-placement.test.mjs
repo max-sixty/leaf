@@ -150,6 +150,7 @@ const pin = (over = {}) => {
     corner: 1,
     floor: 144,
     cover: [],
+    words: [],
     controls: [],
     bounds: box(4, -Infinity, 386, Infinity),
     folds: null,
@@ -278,6 +279,24 @@ test("a pin crowded off its seats takes the less covered of slid aside and pushe
   // Pushed past the room read below the target, what it covers is unknown, so the pin
   // takes the slid seat.
   assert.deepEqual(crowded([corner, box(318, 148, 362, 192)]), box(270, 100, 314, 144));
+});
+
+test("a pin with no clear seat covers a drawing before any words", () => {
+  // A table row: a short label, a meter, a sparkline and a figure, Ask in its corner,
+  // and the row above's Ask above it. Each place along the row's top covers something;
+  // the label's end is the smallest, but the meter's end covers no words.
+  const label = box(24, 116, 40, 128);
+  const figure = box(260, 108, 326, 136);
+  const ask = box(330, 104, 362, 140);
+  const askAbove = box(330, 60, 362, 92);
+  const meter = box(80, 118, 150, 126);
+  const sparkline = box(160, 102, 256, 142);
+  const row = pin({
+    cover: [label, meter, sparkline, figure, ask, askAbove],
+    words: [label, figure],
+    controls: [ask, askAbove],
+  });
+  assert.deepEqual(seatOf(row).get("card").rect, box(112, 100, 156, 144));
 });
 
 // The same card's pin folded to its one control, opening leftward to 140px.
@@ -511,6 +530,7 @@ test("a pin read before a scroll and a move of its target moves every field that
     level: false,
     floor: 300,
     cover: [at(7, 8)],
+    words: [at(17, 18)],
     controls: [at(9, 10)],
     folds: {
       seats: { before: [at(11, 12)], home: at(13, 14), after: [at(15, 16)] },
@@ -530,6 +550,7 @@ test("a pin read before a scroll and a move of its target moves every field that
     level: false,
     floor: 90,
     cover: [moved(7, 8)],
+    words: [moved(17, 18)],
     controls: [moved(9, 10)],
     folds: {
       seats: { before: [moved(11, 12)], home: moved(13, 14), after: [moved(15, 16)] },

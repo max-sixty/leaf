@@ -123,9 +123,11 @@ December, one from the guides down and one from the code up.
   what stands between Leaf and it, telling Effect UI's own limits (cited at the source
   line, or probed) apart from Leaf's choices (an earlier pick, a rule, a guarantee),
   with what dropping each would cost a user.
-- **This file changes** when an item finishes (delete it), the order changes or a
-  decision is made. The watch lands each maintainer decision here the day it is made, in
-  a PR of its own ahead of its other work, so every session building from it does. It
+- **This file changes** when an item finishes (its entry shrinks to one line naming
+  where its contract now lives, so the numbers other text cites stay put), the order
+  changes or a decision is made. The watch lands each maintainer decision here the day
+  it is made, in a PR of its own ahead of its other work, so every session building
+  from it does. It
   holds no inventories, since the census does. Before the destination is declared, a fresh
   read-only session audits what ships, following the entry points through
   `browser/runtime/`, `browser/widgets/`, `packages/` and `build/vendor.mjs` and the
@@ -206,11 +208,10 @@ exempts a boundary only where the census would otherwise count it.
 ## Order
 
 Each item moves the interactions named and retires the census entries in the modules
-named. The implementer sessions finish the PRs they have open, item 1 and the drafts for
-items 14 and 15, and then stop. The watch session builds every later item through
-subagents, each in a worktree and draft PR of its own and briefed with its item. A fresh
-reviewer in another harness reviews each head before the watch clears it, since the
-watch also briefs the builder; the watch passes findings back and merges. Items marked
+named. The watch session builds each item through subagents, each in a worktree and
+draft PR of its own and briefed with its item. A fresh reviewer in another harness
+reviews each head before the watch clears it, since the watch also briefs the builder;
+the watch passes findings back and merges. Items marked
 _parallel_ depend on nothing before them, and an item marked _after_ waits for the items
 it names; the others run in order, since each sets patterns the next copies. Two items run at once only if they
 change no module in common.
@@ -354,9 +355,9 @@ change no module in common.
     that no test covers yet.
 14. _Parallel:_ **Registrations from Mounts and scroll reach**: the `watchArrivals`,
     `watchOwner` and `frameFor` callers outside the copy-and-quiet boundary,
-    `readings/bounds.ts`, `readings/reading-regions.ts`, `dom/reach.ts`'s marks, and
-    `makeSeatLayer`'s `let bound`. _Test first:_ words drawn from data name the snapshot
-    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
+    `readings/bounds.ts`, `readings/reading-regions.ts` and `dom/reach.ts`'s marks. The
+    callers in `packages/` and `widget-api.ts` go with item 15. _Test first:_ words
+    drawn from data name the snapshot they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
@@ -368,14 +369,16 @@ change no module in common.
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
     included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
-    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Before any widget draws
-    its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Drawing `<tag>` is what
+    binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
+    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it.
+    Before any widget draws its own `<tag>`, readiness and failure reporting move to the parent's lifecycle, and
     a widget whose code throws keeps its unsent draft in state outside its nodes, since
     Effect UI's failure fallback replaces them; one whose bound input fails stays drawn
-    with no value for it (item 16). Each widget
+    with no value for it. Each widget
     that reports what it drew (`lf-diff`, `lf-call-diff`, `lf-prose-diff`,
-    `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (item 16) once it
-    is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
+    `lf-text-document`, `lf-trace`) reads its inputs' per-key readings (`host/data.ts`)
+    once it is ported, and draws a datum's provenance with its value. `Seat`'s value history retires with the
     last of them, and so does the scan that stamps provenance after paint
     (`records/projection/data.ts`), once item 4's readings take its anchor index and DOM
     invalidation and item 14's reach takes its rescan of scrollers. A comment on a datum
@@ -387,22 +390,8 @@ change no module in common.
     `lf-page-interface` fires at startup, on a page with no widget too; a comment on a
     datum whose key a revision reuses or makes ambiguous stays detached; a widget whose
     view throws while the user types in it keeps their draft where they can find it.
-16. _Parallel:_ **Per-key readings of bound data.** The maintainer chose (10 Dec) for a
-    widget input to receive the one reading it names, from an atom per source key, in
-    place of the copy of the whole value `host/data.ts` made for each bound input
-    whenever the store changed. A family of per-key readings in
-    `host/data.ts`, keyed by source, contract and path and derived from the delivered
-    data, gives each member the value with the source revision it came from, and a member
-    whose value is unchanged keeps its reading, that revision included, so its widgets
-    draw nothing and comments on what they drew stay placed. `Seat` gives each input the member its binding
-    names, at the place the widget's module selects from the element's attributes
-    (`defineWidget`'s `select`). Focus, the failure report and `drawn` stay in `Seat`, so
-    the family stays internal and a widget gets bound data one way. An input whose source
-    fails gives its widget no value, and the page says once why. A poll then redraws only
-    the elements whose reading changed, and inputs gain the per-key form (the maintainer
-    approved that growth of the package interface). Its PR moves `lf-metric` onto it,
-    which retires the per-input clones. _Test first:_ a poll that changes one key redraws
-    only the elements bound to that key.
+16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
+    contract.
 17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
@@ -439,6 +428,5 @@ change no module in common.
 Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond
-(4.2.x), `HtmlSubscription.keySequences` giving two nested components' key to the
-inner one whichever had focus, and DevTools Time-travel pause throwing on `<html>`
-(`browser/runtime/document-root.ts`).
+(4.2.x), and `HtmlSubscription.keySequences` giving two nested components' key to the
+inner one whichever had focus.

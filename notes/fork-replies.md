@@ -62,7 +62,7 @@ reported the row and treated its question as answered.
   Short side answers of 200–300 tokens took 4.5–6 s (above). Reading the context from
   cache or writing it cold changed the time little. The follower's look and two `leaf`
   processes add 0.12–0.62 s each under load
-  ([Leaf's process overhead](leaf-run-sessions.md#what-each-surface-lets-leaf-control)).
+  ([Leaf's process overhead](https://github.com/max-sixty/leaf/issues/4069#issuecomment-7605736818)).
 - While the main thread's cache entry lives, each fork reads the context from it and
   pays the main thread's last request uncached, 14–19k tokens in the runs above.
 - Claude Code only. The Leaf side is harness-neutral: Pi's extension could resend

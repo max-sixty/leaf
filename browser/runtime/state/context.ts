@@ -16,7 +16,6 @@ export type DocumentDelivery = Readonly<{
 }>;
 
 export type DocumentConfigShape = Readonly<{
-  document: Document;
   liveRoot: boolean;
   pageRoot: string | null;
   delivery: DocumentDelivery;
@@ -122,7 +121,6 @@ function readDocumentConfig(doc: Document = document): DocumentConfigShape {
     return resource + located.hash;
   };
   return Object.freeze({
-    document: doc,
     liveRoot,
     pageRoot,
     delivery,
@@ -141,8 +139,9 @@ export class DocumentConfig extends Context.Service<
   DocumentConfig,
   DocumentConfigShape
 >()("leaf/DocumentConfig") {
-  static readonly layer = (doc: Document = document) =>
-    Layer.sync(DocumentConfig, () => readDocumentConfig(doc));
+  static readonly layer = Layer.sync(DocumentConfig, () =>
+    readDocumentConfig(document),
+  );
 }
 
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------

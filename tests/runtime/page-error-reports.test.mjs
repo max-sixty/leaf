@@ -18,13 +18,13 @@ import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
-import { makeCoreServicesLayer } from "/runtime/document-root.js";
+import { coreServicesLayer } from "/runtime/document-root.js";
 const { failSoft } = await import("/runtime/lib/failure.js");
 
 let flushReports;
 let layerClient;
 test.beforeEach((t) => {
-  t.after(provideDocumentLayer(document, makeCoreServicesLayer(document)));
+  t.after(provideDocumentLayer(document, coreServicesLayer));
   layerClient = getService(LayerClient);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   flushReports = () => t.mock.timers.tick(0);

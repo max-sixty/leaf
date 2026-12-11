@@ -123,17 +123,14 @@ in order, since each sets patterns the next copies. Two items run at once only i
 change no module in common.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
-   three buses; `Presence`, `transport/` (`Errors`, `Notifications`, `InteractionLog`,
-   `Traffic`, `LayerClient`, `FetchHttpClient` with `keepalive`), background owners in
-   `host/` (`Delivery`, `StateFeed`, `StateApplication`, `sinceSeenLayer`, `LiveLeaves`,
-   lazy `SampleRuntime`), `Drafts`, `userViewLayer`, `ReportAboutError`, `CaptureOpening`
-   and `InspectSource` now run in scoped Effect `Layer`s (`makeCoreServicesLayer` builds
-   the pre-mount core stack and provides it to `documentContextFor` via
-   `provideDocumentLayer`, while `userViewLayer` builds post-presentation;
-   `base/document-context.ts` holds `documentContexts` / `getService` until callers
-   port).
-   Still to move in this item: composing the pre-mount core services, lazily built
-   services, and `userViewLayer` directly inside the `LeafDocument` root (`rootLayer`),
+   three buses; the pre-mount core services, background host/transport loops, `Drafts`,
+   `userViewLayer`, `sinceSeenLayer`, lazy `SampleRuntime`, and the chrome/inspection
+   commands now run in scoped Effect `Layer`s (`coreServicesLayer` builds the core
+   stack via `provideDocumentLayer`, `ensureSampleRuntime` adds sample hosting on demand,
+   and `userViewLayer` builds post-presentation; `base/document-context.ts` holds
+   `documentContexts` / `getService` until callers port).
+   Still to move in this item: composing the pre-mount core services, lazy services, and
+   `userViewLayer` directly inside the `LeafDocument` root (`rootLayer`),
    `base/effect-runtime.ts`, `state/context.ts`, `state/registry.ts`, remaining module
    configuration/state (`anchoringReady`, `host/sample-child.ts` `commands`,
    `base/reading-continuity.ts`, `dom/page-modes.ts`, `base/page-controls.ts`,

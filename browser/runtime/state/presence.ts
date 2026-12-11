@@ -22,7 +22,7 @@ export type PresenceService = Readonly<{
   tickClock: (reportError: (reason: unknown, context: string) => unknown) => void;
   observeServerNow: (
     now: string | null | undefined,
-    reportError?: (reason: unknown, context: string) => unknown,
+    reportError: (reason: unknown, context: string) => unknown,
   ) => void;
   readPinned: () => number | null;
   activityTransitionDue: (state: ServedState | null) => boolean;
@@ -84,8 +84,7 @@ function createPresenceState(): PresenceService {
         try {
           clock.set(wallNow());
         } catch (error) {
-          if (reportError) reportError(error, "clock calibration failed");
-          else throw error;
+          reportError(error, "clock calibration failed");
         }
       }
     },

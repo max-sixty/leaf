@@ -19,7 +19,7 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
-import { makeCoreServicesLayer, mountDocument } from "./runtime/document-root.js";
+import { coreServicesLayer, mountDocument } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
@@ -124,7 +124,7 @@ installMoveSelection(holdSelection);
 async function boot() {
   await document.documentElement.lfSample?.ready;
   initializeServedDocument();
-  const coreLayer = makeCoreServicesLayer(document);
+  const coreLayer = coreServicesLayer;
   provideDocumentLayer(document, coreLayer);
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();

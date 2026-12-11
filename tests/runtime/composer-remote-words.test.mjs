@@ -31,10 +31,10 @@ window.lfStorage.tabStore = {
   keys: () => [...tabMemory.keys()],
 };
 
-const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, makeCoreServicesLayer(document));
+provideDocumentLayer(document, coreServicesLayer);
 const { Drafts, composerCtx, composerPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");

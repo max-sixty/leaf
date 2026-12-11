@@ -71,10 +71,10 @@ window.lfStorage.tabStore = {
 };
 import { servedState } from "../served.mjs";
 
-const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, makeCoreServicesLayer(document));
+provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const {
   Drafts,

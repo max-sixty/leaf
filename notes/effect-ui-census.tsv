@@ -550,7 +550,6 @@ service-bridge	browser/runtime/records/draft-delivery.ts	sendMessage	3
 service-bridge	browser/runtime/records/draft-resume.ts	createWritingResume	4
 service-bridge	browser/runtime/records/drafts.ts	keepDraft	1
 service-bridge	browser/runtime/records/drafts.ts	noticeDraftKept	1
-service-bridge	browser/runtime/records/drafts.ts	writeWaiting	1
 service-bridge	browser/runtime/records/history.ts	reloadAt	1
 service-bridge	browser/runtime/records/pending/dispatch.ts	createCommandDispatch	4
 service-bridge	browser/runtime/records/thread/actions.ts	sendReaction	1

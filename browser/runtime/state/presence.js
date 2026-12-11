@@ -84,8 +84,7 @@ function createPresenceState()                  {
         try {
           clock.set(wallNow());
         } catch (error) {
-          if (reportError) reportError(error, "clock calibration failed");
-          else throw error;
+          reportError(error, "clock calibration failed");
         }
       }
     },

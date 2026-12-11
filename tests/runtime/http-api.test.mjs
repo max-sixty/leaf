@@ -10,9 +10,9 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/pages/feed/";
 document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, makeCoreServicesLayer(document));
+provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { Effect } = await import("/vendor/effect-ui.js");
 const { FetchFromConnection, ReadFile, SaveFile } =

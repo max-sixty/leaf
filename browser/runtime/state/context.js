@@ -29,7 +29,6 @@ import { readAtom,               } from "../base/state-atom.js";
 
 
 
-
 // Where a delivered document's captured layer is addressed. The entry names an
 // immutable address for what the document runs, which a page server shares among
 // revisions that differ only in their document; the registry probe may instead name
@@ -122,7 +121,6 @@ function readDocumentConfig(doc           = document)                      {
     return resource + located.hash;
   };
   return Object.freeze({
-    document: doc,
     liveRoot,
     pageRoot,
     delivery,
@@ -141,8 +139,9 @@ export class DocumentConfig extends Context.Service
 
 
  ()("leaf/DocumentConfig") {
-  static          layer = (doc           = document) =>
-    Layer.sync(DocumentConfig, () => readDocumentConfig(doc));
+  static          layer = Layer.sync(DocumentConfig, () =>
+    readDocumentConfig(document),
+  );
 }
 
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------

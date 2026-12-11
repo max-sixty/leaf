@@ -40,7 +40,7 @@ import {
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
 import { aboutOpening } from "/runtime/panel/page-about.js";
-import { makeCoreServicesLayer, mountDocument } from "/runtime/document-root.js";
+import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import {
   pageBodyAttributesAtom,
   pageSourceAtom,
@@ -780,7 +780,7 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
 
   const rootLayer = Layer.unwrap(
     Effect.gen(function* () {
-      const core = yield* Layer.build(makeCoreServicesLayer(document));
+      const core = yield* Layer.build(coreServicesLayer);
       return bindDocumentContext(document).pipe(
         Layer.provideMerge(Layer.succeedContext(Context.omit(LayerClient)(core))),
       );

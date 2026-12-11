@@ -58,7 +58,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
@@ -836,8 +836,8 @@ export class LayerClient extends Context.Service                                
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
-      const stopDefectReporter = documentRuntimeFor(config.document).setDefectReporter(
-        (error, label) => service.reportCarried(error, label || "runtime fiber failed"),
+      const stopDefectReporter = documentRuntime.setDefectReporter((error, label) =>
+        service.reportCarried(error, label || "runtime fiber failed"),
       );
 
       yield* Effect.addFinalizer(() =>

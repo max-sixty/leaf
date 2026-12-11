@@ -9,14 +9,14 @@ import { ThreadActions, WidgetProjection } from "/runtime/host/app-services.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
-import { makeCoreServicesLayer } from "/runtime/document-root.js";
+import { coreServicesLayer } from "/runtime/document-root.js";
 
 const { projectMarked } = createDataProjection({ invalidateDom: () => {} });
 
 provideDocumentLayer(
   document,
   Layer.mergeAll(
-    makeCoreServicesLayer(document),
+    coreServicesLayer,
     AgeElement,
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
     Layer.succeed(WidgetProjection, {

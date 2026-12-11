@@ -204,27 +204,28 @@ const LeafDocument = Html.component({
     ]),
 });
 
+const coreFoundationLayer = Layer.mergeAll(
+  DocumentConfig.layer,
+  leafHttpLayer,
+  Presence.layer,
+  Traffic.layer,
+);
+const coreTelemetryLayer = Layer.mergeAll(
+  InteractionLog.layer,
+  Notifications.layer,
+  LiveLeaves.layer,
+).pipe(Layer.provideMerge(coreFoundationLayer));
+const coreErrorsAndSeatLayer = Layer.mergeAll(Errors.layer, seatLayer).pipe(
+  Layer.provideMerge(coreTelemetryLayer),
+);
+const coreClientLayer = LayerClient.layer.pipe(
+  Layer.provideMerge(coreErrorsAndSeatLayer),
+);
+
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
  *  Sample hosting and `<lf-age>` stay out so `host/sample.ts` loads lazily and custom
  *  elements compose at the document root alongside any `DevTools.layer()`. */
-export function makeCoreServicesLayer(doc: Document = document) {
-  const foundation = Layer.mergeAll(
-    DocumentConfig.layer(doc),
-    leafHttpLayer,
-    Presence.layer,
-    Traffic.layer,
-  );
-  const telemetry = Layer.mergeAll(
-    InteractionLog.layer,
-    Notifications.layer,
-    LiveLeaves.layer,
-  ).pipe(Layer.provideMerge(foundation));
-  const errorsAndSeat = Layer.mergeAll(Errors.layer, seatLayer).pipe(
-    Layer.provideMerge(telemetry),
-  );
-  const client = LayerClient.layer.pipe(Layer.provideMerge(errorsAndSeat));
-  return Drafts.layer.pipe(Layer.provideMerge(client));
-}
+export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
 
 /** Mounts the document's root over `<html>`, providing `rootLayer` at the one root,
  *  removing the body the document parsed, and reloading if the root itself fails. */

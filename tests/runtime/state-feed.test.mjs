@@ -15,11 +15,11 @@ canonical.rel = "canonical";
 canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
-const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { Layer } = await import("/vendor/effect-ui.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, makeCoreServicesLayer(document));
+provideDocumentLayer(document, coreServicesLayer);
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const {
   StateFeed,
@@ -33,7 +33,7 @@ const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
 const { runtime } = await import("/runtime/state/context.js");
 const startFeed = (t, options, present, initialRead) => {
-  const core = makeCoreServicesLayer(document);
+  const core = coreServicesLayer;
   const appLayer = StateApplication.layer({
     prepareActivation: options.prepareActivation ?? (async () => null),
     accountPending: () => {},

@@ -17,11 +17,11 @@ globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/api/event")) sent.push(init);
   return new Response(null, { status: 204 });
 };
-const { makeCoreServicesLayer } = await import("/runtime/document-root.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { LayerClient } = await import("/runtime/transport/layer-client.js");
-provideDocumentLayer(document, makeCoreServicesLayer(document));
+provideDocumentLayer(document, coreServicesLayer);
 const layerClient = getService(LayerClient);
 layerClient.revealLayer();
 

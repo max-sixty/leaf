@@ -166,7 +166,7 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
     assert.notEqual(duringPin, 123);
     assert.notEqual(documentRuntime.registry.get(Clock.atom), 123);
 
-    presence().observeServerNow("2026-11-16T00:05:00Z");
+    presence().observeServerNow("2026-11-16T00:05:00Z", () => {});
     assert.equal(seen.at(-1), base + 5 * MINUTE);
     t.mock.timers.tick(MINUTE);
     await tick();
@@ -174,7 +174,10 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
 
     // Skew readings that jitter across a rounding boundary wake no atom reader.
     const skewed = (ms) =>
-      presence().observeServerNow(new Date(Date.now() + 5 * MINUTE + ms).toISOString());
+      presence().observeServerNow(
+        new Date(Date.now() + 5 * MINUTE + ms).toISOString(),
+        () => {},
+      );
     skewed(499);
     const before = seen.length;
     skewed(501);
@@ -211,7 +214,7 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
     }
   } finally {
     stop();
-    presence().observeServerNow(new Date(Date.now()).toISOString());
+    presence().observeServerNow(new Date(Date.now()).toISOString(), () => {});
   }
 });
 
@@ -222,7 +225,7 @@ test("a message's words follow a calibration that puts it back within the hour",
   t.mock.timers.enable({ apis: ["Date"], now: base });
   // Said 50 minutes ago by the server, whose clock runs 15 minutes behind this one.
   const ts = new Date(base - 65 * MINUTE).toISOString();
-  presence().observeServerNow(new Date(base).toISOString());
+  presence().observeServerNow(new Date(base).toISOString(), () => {});
   await tick();
   let latest;
   const stop = documentRuntime.registry.subscribe(
@@ -232,11 +235,11 @@ test("a message's words follow a calibration that puts it back within the hour",
   );
   try {
     assert.doesNotMatch(latest.time, /ago$/);
-    presence().observeServerNow(new Date(base - 15 * MINUTE).toISOString());
+    presence().observeServerNow(new Date(base - 15 * MINUTE).toISOString(), () => {});
     assert.deepEqual(latest, { day: "", time: "50m ago" });
   } finally {
     stop();
-    presence().observeServerNow(new Date(Date.now()).toISOString());
+    presence().observeServerNow(new Date(Date.now()).toISOString(), () => {});
   }
 });
 

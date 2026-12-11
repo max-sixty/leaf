@@ -408,7 +408,7 @@ let heard                                            = { store: null, version: 0
 // document knows (`replaces`). On a conflict the answer carries the newer draft.
 function hearReading(
   { store, version, drafts }               ,
-  flushWrites             = writeWaiting,
+  flushWrites            ,
 ) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
   const news           = [];
@@ -446,14 +446,6 @@ function hearReading(
   for (const ctx of news) tellRecord(ctx);
 }
 
-// The writes of each draft go to the server one at a time: words typed while one is
-// out wait behind it, the latest in place of any that waited before them, so a
-// keystroke costs this document a map write and the server a request for each answer
-// it gives. An exported page has no server, so its drafts last as long as its tab.
-const writeWaiting = () => {
-  const { writeDraft } = getService(Drafts);
-  for (const ctx of draftCache.keys()) writeDraft(ctx);
-};
 const WAITING_DRAFTS = "lf-drafts-waiting";
 
 export class Drafts extends Context.Service                       ()("leaf/Drafts") {
@@ -519,15 +511,13 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           return (yield* Effect.tryPromise(() => response.json()))                    ;
         });
 
+      // The writes of each draft go to the server one at a time: words typed while one is
+      // out wait behind it, the latest in place of any that waited before them, so a
+      // keystroke costs this document a map write and the server a request for each answer
+      // it gives. An exported page has no server, so its drafts last as long as its tab.
       const writeDraftInLayer = (ctx        ) => {
         const initial = draftCache.get(ctx);
-        if (
-          !initial ||
-          initial.durable ||
-          FiberMap.hasUnsafe(writeMap, ctx) ||
-          config.offlineInteractive
-        )
-          return;
+        if (!initial || initial.durable || config.offlineInteractive) return;
         runWrite(
           ctx,
           Effect.gen(function* () {

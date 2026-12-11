@@ -36,13 +36,14 @@ import {
   Layer,
   Mount,
   Queue,
+  Scheduler,
   Schema,
   Stream,
   Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 
 import { holdRendering,                       } from "../base/rendering.js";
@@ -1427,11 +1428,16 @@ const Seat = Html.component({
   },
 });
 
-/** Document layer providing `SeatFeature` and `SeatFlush` to page and chrome roots. */
+/** Document layer providing `SeatFeature` and `SeatFlush` to page and chrome roots.
+ *  A seat's Subscriptions run on the Scheduler of the context this layer is built in,
+ *  not of the root that draws the seat, so the layer brings Effect UI's sync Scheduler
+ *  rather than the document's async one: a seat that owes the page a draw claims its
+ *  region in the task that drew it, before data delivery or presentation reads the
+ *  region (`makeSeatLayer`). */
 export const seatLayer = Layer.merge(
   SeatFeature.toLayer(Seat),
   Layer.succeed(SeatFlush, createSeatFocusHook),
-);
+).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
 
 // Document-level adapter for the Web Components `pending-task` protocol: routes events
 // bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`

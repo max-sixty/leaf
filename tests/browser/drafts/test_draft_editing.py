@@ -693,13 +693,18 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
     advance width across view and edit mode on both Chromium and Firefox, covering
     external links before punctuation, hidden delimiter and entity kerning, media-only
     and empty external links, empty ATX headings, trailing backslashes before bare
-    lines, and truthful carets at the end of revealed external links."""
+    lines, bold broken across a quoted item's lines, and truthful carets at the end
+    of revealed external links."""
     url = serve(
         leaf_page(
             "Draft glyph parity",
             "<h1>Draft glyph parity</h1>"
             f'<lf-draft id="parity"><pre>{html.escape(GLYPH_PARITY_DRAFT)}</pre></lf-draft>'
-            '<lf-draft id="bare-slash"><pre> \n- line\\\n  </pre></lf-draft>',
+            '<lf-draft id="bare-slash"><pre> \n- line\\\n  </pre></lf-draft>'
+            # Bold broken across a quoted item's lines covers the markers opening
+            # the second, which keep their width and add no row.
+            '<lf-draft id="broken-bold"><pre>&gt; - item **bol\\\n'
+            "&gt;   d words** end</pre></lf-draft>",
         )
     )
     context = request.getfixturevalue(engine).new_context()
@@ -710,7 +715,7 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
     )
     page = open_page(None, url, context=context, init_script=MARGIN_EDITOR_ROOTS)
 
-    for draft_id in ("bare-slash", "parity"):
+    for draft_id in ("bare-slash", "broken-bold", "parity"):
         draft = page.locator(f"#{draft_id}")
         draft.locator(".lf-draft-body img").evaluate_all(
             "images => Promise.all(images.map(image => image.decode()))"

@@ -1366,20 +1366,13 @@ def start(page_dir: Path, host: str | None, lifetime: str, alongside: bool) -> d
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
-    from leaf.pages.hosting import (
-        handoff_page,
-        refuse_other_owned,
-        start_page,
-        started_server,
-    )
+    from leaf.pages.hosting import handoff_page, start_page, started_server
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
-    if not alongside and lifetime != "persistent":
-        refuse_other_owned(page_dir, harness, offer_persistent=True)
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
-    started = start_page(page_dir, host, lifetime == "persistent")
+    started = start_page(page_dir, host, lifetime == "persistent", alongside=alongside)
     result = started_server(page_dir, started.url, harness=harness)
     if harness is not None and lifetime != "persistent":
         result |= handoff_page(page_dir)

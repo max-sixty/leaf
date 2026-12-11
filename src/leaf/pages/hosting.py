@@ -645,15 +645,13 @@ def handoff_page(page_dir: Path) -> dict:
     }
 
 
-def refuse_other_owned(
+def _refuse_other_owned(
     page_dir: Path,
-    harness: Harness | None,
+    harness: Harness,
     *,
     offer_persistent: bool = False,
 ) -> None:
     """Refuse a session claim on `page_dir` while `harness`'s session holds another page."""
-    if harness is None:
-        return
     held = owned_pages(harness.session)
     if not held or any(paths_same(page, page_dir) for page in held):
         return
@@ -678,7 +676,7 @@ def cmd_claim(page_dir: Path, *, alongside: bool = False) -> dict:
     if harness is None:
         raise Refused("only an agent session can claim a page")
     if not alongside:
-        refuse_other_owned(page_dir, harness)
+        _refuse_other_owned(page_dir, harness)
     claim_for_harness(page_dir, harness)
     return {"session": harness.session}
 
@@ -1069,7 +1067,9 @@ def claim_and_start(
         yield ready
 
 
-def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
+def start_page(
+    page_dir: Path, host: str | None, persistent: bool, *, alongside: bool = False
+) -> PageStart:
     """`leaf server start`: take and serve the page (`claim_and_start`) with this
     Leaf, restarting in place when another Leaf started the running server
     (`layer.other_serving_leaf`) or when `--host` or `--lifetime persistent` asks
@@ -1095,6 +1095,8 @@ def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     claim = None
     delivery = contextlib.nullcontext()
     if harness is not None and not persistent:
+        if not alongside:
+            _refuse_other_owned(page_dir, harness, offer_persistent=True)
         claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with delivery, serving_locked(page_dir):

@@ -1,6 +1,7 @@
 """Page claims: which session and harness hold a page, what a claim records, when it
 is active, and the leases and page locks that keep a wait and a claim exclusive."""
 
+import contextlib
 import fcntl
 import json
 import os
@@ -789,11 +790,12 @@ def test_second_claim_requires_alongside_and_names_held_pages(
 
     started_calls: list[tuple[Path, bool]] = []
 
-    def fake_start(directory, _host, persistent):
+    @contextlib.contextmanager
+    def fake_starting(directory, _host, persistent, **_kwargs):
         started_calls.append((directory.resolve(), persistent))
-        return hosting_model.PageStart("http://127.0.0.1:1/", None, directory, True)
+        yield hosting_model.PageStart("http://127.0.0.1:1/", None, directory, True)
 
-    monkeypatch.setattr(hosting_model, "start_page", fake_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", fake_starting)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-one")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     runner = CliRunner()

@@ -32,13 +32,8 @@
    for reading, on a card or in the panel's view, shows its first unread turn, else
    its latest (`showReturnTurn`). */
 import { setScroll } from "../../dom/arrivals.js";
-import {
-  seenRect,
-  showsContents,
-  slotTop,
-  stuckBox,
-  userScrollport,
-} from "../../dom/geometry.js";
+import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
+import { userScrollport } from "../../lib/scroll-range.js";
 import { scrollBehavior } from "../../dom/motion.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { scrollerFor } from "../../readings/reading-regions.js";

@@ -42,7 +42,6 @@ export {
   shownRect,
   visibleBand,
   landingBand,
-  userScrollport,
   seenRect,
   growthAfterIsSeen,
   stuckBox,

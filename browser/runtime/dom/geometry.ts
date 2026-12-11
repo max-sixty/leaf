@@ -35,7 +35,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange } from "../lib/scroll-range.js";
+import { scrollRange, userScrollport } from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -385,11 +385,9 @@ export function overCharacter(
 // scroll though the user cannot, and which is the scroller a sticky box inside it sticks
 // in. The runtime asks it of what a motion scrolls and which boxes scroll what they
 // hold (`scrollsContent`), and of the boxes that hold sticky headers
-// (`scrollContainer`). `userScrollport` is the same test without `hidden`: what the
-// user, rather than a script, can scroll, which keyboard stops and edge marks read
-// (reach.js, `paintSlot`), and the render checks asking what a reader can reach.
+// (`scrollContainer`). `userScrollport` (lib/scroll-range.js) is the same test without
+// `hidden`: what the user, rather than a script, can scroll.
 const scrollport = (overflow: string) => /^(auto|scroll|hidden)$/.test(overflow);
-export const userScrollport = (overflow: string) => /^(auto|scroll)$/.test(overflow);
 export const scrollsBy = ({
   overflowX,
   overflowY,

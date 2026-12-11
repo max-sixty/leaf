@@ -1,7 +1,8 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* The live current-location state machine: placing focus with cause (`focusDestination`),
    observing focus moves across open shadow roots (`watchCurrentLocationIn`,
    `onCurrentLocation`, `focused`, `currentLocationIn`), lending temporary tab stops
-   (`claimReachStop`, `releaseReachStop`), holding label presses (`recoveredLabelFocus`),
+   (`claimReachStop`, `releaseReachStop`) and a press's scroll box (`pressedScroller`),
+   holding label presses (`recoveredLabelFocus`),
    deferring tab-panel presses, tracking press-led modality (`pressLed`, `inputInFrame`),
    and tracking recent place input (`declareFocusPlace`, `recentPlaceInput`).
 
@@ -52,7 +53,8 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 
-import { pressing, startPressTracking } from "./press.js";
+import { onPress, pressing, startPressTracking } from "./press.js";
+import { userScrolls } from "../lib/scroll-range.js";
 import { createFocusPainter } from "./focus-paint.js";
 import {
   activeIn,
@@ -254,6 +256,13 @@ function whenLeft(element         , leave               ) {
 
 function lendStop(destination         , options              ) {
   if (destination.hasAttribute(TAB_INDEX)) return;
+  const settle = lend(destination);
+  nativeFocusTarget(destination).focus(options);
+  settle();
+}
+// Lend `destination` a `-1` stop, taken back when the user moves off it, and return what
+// takes it back once whatever should focus it has run without focusing it.
+function lend(destination         ) {
   // Only the `-1` lent here is taken back: a code block or zoomable image may have
   // claimed `0` meanwhile (`claimReachStop`), which is that claim's to take back.
   // Taking `-1` back while the element is still focused makes it unfocusable under the
@@ -272,14 +281,14 @@ function lendStop(destination         , options              ) {
       if (landedOn(destination)) whenLeft(destination, leave);
       else giveBack();
     });
+  const landed = () => whenLeft(destination, leave);
   lent.add(destination);
   destination.setAttribute(TAB_INDEX, "-1");
-  nativeFocusTarget(destination).focus(options);
-  if (!landedOn(destination)) {
-    giveBack();
-    return;
-  }
-  whenLeft(destination, leave);
+  destination.addEventListener("focus", landed, { once: true });
+  return () => {
+    destination.removeEventListener("focus", landed);
+    if (lent.has(destination) && !landedOn(destination)) giveBack();
+  };
 }
 
 // A press on a label can blur the element the user was on to the body, or let a
@@ -579,6 +588,37 @@ export const standingFor = (at                ) => {
       ? (landing(at) ?? document.body)
       : at;
 };
+
+// A primary press focuses the innermost box the user can scroll around what it pressed,
+// so the keys that scroll and the commands that act on where the user is take the box
+// they pressed in: a diff's code, a pane's body, an overflowing paragraph. Chromium and
+// Firefox make such a box a keyboard stop of its own, but a press focuses only an
+// element with a `tabindex` or a control, and so lands on a farther box around it, or on
+// nothing, leaving Space, PageDown and the arrows to scroll that farther box. The press
+// lends the box a `-1` stop for its length, so the platform's own press focus lands
+// there, caret and drag selection kept, and the stop goes when the user moves off it.
+// A press on a control, or on anything inside one that a press focuses, leaves the
+// platform's focus alone, as does a press on a box that holds nothing out of sight,
+// which has nothing for those keys to scroll.
+// Rejected: lending every overflowing box a standing `0` stop, which keyboard reach no
+// longer needs, and which left `tabindex` on the author's boxes whenever they overflowed.
+function pressedScroller(event              , path               ) {
+  if (event.button !== 0) return null;
+  for (const at of path) {
+    if (!isElement(at) || at === document.body || at === document.documentElement)
+      return null;
+    if (at.matches(PRESS_FOCUSES)) return null;
+    if (hasNativeFocus(at) && userScrolls(at)) return at;
+  }
+  return null;
+}
+onPress((event, path) => {
+  const box = pressedScroller(event, path);
+  if (!box) return null;
+  const settle = lend(box);
+  // Over at the task after the press's click, when a tap has had its focus.
+  return () => settle;
+});
 
 // Entering a component subscribes this owner to its subsequent internal moves.
 // Those moves do not reach the document; guessing them at the next input would

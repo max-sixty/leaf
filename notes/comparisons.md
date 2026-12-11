@@ -111,7 +111,7 @@ reply back until an agent has received it. These match the guarantee SOUL.md
 states for typed words. lavish-axi still keeps them in one tab only.
 
 **Locality.** Local evidence and tools in reach do not make the model faster.
-The [October 22 reply study](leaf-run-sessions.md#where-reply-time-goes)
+The [October 22 reply study](https://github.com/max-sixty/leaf/issues/4069#issuecomment-7605736818)
 measured 19.4 s on average from comment to reply in three Codex trials, nearly
 all of it in the model.
 

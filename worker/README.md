@@ -568,7 +568,7 @@ late changes nothing, and the container works from the store the object answers 
 The Durable Object serves each saved response with the headers Python gave it,
 so the browser caches it as it would the live answer, and Back restores a page the
 visitor has acted on from the back/forward cache, as it does a locally served page
-([browser support](../notes/browser-support.md), "Page cache"). File modification
+([browser support](../browser/browser-support.md), "Page cache"). File modification
 dates survive restore, including the publication date of an unstamped revision. A deploy keeps every session's records until the page
 protocol or the store's format moves (`worker/src/storage.ts`), and so does
 container replacement. `docs/website.html`, **Private sessions**, owns the

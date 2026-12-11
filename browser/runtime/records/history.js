@@ -95,7 +95,7 @@
  * at 59px. So once the browser has applied the traversal (`traversalApplied`), the
  * page scrolls back by however far the first block on screen moved since the
  * placement, and focus Firefox dropped to the body as it applied the traversal goes
- * back to where the return put it (notes/browser-support.md, "Firefox drops focus as
+ * back to where the return put it (browser/browser-support.md, "Firefox drops focus as
  * it applies a same-document traversal"). Scroll anchoring holds that block still
  * through a change above it, but a change inside it in that frame moves it as the
  * browser does, and a pinned block

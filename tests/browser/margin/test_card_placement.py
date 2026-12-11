@@ -16,6 +16,7 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
+    press_draft_control,
     resized,
     scroll_settled,
     scroll_writes,
@@ -1219,3 +1220,63 @@ def test_a_thread_card_on_a_bounded_block_or_its_first_row_stays_uncut(browser, 
         " + parseFloat(el.style.getPropertyValue('--lf-cut-top'))"
     )
     assert cut_edge == pytest.approx(page.locator("#log").bounding_box()["y"], abs=0.5)
+
+
+@pytest.mark.watch_shifts
+def test_a_quoted_thread_card_stays_put_when_its_draft_opens_for_editing(
+    browser, serve
+):
+    """Opening an lf-draft hides its rendered prose while leaving the host drawn.
+
+    A margin card anchored to a quote inside that draft must stay beside the draft at
+    the same spot and width when the draft opens and when it closes again."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft beside card",
+                """
+<h1 id="title">Draft beside card</h1>
+<lf-draft id="prose"><pre>Opening paragraph that sets the scene for the essay below.
+
+The regression came from cache drag across six months of shared incremental builds.</pre></lf-draft>
+""",
+            ),
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "id": "c-drag",
+                    "text": "Name the slowdown plainly.",
+                    "anchor": {"section": "prose", "quote": "cache drag"},
+                }
+            ],
+        ),
+    )
+    resized(page, 1440, 900)
+    card = page.locator(".lf-margin-preview")
+    page.locator('[data-lf-margin-for="prose"] .lf-margin-marker').click()
+    expect(card).to_be_visible()
+    expect(card).to_have_attribute("data-lf-thread-placement", "right")
+    rendered(page)
+
+    draft_box = page.locator("#prose").bounding_box()
+    before = card.bounding_box()
+    assert before["x"] > draft_box["x"] + draft_box["width"]
+
+    press_draft_control(page, "edit", "prose")
+    expect(page.locator("#prose leaf-text")).to_be_visible()
+    rendered(page)
+    while_open = card.bounding_box()
+    assert while_open["x"] == pytest.approx(before["x"], abs=1)
+    assert while_open["y"] == pytest.approx(before["y"], abs=1)
+    assert while_open["width"] == pytest.approx(before["width"], abs=1)
+
+    page.keyboard.press("Escape")
+    expect(page.locator("#prose .lf-draft-body")).to_be_visible()
+    rendered(page)
+    after_close = card.bounding_box()
+    assert after_close["x"] == pytest.approx(before["x"], abs=1)
+    assert after_close["y"] == pytest.approx(before["y"], abs=1)
+    assert after_close["width"] == pytest.approx(before["width"], abs=1)

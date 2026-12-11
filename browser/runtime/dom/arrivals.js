@@ -640,7 +640,7 @@ function unheardWrite(box         , options                 ) {
 // A script's scroll write is drawn by the rendering update after it, and a reading of the
 // whole scene waits for that update (`scrollDrawn`): what flows in the box moves with the
 // write, but a box CSS anchors to that content, as a thread card is (css-anchors.js),
-// takes the write only as that update lays the page out (notes/browser-support.md, "A
+// takes the write only as that update lays the page out (browser/browser-support.md, "A
 // reveal of an anchored fixed box before the next frame in Chromium"), and Chromium can
 // apply one last compositor scroll after a stop (`stopWhereItStands`). Read in between,
 // the card a walk is bringing over its margin entry still stands where the walk left
@@ -686,7 +686,7 @@ export function stopWhereItStands(box         ) {
 // lands, sticky boxes, their holders' ends, transforms and nested scrollers included,
 // so a read just after is exact (Chromium 159, Firefox 159), where a model of that
 // layout needs a stuck box's own place, which Firefox can't read. A box Leaf anchors
-// (css-anchors.js) takes a write only at the next frame (notes/browser-support.md,
+// (css-anchors.js) takes a write only at the next frame (browser/browser-support.md,
 // "A reveal of an anchored fixed box before the next frame in Chromium"), so past one
 // its anchor's holder is what to read (readings/scroll-containers.js, `carrying`). `read` only reads: a write of its own would be
 // undone.
@@ -753,7 +753,7 @@ export function watchScrolls(listener                               ) {
 // CPU can outlast both, applying a key's scroll well after the key and pausing
 // longer than the spell between its frames, so there the spell can end the reader's
 // scroll before or while it moves.
-// WebKit ends a keyboard scroll on each of its frames (notes/browser-support.md), so
+// WebKit ends a keyboard scroll on each of its frames (browser/browser-support.md), so
 // there one keypress makes several sequences. A script that moves a
 // box a frame at a time, as the runtime's glide does (scrolling.js, `glideTo`), gets a
 // `scrollend` for each frame, so it holds the box (`holdScroll`), and the sequence ends

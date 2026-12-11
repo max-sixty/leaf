@@ -964,7 +964,7 @@ def test_opening_a_tab_or_disclosure_again_draws_only_the_lines_in_view(
     only the runs of its lines that are in view, in every frame from the press on.
     Firefox takes the runs a shut disclosure skips for drawn and keeps them so as it
     opens, drawing every line for the first frames and reading and colouring every one
-    of them (notes/browser-support.md, "An `auto` box under a fold in Firefox"). A shut
+    of them (browser/browser-support.md, "An `auto` box under a fold in Firefox"). A shut
     tab draws nothing it holds."""
     document = (
         '<lf-text-document id="log" source="log-text" class="language-python">'

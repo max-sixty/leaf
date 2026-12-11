@@ -368,7 +368,7 @@ def test_cards_laid_across_align_their_titles_whatever_chips_open_them(
     state beside them, or with the recommended badge in its corner. A card whose chips
     wrap to several lines moves its neighbours' contents down with it, which needs
     baseline content-alignment: Chromium lacks it, so there only chips that fit beside
-    the state seat keep the row aligned (`notes/browser-support.md`)."""
+    the state seat keep the row aligned (`browser/browser-support.md`)."""
     page = open_page(request.getfixturevalue(engine), serve(CHIPPED_CARDS_PAGE))
     resized(page, 1440, 900)
     at = page.evaluate(

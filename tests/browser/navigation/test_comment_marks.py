@@ -316,7 +316,7 @@ def test_words_marked_in_a_dark_panel_wear_a_dark_pages_marks(request, serve, en
     light page, wear the marks a page in that scheme gives them. In the light page's
     violet they would sink into the panel's dark ground. Read from screenshots, since
     Chromium has painted a highlight in another scheme than its computed style says
-    (notes/browser-support.md, "A highlight's `light-dark()` colour in a dark
+    (browser/browser-support.md, "A highlight's `light-dark()` colour in a dark
     region")."""
     page = open_page(
         request.getfixturevalue(engine),

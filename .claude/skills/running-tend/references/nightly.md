@@ -18,6 +18,13 @@ During the rolling survey, apply `.claude/skills/developing-leaf/references/remo
 to each reviewed file. Open an issue for the maintainer when a removal takes a feature
 away; consolidate or delegate directly when behavior stays the same.
 
+A note under `notes/` that no longer matches the code, such as one citing a function a
+change renamed, usually describes a design that has since landed or been dropped. When
+the survey or the review of recent commits finds such a note, decide for the note, or
+for each stale section, whether it still holds research or a plan for a design not yet
+built. Delete what describes shipped or abandoned work, point each citation of it at
+the code or the commit that acted on it, and correct references only in what remains.
+
 ## Model and harness releases
 
 Keep Leaf's model defaults current across every harness and provider Leaf supports, and

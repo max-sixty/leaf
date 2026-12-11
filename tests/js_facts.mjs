@@ -68,15 +68,17 @@ function text(node) {
   return null;
 }
 
-// The `keydown` listeners: every `addEventListener` call whose event type is the
-// literal "keydown", or the variable of an enclosing `for (… of [...])` whose array
-// lists "keydown" (tests/*/test_interact_layer.py).
+// The `keydown` listeners: every `addEventListener` call, and every Effect UI view's
+// `.on(…)` handler, whose event type is the literal "keydown", or the variable of an
+// enclosing `for (… of [...])` whose array lists "keydown"
+// (tests/*/test_interact_layer.py).
 function keydown() {
   const found = [];
   for (const file of files)
     walk(tree(file), (node, loops) => {
       const listens =
         method(node) === "addEventListener" ||
+        method(node) === "on" ||
         (node.type === "CallExpression" && node.callee.name === "addEventListener");
       if (!listens) return;
       const [type] = node.arguments;

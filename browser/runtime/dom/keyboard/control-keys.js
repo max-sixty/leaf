@@ -125,8 +125,9 @@ export function commandSteps(id        )           {
  * is reached by its own binding or not at all, so its door is passed over. A row behind
  * a door is available by what it declares, since its control is drawn only once the
  * door opens. Null where no key would make it, as with the caret in a box, where each
- * is a letter typed. */
-function pressNow(get          , id        )                  {
+ * is a letter typed. The command reference reads it for a command no key of its own
+ * reaches (`doorDestinations`), wherever keys show or not. */
+export function pressNow(get          , id        )                  {
   const own = activeCommandBinding(get, [id]);
   if (own !== null) return [own];
   for (const { door, opened } of doors()) {
@@ -141,6 +142,10 @@ function pressNow(get          , id        )                  {
   }
   return null;
 }
+/** The commands a door opens a scope holding, by id: the ones `pressNow` may reach
+ * through a door. */
+export const doorDestinations = () =>
+  new Set(doors().flatMap(({ opened }) => opened.rows.map((row) => row.id)));
 // Those bindings for a command, or none, as on a page that shows no keys, a
 // touchscreen's.
 const bindingsNow = (get          , id        )                    =>

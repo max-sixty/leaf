@@ -1389,10 +1389,10 @@ def test_going_back_under_the_reference_lands_where_going_back_does(
     request, serve, engine, updates
 ):
     """Going back in the browser's history while the reference stands moves the user
-    to the place they came from, so the reference closes once the step has gone
-    through, and the step shows the earlier thread at its address, as it does with no
-    reference open. No pick then runs a command meant for the place they left, also
-    where the page's own handler updates the entry as the step goes."""
+    to the place they came from, so the reference closes as the step lands, and the
+    step shows the earlier thread at its address and puts focus where it does with no
+    reference open, also where the page's own handler updates the entry as the step
+    goes. No pick then runs a command meant for the place they left."""
     url = serve(NOTED_PAGE)
     first, second = (
         append_carried_log_record(
@@ -1431,10 +1431,15 @@ def test_going_back_under_the_reference_lands_where_going_back_does(
         expect(reference).to_be_hidden()
         rendered(page)
         return page.evaluate(
-            """() => [location.search,
-              [...document.querySelectorAll('.lf-fp-view')]
-                .filter((view) => view.checkVisibility())
-                .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null])]"""
+            """() => {
+              const at = document.activeElement;
+              return [location.search,
+                [...document.querySelectorAll('.lf-fp-view')]
+                  .filter((view) => view.checkVisibility())
+                  .map((view) => [view.dataset.lfRoute, view.dataset.lfThread ?? null]),
+                at?.tagName ?? null, at?.className ?? null,
+                at?.closest('.lf-fp-view')?.dataset.lfThread ?? null];
+            }"""
         )
 
     plain = back_from_the_second(False)

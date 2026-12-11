@@ -151,6 +151,7 @@ import {
   entryInputCount,
   readCaret,
 } from "../dom/focus-targets.js";
+import { nativeLayers } from "../dom/layer-stack.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
@@ -1001,15 +1002,21 @@ export function mountHistory({
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
       const record = event.destination.getState()                           ;
-      const restoration = beginRestoration(
-        record ?? null,
-        retainUserIntent({ count: entryInputCount }),
-        event.signal,
-      );
-      const mayReturn = restoration.intent;
-      const claim = entryView?.(url, mayReturn) ?? null;
       const applied = traversalApplied(event.signal);
-      const traverse = async () => {
+      // The step has gone through: what covers the page closes, and the return reads
+      // the user's intent from where that leaves them (`uncover`).
+      const start = async () => {
+        const covered = uncover(event.signal);
+        if (covered) await covered;
+        const restoration = beginRestoration(
+          record ?? null,
+          retainUserIntent({ count: entryInputCount }),
+          event.signal,
+        );
+        return restoration.run(traverse(restoration.intent));
+      };
+      const traverse = (mayReturn                       ) => async () => {
+        const claim = entryView?.(url, mayReturn) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
@@ -1078,11 +1085,7 @@ export function mountHistory({
             }),
           );
       };
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: () => restoration.run(traverse),
-      });
+      event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
@@ -1098,6 +1101,30 @@ export function mountHistory({
         },
       });
   });
+}
+
+// A step through history has gone through, to a place Leaf's own modal layers standing
+// over the page don't describe, as the command reference describes the one it opened
+// on. Each closes, newest first, as at Escape: the close request its owner answers, a
+// dialog's `cancel`, which hands the user back to where they stood as it opened. The
+// step waits until they have closed, or until it ends, and then places the user with
+// the page free of them, from the place they had before the layer opened. A step the
+// page cancels never gets here, and leaves the layers and the words typed in them
+// standing. Null where nothing covers the page.
+function uncover(signal             ) {
+  const covering = nativeLayers()
+    .filter(({ kind, root }) => kind === "modal" && inChrome(root))
+    .map(({ root }) => root);
+  if (!covering.length) return null;
+  const closed = covering.map(
+    (root) =>
+      new Promise((resolve) =>
+        root.addEventListener("close", resolve, { once: true, signal }),
+      ),
+  );
+  for (const root of covering.toReversed())
+    root.dispatchEvent(new Event("cancel", { cancelable: true }));
+  return Promise.race([Promise.all(closed), aborted(signal)]);
 }
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every

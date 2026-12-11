@@ -98,7 +98,6 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
-  declaredCommandAvailable,
   scopeAvailable,
   routedCommand,
   referencedCommandEntry,
@@ -707,9 +706,11 @@ const reachableBindings = (
         ? unclaimedEscape.has(scopeIdentity(scope))
         : !nearer.takes(binding, row, scope),
   );
-// The command the reference runs for `id` (`executeCommand`).
-function commandFor(get          , id        )                        {
-  const all = stacks(get);
+// The command the reference runs for each id from where the user stands
+// (`executeCommand`): the first declaration in the stack's order whose entry for the id
+// a key or its id reaches, with the place it is attached to.
+function commandsById(get          , all         = stacks(get)) {
+  const found = new Map                        ();
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get);
   for (const scope of all.press) {
@@ -722,21 +723,22 @@ function commandFor(get          , id        )                        {
         unclaimedEscape,
         true,
       );
-      const entry = commandEntries(get, row, reachable).find(
-        (command) =>
-          command.id === id && invocationFor(get, row, command.binding, command),
-      );
-      if (entry && (entry.binding != null || allBindings(get, row).length === 0))
-        return {
-          row,
-          binding: entry.binding,
-          entry,
-          attachment: attachmentOf(get, scope),
-        };
+      for (const entry of commandEntries(get, row, reachable))
+        if (
+          !found.has(entry.id) &&
+          (entry.binding != null || allBindings(get, row).length === 0) &&
+          invocationFor(get, row, entry.binding, entry)
+        )
+          found.set(entry.id, {
+            row,
+            binding: entry.binding,
+            entry,
+            attachment: attachmentOf(get, scope),
+          });
     }
     nearer.past(scope);
   }
-  return null;
+  return found;
 }
 const attachmentOf = (get          , scope       )         =>
   scopeRoot(get, scope) ?? scopeIdentity(scope);
@@ -851,66 +853,41 @@ export function pressCommand(id        ) {
  *  not at all. */
 export function executeCommand(id        , attachment         ) {
   settleKeys();
-  const command = commandFor(readAtom, id);
+  const command = commandsById(readAtom).get(id);
   if (!command || (attachment !== undefined && command.attachment !== attachment))
     return false;
   return invokeCommand(command);
 }
 
-/** What each press does from where the user stands, read through `get` in one walk of
- *  the scopes, which the command reference lists. `scopes` holds each scope the user
- *  stands in, innermost first, and for each of its rows what a press of one of its keys
- *  does (`lands`), as `dispatchKey` resolves it, Escape in its own order: it runs that
+/** What each press does from where the user stands, read through `get`, which the
+ *  command reference lists. `scopes` holds each scope the user stands in, innermost
+ *  first, and for each of its rows what a press of one of its keys does (`lands`), as
+ *  `dispatchKey` resolves that press (`matchNow`), Escape in its own order: it runs that
  *  row (the invocation), runs another row or none at all (null), or meets no Leaf
  *  command and no nearer scope's claim, so the browser does what the row says
  *  (`"unclaimed"`). `byId` holds, for each command id, the declaration `executeCommand`
  *  runs for it here, with the place that declaration is attached to (`attachment`: the
  *  element its scope stands on, or the scope where it stands on none), which a pick
- *  hands back to run on that place alone. `doors` holds the presses that reach a
- *  command no key of its own reaches here, through a door whose key does, and
- *  `presses` each key's press by the id of the command it runs. */
+ *  hands back to run on that place alone, and `presses` each key whose press runs a
+ *  command, by the command's id. */
 export function pressReading(get          ) {
   const all = stacks(get);
+  // Each key's press, resolved once: its invocation, null where a scope it reaches
+  // leaves it pending, or undefined where it reaches no Leaf command.
+  const winners = new Map                                       ();
+  const press = (binding        ) => {
+    if (!winners.has(binding)) {
+      const matched = matchNow(get, binding, all);
+      winners.set(binding, matched === INPUT_PENDING ? null : (matched ?? undefined));
+    }
+    return winners.get(binding);
+  };
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get);
-  const quick = get(quickShortcutsAtom);
-  // Each key's press: the invocation it runs, or null where a scope it reaches leaves it
-  // pending, so nothing runs; a key absent here reaches no Leaf command, and the browser
-  // has it. Escape walks its own order.
-  const winners = new Map                           ();
-  const escape = matchNow(get, "Escape", all);
-  if (escape) winners.set("Escape", escape === INPUT_PENDING ? null : escape);
-  const byId = new Map                                              ();
-  const scopes
-
-
-
-
-
-      = [];
-  for (const scope of all.press) {
-    const attachment = attachmentOf(get, scope);
-    // A key this scope leaves pending, waiting for its input, stops the press here.
-    const pending = new Set        ();
+  const scopes = [...all.press].map((scope) => {
     const rows = scope.rows.map((row) => {
-      const declared = allBindings(get, row);
       const pressed = bindings(get, row);
-      const reachable = reachableBindings(
-        get,
-        row,
-        scope,
-        nearer,
-        unclaimedEscape,
-        true,
-        quick,
-      );
-      for (const entry of commandEntries(get, row, reachable))
-        if (
-          !byId.has(entry.id) &&
-          (entry.binding != null || declared.length === 0) &&
-          entryInvocation(get, row, entry.binding, entry)
-        )
-          byId.set(entry.id, { row, attachment });
+      for (const binding of pressed) press(binding);
       // The keys of this row a nearer scope claims, or, for Escape, takes first.
       const taken = new Set(
         pressed.filter((binding) =>
@@ -919,22 +896,9 @@ export function pressReading(get          ) {
             : nearer.takes(binding, row, scope),
         ),
       );
-      for (const binding of pressed) {
-        if (binding === "Escape" || winners.has(binding) || taken.has(binding))
-          continue;
-        const [entry] = commandEntries(get, row, [binding]);
-        const invocation = entry && entryInvocation(get, row, binding, entry);
-        if (invocation) winners.set(binding, invocation);
-        else if (
-          commandEntries(get, row, [binding], { includeUnavailable: true }).some(
-            ({ route }) => !commandReady(get, row, route),
-          )
-        )
-          pending.add(binding);
-      }
       // A key of the row's own whose command stands unavailable here does nothing.
       const lands = (binding        ) => {
-        const won = winners.get(binding);
+        const won = press(binding);
         if (won) return won.declaredRow === row ? won : null;
         if (won === null || taken.has(binding)) return null;
         return commandEntries(get, row, [binding]).length
@@ -943,35 +907,15 @@ export function pressReading(get          ) {
       };
       return { row, lands };
     });
-    for (const binding of pending)
-      if (!winners.has(binding)) winners.set(binding, null);
-    scopes.push({ scope, rows });
     nearer.past(scope);
-  }
-  // The presses that reach a command behind a door from here: a page command that opens
-  // a scope (`opens`), such as Go-to's `g`, whose own key runs it here, then the
-  // command's key in the scope it opens, and so on through a door in there, as `g V l`
-  // reaches Versions' Open latest. A scope already standing is reached by its own keys.
-  const doors = new Map                  ();
-  const open = (door         , steps          ) => {
-    const opened = door.opens?.();
-    if (!opened || opened.at?.(get)) return;
-    for (const row of opened.rows) {
-      const [binding] = bindings(get, row);
-      if (binding === undefined || doors.has(row.id)) continue;
-      if (!declaredCommandAvailable(get, row)) continue;
-      doors.set(row.id, [...steps, binding]);
-      open(row, [...steps, binding]);
-    }
-  };
-  // Each key whose press runs a command, by the command's id.
+    return { scope, rows };
+  });
   const presses = new Map                                                 ();
   for (const [binding, runs] of winners) {
     if (!runs) continue;
-    open(runs.declaredRow, [binding]);
     const group = presses.get(runs.id);
     if (group) group.push({ binding, runs });
     else presses.set(runs.id, [{ binding, runs }]);
   }
-  return { scopes, byId, doors, presses };
+  return { scopes, byId: commandsById(get, all), presses };
 }

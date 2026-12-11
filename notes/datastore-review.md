@@ -5,27 +5,12 @@ storage contract is [page-storage.md](../src/leaf/page-storage.md):
 authored markup supplies initial values, the event log records user and agent changes,
 and `data/` holds external values. A row feature should use those owners.
 
-## Current capabilities
+A creating action (`creates`, [events.md](../src/leaf/events.md)) sets only the new
+child's id and words, so it cannot create a record with several fields. No bundled
+widget's state unit names an external record, such as a file path, rather than an
+element.
 
-A creating action gives its child a separate state key: owner widget, child id, and
-verb. `lf-options` sends `add`, then an ordinary `choose`; changing or undoing the
-pick leaves the added option in place. `projection.generated_children` supplies the
-children to file readers, while `lf-options`' `AddedOptionItem` draws them in the
-browser. The registry limits a creating action to the child's id and words; it
-cannot yet create a record with several fields.
-
-Position records preserve both the container and the gap between units. When a
-revision reorders a container the user moved units in, `projection.translated_ranks`
-places each standing move right after the nearest unit before it that the revision
-still authors, and the revision records those ranks (`StateProjection.ranks`).
-`tests/journeys/test_interact_document.py` exercises that translation and later
-revisions that must retain the recorded order.
-
-No bundled widget's state unit now names an external record, such as a file path,
-rather than an element. A typed record unit remains a possible way to state that
-distinction if one does.
-
-## Remaining proposal
+## Proposal
 
 Before extending the protocol, build a concrete table task that needs editable rows.
 Use it to test these requirements:

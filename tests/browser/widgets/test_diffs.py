@@ -1319,7 +1319,7 @@ def test_a_diff_refresh_leaves_an_inline_reply_to_its_thread_owner(
     told(page)
     rendered(page)
     # The editor the user is located in. Chromium leaves an editor carried through a hidden
-    # node unmatched by its own native `:focus-within` (notes/browser-support.md).
+    # node unmatched by its own native `:focus-within` (browser/browser-support.md).
     current = page.locator(".lf-thread-reply leaf-text:focus")
     expect(current).to_have_js_property("value", draft)
     assert current.evaluate(reading) == before

@@ -326,7 +326,7 @@ reached like the page around it.
   content, and pan and zoom need a deliberate control. It has visible bounds and visible
   focus (`reachScrollers` in `runtime/dom/reach.js` paints sticky-header slots and
   continuation marks; native keyboard-focusable scrollers under Leaf's Chrome 132 floor
-  supply the Tab route, `notes/browser-support.md`). An object taken out of flow for
+  supply the Tab route, `browser/browser-support.md`). An object taken out of flow for
   inspection restores the selection and the document position on return. Checks: the
   reach tests; `/ui-sweep` reviews scroll chaining.
 
@@ -439,7 +439,7 @@ A test of the behavior behind the check runs in that engine and in one that ship
 feature, since each takes a different branch. Call an API every engine ships directly,
 with no fallback. Where an engine draws a page differently but its content stays
 readable and its controls work, leave the difference and add no styling to make engines
-match. Record gaps in `notes/browser-support.md`.
+match. Record gaps in `browser/browser-support.md`.
 
 ## Authored markup stays intact
 

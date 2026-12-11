@@ -155,7 +155,7 @@
      browser says it (`contextmenu`), so a press the platform takes for a tap, as a
      user's longer touch-and-hold setting makes a slow one, presses; a WebKit touch
      engine says nothing (WebKit bug 213953), so there it shows after `HOLD`
-     (notes/browser-support.md, "A touch long press in WebKit"). The finger reads its
+     (browser/browser-support.md, "A touch long press in WebKit"). The finger reads its
      neighbours by sliding onto them: one of the same parent shows its own instead, in
      place where it stands by the same element, with no fade. A hold is the touch form of
      pointing, so it reads and presses nothing, as a platform's long press follows no
@@ -836,7 +836,7 @@ function seat() {
 }
 // Show the preview by `source`. Firefox 157 stands a popover hidden and shown again by a
 // new source in one task by the source it was last shown with, while nothing about the
-// popover itself changed since, as its words (notes/browser-support.md). Any insertion
+// popover itself changed since, as its words (browser/browser-support.md). Any insertion
 // lays it out again, so a new source that comes with the same words moves it to the
 // other side of its mark, a change the page's watch of its writes reads as one.
 function open(source: HTMLElement, standing: boolean, moved: boolean) {

@@ -10,7 +10,7 @@
    `walkOrigin`). It is not Escape's release: a card open beside what they left stays
    open where it rides. Chromium and WebKit still apply a radio's, slider's or select's
    own arrows at the control the key was aimed at, wherever focus has gone
-   (notes/browser-support.md), so those are withheld, and that arrow scrolls nothing. The
+   (browser/browser-support.md), so those are withheld, and that arrow scrolls nothing. The
    key stops at the document once it lets go, so no listener on the control or a widget
    around it hears it, and a page's own listener on the document or window hears it only
    in capture. Leaf's own command for the key still runs, and the browser's default runs

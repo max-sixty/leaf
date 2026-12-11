@@ -118,7 +118,7 @@ body [data-lf-over-item] {
    landing takes back the stroke the first began (drawing.js, `begin`). Each mode
    states it on the root alone: a rule for `body` beneath the root's attribute made
    Firefox visit every element each time the mode changed. Firefox still updates every
-   box of the page as the root's touch-action changes (notes/browser-support.md, "A
+   box of the page as the root's touch-action changes (browser/browser-support.md, "A
    root's touch-action in Firefox"). */
 html[data-lf-region-capture] {
   touch-action: none;

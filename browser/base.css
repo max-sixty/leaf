@@ -122,7 +122,7 @@
  *
  * Native `margin-trim` is not available in every served browser and does not share
  * this contract for generated children and non-collapsing layout contexts
- * (notes/browser-support.md, "Frame margin trimming"), so the trim is written here.
+ * (browser/browser-support.md, "Frame margin trimming"), so the trim is written here.
  * A list of the boxes that frame what they
  * hold is the closed list the norms forbid: a layer's stylesheet can only name that
  * layer's own, so a project's card is outside it and the failure is a silent 13px rather

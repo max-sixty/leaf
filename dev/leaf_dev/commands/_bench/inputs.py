@@ -4,8 +4,10 @@
 
 import itertools
 import json
+import os
 import subprocess
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from functools import partial
@@ -19,7 +21,7 @@ from playwright.sync_api import Page
 
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
-from leaf_dev.arms import environment
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     CHECK_API,
     PANEL_THREAD,
@@ -175,12 +177,22 @@ TRIPS_ENDED = (
 class BenchPage:
     """A page one arm serves for one pass, and what its inputs make on it as the pass
     goes: the agent's thread and the page's to-do, and the serial numbers that keep
-    each input's words unique."""
+    each input's words unique.
+
+    The agent's commands run as one Claude Code session that lives as this process
+    (`CLAUDE_PID`) and holds the page (`claim`), as an agent at work on a page does: a
+    page no session holds reads its agent away, whatever status it was given."""
 
     served: ServedPage
     thread: str = ""
     task: str = ""
     serials: Iterator[int] = field(default_factory=lambda: itertools.count(1))
+    session: dict[str, str] = field(
+        default_factory=lambda: {
+            "CLAUDE_CODE_SESSION_ID": f"leaf-bench-{uuid.uuid4()}",
+            "CLAUDE_PID": str(os.getpid()),
+        }
+    )
 
     @property
     def directory(self) -> str:
@@ -189,9 +201,19 @@ class BenchPage:
     def serial(self) -> str:
         return f"{next(self.serials):03d}"
 
+    def agent_environment(self) -> dict[str, str]:
+        return environment(XDG_STATE_HOME=str(self.served.state), **self.session)
+
+    def claim(self) -> None:
+        """Take the page for the agent's session."""
+        self.leaf("page", "claim", self.directory)
+
     def leaf(self, *args: str) -> str:
-        """The arm's `leaf` with `args`, refusing a failed command; its output."""
-        return self.served.leaf(*args).stdout
+        """The arm's `leaf` with `args` as the agent's session, refusing a failed
+        command; its output."""
+        return run_leaf(
+            self.served.arm, None, *args, env=self.agent_environment(), check=True
+        ).stdout
 
     def delivery(self) -> dict:
         """What `leaf wait` hands the agent, unacknowledged. A delivery too long for
@@ -219,7 +241,7 @@ class BenchPage:
         before = file.stat().st_mtime_ns
         process = subprocess.Popen(
             command,
-            env=environment(XDG_STATE_HOME=str(self.served.state)),
+            env=self.agent_environment(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

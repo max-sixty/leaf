@@ -1,16 +1,11 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import {
-  Cause,
   Command as UiCommand,
-  Component,
-  Effect,
   Equal,
+  Equivalence,
   Html,
-  Mount,
   Schema,
-  Stream,
-  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
@@ -66,22 +61,45 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-/** A `"presented"` hold carries the id of the `HoldPresentation` that reports it, so
- *  the seat gives each its own rendering hold and one producer's landing is never
- *  credited to the input that began another's. */
+/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+ *  attempt) and what the widget's code or module threw, untouched. Each failure view
+ *  makes a record of its own, which compares by reference: Effect's `Equal` finds two
+ *  `Error`s with the same message equal, so the seat would otherwise not hear a new view
+ *  whose failure reads like the one before it. */
+export const FailureRef = Schema.Struct({
+  attempt: Schema.Number,
+  reason: Schema.Unknown,
+}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+export type Failure = typeof FailureRef.Type;
+
+/** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
+ *  places the widget, `"loading"` while the loading view stands in the widget's place,
+ *  the `failed` failure while the failure view stands there, `"arrived"` and each
+ *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
+ *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
+ *  one producer's landing is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
+  Schema.Struct({ failed: FailureRef }),
 ]);
 export type PresentationReport = typeof PresentationReport.Type;
 
 /** The ids of the `HoldPresentation`s holding first drawing among `reports`. */
 export const presentedHolds = (reports: readonly PresentationReport[]) =>
-  reports.flatMap((report) => (typeof report === "object" ? [report.presented] : []));
+  reports.flatMap((report) =>
+    typeof report === "object" && "presented" in report ? [report.presented] : [],
+  );
 
-/** Share provider mounted by `Seat` collecting live `"mounted"` status, the loading
- *  view's `"loading"`, and active `HoldPresentation` reports from the seated widget
- *  subtree. */
+/** The failure the failure view stands for, where one stands in the widget's place. */
+export const failureIn = (reports: readonly PresentationReport[]) =>
+  reports.find(
+    (report): report is { readonly failed: Failure } =>
+      typeof report === "object" && "failed" in report,
+  )?.failed;
+
+/** Share provider mounted by `Seat` collecting what its widget's subtree reports
+ *  (`PresentationReport`). */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
   model: Schema.Null,
@@ -178,7 +196,7 @@ export const HostMarks = Html.component({
 });
 
 /** Strict-reference schema preserving the full object of an emitted widget event. */
-const EmittedEventRef = strictRef<{ readonly _tag: string }>(
+export const EmittedEventRef = strictRef<{ readonly _tag: string }>(
   (v): v is { readonly _tag: string } =>
     typeof v === "object" &&
     v !== null &&
@@ -192,58 +210,15 @@ export class DispatchWidgetEvent extends UiCommand.Service<DispatchWidgetEvent>(
   { args: { event: EmittedEventRef } },
 ) {}
 
-const SeatedBoxEvent = UiSchema.TaggedEnum({
-  Failed: { cause: Schema.Any },
-});
-
-const SeatedBoxProps = Schema.Struct({
-  innerProps: Schema.Any,
-  quietWords: Schema.String,
-  authoredChildren: Schema.optional(SourceNodes),
-});
-
-const BoxMsg = UiSchema.TaggedEnum({
-  Retried: {},
-  Failed: { cause: Schema.Any },
-  WidgetEmitted: { event: EmittedEventRef },
-});
-
-const BoxModel = Schema.Struct({
-  attempt: Schema.Number,
-  failedProps: Schema.Any,
-  hasFailure: Schema.Boolean,
-});
-
-// Runs on the error fallback `.lf-error` element when a failed load or draw commits
-// so `SeatRoot` drops `"mounted"` and records the failure.
-export const FailedMount = Mount.make(
-  "leaf/SeatFailed",
-  { args: { cause: Schema.Any } },
-  (_node: Element, { cause }) => Effect.succeed(BoxMsg.Failed({ cause })),
-);
-
-/** Leaf's declarative `.lf-error` view, shared by load, input, runtime, and `failSoft`
- *  failures on a `Seat`. */
-export const renderFailureBox = <
-  Msg,
-  MountMsg extends Msg | Component.Noop = Component.Noop,
->(
-  h: Html.H<Msg>,
-  failure: FailureDetails,
-  mount?: Mount.Issued<MountMsg, never, Element>,
-) => {
-  // The box takes no typing where the page around it is editable.
-  const baseBox = h.div
+/** Leaf's declarative `.lf-error` view, shared by load, runtime and soft (`failSoft`)
+ *  failures on a `Seat`. It takes no typing where the page around it is editable. */
+export const renderFailureBox = <Msg>(h: Html.H<Msg>, failure: FailureDetails) =>
+  h.div
     .class("lf-error")
     .attr("data-lf-gen", "1")
     .attr("role", "alert")
-    .attr("contenteditable", "false");
-  const errorBox = mount ? baseBox.onMount(mount) : baseBox;
-  return errorBox.children(
-    failure.message,
-    failure.source ? h.pre.children(failure.source) : null,
-  );
-};
+    .attr("contenteditable", "false")
+    .children(failure.message, failure.source ? h.pre.children(failure.source) : null);
 
 // The controls HTML gives a value the user enters, which `disabled` takes out of use.
 const FIELDS = new Set(["input", "textarea", "select"]);
@@ -306,131 +281,40 @@ const fixedElement = (node: SourceElement): SourceElement => {
     : sealed({ ...node, attrs, markup, children: sealed(children) });
 };
 
-/** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
- *  load, input, or runtime failure never hides authored content. The authored children
- *  stay readable, and their links usable by pointer, keyboard and screen reader outside
- *  inert subtrees (`fixFor`); their fields and editable boxes take no input that the
- *  widget's recovery would replace. */
-export const renderFailureWithAuthored = <
-  Msg,
-  MountMsg extends Msg | Component.Noop = Component.Noop,
->(
-  h: Html.H<Msg>,
-  tag: string,
-  cause: unknown,
-  authoredChildren: readonly SourceNode[] = [],
-  mount?: Mount.Issued<MountMsg, never, Element>,
-): never => {
-  const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-  return contents(h, [
-    ...(drawSource(h, fixedSource(authoredChildren)) as unknown[]),
-    renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
-  ]);
-};
-
-const callMountedComponent = (
-  Inner: Component.Mountable.Any,
-  h: Html.H<typeof BoxMsg.Type>,
-  key: string,
-  props: unknown,
-  tag: string,
-  authoredChildren: readonly SourceNode[],
-): never => {
-  const invoke: (
-    h: Html.H<typeof BoxMsg.Type>,
-    options: {
-      key: string;
-      props: unknown;
-      onEmit: (event: { readonly _tag: string }) => typeof BoxMsg.Type;
-      fallback: (result: { cause?: unknown }) => unknown;
+/** The view that stands in a widget's place while its module failed to load or its
+ *  code threw: Leaf's `.lf-error` box beside the widget's authored children, so a
+ *  failure never hides authored content. The authored children stay readable, and their
+ *  links usable by pointer, keyboard and screen reader outside inert subtrees
+ *  (`fixFor`); their fields and editable boxes take no input that the widget's recovery
+ *  would replace. It reports the failure it shows to the seat (`WidgetPresentation`), as
+ *  the loading view reports that it stands, so the seat counts the widget failed for
+ *  exactly as long as this view stands. */
+export const SeatFailure = Html.component({
+  name: "leaf/SeatFailure",
+  props: Schema.Struct({
+    tag: Schema.String,
+    attempt: Schema.Number,
+    reason: Schema.Any,
+    children: SourceNodes,
+  }),
+  model: FailureRef,
+  message: Schema.Never,
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      report: (model) => ({ failed: model }),
     },
-  ) => never = Inner as never;
-  return invoke(h, {
-    key,
-    props,
-    onEmit: (event) => BoxMsg.WidgetEmitted({ event }),
-    fallback: (result) =>
-      renderFailureWithAuthored(
-        h,
-        tag,
-        result.cause,
-        authoredChildren,
-        FailedMount({ cause: result.cause }),
-      ),
-  });
-};
-
-/** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
- *  element) beside its optional provenance quiet span, emitting lifecycle events up to
- *  `SeatRoot`, dispatching widget events via `DispatchWidgetEvent`, and preserving
- *  authored children beside Leaf's error box if the inner component fails. Keeps `Inner`
- *  mounted while failed so its `fallback` draws the error box once (no second identical
- *  write on `<tag>`) and bumps its key only when `innerProps` changes to recover. */
-export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
-  return Html.component({
-    name: `${tag}:box`,
-    props: SeatedBoxProps,
-    model: BoxModel,
-    message: BoxMsg,
-    events: SeatedBoxEvent,
-    reads: {
-      presentation: {
-        provider: WidgetPresentation,
-        optional: true,
-        report: (model) => (model.hasFailure ? null : ("mounted" as const)),
-      },
-    },
-  }).make({
-    init: ($) => $.set({ attempt: 0, failedProps: null, hasFailure: false }),
-    update: {
-      Retried: ($) =>
-        $.set({
-          attempt: $.model.attempt + 1,
-          failedProps: null,
-          hasFailure: false,
-        }),
-      Failed: ($, { cause }) => {
-        const retry =
-          $.model.hasFailure && !Equal.equals($.model.failedProps, $.props.innerProps);
-        const attempt = retry ? $.model.attempt + 1 : $.model.attempt;
-        return $.set({
-          attempt,
-          failedProps: $.props.innerProps,
-          hasFailure: true,
-        }).emit(SeatedBoxEvent.Failed({ cause }));
-      },
-      WidgetEmitted: ($, { event }) => $.run(DispatchWidgetEvent.make({ event })),
-    },
-    view: (h, model) => {
-      const retry =
-        model.hasFailure && !Equal.equals(model.failedProps, h.props.innerProps);
-      const widgetKey = `widget:${retry ? model.attempt + 1 : model.attempt}`;
-      return contents(h, [
-        h.props.quietWords
-          ? h.span
-              .key("quiet")
-              .class("lf-ui lf-quiet")
-              .attr("data-lf-gen", "1")
-              .children(h.props.quietWords)
-          : null,
-        callMountedComponent(
-          Inner,
-          h,
-          widgetKey,
-          h.props.innerProps,
-          tag,
-          h.props.authoredChildren ?? [],
-        ),
-      ]);
-    },
-    subscriptions: ({ props, model }) => [
-      model.hasFailure && !Equal.equals(model.failedProps, props.innerProps)
-        ? Subscription.make("leaf/SeatBoxRetry", [model.attempt], () =>
-            Stream.make(BoxMsg.Retried()),
-          )
-        : null,
-    ],
-  });
-}
-
-export type SeatedBoxComponent = ReturnType<typeof wrapSeatedBox>;
+  },
+}).make({
+  init: ({ props }) =>
+    Equal.byReferenceUnsafe({ attempt: props.attempt, reason: props.reason }),
+  update: {},
+  view: (h) =>
+    contents(h, [
+      ...drawSource(h, fixedSource(h.props.children)),
+      renderFailureBox(h, {
+        message: failureMessage(h.props.tag, h.props.reason),
+        source: "",
+      }),
+    ]),
+});

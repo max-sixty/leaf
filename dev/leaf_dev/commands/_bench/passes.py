@@ -360,7 +360,9 @@ def serving(
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
     with serving_source(arms[arm].directory, source, scratch / "page", seed):
-        yield BenchPage(served_page.get())
+        bench = BenchPage(served_page.get())
+        bench.claim()
+        yield bench
 
 
 def measure_page(

@@ -2814,6 +2814,8 @@
     if (
       continuityAttached ||
       !document.body?.hasAttribute("data-lf-presented") ||
+      // A test page may stamp presentation without a runtime to import from.
+      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry ||
       typeof window.__lfCheckApi !== "function"
     )
       return;

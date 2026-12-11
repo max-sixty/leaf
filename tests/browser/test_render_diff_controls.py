@@ -985,6 +985,42 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     expect(search).to_have_value("")
 
 
+def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
+    """A tree names Enter, Space and the arrows, on its element and in the key
+    reference, only while focus stands on one of its own rows: not after focus moves
+    to another tree's row, nor on a tree the page draws itself."""
+    url = serve(
+        leaf_page(
+            "Two file lists",
+            "<h1>Two file lists</h1>"
+            '<lf-file-tree id="first" source="project" aria-label="First"></lf-file-tree>'
+            '<lf-file-tree id="second" source="project" aria-label="Second">'
+            "</lf-file-tree>"
+            '<div role="tree" aria-label="Outline">'
+            '<div role="treeitem" tabindex="0">Overview</div></div>',
+        ),
+        packages=("file-tree",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {"files": [{"path": "README.md"}, {"path": "src/main.py"}]},
+    )
+    page = open_page(browser, url)
+    first, second = page.locator("#first"), page.locator("#second")
+    first.get_by_role("treeitem", name=re.compile(r"README\.md")).click()
+    expect(first).to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
+    second.get_by_role("treeitem", name=re.compile(r"README\.md")).click()
+    expect(second).to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
+    expect(first).not_to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
+    page.get_by_role("treeitem", name="Overview").focus()
+    page.keyboard.press("?")
+    expect(page.get_by_role("option").first).to_be_visible()
+    expect(page.get_by_role("option", name="Open file or toggle folder")).to_have_count(
+        0
+    )
+
+
 def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, serve):
     """`lf-file-tree` defaults to `--lf-sans` and compact gutters so ordinary nested
     filenames fit inside a 240px sidebar pane without author overrides."""

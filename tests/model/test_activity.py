@@ -845,7 +845,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent: hosting_model.PageStart(
+        lambda directory, host, persistent, *, alongside=False: hosting_model.PageStart(
             "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
         ),
     )

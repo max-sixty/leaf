@@ -111,8 +111,8 @@ where a package answers with the browser's own call instead.
 | Whether a box is at its scroll end                                                                    | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                       |
 | The positions a box's scroll takes on each axis, and whether a write would move it                    | `lib/scroll-range.js` `scrollRange`, `scrollMoves`                                     |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                               | `dom/geometry.js` `scrolledBox`                                                        |
-| When a box's scroll ends, a glide's counted once, and whether the browser or a script moves it        | `dom/arrivals.js` `watchScrollEnds`, `holdScroll`, `browserScrolls` (_lint_)           |
-| When the page shows a script's scroll, boxes anchored to what it moved included                       | `dom/arrivals.js` `scrollDrawn`                                                        |
+| When a box's scroll ends, a glide's counted once, and whether the browser or Leaf's write moves it    | `dom/arrivals.js` `watchScrollEnds`, `holdScroll`, `browserScrolls` (_lint_)           |
+| When the page shows Leaf's own scroll write, boxes anchored to what it moved included                 | `dom/arrivals.js` `scrollDrawn`                                                        |
 | Whether the reader's input has set a box scrolling                                                    | `dom/arrivals.js` `readerScrolls`                                                      |
 | Which way the reader's input heads a box, and where it found it                                       | `dom/scrolling.js` `readerScroll`                                                      |
 | Whether the reader or layout chose a box's scroll position                                            | `dom/scrolling.js` `chosenSince`, `placeKept`                                          |
@@ -122,7 +122,7 @@ where a package answers with the browser's own call instead.
 | Whether a place is already shown, which every nearest landing asks first, and the room a landing has  | `readings/landing-scroll.js` `alreadyShown`, `landingRoom`                             |
 | Bring something into view without scrolling the page around it, or only inside one box (its `within`) | `readings/landing-scroll.js` `scrollIntoView` (_lint_)                                 |
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
-| Set a box's offset outright; a package calls the browser's `scrollTo`, heard there, with a `behavior` | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
+| Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
 | Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
 | Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/layer-stack.js`, as each popover opens or closes                                  |

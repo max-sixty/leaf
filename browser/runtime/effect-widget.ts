@@ -475,10 +475,13 @@ const ContributeMount = Mount.makeStream(
     ),
 );
 
-export const Contribute = ContributeMount as unknown as <Msg>(args: {
+// A view issues `Contribute` with its message type, which checks the keys and margin
+// it declares; a Mount that runs it with `Mount.run` needs its definition too.
+export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
   readonly keys?: DrawnKeys<Msg> | undefined;
   readonly margin?: DrawnContribution<Msg> | undefined;
-}) => Mount.Issued<Msg, never, Element>;
+}) => Mount.Issued<Msg, never, Element>) &
+  Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;
 
 /** Place in a widget's `view` (at most once per widget) to set widget-owned
  *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without

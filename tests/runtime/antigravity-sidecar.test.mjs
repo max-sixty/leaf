@@ -19,7 +19,7 @@ import {
   partitionPages,
   readSessionPages,
   resolveStateHome,
-  writeAppEndpoint,
+  writeAppPid,
 } from "../../sidecars/leaf/state.mjs";
 
 const SIDECAR_DIR = join(
@@ -32,49 +32,18 @@ function makeTempDir() {
 }
 
 describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
-  it("writes canonical antigravity-app@66.json with 0600 permissions and inferred app_data", () => {
+  it("writes canonical antigravity-app@67.json with 0600 permissions and LS pid", () => {
     const root = makeTempDir();
     try {
-      const env = {
-        XDG_STATE_HOME: join(root, "xdg"),
-        ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58802",
-        ANTIGRAVITY_CSRF_TOKEN: "secret-token",
-        ANTIGRAVITY_AGENTAPI_EXE: "/opt/agy/agentapi",
-        ANTIGRAVITY_EXECUTABLE_DATA_DIR: "/tmp/app_data/sidecar_data/leaf/leaf",
-      };
-      assert.equal(writeAppEndpoint(env, { pid: 4242 }), true);
-      const target = join(resolveStateHome(env), "antigravity-app@66.json");
+      const env = { XDG_STATE_HOME: join(root, "xdg") };
+      writeAppPid(env, { pid: 4242 });
+      const target = join(resolveStateHome(env), "antigravity-app@67.json");
       const mode = statSync(target).mode & 0o777;
       assert.equal(mode, 0o600);
       assert.deepEqual(JSON.parse(readFileSync(target, "utf-8")), {
-        format: "leaf-antigravity-app/66",
-        address: "127.0.0.1:58802",
-        token: "secret-token",
+        format: "leaf-antigravity-app/67",
         pid: 4242,
-        exe: "/opt/agy/agentapi",
-        app_data: "/tmp/app_data",
       });
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("skips publishing when LS address is missing and allows empty CSRF token", () => {
-    const root = makeTempDir();
-    try {
-      assert.equal(writeAppEndpoint({ XDG_STATE_HOME: root }, { pid: 4242 }), false);
-      assert.equal(
-        writeAppEndpoint(
-          { XDG_STATE_HOME: root, ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58802" },
-          { pid: 4242 },
-        ),
-        true,
-      );
-      const target = join(
-        resolveStateHome({ XDG_STATE_HOME: root }),
-        "antigravity-app@66.json",
-      );
-      assert.equal(JSON.parse(readFileSync(target, "utf-8")).token, "");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

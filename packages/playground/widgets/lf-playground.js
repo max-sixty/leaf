@@ -964,7 +964,9 @@ function memberOf(host             ) {
     const formAttr = control.getAttribute("form");
     return (
       belongsTo(host, control) &&
-      (formAttr === null || (ownFormId !== null && formAttr === ownFormId)) &&
+      (formAttr === null ||
+        formAttr === "" ||
+        (ownFormId !== null && formAttr === ownFormId)) &&
       !(form && host.contains(form))
     );
   };
@@ -1334,6 +1336,7 @@ const Show = Mount.makeStream(
         const restoreSubmit = () => {
           if (!wiredSubmit) return;
           setSubmitFace(wiredSubmit, false);
+          keeps(wiredSubmit, "form", null);
           keeps(wiredSubmit, "data-lf-room", null);
           keeps(wiredSubmit, ACTION, null);
         };
@@ -1359,7 +1362,10 @@ const Show = Mount.makeStream(
             if (reset) keeps(reset, ACTION, "reset");
           }
           if (submit) {
-            if (formId) keeps(submit, "form", formId);
+            // Empty `form=""` detaches the button from both `ownForm` and any ancestor
+            // `<form>`, so Enter in neither playground fields nor outer page forms
+            // implicitly clicks it.
+            keeps(submit, "form", "");
             keeps(submit, "aria-disabled", next.choosable ? null : "true");
             keeps(submit, "data-lf-room", next.submitRoom);
             setSubmitFace(submit, next.chosen);

@@ -8,7 +8,9 @@ delivery for this session, prints JSON with the keyed `url` and queue counts
 agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
 "Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,
 and lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did
-not serve.
+not serve. Both refuse a second claim while this session holds another page unless
+`--alongside` is passed (close a finished page with `leaf page close <page>` first, or
+pass `--lifetime persistent` on `server start` to serve unclaimed).
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
 every page this session holds and delivers input mid-turn or by waking an idle session.
@@ -78,14 +80,10 @@ then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch 
 
 ## Antigravity
 
-When the terminal sandbox blocks `~/.local/state/leaf` and localhost, run `leaf` through the
-`leaf` MCP server's `run` tool (outside the sandbox, carrying this conversation's identity).
-
 Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
-wake automatically in the Desktop App; sandboxed `agy` CLI sessions have no idle wakes (new
-input arrives at the user's next prompt). Each Antigravity subagent has its own conversation
-id — keep page ownership and deliveries in the parent conversation and integrate subagent
-results here.
+wake automatically in both the Desktop App and `agy` CLI. Each Antigravity subagent has its
+own conversation id — keep page ownership and deliveries in the parent conversation and
+integrate subagent results here.
 
 ## Pi
 
@@ -125,4 +123,23 @@ sandboxed command can then write every page.
 ```toml
 [sandbox_workspace_write]
 writable_roots = ["~/.local/state/leaf/pages"]
+```
+
+**Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox: true`
+on `run_command`, and Antigravity asks the user to approve each such command. To approve it
+without asking, the user can add `command(leaf)` to their allow list (`unsandboxed(leaf)` on
+enterprise accounts): under **Settings > General > Global Permissions** in the Desktop App,
+or in `~/.gemini/antigravity-cli/settings.json` for `agy` CLI. Every `leaf` command then runs
+outside the sandbox with the user's access.
+
+To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
+directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit
+every page without asking.
+
+```json
+{
+  "permissions": {
+    "allow": ["command(leaf)", "write_file(/Users/<you>/.local/state/leaf/pages)"]
+  }
+}
 ```

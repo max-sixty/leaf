@@ -5038,6 +5038,44 @@ test("the seat asks a widget's task for its outcome once", async () => {
   }
 });
 
+test("the render check's replay asks a task the replay starts for its outcome once", async () => {
+  const { replayStates, replayDrawn } =
+    await import("../../src/leaf/source/render-checks/replay.js");
+  // A thenable that starts its work each time it is asked, as a lazy one does.
+  let runs = 0;
+  const lazy = {
+    then(
+      /** @type {(value: unknown) => unknown} */ onLanded,
+      /** @type {(reason: unknown) => unknown} */ onFailed,
+    ) {
+      runs += 1;
+      return Promise.resolve().then(onLanded, onFailed);
+    },
+  };
+  // A widget no seat draws, which announces the drawing each set of its state starts.
+  const tag = `lf-plain-replay-${++tags}`;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(_state) {
+        this.dispatchEvent(new PendingTaskEvent(lazy));
+      }
+    },
+  );
+  const id = `plain-replay-${tags}`;
+  pushWidgetState({ [id]: "ship" });
+  const el = document.createElement(tag);
+  el.id = id;
+  document.body.append(el);
+  try {
+    replayStates();
+    while (!replayDrawn()) await settled();
+    assert.equal(runs, 1);
+  } finally {
+    el.remove();
+  }
+});
+
 test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
   const Held = Html.component({
     name: "HeldReuse",

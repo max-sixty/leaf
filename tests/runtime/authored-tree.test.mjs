@@ -495,25 +495,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
   }
 });
 
-test("duplicate PendingTaskEvent with the same promise does not leak a rendering hold", async () => {
-  const unseated = document.createElement("div");
-  document.body.append(unseated);
-  const { promise, resolve } = Promise.withResolvers();
-  try {
-    unseated.dispatchEvent(new PendingTaskEvent(promise));
-    unseated.dispatchEvent(new PendingTaskEvent(promise));
-    assert.equal(renderingState().preparationsSettled, false);
-    resolve();
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(renderingState().preparationsSettled, true);
-    assert.deepEqual(readApplicationPresentation().pending, []);
-  } finally {
-    unseated.remove();
-  }
-});
-
-test("a task dispatched outside a seat is asked for its outcome once", async () => {
+test("a pending task dispatched twice holds the page once, runs once and leaks no rendering hold", async () => {
   const unseated = document.createElement("div");
   document.body.append(unseated);
   // A thenable that starts its work each time it is asked, as a lazy one does.
@@ -529,10 +511,15 @@ test("a task dispatched outside a seat is asked for its outcome once", async () 
     },
   };
   try {
-    unseated.dispatchEvent(new PendingTaskEvent(lazy));
+    const event = new PendingTaskEvent(lazy);
+    unseated.dispatchEvent(event);
+    unseated.dispatchEvent(event);
+    assert.equal(renderingState().preparationsSettled, false);
     resolve();
     await whenApplicationPresented();
     await settled();
+    assert.equal(renderingState().preparationsSettled, true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
     assert.equal(runs, 1);
   } finally {
     unseated.remove();

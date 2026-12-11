@@ -160,7 +160,7 @@ import { leafServicesLayer } from "./leaf-services.js";
 
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
-// Keyed by the one native promise each `PendingTaskEvent`'s task settles through.
+// Keyed by a DOM `PendingTaskEvent`'s promise.
 
 // Where a value a seat passed came from: the binding it was read through and its
 // snapshot there.
@@ -952,10 +952,7 @@ const SeatHostMount = Mount.makeStream(
         let lastOutputs                                           = null;
         let producer                                                = null;
         const sentHistory              = new Map();
-        const tasks = new Map
-
-
-         ();
+        const tasks = new Map                                                        ();
 
         const initialNode = initial.ext.node;
         const initialId = initialNode.attrs.id ?? "";
@@ -1004,10 +1001,9 @@ const SeatHostMount = Mount.makeStream(
         // A `pending-task` holds the seat's region and the page's rendering until it
         // settles, and once the element has gone its failure is nobody's to report.
         // The seat says whether a failure fails the widget from the reading the task
-        // began on (`TaskFailed`). Leaf observes `complete` once, since a lazy thenable
-        // starts its work each time it is asked.
+        // began on (`TaskFailed`).
         const holdPendingTask = (
-          complete                      ,
+          complete                  ,
           began                 ,
         ) => {
           if (disposed || tasks.has(complete)) return;
@@ -1018,7 +1014,7 @@ const SeatHostMount = Mount.makeStream(
             tasks.get(complete)?.();
             tasks.delete(complete);
           };
-          Promise.resolve(complete).then(settle, (reason         ) => {
+          complete.then(settle, (reason         ) => {
             if (!disposed) {
               emit(SeatMsg.TaskFailed({ reason, began }));
               reportPresentationError(reason, activeHost.ownerDocument);
@@ -1779,16 +1775,13 @@ function handlePendingTask(event                  ) {
       },
     });
   }
-  // Each later `Promise.all` over the holds asks this promise, not the task, so a lazy
-  // thenable, which starts its work each time it is asked, runs once.
-  const complete = Promise.resolve(event.complete);
-  if (entry.holds.has(complete)) return;
-  entry.holds.set(complete, owner.isConnected ? holdRendering() : null);
+  if (entry.holds.has(event.complete)) return;
+  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
   const done = () => {
-    entry.holds.get(complete)?.(owner.isConnected ? "settle" : "cancel");
-    entry.holds.delete(complete);
+    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
+    entry.holds.delete(event.complete);
   };
-  complete.then(done, done);
+  event.complete.then(done, done);
   if (owner.isConnected) {
     entry.handle ??= attachApplicationPresentation(entry.regionName);
     entry.handle

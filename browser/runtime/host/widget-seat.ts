@@ -160,7 +160,7 @@ import { leafServicesLayer } from "./leaf-services.js";
 type SeatBoxPhase = "loading" | "settled" | "failed";
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 type SeatStatus = typeof SeatStatusSchema.Type;
-// Keyed by the one native promise each `PendingTaskEvent`'s task settles through.
+// Keyed by a DOM `PendingTaskEvent`'s promise.
 type HoldMap = Map<Promise<unknown>, ReturnType<typeof holdRendering> | null>;
 // Where a value a seat passed came from: the binding it was read through and its
 // snapshot there.
@@ -176,7 +176,7 @@ type SentHistory = Map<
 >;
 type LiveSeat = {
   readonly holdPendingTask: (
-    complete: PromiseLike<unknown>,
+    complete: Promise<unknown>,
     began: DerivedExternal,
   ) => void;
   readonly replay: () => Promise<void>;
@@ -190,7 +190,7 @@ const liveSeats = new WeakMap<Element, LiveSeat>();
 // each with the reading it began on.
 const earlyPendingTasks = new WeakMap<
   Element,
-  Map<PromiseLike<unknown>, DerivedExternal>
+  Map<Promise<unknown>, DerivedExternal>
 >();
 let seatRegions = 0;
 
@@ -952,10 +952,7 @@ const SeatHostMount = Mount.makeStream(
         let lastOutputs: Readonly<Record<string, unknown>> | null = null;
         let producer: ReturnType<typeof mountOutputProducer> | null = null;
         const sentHistory: SentHistory = new Map();
-        const tasks = new Map<
-          PromiseLike<unknown>,
-          ReturnType<SeatHostService["claim"]>
-        >();
+        const tasks = new Map<Promise<unknown>, ReturnType<SeatHostService["claim"]>>();
 
         const initialNode = initial.ext.node;
         const initialId = initialNode.attrs.id ?? "";
@@ -1004,10 +1001,9 @@ const SeatHostMount = Mount.makeStream(
         // A `pending-task` holds the seat's region and the page's rendering until it
         // settles, and once the element has gone its failure is nobody's to report.
         // The seat says whether a failure fails the widget from the reading the task
-        // began on (`TaskFailed`). Leaf observes `complete` once, since a lazy thenable
-        // starts its work each time it is asked.
+        // began on (`TaskFailed`).
         const holdPendingTask = (
-          complete: PromiseLike<unknown>,
+          complete: Promise<unknown>,
           began: DerivedExternal,
         ) => {
           if (disposed || tasks.has(complete)) return;
@@ -1018,7 +1014,7 @@ const SeatHostMount = Mount.makeStream(
             tasks.get(complete)?.();
             tasks.delete(complete);
           };
-          Promise.resolve(complete).then(settle, (reason: unknown) => {
+          complete.then(settle, (reason: unknown) => {
             if (!disposed) {
               emit(SeatMsg.TaskFailed({ reason, began }));
               reportPresentationError(reason, activeHost.ownerDocument);
@@ -1779,16 +1775,13 @@ function handlePendingTask(event: PendingTaskEvent) {
       },
     });
   }
-  // Each later `Promise.all` over the holds asks this promise, not the task, so a lazy
-  // thenable, which starts its work each time it is asked, runs once.
-  const complete = Promise.resolve(event.complete);
-  if (entry.holds.has(complete)) return;
-  entry.holds.set(complete, owner.isConnected ? holdRendering() : null);
+  if (entry.holds.has(event.complete)) return;
+  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
   const done = () => {
-    entry.holds.get(complete)?.(owner.isConnected ? "settle" : "cancel");
-    entry.holds.delete(complete);
+    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
+    entry.holds.delete(event.complete);
   };
-  complete.then(done, done);
+  event.complete.then(done, done);
   if (owner.isConnected) {
     entry.handle ??= attachApplicationPresentation(entry.regionName);
     entry.handle

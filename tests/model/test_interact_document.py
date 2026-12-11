@@ -722,7 +722,7 @@ def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
 )
 def test_a_page_runs_a_script_of_any_kind(page_dir, authored, at):
     """A page's scripts are its author's, classic or module, from any server; delivery
-    holds each until the runtime has read the page (`revision_delivery._deferred`)."""
+    holds each until the runtime mounts the page (`revision_delivery.wrap_source_template`)."""
     (page_dir / "index.html").write_text(PAGE.replace(at, f"{authored}{at}"))
     assert revisioning_model.activate_source(page_dir).error is None
 

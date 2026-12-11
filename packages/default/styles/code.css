@@ -299,9 +299,6 @@ lf-code lf-note code {
    has its height from the first paint and the module only stands each note under its
    line. Not reserved: the elided rows an excerpt's `lines` leaves gaps for, and the
    deeper hang a wrapped line takes from its indent. */
-lf-code[data-lf-rendered] > pre {
-  display: none !important;
-}
 @scope (html[data-lf-interactive] lf-code) {
   :scope:is(lf-code) {
     & > pre {

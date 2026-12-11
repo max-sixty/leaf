@@ -48,14 +48,11 @@
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
- * words. Until the first source's open files are drawn, the author's children stand
- * where they wrote them, so an inline patch stays readable while Pierre loads. Leaf's
- * presentation waits while open files render (`HoldPresentation`). Rows are keyed by
- * their datum coordinate, so an unchanged
- * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
- * Line conversations follow the visible reader width while source lines may scroll
- * sideways. Each source row owns its gutter control; ordinary block flow places
- * conversations and notes between rows.
+ * words. Leaf's presentation waits while open files render (`HoldPresentation`). Rows
+ * are keyed by their datum coordinate, so an unchanged line keeps its nodes, and a
+ * selection or focus in it, across a revision or expansion. Line conversations follow
+ * the visible reader width while source lines may scroll sideways. Each source row owns
+ * its gutter control; ordinary block flow places conversations and notes between rows.
  *
  * Folds. A file's fold is the browser's (root AGENTS.md): the view writes `open` as the
  * file arrives, as its source asks or as the user left it in this tab (`arrival`), and
@@ -3057,8 +3054,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
       // owns the `.lf-error` box and `data-lf-failed` / `data-lf-rendered` marks.
       body.children(files(h, props, model, derived, places))
     : !ready
-      ? // Until the files stand drawn, the author's children stand where they wrote
-        // them, after the body, while `HoldPresentation` holds Leaf's presentation.
+      ? // Keep the body mounted while `HoldPresentation` waits for the first open files.
         body
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where

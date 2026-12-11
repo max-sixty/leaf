@@ -16,8 +16,6 @@ from leaf.source.registry.contract import exhibits, leaf_idioms
 from leaf.source.registry.kernel import kernel_authored
 from leaf.source.resource_urls import ReferenceError, resource_reference
 
-UTF8_BOM = "\ufeff"
-
 # ---------- check: deterministic pre-handover lint ----------
 
 VOID_TAGS = {

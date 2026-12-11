@@ -39,8 +39,10 @@
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
    runs there in the same task, only where its id still reaches a declaration on the
-   place it was listed for; one that doesn't opens the reference again, saying so. The
-   dialog's `close` event, from that draw or from the browser, ends the opening.
+   place it was listed for; one that doesn't opens the reference again, saying so. A
+   navigation under the reference, as the browser's Back, moves the place it lists for,
+   so it closes, a rare path the user takes in at a glance. The dialog's `close` event,
+   whether the reference closed it or the browser did, ends the opening.
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
    line under the search shows it in place of the title for the row ↑↓ chooses, so the
@@ -68,6 +70,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "../../lib/words.js";
@@ -114,9 +117,14 @@ import {
   searchFieldView,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
+import {
+  contents,
+  elementRef,
+  listenEvents,
+  noop,
+  strictRef,
+} from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
-import { commandBindingsNow } from "../../dom/keyboard/control-keys.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { DeclareKeys, settleKeys, type DrawnScope } from "../../dom/keyboard/scopes.js";
 import { repaint } from "../../dom/repaint.js";
@@ -226,15 +234,17 @@ const runsFromHere = (get: AtomRead, row: Command, route: CommandRoute | null) =
   );
 
 // One way the catalog could list a command: a row of a scope the user stands in, with
-// the keys of it that work there (`keys`), out of those the preference leaves it
-// (`offered`).
+// the keys of it that work there (`keys`), whether those are every key it declares
+// (`whole`), and for a command no key of its own reaches, the presses through a door that
+// do (`door`).
 type Candidate = {
   id: string;
   row: Command;
   route: CommandRoute | null;
   sectionTitle: string;
   keys: string[];
-  offered: string[];
+  whole: boolean;
+  door: string[];
   actionable: boolean;
 };
 
@@ -270,10 +280,10 @@ function captureCatalog(get: AtomRead, quick: boolean) {
         if (actionable && reading.byId.get(id)?.row !== row) continue;
         // The keys a press of which can land on this row: its own, or its route's. A
         // contextual alias lands on the scope that carries it, which lists it there.
-        const offered = (
-          route?.binding === undefined ? declaredBindings(get, row) : [route.binding]
-        ).filter((binding) => bindingEnabledFor(binding, quick));
-        const keys = offered.filter((binding) => {
+        const own =
+          route?.binding === undefined ? declaredBindings(get, row) : [route.binding];
+        const keys = own.filter((binding) => {
+          if (!bindingEnabledFor(binding, quick)) return false;
           const landed = lands(binding);
           return actionable
             ? landed !== null && landed !== "unclaimed" && landed.id === id
@@ -282,7 +292,16 @@ function captureCatalog(get: AtomRead, quick: boolean) {
         // A row the reference can't run is listed for a key that works, or for the
         // gesture it names in place of one.
         if (!actionable && (declared.length ? !keys.length : route !== null)) continue;
-        candidates.push({ id, row, route, sectionTitle, keys, offered, actionable });
+        candidates.push({
+          id,
+          row,
+          route,
+          sectionTitle,
+          keys,
+          whole: keys.length === own.length,
+          door: declared.length ? [] : (reading.doors.get(row.id) ?? []),
+          actionable,
+        });
       }
     }
   }
@@ -324,20 +343,18 @@ function captureCatalog(get: AtomRead, quick: boolean) {
 }
 
 // What the catalog says of one listed command: its title, its keys and the words the
-// search matches. A row whose keys all work wears its own label for them, as `← →`; one
-// only some of whose keys work shows those. A command with no key of its own may still
-// be a door's destination, as `g T` opens Threads, and shows the presses that reach it
-// from here (control-keys.js, `commandBindingsNow`), none where the door's own key is
-// typed, as in a field.
+// search matches. A row all of whose keys work wears its own label for them, as `← →`;
+// one only some of whose keys work shows those. A command with no key of its own may
+// still be a door's destination, as `g T` opens Threads, and shows the presses that reach
+// it from here, none where the door's own key is typed, as in a field.
 function referenceEntry(
   get: AtomRead,
-  { id, row, route, sectionTitle, keys, offered, actionable }: Candidate,
+  { id, row, route, sectionTitle, keys, whole, door, actionable }: Candidate,
   quick: boolean,
 ): Omit<ReferenceEntry, "sectionId"> {
   const title = listedTitle(titleOf(get, route ?? row));
   const description = descriptionOf(get, route?.description ? route : row);
   const keyed = { ...row, keys };
-  const whole = keys.length === offered.length;
   const declared = allBindings(get, row).length > 0;
   const ownSteps =
     keys.length && !whole
@@ -345,7 +362,7 @@ function referenceEntry(
       : keys.length || !declared
         ? completeRowKeySteps(keyed, keys.length ? route : null, quick)
         : [];
-  const doorKeys = declared ? [] : commandBindingsNow(row.id, get).map(spell);
+  const doorKeys = door.map(spell);
   const keySteps = ownSteps.length ? ownSteps : doorKeys.map((step) => [step]);
   const steps = keySteps.map(stepText);
   const familySteps = !keys.length
@@ -513,6 +530,8 @@ const ElementRefSchema = elementRef();
 const PlacesSchema = strictRef<ReadonlyMap<string, object>>(
   (value): value is ReadonlyMap<string, object> => value instanceof Map,
 );
+// What the reference read with one quick shortcuts preference.
+const ReadingSchema = Schema.Struct({ catalog: CatalogSchema, places: PlacesSchema });
 const PlaceSchema = strictRef<object>(
   (value): value is object => typeof value === "object" && value !== null,
 );
@@ -522,9 +541,9 @@ const HeldSchema = strictRef<WorkingPlace>(
 /** One opening of the reference: the words its search starts on, a notice saying why it
  *  opened again, the place the user held before stepping into the panel, which it opens
  *  from (`held`), the control dismissal hands the user back to, where that isn't where
- *  they stood (`returnTo`), and what the reference read as it opened (`captured`): the
- *  catalogs, with quick shortcuts on and off, the place each listed command runs on
- *  (`places`, dispatch.js, `pressReading`), where the user stood (`origin`), which a
+ *  they stood (`returnTo`), and what the reference read as it opened (`captured`): with
+ *  quick shortcuts on and off, the catalog and the place each listed command runs on
+ *  (`places`, dispatch.js, `pressReading`); where the user stood (`origin`), which a
  *  picked command runs from, and whether a
  *  passage the user holds keeps the selection (`close`, which starts them on Close
  *  rather than in the search). */
@@ -536,8 +555,8 @@ const ReferenceOpeningSchema = Schema.Struct({
   returnTo: Schema.NullOr(ElementRefSchema),
   captured: Schema.NullOr(
     Schema.Struct({
-      catalogs: Schema.Struct({ on: CatalogSchema, off: CatalogSchema }),
-      places: Schema.Struct({ on: PlacesSchema, off: PlacesSchema }),
+      on: ReadingSchema,
+      off: ReadingSchema,
       origin: Schema.NullOr(ElementRefSchema),
       close: Schema.Boolean,
     }),
@@ -697,8 +716,8 @@ export const commandReferenceLayer = Layer.mergeAll(
           registry.set(referenceOpening, {
             ...current,
             captured: {
-              catalogs: { on: on.catalog, off: off.catalog },
-              places: { on: on.places, off: off.places },
+              on,
+              off,
               origin: at && at !== document.body ? at : null,
               close: Boolean(pageSelection()),
             },
@@ -937,8 +956,7 @@ const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
 // it stands, and the place each of its commands runs on.
 const shownOf = (opening: ReferenceOpening, quick: boolean) => {
   const captured = opening.captured!;
-  const side = quick ? "on" : "off";
-  return { catalog: captured.catalogs[side], places: captured.places[side] };
+  return quick ? captured.on : captured.off;
 };
 
 export const CommandReference = Html.component({
@@ -1042,9 +1060,26 @@ export const CommandReference = Html.component({
     },
     // The dialog's `close`, which the draw that closes it brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
-    Closed: ($) =>
-      $.evolve({ closing: true }).emit(CommandReferenceEvents.RequestedClose()),
+    Closed: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
   },
+  // The reference lists what works where it opened, so a navigation under it, as the
+  // browser's Back, which moves the user to another place, closes it and hands them
+  // back, rather than leave a pick to run on a place they have left. Only a replace of
+  // the entry they stand on, which Leaf makes as they read, keeps it.
+  subscriptions: () => [
+    Subscription.make("CommandReference.navigated", [], () =>
+      listenEvents<Msg>((send, signal) =>
+        window.navigation.addEventListener(
+          "navigate",
+          (event) => {
+            if (event.navigationType !== "replace")
+              send(CommandReferenceMessage.Dismissed());
+          },
+          { signal },
+        ),
+      ),
+    ),
+  ],
   view: (h, model) => {
     if (!h.props.opening.captured) return contents(h, []);
     const { catalog } = shownOf(h.props.opening, h.reads.quick);

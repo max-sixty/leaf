@@ -55,12 +55,15 @@ const off = catalogOf([entry("page.next", "Next section")]);
 // The places the catalogs' commands run on, as the register holds them.
 const page = {};
 const toolbar = {};
-const places = {
-  on: new Map([
-    ["page.next", page],
-    ["page.align", toolbar],
-  ]),
-  off: new Map([["page.next", page]]),
+const readings = {
+  on: {
+    catalog: on,
+    places: new Map([
+      ["page.next", page],
+      ["page.align", toolbar],
+    ]),
+  },
+  off: { catalog: off, places: new Map([["page.next", page]]) },
 };
 /** @param {object} [facts] @param {object} [read] */
 const opening = (facts = {}, read = {}) => ({
@@ -70,8 +73,7 @@ const opening = (facts = {}, read = {}) => ({
   held: null,
   returnTo: null,
   captured: {
-    catalogs: { on, off },
-    places,
+    ...readings,
     origin: null,
     close: false,
     ...read,

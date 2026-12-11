@@ -1241,8 +1241,8 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 
 
 def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
-    """Opening the reference asks each command whether it is available a number of
-    times that doesn't grow with how many commands stand beside it."""
+    """Opening the reference asks each command for its keys and whether it is available
+    a number of times that doesn't grow with how many commands stand beside it."""
     page = open_page(browser, serve(NOTED_PAGE))
     reference = page.locator(".lf-command-reference")
 
@@ -1258,6 +1258,7 @@ def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
               setContributedCommands(box, { title: 'Counted', rows: Array.from(
                 { length: n }, (_, k) => ({
                   id: `test.counted${n}.c${k}`, title: `Counted ${k}`,
+                  keys: () => { window.asked += 1; return []; },
                   when: () => { window.asked += 1; return true; },
                   run: () => {},
                 })) });
@@ -1297,3 +1298,100 @@ def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
     few, many = asked(8), asked(64)
     assert few > 0
     assert many <= 8 * few + 8, (few, many)
+
+
+def test_going_back_under_the_reference_closes_it(browser, serve):
+    """The reference lists what works where it opened. Going back in the browser's
+    history while it stands moves the user somewhere else, so it closes, and no pick
+    can run a command meant for the place they left."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    reference = page.locator(".lf-command-reference")
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    expect(reference).to_be_hidden()
+
+
+def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
+    """A row whose label names keys the quick shortcuts preference turns off shows the
+    keys left to it, there and on opening again."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const button = document.createElement('button');
+          button.id = 'labelled';
+          button.textContent = 'Labelled';
+          document.querySelector('main').prepend(button);
+          window.ran = [];
+          setContributedCommands(button, { title: 'Labelled', rows: [
+            { id: 'test.labelled', keys: ['z', 'F9'], label: 'z / F9',
+              title: 'Labelled act', run: () => window.ran.push('labelled') },
+          ] });
+          button.focus();
+        }"""
+    )
+    reference = page.locator(".lf-command-reference")
+    keys = reference.locator('[role=option][data-lf-command="test.labelled"] kbd')
+    page.keyboard.press("?")
+    expect(keys).to_have_text(["z / F9"])
+    page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
+    expect(keys).to_have_text(["F9"])
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    page.locator("#labelled").focus()
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference).to_be_visible()
+    expect(keys).to_have_text(["F9"])
+
+
+def test_a_door_s_keys_show_wherever_they_work_touch_or_not(browser, serve):
+    """A command reached through Go-to shows the presses that reach it wherever they
+    work, on a device with a touch screen and a keyboard as on one without."""
+    context = browser.new_context(
+        viewport={"width": 1280, "height": 800}, has_touch=True
+    )
+    page = open_page(browser, serve(NOTED_PAGE), context=context)
+    assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    threads = reference.locator(
+        '[role=option][data-lf-command="navigation.panel.threads"] kbd'
+    )
+    expect(threads).to_have_text(["g", "T"])
+
+
+def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serve):
+    """In a dialog the page opened, Escape is the browser's, which closes it; a row
+    that names that press is listed beside the commands that work there."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          const dialog = document.createElement('dialog');
+          dialog.id = 'external';
+          const button = document.createElement('button');
+          button.textContent = 'Inside';
+          dialog.append(button);
+          document.querySelector('main').append(dialog);
+          setContributedCommands(dialog, { title: 'In the external dialog', rows: [
+            { id: 'test.dismiss', keys: ['Escape'], title: 'Dismiss external dialog' },
+          ] });
+          dialog.showModal();
+          button.focus();
+        }"""
+    )
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    expect(
+        reference.locator('[role=option][data-lf-command="test.dismiss"] kbd')
+    ).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(reference).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#external")).not_to_have_attribute("open", "")

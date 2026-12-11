@@ -98,6 +98,7 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
+  declaredCommandAvailable,
   scopeAvailable,
   routedCommand,
   referencedCommandEntry,
@@ -865,15 +866,19 @@ export function executeCommand(id: string, attachment?: object) {
  *  (`"unclaimed"`). `byId` holds, for each command id, the declaration `executeCommand`
  *  runs for it here, with the place that declaration is attached to (`attachment`: the
  *  element its scope stands on, or the scope where it stands on none), which a pick
- *  hands back to run on that place alone. */
+ *  hands back to run on that place alone. `doors` holds the presses that reach a
+ *  command no key of its own reaches here, through a door whose key does. */
 export function pressReading(get: AtomRead) {
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get);
   const quick = get(quickShortcutsAtom);
-  const winners = new Map<string, Invocation | null>([
-    ["Escape", invocationNow(get, "Escape", all)],
-  ]);
+  // Each key's press: the invocation it runs, or null where a scope it reaches leaves it
+  // pending, so nothing runs; a key absent here reaches no Leaf command, and the browser
+  // has it. Escape walks its own order.
+  const winners = new Map<string, Invocation | null>();
+  const escape = matchNow(get, "Escape", all);
+  if (escape) winners.set("Escape", escape === INPUT_PENDING ? null : escape);
   const byId = new Map<string, { row: Command; attachment: object }>();
   const scopes: {
     scope: Scope;
@@ -905,13 +910,17 @@ export function pressReading(get: AtomRead) {
           entryInvocation(get, row, entry.binding, entry)
         )
           byId.set(entry.id, { row, attachment });
-      const taken = new Set<string>();
-      for (const binding of declared) {
-        if (!bindingEnabledFor(binding, quick)) continue;
-        if (nearer.takes(binding, row, scope)) taken.add(binding);
+      // The keys of this row a nearer scope claims, or, for Escape, takes first.
+      const taken = new Set(
+        pressed.filter((binding) =>
+          binding === "Escape"
+            ? !unclaimedEscape.has(scopeIdentity(scope))
+            : nearer.takes(binding, row, scope),
+        ),
+      );
+      for (const binding of pressed) {
         if (binding === "Escape" || winners.has(binding) || taken.has(binding))
           continue;
-        if (!pressed.includes(binding)) continue;
         const [entry] = commandEntries(get, row, [binding]);
         const invocation = entry && entryInvocation(get, row, binding, entry);
         if (invocation) winners.set(binding, invocation);
@@ -938,5 +947,22 @@ export function pressReading(get: AtomRead) {
     scopes.push({ scope, rows });
     nearer.past(scope);
   }
-  return { scopes, byId };
+  // The presses that reach a command behind a door from here: a page command that opens
+  // a scope (`opens`), such as Go-to's `g`, whose own key runs it here, then the
+  // command's key in the scope it opens, and so on through a door in there, as `g V l`
+  // reaches Versions' Open latest. A scope already standing is reached by its own keys.
+  const doors = new Map<string, string[]>();
+  const open = (door: Command, steps: string[]) => {
+    const opened = door.opens?.();
+    if (!opened || opened.at?.(get)) return;
+    for (const row of opened.rows) {
+      const [binding] = bindings(get, row);
+      if (binding === undefined || doors.has(row.id)) continue;
+      if (!declaredCommandAvailable(get, row)) continue;
+      doors.set(row.id, [...steps, binding]);
+      open(row, [...steps, binding]);
+    }
+  };
+  for (const [binding, won] of winners) if (won) open(won.declaredRow, [binding]);
+  return { scopes, byId, doors };
 }

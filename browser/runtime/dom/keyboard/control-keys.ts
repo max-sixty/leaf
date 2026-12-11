@@ -149,13 +149,11 @@ function pressNow(get: AtomRead, id: string): string[] | null {
 // touchscreen's.
 const bindingsNow = (get: AtomRead, id: string): readonly string[] =>
   (advertisesKeys(get) && pressNow(get, id)) || [];
-/** The bindings that would make a command's press now (`pressNow`), read through
- * `get`, for a surface that hands them on to be spelled, as a preview's `keys`
- * (annotations/preview.js) and the command reference's door to a command no key of its
- * own reaches. */
-export function commandBindingsNow(id: string, get: AtomRead = readAtom) {
+/** The bindings that would make a command's press now (`pressNow`), for a surface that
+ * hands them on to be spelled, as a preview's `keys` (annotations/preview.js). */
+export function commandBindingsNow(id: string) {
   settleKeys();
-  return bindingsNow(get, id);
+  return bindingsNow(readAtom, id);
 }
 /** Those bindings, each spelled as a key chip spells it, read through `get`: as they
  * stand for a press, a preview or a box's paint, which reads with `readAtom`, and

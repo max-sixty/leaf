@@ -1017,6 +1017,20 @@ def claim(page_dir: Path) -> dict:
     return {**result, **handoff_page(page_dir)}
 
 
+@page.command(short_help="Drop this session's claim on a page.")
+@page_argument(renew=False)
+def release(page_dir: Path) -> dict:
+    """Drop this session's claim on PAGE, leaving the page's files in place.
+
+    Works on a page this Leaf can't read, as one an earlier Leaf wrote. A
+    session server stops once no session holds its page; a persistent one keeps
+    running. Refuses while another session holds PAGE.
+    """
+    from leaf.pages.hosting import cmd_release
+
+    return cmd_release(page_dir)
+
+
 @cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a

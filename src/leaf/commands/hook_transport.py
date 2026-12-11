@@ -312,7 +312,7 @@ def read_plans(
         except FileNotFoundError:
             continue
         except PageUnreadable as refused:
-            unreadable.append(unreadable_line(page_dir, refused))
+            unreadable.append(f"{page_dir}: {refused}")
             continue
         try:
             with reading_page(), PageTransaction(page_dir) as page:
@@ -395,19 +395,9 @@ def read_plans(
         except PageUnreadable as refused:
             cause = write_refusal(page_dir)
             unreadable.append(
-                str(unready or cause) if cause else unreadable_line(page_dir, refused)
+                str(unready or cause) if cause else f"{page_dir}: {refused}"
             )
     return plans, unreadable
-
-
-def unreadable_line(page_dir: Path, refused: PageUnreadable) -> str:
-    """What the agent is told of a page this Leaf can't read, and how to go on."""
-    return (
-        f"{page_dir}: {refused}. `leaf page events {page_dir}` still prints its log. "
-        "If an earlier Leaf wrote the events this one can't read, write the page into "
-        "a new directory, restating what its log leaves open, hand over that page's "
-        "URL, and move this directory aside so the session stops holding it."
-    )
 
 
 def stop_continues(

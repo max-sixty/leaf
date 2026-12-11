@@ -78,6 +78,18 @@ Usage: leaf page claim [OPTIONS] PAGE
 Options:
   --help  Show this message and exit.
 
+## leaf page release --help
+Usage: leaf page release [OPTIONS] PAGE
+
+  Drop this session's claim on PAGE, leaving the page's files in place.
+
+  Works on a page this Leaf can't read, as one an earlier Leaf wrote. A session
+  server stops once no session holds its page; a persistent one keeps running.
+  Refuses while another session holds PAGE.
+
+Options:
+  --help  Show this message and exit.
+
 ## leaf server start --help
 Usage: leaf server start [OPTIONS] PAGE
 

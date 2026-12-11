@@ -692,6 +692,39 @@ def test_page_claim_takes_a_page_without_watching_it(page_dir, monkeypatch):
     assert not leases_model.wait_is_live(page_dir, "s7")
 
 
+def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeypatch):
+    """`leaf page release` drops this session's claim, is a no-op once unclaimed,
+    and refuses while another session holds the page."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-owner")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    record_claim(page_dir, id="s-owner")
+    assert transaction_model.owned_pages("s-owner") == [page_dir.resolve()]
+
+    released = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert released.exit_code == 0, released.output
+    assert json.loads(released.output) == {"session": "s-owner"}
+    assert transaction_model.owned_pages("s-owner") == []
+
+    again = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert again.exit_code == 0, again.output
+    assert json.loads(again.output) == {"session": None}
+
+    record_claim(page_dir, id="s-other")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-intruder")
+    refused_other = CliRunner().invoke(
+        cli_model.cli, ["page", "release", str(page_dir)]
+    )
+    assert refused_other.exit_code != 0
+    assert "s-other" in refused_other.output
+    assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
+
+    for name in harness_model.IDENTITY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    refused_bare = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
+    assert refused_bare.exit_code != 0
+    assert "s-other" in refused_bare.output
+
+
 def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     tmp_path, monkeypatch, dead_pid
 ):

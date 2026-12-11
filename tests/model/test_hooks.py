@@ -2705,6 +2705,14 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
         )
     capsys.readouterr()
 
+    released = CliRunner().invoke(cli_model.cli, ["page", "release", str(claimed)])
+    assert released.exit_code == 0, released.output
+    assert json.loads(released.output) == {"session": "s1"}
+    hooks_model.cmd_hook(
+        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    )
+    assert str(claimed) not in capsys.readouterr().out
+
 
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     claimed, tmp_path, monkeypatch, capsys

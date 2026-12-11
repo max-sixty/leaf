@@ -54,7 +54,14 @@ class PageUnreadable(Refused):
     running for the others, and the prompt hook names it to the agent."""
 
     def __init__(self, reason: str):
-        super().__init__(f"Leaf can't read the page: {reason}")
+        super().__init__(
+            f"Leaf can't read the page: {reason}. "
+            "`leaf page events <page>` still prints its log. "
+            "If an earlier Leaf wrote the events this one can't read, write the page "
+            "into a new directory, restating what its log leaves open, hand over that "
+            "page's URL, and run `leaf page release <page>` so the session stops "
+            "holding it."
+        )
 
 
 @contextmanager

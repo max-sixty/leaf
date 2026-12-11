@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from leaf.base.claims import CLAIM, claim_path, remove_claim
 from leaf.base.detached import Handshake, StartRefused, starting_detached
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
@@ -62,11 +63,13 @@ from leaf.base.server import (
 from leaf.base.service import (
     claim_is_active,
     claimant_matches,
+    held_elsewhere,
     page_claim,
     prepare_claim,
     refuse_held,
     same_claim,
 )
+from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
@@ -649,6 +652,21 @@ def cmd_claim(page_dir: Path) -> dict:
         raise Refused("only an agent session can claim a page")
     claim_for_harness(page_dir, harness)
     return {"session": harness.session}
+
+
+def cmd_release(page_dir: Path) -> dict:
+    """Remove `page_dir`'s claim unless another session holds the page, without
+    reading its log, so a page this Leaf can't read can be released. It holds the
+    serving lock and the log's lock, under which a wake rewrites the claim
+    (`PageTransaction.update_wake`)."""
+    with serving_locked(page_dir), flocked(page_dir / EVENTS_FILE):
+        if (holder := held_elsewhere(page_dir, session_harness())) is not None:
+            raise Refused(
+                f"{page_dir} is held by {holder}; only that session can release it"
+            )
+        claim = CLAIM.read(path := claim_path(page_dir))
+        remove_claim(path)
+    return {"session": claim["id"] if claim else None}
 
 
 def cmd_serve(

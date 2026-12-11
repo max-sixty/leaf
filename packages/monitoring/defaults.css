@@ -11,6 +11,12 @@ lf-metric {
 lf-metric:is([view="bar"], [view="spark"]) {
   display: block;
 }
+/* The themes align a cell to the top, which would stand a bar, shorter than a line of text,
+ * above the figures in its row. */
+th:has(> lf-metric:is([view="bar"], [view="spark"]):only-child),
+td:has(> lf-metric:is([view="bar"], [view="spark"]):only-child) {
+  vertical-align: middle;
+}
 lf-metric[view="bar"] {
   block-size: 0.375rem;
 }

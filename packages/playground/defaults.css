@@ -1,5 +1,5 @@
-/* A playground is an instrument laid out as a sidebar page's body beside its aside, or
- * with `controls="toolbar"` as a sticky full-width bar above a frameless stage. The
+/* A playground is an instrument laid out as a body beside its aside, or with
+ * `controls="toolbar"` as a sticky full-width bar above a frameless stage. The
  * author's `<aside>` holds shared controls and stands with the bar of actions that sends
  * the instruction they write; a field written in the preview stands beside the item it
  * changes. Without an aside, presets precede the full-width preview and the bar follows.

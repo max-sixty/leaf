@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from model_folds import KEPT_IN_VIEW
 from playwright.sync_api import expect
 from render_harness import (
     PREVIEW,
@@ -599,21 +600,22 @@ def test_skim_keeps_what_the_author_marks_whatever_it_is(browser, serve):
     expect(page.locator("main [hidden]")).to_have_count(0)
 
 
-def test_a_dial_in_a_sidebar_page_s_body_governs_the_body_alone(browser, serve):
-    """A dial in a sidebar page's body governs the body: Skim folds the body's blocks,
-    leaves the sidebar's contents shown, sets no ⋯ among the Layout's regions, and
-    leaves the sidebar and the body where they stood."""
+def test_a_dial_in_a_page_s_body_governs_the_body_alone(browser, serve):
+    """A dial in the body of a page that keeps an aside beside it governs the body:
+    Skim folds the body's blocks, leaves the aside's contents shown, sets no ⋯ among
+    the page's regions, and leaves the aside and the body where they stood."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Dial",
-                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>'
-                '<div class="layout-column" id="body"><h1>Report</h1>'
+                '<div id="body"><h1>Report</h1>'
                 '<p class="lf-lede">What happened.</p><lf-dial id="dial">'
                 + "".join(section(name, 3) for name in SECTIONS)
-                + "</lf-dial></div>",
-                layout="sidebar",
+                + "</lf-dial></div>"
+                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>',
+                head=KEPT_IN_VIEW,
+                layout=None,
             )
         ),
     )

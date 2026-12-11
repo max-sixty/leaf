@@ -145,8 +145,6 @@ or an obligation (it stays ordinary English for a list item or a row of a list),
 | **Frame** | A box whose size comes from outside it, such as `main`, a root tab panel, a pane or a cell of a Layout, or any box declaring `--lf-block-frame`. It sets its children's width and trims their outer margins |
 | **Text** and **surface** | How a block uses its frame's width. Text (a paragraph, list item, quote, caption, heading, or a block given the column) keeps the reading measure. Every other block is a surface and takes the width its frame allows: `wide` up to `--lf-wide`, `available` all of it |
 | **Bounded block** | A block that keeps its own height and scrolls inside it (`bound`, `data-bound`), which makes it a reading region |
-| **Sidebar page** | A content frame on `layout-sidebar`, as wide as the window up to a cap, with the body beside its `aside` when both fit |
-| **Margin sidebar** | An `aside` beside a `.layout-column` body in `.layout-sidebar`: supporting material in the left margin where both fit, stacked otherwise |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together |
 | **Page views** | Top-level panels of a view holder directly in a Layout-less `main` (`page-layout.md`, "Page views"), where a panel's child holds its own page Layout. Not a panel **view** |
 | **Full-height** | A workspace that exactly fills the window, where the window is large enough (`--lf-full-height: 1` on `main`); the web calls it a full-height or app-shell layout |
@@ -192,7 +190,7 @@ dialog**. The margin projection has its own terms:
 | Term | Identity criterion |
 |---|---|
 | **Rail** | The strip right of `main` where margin rows sit beside their targets, where there is room, without moving the column (`page-layout.md`, "The rail and the margin") |
-| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the contents map, sidebar and notes (`page-layout.md`) |
+| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the contents map and notes (`page-layout.md`) |
 | **Margin row** | One row tied to a target and aligned with it, placed in the `rail`, as a `pin`, or `withheld` (`groupFor` in `features/annotation-inventory.js` says which rows a target gets) |
 | **Pin** | A margin row drawn over the page beside its target, used where the row can't sit in the rail (`rowPlacement`; `seatRow` in `margin-placement.js` places it) |
 | **Folded pin** | A pin drawn as its options' toggle alone (`data-lf-folded`) because its full face found no room |
@@ -208,7 +206,7 @@ A row is *withheld* while no part of its target shows in its region, as inside a
 ## Contents outline
 
 `lf-toc` requests the **contents outline**, navigation built from the page's headings.
-In a document's sidebar that the page narrows to it, it shows the **contents spine**
+In a reading column with room in its start margin, it shows the **contents spine**
 instead, which spreads the headings over the document's height. Each row's **section marks** say whether its
 section holds On Me items (widget questions and anchored threads waiting on the user),
 other open threads and, while the changes view is on, changes; On Me outranks threads,

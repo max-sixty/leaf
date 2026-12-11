@@ -116,7 +116,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
     browser, serve, how
 ):
     """A reply sent by key or by Send shows its words at the transcript's end while
-    its delivery is held, in a sidebar layout's card.
+    its delivery is held, in the card of a page with no margin beside its words.
 
     The card's fitting can take room from the transcript after Send, leaving the
     scroll destination short of the transcript's moved end and hiding the reply's
@@ -130,7 +130,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
         '<section id="candidate"><h2>Candidate</h2>'
         "<p>Review this candidate and reply beside its passage.</p>"
         '<div style="height:600px"></div></section></div>',
-        layout="sidebar",
+        layout=None,
     )
     url = serve(source)
     root = panel_comment(

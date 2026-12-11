@@ -521,12 +521,12 @@ function placementBy(
 //
 // A region's move carries the destination only until it first stops riding it
 // (dom/geometry.js, `carried`), read where the glides leave it, and each region around it
-// then finds the destination carried that far. A sidebar's track standing short of
-// the line it sticks at rides the page only to that line, so `m` pressed as `d` sets
-// off, for an ask in the track, finds it in the window where `d` lands and moves the
-// page no further; read as riding the whole glide, the ask left the window above, and
-// `m` pulled the page back most of the way. A move past that first stop would scroll
-// the text beside the track, to where its own place or its holder's end carries it on:
+// then finds the destination carried that far. A sticky aside standing short of the
+// line it sticks at rides the page only to that line, so `m` pressed as `d` sets off,
+// for an ask in the aside, finds it in the window where `d` lands and moves the page no
+// further; read as riding the whole glide, the ask left the window above, and `m`
+// pulled the page back most of the way. A move past that first stop would scroll the
+// text beside the aside, to where its own place or its holder's end carries it on:
 // a side list stuck beside the item it opens would scroll the item's start away.
 function readingBandMoves(
   target               ,

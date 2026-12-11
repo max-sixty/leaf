@@ -40,7 +40,7 @@ crops cover both stills' regions.
 Beside each pair, the command reads the cascade a screenshot only shows in part: the
 computed `STYLED` properties of every element in the document and its open shadow
 trees, hidden ones included, so the corpus states read every page it composes (a
-rule that depends on a page's own Layout, such as a sidebar page's panels, reads only
+rule that depends on a page's own Layout, such as a workspace's panes, reads only
 on that page's states).
 Elements are keyed by their path of tags, ids and first two classes. A state with a
 differing property, or a subtree only one arm has, also counts as changed, and its

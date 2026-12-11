@@ -4371,7 +4371,7 @@ def test_a_margin_markers_preview_stands_its_gap_past_the_ring_of_what_it_marks(
     page = open_page(
         browser, serve(next(e for e in EXAMPLES if e.stem == "pr-walkthrough"))
     )
-    resized(page, 1200, 900)
+    resized(page, 900, 900)
     marker = page.locator(
         '[data-lf-margin-for="pr-approval-decision"] .lf-margin-entry'
     ).first

@@ -29,12 +29,3 @@ body {
   color: var(--lf-ink);
   font: var(--lf-t-4)/1.6 var(--lf-serif);
 }
-
-/* A page as wide as the window (`--lf-wide-page`, set by the sidebar Layout) sets its
- * title tighter to hold its line above panels as wide as the window. */
-@container style(--lf-wide-page: 1) {
-  h1 {
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-  }
-}

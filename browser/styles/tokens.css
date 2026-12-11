@@ -353,12 +353,6 @@
      (surfaces.css). */
   --lf-thread-pad: 6px;
   --lf-thread-frame: calc(var(--lf-thread-pad) + 1px);
-  /* A compact left column for page-level wayfinding or reference. Unlike a sidenote,
-     which annotates one block at its own height, a sidebar may remain beside the user
-     while the document moves, so the whole left edge is spoken for. Its 240px box plus
-     the ordinary 24px gutter is enough for short link labels without making a second
-     prose column; native flex wrapping decides when both columns fit (layouts.css). */
-  --lf-sidebar: 264px;
   /* The document Layouts' prose measure and outer gutter. */
   --lf-col: 720px;
   --lf-col-pad: 24px;
@@ -390,10 +384,6 @@
      prose's start edge lets a block this close to the column read as part of it.
      An `available` surface instead spans the room on both sides of the prose. */
   --lf-wide: calc(112 * 0.61 * var(--lf-code-size) + 38px);
-  /* The widest a sidebar page (layouts.css) grows.
-     Past it a board's columns and a dashboard's tiles stop gaining anything but the
-     distance between them. */
-  --lf-wide-page-max: 1600px;
   /* The chrome's line box, said once, because one control in the chrome cannot be
      told it. Chrome computes a select's inner height from its own metrics and
      refuses line-height outright — the computed value stays normal however the

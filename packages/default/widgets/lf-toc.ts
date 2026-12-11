@@ -1244,16 +1244,14 @@ export const Toc = Html.component({
       return words ? { name: words } : null;
     };
     const words = marksWords(first);
+    // The toggle carries these marks only while its outline is open (toc.css).
     function beforeFirst(this: Element) {
-      const shown =
-        this.checkVisibility() &&
-        (this.parentElement?.localName !== "details" ||
-          this.parentElement.hasAttribute("open"));
+      const shown = this.checkVisibility() && this.parentElement!.hasAttribute("open");
       return words && shown
         ? { name: "Before the first section", detail: [words] }
         : null;
     }
-    const headAttributes = {
+    const toggleAttributes = {
       "data-lf-gen": "1",
       "data-lf-said": "",
       "data-lf-toc-changed": changed(first),
@@ -1291,16 +1289,16 @@ export const Toc = Html.component({
       .children(
         h.p
           .class("lf-toc-heading lf-label")
-          .attrs(headAttributes)
-          .prop("lfPreview", beforeFirst)
-          .children("On this page", markView(first)),
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-said", "")
+          .children("On this page"),
         h.details
           .class("lf-toc-disclosure")
           .attr("open", model.open ? "" : undefined)
           .children(
             h.summary
               .class("lf-toc-toggle lf-label lf-disclosure-marker")
-              .attrs(headAttributes)
+              .attrs(toggleAttributes)
               .prop("lfPreview", beforeFirst)
               .children("On this page", markView(first))
               .onMount(

@@ -24,10 +24,11 @@ isn't there yet. A quote is the first run of its words in its block's text
 A page matters to placement only through its Layout, which sets the room around the
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
 wrapper. `bare` is a `main` with no Layout, whose words run the window's width and
-leave no room beside them. `sidebar` and `workspace` are the
-other two page Layouts (`skills/leaf/references/page-layout.md`): a body beside an
-`aside`, and a screen filling the window whose body is an `lf-pane` that scrolls on its
-own. `layout-tiles` arranges one block's children, not the page, and is left out. Each
+leave no room beside them. `grid` is a `main` with no Layout that the page's own CSS
+lays out as a body beside a sticky `aside` (`skills/leaf/references/page-layout.md`, "A
+region kept in view"). `workspace` is the other page Layout: a screen filling the window
+whose body is an `lf-pane` that scrolls on its own. `layout-tiles` arranges one block's
+children, not the page, and is left out. Each
 non-column layout repeats the `LAYOUT_SHAPES`, the shapes whose placement depends most
 on room, in the wide and narrow windows.
 
@@ -168,7 +169,7 @@ ROUTE_WORDS = {
 LAYOUTS = {
     "column": "the reading column",
     "bare": "no Layout",
-    "sidebar": "a sidebar beside the body",
+    "grid": "a body beside a sticky aside",
     "workspace": "a workspace pane",
 }
 # The cases each non-column layout repeats.
@@ -357,25 +358,40 @@ CASES += tuple(
 )
 
 
-def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str]:
-    """The classes of the page's `main`, and its body, holding `title` and `blocks`
-    as `layout` arranges them."""
+# The page's own grid for `grid`, as page-layout.md, "A region kept in view", writes it.
+GRID = """<style>
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
+  align-items: start; }
+@media (width >= 50rem) {
+  main { grid-template-columns: minmax(0, 1fr) 18rem; }
+  #checks { position: sticky; top: calc(var(--lf-top) + 1rem);
+    max-block-size: calc(100dvh - var(--lf-top) - 2rem); overflow-y: auto; }
+}
+</style>"""
+
+
+def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str, str]:
+    """The classes of the page's `main`, its body, holding `title` and `blocks` as
+    `layout` arranges them, and what its head adds."""
     match layout:
         case "column":
-            return "layout-column", title + blocks
+            return "layout-column", title + blocks, ""
         case "bare":
-            return "", title + blocks
-        case "sidebar":
+            return "", title + blocks, ""
+        case "grid":
             return (
-                "layout-sidebar",
-                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>\n'
-                f'<article id="document" class="layout-column">{title}{blocks}</article>',
+                "",
+                f'<article id="document">{title}{blocks}</article>\n'
+                '<aside id="checks"><h2>Checks</h2><ul><li>Reads match</li>'
+                "<li>Error budget held</li></ul></aside>",
+                GRID,
             )
         case "workspace":
             return (
                 "layout-workspace",
                 f'<header>{title}</header>\n<lf-pane id="notes" label="Notes">'
                 f"<div>{blocks}</div></lf-pane>",
+                "",
             )
     raise ValueError(layout)
 
@@ -417,7 +433,7 @@ def fixture(layout: str = "column") -> str:
         f"<td>{n * 3}% of traffic, with an error budget of {n % 5 + 1} minutes a week.</td></tr>\n"
         for n in range(1, 41)
     )
-    classes, body = wrapped(
+    classes, body, head = wrapped(
         layout,
         '<h1 id="title">Moving to the new cluster</h1>\n',
         f"""{before}<p id="p-short">The rollout starts on Monday.</p>
@@ -470,6 +486,7 @@ cost.</lf-option>
         "Placement fixture",
         "The page leaf-dev placement cards opens thread cards on.",
         body,
+        head=head,
         layout=classes,
     )
 

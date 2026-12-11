@@ -867,19 +867,16 @@ def test_table_of_contents_history_is_native_back_and_forward(browser, serve):
     )
 
 
-def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve):
-    """A wrapper that leaves the box tree and returns leaves the map as it found it.
+def test_the_reading_map_returns_when_the_page_shows_it_again(browser, serve):
+    """A map that leaves the box tree and returns comes back as it left.
 
-    An author whose sidebar has nothing to say on a narrow shell hides it, which is
-    what the developer gallery does; narrowing the window across that floor and back
-    removes the map's whole wrapper and puts it back. The
-    map is restored from the page's own posture, not from anything the wrapper
-    remembers, because a box that has been away answers a style query with the reading
-    it left with: asking the wrapper cost the user the spine for the rest of the
-    session — an outline of thirteen laid rows became a fifteen-pixel heading stub that
-    no settle, scroll, or further toggle brought back."""
+    An author whose contents have nothing to say on a narrow window hides them, so
+    narrowing the window across that floor and back takes the map out of the box tree
+    and puts it back. The map is restored from the page's own posture, not from
+    anything the box remembers, because a box that has been away answers a style query
+    with the reading it left with."""
     source = contents_page(
-        "hidden sidebar map",
+        "hidden map",
         """
 <style>
   @media (max-width: 1000px) { #contents { display: none; } }
@@ -898,7 +895,6 @@ def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve
     page = open_page(browser, serve(source), context=context)
     toc = page.locator("#contents")
     nav = page.get_by_role("navigation", name="On this page")
-    heading = nav.locator(".lf-toc-heading")
 
     def rows():
         return nav.locator(".lf-toc-marker").evaluate_all(
@@ -908,7 +904,6 @@ def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve
 
     map_rows = nav.locator(".lf-toc-markers")
     expect(map_rows).to_have_css("display", "block")
-    expect(heading).to_be_hidden()
     settled = toc.bounding_box()
     assert settled is not None
     laid = rows()
@@ -922,7 +917,6 @@ def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve
     resized(page, 1200, 900)
     expect(toc).to_be_visible()
     expect(map_rows).to_have_css("display", "block")
-    expect(heading).to_be_hidden()
     assert toc.bounding_box() == settled, (
         f"the map came back as {toc.bounding_box()} rather than {settled}"
     )
@@ -1077,44 +1071,6 @@ def test_the_lens_follows_the_scroll_in_every_engine(request, serve, engine):
     assert abs(stood[2] - stood[1]) < 0.5, stood
 
 
-@pytest.mark.parametrize(
-    ("layout", "holder"),
-    [
-        # A sidebar page's track, as pr-walkthrough holds its contents.
-        ("sidebar", "<section>{toc}</section>"),
-        # A column's margin sidebar holding the map beside other notes.
-        ("column", "{toc}<p>Owner: platform.</p>"),
-    ],
-)
-def test_the_current_entry_follows_the_document_from_a_sticking_track(
-    browser, serve, layout, holder
-):
-    """A track that sticks beside the body scrolls only what it holds, so the outline
-    focusing it marks the section the window shows, from the page's scroll."""
-    sections = "".join(
-        f'<section><h2 id="{name.lower()}">{name}</h2><div style="height: 1200px">'
-        "</div></section>"
-        for name in ("Prepare", "Move", "Verify")
-    )
-    source = leaf_page(
-        "contents in a sticking track",
-        "<aside>"
-        + holder.format(toc='<lf-toc id="track-contents"></lf-toc>')
-        + "</aside>"
-        + f'<div class="{"layout-column" if layout == "column" else ""}">'
-        + f"<header><h1>A migration</h1></header>{sections}</div>",
-        layout="sidebar",
-    )
-    page = open_page(browser, serve(source))
-    resized(page, 1400, 900)
-    current = page.locator("#track-contents a[aria-current='location']")
-    for name in ("Prepare", "Move"):
-        page.locator(f"#{name.lower()}").evaluate(
-            "node => node.scrollIntoView({block: 'start', behavior: 'instant'})"
-        )
-        expect(current).to_have_text(name)
-
-
 def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
     """A heading risen into the window's top half makes its section current, and one
     lower leaves the section above it current, whose words fill the window. A short
@@ -1258,7 +1214,7 @@ def test_a_route_too_long_for_its_labels_leaves_its_deepest_level_off_the_map(
     )
     assert len(toc.evaluate(LABELS_AT_MARKERS)) == 81
 
-    # In the narrowed sidebar the labels reveal as the map does, so at rest they lay
+    # In a narrower window the labels reveal as the map does, so at rest they lay
     # nothing over the document's words.
     resized(page, 1188, 600)
     page.evaluate(RELEASE_FOCUS)
@@ -1451,7 +1407,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     the rule. No mark moves a row or stands among its words."""
     page = open_page(
         clocked(browser),
-        serve(named_source("sidebar-contents")),
+        serve(named_source("contents-map")),
     )
     toc = page.locator("lf-toc")
     toggle = toc.locator(".lf-toc-toggle")
@@ -1462,10 +1418,10 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
         "Ledger": "thread",
         "Retire the old password": "on-me",
     }
-    # Each row's, the title row's, and the toggle's and the label's, which carry it.
+    # Each row's, the title row's, and the toggle's, which carries the title row's.
     page.wait_for_function(
         "(toc) => toc.querySelectorAll(':not(.lf-toc-marker)[data-lf-toc-mark]')"
-        ".length === 8",
+        ".length === 7",
         arg=toc.element_handle(),
     )
     # The title row is where the reader is, so the map fills its marker, and its thread
@@ -1541,8 +1497,8 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     expect(chrome).not_to_have_attribute("data-lf-annotations-hidden", re.compile(".*"))
     assert verify.evaluate(face) == drawn
 
-    # Where the track stacks over the body, the outline the reader opens marks the same
-    # sections in the gutter beside its rule, the changed ones on the rule.
+    # On a narrow window, the outline the reader opens marks the same sections in the
+    # gutter beside its rule, the changed ones on the rule.
     page.evaluate(RELEASE_FOCUS)
     resized(page, 700, 900)
     rendered(page)
@@ -1575,56 +1531,18 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     assert toc.evaluate(ROW_BOXES) == with_changes, "a mark moved the outline"
 
 
-def test_the_outline_beside_the_body_marks_its_introduction_on_its_label(
-    browser, serve
-):
-    """Beside the body the outline leaves the title row out, since the title stands
-    beside it, so its "On this page" label carries the marks of what stands before the
-    first section, clear of its words, and a pointer resting on it reads them."""
-    source = leaf_page(
-        "sidebar contents",
-        '<header><h1>Review</h1></header><aside id="rail">'
-        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
-        '<p id="lede">Why the review moved.</p>'
-        '<section id="s1"><h2>Inputs</h2><p id="inputs">Three teams.</p></section>'
-        '<section id="s2"><h2>Outputs</h2><p>Finance.</p></section></div>',
-        layout="sidebar",
-    )
-    comment = {"kind": "comment", "author": "user", "revision": 1, "text": "Which?"}
-    page = open_page(
-        browser,
-        serve(
-            source,
-            events=[
-                {**comment, "anchor": {"section": "lede"}},
-                {**comment, "anchor": {"section": "inputs"}},
-            ],
-        ),
-    )
-    resized(page, 1440, 900)
-    toc = page.locator("lf-toc")
-    label = toc.locator(".lf-toc-heading")
-    expect(toc.locator("summary")).to_be_hidden()
-    expect(label).to_have_attribute("data-lf-toc-mark", "thread")
-    expect(label.locator(".lf-toc-mark")).to_be_visible()
-    expect(toc.locator(".lf-toc-start")).to_be_hidden()
-    assert toc.evaluate(ROW_MARKS) == {"Inputs": "thread"}
-    assert toc.evaluate(MARKS_IN_WORDS) == []
-    assert preview_parts(label) == ["Before the first section", "1 thread"]
-
-
 def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serve):
     """On Me is a higher level than threads: an anchored thread waiting on the user
     marks its contents row with On Me's green halo and counts under waiting on me,
     dropping down to a plain blue thread mark once the user answers it."""
-    source = leaf_page(
+    source = contents_page(
         "anchored on me contents",
-        '<header><h1>Release check</h1></header><aside id="rail">'
-        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
+        # Every section starts below the window, so the reader is at the title row and
+        # each section's marker shows its mark.
+        '<h1>Release check</h1><div style="height: 1000px"></div>'
         '<section id="s-ask"><h2>Rollout</h2><p id="p-ask">Can we cut over tonight?</p></section>'
         '<section id="s-mixed"><h2>Backups</h2><p id="p-mixed">Retention is thirty days.</p></section>'
-        '<section id="s-fyi"><h2>Notes</h2><p id="p-fyi">Logs rotate hourly.</p></section></div>',
-        layout="sidebar",
+        '<section id="s-fyi"><h2>Notes</h2><p id="p-fyi">Logs rotate hourly.</p></section>',
     )
     events = [
         {
@@ -1721,14 +1639,14 @@ def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, s
     exact subsection holding their quoted paragraph in `lf-toc`, and stay on that
     subsection when answered and downgraded from On Me to ordinary threads."""
     quote = "The canary runs for twenty minutes before promotion."
-    source = leaf_page(
+    source = contents_page(
         "quoted on me contents",
-        '<header><h1>Deploy guide</h1></header><aside id="rail">'
-        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
+        # Every section starts below the window, so the reader is at the title row and
+        # each section's marker shows its mark.
+        '<h1>Deploy guide</h1><div style="height: 1000px"></div>'
         '<section id="outer"><h2>Outer</h2><p>Overview text.</p>'
         f'<section id="inner"><h3>Inner</h3><p>{quote}</p></section>'
-        "</section></div>",
-        layout="sidebar",
+        "</section>",
     )
     events = [
         {

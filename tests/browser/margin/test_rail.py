@@ -325,20 +325,21 @@ def test_a_page_that_can_grow_margin_status_reserves_its_rail_before_the_first_g
     ("main", "body", "place"),
     [
         ('<main class="layout-column">', "<body>", "rail"),
-        ('<main class="layout-sidebar">', "<body>", "pin"),
-        ('<main class="layout-sidebar">', '<body data-rail="right">', "rail"),
+        ("<main>", "<body>", "pin"),
+        ("<main>", '<body data-rail="right">', "rail"),
         ('<main class="layout-column">', '<body data-rail="none">', "pin"),
     ],
-    ids=["column", "sidebar", "sidebar-keeps-the-rail", "column-gives-it-up"],
+    ids=["column", "no-layout", "no-layout-keeps-the-rail", "column-gives-it-up"],
 )
 def test_the_page_form_decides_the_rail_and_body_can_say_otherwise(
     browser, serve, main, body, place
 ):
-    """A column page keeps a rail beside its column and a sidebar page does not: its markers
-    stand as pins on their blocks. `data-rail` on `body` turns either round: `right`
-    gives up the rail's width at the shell's right edge, and `none` keeps the margin for
-    the page's own margin content. Only `right` takes room from the page, and only above a
-    phone's width: on a phone every form's markers pin and the page keeps its width."""
+    """A column page keeps a rail beside its column and a `main` with no Layout, which
+    spans the window, does not: its markers stand as pins on their blocks. `data-rail`
+    on `body` turns either round: `right` gives up the rail's width at the shell's right
+    edge, and `none` keeps the margin for the page's own margin content. Only `right`
+    takes room from the page, and only above a phone's width: on a phone every form's
+    markers pin and the page keeps its width."""
     source = (
         leaf_page(
             "rail by form",

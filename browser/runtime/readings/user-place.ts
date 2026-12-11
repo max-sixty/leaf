@@ -5,9 +5,8 @@
    picks a node on screen before the change, the first box the scroller shows in
    document order in both Chromium and Firefox, and after the change scrolls by however
    far content above that node moved it. Leaf adds no anchoring of its own to a render,
-   and turns the browser's off only on a box that must not be its anchor, as the aside
-   before a sidebar page's body (layouts.css), or on a box while a motion slides it,
-   since Firefox anchors on where a box is drawn (dial.js, response.css). A render
+   and turns the browser's off only on a box while a motion slides it, since Firefox
+   anchors on where a box is drawn (dial.js, response.css). A render
    helps it by keeping the nodes it doesn't change, since a
    node it replaces is an anchor lost: neither engine anchors again, so whatever grew
    above moves the reader by its full height (dom/dom-children.js, `setRenderedChildren`,

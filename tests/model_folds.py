@@ -79,14 +79,27 @@ UNCLAIMED = {
 FOLDED_PAGE = Path("folded-page")
 
 # The Layouts that shape `main` (layouts.css), and None for a `main` with none.
-PAGE_LAYOUTS = ("column", "sidebar", "workspace", None)
+PAGE_LAYOUTS = ("column", "workspace", None)
+
+# The page's own grid that keeps an `aside` written after the body in view beside it,
+# as page-layout.md, "A region kept in view", writes it: a page passes it as `head`
+# to a `main` with no Layout holding the body's one box and then the `aside`.
+KEPT_IN_VIEW = """<style>
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
+  align-items: start; }
+@media (width >= 50rem) {
+  main { grid-template-columns: minmax(0, 1fr) 18rem; }
+  main > aside { position: sticky; top: calc(var(--lf-top) + 1rem);
+    max-block-size: calc(100dvh - var(--lf-top) - 2rem); overflow-y: auto; }
+}
+</style>"""
 
 
 def leaf_page(
     title: str, body: str, *, head: str = "", layout: str | None = "column"
 ) -> str:
     """A complete page carrying the presentation boundary every fixture shares. `layout`
-    names the Layout `main` takes (`sidebar` is `<main class="layout-sidebar">`): the column,
+    names the Layout `main` takes (`workspace` is `<main class="layout-workspace">`): the column,
     the Layout most pages take, unless the test says otherwise, and None for a `main`
     with no Layout at all."""
     if layout not in PAGE_LAYOUTS:

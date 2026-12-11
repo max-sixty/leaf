@@ -385,10 +385,10 @@ def trace_journey() -> dict:
     return json.loads(source.read_text())["release-journey"]
 
 
-def prose_sections(n: int, track: str = "") -> str:
+def prose_sections(n: int, contents: bool = False) -> str:
     """`n` sections of headings and paragraphs after one ask, each naming `WORD`: the
-    document grows, and the widgets don't. `track` is what a sidebar beside it holds,
-    if anything."""
+    document grows, and the widgets don't. With `contents`, the page is a reading
+    column with an `lf-toc` after its title."""
     sections = "".join(
         f'<section id="s{g}"><h2>Section {g}</h2>'
         f"<p>Some words about the {WORD} of section {g}, enough for a line or two.</p>"
@@ -396,14 +396,20 @@ def prose_sections(n: int, track: str = "") -> str:
         "</section>"
         for g in range(1, n + 1)
     )
-    return page("Prose", ONE_ASK + sections, track)
+    if contents:
+        return page(
+            "Prose",
+            '<lf-toc id="contents"></lf-toc>' + ONE_ASK + sections,
+            "layout-column",
+        )
+    return page("Prose", ONE_ASK + sections)
 
 
 def contents_sections(n: int) -> str:
-    """`prose_sections(n)` beside a track holding an `lf-toc`: a row, a marker and a
-    heading the reading position follows for each of the `n` sections, so the map's
-    fitting and the reading position grow with the outline."""
-    return prose_sections(n, track='<lf-toc id="contents"></lf-toc>')
+    """`prose_sections(n)` with an `lf-toc`: a row, a marker and a heading the reading
+    position follows for each of the `n` sections, so the map's fitting and the
+    reading position grow with the outline."""
+    return prose_sections(n, contents=True)
 
 
 def steps(count: int, name: str = "") -> str:
@@ -524,19 +530,13 @@ def table_rows(n: int) -> str:
     return page("Rows", ONE_ASK + table)
 
 
-def page(title: str, body: str, track: str = "") -> str:
-    """A page of `body` under its title, beside a sidebar's track holding `track` if
-    there is one."""
-    article = f'<article id="document"><h1>{title}</h1>{body}</article>'
-    main = (
-        f'<main class="layout-sidebar"><aside>{track}</aside>'
-        f'<div class="layout-column">{article}</div></main>'
-        if track
-        else f"<main>{article}</main>"
-    )
+def page(title: str, body: str, layout: str = "") -> str:
+    """A page of `body` under its title, in a `main` carrying `layout`'s classes."""
+    main = f'<main class="{layout}">' if layout else "<main>"
     return (
         f'<!doctype html><html lang="en"><head><title>{title}</title></head><body>'
-        f"{main}</body></html>"
+        f'{main}<article id="document"><h1>{title}</h1>{body}</article></main>'
+        "</body></html>"
     )
 
 

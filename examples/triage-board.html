@@ -6,9 +6,36 @@
       name="description"
       content="Order the v2.4 release defects on a board, and keep the migration that would apply account credits twice ahead of the cosmetic work."
     />
+    <style>
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--lf-sp-4) var(--lf-sp-5);
+        align-items: start;
+        padding: var(--lf-page-pad-start) clamp(1rem, 4vw, 3rem);
+        --lf-measure: var(--lf-col);
+      }
+      main > * {
+        margin-block: 0;
+      }
+      main > header {
+        grid-column: 1 / -1;
+      }
+      @media (width >= 50rem) {
+        main {
+          grid-template-columns: minmax(0, 1fr) 20rem;
+        }
+        #triage-status {
+          position: sticky;
+          top: calc(var(--lf-top) + var(--lf-sp-4));
+          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+          overflow-y: auto;
+        }
+      }
+    </style>
   </head>
   <body>
-    <main class="layout-sidebar">
+    <main>
       <header>
         <hgroup>
           <p>triage · v2.4 release · cut Thursday</p>

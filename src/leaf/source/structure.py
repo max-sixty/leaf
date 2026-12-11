@@ -1055,7 +1055,7 @@ def shown_children(parent) -> list:
     ]
 
 
-PAGE_LAYOUTS = frozenset({"column", "sidebar", "workspace"})
+PAGE_LAYOUTS = frozenset({"column", "workspace"})
 
 
 def layout_names(box) -> list[str]:
@@ -1069,12 +1069,12 @@ def layout_names(box) -> list[str]:
 
 
 def page_layout_names(box) -> list[str]:
-    """The page Layout names (`column`, `sidebar`, `workspace`) a box carries."""
+    """The page Layout names (`column`, `workspace`) a box carries."""
     return [name for name in layout_names(box) if name in PAGE_LAYOUTS]
 
 
 def has_page_layout(box) -> bool:
-    """Whether `box` carries a page Layout class (`column`, `sidebar`, `workspace`)."""
+    """Whether `box` carries a page Layout class (`column`, `workspace`)."""
     return bool(page_layout_names(box))
 
 

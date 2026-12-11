@@ -18,8 +18,8 @@
    * rules key on the root's `data-lf-layout` (revision_delivery.py), since the body is
    * styled before the parser reaches `main`. Every page Layout sets the text measure
    * (`--lf-measure`, read by base.css), so prose stays readable in wide panes and tabs
-   * without narrowing wide exhibits. The column and sidebar page are documents: they also
-   * allocate each block's declared room (`data-lf-space`, gated by `--lf-allocates-space`
+   * without narrowing wide exhibits. The column is a document: it also allocates each
+   * block's declared room (`data-lf-space`, gated by `--lf-allocates-space`
    * below). A workspace ignores `data-lf-space` so wide blocks fill their region.
    * A document ends at its last line, as a web page does. So where the window shows
    * that line, a block that shrinks, such as a closing disclosure, moves what stands
@@ -28,12 +28,7 @@
    * it to rise to the window's head, as an editor's does, which held those blocks
    * still but left most of a window blank below every page.
    */
-  html:is(
-      [data-lf-layout~="column"],
-      [data-lf-layout~="sidebar"],
-      [data-lf-layout~="workspace"]
-    )
-    body {
+  html:is([data-lf-layout~="column"], [data-lf-layout~="workspace"]) body {
     margin: 0;
   }
   /* Firefox lacks the `stretch` base.css fills the body with; with no margin, 100% is
@@ -41,7 +36,6 @@
   @media screen {
     html[data-lf-live]:is(
         [data-lf-layout~="column"],
-        [data-lf-layout~="sidebar"],
         [data-lf-layout~="workspace"]
       ):not([data-lf-sample-block])
       body {
@@ -156,9 +150,8 @@
    * properties that don't inherit, so each unit resolves there: the shell's `cqi`, and,
    * for a standalone column, a page's `--lf-col` or `--lf-col-pad` stated in `ch` or
    * `em`, in the column's font. `--lf-room-length` is the column's slot for that length:
-   * the shell less the column's gutters for a centred column, and the room beside a
-   * sidebar (below), of which `--lf-room-before` stands before the prose. The column
-   * states each side's room from them in `--lf-free-*`,
+   * the shell less the column's gutters. The column states each side's room from it in
+   * `--lf-free-*`,
    * registered `*`, as an expression of lengths and a percentage that each reader
    * resolves against its own containing block. Registered `<length-percentage>`, a
    * room mixing a length with a percentage counted as changed on every restyle of the
@@ -176,27 +169,12 @@
     inherits: false;
     initial-value: 0px;
   }
-  @property --lf-room-before {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
   @property --lf-free-start {
     syntax: "*";
     inherits: true;
     initial-value: 0px;
   }
   @property --lf-free-end {
-    syntax: "*";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --lf-free-left {
-    syntax: "*";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --lf-free-right {
     syntax: "*";
     inherits: true;
     initial-value: 0px;
@@ -225,8 +203,6 @@
   :not(.layout-column, [data-lf-flow]) > * {
     --lf-free-start: 0px;
     --lf-free-end: 0px;
-    --lf-free-left: 0px;
-    --lf-free-right: 0px;
   }
   .layout-column {
     max-inline-size: var(--lf-col);
@@ -264,26 +240,6 @@
    * section a page's own script adds later
    * carries no mark, so it is no flow, and neither is any element in a thread's
    * message, whose room is the panel's. */
-  /* The column also states each side's room by the side it lies on, and a flow takes
-   * its start and end from those in its own direction, so a flow written the other way
-   * from its column, as a right-to-left question on a left-to-right page, grows toward
-   * the side that has the room. */
-  .layout-column:dir(ltr) {
-    --lf-free-left: var(--lf-free-start);
-    --lf-free-right: var(--lf-free-end);
-  }
-  .layout-column:dir(rtl) {
-    --lf-free-left: var(--lf-free-end);
-    --lf-free-right: var(--lf-free-start);
-  }
-  [data-lf-flow]:dir(ltr) {
-    --lf-free-start: var(--lf-free-left);
-    --lf-free-end: var(--lf-free-right);
-  }
-  [data-lf-flow]:dir(rtl) {
-    --lf-free-start: var(--lf-free-right);
-    --lf-free-end: var(--lf-free-left);
-  }
   /* A flow's box holds the blocks breaking out of it (its reach, below), so a flow that
    * otherwise keeps a measure, as a callout does, gives it up for one. */
   [data-lf-reach] {
@@ -306,9 +262,8 @@
     }
   }
   /* Breakouts. A `wide` block keeps the prose's start edge and grows into the room
-   * after it, to --lf-wide at most; an `available` one takes the room on both sides, as a
-   * sidebar Layout standing in the column's flow does, such as a tab's view. A block
-   * that states its width this way overrides the width a box of its own would take (a
+   * after it, to --lf-wide at most; an `available` one takes the room on both sides. A
+   * block that states its width this way overrides the width a box of its own would take (a
    * table, an iframe). One that reaches before the prose starts there by a negative
    * start margin, so its box in flow is where it is drawn. A relative offset or a
    * translate would leave its place in flow past the window, which Firefox counts into
@@ -342,19 +297,16 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        > [data-lf-space="available"],
-        > .layout-sidebar {
+        > [data-lf-space="available"] {
           position: relative;
           inline-size: calc(100% + var(--lf-free-start) + var(--lf-free-end));
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        &:dir(ltr) > [data-lf-space="available"],
-        &:dir(ltr) > .layout-sidebar {
+        &:dir(ltr) > [data-lf-space="available"] {
           margin-left: calc(-1 * var(--lf-free-start));
         }
-        &:dir(rtl) > [data-lf-space="available"],
-        &:dir(rtl) > .layout-sidebar {
+        &:dir(rtl) > [data-lf-space="available"] {
           margin-right: calc(-1 * var(--lf-free-start));
         }
         > table[data-lf-space] {
@@ -411,182 +363,6 @@
       --lf-breakout: 0;
     }
   }
-  /* A sidebar and its body are authored siblings laid out on a CSS Grid once the
-   * sidebar's own content box fits both, stacking full-width in source order below that
-   * width. Beside the body, `<aside>` sticks and scrolls directly, matching
-   * `lf-tabs[list="side"]` (tabs.css). A board or dashboard sidebar gives `<aside>` a
-   * bounded track; a document sidebar holding a `.layout-column` uses a three-track grid
-   * so `<aside>` holds its `--lf-aside` width at the edge while the prose centres when
-   * space permits. */
-  .layout-sidebar {
-    box-sizing: border-box;
-    inline-size: 100%;
-    padding-inline: clamp(var(--lf-col-pad), 4cqi, 64px);
-    padding-block: var(--lf-page-pad-start) var(--lf-page-pad-end);
-    --lf-measure: var(--lf-col);
-    --lf-allocates-space: 1;
-    --lf-wide-page: 1;
-    --lf-holds-edge: 1;
-    --lf-aside: clamp(19rem, 25%, 22rem);
-    --lf-sidebar-column: 0;
-    --lf-sidebar-aside: 0;
-    max-inline-size: var(--lf-wide-page-max);
-    margin-inline: auto;
-    display: grid;
-    grid-template-columns: minmax(0, var(--lf-aside)) minmax(0, 1fr);
-    gap: var(--lf-sp-4);
-    container-type: inline-size;
-  }
-  /* Either grid below opens only around a direct `<aside>`: without one, the body
-   * spans the row as it does when stacked. */
-  .layout-sidebar:has(> aside) {
-    --lf-sidebar-aside: 1;
-  }
-  .layout-sidebar:has(
-    > :not(header, footer, aside, style, script, template, [hidden]) ~ aside
-  ) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--lf-aside));
-  }
-  /* A document beside its route spans the window on a three-track grid whose outer
-   * `1fr` tracks equalize whenever `(100cqi - --lf-col) / 2` exceeds the aside plus its
-   * gap, keeping the reading column centred in the window and leaving the opposite
-   * margin free for thread cards and breakouts. Column gap is zero because the outer
-   * tracks absorb the breathing room, including the gap beside `<aside>`. */
-  .layout-sidebar:has(> .layout-column) {
-    padding-inline: var(--lf-col-pad);
-    max-inline-size: none;
-    --lf-aside: calc(var(--lf-sidebar) - var(--lf-sp-4));
-    --lf-sidebar-column: 1;
-    gap: var(--lf-sp-4) 0;
-    grid-template-columns:
-      minmax(min(100%, var(--lf-aside) + var(--lf-sp-4)), 1fr)
-      minmax(0, var(--lf-col))
-      minmax(0, 1fr);
-  }
-  .layout-sidebar:has(> .layout-column ~ aside) {
-    grid-template-columns:
-      minmax(0, 1fr)
-      minmax(0, var(--lf-col))
-      minmax(min(100%, var(--lf-aside) + var(--lf-sp-4)), 1fr);
-  }
-  .layout-sidebar > * {
-    margin-block: 0;
-    grid-column: 1 / -1;
-  }
-  .layout-sidebar > :not(footer) {
-    --lf-frame-start: 1;
-  }
-  .layout-sidebar > :not(header) {
-    --lf-frame-end: 1;
-  }
-  .layout-sidebar > aside {
-    container-type: inline-size;
-    --lf-block-frame: trim;
-    box-sizing: border-box;
-    scroll-padding: var(--lf-focus-region-room);
-  }
-  /* Scroll anchoring passes over a sticky aside automatically; when an aside before
-   * the body does not stick (short window or outer scroller), keep document scroll
-   * anchoring off it so growth above the window leaves the body still. Sticky rules
-   * restore `auto` so the aside's own scroller keeps anchoring. */
-  .layout-sidebar
-    > aside:where(.layout-sidebar > *):has(~ :where(:not(header, footer, aside))) {
-    overflow-anchor: none;
-  }
-  .layout-sidebar > .layout-column {
-    inline-size: 100%;
-    padding: 0;
-    --lf-wide-page: 0;
-    --lf-room-length: 100cqi;
-    --lf-free-start: max(0px, (var(--lf-room-length) - 100%) / 2);
-    --lf-free-end: var(--lf-free-start);
-  }
-  /* Board/dashboard sidebar: open the two-column grid once `.layout-sidebar`'s content
-   * box fits both tracks (50rem = 19rem min aside + 1.5rem gap + 29.5rem body). Keep
-   * `--lf-track-beside` on `<aside>` alone so descendants in the body or header do not
-   * read it. */
-  @container (width >= 50rem) and (not style(--lf-sidebar-column: 1)) and style(--lf-sidebar-aside: 1) {
-    .layout-sidebar > :not(header, footer) {
-      grid-column: auto;
-    }
-    .layout-sidebar > aside {
-      --lf-track-beside: 1;
-    }
-    .layout-sidebar:has(> footer) > aside {
-      grid-row: span 2;
-    }
-    .layout-sidebar:has(> footer) > footer {
-      grid-column: auto;
-    }
-  }
-  /* Column sidebar: open the three-track grid once `.layout-sidebar`'s content box fits
-   * the default aside, gap and reading column (61.5rem = 240px + 24px + 720px; container
-   * queries cannot read custom properties, so this threshold holds for the default
-   * `--lf-sidebar` and `--lf-col` tokens). `<aside>` keeps its `--lf-aside` width at its
-   * edge so extra room opens between it and the centred prose for breakouts. */
-  @container (width >= 61.5rem) and style(--lf-sidebar-aside: 1) {
-    .layout-sidebar:has(> .layout-column) > aside {
-      grid-column: 1;
-      justify-self: start;
-      inline-size: min(100%, var(--lf-aside));
-      --lf-track-beside: 1;
-    }
-    .layout-sidebar:has(> .layout-column ~ aside) > aside {
-      grid-column: 3;
-      justify-self: end;
-    }
-    .layout-sidebar:has(> .layout-column):has(> footer) > aside {
-      grid-row: span 2;
-    }
-    .layout-sidebar:has(> .layout-column):has(> footer) > footer {
-      grid-column: 2;
-    }
-    .layout-sidebar:has(> .layout-column) > .layout-column {
-      grid-column: 2;
-      --lf-room-length: max(
-        0px,
-        100cqi - var(--lf-col) - var(--lf-aside) - var(--lf-sp-4)
-      );
-      --lf-room-before: max(
-        0px,
-        (100cqi - var(--lf-col)) / 2 - var(--lf-aside) - var(--lf-sp-4)
-      );
-      --lf-free-start: var(--lf-room-before);
-      --lf-free-end: calc(var(--lf-room-length) - var(--lf-room-before));
-    }
-    .layout-sidebar:has(> .layout-column ~ aside) > .layout-column {
-      --lf-free-start: calc(var(--lf-room-length) - var(--lf-room-before));
-      --lf-free-end: var(--lf-room-before);
-    }
-  }
-  @media screen and (height >= 30rem) {
-    .layout-sidebar {
-      --lf-top-outer: var(--lf-top);
-    }
-    @container ((width >= 61.5rem) or ((width >= 50rem) and (not style(--lf-sidebar-column: 1)))) and (not style(--lf-track-scroll-behavior: flow)) {
-      .layout-sidebar > aside {
-        position: sticky;
-        align-self: start;
-        top: calc(var(--lf-top-outer) + var(--lf-sp-4));
-        --lf-top: 0px;
-        --lf-top-covered: 0px;
-        --lf-landing-room: 0px;
-        --lf-head-inset: initial;
-        --lf-track-scroll-behavior: flow;
-        overflow-y: auto;
-        overflow-anchor: auto;
-        --lf-holds-height: 1;
-        max-block-size: max(0px, 100dvh - var(--lf-top-outer) - 2 * var(--lf-sp-4));
-        padding: var(--lf-focus-region-room);
-        /* Sticking keeps the aside's margin box inside its grid container, and its
-         * focus room hangs past its edges. Its end hangs through the sidebar's end
-         * padding so the aside stays put to the page end rather than rising with
-         * that padding. */
-        margin-block: calc(-1 * var(--lf-focus-region-room))
-          calc(-1 * max(var(--lf-focus-region-room), var(--lf-page-pad-end)));
-      }
-    }
-  }
   /* Tiles: equal cells, as many to a row as fit at 9rem, each row's cells one height.
    * How a row wraps is the page's to judge (page-checkpoints.md). */
   .layout-tiles {
@@ -604,7 +380,8 @@
    * definite height to fill. Where the workspace's shell is too narrow or the window too
    * short, the workspace flows and the page scrolls. A workspace is a screen for pages that act like a dashboard or a TUI,
    * and a pane that runs past its region is trimmed or split by its author
-   * (page-layout.md, "A workspace"); a long read beside a panel is a sidebar page.
+   * (page-layout.md, "A workspace"); a long read beside a panel scrolls as a page
+   * (page-layout.md, "A region kept in view").
    * Rejected: the main region flowing with the root while the other regions
    * stick, which kept native page scrolling at the cost of reworking full-height
    * widgets, footers, margin lanes and phone stacking.

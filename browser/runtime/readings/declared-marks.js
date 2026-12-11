@@ -37,7 +37,7 @@ const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-const PAGE_LAYOUTS = new Set(["column", "sidebar", "workspace"]);
+const PAGE_LAYOUTS = new Set(["column", "workspace"]);
 
 const namedText = (node                          , root         )         => {
   if (typeof node === "string") return node;
@@ -176,14 +176,10 @@ export function computeDeclaredMarks(
       for (const child of childElements) {
         const childMarks = result.get(child);
         if (!childMarks) continue;
-        if (layoutNames(child.attrs.class).includes("sidebar")) {
-          found.add("available");
-        } else {
-          const space = childMarks[KERNEL_MARKS.space.attribute];
-          if (space === "wide" || space === "available") found.add(space);
-          else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
-            found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach] );
-        }
+        const space = childMarks[KERNEL_MARKS.space.attribute];
+        if (space === "wide" || space === "available") found.add(space);
+        else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
+          found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach] );
       }
       if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
       else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
@@ -199,14 +195,6 @@ export function computeDeclaredMarks(
       if (panes.length > 0)
         painted[PAGE_PAINT_ATTRIBUTE.panes] =
           panes.length === relevant.length ? "only" : "some";
-      // Sidebar asides as Layout reading regions.
-      if (layoutNames(node.attrs.class).includes("sidebar")) {
-        for (const child of childElements) {
-          if (child.tag === "aside") {
-            result.get(child) [PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
-          }
-        }
-      }
     }
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);

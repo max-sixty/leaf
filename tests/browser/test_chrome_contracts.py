@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 
 import pytest
 from interact_support import append_carried_log_record
+from model_folds import KEPT_IN_VIEW
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -1357,22 +1358,18 @@ def test_words_in_a_threaded_page_element_stay_selectable_beside_threads(
     expect(page.locator("#lf-composer-quote")).to_contain_text(selected)
 
 
-# A wide page of a body and its side track: a long body beside a short side track, which
-# a surface standing over the page must leave where its Layout put it.
+# A wide page of a body and its side track: a long body beside a short track the page
+# keeps in view, which a surface standing over the page must leave where the page put it.
 WIDE_PAGE = leaf_page(
     "wide page",
-    """
-<header><h1 id="t">Wide page</h1></header>
-<div id="body">{paras}</div>
-<aside id="side">
-  <section id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section>
-</aside>
-""",
-    layout="sidebar",
-).format(
-    paras="\n".join(
+    '<div id="body"><h1 id="t">Wide page</h1>'
+    + "".join(
         f"<p id='p{i}'>Paragraph {i}. " + "Filler. " * 40 + "</p>" for i in range(40)
     )
+    + '</div><aside id="side">'
+    '<section id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section></aside>',
+    head=KEPT_IN_VIEW,
+    layout=None,
 )
 
 
@@ -1406,7 +1403,7 @@ def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
 ):
     """Opening Threads or On Me in the panel never moves the page: each view stands over
     it, so the reading column keeps its place, its width and its wrapping, a wide page's
-    side track stays where its Layout put it, and the document neither grows nor
+    side track stays where the page put it, and the document neither grows nor
     scrolls under it."""
     surface, html = SURFACE_PAGES[case]
     page = open_page(browser, serve(html(), comments=2))

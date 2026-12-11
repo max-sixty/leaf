@@ -361,28 +361,24 @@ PINNED_IN_BOX = """async (id) => {
 
 def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve):
     """A diff's file header pins at the top of its declared scroll box, whether a
-    page rule, an inline style, `overflow: hidden`, or a column's sticky
-    sidebar each start `--lf-top` again, where each pinned the header the root's slot
-    below the box's top. The root keeps its slot though a page rule makes it scroll,
-    and a page's sticky box keeps the slot it met though another rule makes it scroll,
-    so both still stop at the slot's foot. No chrome stands at the window's head, so
-    the root's slot is the top safe-area inset, which the page stands in for here as a
-    notched phone would give it."""
+    page rule, an inline style or `overflow: hidden` each start `--lf-top` again, where
+    each pinned the header the root's slot below the box's top. The root keeps its slot
+    though a page rule makes it scroll, and a page's sticky box keeps the slot it met
+    though another rule makes it scroll, so both still stop at the slot's foot. No
+    chrome stands at the window's head, so the root's slot is the top safe-area inset,
+    which the page stands in for here as a notched phone would give it."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Scrolling boxes",
-                f'<aside id="side">{long_diff("in-side")}</aside>'
-                f'<div class="layout-column"><h1>Scrolling boxes</h1><div id="box" class="lf-scroll">{long_diff("in-box")}</div>'
+                f'<h1>Scrolling boxes</h1><div id="box" class="lf-scroll">{long_diff("in-box")}</div>'
                 '<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">'
                 f"{long_diff('in-inline')}</div>"
                 '<div id="hidden" class="lf-scroll" style="max-height: 320px; overflow: hidden">'
                 f"{long_diff('in-hidden')}</div>"
                 '<div id="panel" class="tall"><p>Panel.</p></div>'
-                + "<p>Filler.</p>" * 60
-                + "</div>",
-                layout="sidebar",
+                + ("<p>Filler.</p>" * 60),
                 head="<style>:root:root { --lf-safe-top: 40px; }"
                 "html { overflow-y: scroll; }"
                 "#box, .tall { max-height: 320px; overflow: auto; }"
@@ -391,9 +387,8 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
         ),
     )
     resized(page, 1600, 1000)
-    expect(page.locator("#side")).to_have_css("position", "sticky")
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 4"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
     )
     read = page.evaluate(
         f"""async () => {{
@@ -402,15 +397,14 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
             box: await pinned('box'),
             inline: await pinned('inline'),
             hidden: await pinned('hidden'),
-            side: await pinned('side'),
             panel: getComputedStyle(document.querySelector('#panel')).top,
             root: getComputedStyle(document.documentElement).getPropertyValue('--lf-top'),
         }};
     }}"""
     )
-    for box in ("box", "inline", "hidden", "side"):
+    for box in ("box", "inline", "hidden"):
         assert read[box]["scrolled"] == 400, read
-    for box in ("box", "hidden", "side"):
+    for box in ("box", "hidden"):
         assert read[box]["gap"] == pytest.approx(0, abs=1.5), read
     # Scrolling code must not show above its pinned name in a padded Reading block.
     assert read["inline"]["scrollportGap"] == pytest.approx(0, abs=1.5), read

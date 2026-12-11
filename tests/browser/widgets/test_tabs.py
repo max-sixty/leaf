@@ -560,10 +560,11 @@ def test_back_to_a_fragment_the_page_has_hidden_since_lands_on_it(
 
 
 def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
-    """Page tabs are sections of one page: on a sidebar page the header, the strip and
-    the open panel share main's left edge and the panel takes main's width."""
+    """Page tabs are sections of one page: on a page whose `main` takes no Layout the
+    header, the strip and the open panel share main's left edge and the panel takes
+    main's width."""
     source = ROOT_TABS_PAGE.read_text().replace(
-        '<main class="layout-column">', '<main class="layout-sidebar">', 1
+        '<main class="layout-column">', "<main>", 1
     )
     page = open_page(browser, serve(source))
     resized(page, 1440, 900)
@@ -718,7 +719,7 @@ def test_a_workspace_page_tab_gives_its_only_block_its_box_before_upgrade(
     )
 
 
-@pytest.mark.parametrize("layout", ["column", "sidebar", "workspace"])
+@pytest.mark.parametrize("layout", ["column", "workspace"])
 def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
     browser, serve, layout
 ):
@@ -747,9 +748,6 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
         '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs>'
         "</section>"
     )
-    # A sidebar's reading body owns the document's flow, including its tabs.
-    if layout == "sidebar":
-        content = f'<div class="layout-column">{content}</div>'
     source = leaf_page(
         "Evidence in page tabs",
         content,
@@ -1998,15 +1996,14 @@ def test_back_to_another_view_with_a_thread_returns_to_both(browser, serve):
     assert page.evaluate("scrollY") == pytest.approx(3000, abs=2)
 
 
-def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
+def test_authored_page_tabs_share_the_column_s_prose_beside_boxed_tabs(
     browser, serve, subtests
 ):
     """A flow tab set shares the document's prose, and a boxed neighbor keeps its own width
     and face."""
     source = leaf_page(
         "Authored tab flow",
-        "<aside><p>Reading route</p></aside>"
-        '<div class="layout-column"><p id="reading">The document prose track.</p>'
+        '<p id="reading">The document prose track.</p>'
         '<section><lf-tabs id="flow" flow="page">'
         '<lf-tab id="flow-first" label="First">'
         '<section><p id="first-prose">First reading.</p></section>'
@@ -2017,8 +2014,7 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
         "</lf-tab></lf-tabs></section>"
         '<section><lf-tabs id="boxed"><lf-tab id="boxed-first" label="Boxed first">'
         '<p>Boxed reading.</p></lf-tab><lf-tab id="boxed-second" label="Boxed second">'
-        "<p>Other boxed reading.</p></lf-tab></lf-tabs></section></div>",
-        layout="sidebar",
+        "<p>Other boxed reading.</p></lf-tab></lf-tabs></section>",
     )
     page = open_page(browser, serve(source))
     flow, boxed = page.locator("#flow"), page.locator("#boxed")

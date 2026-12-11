@@ -482,7 +482,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     assert ruled["line"] == pytest.approx(ruled["selected"], abs=0.5), ruled
 
 
-@pytest.mark.parametrize("layout", ["column", "sidebar", "workspace"])
+@pytest.mark.parametrize("layout", ["column", "workspace"])
 def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
     browser, serve, layout
 ):
@@ -508,23 +508,15 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs>'
         "</section>"
     )
-    # A sidebar page with no aside holds one flow: the page's own CSS gives each block
-    # the row.
-    head = (
-        "<style>.layout-sidebar > * { flex-basis: 100%; }</style>"
-        if layout == "sidebar"
-        else ""
-    )
     parts = leaf_page(
         "Evidence in a view",
         '<header><h1>Evidence</h1></header><lf-tabs id="parts" list="side">'
         f'<lf-tab id="compare-tab" label="Compare"><div id="compare" class="layout-{layout}">'
         f'{content}</div></lf-tab><lf-tab id="notes" label="Notes"><div class="layout-column">'
         "<p>Notes.</p></div></lf-tab></lf-tabs>",
-        head=head,
         layout=None,
     )
-    alone = leaf_page("Evidence on a page", content, head=head, layout=layout)
+    alone = leaf_page("Evidence on a page", content, layout=layout)
     measure = """() => {
       const box = document.getElementById('compare') ?? document.querySelector('main');
       const shell = box.parentElement;

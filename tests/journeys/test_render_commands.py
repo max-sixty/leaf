@@ -26,6 +26,7 @@ from interact_support import (
     state_json,
 )
 from model.test_user_views import report as user_view_report
+from model_folds import KEPT_IN_VIEW
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -125,8 +126,9 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
 ):
     """A clean `page check --render` saves screens and names them: the page top to
     bottom at the desktop viewport and on a phone, and one screen at each width where
-    the page's own arrangement is at its tightest before it changes. A sidebar page with
-    four tiles in its body changes twice there: its tiles wrap before its track stacks.
+    the page's own arrangement is at its tightest before it changes. A page keeping an
+    aside beside a body that holds four tiles, under a header across both, changes
+    twice there: its tiles wrap before its grid stacks.
     Each open obligation, a suggestion as much as a question, gets the window `m` brings it
     into, as the user working the page meets it, including those `m` reaches past a
     page widget move handed back to the user, which is a stop of its own and no obligation."""
@@ -135,7 +137,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     )
     serve(
         leaf_page(
-            "a sidebar page",
+            "a page with an aside",
             "<header><h1>Rollout</h1></header>"
             "<div id='body'><lf-group id='ship-ask' label='Ship now?'><h2 id='ship-ask-h'>Ship now?</h2>"
             "<lf-options id='ship'><lf-option id='ship-now'>Now</lf-option>"
@@ -153,7 +155,8 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             + "<p id='note'>Keep this line.<lf-suggestion id='sug'><lf-old>"
             "Drop this one.</lf-old></lf-suggestion></p>"
             + "</div><aside id='checks'><p>Checks beside the body.</p></aside>",
-            layout="sidebar",
+            head=f"{KEPT_IN_VIEW}<style>main > header {{ grid-column: 1 / -1; }}</style>",
+            layout=None,
         )
     )
     # The first obligation is answered, and the host gave up on picking the answer up, which

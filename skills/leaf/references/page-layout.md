@@ -5,11 +5,10 @@
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
 Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
 
-| Class              | The page                                                      |
-| ------------------ | ------------------------------------------------------------- |
-| `layout-column`    | the reading column, with wide blocks breaking out of it       |
-| `layout-sidebar`   | a body beside its sticky `aside`, with a `header` across both |
-| `layout-workspace` | a screen filling the window: `header`, one body, `footer`     |
+| Class              | The page                                                  |
+| ------------------ | --------------------------------------------------------- |
+| `layout-column`    | the reading column, with wide blocks breaking out of it   |
+| `layout-workspace` | a screen filling the window: `header`, one body, `footer` |
 
 One arranges a block's children:
 
@@ -23,9 +22,7 @@ Layout's `header` and `footer` inside `main`. A workspace's `main` still fills t
 window, so anything beside it scrolls the page.
 
 On a column page, boards, diagrams, and diffs declare their own width, and any other
-block can break out with `data-width` ("Bounds and widths"). On a sidebar page, each
-region fills its track (or keeps the column when the body is a `layout-column`) while
-prose, callouts, and option lists keep the reading measure.
+block can break out with `data-width` ("Bounds and widths").
 
 A workspace fills the window and ignores `data-width`: prose, callouts, and stacked option
 lists keep the reading measure (`--lf-measure`) while tables, charts, diffs, screenshots,
@@ -62,9 +59,8 @@ under `main`, and put each view's Layout class on a child inside its view:
 
 Put the page's title and lede in `<header>` (one full-width row pinned over the views on
 desktop) directly before the view set. Use the default top bar when a view itself holds a
-side rail or sidebar, and `list="side"` when the views form a status rail showing
-`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading
-(and column views their own contents outline).
+region beside its body, and `list="side"` when the views form a status rail showing
+`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading.
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open any tab with a `<template>` holding that markup. The list
@@ -121,37 +117,47 @@ the column's width plus twice the note's room, it stands in the column instead:
 Where sidenotes fill the margin, set `data-rail="none"` on `body` ("The rail and the
 margin") so comment markers sit on their passages instead.
 
-## A sidebar page
+## A region kept in view
 
-Use `<main class="layout-sidebar">` when the reader works through one region while
-keeping another in view. The sidebar `<aside>` and body are authored siblings; `<aside>`
-sticks and scrolls directly beside the body on wide screens:
+To keep a short region in view beside the body while the reader scrolls the body, such
+as a checklist beside a log or a status rail beside a board, lay `main` out as a grid of
+the two and make the region sticky. The page scrolls as a whole, so `main` takes no
+Layout:
 
 ```html
-<main class="layout-sidebar">
-  <aside id="route">
-    <lf-toc id="contents"></lf-toc>
-  </aside>
-  <article id="evidence" class="layout-column">
+<main>
+  <article>
     <h1>…</h1>
-    <p>…</p>
-    <!-- document and supporting evidence -->
+    <!-- the log -->
   </article>
+  <aside id="checks"><!-- the checklist --></aside>
 </main>
 ```
 
-Use a `layout-column` body for a reading document with wider exhibits beside an
-always-open sidebar column; for a margin contents spine instead, omit the sidebar
-(`page-authoring.md`, "Contents navigation"). For a board or dashboard, the body can be
-an ordinary `div` with the page's own layout; a `header` on the outer Layout spans both
-regions, and a direct `footer` sits under the body beside `<aside>`.
+```css
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+@media (width >= 50rem) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+  #checks {
+    position: sticky;
+    top: calc(var(--lf-top) + 1rem);
+    max-block-size: calc(100dvh - var(--lf-top) - 2rem);
+    overflow-y: auto;
+  }
+}
+```
 
-The regions stack in source order on narrow windows: place `<aside>` before the body when
-it should read first on narrow screens, and after it otherwise. Beside a board or dashboard
-body, `<aside>` stays compact (`19rem` to `22rem`) and the body fills the rest; beside a
-`layout-column`, the prose stands where a column page's would when the window has room,
-with `<aside>` at the edge. Beside the body, `<aside>` sticks and scrolls when tall;
-stacked, it flows whole with the page.
+`--lf-top` is the height of the headers stuck at the window's top, so the region stops
+below them, and its height bound lets a reader in a short window scroll it to its end.
+Below 50rem the grid keeps one column: the regions stack in source order and the region
+scrolls with the page, so write it first where a phone reader should meet it first.
 
 ## A workspace
 
@@ -220,7 +226,7 @@ the reader's place across revisions. `data-bound="start"` opens at the top, and
 `data-bound="end"` follows the newest entry while at the end; set its height with
 `max-block-size` or `--lf-bound` (default `28rem`).
 
-`data-width` widens a block on column and sidebar pages, overriding its widget default;
+`data-width` widens a block on a column page, overriding its widget default;
 put it on the block itself (`table`, `lf-code`, playground) without copying its widths or
 inline margins in CSS (use `margin-block` for vertical spacing on `available` blocks):
 
@@ -237,9 +243,11 @@ A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 
-`data-rail="right"` on `body` gives a sidebar page a rail, and `data-rail="none"` gives a
-column page's right margin to the page's own content. A workspace has no rail; comments
-there show as pins on their blocks.
+On a page whose content reaches the window's right edge, such as one laying out `main`
+with its own grid, `data-rail="right"` on `body` narrows the page to keep a rail for
+comment markers at that edge. `data-rail="none"` gives a column page's right margin to
+the page's own content. A workspace has no rail; comments there show as pins on their
+blocks.
 
 ## Page-owned annotations
 

@@ -1539,11 +1539,6 @@ _TEXT = {
         ' `flow="page"` whose first tab holds the regions, and give the material a tab'
         ' of its own (page-layout.md, "A workspace")'
     ),
-    "sidebar-without-aside": lambda at, v: (
-        f"{_line(at, v)}: carries `layout-sidebar` with no direct `<aside>` child;"
-        " `.layout-sidebar` lays out and sticks a direct `<aside>` beside the body"
-        ' (page-layout.md, "A sidebar page")'
-    ),
     "unnamed-group": lambda at, v: (
         f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
         ' its name in label="…"'

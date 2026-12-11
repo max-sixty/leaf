@@ -1977,18 +1977,18 @@ const renames = (record                ) =>
 // nodes may read any of them, so the version moves with them. `type` is among the
 // attributes because it decides whether a control takes a `<label>`'s name (`labels`).
 const pageVersion = version(catchUpReading);
-// Whether a record changes a widget's data items: one of an item's marks, or an item
-// coming or going, as itself or among what came or went.
+// A widget's data items change where one of an item's marks does, or where an item
+// comes or goes, as itself or among what came or went, the declared shadow stages
+// there included (`holdsDatum`).
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
-const holdsDatum = (node      ) =>
-  isElement(node) && (node.matches(DATUM) || node.querySelector(DATUM) !== null);
-const changesData = (record                ) =>
-  record.type === "attributes"
-    ? DATA_ATTRIBUTES.includes(record.attributeName ?? "")
-    : record.type === "childList" &&
-      (some(record.addedNodes, holdsDatum) || some(record.removedNodes, holdsDatum));
+const holdsDatum = (node         ) =>
+  node.matches(DATUM) ||
+  node.querySelector(DATUM) !== null ||
+  liveStages().some(
+    (stage) => node.contains(stage.host) && stage.querySelector(DATUM) !== null,
+  );
 // Which reading of the page's data items stands, moved as the watcher hears one change
-// (`changesData`), in the light tree or a declared shadow stage.
+// (`hear`), in the light tree or a declared shadow stage.
 const dataVersion = version(drainReading);
 /** Says that the reading being made (state/kept.js) is derived from widgets' data items:
  *  their keys, identities, labels and the values they came from. It is kept until an
@@ -2034,11 +2034,21 @@ function hear(records                           ) {
   let renaming = false;
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
-  // Where a widget's data items changed (`changesData`).
+  // Where a widget's data items changed, and the elements that came or went with
+  // where they did, which may hold some (`holdsDatum`).
   const data = new Set      ();
+  const cameOrWent = new Map               ();
   for (const record of records) {
     const { target } = record;
-    if (changesData(record)) data.add(isShadowRoot(target) ? target.host : target);
+    const at = isShadowRoot(target) ? target.host : target;
+    if (
+      record.type === "attributes" &&
+      DATA_ATTRIBUTES.includes(record.attributeName ?? "")
+    )
+      data.add(at);
+    if (record.type === "childList")
+      for (const node of [...record.addedNodes, ...record.removedNodes])
+        if (isElement(node)) cameOrWent.set(node, at);
     if (renames(record) && !leafSurface(target)) renaming = true;
     if (
       renames(record) &&
@@ -2101,6 +2111,11 @@ function hear(records                           ) {
         walk(declaredRoot(node) ?? node, (text) => written.add(text));
   }
   markSlots(arrived);
+  // Looked under from the highest of them, so a batch of nodes put one inside another
+  // costs what it holds rather than its square.
+  const within = overOneOf(new Set(cameOrWent.keys()), (node) => node.parentNode);
+  for (const [node, at] of cameOrWent)
+    if (!data.has(at) && !within(node) && holdsDatum(node)) data.add(at);
   for (const batch of [addedIds, removedIds]) {
     if (!batch.size) continue;
     const covered = overOneOf(batch, (at) => {

@@ -896,6 +896,8 @@ export function expansionForLine(
 
 
 
+
+
 /** Where a file's rows were drawn from: the texts' origins, and the file's place among
  *  a manifest's files, which the rows' datums name with them. */
 
@@ -1249,6 +1251,12 @@ const DiffModel = Schema.Struct({
 
 
 export const DiffMessage = UiSchema.TaggedEnum({
+  // The rows of a file's current parse now show `from` (`showedFile`).
+  ShowedFile: {
+    path: Schema.String,
+    fileKey: Schema.String,
+    from: strictRef((value)                     => isObject(value)),
+  },
   Searched: { query: Schema.String, hold: Schema.String },
   PressedSearchKey: {},
   PressedClearFilter: {},
@@ -2582,7 +2590,7 @@ function fileEntry(h   , props           ) {
                   path,
                   opener,
                   // Rows of an earlier parse, which stand while the current one draws,
-                  // name the reading and the file place they were drawn from.
+                  // name the reading and the file place they were last shown with.
                   (!current && rendering.drawnFrom) || {
                     before,
                     after,
@@ -2834,6 +2842,23 @@ const FileProps = Schema.Struct({
 // view, and one that changes them, as a thread on one of its lines does, runs that view
 // alone: it asks for every row, so the rows nothing changed come from its cache. A press
 // in the entry is the diff's own message, which it hands up.
+/** A file whose rows stand for its current parse under another reading or manifest
+ *  place than they name tells the diff the ones they now show, which the rows keep
+ *  once a later parse of the file replaces theirs and they stand while it draws. */
+function showedFile(props           ) {
+  const { rendering, before, after } = props;
+  if (!props.current || !rendering) return undefined;
+  const place = props.manifest ? props.index : null;
+  const was = rendering.drawnFrom;
+  return was?.before === before && was.after === after && was.place === place
+    ? undefined
+    : DiffMessage.ShowedFile({
+        path: props.source.path,
+        fileKey: rendering.fileKey,
+        from: { before, after, place },
+      });
+}
+
 export const DiffFile = Html.component({
   name: "DiffFile",
   props: FileProps,
@@ -2842,6 +2867,7 @@ export const DiffFile = Html.component({
   events: DiffMessage,
 }).make({
   init: () => null,
+  onPropsChange: showedFile,
   update: ($, message) => $.emit(message),
   view: (h) => fileEntry(h, h.props),
 });
@@ -3423,6 +3449,17 @@ export const Diff = Html.component({
       return $.evolve({
         threadExpanded: { ...$.model.threadExpanded, [path]: merged },
       });
+    },
+    ShowedFile: ($, { path, fileKey, from }) => {
+      const drawn = $.model.rendered[path];
+      return drawn?.fileKey === fileKey
+        ? $.evolve({
+            rendered: (rendered) => ({
+              ...rendered,
+              [path]: { ...drawn, drawnFrom: from },
+            }),
+          })
+        : $;
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),

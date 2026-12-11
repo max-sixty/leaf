@@ -31,7 +31,6 @@ import {
   MarginLayout,
   PageNavigation,
   ThreadActions,
-  WidgetProjection,
 
 
 
@@ -1123,7 +1122,6 @@ function createApplication({
           : Promise.resolve(false);
       },
     }),
-    Layer.succeed(WidgetProjection, { invalidateDom }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );
 

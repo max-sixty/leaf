@@ -46,9 +46,10 @@
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere
    on the page once its words are gone. A different source makes the placement
-   outdated. A key the widget draws twice names neither copy, so a comment on it
-   detaches rather than guessing, and the widget fails softly naming the key; its other
-   items stay data. A selection running from one datum into a later one the widget drew
+   outdated. A key the widget draws twice fails it softly, naming the key, and names
+   neither copy unless the rows' identities tell them apart, so a comment on it
+   detaches rather than guessing; its other items stay data. A row with an empty key
+   names no datum, so a comment on it keeps only its section and words. A selection running from one datum into a later one the widget drew
    from the same value, as a drag across lines of a diff does, names the datum it ends
    in as `datum`, beside which a widget that seats threads by its data seats the thread,
    and the one it starts in as `from`. Its `prefix` is read from the first datum's words

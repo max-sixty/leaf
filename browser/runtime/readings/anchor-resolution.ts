@@ -162,9 +162,11 @@ const drawnData = keptEach((source: Element) => {
   return { byKey, byIdentity };
 });
 
-/** Why the data `source` draws can't each anchor a comment to one datum, as placement
- *  groups them: a key or an identity it draws twice, or an empty one; null where they
- *  can (records/projection/data.js says what Leaf does with it). */
+/** What is wrong with the data `source` draws, as placement groups it: a key or an
+ *  identity it draws twice, or an empty one; null where nothing is
+ *  (records/projection/data.js says what Leaf does with it). Rows that share a key but
+ *  bear distinct identities are still distinct datums, each a comment stays on
+ *  (`anchorForDatum`). */
 export function dataRefusal(source: Element) {
   const who = `<${source.localName} id=${source.id}>`;
   const { byKey, byIdentity } = drawnData(source);
@@ -525,9 +527,10 @@ const addressableAimTarget = (addressable: Element): AimTarget => ({
 // The one coordinate minted from a projected datum. Pointer aim, passage capture, and
 // widget-local comment affordances all pass through this function so source provenance
 // cannot disappear merely because the gesture began in generated UI rather than text.
-// A datum its widget draws twice, by key or by identity, names neither copy, so a
-// comment on it keeps its words and stands detached from the start, as a selection in
-// it does.
+// A datum whose key its widget draws twice names neither copy unless the rows'
+// identities tell them apart, so a comment on it keeps its words and stands detached
+// from the start, as a selection in it does. An empty key is no coordinate at all, so a
+// comment on its row keeps only its section and words.
 const anchorForDatum = (
   datum: Element,
   fields: { quote?: string; from?: string } = {},
@@ -547,9 +550,11 @@ const anchorForDatum = (
     ...(source && sourceRevision ? { source, source_revision: sourceRevision } : {}),
     ...(identity ? { identity } : {}),
   };
-  if (currentDatums(owner, key, identity).length <= 1) return anchor;
+  if (key && currentDatums(owner, key, identity).length <= 1) return anchor;
   const quote = anchor.quote ?? pageText(datum).raw.trim();
-  return quote ? { ...anchor, quote, detached: true } : { section };
+  return quote
+    ? { ...(key ? anchor : { section }), quote, detached: true }
+    : { section };
 };
 
 // Whether a widget drew two datums from one value: the same widget, source and

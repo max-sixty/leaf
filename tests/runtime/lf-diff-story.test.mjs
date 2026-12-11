@@ -779,3 +779,61 @@ test("a diff rebound to the same text from another source names the new source",
     host.remove();
   }
 });
+
+// A file's rows keep the reading they were last shown with. A capture that leaves a
+// file's text as it was shows the same rows under the new reading, which the file
+// tells the diff (`ShowedFile`); a later capture that changes the file names that
+// reading still while the new parse draws, not the one the rows were first drawn under.
+test("a file's rows keep the reading they were last shown with while a later parse draws", () => {
+  const origin = (/** @type {string} */ revision) =>
+    Object.freeze({ source: "review", contract: "patch-manifest", revision });
+  const file = {
+    source: { path: "b.txt" },
+    index: 1,
+    error: null,
+    openAtFirst: true,
+    filtered: false,
+    opener: true,
+    manifest: true,
+    runStart: true,
+    runEnd: true,
+    seats: "",
+    lineNotes: "",
+    footNotes: "",
+    before: null,
+  };
+  // The rows of b.txt as the first capture drew them.
+  const drawnFirst = {
+    ...drawn([1], null),
+    fileKey: "b.txt",
+    drawnFrom: { before: null, after: origin("r1"), place: 1 },
+  };
+  // The revision the row's datum names, as the file's component draws it.
+  const named = (/** @type {object} */ props) =>
+    keyed(
+      DiffFile.view(null, props, undefined, undefined, undefined, undefined, {
+        lazy: undefined,
+      }),
+      "row:a:1",
+    )?.children[1].attrs["data-lf-source-revision"];
+  story((s) => {
+    s.send(DiffMessage.RenderedFile({ path: "b.txt", rendering: drawnFirst }));
+    const first = {
+      ...file,
+      rendering: drawnFirst,
+      after: origin("r1"),
+      current: true,
+    };
+    // The second capture changes a.txt alone: b.txt's rows stand for its parse still,
+    // now under the second reading, which the file tells the diff.
+    const second = { ...first, after: origin("r2") };
+    assert.equal(named(second), "r2");
+    s.send(DiffFile.onPropsChange(second, first));
+    const rendering = s.model.rendered["b.txt"];
+    // The third changes b.txt too, whose new rows are still drawing.
+    assert.equal(
+      named({ ...file, rendering, after: origin("r3"), current: false }),
+      "r2",
+    );
+  });
+});

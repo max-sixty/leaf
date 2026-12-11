@@ -379,8 +379,9 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
 
 // A comment on a whole datum its widget draws twice names neither copy, so it keeps the
 // datum's words and stands detached from the start, as a selection in it does; a datum
-// whose own identity tells its copies apart keeps its place.
-test("a comment on a whole datum drawn twice stands detached, and one an identity tells apart does not", () => {
+// whose own identity tells its copies apart keeps its place, and a row with an empty
+// key names no datum at all.
+test("a comment on a whole datum drawn twice or with no key stands detached, and one an identity tells apart does not", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -409,6 +410,13 @@ test("a comment on a whole datum drawn twice stands detached, and one an identit
     source: "rows",
     source_revision: "0123456789abcdef",
     identity: "first",
+  });
+  // An empty key is no coordinate, so a comment on its row keeps its words alone.
+  mark(third, datumMarks("", origin));
+  assert.deepEqual(datumAimTarget(third)?.anchor, {
+    section: "twice",
+    quote: "Third",
+    detached: true,
   });
   document.body.replaceChildren();
 });
@@ -466,6 +474,36 @@ test("a widget drawing in a shadow stage has its data found as it changes", () =
     ["a", "b"].map((key) => projectedDatum(widget, key)),
     [null, root.querySelector("p")],
   );
+  document.body.replaceChildren();
+});
+
+// A widget may swap one populated shadow stage for another. The rows inside the stage
+// that leaves are no longer the widget's data, and those inside the one that arrives
+// are, in the task that swapped them too.
+test("rows in a shadow stage a widget swaps in replace those in the stage it swaps out", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+    "lf-stage": { shadow: true },
+  });
+  document.body.innerHTML =
+    '<main><lf-marked id="swapped" source="rows"></lf-marked></main>';
+  const widget = document.querySelector("#swapped");
+  // A stage showing row `a` of `revision`.
+  const staged = (revision) => {
+    const host = document.createElement("lf-stage");
+    const row = document.createElement("p");
+    row.textContent = `Row a at ${revision}`;
+    mark(row, datumMarks("a", { source: "rows", contract: "rows", revision }));
+    shadowStage(host, [row]);
+    return host;
+  };
+  // Both stages are filled before the widget reads its data.
+  const [first, second] = [staged("r1"), staged("r2")];
+  widget.append(first);
+  const revision = () => projectedDatum(widget, "a")?.dataset.lfSourceRevision;
+  assert.equal(revision(), "r1");
+  first.replaceWith(second);
+  assert.equal(revision(), "r2");
   document.body.replaceChildren();
 });
 

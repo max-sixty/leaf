@@ -2640,11 +2640,11 @@ function draw(
       .ref(CanvasRef.at(image.id))
       .class("lf-trace-canvas lf-ring-overlay")
       .attrs({
-        ...(standing && frameMarks ? frameMarks.attrs : {}),
         tabindex: "0",
         role: "group",
         "aria-label":
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+        ...(standing && frameMarks ? frameMarks.attrs : {}),
       });
     const keyed =
       standing && !quoted

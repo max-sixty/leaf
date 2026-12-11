@@ -233,12 +233,10 @@ export default defineWidget('lf-test-surface', TestSurface);
           } else if (phase === 'moved') {
             const main = document.querySelector('main');
             for (const [, outlet] of widget.savedOutlets) main.append(outlet);
-            const { getService, WidgetProjection } = await window.__lfCheckApi();
-            await getService(WidgetProjection).invalidateDom();
+            await (await window.__lfCheckApi()).presentDocument();
           } else if (phase === 'detached') {
             for (const [, outlet] of widget.savedOutlets) outlet.remove();
-            const { getService, WidgetProjection } = await window.__lfCheckApi();
-            await getService(WidgetProjection).invalidateDom();
+            await (await window.__lfCheckApi()).presentDocument();
           }
         }""",
         failure,

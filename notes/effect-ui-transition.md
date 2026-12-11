@@ -455,15 +455,16 @@ change no module in common.
       and the component that decides what is visible keeps the reading whole. A widget
       draws each datum's provenance where it draws the datum, in the same `.attrs()` as
       its key (`datumMarks`, `records/projection/data.ts`), and an imperative writer
-      applies the same marks as it commits its nodes; a key drawn twice detaches both
-      copies and leaves the other rows their provenance (#9237). Readers find a widget's
-      datums in the page (`drawnData`), read again once the page's reader hears one
-      change (`readsData`), until item 4's readings take that index and DOM
-      invalidation. A comment on a datum
-      is outdated only when the value at its place changed, not when its source moved
-      on, which keeps a comment exact across polls of other keys and across a reload. The mechanism is open: a digest per
-      place that the server also computes, or placement that compares the value at the
-      path; this item's builder chooses, with the cost of each. Leaf's services that act
+      applies the same marks as it commits its nodes; a key drawn twice on rows no
+      identity tells apart detaches both copies and leaves the other rows their
+      provenance (#9237). Readers find a widget's datums in the page (`drawnData`),
+      read again once the page's reader hears one change (`readsData`), until item
+      4's readings take that index and DOM invalidation. A comment on a datum is
+      outdated only when the value at its place changed, not when its source moved on,
+      which keeps a comment exact across polls of other keys and across a reload. The
+      mechanism is open: a digest per place that the server also computes, or
+      placement that compares the value at the path; this item's builder chooses, with
+      the cost of each. Leaf's services that act
       on a drawn target find the caller's exact drawing from the seat's identity and
       drawing rather than from the widget's element: a comment on the whole widget, a
       reference scoped to a message drawn twice, and an obligation opened from the

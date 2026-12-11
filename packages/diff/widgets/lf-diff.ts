@@ -212,12 +212,10 @@ type SourceFile =
   | { path: string; file: ParsedFile; fileKey: string; serial: number }
   | { path: string; error: unknown };
 type ParsedSource = Extract<SourceFile, { file: ParsedFile }>;
-/** A source's files, or the error that refused the whole source, and where the texts
- *  they were parsed from came from. */
-type Records = (
+/** A source's files, or the error that refused the whole source. */
+type Records =
   | { files: readonly SourceFile[] }
-  | { error: unknown; text: string | null }
-) & { origins: Origins };
+  | { error: unknown; text: string | null };
 
 /** Two texts of one file, `before` and `after` as bound, which the widget compares. */
 type Comparison = { before: DataTextDocument; after: DataTextDocument };
@@ -338,24 +336,31 @@ type Origins = {
   readonly after: DataOrigin | null;
 };
 
-/** The source the props hold: two compared texts while both stand, else `value`, and
- *  where its texts came from. */
+/** The source the props hold: two compared texts while both stand, else `value`. */
 function sourceOf({ value, beforeText, afterText }: SourceProps) {
   if (beforeText?.value != null && afterText?.value != null)
     return {
       key: afterText.value,
       before: beforeText.value,
       source: { before: beforeText.value, after: afterText.value },
-      origins: { before: beforeText.origin, after: afterText.origin },
     };
   return value?.value == null
     ? null
-    : {
-        key: value.value,
-        before: undefined,
-        source: value.value,
-        origins: { before: null, after: value.origin },
-      };
+    : { key: value.value, before: undefined, source: value.value };
+}
+
+/** Whether the props hold a manifest of files, whose datums name each file's place. */
+function isManifest(props: SourceProps) {
+  const held = sourceOf(props);
+  return held !== null && held.before === undefined && isObject(held.source);
+}
+
+/** Where the texts the props hold came from now, read from their readings, which a
+ *  parse of the same text read through another source leaves as they are. */
+function originsOf({ value, beforeText, afterText }: SourceProps): Origins {
+  return beforeText?.value != null && afterText?.value != null
+    ? { before: beforeText.origin, after: afterText.origin }
+    : { before: null, after: value?.origin ?? null };
 }
 
 /** The files of the source the props hold, or null while there is none. */
@@ -367,13 +372,9 @@ function recordsOf(props: SourceProps): Records | null {
   if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
   let records: Records;
   try {
-    records = { files: sourceFiles(held.source), origins: held.origins };
+    records = { files: sourceFiles(held.source) };
   } catch (error) {
-    records = {
-      error,
-      text: typeof held.source === "string" ? held.source : null,
-      origins: held.origins,
-    };
+    records = { error, text: typeof held.source === "string" ? held.source : null };
   }
   if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
     const oldest = parses.keys().next().value;
@@ -892,9 +893,12 @@ type Rendering = {
   readonly expandedKey: string;
   readonly digits: number;
   readonly rows: readonly Row[];
-  /** Where the texts its rows show came from (`renderOne`). */
-  readonly origins?: Origins;
+  /** The reading its rows were drawn from (`renderOne`). */
+  readonly drawnFrom?: DrawnFrom;
 };
+/** Where a file's rows were drawn from: the texts' origins, and the file's place among
+ *  a manifest's files, which the rows' datums name with them. */
+type DrawnFrom = Origins & { readonly place: number | null };
 
 const OPTIONS: Readonly<DiffHunksRendererOptions> = Object.freeze({
   diffStyle: "unified",
@@ -1130,9 +1134,10 @@ async function renderFile(
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const RenderingSchema = strictRef((value): value is Rendering => isObject(value));
-// Origins compared as themselves: a source's parse keeps one (`recordsOf`).
-const OriginsSchema = strictRef((value): value is Origins => isObject(value));
-const NO_ORIGINS: Origins = Object.freeze({ before: null, after: null });
+// An origin compared as itself: a reading keeps one (`InputReading`).
+const OriginRef = Schema.NullOr(
+  strictRef((value): value is DataOrigin => isObject(value)),
+);
 // An authored note's address, its `SourceElement`, and its index in `props.children`.
 const Note = Schema.Struct({
   place: Schema.Number,
@@ -1318,6 +1323,8 @@ type Entry = {
 
 type Derived = {
   readonly records: Records | null;
+  /** Where the texts the props hold came from now (`originsOf`). */
+  readonly origins: Origins;
   readonly entries: readonly Entry[];
   readonly shown: readonly Entry[];
   readonly active: string | null;
@@ -1476,6 +1483,7 @@ function derive(props: DiffProps, model: DiffModel): Derived {
   });
   const derived = {
     records,
+    origins: originsOf(props),
     entries,
     shown: entries.filter((entry) => !entry.filtered),
     active,
@@ -2419,8 +2427,7 @@ function fileRows(
   rendering: Rendering,
   path: string,
   opener: boolean,
-  patch: number | null,
-  origins: Origins,
+  from: DrawnFrom,
   seats: string,
   notes: string,
   children: readonly SourceNode[] | undefined,
@@ -2444,8 +2451,8 @@ function fileRows(
         row,
         path,
         opener,
-        patch,
-        row.side === "old" && origins.before ? origins.before : origins.after,
+        from.place,
+        row.side === "old" && from.before ? from.before : from.after,
       ),
       ...(under.get(row.key) ?? []).map(([place = ""]) => {
         const node = noteNodeAt(children, Number(place));
@@ -2508,8 +2515,9 @@ function fileEntry(h: H, props: FileProps) {
     source,
     index,
     rendering,
-    origins,
-    rowOrigins,
+    before,
+    after,
+    current,
     error,
     openAtFirst,
     filtered,
@@ -2525,7 +2533,7 @@ function fileEntry(h: H, props: FileProps) {
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
   const verified = error === null;
-  const head = datumMarks(fileKey(path), origins.after, {
+  const head = datumMarks(fileKey(path), after, {
     label: fileLabel({ path }),
     place: manifest ? ["files", index, "path"] : undefined,
   });
@@ -2573,8 +2581,13 @@ function fileEntry(h: H, props: FileProps) {
                   rendering,
                   path,
                   opener,
-                  manifest ? index : null,
-                  rowOrigins,
+                  // Rows of an earlier parse, which stand while the current one draws,
+                  // name the reading and the file place they were drawn from.
+                  (!current && rendering.drawnFrom) || {
+                    before,
+                    after,
+                    place: manifest ? index : null,
+                  },
                   lineSeats,
                   lineNotes,
                   children,
@@ -2726,8 +2739,7 @@ function files(
   derived: Derived,
   places: readonly NotePlace[],
 ) {
-  const held = sourceOf(props);
-  const manifest = held !== null && held.before === undefined && isObject(held.source);
+  const manifest = isManifest(props);
   const seats = Map.groupBy(
     (props.seatDatums ?? []).flatMap((key) => {
       const path = readDiffCoordinate(key)?.path;
@@ -2759,13 +2771,9 @@ function files(
         source: entry.source,
         index: entry.index,
         rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
-        origins: derived.records?.origins ?? NO_ORIGINS,
-        // Rows of an earlier parse, which stand while the current one draws, name the
-        // texts they were drawn from.
-        rowOrigins:
-          (entry.current ? null : entry.rendering?.origins) ??
-          derived.records?.origins ??
-          NO_ORIGINS,
+        before: derived.origins.before,
+        after: derived.origins.after,
+        current: entry.current,
         error: entry.error,
         openAtFirst: entry.openAtFirst,
         filtered: entry.filtered,
@@ -2800,8 +2808,11 @@ const FileProps = Schema.Struct({
   source: Schema.declare((value): value is SourceFile => isObject(value)),
   index: Schema.Number,
   rendering: Schema.NullOr(RenderingSchema),
-  origins: OriginsSchema,
-  rowOrigins: OriginsSchema,
+  // Where the texts the props hold came from now.
+  before: OriginRef,
+  after: OriginRef,
+  // Whether the rows stand for the file's current parse.
+  current: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
   openAtFirst: Schema.Boolean,
   filtered: Schema.Boolean,
@@ -3137,7 +3148,7 @@ const renderOne = (
   overflow: Overflow,
   expanded: FileExpansion,
   expKey: string,
-  origins: Origins,
+  drawnFrom: DrawnFrom,
 ) =>
   Subscription.make(
     `render:${source.path}:${overflow}:${source.serial}:${expKey}`,
@@ -3150,7 +3161,7 @@ const renderOne = (
           onSuccess: (rendering) =>
             DiffMessage.RenderedFile({
               path: source.path,
-              rendering: { ...rendering, origins },
+              rendering: { ...rendering, drawnFrom },
             }),
           onFailure: (error) =>
             DiffMessage.FailedRenderFile({
@@ -3307,13 +3318,18 @@ export const Diff = Html.component({
   },
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
-    const origins = derived.records?.origins;
+    const manifest = isManifest($.props);
     return [
       ...retainThreadExpansions($.props, $.model, derived),
       ...derived.entries.flatMap(
-        ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
-          "file" in source && wanted && !current && origins
-            ? [renderOne(source, overflow, expanded, expKey, origins)]
+        ({ source, index, overflow, expanded, expandedKey: expKey, wanted, current }) =>
+          "file" in source && wanted && !current
+            ? [
+                renderOne(source, overflow, expanded, expKey, {
+                  ...derived.origins,
+                  place: manifest ? index : null,
+                }),
+              ]
             : [],
       ),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),

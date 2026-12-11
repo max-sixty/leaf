@@ -205,7 +205,8 @@ once why it failed), and `origin` is where the value came from. Every widget bou
 value shares it, so Leaf freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)` and spread
-`datumMarks(key, origin, { label, identity, place })` into the same `.attrs()`. `origin`
+`datumMarks(key, origin, { label, identity, place })` into the same `.attrs()`, before
+any `aria-description` of the row's own, which takes precedence over the label. `origin`
 is the reading's, or `null` for rows no bound value supplied; `identity` is a subject
 that lasts across new values; `place` is where in the value the row's words come from,
 such as `["items", index]`. The marks make the row data a thread, a link or

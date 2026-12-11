@@ -1560,3 +1560,123 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
     nudge(d)
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
     expect(page.locator("#lede")).to_have_text("Live status follows now.")
+
+
+# A data widget that draws row `a` and two rows keyed `dup`, and draws any other row
+# the moment Leaf asks it to reveal one (`lfRevealDatum`), in the task that asks; and a
+# declared tag that refers to it, which navigation names as its caller.
+REVEALING_MODULE = """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const marked = (key, words) => {
+  const row = document.createElement('p');
+  row.textContent = words;
+  for (const [name, value] of Object.entries(datumMarks(key, null)))
+    if (value !== undefined) row.setAttribute(name, value);
+  return row;
+};
+
+const Reveals = Mount.make('test/Reveals', {}, (node) =>
+  Effect.sync(() => {
+    node.closest('lf-revealing').lfRevealDatum = (key) => {
+      if (!node.querySelector(`[data-lf-datum="${key}"]`))
+        node.append(marked(key, `Row ${key}`));
+      return null;
+    };
+    return Component.noop;
+  }),
+);
+
+const Revealing = Html.component({
+  name: 'Revealing',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.onMount(Reveals()).children(
+      h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
+      h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
+      h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
+    ),
+});
+
+export default defineWidget('lf-revealing', Revealing);
+"""
+REVEALING_LAYER = {
+    "lf-revealing": {
+        "description": "Rows drawn from data, one drawn as Leaf reveals it.",
+        "attributes": {"properties": {"source": {"type": "string"}}},
+        "content": "empty",
+        "inputs": {"rows": {"contract": "text-document", "source": "source"}},
+        "example": '<lf-revealing id="example"></lf-revealing>',
+    },
+    "lf-jumper": {
+        "description": "A reference to the rows.",
+        "attributes": {"properties": {"for": {"type": "string"}}},
+        "content": "empty",
+        "refers": {"for": {}},
+        "example": '<lf-jumper id="example-jump" for="example"></lf-jumper>',
+    },
+}
+
+
+def open_revealing(page_browser, serve):
+    page = open_page(
+        page_browser,
+        serve(
+            leaf_page(
+                "Revealed rows",
+                '<h1>Rows</h1><lf-revealing id="revealing"></lf-revealing>'
+                '<lf-jumper id="jump" for="revealing"></lf-jumper>',
+            ),
+            layer_registry=REVEALING_LAYER,
+            layer_widgets={"lf-revealing.js": REVEALING_MODULE},
+        ),
+    )
+    # The rows draw a key twice, which the widget is told once.
+    consume_browser_errors(page, '<lf-revealing id="revealing"> failed: ')
+    return page
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_row_a_widget_draws_as_it_reveals_it_is_found_on_the_first_press(
+    request, serve, engine
+):
+    """Travel asks the widget to reveal a datum and then looks for it, in one task. The
+    row the widget draws as it reveals it is found then, on the first press, and travel
+    lands on it, though an earlier trip read the widget's data before the row stood."""
+    page = open_revealing(request.getfixturevalue(engine), serve)
+    travel = """async (key) => {
+      const check = await window.__lfCheckApi();
+      return check.getService(check.PageNavigation).navigateToDatum(
+        { id: 'jump', tag: 'lf-jumper', scope: { kind: 'page' } }, 'for', key);
+    }"""
+    assert page.evaluate(travel, "a") is True
+    expect(page.locator('lf-revealing [data-lf-datum="a"]')).to_be_focused()
+    assert page.evaluate(travel, "c") is True
+    expect(page.locator('lf-revealing [data-lf-datum="c"]')).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_comment_on_a_whole_row_drawn_twice_is_saved_detached(request, serve, engine):
+    """A row whose key the widget draws twice names neither copy, so a comment on the
+    whole row keeps its words and stands detached, as a selection in it does, rather
+    than moving to the other copy once one goes."""
+    page = open_revealing(request.getfixturevalue(engine), serve)
+    page.get_by_text("First copy").click(modifiers=["Alt"])
+    field = page.locator(".lf-fab-input")
+    expect(field).to_be_focused()
+    with sending(page, "the comment on a row drawn twice"):
+        write(field, "Which copy is this?")
+        page.keyboard.press("ControlOrMeta+Enter")
+    comment = events_model.read_events(serve.page_dir)[-1]
+    assert comment["anchor"] == {
+        "section": "revealing",
+        "datum": "dup",
+        "quote": "First copy",
+        "detached": True,
+    }

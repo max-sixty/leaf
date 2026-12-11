@@ -433,7 +433,7 @@ change no module in common.
     events page scripts hear on them, in one change. Each step proves the cases it
     names and deletes the code whose last consumer it moves. A and B can start at once,
     C waits on item 7, and D waits on A to C, though not on the retirement of the
-    data watch (`watchData`), which follows item 4.
+    datum index read from the page (`drawnData`), which follows item 4.
 
     - **A. Delivery and output.** Leaf's services that need only the widget's identity
       come from above the lazy child, and a soft failure (`failSoft`) reaches the seat
@@ -456,9 +456,10 @@ change no module in common.
       draws each datum's provenance where it draws the datum, in the same `.attrs()` as
       its key (`datumMarks`, `records/projection/data.ts`), and an imperative writer
       applies the same marks as it commits its nodes; a key drawn twice detaches both
-      copies and leaves the other rows their provenance (#9237). The watch that hears a
-      widget's datums change (`watchData`) moves the anchor index and presents the page
-      until item 4's readings take that index and DOM invalidation. A comment on a datum
+      copies and leaves the other rows their provenance (#9237). Readers find a widget's
+      datums in the page (`drawnData`), read again once the page's reader hears one
+      change (`readsData`), until item 4's readings take that index and DOM
+      invalidation. A comment on a datum
       is outdated only when the value at its place changed, not when its source moved
       on, which keeps a comment exact across polls of other keys and across a reload. The mechanism is open: a digest per
       place that the server also computes, or placement that compares the value at the

@@ -15,6 +15,8 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
@@ -502,8 +504,9 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     seats: "",
     lineNotes: "",
     footNotes: "",
-    origins: { before: null, after: null },
-    rowOrigins: { before: null, after: null },
+    before: null,
+    after: null,
+    current: true,
   };
   // What the file's instance keeps between its draws (`View.LazyStore`).
   const store = { lazy: undefined };
@@ -722,4 +725,57 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
     [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
     [[2, { fromStart: 0, fromEnd: 20 }]],
   );
+});
+
+// The parse of a source's text is the diff's to keep, but where the text came from is the
+// reading's: rebound to another source that holds the same text, the diff's rows name
+// the source they now show, so a comment on them names a source the page binds.
+test("a diff rebound to the same text from another source names the new source", async () => {
+  adoptRegistry({
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-diff": true },
+  });
+  const text = patch("a.py");
+  acceptData(
+    {
+      version: "rebound-1",
+      sources: {
+        "patch-old": { contract: "unified-diff", revision: "r-old", value: text },
+        "patch-new": { contract: "unified-diff", revision: "r-new", value: text },
+      },
+    },
+    90,
+  );
+  await notifyDataSubscribers();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const parse = (/** @type {string} */ source) => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<lf-diff id="rebound" source="${source}"></lf-diff>`;
+    return walkSource(tpl.content);
+  };
+  const named = () => [
+    ...new Set(
+      [...host.querySelectorAll("[data-lf-projection][data-lf-datum]")].map(
+        (row) => /** @type {HTMLElement} */ (row).dataset.lfSource,
+      ),
+    ),
+  ];
+  const before = parse("patch-old");
+  const tree = mountTree(host, before);
+  try {
+    await settled();
+    assert.deepEqual(named(), ["patch-old"]);
+    tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
+    await settled();
+    assert.deepEqual(named(), ["patch-new"]);
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });

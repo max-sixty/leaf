@@ -108,7 +108,6 @@ import {
   unitOriginsAtom,
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
-import { WidgetProjection } from "./app-services.js";
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
@@ -811,10 +810,9 @@ const seatElementFor = (tag: string) => {
 // Post-commit mount on `<tag>` holding what Leaf registers on the widget's element for
 // as long as it stands: the seat its `pending-task`s, `failSoft` calls and replays
 // reach, its output producer, the element Leaf's services act on, whether the element
-// stands in the document, the watch on its data that tells readers it changed
-// (records/projection/data.js, `watchData`), and its notice of a first draw. What the
-// seat owes the page's presentation (`makeSeatLayer`, `SeatInner`) and its report of a
-// failure (`SeatRoot`) are the seat's own.
+// stands in the document, and its notice of a first draw. What the seat owes the page's
+// presentation (`makeSeatLayer`, `SeatInner`) and its report of a failure (`SeatRoot`)
+// are the seat's own.
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
   {
@@ -829,8 +827,6 @@ const SeatHostMount = Mount.makeStream(
     Stream.callback<typeof SeatMsg.Type, never, SeatHost>((queue) =>
       Effect.gen(function* () {
         const seatHost = yield* SeatHost;
-        // A story draws a widget with no page to present its data to.
-        const projection = yield* Effect.serviceOption(WidgetProjection);
         const activeHost = hostNode as Element;
         const emit = (msg: typeof SeatMsg.Type) => Queue.offerUnsafe(queue, msg);
         let currentExt = initial.ext;
@@ -918,11 +914,6 @@ const SeatHostMount = Mount.makeStream(
               );
             }
             const detach = seatHost.attach({ host: activeHost, publishOutputs });
-            // Readers of the widget's data hear each change to it while it stands.
-            const unwatch =
-              decl?.inputs && Option.isSome(projection)
-                ? projection.value.watchData(activeHost)
-                : null;
             // The seat holds its claims while the element stands in the document, and
             // takes them up again, in the task that brings it back, once it returns.
             seatHost.connect(activeHost.isConnected);
@@ -939,12 +930,11 @@ const SeatHostMount = Mount.makeStream(
               earlyPendingTasks.delete(activeHost);
               for (const [complete, began] of early) holdPendingTask(complete, began);
             }
-            return { detach, unwatch, unplaceFailure, stopOwner };
+            return { detach, unplaceFailure, stopOwner };
           }),
-          ({ detach, unwatch, unplaceFailure, stopOwner }) =>
+          ({ detach, unplaceFailure, stopOwner }) =>
             Effect.sync(() => {
               disposed = true;
-              unwatch?.();
               unplaceFailure();
               detach();
               liveSeats.delete(activeHost);

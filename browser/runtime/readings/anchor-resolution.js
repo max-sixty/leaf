@@ -14,8 +14,7 @@ import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { keptEach, version } from "../state/kept.js";
-
+import { keptEach } from "../state/kept.js";
 import {
   resolvedElement,
   resolvedPassage,
@@ -67,6 +66,7 @@ import {
   excerpt,
   findQuote,
   quoteCopies,
+  readsData,
   holdsEditedValue,
   leafSurface,
   pageDocument,
@@ -133,25 +133,14 @@ export const dataOwner = (node         ) => {
   return null;
 };
 
-// How many times each widget's data has changed (records/projection/data.js,
-// `watchData`), moved as Leaf hears each change, so a reader after it finds what the
-// widget drew.
-const changes = new WeakMap                  ();
-const changesOf = (source         ) => {
-  let counted = changes.get(source);
-  if (!counted) changes.set(source, (counted = version()));
-  return counted;
-};
-export const dataChanged = (source         ) => changesOf(source).move();
-
-// The data a widget drew, by key and by identity. What says which they are, their
-// source and identity among it, is not what the page's reading hears, so the index is
-// kept until the widget's data changes or the document does (`documentPresented`), and
-// so is whatever a reader reads of them after. Each presentation places every thread on
-// a widget's data and names it in several views, and those reads share one search of
-// the widget.
+// The data a widget drew, by key and by identity. The index is kept until an item of
+// any widget's data changes (passages.js, `readsData`), which a reader in the task that
+// changed it reads after too, or the document does (`documentPresented`), and so is
+// whatever a reader reads of them after. Each presentation places every thread on a
+// widget's data and names it in several views, and those reads share one search of the
+// widget.
 const drawnData = keptEach((source         ) => {
-  changesOf(source).read();
+  readsData();
   documentPresented();
   const byKey = new Map                   ();
   const byIdentity = new Map                   ();
@@ -173,6 +162,24 @@ const drawnData = keptEach((source         ) => {
   return { byKey, byIdentity };
 });
 
+/** Why the data `source` draws can't each anchor a comment to one datum, as placement
+ *  groups them: a key or an identity it draws twice, or an empty one; null where they
+ *  can (records/projection/data.js says what Leaf does with it). */
+export function dataRefusal(source         ) {
+  const who = `<${source.localName} id=${source.id}>`;
+  const { byKey, byIdentity } = drawnData(source);
+  for (const [name, index] of [
+    ["key", byKey],
+    ["identity", byIdentity],
+  ]         )
+    for (const [value, datums] of index) {
+      if (!value)
+        return `${who} ${name === "key" ? "keys" : "identities"} must be non-empty strings`;
+      if (datums.length > 1) return `${who} received duplicate ${name} ${value}`;
+    }
+  return null;
+}
+
 // The data a widget drew for `key`, or for `identity` where one is given.
 function currentDatums(
   source                ,
@@ -189,21 +196,23 @@ function currentDatums(
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
 }
 
-// What a widget drew from the source an anchor names, beside a datum it hasn't drawn
-// (`resolveAnchor`): the item it offers for the key, else the first it drew from that
-// source; null where it drew none.
+// What stands for a datum a widget hasn't drawn as the anchor names it
+// (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
+// anchor's key, where the anchor names an identity no row now bears, or else the item
+// it offers for the key, as a diff offers a closed file's head for a line in it; null
+// otherwise. Another item the widget drew says nothing of the datum's own revision.
 function undrawnBasis(source                , anchor        ) {
-  if (!source?.id) return null;
-  const fromSource = (item         )                  =>
-    item instanceof Element &&
-    item.matches(DATUM) &&
-    dataOwner(item) === source &&
-    item.getAttribute("data-lf-source") === anchor.source;
-  const offered = anchor.datum ? source.lfDataDatum?.(anchor.datum) : null;
-  if (fromSource(offered)) return offered;
-  for (const items of drawnData(source).byKey.values())
-    for (const item of items) if (fromSource(item)) return item;
-  return null;
+  if (!anchor.datum) return null;
+  const [keyed] = anchor.identity
+    ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
+    : [];
+  const offered = keyed ?? source?.lfDataDatum?.(anchor.datum);
+  return offered instanceof Element &&
+    offered.matches(DATUM) &&
+    dataOwner(offered) === source &&
+    offered.getAttribute("data-lf-source") === anchor.source
+    ? offered
+    : null;
 }
 
 export const projectedDatum = (source                , key        ) => {
@@ -516,24 +525,31 @@ const addressableAimTarget = (addressable         )            => ({
 // The one coordinate minted from a projected datum. Pointer aim, passage capture, and
 // widget-local comment affordances all pass through this function so source provenance
 // cannot disappear merely because the gesture began in generated UI rather than text.
+// A datum its widget draws twice, by key or by identity, names neither copy, so a
+// comment on it keeps its words and stands detached from the start, as a selection in
+// it does.
 const anchorForDatum = (
   datum         ,
   fields                                    = {},
 )                => {
-  const section = dataOwner(datum)?.id;
+  const owner = dataOwner(datum);
+  const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
   if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
     return null;
   const sourceRevision = datum.getAttribute("data-lf-source-revision");
   const source = datum.getAttribute("data-lf-source");
   const identity = datum.getAttribute("data-lf-identity");
-  return {
+  const anchor = {
     section,
     datum: key,
     ...fields,
     ...(source && sourceRevision ? { source, source_revision: sourceRevision } : {}),
     ...(identity ? { identity } : {}),
   };
+  if (currentDatums(owner, key, identity).length <= 1) return anchor;
+  const quote = anchor.quote ?? pageText(datum).raw.trim();
+  return quote ? { ...anchor, quote, detached: true } : { section };
 };
 
 // Whether a widget drew two datums from one value: the same widget, source and
@@ -1150,9 +1166,8 @@ export function resolveAnchor(anchor        )                                   
     // to the value the user saw.
     const anchoredToData =
       typeof anchor.source === "string" && typeof anchor.source_revision === "string";
-    // A datum the widget hasn't drawn is judged by what it drew from the anchor's
-    // source: the item it offers for the key (`lfDataDatum`), as a diff offers a closed
-    // file's head for a line in it, else any item it drew from that source.
+    // A datum the widget hasn't drawn is judged by the item it offers for the key
+    // (`undrawnBasis`).
     const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
     const basisMatches =
       !anchoredToData ||
@@ -1161,10 +1176,9 @@ export function resolveAnchor(anchor        )                                   
           ? datums.length > 0 &&
             basis.getAttribute("data-lf-identity") === anchor.identity
           : basis.getAttribute("data-lf-source-revision") === anchor.source_revision));
-    // A widget that has drawn nothing from the source shows no revision at all, as a
-    // closed tab's document does until it draws after presentation
-    // (lf-text-document.js, `drawLater`), so an anchor on its data stands on the
-    // widget, not on earlier data.
+    // A widget that offers nothing for the datum shows no revision of it, as a closed
+    // tab's document does until it draws after presentation (lf-text-document.js,
+    // `drawLater`), so an anchor on it stands on the widget, not on earlier data.
     if (anchoredToData && basis === null && source)
       return {
         ...resolvedElement({ element: source }),

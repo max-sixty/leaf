@@ -24,8 +24,16 @@ const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
-const { projectedDatum, resolveAnchor } =
-  await import("/runtime/readings/anchor-resolution.js");
+const {
+  addressedElements,
+  datumAimTarget,
+  projectedDatum,
+  resolveAnchor,
+  revealAddressed,
+} = await import("/runtime/readings/anchor-resolution.js");
+// Leaf's own shadow stages, which the page's reader watches as the page does.
+await import("/runtime/stage-integration.js");
+const { shadowStage } = await import("/runtime/dom/shadow-stage.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
 
@@ -319,15 +327,14 @@ test("a value the widget holds keeps its source and revision however many newer 
   }
 });
 
-// Readers of a widget's data keep one search of it until something announces a change
-// (readings/anchor-resolution.js, `drawnData`). While a widget stands, Leaf hears each
-// change to its datums (`watchData`), so a reader after the draw, as travel to a datum
-// just drawn is, finds the widget's data as it now stands.
-test("readers find a widget's data as it stands after each draw", async () => {
+// Readers of a widget's data keep one search of it until one of its items changes
+// (readings/anchor-resolution.js, `drawnData`), which the page's reader hears and takes
+// first, so a reader in the task that drew the data, as travel to a datum a widget has
+// just revealed is, finds the widget's data as it now stands.
+test("readers find a widget's data as it stands in the task that drew it", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
-  const { watchData } = createDataProjection({ invalidateDom() {} });
   document.body.innerHTML = `<main><lf-marked id="drawn" source="rows">
       <p>Row a</p><p>Row b</p>
     </lf-marked></main>`;
@@ -335,26 +342,131 @@ test("readers find a widget's data as it stands after each draw", async () => {
   const [first, second] = widget.querySelectorAll("p");
   mark(first, datumMarks("a", null));
   mark(second, datumMarks("b", null));
-  const stop = watchData(widget);
-  try {
-    assert.equal(projectedDatum(widget, "a"), first);
-    assert.equal(projectedDatum(widget, "c"), null);
+  assert.equal(projectedDatum(widget, "a"), first);
+  assert.equal(projectedDatum(widget, "c"), null);
 
-    // The widget swaps two rows' keys and draws a third.
-    first.dataset.lfDatum = "b";
-    second.dataset.lfDatum = "a";
-    const third = document.createElement("p");
-    mark(third, datumMarks("c", null));
-    widget.append(third);
-    await null;
-    assert.deepEqual(
-      ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
-      [second, first, third],
-    );
-  } finally {
-    stop();
-    document.body.replaceChildren();
-  }
+  // The widget swaps two rows' keys and draws a third.
+  first.dataset.lfDatum = "b";
+  second.dataset.lfDatum = "a";
+  const third = document.createElement("p");
+  mark(third, datumMarks("c", null));
+  widget.append(third);
+  assert.deepEqual(
+    ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
+    [second, first, third],
+  );
+
+  // A row rekeyed from one key to another is found by its new key alone.
+  third.dataset.lfDatum = "d";
+  assert.deepEqual(
+    ["c", "d"].map((key) => projectedDatum(widget, key)),
+    [null, third],
+  );
+
+  // A widget that draws a row as it reveals it, in the task that asks, has it found
+  // there, on the first ask.
+  widget.lfRevealDatum = (key) => {
+    const row = document.createElement("p");
+    mark(row, datumMarks(key, null));
+    widget.append(row);
+    return null;
+  };
+  assert.deepEqual(addressedElements(widget, "e"), []);
+  revealAddressed(widget, "e", () => true);
+  assert.equal(addressedElements(widget, "e")[0]?.dataset.lfDatum, "e");
+  document.body.replaceChildren();
+});
+
+// A comment on a whole datum its widget draws twice names neither copy, so it keeps the
+// datum's words and stands detached from the start, as a selection in it does; a datum
+// whose own identity tells its copies apart keeps its place.
+test("a comment on a whole datum drawn twice stands detached, and one an identity tells apart does not", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = `<main><lf-marked id="twice" source="rows">
+      <p>First</p><p>Second</p><p>Third</p>
+    </lf-marked></main>`;
+  const origin = { source: "rows", contract: "rows", revision: "0123456789abcdef" };
+  const [first, second, third] = document.querySelectorAll("p");
+  mark(first, datumMarks("same", origin));
+  mark(second, datumMarks("same", origin));
+  mark(third, datumMarks("other", origin));
+  assert.deepEqual(datumAimTarget(first)?.anchor, {
+    section: "twice",
+    datum: "same",
+    source: "rows",
+    source_revision: "0123456789abcdef",
+    quote: "First",
+    detached: true,
+  });
+  assert.equal(datumAimTarget(third)?.anchor.detached, undefined);
+  mark(first, datumMarks("same", origin, { identity: "first" }));
+  mark(second, datumMarks("same", origin, { identity: "second" }));
+  assert.deepEqual(datumAimTarget(first)?.anchor, {
+    section: "twice",
+    datum: "same",
+    source: "rows",
+    source_revision: "0123456789abcdef",
+    identity: "first",
+  });
+  document.body.replaceChildren();
+});
+
+// A datum a widget hasn't drawn is judged by the item the widget offers for it, and by
+// nothing else it drew: another row says nothing of the datum's own revision.
+test("an undrawn datum is judged by the item its widget offers for it alone", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
+      <p>Other row</p><p>Head</p>
+    </lf-marked></main>`;
+  const widget = document.querySelector("#partial");
+  const [other, head] = widget.querySelectorAll("p");
+  const later = { source: "rows", contract: "rows", revision: "bbbbbbbbbbbbbbbb" };
+  mark(other, datumMarks("other", later));
+  mark(head, datumMarks("head", later));
+  // A comment made on a line of the earlier revision, which the widget hasn't drawn.
+  const anchor = {
+    section: "partial",
+    datum: "line",
+    source: "rows",
+    source_revision: "aaaaaaaaaaaaaaaa",
+  };
+  assert.equal(resolveAnchor(anchor)?.status, "fallback");
+  // The widget offers the head of the line's file, drawn from the later revision.
+  widget.lfDataDatum = (key) => (key === "line" ? head : null);
+  assert.equal(resolveAnchor(anchor)?.status, "outdated");
+  document.body.replaceChildren();
+});
+
+// A widget that draws into a declared shadow stage has its data found there, and found
+// again as it changes.
+test("a widget drawing in a shadow stage has its data found as it changes", () => {
+  adoptRegistry({
+    "lf-shadowed": {
+      shadow: true,
+      inputs: { rows: { contract: "rows", source: "source" } },
+    },
+  });
+  document.body.innerHTML = '<main><lf-shadowed id="staged"></lf-shadowed></main>';
+  const widget = document.querySelector("#staged");
+  const row = (key) => {
+    const p = document.createElement("p");
+    p.textContent = `Row ${key}`;
+    mark(p, datumMarks(key, null));
+    return p;
+  };
+  shadowStage(widget, [row("a")]);
+  const root = widget.shadowRoot;
+  assert.equal(projectedDatum(widget, "a"), root.querySelector("p"));
+  root.querySelector("p").replaceWith(row("b"));
+  assert.deepEqual(
+    ["a", "b"].map((key) => projectedDatum(widget, key)),
+    [null, root.querySelector("p")],
+  );
+  document.body.replaceChildren();
 });
 
 // The page presents a draw it shows at once. Draws in boxes the reader hasn't opened,
@@ -367,7 +479,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   });
   const presented = [];
   let finishPresenting = () => {};
-  const { watchData } = createDataProjection({
+  createDataProjection({
     invalidateDom() {
       presented.push(presented.length);
       return new Promise((resolve) => (finishPresenting = resolve));
@@ -380,12 +492,12 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
       <lf-marked id="shown">${row}</lf-marked>
     </main>`;
   const tick = () => new Promise((resolve) => setTimeout(resolve));
+  // The page has presented once, which read every widget's data as it then stood.
+  await tick();
+  document.body.setAttribute("data-lf-presented", "");
   let arrive = () => {};
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
 
-  const stops = ["#one", "#two", "#shown"].map((id) =>
-    watchData(document.querySelector(id)),
-  );
   document.querySelector("#one p").dataset.lfDatum = "b";
   await tick();
   document.querySelector("#two p").dataset.lfDatum = "b";
@@ -414,7 +526,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   assert.equal(presented.length, 3);
   arrive();
   await whenArrived();
-  for (const stop of stops) stop();
+  document.body.removeAttribute("data-lf-presented");
   document.body.replaceChildren();
 });
 

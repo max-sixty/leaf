@@ -1086,8 +1086,10 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
         expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
         expect(groups.last).not_to_have_attribute("open", "")
 
-    # Native callee keys do not identify persistent invocation instances. Source
-    # replacements honestly mark the original comment as earlier data.
+    # Native callee keys do not identify persistent invocation instances. A source
+    # replacement that draws the commented call no more leaves the comment on the call
+    # diff, not on another call's row; no row the widget draws now names that call's
+    # own revision, so nothing says the comment is on earlier data.
     page.keyboard.press("c")
     draft = page.locator(".lf-fab-input")
     write(draft, "Keep this helper")
@@ -1097,14 +1099,24 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     expect(open_panel_thread(page, helper).locator(".lf-anchor-status")).to_have_count(
         0
     )
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("id") == helper
+    ]
     capture(
         call_node("work()", "app.py", 31),
         call_node("work()", "app.py", 41, children=[dict(shared, line=9)]),
         dict(third_work, line=61, children=[dict(unfocused, line=10)]),
     )
     told(page)
-    expect(open_panel_thread(page, helper).locator(".lf-anchor-status")).to_have_text(
-        "Earlier data"
+    assert (
+        page.evaluate(
+            """anchor => window.__lfCheckApi()
+              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
+            anchor,
+        )
+        == "fallback"
     )
 
     # Removing one duplicate must not transfer its comment to the surviving call,
@@ -1141,8 +1153,18 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     )
     told(page)
     removed = comment_id(serve.page_dir, "Remove this log")
-    expect(open_panel_thread(page, removed).locator(".lf-anchor-status")).to_have_text(
-        "Earlier data"
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("id") == removed
+    ]
+    assert (
+        page.evaluate(
+            """anchor => window.__lfCheckApi()
+              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
+            anchor,
+        )
+        == "fallback"
     )
 
 

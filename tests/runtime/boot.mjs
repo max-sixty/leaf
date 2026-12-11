@@ -16,7 +16,7 @@ import { createDataProjection } from "/runtime/records/projection/data.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
 
-const { watchData } = createDataProjection({ invalidateDom: () => {} });
+createDataProjection({ invalidateDom: () => {} });
 
 provideDocumentLayer(
   document,
@@ -26,9 +26,6 @@ provideDocumentLayer(
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
-    Layer.succeed(WidgetProjection, {
-      watchData,
-      invalidateDom: () => Promise.resolve(),
-    }),
+    Layer.succeed(WidgetProjection, { invalidateDom: () => Promise.resolve() }),
   ),
 );

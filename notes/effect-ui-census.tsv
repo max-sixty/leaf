@@ -1129,7 +1129,6 @@ module-state	browser/runtime/prepaint.ts	runtimeStyles	1
 module-state	browser/runtime/prepaint.ts	tabStore	1
 module-state	browser/runtime/prepaint.ts	worn	1
 module-state	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
-module-state	browser/runtime/readings/anchor-resolution.ts	changes	1
 module-state	browser/runtime/readings/authored-tree.ts	keys	1
 module-state	browser/runtime/readings/bounds.ts	byBox	1
 module-state	browser/runtime/readings/content-layout.ts	documentLayoutOpen	1

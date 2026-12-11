@@ -16,7 +16,7 @@
      independently of its key. Without it a source-backed datum belongs to the
      observed revision;
    - `data-lf-datum-label`, optional: the human coordinate thread chrome reads, which
-     the item's `aria-description` also says;
+     the item's `aria-description` also says unless the item gives one of its own;
    - `data-lf-source` and `data-lf-source-revision`, the source and revision the value
      came from, where a source supplied it;
    - `data-lf-origin`, the value's origin with the place in it the item shows, such as
@@ -68,12 +68,17 @@
    live.
 
    Until the readings of item 4 index a widget's data, readers find it in the page
-   (readings/anchor-resolution.js, `drawnData`), so they hear when a widget draws other
-   data: `Seat` watches each data widget while it stands (`watchData`), and a change to
-   its items moves the widget's index and asks for the page to be presented again,
-   batched until the next microtask. The application constructs this owner with its
-   semantic invalidation command; the renderer never imports application coordination
-   to discover how a changed datum is presented.
+   (readings/anchor-resolution.js, `drawnData`), and read it again once the page's
+   reader hears an item change (readings/passages.js, `readsData`): one of its marks,
+   or an item coming or going, in the light tree or a declared shadow stage. A reader
+   takes the changes the reader holds first, so one in the task that drew the data
+   finds it as it now stands, as travel to a datum a widget has just revealed does.
+   Each such change asks for the page to be presented again once it has presented,
+   batched until the next microtask, and a draw whose items can't each anchor a comment
+   to one datum, as placement groups them (`dataRefusal`), fails its widget softly, once
+   for each reason. The application constructs this owner with its semantic
+   invalidation command; the renderer never imports application coordination to
+   discover how a changed datum is presented.
 
    A change inside a closed box (`closedOver`), such as a tab nobody opened, is presented
    once the page's arrivals have landed (`afterArrival`), together with every other such
@@ -87,18 +92,20 @@
    wait over presenting each draw. */
 
 
-import { queryAllUnder } from "../../dom/shadow.js";
 import { closedOver } from "../../lib/shadow-tree.js";
 import { failSoft } from "../../lib/failure.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { dataChanged, dataOwner } from "../../readings/anchor-resolution.js";
+import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
+import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
+import { hearPageWords } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
+import { registry } from "../../state/registry.js";
 
 /** The attributes that make an element a widget draws an item of its data: `key`, the
  *  item's key; `origin`, where the value it shows came from, as the input's reading
  *  carries it, or null for words no bound value supplied; and optionally the item's
  *  `label`, its `identity` and its `place` in that value. Spread them in the same
- *  `.attrs()` as the item's other attributes. */
+ *  `.attrs()` as the item's other attributes, before any `aria-description` the item
+ *  gives itself, which takes precedence over the label's. */
 export function datumMarks(
   key        ,
   origin                   ,
@@ -128,62 +135,42 @@ export function datumMarks(
   };
 }
 
-// The attributes whose change is a change to a widget's data.
-const MARKS = [
-  "data-lf-datum",
-  "data-lf-projection",
-  "data-lf-identity",
-  "data-lf-datum-label",
-  PAGE_PAINT_ATTRIBUTE.source,
-  PAGE_PAINT_ATTRIBUTE.sourceRevision,
-];
-const ITEM = "[data-lf-projection][data-lf-datum]";
-
-// Whether a mutation inside a data widget changes its items: one of their marks, or an
-// item added or taken away.
-const changesItems = (record                ) =>
-  record.type === "attributes" ||
-  [...record.addedNodes, ...record.removedNodes].some(
-    (node) =>
-      node instanceof Element && (node.matches(ITEM) || node.querySelector(ITEM)),
-  );
-
-// Why `root`'s items can't each anchor a comment to one datum: a key or identity it
-// draws twice, or an empty one. Null where they can.
-function refusal(root         ) {
-  const who = `<${root.localName} id=${root.id}>`;
-  const keys = new Set        ();
-  const identities = new Set        ();
-  for (const item of queryAllUnder(root, ITEM)) {
-    if (dataOwner(item) !== root) continue;
-    const key = item.getAttribute("data-lf-datum") ?? "";
-    if (!key) return `${who} keys must be non-empty strings`;
-    if (keys.has(key)) return `${who} received duplicate key ${key}`;
-    keys.add(key);
-    const identity = item.getAttribute("data-lf-identity");
-    if (identity === null) continue;
-    if (!identity) return `${who} identity for ${key} must be a non-empty string`;
-    if (identities.has(identity))
-      return `${who} received duplicate identity ${identity}`;
-    identities.add(identity);
-  }
-  return null;
-}
+// The widget whose data `node` is part of, or holds where `node` is that widget: a
+// change the page's reader hears stands on an item, or on the element its items come
+// and go under.
+const ownerAt = (node      ) =>
+  !(node instanceof Element)
+    ? null
+    : registry[node.localName]?.inputs
+      ? node
+      : dataOwner(node);
 
 export function createDataProjection({ invalidateDom }                               ) {
   let dataPaintQueued = false;
   const changedRoots = new Set         ();
   // Whether a presentation waits for the page's arrivals (the header's last paragraph).
   let closedPaintOwed = false;
+  // The reason each widget's data was last refused for, which it is told once.
+  const refused = new WeakMap                 ();
   function present(root         ) {
     changedRoots.add(root);
     if (dataPaintQueued) return;
     dataPaintQueued = true;
     queueMicrotask(() => {
       dataPaintQueued = false;
-      const shown = [...changedRoots].some((changed) => !closedOver(changed));
+      const roots = [...changedRoots];
       changedRoots.clear();
-      if (shown) void invalidateDom();
+      for (const changed of roots) {
+        if (!changed.isConnected) continue;
+        const reason = dataRefusal(changed);
+        if (reason !== null && reason !== refused.get(changed))
+          failSoft(changed, new Error(reason));
+        if (reason === null) refused.delete(changed);
+        else refused.set(changed, reason);
+      }
+      // The page's first presentation reads every widget's data as it then stands.
+      if (!pagePresented()) return;
+      if (roots.some((changed) => !closedOver(changed))) void invalidateDom();
       else if (!closedPaintOwed) {
         closedPaintOwed = true;
         afterArrival(() => {
@@ -193,34 +180,10 @@ export function createDataProjection({ invalidateDom }                          
       }
     });
   }
-
-  /** Hear the items the widget `root` draws for as long as it stands, and return what
-   *  stops hearing them. Each change to them moves the widget's index, and a draw whose
-   *  items can't each anchor a comment to one datum fails the widget softly, once for
-   *  each reason. A change after the watch starts presents the page again; what the
-   *  widget drew before it is presented with the widget (`Seat`). */
-  function watchData(root         ) {
-    let refused                = null;
-    const heard = () => {
-      dataChanged(root);
-      const reason = refusal(root);
-      if (reason !== null && reason !== refused) failSoft(root, new Error(reason));
-      refused = reason;
-    };
-    heard();
-    const observer = new MutationObserver((records) => {
-      if (!records.some(changesItems)) return;
-      heard();
-      present(root);
-    });
-    observer.observe(root, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: MARKS,
-    });
-    return () => observer.disconnect();
-  }
-
-  return { watchData };
+  hearPageWords(({ data }) => {
+    for (const node of data) {
+      const owner = ownerAt(node);
+      if (owner) present(owner);
+    }
+  });
 }

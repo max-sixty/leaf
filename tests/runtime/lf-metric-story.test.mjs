@@ -47,6 +47,11 @@ test(
       s.expect(figure).toHaveText("3.41 s");
       s.props(at({ value: 61.4, unit: "s" }));
       s.expect(figure).toHaveText("1.02 min");
+      // The unit follows the figure as rounded, never "60 s" or "1,000 ms".
+      s.props(at({ value: 59.98, unit: "s" }));
+      s.expect(figure).toHaveText("1 min");
+      s.props(at({ value: 0.9996, unit: "s" }));
+      s.expect(figure).toHaveText("1 s");
       s.props(at({ value: 9.52, unit: "%" }));
       s.expect(figure).toHaveText("9.52%");
       // Three significant figures, whole numbers from 100 up, and `digits` fixes them.

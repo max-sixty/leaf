@@ -17,7 +17,7 @@
  *   the thresholds are seconds, so a poller that stopped turns it amber, then red.
  * - A figure shows three significant figures, and whole numbers from 100 up, unless
  *   `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the largest of
- *   h, min, s and ms that leaves a whole number in front. A unit that starts with a
+ *   h, min, s and ms whose rounded figure has a whole number in front. A unit that starts with a
  *   letter follows the figure after a no-break space, and any other, such as `%` or
  *   `/min`, joins it.
  * - A `null` value, a key the source lacks and a source with no value yet all draw `no
@@ -47,15 +47,24 @@ const MetricProps = Schema.Struct({
 
 const NONE = "no data";
 
+const rounding = (value: number, digits: number | undefined) =>
+  digits !== undefined
+    ? { minimumFractionDigits: digits, maximumFractionDigits: digits }
+    : Math.abs(value) >= 100
+      ? { maximumFractionDigits: 0 }
+      : { maximumSignificantDigits: 3 };
+
 const figure = (value: number, digits: number | undefined) =>
-  new Intl.NumberFormat(
-    undefined,
-    digits !== undefined
-      ? { minimumFractionDigits: digits, maximumFractionDigits: digits }
-      : Math.abs(value) >= 100
-        ? { maximumFractionDigits: 0 }
-        : { maximumSignificantDigits: 3 },
-  ).format(value);
+  new Intl.NumberFormat(undefined, rounding(value, digits)).format(value);
+
+// The number a figure shows, read back from a plain rendering of it.
+const shown = (value: number, digits: number | undefined) =>
+  Number(
+    new Intl.NumberFormat("en-US", {
+      ...rounding(value, digits),
+      useGrouping: false,
+    }).format(value),
+  );
 
 const DURATIONS = [
   [3600, "h"],
@@ -68,8 +77,10 @@ const DURATIONS = [
 const words = (value: number | null, unit: string | undefined, digits?: number) => {
   if (value === null) return NONE;
   if (unit === "s") {
+    // The unit is chosen by the figure as rounded, so 59.98 s reads 1 min, not 60 s.
     const [size, symbol] =
-      DURATIONS.find(([size]) => Math.abs(value) >= size) ?? DURATIONS[3];
+      DURATIONS.find(([size]) => Math.abs(shown(value / size, digits)) >= 1) ??
+      DURATIONS[3];
     return `${figure(value / size, digits)}\u00a0${symbol}`;
   }
   if (!unit) return figure(value, digits);
@@ -191,7 +202,7 @@ export const Metric = Html.component({
 
     if (attrs.view === "bar") {
       const max = Number(attrs.max);
-      const shown = value === null ? 0 : Math.min(max, Math.max(0, value));
+      const filled = value === null ? 0 : Math.min(max, Math.max(0, value));
       return h.span
         .class("lf-metric-bar")
         .attrs({
@@ -200,7 +211,7 @@ export const Metric = Html.component({
           "data-lf-tone": tone,
           "data-lf-none": none,
         })
-        .style({ "--lf-metric-fill": String(shown / max) });
+        .style({ "--lf-metric-fill": String(filled / max) });
     }
 
     if (attrs.view === "spark") {

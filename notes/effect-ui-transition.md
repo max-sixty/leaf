@@ -230,15 +230,11 @@ implementer's session.
     reads the scroll offset at keydown, so a log a script just scrolled doesn't jump back
     in Firefox, and Go-to listens to the shadow scroller its slotted links scroll in.
     _Test first:_ both of those.
-17. _Parallel:_ **No lifecycle replay.** The maintainer chose (10 Dec) to stop replaying
-    `DOMContentLoaded` and `load` to authored scripts (`records/leaf-root.ts`
-    `runHeadScripts`); a script checks `document.readyState`, as on any page, and
-    `skills/leaf/references/page-behavior.md` says so.
-18. _Parallel:_ **`<lf-age>` as an Effect UI element** (`age.ts`), published with
+17. _Parallel:_ **`<lf-age>` as an Effect UI element** (`age.ts`), published with
     `BrowserHost.defineElement` (`07_browser/60_publishing-web-components.ts`), so it
     upgrades in any template and shadow tree. Each age is a small root of its own, the
     one exception to one root per document.
-19. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+18. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

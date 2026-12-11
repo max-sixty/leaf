@@ -1,5 +1,4 @@
 class	file	declaration	sites
-atom-pump	browser/runtime/age.ts	<module>	1
 atom-pump	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-pump	browser/runtime/annotations/annotation-layer.ts	<module>	1
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
@@ -401,8 +400,6 @@ named	browser/runtime/lib/frame-pass.ts	afterPaint	1
 named	browser/runtime/lib/frame-pass.ts	queued	1
 named	browser/runtime/lib/frame-pass.ts	running	1
 named	browser/runtime/lib/icon-paths.ts	iconElement	1
-named	browser/runtime/lib/markdown.ts	markdownReady	1
-named	browser/runtime/lib/markdown.ts	paintMarkdown	1
 named	browser/runtime/lib/roving.ts	rove	1
 named	browser/runtime/panel/box-motion-controller.ts	createBoxMotionController	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.afterCommit	1

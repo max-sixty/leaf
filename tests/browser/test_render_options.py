@@ -3194,8 +3194,7 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
 
 def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serve):
     """The user's own option reads as the inline Markdown they typed, on arrival and
-    after a reload, which loads the renderer after the page shows, and the log keeps
-    the words as typed."""
+    after a reload, and the log keeps the words as typed."""
     page = open_page(browser, serve(OBLIGATION_PAGE))
     group = page.locator("#jobs")
     write(text_field(group, name="Another option"), "Keep **both** routes")

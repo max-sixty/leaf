@@ -28,7 +28,6 @@ import { observeServerNow } from "../state/presence.js";
 import { announce, gesture, notice } from "../transport/notifications.js";
 import { markStateApplied, announcePageInterface } from "../readings/presentation.js";
 import {
-  loadMessageMarkdown,
   authoredChange,
   prepareAuthoredMessage,
   messageText,
@@ -128,20 +127,16 @@ export function createStateApplication({
     if (!activeView)
       throw new Error(`State has no view for active revision ${state.active.revision}`);
     const threads = activeView.thread.threads;
-    // An agent's message holding HTML renders once, from the loaded renderer.
-    const markdown = threads.length ? loadMessageMarkdown() : null;
+    // An agent's message holding HTML renders once.
     const messages = threads.flatMap((thread) =>
       thread.msgs.map((message) => ({
         message,
         preparation:
-          "html" in message
-            ? markdown?.then(() => prepareAuthoredMessage(message, thread.id))
-            : null,
+          "html" in message ? prepareAuthoredMessage(message, thread.id) : null,
       })),
     );
-    const [activation, , preparedMessages] = await Promise.all([
+    const [activation, preparedMessages] = await Promise.all([
       prepareActivation(state),
-      markdown,
       Promise.all(
         messages.map(async ({ message, preparation }) => ({
           message,

@@ -20,7 +20,6 @@ import {
   Mount,
   Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -40,8 +39,7 @@ import {
 import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { renderMarkdown } from "/runtime/lib/markdown.js";
 
 import { GitHubFeed, Scan, hasMore, initialScan } from "../github-feed.js";
 
@@ -87,7 +85,6 @@ const RepoFeedMessage = UiSchema.TaggedEnum({
   ClickedNews: {},
   ClickedDiscuss: { id: Schema.String },
   OpenedSource: { id: Schema.String },
-  LoadedMarkdown: { ready: Schema.Boolean },
   ProgressedCollection: { stage: Schema.String },
   SucceededCollection: {
     live: Feed,
@@ -117,7 +114,6 @@ const RepoFeedModel = Schema.Struct({
   exhausted: Schema.Boolean,
   scan: Scan,
   opened: Schema.Array(Schema.String),
-  markdown: Schema.Boolean,
   release: Schema.Number,
 });
 
@@ -218,7 +214,6 @@ const PresentFeed = Mount.makeStream(
       shown: Reading,
       visible: Schema.Array(Schema.String),
       opened: Schema.Array(Schema.String),
-      markdown: Schema.Boolean,
     },
   },
   (/** @type {HTMLElement} */ node, initial, changes) =>
@@ -309,24 +304,6 @@ const ObserveMore = Mount.makeStream(
           )
         : Stream.empty,
     ),
-);
-
-// The box the view draws, from which a Command finds the feed.
-const FeedBox = Html.ref("RepoFeed.feed", "div");
-
-const LoadFeedMarkdown = Command.make(
-  "LoadFeedMarkdown",
-  { args: {}, mode: "switch" },
-  () =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(FeedBox))?.closest(
-        "lf-repo-feed",
-      );
-      const loading = loadMarkdown();
-      host?.dispatchEvent(new PendingTaskEvent(loading));
-      return M.LoadedMarkdown({ ready: yield* Effect.promise(() => loading) });
-    }),
 );
 
 export const CollectStories = Command.make(
@@ -475,9 +452,8 @@ export const RepoFeed = Html.component({
       exhausted: false,
       scan: initialScan,
       opened: [],
-      markdown: false,
       release: 0,
-    }).run(LoadFeedMarkdown.make({})),
+    }),
   update: {
     ReadFeed: ($, { shown, pending }) => {
       const current = $.model.reading;
@@ -564,13 +540,8 @@ export const RepoFeed = Html.component({
           )
         : $;
     },
-    OpenedSource: ($, { id }) => {
-      const step = $.model.opened.includes(id)
-        ? $
-        : $.evolve({ opened: [...$.model.opened, id] });
-      return $.model.markdown ? step : step.run(LoadFeedMarkdown.make({}));
-    },
-    LoadedMarkdown: ($, { ready }) => $.evolve({ markdown: ready }),
+    OpenedSource: ($, { id }) =>
+      $.model.opened.includes(id) ? $ : $.evolve({ opened: [...$.model.opened, id] }),
     ProgressedCollection: ($, { stage }) => $.evolve({ stage }),
     SucceededCollection: ($, { live, scan, added, reveal }) =>
       $.evolve({
@@ -589,14 +560,13 @@ export const RepoFeed = Html.component({
       }),
   },
   view: (h, model) => {
-    const { distance, topic, limit, live, opened, markdown, reading } = model;
+    const { distance, topic, limit, live, opened, reading } = model;
     const { shown, pending } = reading;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
     const value = live ?? h.props.value ?? null;
     const content = (/** @type {any} */ child) =>
       h.div
-        .ref(FeedBox)
         .style({ display: "contents" })
         .onMount(
           HoldFeed({ value, distance, topic, limit, release: model.release }).pipe(
@@ -614,7 +584,6 @@ export const RepoFeed = Html.component({
                 shown,
                 visible: visible.map((item) => item.id),
                 opened,
-                markdown,
               }),
             )
             .children(child),
@@ -650,7 +619,6 @@ export const RepoFeed = Html.component({
                       item,
                       indices.get(item.id),
                       expanded.has(item.id),
-                      markdown,
                       h.reads.ages[item.at],
                       Boolean(h.props.exhibit),
                     ),
@@ -889,9 +857,9 @@ const externalLink = (h, href) =>
   h.a.attr("href", href).attr("target", "_blank").attr("rel", "noreferrer");
 
 /** @param {FeedView} h
- *  @param {number | undefined} index @param {boolean} opened @param {boolean} markdown
+ *  @param {number | undefined} index @param {boolean} opened
  *  @param {string | undefined} age @param {boolean} exhibit */
-function card(h, item, index, opened, markdown, age, exhibit) {
+function card(h, item, index, opened, age, exhibit) {
   const project = item.kind === "project";
   const repository = `https://github.com/${item.repo}`;
   const mark = item.repo
@@ -944,7 +912,7 @@ function card(h, item, index, opened, markdown, age, exhibit) {
             h.div.prop("innerHTML", renderMarkdown(item.reason, pageLinks)),
           ),
         h.div.class("feed-actions").children(
-          sourceDetails(h, item, day, opened, markdown),
+          sourceDetails(h, item, day, opened),
           exhibit
             ? null
             : h.button
@@ -957,9 +925,8 @@ function card(h, item, index, opened, markdown, age, exhibit) {
     );
 }
 
-/** @param {FeedView} h @param {string} day
- *  @param {boolean} opened @param {boolean} markdown */
-function sourceDetails(h, item, day, opened, markdown) {
+/** @param {FeedView} h @param {string} day @param {boolean} opened */
+function sourceDetails(h, item, day, opened) {
   const project = item.kind === "project";
   const change =
     item.kind === "pull_request"
@@ -994,9 +961,7 @@ function sourceDetails(h, item, day, opened, markdown) {
           ? evidence
           : !item.body
             ? evidence.children(h.p.children("No description was included on GitHub."))
-            : markdown
-              ? evidence.prop("innerHTML", sourceMarkdown(item))
-              : evidence.children(h.p.children("Opening source…")),
+            : evidence.prop("innerHTML", sourceMarkdown(item)),
         externalLink(h, item.source_url)
           .class("feed-source-link")
           .children(

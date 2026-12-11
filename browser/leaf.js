@@ -82,9 +82,7 @@ import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel
 import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
-// Defined before any widget's module loads, so a template that draws an age needs no
-// import.
-import "./runtime/age.js";
+import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
@@ -168,25 +166,26 @@ async function boot() {
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
-  // preview-served `@effect/ui-devtools` layer and compose it once with `seatLayer`
-  // before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
-  // tag and carry no DevTools library.
+  // preview-served `@effect/ui-devtools` layer into the document's context before any
+  // Effect UI root mounts, so every root built after it, `Seat`'s and each age's
+  // included, records to it. Shipped pages emit no `effect-ui-devtools` meta tag and
+  // carry no DevTools library.
   const devToolsMeta = document.querySelector                 (
     'meta[name="effect-ui-devtools"]',
   );
-  let attached = false;
   if (devToolsMeta) {
     try {
       const { devToolsLayer } = (await import(
         JSON.parse(devToolsMeta.content).client
       ))                                         ;
-      await attachDevTools(document, Layer.merge(seatLayer, devToolsLayer));
-      attached = true;
+      await attachDevTools(document, devToolsLayer);
     } catch (error) {
       reportPageError(error, "Effect UI DevTools failed to start");
     }
   }
-  if (!attached) provideDocumentLayer(document, seatLayer);
+  // The document's Layers: `Seat`, and `<lf-age>`, defined before any widget's module
+  // loads so a template that draws an age needs no import.
+  provideDocumentLayer(document, Layer.merge(seatLayer, AgeElement));
 
   const app = mountApplication({ initialDocument, annotationRenderer });
   provideDocumentLayer(document, app.layer);
@@ -253,6 +252,12 @@ async function boot() {
     });
   }
 
+  document.adoptedStyleSheets = [
+    ...document.adoptedStyleSheets,
+    ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+    marksSheet,
+  ];
+
   // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
   // and form controls stand on first draw) and start preloading its widget modules.
   warmWidgetModules(initialDocument.fragment);
@@ -264,14 +269,7 @@ async function boot() {
     pageSourceAtom,
     buildPageSource(initialDocument.fragment),
   );
-
   if (!offlineInteractive) {
-    document.adoptedStyleSheets = [
-      ...document.adoptedStyleSheets,
-      ...annotationSheets,
-      chromeSheet,
-      marksSheet,
-    ];
     // One permanent home for the chrome's foreground; none of these live descendants is
     // reparented.
     chromeForeground.append(

@@ -157,11 +157,11 @@ def test_agent_titles_update_without_losing_the_users_draft(browser, serve):
 
 def test_the_user_rewrites_their_own_message_where_it_stands(browser, serve):
     """A double click, or ↑ from the thread's empty reply box, opens the user's own
-    words in place. Enter sends the rewrite; Escape and Cancel leave the message as it
-    was and discard the words, so one Escape undoes the ↑ (the user's decision).
-    Words a rewrite still holds when the page goes wait for the next opening, which
-    Resume writing reaches, on a visit that isn't a return to the entry (a reload's is
-    in tests/browser/navigation/test_arrival_record.py).
+    words in place. Enter and Mod+s send the rewrite; an unchanged Escape steps back to
+    ↑'s reply box, a changed Escape keeps the edit under an "unsaved edit" badge, and
+    Discard drops the words. Words a rewrite still holds when the page goes wait for the
+    next opening, which Resume writing reaches, on a visit that isn't a return to the
+    entry (a reload's is in tests/browser/navigation/test_arrival_record.py).
 
     The rewrite draws on the message in the gesture, labelled edited, and reaches the
     log as one `edit` naming the message. The agent's words offer no rewrite, and the
@@ -224,11 +224,11 @@ def test_the_user_rewrites_their_own_message_where_it_stands(browser, serve):
     page.keyboard.press("ArrowUp")
     expect(editor).to_be_focused()
     page.keyboard.type(" Or not.")
-    page.keyboard.press("Escape")
+    message.get_by_role("button", name="Discard").click()
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
     expect(message.locator(".lf-msg-text")).to_have_text("Fit the south bracket.")
     expect(message.locator(".lf-msg-kept")).to_have_count(0)
-    # Escape steps back up one rung, to the reply box ↑ came from.
+    # Discard steps back up one rung, to the reply box ↑ came from.
     expect(reply).to_be_focused()
     message.locator(".lf-msg-text").dblclick()
     expect(editor).to_have_js_property("value", "Fit the south bracket.")

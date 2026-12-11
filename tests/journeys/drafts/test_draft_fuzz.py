@@ -227,8 +227,11 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         }""")
         if gesture in ("cut-paste", "copy-paste"):
             # Select a single-line span of non-empty text, cut/copy then paste back, and
-            # assert the source round-trips identically.
-            span = editor.evaluate("""f => {
+            # assert the source round-trips identically. `cut-paste` leaves at least one
+            # character on the line so cutting does not create a blank line that
+            # `gapAround` intentionally separates from adjacent blocks on paste.
+            span = editor.evaluate(
+                """(f, keepOne) => {
               const v = f.value;
               const lines = v.split('\\n');
               let off = 0;
@@ -236,12 +239,15 @@ def play(page, serve, rng, draft_id, source, pasted, label):
                 const trim = line.trim();
                 if (trim.length >= 2 && !/^[>#\\-*+\\d.`~|]/.test(trim)) {
                   const a = off + line.indexOf(trim);
-                  return [a, a + Math.min(trim.length, 6)];
+                  const len = Math.min(keepOne ? trim.length - 1 : trim.length, 6);
+                  return [a, a + len];
                 }
                 off += line.length + 1;
               }
               return null;
-            }""")
+            }""",
+                gesture == "cut-paste",
+            )
             if not span:
                 continue
             gestures.append(f"{gesture}@{span[0]}..{span[1]}")
@@ -381,25 +387,33 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "opening moved words",
         f"saved {json.dumps(saved)}, moved {moved}",
     )
-    # The boxes compare from a read whose caret reveals no picture's source, which adds
-    # a row; where both reads' do, as in a draft of one picture, the field stands that
-    # row taller, and only the boxes compare, none of which starts after the last line.
-    reopened, opened_boxes = next(
+    # Compare boxes from a read whose caret line did not grow or shrink from revealed
+    # syntax (a picture's source row, wrapped inline markup, or a formula). Where both
+    # reads' did, skip total height and check only container boxes.
+    end_changed = (
+        reopened_end["reveals"]
+        or abs(reopened_end["caretHeight"] - reopened_start["lastHeight"]) > 0.5
+    )
+    start_changed = (
+        reopened_start["reveals"]
+        or abs(reopened_start["caretHeight"] - reopened_end["firstHeight"]) > 0.5
+    )
+    reopened, opened_boxes, caret_changed = next(
         (
             read
             for read in (
-                (reopened_end, opened_end_boxes),
-                (reopened_start, opened_start_boxes),
+                (reopened_end, opened_end_boxes, end_changed),
+                (reopened_start, opened_start_boxes, start_changed),
             )
-            if not read[0]["reveals"]
+            if not read[2]
         ),
-        (reopened_end, opened_end_boxes),
+        (reopened_end, opened_end_boxes, end_changed),
     )
-    # Empty drafts, trailing blank lines, or empty block-marker lines (`#`, `>`, `-`, `1.`)
+    # Empty drafts, trailing blank lines, or empty block-marker lines (`>`, `-`, `1.`)
     # collapse in saved HTML while the editor keeps a line for the caret.
     trailing_empty = bool(
         re.fullmatch(
-            r"(?:[ \t]*>[ \t]*)*(?:[#]{1,6}|[-*+]|\d+[.)])?[ \t]*",
+            r"(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)]))?[ \t]*",
             saved.split("\n")[-1],
         )
     )
@@ -407,7 +421,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         saved_boxes,
         opened_boxes,
         scroll=reopened["scroll"],
-        check_height=not trailing_empty and not reopened["reveals"],
+        check_height=not trailing_empty and not caret_changed,
     )
     check(
         not box_diffs,

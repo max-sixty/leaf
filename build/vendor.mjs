@@ -542,7 +542,7 @@ const bundles = {
     },
   }),
 
-  // One lazy Markdown parser bundle, including its task-list extension.
+  // The Markdown parser bundle, including its task-list extension.
   markdown: () => ({
     out: `${assets}/vendor/markdown-it.esm.js`,
     entryPoints: [input("entries/markdown/entry.mjs")],

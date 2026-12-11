@@ -5,10 +5,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
+import { markdownFileFragment } from "/runtime/lib/markdown.js";
 
 test("a host's picture stands where the file's picture stood", async () => {
-  assert.equal(await loadMarkdown(), true);
   const fragment = await markdownFileFragment("Before ![Chart](chart.png) after.", {
     picture: (image) => {
       const press = image.ownerDocument.createElement("button");

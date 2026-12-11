@@ -23,9 +23,10 @@
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
  * `Contribute` (on the open editor too, through `also`, and with `escape: "inner"` while
- * editing — zero `lfCommands` writes), draws the Markdown body inside
- * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` via `PaintBody`, and
- * owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
+ * editing — zero `lfCommands` writes), draws the saved Markdown inside
+ * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the page draws a
+ * Markdown body (`markdownSource`), and owns the live CodeMirror editor (`leaf-text`)
+ * inside `EditDraft`. */
 import {
   Command,
   Component,
@@ -45,18 +46,17 @@ import {
   nameOf,
   motion,
   draft,
-  dressCode,
   focusDestination,
   scrollIntoView,
   onCurrentLocation,
   onPressAway,
-  pageLinks,
   readAtom,
 } from "/runtime/widget-api.js";
 import {
   Contribute,
   declare,
-  HoldPresentation,
+  drawSource,
+  markdownSource,
   RecordAction,
   WidgetOutput,
   defineWidget,
@@ -71,11 +71,7 @@ import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import {
-  paintMarkdown,
-  markdownSourceOffset,
-  markdownWords,
-} from "/runtime/lib/markdown.js";
+import { markdownSourceOffset, markdownWords } from "/runtime/lib/markdown.js";
 
 
 
@@ -108,10 +104,8 @@ const DraftModel = Schema.Struct({
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
   armed: Schema.Boolean,
-  dressed: Schema.NullOr(Schema.String),
 });
 const DraftMessage = UiSchema.TaggedEnum({
-  Dressed: { text: Schema.String },
   // The words the editor opened on.
   OpenedEditor: { text: Schema.String },
   // Whether the user was in the draft as its editor closed.
@@ -149,20 +143,24 @@ const hostOf = (node         ) => {
   return host;
 };
 
-// Carry a rendered caret into source; a padding press has no caret to transfer.
-function caretAt(body             , x        , y        )               {
+// Carry a rendered caret into `source`, which `body` draws; a padding press has no
+// caret to transfer.
+function caretAt(
+  body             ,
+  source        ,
+  x        ,
+  y        ,
+)               {
   const pos = document.caretPositionFromPoint(x, y);
-  const source = body.dataset.lfSourceWords;
-  if (!pos || source === undefined) return null;
+  if (!pos) return null;
   const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
   return offset === null ? null : [offset, offset];
 }
 
-// Carry an active rendered selection inside `body` into source offsets for Edit.
-function selectionIn(body             )               {
+// Carry an active rendered selection inside `body` into offsets in `source` for Edit.
+function selectionIn(body             , source        )               {
   const sel = getSelection();
-  const source = body.dataset.lfSourceWords;
-  if (!sel || !sel.rangeCount || sel.isCollapsed || source === undefined) return null;
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
   const range = sel.getRangeAt(0);
   if (!body.contains(range.startContainer) || !body.contains(range.endContainer))
     return null;
@@ -183,25 +181,6 @@ function selectionIn(body             )               {
   if (start === null || end === null) return null;
   return [start, end];
 }
-
-// The saved source in the authored body, and its code and formulas dressed before the
-// drawing counts as done (`HoldPresentation`).
-const PaintBody = Mount.makeStream(
-  "PaintBody",
-  { args: { text: Schema.String } },
-  (body             , _args, changes) =>
-    changes.pipe(
-      Stream.switchMap(({ text }) =>
-        Stream.fromEffect(
-          Effect.gen(function* () {
-            paintMarkdown(body, text, pageLinks);
-            yield* Effect.promise(() => dressCode(body));
-            return DraftMessage.Dressed({ text });
-          }),
-        ),
-      ),
-    ),
-);
 
 
 
@@ -353,7 +332,10 @@ class DraftEditing {
       if (aim !== host && !(allowSelected && aim === null)) return;
       event.preventDefault();
       if (this.#waitsForSave()) return;
-      this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
+      this.#open(
+        undefined,
+        caretAt(this.#body, this.#args.saved, event.clientX, event.clientY),
+      );
     };
     // Desktop ⌘-click (Ctrl-click off a Mac) opens on `mousedown` so the editor border
     // paints on press rather than waiting for release. `mousedown` never ends a drag
@@ -409,7 +391,7 @@ class DraftEditing {
         if (mark.getAttribute("aria-disabled") === "true") return;
         const key = mark.getAttribute("data-lf-draft-action");
         if (key === "edit") {
-          this.#open(undefined, selectionIn(this.#body) ?? undefined);
+          this.#open(undefined, selectionIn(this.#body, this.#args.saved) ?? undefined);
         } else if (key === "save") this.#save();
         else if (key === "cancel") this.#close(true);
       },
@@ -627,6 +609,16 @@ const TOOLS                   = [
 const Mark = Html.ref("Draft.mark", "button");
 const BodyRef = Html.ref("Draft.body", "div");
 
+// The saved Markdown, drawn as the page draws a Markdown body, and built again only
+// when the words change (`h.lazy`), so the draft's other redraws leave it alone.
+const drawBody = (h                  , saved        ) =>
+  h.div
+    .ref(BodyRef)
+    .attr("data-lf-authored", "")
+    .attr("data-lf-source-words", saved)
+    .class("lf-draft-body lf-markdown-body")
+    .children(drawSource(h, markdownSource(saved, "md")));
+
 // The editor on its own box, fed Leaf's reading and the Model, and reporting what the
 // user does.
 const EditDraft = Mount.makeStream(
@@ -742,11 +734,8 @@ export const Draft = Html.component({
     typing: false,
     pointed: false,
     armed: false,
-    dressed: null,
   }),
   update: {
-    Dressed: ($, { text }) =>
-      $.model.dressed === text ? $ : $.evolve({ dressed: text }),
     OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
@@ -789,16 +778,11 @@ export const Draft = Html.component({
   },
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
-    const hold = saved !== model.dressed && HoldPresentation(h, {});
-    const body = h.div
-      .ref(BodyRef)
-      .attr("data-lf-authored", "")
-      .class("lf-draft-body lf-markdown-body")
-      .onMount(PaintBody({ text: saved }));
+    const body = h.lazy(drawBody, saved);
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
-    if (h.props.exhibit) return h.div.class("lf-draft-face").children(hold, body);
+    if (h.props.exhibit) return h.div.class("lf-draft-face").children(body);
     const { editing, submitted, failed, typing, pointed, armed } = model;
     const id = h.props.id ?? "";
     return h.div
@@ -811,7 +795,6 @@ export const Draft = Html.component({
       )
       .onMount(Contribute({ keys: draftKeys(editing, failed) }))
       .children(
-        hold,
         body,
         h.div.class("lf-draft-room").onMount(
           EditDraft({

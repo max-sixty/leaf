@@ -618,6 +618,21 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
   }
 });
 
+const tokenRangesIn = (root) => {
+  const found = [];
+  for (const [name, highlight] of CSS.highlights) {
+    if (!name.startsWith("lf-syntax-")) continue;
+    for (const range of highlight) {
+      if (root.contains(range.startContainer))
+        found.push([
+          name,
+          range.startContainer.data.slice(range.startOffset, range.endOffset),
+        ]);
+    }
+  }
+  return found;
+};
+
 test("OpaqueMount dresses code blocks inside undeclared custom elements and reports completion via pending-task", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -636,8 +651,11 @@ test("OpaqueMount dresses code blocks inside undeclared custom elements and repo
     await settled();
     assert.deepEqual(pendingTargets, ["x-callout"]);
     await whenApplicationPresented();
+    const code = host.querySelector("x-callout code");
+    assert.ok(code);
     assert.equal(host.querySelectorAll("x-callout [data-lf-pre-line]").length, 1);
-    assert.ok(host.querySelector("x-callout [data-lf-syn]"));
+    assert.equal(code.getAttribute("data-lf-syntax"), "json");
+    assert.ok(tokenRangesIn(code).length > 0);
   } finally {
     host.removeEventListener("pending-task", onPending);
     tree.close();
@@ -645,31 +663,128 @@ test("OpaqueMount dresses code blocks inside undeclared custom elements and repo
   }
 });
 
-test("highlightBlocks awaits an in-flight pass and re-colours after text rewrites", async () => {
-  const { highlightBlocks } = await import("/runtime/readings/syntax.js");
+test("CodeBlock unmount clears highlights synchronously, keeps lf-syntax-* separate from lf-token-*, and detached blocks add no ranges", async () => {
+  const { clearHighlights, highlightBlocks } =
+    await import("/runtime/readings/syntax.js");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(
+    host,
+    parseNodes(
+      '<pre style="--lf-code-block: 1"><code class="language-json">{"mounted": 1}\n</code></pre>',
+    ),
+  );
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const code = host.querySelector("code");
+    assert.ok(code);
+    assert.ok(tokenRangesIn(code).length > 0);
+    // Plain code blocks use `lf-syntax-*`, never `lf-text-document`'s windowed `lf-token-*`.
+    assert.equal(
+      [...CSS.highlights.keys()].some((name) => name.startsWith("lf-token-")),
+      false,
+    );
+
+    // Unmounting CodeBlock removes its ranges synchronously.
+    tree.close();
+    assert.deepEqual(tokenRangesIn(code), []);
+
+    // Dressing detached blocks (such as Markdown preview fragments discarded during
+    // reconciliation) registers no highlight ranges and leaks nothing.
+    const detached = document.createElement("div");
+    detached.innerHTML =
+      '<pre style="--lf-code-block: 1"><code class="language-json">{"detached": 1}</code></pre>';
+    await highlightBlocks(detached);
+    const detachedCode = detached.querySelector("code");
+    assert.ok(detachedCode);
+    assert.equal(detachedCode.getAttribute("data-lf-syntax"), null);
+    assert.deepEqual(tokenRangesIn(detached), []);
+
+    // Re-dressing a container after replacing its children cleans only that container's
+    // old ranges without scanning unrelated painted blocks.
+    const container = document.createElement("div");
+    container.innerHTML =
+      '<pre style="--lf-code-block: 1"><code class="language-json">{"first": 1}</code></pre>';
+    document.body.append(container);
+    try {
+      await highlightBlocks(container);
+      const firstCode = container.querySelector("code");
+      assert.ok(firstCode && tokenRangesIn(firstCode).length > 0);
+      container.innerHTML =
+        '<pre style="--lf-code-block: 1"><code class="language-json">{"second": 2}</code></pre>';
+      await highlightBlocks(container);
+      assert.deepEqual(tokenRangesIn(firstCode), []);
+      assert.ok(tokenRangesIn(container).some(([, text]) => text.includes("second")));
+    } finally {
+      clearHighlights(container);
+      container.remove();
+    }
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colours on rewrites, and cleans up removed ranges", async () => {
+  const { clearHighlights, highlightBlocks } =
+    await import("/runtime/readings/syntax.js");
+  const { boxLines } = await import("/runtime/readings/code-lines.js");
   const host = document.createElement("div");
   host.innerHTML =
     '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}</code></pre>';
   document.body.append(host);
   try {
+    const code = host.querySelector("code");
+    assert.ok(code);
+    const originalText = code.firstChild;
     const first = highlightBlocks(host);
     const second = highlightBlocks(host);
     await second;
+    assert.equal(code.firstChild, originalText, "original text node stays untouched");
+    assert.equal(code.getAttribute("data-lf-syntax"), "json");
     assert.ok(
-      host.querySelector("[data-lf-syn]"),
+      tokenRangesIn(code).some(([, text]) => text.includes("a")),
       "second concurrent call waits for tokens to land",
     );
     await first;
 
-    const code = host.querySelector("code");
-    assert.ok(code);
-    code.textContent = '{"b": 2}';
+    // Repeated calls are idempotent and do not duplicate ranges.
+    const countBefore = tokenRangesIn(code).length;
     await highlightBlocks(host);
+    assert.equal(tokenRangesIn(code).length, countBefore);
+    assert.equal(code.firstChild, originalText);
+
+    // Splitting text nodes via boxLines invalidates previous StaticRanges and re-colours.
+    code.textContent = '{"a": 1}\n{"b": 2}\n';
+    await highlightBlocks(host);
+    boxLines(host);
+    await highlightBlocks(host);
+    assert.equal(host.querySelectorAll("[data-lf-pre-line]").length, 2);
+    const splitTokens = tokenRangesIn(code);
+    assert.ok(splitTokens.some(([, text]) => text.includes("a")));
+    assert.ok(splitTokens.some(([, text]) => text.includes("b")));
+
+    // Text rewrites replace stale ranges even when data-lf-syntax stays set.
+    code.textContent = '{"c": 3}';
+    await highlightBlocks(host);
+    const rewritten = tokenRangesIn(code);
     assert.ok(
-      code.querySelector("[data-lf-syn]"),
+      rewritten.some(([, text]) => text.includes("c")),
       "rewritten text re-colours even when data-lf-syntax stayed set",
     );
+    assert.ok(
+      !rewritten.some(([, text]) => text.includes("a")),
+      "stale ranges from the previous text are removed",
+    );
+
+    // Removing the language clears ranges and data-lf-syntax.
+    code.removeAttribute("class");
+    await highlightBlocks(host);
+    assert.equal(code.getAttribute("data-lf-syntax"), null);
+    assert.deepEqual(tokenRangesIn(code), []);
   } finally {
+    clearHighlights(host);
     host.remove();
   }
 });

@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
-import { loadMarkdown } from "/runtime/lib/markdown.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -33,7 +32,6 @@ test("overlapping message reads share parsed preparation and keep identity check
     $layer: { generation: "message-preparation" },
     "lf-message-preparation": {},
   });
-  assert.equal(await loadMarkdown(), true);
   const message = {
     id: "prepared-message",
     text: '<lf-message-preparation id="prepared-widget">Original words</lf-message-preparation>',
@@ -63,7 +61,6 @@ test("adopting an edit's wording retires old widgets, keeps new index, and handl
     "lf-options": {},
     "lf-option": {},
   });
-  assert.equal(await loadMarkdown(), true);
   const choice = (id, label) =>
     `<lf-options id="${id}"><lf-option id="${id}-a">${label}</lf-option></lf-options>`;
   const message = { id: "edited-message" };
@@ -138,7 +135,6 @@ test("a message's words part its blocks, as the page reading does", async () => 
     "lf-options": {},
     "lf-option": {},
   });
-  assert.equal(await loadMarkdown(), true);
   const prepared = await prepareAuthoredMessage(
     {
       id: "worded-message",
@@ -189,7 +185,6 @@ test("one failing widget module does not reject message preparation; Seat isolat
     $modules: { "lf-message-failure": "widgets/lf-message-failure.js" },
   });
   widgetModule(t, "lf-message-failure", initializer);
-  assert.equal(await loadMarkdown(), true);
   const message = {
     id: "failed-prepared-message",
     text: '<lf-message-failure id="failed-prepared-widget"><p>Authored fallback</p></lf-message-failure>',

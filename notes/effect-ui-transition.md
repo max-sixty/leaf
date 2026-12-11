@@ -111,8 +111,8 @@ otherwise count it.
 ## Order
 
 Each item moves the interactions named and retires the census entries in the modules
-named. Items marked _parallel_ depend on nothing before them, and run
-in the second implementer's session, Markdown as data first.
+named. Items marked _parallel_ depend on nothing before them, and run in the second
+implementer's session.
 
 1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
    three buses. Every owner the runtime still builds at import or runs by hand becomes
@@ -217,30 +217,20 @@ in the second implementer's session, Markdown as data first.
     head scripts. _Test first:_ code blocks a head script creates are dressed before
     presentation; words drawn from data name the snapshot they show across a keyed
     revision. _Guides:_ `07_browser/10_mounts.ts`.
-15. _Parallel:_ **Markdown as data** (`lib/markdown.ts` `paintMarkdown`). _Guides:_
-    `09_server/30_markdown.ts`.
-16. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
+15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
     that copy functions onto hosts. _Waits on_ the decision on who draws a widget's
     `<tag>` for the host-behavior part. _Test first:_ `lf-page-interface` fires at startup,
     on a page with no widget too; a comment on a datum whose key a revision reuses or
     makes ambiguous stays detached.
-17. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
+16. _Parallel:_ **Page scripts' scrolls without wrappers.** The maintainer chose (10 Dec)
     to stop wrapping page scripts' scroll calls in `dom/arrivals.ts`; when a script
     scrolls inside an animation frame, the edge cue shows a frame late. First PageUp
     reads the scroll offset at keydown, so a log a script just scrolled doesn't jump back
     in Firefox, and Go-to listens to the shadow scroller its slotted links scroll in.
     _Test first:_ both of those.
-18. _Parallel:_ **No lifecycle replay.** The maintainer chose (10 Dec) to stop replaying
-    `DOMContentLoaded` and `load` to authored scripts (`records/leaf-root.ts`
-    `runHeadScripts`); a script checks `document.readyState`, as on any page, and
-    `skills/leaf/references/page-behavior.md` says so.
-19. _Parallel:_ **`<lf-age>` as an Effect UI element** (`age.ts`), published with
-    `BrowserHost.defineElement` (`07_browser/60_publishing-web-components.ts`), so it
-    upgrades in any template and shadow tree. Each age is a small root of its own, the
-    one exception to one root per document.
-20. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

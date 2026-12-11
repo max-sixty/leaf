@@ -7,7 +7,8 @@
    wrapped row from a line break, which no indent does alone, since a real line can
    start in any column a wrapped row does.
 
-   The boxes change no text. A <span> is no text block (syntax.js), and each box holds
+   The boxes change no text. A <span> is phrasing content, not a text block
+   (`$passages.phrasing`, kernel-registry.json), and each box holds
    its line through the newline that ends it, so the anchor pass, a selection and the
    clipboard each read one newline at a line's end, and `textContent` is the source.
    The pass moves the block's own nodes into the boxes, cutting a text node after each

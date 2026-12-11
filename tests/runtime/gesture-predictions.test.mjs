@@ -28,10 +28,7 @@ import { isDeepStrictEqual } from "node:util";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
-import {
-  loadMessageMarkdown,
-  prepareAuthoredMessage,
-} from "/runtime/records/thread/messages.js";
+import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
 import { createSemanticApplication } from "/runtime/state/semantic-application.js";
 
 const { registry, page, cases } = JSON.parse(
@@ -55,7 +52,6 @@ async function captured(/** @type {any} */ served) {
     revision,
   });
   const messageBodies = new Map();
-  await loadMessageMarkdown();
   for (const { id: thread, msgs } of view(served).thread.threads) {
     const bodies = new Map();
     for (const message of msgs.filter((/** @type {any} */ { html }) => html)) {

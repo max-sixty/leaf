@@ -33,9 +33,8 @@ import {
 
 } from "../state/registry.js";
 import { holdRendering } from "../base/rendering.js";
-import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
-import { pageLinks } from "./page-markdown.js";
+import { markdownSource } from "./page-markdown.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -107,7 +106,7 @@ const sameMarkup = (held        , value        , roots       ) =>
   unrootedMarkup(held, heldRoots(roots), roots.pageRoot) ===
   unrootedMarkup(value, roots.arriving, roots.pageRoot);
 
-// A declared Markdown body's `<pre>` drawn as its formatted HTML rendering.
+// A declared Markdown body's `<pre>` drawn as the elements its words render to.
 export const markdownBody = (pre         , key        )                       => {
   const holder = pre.parentElement;
   if (pre.localName !== "pre" || !holder) return null;
@@ -117,8 +116,7 @@ export const markdownBody = (pre         , key        )                       =>
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: Object.freeze([]),
-    markup: renderMarkdown(words, pageLinks, false),
+    children: markdownSource(words, key),
   });
 };
 
@@ -555,73 +553,20 @@ export function planRevision(nextNodes                       , roots       ) {
 
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
-
-
-
-
-
-
-const eventAlreadySaid = (target             , type        ) =>
-  type === "DOMContentLoaded"
-    ? (target === document || target === window) && document.readyState !== "loading"
-    : type === "load" && target === window && document.readyState === "complete";
-
 /** Run extracted authored scripts in document order inside `<head>` with `async = false`
  *  after the initial tree commits, holding `pageReadiness` until each script has started
- *  and completed its synchronous prefix (without deadlocking on a module's top-level
- *  `await` for a later script or `DOMContentLoaded`), and delivering `DOMContentLoaded`
- *  / `load` once to listeners registered after the document has already said them. */
+ *  and completed its synchronous prefix, without deadlocking on a module's top-level
+ *  `await` for a later script. A script hears no `DOMContentLoaded` or `load` the
+ *  document said before it ran, so it checks `document.readyState`, as a script a page
+ *  adds late does anywhere. */
 export async function runHeadScripts(scripts                            ) {
   if (!scripts.length) return;
   const releaseHold = holdRendering();
-  let running = false;
-  let owed                 = [];
-  const docAdd = document.addEventListener;
-  const winAdd = window.addEventListener;
-  const wrapAdd = (
-    orig                                 ,
-  )                                  =>
-    function (
-
-      type        ,
-      listener                                           ,
-      options                                    ,
-    ) {
-      orig.call(this, type, listener, options);
-      if (running && listener && eventAlreadySaid(this, type))
-        owed.push({ target: this, type, listener });
-    };
-  const deliverOwed = () => {
-    const late = owed;
-    owed = [];
-    for (const { target, type, listener } of late) {
-      const event = new Event(type);
-      try {
-        if (typeof listener === "function") listener.call(target, event);
-        else listener.handleEvent(event);
-      } catch (error) {
-        reportError(error);
-      }
-    }
-  };
-  document.addEventListener = wrapAdd(docAdd);
-  window.addEventListener = wrapAdd(winAdd);
   try {
     // Allow microtasks from initial tree commit to settle first.
     await afterDraw(() => {});
-    for (const spec of scripts) {
-      running = true;
-      try {
-        await runOneScript(spec);
-      } finally {
-        running = false;
-      }
-      deliverOwed();
-    }
+    for (const spec of scripts) await runOneScript(spec);
   } finally {
-    document.addEventListener = docAdd;
-    window.addEventListener = winAdd;
-    deliverOwed();
     releaseHold("settle");
   }
 }

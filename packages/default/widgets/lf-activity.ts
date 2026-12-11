@@ -1,7 +1,7 @@
 /* lf-activity: the page's history as a feed, newest first.
  *
  * The server's history reading is the only semantic input: every reading of `readHistory`
- * restates the whole feed through `ActivityHistory` (`UiAtom.family`). A row says who
+ * restates the whole feed through `ActivityHistory` (`UiAtom.share`). A row says who
  * acted (Me for the user, Page for what the page did by itself, and otherwise the name
  * the server serves the row under), what they did, the thing they did it to, and how long
  * ago.
@@ -13,13 +13,11 @@
 import {
   Atom,
   Component,
-  Effect,
   Equal,
   Html,
   HtmlSubscription,
   Mount,
   Option,
-  Queue,
   Schema,
   Stream,
   UiAtom,
@@ -42,7 +40,7 @@ import {
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
+import { markdownWords } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 import type {
   CompleteUnion,
@@ -204,13 +202,11 @@ const ActivityModel = Schema.Struct({
   // Whether the page is being printed, which shows the history as served, open or
   // not; null until the browser has said, so no presentation is kept before then.
   printing: Schema.NullOr(Schema.Boolean),
-  markdown: Schema.Boolean,
 });
 type ActivityModel = typeof ActivityModel.Type;
 
 const ActivityMessage = UiSchema.TaggedEnum({
   ChangedPrinting: { printing: Schema.Boolean },
-  LoadedMarkdown: {},
   ShowCurrent: { current: Rows },
   ClickedNotice: { ready: Schema.Boolean, current: Rows },
   ClickedThread: { id: Schema.String },
@@ -225,33 +221,29 @@ type HistoryReading = {
   readonly current: readonly ActivityRow[];
 };
 
-// Reactive history feed derived from `readHistory(get)` and keyed by whether the
-// Markdown parser has finished loading so excerpts re-render cleanly once ready.
-export const ActivityHistory = UiAtom.family(
-  Atom.family((markdown: boolean) =>
-    Atom.make((get): HistoryReading => {
-      const history = readHistory(get);
-      const ready = history.phase === "ready";
-      const current: ActivityRow[] = history.events.map((served) => {
-        const row = describe(get, served);
-        return {
-          ...row,
-          ...((row.widget || row.label) && {
-            label: row.label ?? nameById(get, row.widget),
-          }),
-          excerpt: served.excerpt
-            ? excerptWords(markdownWords(served.excerpt), 140)
-            : null,
-          id: served.id,
-          ts: served.ts,
-          actor: actorOf(served),
-          undone: served.undone,
-        };
-      });
-      void markdown;
-      return { ready, current };
-    }).pipe(Atom.withEquality(Equal.equals)),
-  ),
+// Reactive history feed derived from `readHistory(get)`.
+export const ActivityHistory = UiAtom.share(
+  Atom.make((get): HistoryReading => {
+    const history = readHistory(get);
+    const ready = history.phase === "ready";
+    const current: ActivityRow[] = history.events.map((served) => {
+      const row = describe(get, served);
+      return {
+        ...row,
+        ...((row.widget || row.label) && {
+          label: row.label ?? nameById(get, row.widget),
+        }),
+        excerpt: served.excerpt
+          ? excerptWords(markdownWords(served.excerpt), 140)
+          : null,
+        id: served.id,
+        ts: served.ts,
+        actor: actorOf(served),
+        undone: served.undone,
+      };
+    });
+    return { ready, current };
+  }).pipe(Atom.withEquality(Equal.equals)),
   { name: "ActivityHistory" },
 );
 
@@ -348,57 +340,20 @@ const HoldRows = HoldReading(
   },
 );
 
-// Loads Markdown excerpts lazily when needed and keeps tab-scoped `presentation` in sync
-// with the rendered screen state.
+// Keeps tab-scoped `presentation` in sync with the rendered screen state.
 const SyncActivity = Mount.makeStream(
   "SyncActivity",
-  {
-    args: {
-      markdown: Schema.Boolean,
-      presentation: Schema.NullOr(Presentation),
-    },
-  },
-  (_node: Element, initial, changes) =>
-    Stream.callback<typeof ActivityMessage.Type>((queue) =>
-      Effect.gen(function* () {
-        let active = true;
-        let lastSaved: Presentation | null = null;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            active = false;
-          }),
-        );
-        const sync = ({
-          markdown,
-          presentation,
-        }: {
-          markdown: boolean;
-          presentation: Presentation | null;
-        }) => {
-          if (!markdown && !markdownReady()) {
-            void loadMarkdown().then((loaded) => {
-              if (loaded && active)
-                Queue.offerUnsafe(queue, ActivityMessage.LoadedMarkdown());
-            });
-          } else if (!markdown && markdownReady()) {
-            Queue.offerUnsafe(queue, ActivityMessage.LoadedMarkdown());
-          }
-          if (
-            presentation !== null &&
-            (lastSaved === null || !samePresentation(lastSaved, presentation))
-          ) {
-            lastSaved = presentation;
-            Queue.offerUnsafe(
-              queue,
-              ActivityMessage.PersistPresentation({ presentation }),
-            );
-          }
-        };
-        sync(initial);
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.sync(() => sync(next)),
-        );
-      }),
+  { args: { presentation: Schema.NullOr(Presentation) } },
+  (_node: Element, _initial, changes) =>
+    changes.pipe(
+      Stream.map(({ presentation }) => presentation),
+      Stream.filter(
+        (presentation): presentation is Presentation => presentation !== null,
+      ),
+      Stream.changesWith(samePresentation),
+      Stream.map((presentation) =>
+        ActivityMessage.PersistPresentation({ presentation }),
+      ),
     ),
 );
 
@@ -416,10 +371,7 @@ export const Activity = Html.component({
   model: ActivityModel,
   message: ActivityMessage,
   reads: {
-    history: {
-      provider: ActivityHistory,
-      select: (model) => model.markdown,
-    },
+    history: ActivityHistory,
     standing: {
       provider: Standing,
       select: (model, props) => {
@@ -438,7 +390,6 @@ export const Activity = Html.component({
       open: kept?.open ?? false,
       shown: kept?.shown ?? null,
       printing: null,
-      markdown: markdownReady(),
     };
   },
   subscriptions: () => [
@@ -448,7 +399,6 @@ export const Activity = Html.component({
   ],
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
-    LoadedMarkdown: ($) => ($.model.markdown ? $ : $.evolve({ markdown: true })),
     ShowCurrent: ($, { current }) => $.evolve({ shown: current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
@@ -508,7 +458,7 @@ export const Activity = Html.component({
         .prop("lfPreview", rowTime)
         .children(row.label ?? "");
     };
-    const sync = SyncActivity({ markdown: model.markdown, presentation });
+    const sync = SyncActivity({ presentation });
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(

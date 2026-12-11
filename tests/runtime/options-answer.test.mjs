@@ -26,17 +26,18 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     "Ship Friday, Wait a week",
   );
   assert.equal(answerWords([], group, {}), "No options selected");
-  const added = {
+  const typed = (text) => ({
     add: {
       units: {
         "ship-monday": {
           action: "add",
           value: "add",
-          detail: { option: "ship-monday", text: "Ship Monday" },
+          detail: { option: "ship-monday", text },
         },
       },
     },
-  };
+  });
+  const added = typed("Ship Monday");
   assert.equal(
     answerWords(["ship-monday", "ship-friday"], group, added),
     "Ship Friday, Ship Monday",
@@ -44,4 +45,7 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   // A pick neither names: no name rather than "No options selected" or a wrong one.
   assert.equal(answerWords(["ship-monday"], group, {}), "");
   assert.equal(answerWords(["ship-friday", "ship-tuesday"], group, added), "");
+  // An added option is named by the words its row shows, block syntax included.
+  assert.equal(answerWords(["ship-monday"], group, typed("---")), "---");
+  assert.equal(answerWords(["ship-monday"], group, typed("# Ship")), "# Ship");
 });

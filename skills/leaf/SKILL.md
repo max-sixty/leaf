@@ -7,8 +7,7 @@ allowed-tools:
   - Bash(mktemp:*)
 ---
 
-Develop the work with the user on a live web page. They can inspect the result, try it,
-comment on exact passages and steer revisions.
+Develop the work with the user on a live web page.
 
 With no subject in `$ARGUMENTS`, continue the work already under discussion. For input
 Leaf delivers from an existing page, start at **Respond to input**, using that page.
@@ -17,22 +16,11 @@ $ARGUMENTS
 
 ## Goals
 
-### A web page as good as any you could make
+### A good web page
 
-The page is how the user sees the work, so design it as a skilled designer would for this
-subject and this user. What they came to see, decide or do settles what stands out first,
-what stays quiet, what waits behind a press, and how the page is arranged. Leaf's checks
-find faults such as overlapping words. Whether the page is good is your judgment, and you
-make it by looking at the page. Some things to weigh:
-
-- Your skills for visual design, charts and writing apply here as on any web page.
-- Themes, Layouts and widgets are defaults. One saves you work where it suits the design,
-  and your own HTML and CSS are better where it doesn't.
-- A screenshot, an earlier version or an example shows what the page has to hold. Its
-  arrangement and style may be what the user wants improved, so keep them where you would
-  choose them again or the user asks for them.
-- Every control costs the user attention. Remove one that gives them little before making
-  it quieter.
+Make the page as good as the best you could make for this user in plain HTML. Its design
+is yours, and it follows from what the user came to see, decide or do
+(`references/page-authoring.md`, "Design").
 
 ### What Leaf adds
 
@@ -61,13 +49,14 @@ doesn't depend on. Register it before a page heading, a chat open item or a
 
 Record the work you take on as `references/conversation-loop.md`, "When to write", says.
 
-Packages add themes and widgets, and `leaf package list` says what each one adds. Select
-the ones that serve the page, its theme first, as in
+Packages add themes and widgets. `leaf package list` prints each one this machine can
+select, bundled or installed by the user, with what it adds. Select the ones that serve
+the page, its theme first, as in
 `leaf page init --package reading --package diagram <page>`. The `ui` theme suits a page
 the user works in, such as a dashboard, queue or tool; `reading` suits one they read, such
 as a report or design review; and a page with a design of its own can go without one
-(`references/page-authoring.md`, "Style the page"). Running `page init` again replaces the
-page's packages, so name every one it keeps.
+(`references/page-authoring.md`, "Style the page"). Running `page init` again with
+`--package` replaces the page's packages, so name every one it keeps.
 
 Read the applicable references under **Author a version** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,
@@ -93,11 +82,11 @@ refuses errors, since a separate check delays the answer the user is waiting for
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
 layouts, but take minutes. They are worth those minutes in proportion to how long the user
-will rely on the page as it stands, how much it holds and how much of its layout is your
-own, weighed against how urgently the user is waiting. So review an important page before
-its first handoff and, after replying, at later checkpoints such as an approved plan or a
-settled stage of work. A quick page the user reacts to once and then revises or drops
-needs no browser review.
+will rely on the page as it stands, within this conversation as much as after it, how much
+it holds and how much of its layout is your own, weighed against how urgently the user is
+waiting. So review an important page before its first handoff and, after replying, at
+later checkpoints such as an approved plan or a settled stage of work. A quick page the
+user reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run

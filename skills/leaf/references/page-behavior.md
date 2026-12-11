@@ -26,19 +26,17 @@ A part that a script draws, such as a filtered log, an animation or a readout, g
 element of its own. There are two kinds:
 
 - **A custom element you define (`customElements.define`)** is ordinary web code. Use any
-  hyphenated tag absent from the composed registry (for example `<spring-demo>`). Leaf
-  renders the host, sets the markup you wrote inside it once, and never changes it
-  again, so `connectedCallback` can draw there with `innerHTML`, SVG, a canvas or a
-  library. The user can comment on the words and rows it draws. Give each row an `id`, so
-  that a comment on the row stays with it through redraws. When drawing runs
+  hyphenated tag that doesn't start with `lf-` (for example `<spring-demo>`). Leaf renders
+  the host, sets the markup you wrote inside it once, and never changes it again, so
+  `connectedCallback` can draw there with `innerHTML`, SVG, a canvas or a library. The
+  user can comment on the words and rows it draws outside a shadow root. Give each row an
+  `id`, so that a comment on the row stays with it through redraws. When drawing runs
   asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and static
   export wait for it.
 - **A page widget (`page/widgets/<tag>.js`)** is a component in Leaf's framework. It suits
-  a part that records the user's answer or follows a `data/` source. Declare the tag in
-  `page/registry.json` and export `defineWidget(tag, Component, options)` as `default`
-  (`extending-leaf.md`, "Widget components and lifecycle"). Leaf loads it through `Seat`
-  and composes it with Effect UI shares (importing share keys from `/widgets/<tag>.js`),
-  declared `inputs`/`outputs`, passages, and live revisions.
+  a part that records the user's answer or follows a `data/` source. Declare its tag in
+  `page/registry.json` and export it as `extending-leaf.md`, "Widget components and
+  lifecycle", says.
 
 Leaf draws the rest of the page's markup itself, so a script outside those elements may
 read the DOM, measure geometry, listen to events, and perform user-level acts (focus,

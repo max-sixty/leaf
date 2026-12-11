@@ -1,5 +1,21 @@
 # Page authoring
 
+## Design
+
+What the user came to see, decide or do settles what stands out first, what stays quiet,
+what waits behind a press, and how the page is arranged. Leaf's checks find faults in a
+page; whether it is good is your judgment on looking at it. Some things to weigh:
+
+- Your skills for visual design, charts and writing apply here as they would to the same
+  page in plain HTML.
+- Themes, Layouts and widgets are defaults. One saves you work where it suits the design,
+  and your own HTML and CSS are better where it doesn't.
+- A screenshot, an earlier version or an example shows what the page has to hold. Its
+  arrangement and style may be what the user wants improved, so keep them where you would
+  choose them again or the user asks for them.
+- Every control costs the user attention. Remove one that gives them little before making
+  it quieter.
+
 ## Show the subject
 
 Before writing prose, decide what the view should show directly instead of asking the

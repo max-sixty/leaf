@@ -88,8 +88,6 @@ export const attachApplicationPresentation = (region: string) =>
   presentation.attach(region);
 export const widgetRegion = (widget: string, drawing?: string | null) =>
   drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
-export const attachWidgetPresentation = (widget: string, drawing?: string | null) =>
-  presentation.attach(widgetRegion(widget, drawing));
 
 type RegisteredStage = {
   readingAtom: Atom.Atom<unknown>;

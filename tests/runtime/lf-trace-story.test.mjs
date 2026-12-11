@@ -865,11 +865,14 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   const container = document.createElement("div");
   document.body.append(container);
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-trace id="${traceId}" source="${sourceId}"><lf-trace-bookmark label="Ask entered" group="enter-ask"></lf-trace-bookmark></lf-trace>`;
+  tpl.innerHTML = `<lf-trace id="${traceId}" label="Checkout recording" source="${sourceId}"><lf-trace-bookmark label="Ask entered" group="enter-ask"></lf-trace-bookmark></lf-trace>`;
   const tree = mountTree(container, walkSource(tpl.content));
   try {
     await settled();
     const el = /** @type {HTMLElement} */ (container.querySelector("lf-trace"));
+    const frame = el.querySelector(".lf-trace-frame");
+    assert.equal(frame?.getAttribute("role"), "region");
+    assert.equal(frame?.getAttribute("aria-label"), "Checkout recording");
     const viewer = el.querySelector(".lf-trace-viewer");
     assert.ok(viewer?.hasAttribute("hidden"));
     const momentButton = el.querySelector(".lf-trace-bookmark");

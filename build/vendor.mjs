@@ -200,6 +200,39 @@ const codemirrorAdaptations = (fullViewport = false) => [
           "    ensureLineGaps(current, mayMeasure) {\n        return [];",
           "CodeMirror full viewport line gaps",
         );
+      // Omit empty `cm-widgetBuffer` images around hidden `NullWidget` replacements
+      // (`Decoration.replace({})`) and text-only `Spelled` entity widgets (`noBuffer`).
+      // An `<img>` between adjacent text nodes breaks HarfBuzz kerning and ligatures
+      // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
+      // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
+      // introducing spurious line-break opportunities. Interactive/replaced widgets
+      // and unrevealed soft-break joints keep their buffers.
+      // CodeMirror 6.44.2.
+      if (fullViewport)
+        edited = seam(
+          seam(
+            edited,
+            `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */))
+            parent.append(this.getBuffer(1));`,
+            `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */) && !widget.isHidden && !widget.widget.noBuffer)
+            parent.append(this.getBuffer(1));`,
+            "CodeMirror hidden replace leading buffer",
+          ),
+          `    flushBuffer() {
+        if (this.afterWidget && !(this.afterWidget.flags & 32 /* TileFlag.After */)) {
+            this.afterWidget.parent.append(this.getBuffer(-1));
+            this.afterWidget = null;
+        }
+    }`,
+          `    flushBuffer() {
+        if (this.afterWidget) {
+            if (!(this.afterWidget.flags & 32 /* TileFlag.After */) && !this.afterWidget.isHidden && !this.afterWidget.widget.noBuffer)
+                this.afterWidget.parent.append(this.getBuffer(-1));
+            this.afterWidget = null;
+        }
+    }`,
+          "CodeMirror hidden replace trailing buffer",
+        );
       return edited;
     },
   },

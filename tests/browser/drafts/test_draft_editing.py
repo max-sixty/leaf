@@ -13,10 +13,13 @@ from render_cases_interaction import panel_comment
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
+    DRAFT_BOXES,
+    DRAWN_GLYPHS,
     available_commands,
     caret_truthful_probe,
     compare_with,
     consume_browser_errors,
+    draft_box_parity_diffs,
     draft_control,
     example_media,
     expect_error_waits_in_menu,
@@ -26,6 +29,7 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    moved_glyphs,
     open_page,
     panel_says,
     press_draft_control,
@@ -660,6 +664,95 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     rendered(page)
     editing = entity.evaluate(DRAFT_AS_DRAWN, ["See", "end"])
     assert editing["end"] == pytest.approx(shown["end"], abs=0.02), (shown, editing)
+
+
+# One line per inline shaping or external-mark mechanism: external links and bare
+# autolinks before punctuation (two external links on one paragraph also cover typing
+# inside the second without splitting its mark), kerning across hidden link/strike/escape
+# delimiters, HTML entities, and media-only or empty external links.
+GLYPH_PARITY_DRAFT = """Opening anchor line.
+
+External links: [P](https://example.com)., [sparkjoy](https://github.com/max-sixty/sparkjoy), which continues, and https://example.com/T. end.
+
+Kerning: T[o](#sec) [replay](#sec), ~~stray~~, V\\., and y\\, end.
+
+Entities: doesn&rsquo;t, sparkjoy&rsquo;s, T&rsquo;s, V&rsquo;s, &ldquo;A&rdquo;, end.
+
+Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://example.com)tail.
+
+Trailing anchor line."""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
+    engine, request, serve
+):
+    """Every visible grapheme — letters and punctuation alike — keeps its position and
+    advance width across view and edit mode on both Chromium and Firefox, covering
+    external links before punctuation, hidden delimiter and entity kerning, media-only
+    and empty external links, and typing inside one of two external links on a line."""
+    url = serve(
+        leaf_page(
+            "Draft glyph parity",
+            "<h1>Draft glyph parity</h1>"
+            f'<lf-draft id="parity"><pre>{html.escape(GLYPH_PARITY_DRAFT)}</pre></lf-draft>',
+        )
+    )
+    context = request.getfixturevalue(engine).new_context()
+    picture = (example_media() / "051bee487bfb5d13.png").read_bytes()
+    context.route(
+        "**/p.png",
+        lambda route: route.fulfill(body=picture, content_type="image/png"),
+    )
+    page = open_page(None, url, context=context, init_script=MARGIN_EDITOR_ROOTS)
+
+    draft = page.locator("#parity")
+    draft.locator(".lf-draft-body img").evaluate_all(
+        "images => Promise.all(images.map(image => image.decode()))"
+    )
+    rendered(page)
+    drawn = draft.evaluate(DRAWN_GLYPHS)
+    saved_boxes = draft.evaluate(DRAFT_BOXES)
+
+    draft_control(page, "edit", "parity").click()
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    page.wait_for_function(
+        "draft => [...window.marginEditorRoots.get(draft.querySelector("
+        "'leaf-text')).querySelectorAll('img.lf-md-picture')].every(i => i.complete)",
+        arg=draft.element_handle(),
+    )
+    rendered(page)
+    reopened_end = draft.evaluate(DRAWN_GLYPHS)
+    opened_boxes = draft.evaluate(DRAFT_BOXES)
+    editor.evaluate("field => field.setSelectionRange(0, 0)")
+    rendered(page)
+    reopened_start = draft.evaluate(DRAWN_GLYPHS)
+
+    assert drawn["glyphs"]
+    assert moved_glyphs(drawn, reopened_end, reopened_start) == []
+    assert draft_box_parity_diffs(saved_boxes, opened_boxes) == []
+
+    # Typing inside the second of two external links on one paragraph keeps one
+    # `part="lf-external-mark"` span per external link and a truthful caret.
+    marks_before = draft.evaluate(
+        "d => window.marginEditorRoots.get(d.querySelector('leaf-text'))"
+        ".querySelectorAll('[part=\"lf-external-mark\"]').length"
+    )
+    pos = editor.evaluate("field => field.value.indexOf('sparkjoy') + 7")
+    editor.evaluate("(field, at) => field.setSelectionRange(at, at)", pos)
+    rendered(page)
+    assert caret_truthful_probe(page, draft) is None
+    page.keyboard.type("Z")
+    rendered(page)
+    assert (
+        draft.evaluate(
+            "d => window.marginEditorRoots.get(d.querySelector('leaf-text'))"
+            ".querySelectorAll('[part=\"lf-external-mark\"]').length"
+        )
+        == marks_before
+    )
+    page.keyboard.press("Escape")
 
 
 def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):

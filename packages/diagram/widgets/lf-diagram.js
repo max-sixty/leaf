@@ -2,9 +2,9 @@
  * for the drawing it shows: it parses the source once, observes the width the box
  * gives it, lays the diagram out again where that width calls for it (`widthToDraw`),
  * installs each drawing that differs from the last and names its comment targets.
- * Each drawing uses the page's font metrics and inherits its live palette. The
- * authored source stays in the light DOM. If Pele refuses it, the widget boundary
- * reports the diagnostic beside that source.
+ * Each drawing uses the page's font metrics and inherits its live palette. If Pele
+ * refuses the source, the widget boundary renders the authored source beside the
+ * diagnostic.
  *
  * Pele's maxWidth narrows or turns a left-to-right flowchart, class or entity
  * diagram when it would run past the box, at any viewport width. A flowchart that

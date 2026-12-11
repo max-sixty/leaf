@@ -445,6 +445,7 @@ test("toolbar lens mounts direct <form method=dialog> in the authored lens slot"
     const form = pg.host.querySelector("#tl-form");
     const aside = pg.host.querySelector("#tl-aside");
     const opt = pg.host.querySelector("#tl-opt");
+    assert.equal(form?.parentElement?.closest("form"), null);
     assert.ok(lens?.hasAttribute("data-lf-authored"));
     assert.equal(form?.parentElement, lens);
     assert.equal(opt?.parentElement, aside);
@@ -452,6 +453,40 @@ test("toolbar lens mounts direct <form method=dialog> in the authored lens slot"
     assert.deepEqual(pg.probe().values, { tone: "calm" });
   } finally {
     pg.close();
+  }
+});
+
+test("page-authored submit buttons keep their authored inner markup intact", async () => {
+  const plain = await playground(
+    "plain-submit-button",
+    `<label>Title <input name="title" value="x"></label>
+    <button type="submit" class="save-plain">Save settings</button>
+    <lf-playground-output>Use <output for="title"></output>.</lf-playground-output>`,
+  );
+  const rich = await playground(
+    "rich-submit-button",
+    `<label>Title <input name="title" value="x"></label>
+    <button type="submit" class="save-rich"><svg class="save-icon" aria-hidden="true"></svg><span class="save-label">Save settings</span></button>
+    <lf-playground-output>Use <output for="title"></output>.</lf-playground-output>`,
+  );
+  try {
+    const plainBtn = plain.host.querySelector(".save-plain");
+    assert.equal(plainBtn?.getAttribute("data-lf-playground-action"), "submit");
+    assert.equal(plainBtn?.getAttribute("data-lf-room"), "Save settings\nUndo choice");
+    assert.equal(plainBtn?.firstElementChild, null);
+    assert.equal(plainBtn?.textContent, "Save settings");
+
+    const richBtn = rich.host.querySelector(".save-rich");
+    assert.equal(richBtn?.getAttribute("data-lf-playground-action"), "submit");
+    assert.equal(richBtn?.hasAttribute("data-lf-room"), false);
+    assert.ok(richBtn?.querySelector(":scope > svg.save-icon"));
+    assert.equal(
+      richBtn?.querySelector(":scope > span.save-label")?.textContent,
+      "Save settings",
+    );
+  } finally {
+    plain.close();
+    rich.close();
   }
 });
 

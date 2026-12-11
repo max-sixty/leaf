@@ -254,8 +254,3 @@ lf-event::before {
 .lf-timeline-step-lane {
   color: var(--lf-muted);
 }
-
-/* The drawing shows the authored lanes in their place. */
-lf-timeline:has(.lf-timeline-view) > :is(lf-lane, lf-run) {
-  display: none;
-}

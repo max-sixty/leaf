@@ -136,6 +136,46 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
         source,
       );
   }
+  // Characters adjacent to an entity map past the entity's spelling rather than matching
+  // letters inside it (such as `s` inside `&rsquo;`).
+  {
+    const source = "sparkjoy&rsquo;s &ldquo;A&rdquo;";
+    const body = document.createElement("div");
+    paintMarkdown(body, source);
+    const node = body.querySelector("p").firstChild;
+    assert.equal(node.data, "sparkjoy\u2019s \u201cA\u201d");
+    assert.equal(markdownSourceOffset(body, source, node, 8, false), 8);
+    assert.equal(markdownSourceOffset(body, source, node, 9, false), 15);
+    assert.equal(markdownSourceOffset(body, source, node, 10, false), 16);
+    assert.equal(markdownSourceOffset(body, source, node, 12, false), 24);
+    assert.equal(markdownSourceOffset(body, source, node, 13, false), 25);
+    assert.equal(markdownSourceOffset(body, source, node, 14, false), 32);
+  }
+});
+
+test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
+  const { loadMarkdown, markdownFileFragment, renderMarkdown } =
+    await import("/runtime/lib/markdown.js");
+  const { pageLinks } = await import("/runtime/records/page-markdown.js");
+  await loadMarkdown();
+  const body = document.createElement("div");
+  body.innerHTML = renderMarkdown(
+    "[text](https://example.com) [](https://example.com) [![alt](/p.png)](https://example.com) [![alt](/p.png) label](https://example.com) [local](/x)",
+    pageLinks,
+    false,
+  );
+  const marked = [...body.querySelectorAll("a")].map((a) =>
+    a.hasAttribute("data-lf-external"),
+  );
+  assert.deepEqual(marked, [true, false, false, true, false]);
+  const frag = await markdownFileFragment(
+    '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
+    pageLinks,
+  );
+  assert.deepEqual(
+    [...frag.querySelectorAll("a")].map((a) => a.hasAttribute("data-lf-external")),
+    [true, false, false],
+  );
 });
 
 test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds its source", async () => {

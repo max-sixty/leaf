@@ -1267,10 +1267,11 @@ def test_a_rewrite_growing_at_its_end_in_the_panel_keeps_its_frame_in_view(
     browser, serve
 ):
     """Lines typed after the last word of a rewrite in the panel's thread view grow its
-    field past the view's foot. The view follows the whole message while it fits, so
-    the field's frame stays in sight and the view stands at the thread's end, with no
-    fade or jump to the end over the words. Following only the caret left the frame's
-    foot below the view, under its fade."""
+    field past the view's foot. The view follows the whole message while it fits, from
+    the line break on, so the field's frame stays in sight with no fade or jump to the
+    end over it (`data-lf-more-below`). Following only the caret left the frame's foot
+    below the view, under its fade. A key that adds no line leaves the view where the
+    user scrolled it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Opening turn. " + LANDING_WORDS * 3)
     for author, text in (
@@ -1294,22 +1295,36 @@ def test_a_rewrite_growing_at_its_end_in_the_panel_keeps_its_frame_in_view(
     page.keyboard.press("ArrowUp")
     field = view.locator(".lf-msg-editor .lf-compose-field")
     expect(field.locator("leaf-text")).to_be_focused()
-    page.keyboard.press("ControlOrMeta+End")
+
+    def shows_its_frame():
+        rendered(page)
+        stands = field.evaluate(
+            """field => {
+              const view = field.closest('.lf-fp-view');
+              return {
+                frame: field.getBoundingClientRect().bottom,
+                foot: view.getBoundingClientRect().bottom,
+                more: view.hasAttribute('data-lf-more-below'),
+              };
+            }"""
+        )
+        assert stands["frame"] <= stands["foot"] and not stands["more"], stands
+
     for line in range(4):
         page.keyboard.press("Shift+Enter")
+        shows_its_frame()
         page.keyboard.type(f"Line {line} of the words added at the end.")
+        shows_its_frame()
+
+    scroller = page.locator('.lf-fp-view[data-lf-route="thread"]')
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    scroller.evaluate("view => { view.scrollTop -= 40; }")
     rendered(page)
-    stands = field.evaluate(
-        """field => {
-          const view = field.closest('.lf-fp-view');
-          return {
-            frame: field.getBoundingClientRect().bottom,
-            foot: view.getBoundingClientRect().bottom,
-            left: view.scrollHeight - view.clientHeight - view.scrollTop,
-          };
-        }"""
-    )
-    assert stands["frame"] <= stands["foot"] and stands["left"] < 1, stands
+    scrolled = scroller.evaluate("view => view.scrollTop")
+    page.keyboard.type("x")
+    rendered(page)
+    assert scroller.evaluate("view => view.scrollTop") == scrolled
 
 
 def test_opening_a_rewrite_after_a_shortened_message_leaves_no_gap(browser, serve):

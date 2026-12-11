@@ -322,6 +322,14 @@ export function sendLanding(input: Element) {
 // height: a scroll or a reply arriving between keystrokes moves the cover and must not be
 // paid for.
 const rowHeights = new WeakMap<Element, number>();
+// How far the box `input` writes in grew under its own edit, against its height before
+// the edit (`readBoxPlace`), which it then keeps for the next.
+const growth = (input: Element, box: Element) => {
+  const height = box.getBoundingClientRect().height;
+  const grew = height - (rowHeights.get(input) ?? height);
+  rowHeights.set(input, height);
+  return grew;
+};
 const covered = (reply: Element) =>
   (reply.previousElementSibling?.getBoundingClientRect().bottom ?? -Infinity) -
   reply.getBoundingClientRect().top;
@@ -369,12 +377,13 @@ export function followBoxGrowth(input: Element) {
   if (!held) return;
   const reply = replyRowOf(held, input);
   // A box standing in the transcript rather than its reply row, as a rewrite stands in
-  // its message, keeps the message whole in view while it fits, and otherwise only its
-  // caret: a landing aimed at a box taller than the band would pull its top into view
-  // on every key.
+  // its message, grows downward with the message, so a key that grows it keeps the
+  // message whole in view while it fits, and otherwise only its caret: a landing aimed
+  // at a box taller than the band would pull its top into view on every key. A key that
+  // adds no line leaves the transcript where the user scrolled it.
   if (!reply) {
     const message = input.closest(".lf-msg");
-    if (message) showRewrite(message, null, keepInBand);
+    if (message && growth(input, message) > 0) showRewrite(message, null, keepInBand);
     return;
   }
   // A separate transcript gives up height rather than being covered by the editor, and
@@ -384,10 +393,7 @@ export function followBoxGrowth(input: Element) {
     return;
   }
   if (!pinnedReply(reply)) return revealWritingArea(held, input, reply);
-  const height = reply.getBoundingClientRect().height;
-  const grew = height - (rowHeights.get(input) ?? height);
-  rowHeights.set(input, height);
-  const by = Math.max(0, Math.min(grew, covered(reply)));
+  const by = Math.max(0, Math.min(growth(input, reply), covered(reply)));
   if (by) {
     const box = scrollerFor(reply);
     setScroll(box, { top: box.scrollTop + by });
@@ -395,15 +401,13 @@ export function followBoxGrowth(input: Element) {
   // A row pins only at its scroller's foot, so one the user scrolled past is brought back.
   if (!onScreen(reply)) revealWritingArea(held, input, reply);
 }
-// The editor's place before its own edit: a pinned row's height. Arrival also reads
-// its initial place.
+// The editor's place before its own edit: the height of the box the edit grows, its
+// reply row or the message a rewrite stands in. Arrival also reads its initial place.
 export function readBoxPlace(input: Element) {
   const held = input.closest(THREAD);
-  const reply = held && replyRowOf(held, input);
-  // A box in the transcript has no row to hold.
-  if (!reply) return;
+  const box = held && (replyRowOf(held, input) ?? input.closest(".lf-msg"));
   // The edit may be the one that takes a natural row to its sticky floor.
-  rowHeights.set(input, reply.getBoundingClientRect().height);
+  if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
 
 // A render that inserts above the control the user is on, such as an agent's turn

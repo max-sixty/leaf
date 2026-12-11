@@ -1282,7 +1282,6 @@ def panel_rewrite_grown(page: Page) -> None:
     page.locator(".lf-fp-field leaf-text").click()
     page.keyboard.press("ArrowUp")
     expect(page.locator(".lf-msg-editor leaf-text")).to_be_focused()
-    page.keyboard.press("ControlOrMeta+End")
     for line in range(6):
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {line} of the words added after the last one.")

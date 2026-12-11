@@ -202,12 +202,12 @@ const signatureOf = (
  *     an interval crosses another, which would move nodes whose order never changed.
  *
  *  Pairing by place, and pairing by a `name` that several controls share (as a radio or
- *  submit group does), are guesses. A page's own revision makes them to keep the words
- *  a user typed into the fields it rewrites. With `guess` false, a name pairs only where
- *  one element on each side has it, and place pairs nothing, so only an element's
- *  identity keeps its node. An element a guess would have kept is drawn anew instead: a
- *  reading that replaces another holds no typed words, and a guess there would keep a
- *  focused link or button while it turned into another (records/page-markdown.js,
+ *  submit group does), are guesses, since neither tells which of those elements is
+ *  which. A page's own revision makes them to keep the words a user typed into the
+ *  fields it rewrites. With `guess` false, a name pairs only where one element on each
+ *  side has it, and place pairs nothing, so only an element's identity keeps its node.
+ *  An element a guess would have kept is drawn anew instead, because a wrong guess would
+ *  keep a focused link or button while it turned into another (records/page-markdown.js,
  *  `markdownSource`). */
 export function matchSourceElements(
   before: readonly SourceNode[],
@@ -282,13 +282,12 @@ export function matchSourceElements(
   }
   anchors.push([prevEls.length, nextEls.length]);
 
-  // Each incoming element takes the first remaining previous one with its key; with
-  // `sole`, only where one element on each side has that key.
+  // Each incoming element takes the first remaining previous one with its key; without
+  // `guess`, only where one element on each side has that key.
   const pairBy = (
     segPrev: readonly SourceElement[],
     segNext: readonly SourceElement[],
     keyOf: (el: SourceElement) => string | null,
-    sole = false,
   ) => {
     const buckets = new Map<string, SourceElement[]>();
     for (const el of segPrev) {
@@ -299,17 +298,14 @@ export function matchSourceElements(
       if (!bucket) buckets.set(key, (bucket = []));
       bucket.push(el);
     }
-    const nextCounts = new Map<string, number>();
-    for (const el of segNext) {
-      const key = keyOf(el);
-      if (key !== null) nextCounts.set(key, (nextCounts.get(key) ?? 0) + 1);
-    }
+    const nextByKey = guess ? undefined : Map.groupBy(segNext, keyOf);
     for (const el of segNext) {
       if (matched.has(el)) continue;
       const key = keyOf(el);
       if (key === null) continue;
       const bucket = buckets.get(key);
-      if (sole && (bucket?.length !== 1 || nextCounts.get(key) !== 1)) continue;
+      if (nextByKey && (bucket?.length !== 1 || nextByKey.get(key)?.length !== 1))
+        continue;
       const prior = bucket?.shift();
       if (prior && !used.has(prior)) {
         matched.set(el, prior);
@@ -382,11 +378,8 @@ export function matchSourceElements(
       if (!gapPrev.length || !next.length) continue;
       // 3b. Same tag + `name` attribute (named form controls without `id`), then
       // 3c. positional same-tag pairing.
-      pairBy(
-        gapPrev,
-        next,
-        (el) => (el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null),
-        !guess,
+      pairBy(gapPrev, next, (el) =>
+        el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
       );
       if (guess) pairBy(gapPrev, next, (el) => el.tag);
     }

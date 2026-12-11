@@ -4,7 +4,13 @@ reconnecting, and the controls it offers."""
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import hold_routes, holding, leaf_page, open_page
+from render_harness import (
+    consume_browser_errors,
+    hold_routes,
+    holding,
+    leaf_page,
+    open_page,
+)
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -202,6 +208,82 @@ export default defineWidget('lf-slow-view', SlowView);
     wait_until_ready(page)
     expect(loose).to_have_attribute("data-lf-rendered", "")
     expect(card).to_have_attribute("data-lf-rendered", "")
+
+
+def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
+    browser, serve
+):
+    """A failed widget shows its authored words, link and field for as long as the
+    failure lasts, readable and announced, and its link usable, but nothing in it takes
+    input that the widget's recovery would throw away: not its loose words or its alert
+    where the page around it is editable, its field, or a box its author made
+    editable."""
+    url = serve(
+        leaf_page(
+            "Failed widget",
+            '<h1>Failed widget</h1><div contenteditable="true">'
+            '<lf-broken-view id="broken">loose words'
+            '<p>See the <a href="#evidence">evidence</a>.</p>'
+            "<textarea>notes</textarea>"
+            '<div class="box" contenteditable="true">box words</div>'
+            '</lf-broken-view></div><h2 id="evidence">Evidence</h2>',
+        ),
+        layer_registry={
+            "lf-broken-view": {
+                "description": "A view whose module throws as it draws.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "markup",
+            }
+        },
+        layer_widgets={
+            "lf-broken-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const BrokenView = Html.component({
+  name: 'BrokenView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: () => { throw new Error('cannot draw'); },
+});
+export default defineWidget('lf-broken-view', BrokenView);
+"""
+        },
+    )
+    page = open_page(browser, url)
+    broken = page.locator("#broken")
+    expect(broken).to_have_attribute("data-lf-failed", "")
+    consume_browser_errors(page, "cannot draw")
+    # What the browser gives a screen reader, which an inert subtree it ignores.
+    exposed = {
+        (node["role"]["value"], node.get("name", {}).get("value"))
+        for node in page.context.new_cdp_session(page).send(
+            "Accessibility.getFullAXTree"
+        )["nodes"]
+        if not node.get("ignored") and "role" in node
+    }
+    assert {("link", "evidence"), ("StaticText", "See the ")} <= exposed, exposed
+    written = broken.inner_text()
+    # Where the words of `el` are drawn, read off their text.
+    words_at = """el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getClientRects()[0];
+      return [box.left + 2, box.top + box.height / 2];
+    }"""
+    loose = broken.locator('[data-lf-authored="text"]')
+    for target in (loose, broken.locator(".lf-error"), broken.locator(".box")):
+        page.mouse.click(*target.evaluate(words_at))
+        page.keyboard.type("typed")
+    broken.locator("textarea").click(force=True)
+    page.keyboard.type("typed")
+    assert broken.inner_text() == written
+    assert broken.locator("textarea").input_value() == "notes"
+    broken.get_by_role("link", name="evidence").click()
+    assert page.evaluate("location.hash") == "#evidence"
 
 
 def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):

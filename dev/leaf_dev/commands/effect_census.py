@@ -1,11 +1,13 @@
-"""Count the old imperative architecture left in the browser runtime, which the move onto
-Effect UI retires (`notes/effect-ui-transition.md`).
+"""Count the old imperative architecture left in the browser runtime and the widget
+modules, which the move onto Effect UI retires (`notes/effect-ui-transition.md`).
 
 The census lists, for each class of old owner or bridge, each top-level declaration of a
-`browser/runtime/` TypeScript module that holds sites of it, with how many. An entry's
-identity is its class, module and declaration, so it survives moving lines and editing
-inside the declaration, and a site in another declaration is another entry; the count
-makes a site added beside others in one large factory show too.
+TypeScript module that holds sites of it, with how many: a module of `browser/runtime/`,
+or a widget module, Leaf's own (`browser/widgets/`) or a bundled package's
+(`packages/*/widgets/`). An entry's identity is its class, module and declaration, so it
+survives moving lines and editing inside the declaration, and a site in another
+declaration is another entry; the count makes a site added beside others in one large
+factory show too.
 
 The classes the check enforces are calls whose API the scanner identifies, under any
 import alias: the old architecture's own functions and methods, the document runtime's
@@ -39,15 +41,34 @@ The classes a reviewer judges, whose growth the check reports without refusing i
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
+The bundled-widgets item retires what a widget does by hand that an ordinary Effect UI
+component carries in its view, Model and Mount args. Its classes, reviewed and read
+only in widget modules, find the platform's DOM by name, so a call on a receiver
+named with a capital, such as Effect's `Array.append`, is no site:
+
+- `dom-write`: a call or assignment that writes the DOM (`setAttribute`, `append`,
+  `classList.add`, `textContent =`, …), or Leaf's `keeps`, `setChildLists` or
+  `setRenderedChildren`.
+- `dom-read`: a read of the drawn tree (`querySelector`, `closest`, `getAttribute`,
+  `matches`, `contains`, `activeElement`, `parentElement`, …); measuring a box is none.
+- `impure-component`: in a component's `init`, `update` or `view`, a write to the
+  module's top-level state, a call of a module function that writes it, or a reach for
+  the browser's globals (`document`, `window`, `matchMedia`, …).
+- `module-state`: a top-level `let`, or a top-level collection the module changes.
+- `stateful-mount`: a variable a Mount declares that a function inside it changes, so
+  the Mount holds state from one call of that function to the next.
+- `element-channel`: a value or function a widget hands Leaf on an element, through
+  `declare` or a view's `.prop("lf…")`.
+
 `effect_census.mjs` reads the sites out of each module; `KEPT` drops the boundaries the
 roadmap keeps outside Effect UI. `notes/effect-ui-census.tsv` holds the
 census of main. The old architecture can't grow: the pre-commit hook runs `--check`,
 which refuses a change that leaves an enforced class with more sites than its baseline,
 reports the reviewed classes that grew, and asks a change that retires or moves entries
 to rewrite the file with `--write`, so its diff shows what it retired. The baseline is
-the runtime at `EFFECT_CENSUS_BASE` (a pull request's base in CI, else `HEAD`), read by
-this tree's scanner, so a change to the scanner reads both sides alike. Without an
-option, the command prints the census.
+the scanned modules at `EFFECT_CENSUS_BASE` (a pull request's base in CI, else `HEAD`),
+read by this tree's scanner, so a change to the scanner reads both sides alike. Without
+an option, the command prints the census.
 """
 
 import json
@@ -323,7 +344,7 @@ Entry = tuple[str, str, str]
 
 
 def census(root: Path) -> Counter[Entry]:
-    """The sites of each class in each declaration of `root`'s browser runtime."""
+    """The sites of each class in each declaration of `root`'s scanned modules."""
     result = subprocess.run(
         ["node", str(Path(__file__).with_suffix(".mjs")), str(root)],
         input=json.dumps(
@@ -353,13 +374,15 @@ def render(entries: Counter[Entry]) -> str:
 
 
 def census_at(revision: str) -> Counter[Entry]:
-    """The census of the runtime at `revision`, read by this tree's scanner."""
+    """The census of the scanned modules at `revision`, read by this tree's scanner,
+    which picks them from the revision's TypeScript."""
     archive = subprocess.run(
-        ["git", "-C", str(ROOT), "archive", revision, RUNTIME], capture_output=True
+        ["git", "-C", str(ROOT), "archive", revision, "--", "*.ts"],
+        capture_output=True,
     )
     if archive.returncode:
         raise click.ClickException(
-            f"No runtime at EFFECT_CENSUS_BASE {revision}: {archive.stderr.decode()}"
+            f"No modules at EFFECT_CENSUS_BASE {revision}: {archive.stderr.decode()}"
         )
     with tempfile.TemporaryDirectory() as tree:
         subprocess.run(["tar", "-x", "-C", tree], input=archive.stdout, check=True)
@@ -392,16 +415,16 @@ def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
 @click.option(
     "--check",
     is_flag=True,
-    help=f"Refuse a runtime whose census grew or differs from {INVENTORY}.",
+    help=f"Refuse a change whose census grew or differs from {INVENTORY}.",
 )
 @click.option(
     "--write",
     is_flag=True,
-    help=f"Rewrite {INVENTORY} once the runtime retires or moves entries.",
+    help=f"Rewrite {INVENTORY} once a change retires or moves entries.",
 )
 def effect_census(check: bool, write: bool) -> None:
-    """Print the census of the old architecture in the browser runtime, or check or
-    rewrite the committed one."""
+    """Print the census of the old architecture in the browser runtime and widget
+    modules, or check or rewrite the committed one."""
     current = census(ROOT)
     if not (check or write):
         click.echo(render(current), nl=False)
@@ -418,7 +441,7 @@ def effect_census(check: bool, write: bool) -> None:
         )
     if enforced:
         raise click.ClickException(
-            "The browser runtime's old architecture can't grow, and this change grows "
+            "The old architecture can't grow, and this change grows "
             "it:\n\n" + enforced + "\nFix an unported surface in its existing "
             "owner without a new bridge; if the fix needs one, move that interaction "
             'into its parent component (notes/effect-ui-transition.md, "How the work '
@@ -429,7 +452,7 @@ def effect_census(check: bool, write: bool) -> None:
         inventory.write_text(render(current))
     elif not inventory.exists() or inventory.read_text() != render(current):
         raise click.ClickException(
-            f"The census no longer matches {INVENTORY}, as when the runtime retires "
+            f"The census no longer matches {INVENTORY}, as when a change retires "
             "entries or moves them. Run `uv run leaf-dev effect-census --write` so this "
             "change's diff shows what it retired."
         )

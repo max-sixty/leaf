@@ -96,3 +96,93 @@ def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypa
     assert heard.exit_code == 0
     assert "Check by review" in heard.output
     assert "browser/runtime/owner.ts\theard\t+1" in heard.output
+
+
+WIDGET = """\
+import { Html, Mount, Stream } from "/vendor/effect-ui.js";
+import { declare } from "/runtime/effect-widget.js";
+let made = 0;
+const rows = new Map();
+const names = new Set(["row"]);
+const remember = (id) => rows.set(id, names.size);
+const drawn = [];
+const fragment = () => location.hash;
+const reset = { keys: [] };
+export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
+  let seen = 0;
+  const count = () => {
+    let step = 0;
+    step += 1;
+    return step;
+  };
+  node.addEventListener("click", () => (seen += count()));
+  node.setAttribute("aria-label", "Rows");
+  declare(node, { lfParts: { read: () => [] } });
+  node.lfPreview = () => null;
+  node.dataset.lfMark = "";
+  drawn.push(node);
+  return Stream.empty;
+});
+export const Rows = Html.component({ name: "Rows" }).make({
+  init: () => ({ id: ++made, at: fragment() }),
+  update: { Pressed: ($) => $.run(() => document.title) },
+  view: (h, model) => {
+    remember(model.id);
+    return h.div
+      .prop("lfPreview", () => null)
+      .children(document.title, String(Array.append([], 1).length));
+  },
+});
+export const labelOf = (node) => node.closest("[role=row]")?.getAttribute("aria-label");
+export const folded = () => {
+  const attrs = {};
+  attrs.hidden = "until-found";
+  return attrs;
+};
+export const hide = (button) => {
+  const reset = button;
+  reset.hidden = true;
+};
+"""
+
+
+def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
+    runtime(tmp_path, monkeypatch)
+    widget = tmp_path / "packages/rows/widgets/lf-rows.ts"
+    widget.parent.mkdir(parents=True)
+    widget.write_text(WIDGET)
+    subprocess.run(["git", "-C", tmp_path, "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", tmp_path, "-c", "user.name=t", "-c", "user.email=t@t"]
+        + ["commit", "-qm", "widget"],
+        check=True,
+    )
+    # The base holds the widget module too, so its sites are no growth. A capital
+    # receiver such as Effect's `Array` is a module, a function's own `let` that only it
+    # changes holds nothing between calls, a collection the module never changes is no
+    # state, a helper's reach for `location` makes `init` impure while a callback `update`
+    # makes for later doesn't, and a field of a record is no element's, though a name
+    # bound to a record elsewhere may be one.
+    written = run("--write")
+    assert written.exit_code == 0
+    assert "Check by review" not in written.output
+    inventory = (tmp_path / effect_census.INVENTORY).read_text().splitlines()
+    assert [line for line in inventory if "packages/" in line] == [
+        f"{kind}\tpackages/rows/widgets/lf-rows.ts\t{declaration}\t{sites}"
+        for kind, declaration, sites in [
+            ("dom-read", "labelOf", 2),
+            ("dom-write", "Follow", 2),
+            ("dom-write", "hide", 1),
+            ("element-channel", "Follow", 2),
+            ("element-channel", "Rows", 1),
+            ("impure-component", "Rows", 4),
+            ("module-state", "drawn", 1),
+            ("module-state", "made", 1),
+            ("module-state", "rows", 1),
+            ("stateful-mount", "Follow", 1),
+        ]
+    ]
+    widget.write_text(WIDGET + "let more = 0;\n")
+    grown = run("--write")
+    assert grown.exit_code == 0
+    assert "packages/rows/widgets/lf-rows.ts\tmore\t+1" in grown.output

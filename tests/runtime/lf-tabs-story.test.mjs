@@ -9,7 +9,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { Contribute } from "/runtime/effect-widget.js";
+import { Contribute, ReadingRegion } from "/runtime/effect-widget.js";
 import {
   EMPTY_TAB_SEARCH,
   FocusDrawer,
@@ -406,6 +406,9 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
+    // In a side list each panel is a reading region.
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "panel" }));
 
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));

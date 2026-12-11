@@ -310,8 +310,10 @@
     const said = document
       .querySelector('meta[name="lf-revision"][data-lf-runtime]')
       ?.getAttribute("content");
-    return inputs.controlsIn(document.body, said ? Number(said) : null, (node) =>
-      !node.closest("[data-lf-runtime]"),
+    return inputs.controlsIn(
+      document.body,
+      said ? Number(said) : null,
+      (node) => !node.closest("[data-lf-runtime]"),
     );
   };
   // A document whose runtime never starts hands on, until the runtime says what it hands
@@ -405,7 +407,9 @@
     box.style.display = "block";
     box.style.width = "100%";
     kept.append("Words you typed that this version of the page has no place for", box);
-    const notice = document.body.querySelector(':scope > [role="status"][data-lf-runtime]');
+    const notice = document.body.querySelector(
+      ':scope > [role="status"][data-lf-runtime]',
+    );
     if (notice) notice.after(kept);
     else document.body.prepend(kept);
   }
@@ -438,7 +442,6 @@
     },
     handOn: () => handOn(handingOn()),
   };
-
 
   const keepsAttribute = (
     node: Element | null | undefined,

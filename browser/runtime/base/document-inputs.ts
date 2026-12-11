@@ -262,7 +262,8 @@
     const copy = box.cloneNode(true) as Element;
     for (const placed of copy.querySelectorAll(`${own}, script`)) placed.remove();
     let hash = 0x811c9dc5;
-    for (const unit of copy.innerHTML) hash = Math.imul(hash ^ unit.charCodeAt(0), 16777619);
+    for (const unit of copy.innerHTML)
+      hash = Math.imul(hash ^ unit.charCodeAt(0), 16777619);
     return hash >>> 0;
   };
   // The page's controls under `root`, the root among them, in document order: each
@@ -425,21 +426,20 @@
   // scroll offsets, which belong to the entry the records were read on
   // (features/version-continuity.js, `installArrival`); a record holding no state goes.
   const documentState: DocumentInputs["documentState"] = (records) =>
-    (records ?? []).flatMap(
-      ({ id, owner, at, revision, name, state, label, wrote }) =>
-        state
-          ? [
-              {
-                ...(id !== undefined && { id }),
-                ...(owner !== undefined && { owner }),
-                ...(at && { at, revision: revision ?? null }),
-                name,
-                state,
-                ...(label !== undefined && { label }),
-                ...(wrote !== undefined && { wrote }),
-              },
-            ]
-          : [],
+    (records ?? []).flatMap(({ id, owner, at, revision, name, state, label, wrote }) =>
+      state
+        ? [
+            {
+              ...(id !== undefined && { id }),
+              ...(owner !== undefined && { owner }),
+              ...(at && { at, revision: revision ?? null }),
+              name,
+              state,
+              ...(label !== undefined && { label }),
+              ...(wrote !== undefined && { wrote }),
+            },
+          ]
+        : [],
     );
   const state: DocumentInputs = {
     textField,

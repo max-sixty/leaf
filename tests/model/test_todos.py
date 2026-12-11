@@ -285,6 +285,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     opens the to-do the plan then names. A step follows its to-do's start and end, and
     the end says where the result is, so the plan follows the work without a rewrite,
     and a rewrite that leaves a to-do out leaves it owed on the agent's list."""
+    claim_page(page_dir)
 
     def plan(steps) -> Result:
         return CliRunner().invoke(
@@ -787,6 +788,7 @@ def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir
     """`task start` takes an item on the agent's queue in hand with the status's line:
     the user's move, by its event id, reads Working until the reply that answers it,
     and a to-do runs until it ends. An id that is neither is refused at the door."""
+    claim_page(page_dir)
     publish(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -951,6 +953,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
     line its start runs under. Progress posted where the work was promised starts it as
     `leaf task start` does: on the reference whose answer opened the to-do, as a
     worker briefed with that reference posts it, or on the to-do's own message."""
+    claim_page(page_dir)
     publish(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -1188,6 +1191,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     """A to-do stands on any live widget on the page, as on any other element.
     Stamping and dropping its widget both leave it open; `leaf task status … done` ends
     it."""
+    claim_page(page_dir)
     (page_dir / "index.html").write_text(WORK_PAGE)
     publish(page_dir)
     drawing = written(
@@ -1259,6 +1263,7 @@ def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
     writes. A started move goes back to where its delivery stands, and a started
     to-do stays open, waiting with no line. A start after the declaration is in hand
     again."""
+    claim_page(page_dir)
     publish(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -1344,6 +1349,7 @@ def test_a_start_on_a_widget_todo_holds_the_moves_delivered_before_it(page_dir):
     """A to-do on a widget answers the moves on it: once started, the move the user
     made there reads Working and lets the turn that started it end over it. A move
     made after the start is not in hand."""
+    claim_page(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1)
     )
@@ -1798,6 +1804,7 @@ def test_a_start_names_the_exact_move_and_covers_its_threads_answer(page_dir):
     that reply's id, and that move reads Working. A correction the user adds keeps its
     own receipt, and the start still covers it: the thread's one reply answers both,
     so the Stop hook reads the newest input as started (`started_by`)."""
+    claim_page(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "Use A."},
@@ -1857,6 +1864,7 @@ def test_a_start_names_the_exact_move_and_covers_its_threads_answer(page_dir):
 def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
     """A start on a page widget's move holds that move; a later move on the widget,
     which supersedes it, is not in hand until the agent starts it."""
+    claim_page(page_dir)
     version = page_dir / "index.html"
     version.write_text(PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1))
     publish(page_dir)
@@ -1908,6 +1916,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     the page's status reads its line, and so does the receipt on the move it names,
     under the user's own words. A pickup leaves it running, a `waiting` declaration
     puts it down, and the move's answer ends it."""
+    claim_page(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "why?"}
     )
@@ -2109,6 +2118,7 @@ def test_a_start_is_settled_by_log_order_not_a_second_precision_clock(page_dir):
 def test_reopening_a_thread_reveals_its_started_move(page_dir):
     """Resolution hides a thread's moves while reopening restores an unanswered one,
     still in hand under the start that named it."""
+    claim_page(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "why?"},
@@ -2360,6 +2370,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
       `later` and `on_hold` lanes
     - `done` / `failed` / `dropped`: terminal `closed` (refuses further transitions)
     - targeting an owed user update with non-`running` status fails with `update-status`."""
+    claim_page(page_dir)
     publish(page_dir)
     todo = written(
         leaf("task", "create", page_dir, "page", "--title", "Cut over wake gate")
@@ -2922,6 +2933,7 @@ def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
     atomically in the same transaction; `leaf task create --status
     active|running|later|on-hold` + `--text` mirrors `leaf task status` 1-for-1 and
     rolls back atomically if `start` is refused."""
+    claim_page(page_dir)
     markup = (
         '<lf-group id="grp-r" label="Pick R">'
         '<lf-options id="decide-r">'

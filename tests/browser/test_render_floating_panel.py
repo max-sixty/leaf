@@ -3261,7 +3261,9 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
-    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^Away\b"))
+    expect(field(page)).to_have_attribute(
+        "placeholder", re.compile(r"^Not on this page right now\b")
+    )
     assert seat.get_attribute("title") is None
     leaf.hover()
     expect(peek.locator(".lf-preview-word")).to_have_text("Page menu")
@@ -3295,7 +3297,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("Away right now.")
+    expect(peek).to_contain_text("Not on this page right now.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)
@@ -3380,6 +3382,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     placeholder to where the words go; words in the field need no additional line. It never names who reads them, since every word here goes
     to the one agent."""
     url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
     page = open_page(browser, url, init_script=EDITOR_ROOTS)
     status = re.compile(r"Drafting the rollout")
@@ -3463,6 +3466,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     the field says it as an error and the menu keeps the full status. Focus leaves
     the error in the field until the user writes."""
     url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
     page = floating(browser, url)
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
@@ -5293,6 +5297,7 @@ def test_the_leaf_s_menu_says_the_agent_s_state_once(browser, serve):
     itself, so no word for it stands above, and a line that only reports, as work under
     way does, reads in ink, as the row's status does."""
     url = serve(OBLIGATION_PAGE)
+    record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
     page = floating(browser, url)
     line = re.compile(r"^Drafting the rollout")
@@ -5321,7 +5326,13 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
     head first took, and a row a revision offers joins at the next opening, so neither
     the head's words nor the rows move. The shift watch holds the words; the boxes are
     read here."""
-    page = floating(browser, serve(LONG_PAGE))
+    url = serve(LONG_PAGE)
+    record_claim(
+        serve.page_dir,
+        turn_opened="2026-01-01T00:00:00+00:00",
+        turn_closed="2026-01-01T00:00:00+00:00",
+    )
+    page = floating(browser, url)
     menu = panel_menu(page)
     head = menu.locator(".lf-fp-state")
     expect(head.locator(".lf-fp-summary")).to_have_text("Away")

@@ -1667,6 +1667,72 @@ def test_a_start_holds_its_message_while_background_work_runs(
     assert left_owed() == []
 
 
+def test_a_compaction_between_turns_keeps_a_start_in_hand(
+    claimed, interactive, monkeypatch, capsys
+):
+    """A compaction between turns runs no turn, though its SessionStart names the
+    prompt it ran under, as a `/compact`'s does, and no Stop follows it. So the turn
+    the background work's report opens still reads the start in hand, and its prompt
+    names nothing of it, as without a compaction."""
+    serving(claimed, 1)
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "live_turn",
+        lambda harness: {
+            "state": "busy",
+            "since": datetime.now().astimezone().isoformat(),
+            "command": False,
+        },
+    )
+    asked = append_carried_log_record(
+        claimed,
+        {"kind": "comment", "author": "user", "text": "Is the fix clear to land?"},
+    )
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p1"},
+    )
+    capsys.readouterr()
+    started = CliRunner().invoke(
+        cli_model.cli,
+        ["task", "status", str(claimed), asked["id"], "running", "--text", "Reviewing"],
+    )
+    assert started.exit_code == 0, started.output
+    review = {"id": "b1", "type": "local_bash", "status": "running"}
+    hooks_model.cmd_hook(
+        "claude-code",
+        {
+            "hook_event_name": "Stop",
+            "session_id": "s1",
+            "prompt_id": "p1",
+            "background_tasks": [review],
+        },
+    )
+    hooks_model.cmd_hook(
+        "claude-code",
+        {
+            "hook_event_name": "SessionStart",
+            "session_id": "s1",
+            "source": "compact",
+            "prompt_id": "p-compact",
+        },
+    )
+    capsys.readouterr()
+
+    # The review's report opens the next turn.
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p2"},
+    )
+    assert asked["id"] not in capsys.readouterr().out
+    [workflow] = [
+        item
+        for item in activity_reading(claimed)["workflows"]
+        if item["input"] == asked["id"]
+    ]
+    assert (workflow["state"], workflow["reason"]) == ("running", None)
+
+
 def test_a_start_holds_its_message_while_a_background_command_runs(
     claimed, interactive, capsys
 ):

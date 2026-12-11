@@ -6,7 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, newest_move
+from interact_support import append_carried_log_record, newest_move, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -333,6 +333,7 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
     expect(sent).to_have_attribute("data-lf-state", "idle")
     expect(sent).to_have_css("opacity", "1")
 
+    record_claim(serve.page_dir)
     claimed = CliRunner().invoke(
         cli_model.cli,
         [

@@ -113,7 +113,6 @@ KEPT = frozenset(
 # top-level `outer`. Each group is the roadmap item that retires them.
 NAMED = (
     # Composition root, services and configuration.
-    ("host/mounted.ts", "mounted"),
     ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
     ("readings/effect-root.ts", "documentContexts"),
     (
@@ -125,7 +124,7 @@ NAMED = (
     ("state/presence.ts", "clockSkew calibrated pinned atClock"),
     (
         "transport/layer-client.ts",
-        "leafReloading layerReloading sessionMode agentStopped layerKnown",
+        "leafReloading layerReloading agentStopped layerKnown",
     ),
     ("host/sample-child.ts", "commands"),
     ("base/reading-continuity.ts", "generation"),
@@ -329,7 +328,6 @@ NAMED = (
     ("host/widget-seat.ts", "SeatHostMount.publishOutputs SeatHostMount.handleDrawn"),
     ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
-    ("records/projection/data.ts", "projectMarked constructed"),
     ("lib/controls.ts", "offer offerAction"),
     ("lib/elements.ts", "el"),
     ("lib/roving.ts", "rove"),

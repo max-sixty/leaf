@@ -10,6 +10,7 @@ from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
 from interact_support import (
     _start,
+    record_claim,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -1388,12 +1389,13 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
             session="notification-agent",
             turn="create-artifact",
         )
+    record_claim(serve.page_dir, id="notification-agent", turn="create-artifact")
     with (
         transaction_model.PageTransaction(serve.page_dir) as receipt_page,
         delivery_model.receive_batch(
             receipt_page,
             {"events": [{"seq": logged_action["seq"], "id": logged_action["id"]}]},
-            session_id=None,
+            session_id="notification-agent",
         ),
     ):
         pass
@@ -1544,7 +1546,7 @@ body { font-family: system-ui, sans-serif; }
         delivery_model.receive_batch(
             receipt_page,
             {"events": [{"seq": logged_comment["seq"], "id": logged_comment["id"]}]},
-            session_id=None,
+            session_id="notification-agent",
         ),
     ):
         pass

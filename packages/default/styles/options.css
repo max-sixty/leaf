@@ -83,6 +83,37 @@ lf-options {
     box-sizing: border-box;
     max-inline-size: var(--lf-measure);
   }
+  /* A question whose direct children are only headings, paragraphs, a `dl` and stacked
+   * options is read as lines of text too, so its group keeps the measure, and the marks
+   * drawn round it, such as focus or a thread's mark, close round those words in a
+   * region wider than the column. Any other child may need more room than the measure,
+   * so a group with one keeps the room it stands in, and so does a group that is itself
+   * the box a region scrolls (`data-lf-scroll`), whose whole width takes the wheel.
+   * Leaf's own parts beside the authored children decide nothing. */
+  lf-group:not([data-lf-scroll]):has(> lf-options:not([across])):not(
+      :has(
+        > :not(
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6,
+          hgroup,
+          p,
+          dl,
+          lf-options:not([across]),
+          .lf-ui,
+          [data-lf-gen],
+          [popover],
+          script,
+          style,
+          template
+        )
+      )
+    ) {
+    max-inline-size: var(--lf-measure);
+  }
 }
 lf-options:not(:has(> lf-option:where([label]), > :where([data-lf-form="card"]))) {
   font: var(--lf-font-widget);

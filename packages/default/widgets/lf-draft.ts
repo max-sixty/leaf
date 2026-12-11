@@ -543,9 +543,13 @@ class DraftEditing {
     const before = this.#cancelSize;
     this.#cancelSize = null;
     const native = CSS.supports("block-size", "calc-size(auto, size)");
+    // The fold clips only its block end: `.lf-draft-tools` straddles the top border, and
+    // `overflow: clip` would cut it at the padding edge, hiding the pill's upper half
+    // and (in Firefox) taking presses on its centre while the draft folds.
+    const clipPath = "inset(-100vmax -100vmax 0 -100vmax)";
     const frames = (to: string) => [
-      { blockSize: `${before}px`, overflow: "clip" },
-      { blockSize: to, overflow: "clip" },
+      { blockSize: `${before}px`, clipPath },
+      { blockSize: to, clipPath },
     ];
     if (before !== null)
       this.#returnMotion = motion(

@@ -936,6 +936,7 @@ def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir)
     assert still_running["server_id"] == original["server_id"]
 
     claim.unlink()
+    record_claim(neighbor)
     declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
     [row] = wait_for(
         lambda: presence_model.other_leaves(page_dir),

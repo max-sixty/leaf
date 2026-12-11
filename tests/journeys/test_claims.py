@@ -2,15 +2,26 @@
 is active, and the leases and page locks that keep a wait and a claim exclusive."""
 
 import json
+import os
 import shlex
 import subprocess
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import cast
 
 import pytest
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
-from interact_support import STATED_TIMEOUT, fetch, neighbour_page, record_claim
+from interact_support import (
+    STATED_TIMEOUT,
+    claim_and_wait_command,
+    fetch,
+    neighbour_page,
+    record_claim,
+    spawn_probe,
+    wait_for,
+)
 
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
@@ -19,6 +30,7 @@ from leaf.base import state as cleanup_model
 from leaf.base.detached import Handshake
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
+from leaf.pages import vendoring as vendoring_model
 from leaf_dev.commands import preview
 
 
@@ -69,19 +81,6 @@ def test_the_app_s_shared_codex_is_not_taken_for_one_session_s_lifetime(
     app = claimed("app-thread", app_server=True)
     assert "pid" not in app
     assert app["chat"] is True
-
-
-import os
-import threading
-from concurrent.futures import ThreadPoolExecutor
-
-from interact_support import (
-    claim_and_wait_command,
-    spawn_probe,
-    wait_for,
-)
-
-from leaf.pages import vendoring as vendoring_model
 
 
 def test_a_fresh_init_does_not_delete_a_concurrently_created_pages_claim(

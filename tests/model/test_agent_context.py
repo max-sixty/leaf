@@ -710,12 +710,12 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             [
                 {
                     "started_by": [
-                        {"item": "u1", "turn": "turn-1"},
-                        {"item": "u2", "turn": "turn-1"},
+                        {"item": "u1", "session": "s1", "turn": "turn-1"},
+                        {"item": "u2", "session": "s1", "turn": "turn-1"},
                     ]
                 }
             ],
-            "turn-2",
+            {"claim_session": "s1", "turn": "turn-2"},
         ),
     }
 

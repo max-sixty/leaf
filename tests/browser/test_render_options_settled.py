@@ -29,7 +29,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
+from leaf.pages.render_gate.readings import undeclared_attributes
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -148,12 +148,9 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     # asks the same of every example and cannot reach this moment: a group arrives
     # closed, and nothing it does opens one.
     assert row.get_attribute("aria-expanded") == "true"
-    assert (
-        render_checks_model.evaluate_probe(
-            page, "undeclaredAttrs", page_declarations(page)
-        )
-        == []
-    ), "opening the group left an attribute on a widget its entry never declared"
+    assert undeclared_attributes(page, page_declarations(page)) == [], (
+        "opening the group left an attribute on a widget its entry never declared"
+    )
 
     row.click()  # closed again, so the reveal below has something to open
 

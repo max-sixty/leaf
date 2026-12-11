@@ -61,16 +61,11 @@ import { drawnPage, openRoots } from "./open-roots.js";
 // held out here the way the size check holds it out. The coin comes down the same side
 // every time on a group that has been opened and closed, which is where the test pins
 // it.
-// Words the page hides from assistive technology and draws at under half opacity.
-/** @param {Element} el */
-const decoration = (el) => {
-  if (!el.closest("[aria-hidden=true]")) return false;
-  let opacity = 1;
-  /** @type {Element | null} */
-  let at = el;
-  for (; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
-  return opacity < 0.5;
-};
+//
+// Words set behind words as decoration, such as a faint numeral behind a label, are
+// the page's to draw as CSS generated content (`::before` or `::after` with
+// `content`), which is how the platform declares text that isn't the document's: it
+// lays out no text node, so the text walk below never meets it.
 
 export function coveredWords({
   holdFloating = true,
@@ -101,9 +96,6 @@ export function coveredWords({
   for (const [a, b] of pairs) {
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     if (holdLabelLines && a.label && a.label === b.label) continue;
-    // A faint numeral the page declares decorative, set behind a label, is drawn
-    // there on purpose and leaves the label legible; an opaque one still covers it.
-    if (decoration(a.el) || decoration(b.el)) continue;
     // SVG renderers can draw a stroked copy directly behind a filled label
     // to make its letters legible. They are one painted word, not two words
     // covering each other; keep comparing either copy with every other run.

@@ -1219,11 +1219,11 @@ flowchart TD
                 <tr id="width-wide">
                   <th scope="row"><code>wide</code></th>
                   <td>
-                    Up to ~910px from the prose start edge
+                    Up to 960px from the prose start edge
                     <lf-gloss class="note-cue"
-                      >Why 910px<span popover
-                        >Sized for 100 columns of code in a diff gutter; all wide blocks
-                        share one right edge.</span
+                      >Why 960px<span popover
+                        >A third wider than the column, so a wide block still reads as
+                        part of it; all wide blocks share one right edge.</span
                       ></lf-gloss
                     >
                   </td>
@@ -1333,7 +1333,9 @@ flowchart TD
               the top, with a body and a narrower side column below it. The page fills
               the window up to 1600px, with an outer margin that grows from 24px to
               64px. Its blocks and title share a left edge, while paragraphs still wrap
-              at 720px.
+              at 720px. In a page view, the sidebar keeps the page header's 24px margin
+              from the view's left edge, so under a row of tabs its blocks start under
+              the title.
             </p>
             <p id="sidebar-page-tracks">
               The side column is an <code>aside</code>; placing it before or after the

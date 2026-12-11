@@ -39,6 +39,7 @@ import {
   named,
   nameOf,
   readAtom,
+  readObligations,
   scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
@@ -107,6 +108,13 @@ const available = (
   state                         ,
   verb                             ,
 )          => Boolean(state?.[verb]?.available);
+
+// Whether the page asks the user the group's question now, as the log reads it and this
+// tab's own gestures leave it.
+const asking = (id        )          => {
+  const record = readObligations(readAtom).byId.get(`widget:${id}`);
+  return record !== undefined && record.state !== "done";
+};
 
 const doneAvailable = (state                         )          => {
   const answer = state?.answer;
@@ -522,7 +530,10 @@ export const Options = Html.component({
       if (!option) return $.model;
       const was = pickedIds($.props, options);
       const next = config.multiple ? was.filter((picked) => picked !== id) : [];
-      const dropped = was.includes(id);
+      // While a single choice's question is asked, a press on the pick it shows answers
+      // with that pick rather than taking it back: a version that asks again keeps the
+      // user's pick, as an authored default is shown picked.
+      const dropped = was.includes(id) && (config.multiple || !asking(config.id));
       if (!dropped) next.push(id);
       const says = !next.length
         ? "Cleared selection"

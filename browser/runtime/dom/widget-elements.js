@@ -226,7 +226,10 @@ document.addEventListener(HOLD, (event) => {
 // hidden line saying how many comments a block holds, which a screen reader reaches by
 // Tab and which would otherwise cast a vote on the way into the thread. It catches the container's
 // own apparatus too, which no rule here could tell from the rest; a container excludes
-// its own, being the only thing that can name them.
+// its own, being the only thing that can name them. And an element that declares its
+// own preview (`lfPreview`) is read, as a message's time or status is, so pressing or
+// double-clicking it to select its words casts no gesture on the way through
+// (`aimableAt` reads the same declaration).
 export function worksInside(node         , container         ) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
@@ -243,19 +246,14 @@ export function worksInside(node         , container         ) {
       }
   }
   const held = tagsDeclaring(() => true).filter((tag) => !parts.has(tag));
-  // `closest` walks past the container to the root, so a match has to be read back
-  // against it: an ordinary pick on an option's prose finds the enclosing group, which
-  // is a widget the option does not hold but is above it rather than inside it. And
-  // `contains` counts an element as containing itself, so the container is ruled out by
-  // name — the question is what stands between the two, and a container that is itself
-  // a thing to work would otherwise answer with itself and never take a gesture again.
-  // A message workflow line is runtime apparatus too. It may sit in one of
-  // this container's declared parts, where the part is otherwise the gesture target;
-  // reading or selecting the status must not cast that gesture on its way through.
-  const inner = node.closest(
-    [...held, WORKS, "[data-lf-offer]", ".lf-msg-sending"].join(","),
-  );
-  if (inner && inner !== container && container.contains(inner)) return inner;
+  const works = [...held, WORKS, "[data-lf-offer]"].join(",");
+  // The walk reads what stands between `node` and the container, nearest first, and
+  // stops below the container. So the container answers nothing, though it may itself
+  // be a thing to work, and neither does a widget around it, such as the group an
+  // option stands in.
+  if (container.contains(node))
+    for (let at                 = node; at && at !== container; at = at.parentElement)
+      if (at.matches(works) || typeof at.lfPreview === "function") return at;
   return closestAcross(container.parentNode, PRESSES);
 }
 

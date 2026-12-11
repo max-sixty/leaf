@@ -1952,9 +1952,10 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
     """Seed the agent's work in hand as the log holds it, for a test of how a page
     reads it: a `start` on `item`, or on the page's own task, which this opens when
     the page has none, dated `ts` (now by default) and spoken in `voice` (`agent`,
-    `session`, `turn`). Raw, so a test can date it in the past; `working` is the
-    command an agent runs."""
-    from leaf.records.todos import TodoReading
+    `session`, `turn`), naming the turn its session acts in where `voice` names
+    none, as `todos.start_event` does. Raw, so a test can date it in the past;
+    `working` is the command an agent runs."""
+    from leaf.records.todos import TodoReading, start_event
 
     if item is None:
         item = (
@@ -1979,14 +1980,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
         )
     return append_carried_log_record(
         page_dir,
-        {
-            "kind": "start",
-            "author": "agent",
-            "item": item,
-            "text": line,
-            **({"ts": ts} if ts else {}),
-            **voice,
-        },
+        {**start_event(item, line, voice), **voice, **({"ts": ts} if ts else {})},
     )
 
 

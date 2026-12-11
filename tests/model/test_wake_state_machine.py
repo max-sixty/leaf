@@ -81,7 +81,8 @@ def test_a_run_of_work_carries_across_a_close_only_on_the_harness_word():
     turn holds (`activity.start_holds`), begins as a turn opens and carries into the
     next turn only past a close at which the harness said background work runs on. A
     close with nothing running ends it, and a turn opened over one no close ended, as
-    Escape ends one, starts a run of its own."""
+    Escape ends one, starts a run of its own. The end of the harness instance the
+    work ran in ends it, though the session lives on."""
     sid = "sess-run"
     sessions_model.write_session(sessions_model.new_session(sid, {"pid": os.getpid()}))
 
@@ -108,6 +109,17 @@ def test_a_run_of_work_carries_across_a_close_only_on_the_harness_word():
     assert closed(background=False) is None
     assert opened("t3", 3) == "2026-12-07T18:03:00.000-08:00"
     assert opened("t4", 4) == "2026-12-07T18:04:00.000-08:00"
+
+    # A background job outlives the worker its turns ran in, and the background
+    # work ran there too: the worker's end ends the run its last close carried.
+    record = sessions_model.session_record(sid)
+    assert record is not None
+    sessions_model.write_session({**record, "lifetime": {"job": "/jobs/run"}})
+    assert closed(background=True) == "2026-12-07T18:04:00.000-08:00"
+    sessions_model.end_harness_instance(sid)
+    ended = sessions_model.session_record(sid)
+    assert ended is not None and sessions_model.session_live(ended)
+    assert ended["working_since"] is None
 
 
 def test_claimant_turn_and_escape_interrupt_releases_in_hand():

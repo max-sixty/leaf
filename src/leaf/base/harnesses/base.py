@@ -264,13 +264,15 @@ class Harness:
         """What the harness itself says about this session right now, or None where it
         says nothing a reader can take.
 
-        `{"state": "busy" | "waiting" | "idle", "since": <iso>, "command": bool}`,
-        dated by the harness's own last change: `idle` once no turn runs, `waiting`
-        while a turn holds a dialog open in the session's own window, and `command`
-        while no turn runs but a command the session left running in the background
-        still runs (`activity.start_holds`). `activity.claimant_turn` weighs it by
-        that date against the claim's turn stamps, which the hooks write and so
-        cannot see a turn end that runs no hook."""
+        `{"state": "busy" | "waiting" | "idle", "since": <iso>, "command": bool}`:
+        `idle` once no turn runs, `waiting` while a turn holds a dialog open in the
+        session's own window, and `command` while no turn runs but a command the
+        session left running in the background still runs. `since` is the
+        harness's own last change of the state, or later, so the state has held
+        since then: `activity.start_holds` reads a `busy` or `command` dated at or
+        before a start as work that has not stopped since it, and
+        `activity.claimant_turn` weighs the date against the claim's turn stamps,
+        which the hooks write and so cannot see a turn end that runs no hook."""
         return None
 
     def background_runs(self, payload: dict) -> bool | None:

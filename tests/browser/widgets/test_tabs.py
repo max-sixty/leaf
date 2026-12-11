@@ -41,6 +41,7 @@ from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
 ROOT_PARTS_PAGE = named_source("root-parts")
+VIEWS_SIDEBAR_PAGE = named_source("views-sidebar")
 
 
 def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, serve):
@@ -596,6 +597,21 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
     assert boxes["title"]["left"] == boxes["content"]["left"], boxes
 
 
+def test_a_sidebar_view_starts_under_the_page_title_and_its_tabs(browser, serve):
+    """Under a page's header and its top strip, a sidebar view's blocks start where
+    the title and the first tab do, in a window past the sidebar's cap and in one
+    where its own margin would have grown."""
+    page = open_page(browser, serve(VIEWS_SIDEBAR_PAGE))
+    lefts = """() => Object.fromEntries(
+      [['title', 'main > header h1'], ['tab', '#migration-views [role=tab]'],
+       ['block', '#migration-counts']].map(([name, selector]) =>
+        [name, Math.round(document.querySelector(selector).getBoundingClientRect().left)]))"""
+    for width, height in ((1728, 999), (900, 700)):
+        resized(page, width, height)
+        edges = page.evaluate(lefts)
+        assert edges["title"] == edges["tab"] == edges["block"], (width, edges)
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_tab_onto_a_nested_workspace_link_clears_the_floating_panel(
     request, serve, engine
@@ -1046,7 +1062,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     """Each run of neighbouring queue items that share a `group` stands under a label
     of it: a heading over the run in the side column, and in the same grouped vertical
     list opened as an overlay drawer from a 1-line queue bar when the container is
-    narrower than 44rem. A run of items with no group is ruled off from the run before
+    narrower than 41.5rem. A run of items with no group is ruled off from the run before
     it, so it never reads as part of that group. A label is not a tab, so the walk
     passes it by and assistive technology hears the group in each tab's description
     instead. A revision that moves an item to another group moves it under that
@@ -1138,7 +1154,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     rises = {tuple(problem.values["by"]) for problem in moves}
     assert len(rises) == 1 and all(x == 0 > y for x, y in rises), shown(moves)
 
-    # Below 44rem (a thin sidecar pane or phone), a side list keeps the panel full-width
+    # Below 41.5rem (a thin sidecar pane or phone), a side list keeps the panel full-width
     # under a 1-line queue bar and opens the same grouped vertical list as an anchored
     # overlay drawer.
     thin = open_page(
@@ -1231,7 +1247,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     bar.get_by_role("button", name="Previous tab").click()
     expect(bar.locator(".lf-tabbar-count")).to_have_text("6 / 6")
 
-    # Widening back past 44rem closes an open popover drawer, hides the bar, and restores
+    # Widening back past 41.5rem closes an open popover drawer, hides the bar, and restores
     # a proportional side rail narrower than the 18rem cap at narrow desktop widths.
     toggle.click()
     expect(thin_strip).to_be_visible()
@@ -1679,10 +1695,10 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
     with subtests.test(
         "a thin window keeps the bar stuck, drawer reachable, and each part's place"
     ):
-        # Below 44rem the list collapses to a sticky bar with a popover drawer over the
+        # Below 41.5rem the list collapses to a sticky bar with a popover drawer over the
         # open part: the reader reaches another part from deep in this one, the part they
         # leave keeps their place, a link lands below the sticky bar, and widening back
-        # past 44rem closes an open drawer cleanly.
+        # past 41.5rem closes an open drawer cleanly.
         resized(page, 390, 800)
         bar = page.locator("#root-parts > .lf-tabbar")
         toggle = bar.locator(".lf-tabbar-toggle")
@@ -1728,7 +1744,7 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
         heading = page.locator("#part-plan-rollback h2").bounding_box()
         assert heading["y"] >= row["y"] + row["height"] - 1, (heading, row)
 
-        # Widening back above 44rem while the drawer is open closes the popover, clears
+        # Widening back above 41.5rem while the drawer is open closes the popover, clears
         # the root header inset, and restores the fixed left column clear of the part.
         toggle.click()
         expect(strip).to_be_visible()
@@ -1759,7 +1775,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     it, a check with the answer's words once they answer it through its widget, and On
     Me's symbol again when an undo reopens it. A part that asks nothing reserves no
     line, one that asks keeps its line either way, so an answer moves no row, and below
-    44rem the sticky bar and its popover drawer keep the On Me marks and answer lines."""
+    41.5rem the sticky bar and its popover drawer keep the On Me marks and answer lines."""
 
     def part(key):
         return (
@@ -1842,7 +1858,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     )
     assert row("reopened").bounding_box()["height"] == height
 
-    # Below 44rem the bar marks the active part's On Me state, and opening the popover
+    # Below 41.5rem the bar marks the active part's On Me state, and opening the popover
     # drawer keeps the vertical list with every part's answer line and On Me mark visible.
     resized(page, 390, 800)
     bar = page.locator("#parts > .lf-tabbar")
@@ -1858,7 +1874,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
 
 
 def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, browser):
-    """Below 44rem a side list keeps its names in a drawer its bar opens. A search step
+    """Below 41.5rem a side list keeps its names in a drawer its bar opens. A search step
     onto a name there opens the drawer as the bar's toggle would, with the bar brought
     into view, and the search field keeps focus, so the next Tab steps the search.
     Ending the search closes the drawer it opened, also where the list stood in a tab
@@ -2415,7 +2431,7 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
 
 
 def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, serve):
-    """Below 44rem on a tall viewport whose open view is shorter than the window,
+    """Below 41.5rem on a tall viewport whose open view is shorter than the window,
     the views grid keeps the open panel flush under `.lf-tabbar` with no blank band
     or vertical shift across tab switches, and pressing `.lf-tabbar-toggle` holds its
     label and chevron still under the pointer."""

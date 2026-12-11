@@ -532,13 +532,12 @@ def test_named_wide_is_the_evidence_width_of_a_document_layout(browser, serve):
     breakout's growth alone left a named-wide block at the holder's width there. The
     cap holds an authored occurrence and a package default (a diff) alike, at the
     page's own `--lf-wide`, while a block that names no width still fills its holder and
-    `available` takes it all. At the theme's own `--lf-wide`, which it derives from the
-    code size, the diff's 100-column line at four-digit line numbers reads without
-    scrolling. A workspace states no evidence width, so there both fill
-    their pane as a block that names none does. A narrow window's holder still bounds
-    the wide block."""
+    `available` takes it all. A diff line longer than the cap leaves the diff at the
+    cap and scrolls inside it, so neither the diff nor the page grows to hold it. A
+    workspace states no evidence width, so there both fill their pane as a block that
+    names none does. A narrow window's holder still bounds the wide block."""
     line = '    return format!("{}: {}", self.bracket_name(), self.material.to_string()); // x'
-    line = (line + "x" * 100)[:100]
+    line = (line + "x" * 200)[:200]
     blocks = f"""
 <div id="named" data-width="wide">Named wide.</div>
 <lf-diff id="patch"><pre>
@@ -585,7 +584,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
         if cap == "theme":
             cap = wide_width(page)
             expect(page.locator("#patch")).to_have_attribute("data-lf-rendered", "")
-            assert page.evaluate(scrolled) <= 0, at
+            assert page.evaluate(scrolled) > 0, at
         assert at["plain"]["width"] > 1080 + 200, at
         assert at["available"]["width"] == at["plain"]["width"], at
         for capped in ("named", "patch"):
@@ -850,9 +849,8 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     """A framed holder, a callout, requests its own width on column and sidebar pages:
     its evidence stays inside that frame, and a wide child alone does not widen it. A
     question's section draws no frame, so it takes no width of its own: a wide child stands in the page's flow and the section's box grows
-    round it. In a workspace, prose, callouts, option lists and a question holding only
-    words and stacked options keep the reading measure, while other holders and
-    explicitly bounded cells keep the room their region grants."""
+    round it. In a workspace, prose, callouts and option lists keep the reading measure,
+    while holders and explicitly bounded cells keep the room their region grants."""
     cells = "<td>p95 latency</td>" * 12
     table = '<table id="{id}-t" data-width="wide"><tr>' + cells + "</tr></table>"
     item = (
@@ -996,9 +994,11 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     )
     resized(workspace, 1726, 900)
     at = workspace.evaluate(measure.replace("'list']", "'list', 'region', 'board']"))
-    for block in ("prose", "callout", "contained-c", "list", "ask"):
+    # A workspace keeps the reading measure for text and the boxes read as text, while
+    # questions, wide callouts and boards fill their region (page-layout.md).
+    for block in ("prose", "callout", "contained-c", "list"):
         assert at[block] == {"width": 720, "left": at["region"]["left"]}, (block, at)
-    for block in ("granted-c", "holds", "board"):
+    for block in ("ask", "granted-c", "holds", "board"):
         assert at[block] == at["region"], (block, at)
 
     # With no evidence width, a board reaches only its holder: six columns in a narrow

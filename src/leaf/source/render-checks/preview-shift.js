@@ -181,9 +181,8 @@ function hostScope(bar) {
   return bar.parentElement;
 }
 
-/** @param {Element} container @param {boolean} isForm @returns {WatchedTarget[]} */
-function collectTargets(container, isForm) {
-  const bar = isForm ? (container.closest("aside") ?? container) : container;
+/** @param {Element} bar @param {boolean} isForm @returns {WatchedTarget[]} */
+function collectTargets(bar, isForm) {
   /** @type {Map<Element, WatchedTarget>} */
   const targets = new Map();
   /** @param {Element} el @param {boolean} inBar */

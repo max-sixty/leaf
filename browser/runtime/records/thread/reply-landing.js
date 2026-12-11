@@ -322,6 +322,14 @@ export function sendLanding(input         ) {
 // height: a scroll or a reply arriving between keystrokes moves the cover and must not be
 // paid for.
 const rowHeights = new WeakMap                 ();
+// How far the box `input` writes in grew under its own edit, against its height before
+// the edit (`readBoxPlace`), which it then keeps for the next.
+const growth = (input         , box         ) => {
+  const height = box.getBoundingClientRect().height;
+  const grew = height - (rowHeights.get(input) ?? height);
+  rowHeights.set(input, height);
+  return grew;
+};
 const covered = (reply         ) =>
   (reply.previousElementSibling?.getBoundingClientRect().bottom ?? -Infinity) -
   reply.getBoundingClientRect().top;
@@ -333,32 +341,52 @@ const revealWritingArea = (held         , input         , reply                )
   bringBackSurfaceOf(held, "instant");
   keepInBand(reply && fitsWhole(reply) ? reply : input);
 };
-// A rewrite opening in its message shows the message whole, its head with Cancel and
-// Save above the words, where the band holds it, and otherwise the line its caret stands
-// on, where the next key types. A reply row pinned at the scroller's foot covers what
-// stands behind it, so the box's foot clears it too.
-export function revealEditor(message         , caretLine         ) {
+// A rewrite keeps its message in view whole, from its head with Discard and Save to the
+// field's frame under the words, where the message fits the band. A taller one shows
+// `caretLine`, the line its caret stands on, where the next key types. Opening the
+// rewrite lands it (`revealEditor`), and each key that grows it keeps the message's
+// foot in the band, as a reply row's is kept (`followBoxGrowth`); there a taller
+// rewrite leaves its caret to the field, which keeps it in view itself. A box stuck at
+// the scroller's foot covers what stands behind it, so the landing clears it too: a
+// pinned reply row, or New reply over an answer waiting below.
+function showRewrite(
+  message         ,
+  caretLine                ,
+  land                              ,
+) {
   const held = message.closest(THREAD);
   if (!held) return;
   bringBackSurfaceOf(held, "instant");
   const target = fitsWhole(message) ? message : caretLine;
-  scrollIntoView(target, { block: "nearest", behavior: "instant" });
-  const reply = replyRowOf(held, held);
-  const pinned = pinnedReply(reply);
-  if (!pinned) return;
+  if (!target) return;
+  land(target);
+  const foot =
+    pinnedReply(replyRowOf(held, held)) ??
+    pinnedReply(held.querySelector(".lf-awaited"));
+  if (!foot) return;
   const margin = parseFloat(getComputedStyle(message).scrollMarginBlockEnd) || 0;
   const over =
-    target.getBoundingClientRect().bottom + margin - pinned.getBoundingClientRect().top;
-  if (over > 0) moveScrollerBy(scrollerFor(pinned), over);
+    target.getBoundingClientRect().bottom + margin - foot.getBoundingClientRect().top;
+  if (over > 0) moveScrollerBy(scrollerFor(foot), over);
 }
+export const revealEditor = (message         , caretLine         ) =>
+  showRewrite(message, caretLine, (target) =>
+    scrollIntoView(target, { block: "nearest", behavior: "instant" }),
+  );
 export function followBoxGrowth(input         ) {
   const held = input.closest(THREAD);
   if (!held) return;
   const reply = replyRowOf(held, input);
   // A box standing in the transcript rather than its reply row, as a rewrite stands in
-  // its message, keeps its caret in view itself: aimed at the whole box, a landing here
-  // pulled a long one's top into view on every key.
-  if (!reply) return;
+  // its message, grows downward with the message, so a key that grows it keeps the
+  // message whole in view while it fits, and otherwise only its caret: a landing aimed
+  // at a box taller than the band would pull its top into view on every key. A key that
+  // adds no line leaves the transcript where the user scrolled it.
+  if (!reply) {
+    const message = input.closest(".lf-msg");
+    if (message && growth(input, message) > 0) showRewrite(message, null, keepInBand);
+    return;
+  }
   // A separate transcript gives up height rather than being covered by the editor, and
   // keeps the words at its end beside the box itself (dom/scrolling.js, `followEnd`).
   if (separateTranscript(held)) {
@@ -366,10 +394,7 @@ export function followBoxGrowth(input         ) {
     return;
   }
   if (!pinnedReply(reply)) return revealWritingArea(held, input, reply);
-  const height = reply.getBoundingClientRect().height;
-  const grew = height - (rowHeights.get(input) ?? height);
-  rowHeights.set(input, height);
-  const by = Math.max(0, Math.min(grew, covered(reply)));
+  const by = Math.max(0, Math.min(growth(input, reply), covered(reply)));
   if (by) {
     const box = scrollerFor(reply);
     setScroll(box, { top: box.scrollTop + by });
@@ -377,15 +402,13 @@ export function followBoxGrowth(input         ) {
   // A row pins only at its scroller's foot, so one the user scrolled past is brought back.
   if (!onScreen(reply)) revealWritingArea(held, input, reply);
 }
-// The editor's place before its own edit: a pinned row's height. Arrival also reads
-// its initial place.
+// The editor's place before its own edit: the height of the box the edit grows, its
+// reply row or the message a rewrite stands in. Arrival also reads its initial place.
 export function readBoxPlace(input         ) {
   const held = input.closest(THREAD);
-  const reply = held && replyRowOf(held, input);
-  // A box in the transcript has no row to hold.
-  if (!reply) return;
+  const box = held && (replyRowOf(held, input) ?? input.closest(".lf-msg"));
   // The edit may be the one that takes a natural row to its sticky floor.
-  rowHeights.set(input, reply.getBoundingClientRect().height);
+  if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
 
 // A render that inserts above the control the user is on, such as an agent's turn

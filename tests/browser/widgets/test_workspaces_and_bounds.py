@@ -663,11 +663,12 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
 
 
 def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, serve):
-    """A question's section as the workspace's body gives its last part, the answer,
-    what its heading and context leave, and never less than the answer's own height:
-    below a context taller than the window the options keep theirs, nothing is drawn
-    over them, and the body scrolls to their end. A playground below a premise fits
-    itself to what is left, its controls scrolling within the window."""
+    """A question's section as the workspace's body gives its answer, the widget that
+    asks (`awaits`), what its heading and context leave, and never less than the
+    answer's own height: below a context taller than the window the options keep theirs,
+    nothing is drawn over them, and the body scrolls to their end. A playground between
+    a premise and a note fits itself to what they leave, its controls scrolling within
+    the window, wherever it stands among the group's parts."""
     page = open_page(browser, serve(THREE_PART_OBLIGATION_PAGE))
     resized(page, 1280, 720)
     geometry = page.evaluate(
@@ -695,6 +696,10 @@ def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, se
             "<h2>How should the card look?</h2>\n  <p>The card leads the release page.</p>",
         )
         .replace('<main class="layout-column">', '<main class="layout-workspace">')
+        .replace(
+            "</lf-playground>\n",
+            '</lf-playground>\n  <p id="card-note">The board reviews it on Friday.</p>\n',
+        )
     )
     page = open_page(browser, serve(with_premise))
     resized(page, 1280, 720)
@@ -703,6 +708,18 @@ def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, se
         page, page.locator(".lf-playground-controls-region"), "bounded"
     )
     fills_the_window(page, page.locator("main"), True)
+    # The note after the playground keeps its own line rather than taking the room.
+    playground_end, note = page.evaluate(
+        """() => {
+          const note = document.querySelector('#card-note');
+          return [document.querySelector('#card-playground').getBoundingClientRect().bottom,
+                  {top: note.getBoundingClientRect().top,
+                   height: note.getBoundingClientRect().height,
+                   line: parseFloat(getComputedStyle(note).lineHeight)}];
+        }"""
+    )
+    assert playground_end <= note["top"] + 1, (playground_end, note)
+    assert note["height"] < 2 * note["line"], note
 
 
 @pytest.mark.parametrize(

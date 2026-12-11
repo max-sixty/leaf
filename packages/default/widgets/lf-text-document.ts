@@ -507,7 +507,7 @@ function refill(
 // row it moves), and a moved row lands only at a run's end or in a run the split has
 // just made, never at the head of a run the page holds: Chromium drops the line number
 // of a row `moveBefore` puts first in a run it skips, and numbers the rows after it
-// from 1 (notes/browser-support.md). A run the browser draws (`shown`) passes that on to
+// from 1 (browser/browser-support.md). A run the browser draws (`shown`) passes that on to
 // the runs its rows move into, since the browser reports their drawing only after the
 // frame. `firsts` and `heads` are the first line and first row of each run before the
 // rewrite.
@@ -678,7 +678,7 @@ function rowLines(row: string, columns: number, tab: number) {
 // A skipped run keeps the height it was last drawn at, whatever its size says, until
 // its style resolves with neither `auto` nor `content-visibility: auto`. Chromium,
 // Firefox and WebKit all do so, though css-sizing-4 says otherwise
-// (notes/browser-support.md). Narrowed after its last runs were drawn, a long text
+// (browser/browser-support.md). Narrowed after its last runs were drawn, a long text
 // can leave End short. So when the line length changes, each run the
 // browser has `drawn` that is skipped now resolves its style once as `hidden` without
 // `auto`, and takes both back before anything is drawn. Only those runs, since

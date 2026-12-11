@@ -66,24 +66,15 @@ HEADER = ("class", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
 # The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
-# Effect UI"), each with its reason: a module, or a module and declaration where the
-# boundary is one function of a module that holds more.
+# Effect UI") that the census would otherwise count, each with its reason: a module, or
+# a module and declaration where the boundary is one function of a module that holds
+# more.
 KEPT = frozenset(
     {
-        # Pre-module boot scripts, which run before ES modules load.
+        # The failed-load path and the earliest input, which run before ES modules load.
         "browser/runtime/prepaint.ts",
         "browser/runtime/bootstrap.ts",
         "browser/runtime/base/document-inputs.ts",
-        # Synchronous scroll, WAAPI and pointer hot paths, which must complete inside the
-        # input task.
-        "browser/runtime/dom/scrolling.ts",
-        "browser/runtime/dom/motion.ts",
-        "browser/runtime/dom/press.ts",
-        # Late lifecycle events for authored scripts, which run after the page's tree
-        # commits.
-        "browser/runtime/records/leaf-root.ts\trunHeadScripts",
-        # Relative timestamps, a platform custom element that upgrades in any template.
-        "browser/runtime/age.ts",
     }
 )
 

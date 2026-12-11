@@ -668,7 +668,7 @@ function landingAim(
 // boxes inside it move, each revealing the destination nearest: an item comes into
 // its own strip or list while the page around it stays where the user reads. Native
 // `scrollIntoView({container: "nearest"})` is no substitute: Firefox still scrolls the
-// boxes around it (notes/browser-support.md, "Native reveal bounded to its scroller").
+// boxes around it (browser/browser-support.md, "Native reveal bounded to its scroller").
 // A reveal that returns the reader to a place they had, as a restore brings back the
 // control they were on, is `kept`: it is no choice of theirs, so a hold on their place
 // open meanwhile still keeps it (user-place.js, `holdUserPlace`). Counted as their

@@ -2,7 +2,7 @@
 browser check or command that reads or screenshots one.
 
 A check on a page of millions of elements finds its controls as
-notes/browser-support.md, "Walking every element of a page of millions in Chromium",
+browser/browser-support.md, "Walking every element of a page of millions in Chromium",
 says."""
 
 import json

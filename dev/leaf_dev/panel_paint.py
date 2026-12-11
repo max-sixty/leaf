@@ -20,7 +20,7 @@ the ring's colour, such as a margin marker, reads as part of them.
 Frame delivery depends on scheduling: no intermediate positions means the sample
 cannot judge the motion, not that the product failed. Run it on a quiet host and
 compare the reported load. Firefox screencasts can omit fixed layers
-(notes/browser-support.md), so keep probe's default Chromium.
+(browser/browser-support.md), so keep probe's default Chromium.
 """
 
 import time

@@ -38,7 +38,7 @@
  * rendering brought it into view. That showing waits (`landed`) until the first
  * document is usable or has failed, or until the reader looks away. Once they look
  * away the fit moves nothing they see, and in Chromium a document whose arrival waits
- * on a rendering gets none while its frame is off screen (notes/browser-support.md, "A
+ * on a rendering gets none while its frame is off screen (browser/browser-support.md, "A
  * sample's page out of view in Chromium"), so without that end a reader who scrolled
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
@@ -59,7 +59,7 @@
  * fails or departs, since the frame takes the document's height as it arrives
  * (sample-child.js), which moves this page's boxes on screen or off. That part may wait
  * on a rendering, which a frame off screen or in a closed disclosure may not get
- * (base/rendering.js; notes/browser-support.md, "A sample's page out of view in Chromium"):
+ * (base/rendering.js; browser/browser-support.md, "A sample's page out of view in Chromium"):
  * a chart sized by its first layout waits, and so does the upgrade of the widget layer
  * holding it. A deadline caps that wait (`SIZING_MS`). Past it, once a check has asked
  * for all near work (`nearWork`), and for a window from the start, whose frame keeps

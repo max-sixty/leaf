@@ -447,7 +447,7 @@ lf-suggestion[data-lf-state]
  * container and keeps its own size, up to the pane's width less its inset. */
 :where([data-lf-reading-role="pane"]) > :not(header, footer) {
   container-type: inline-size;
-  /* Firefox lacks `stretch` in the inline axis (notes/browser-support.md, "A pane's
+  /* Firefox lacks `stretch` in the inline axis (browser/browser-support.md, "A pane's
    * body sized by `stretch` in Firefox"). */
   inline-size: -moz-available;
   inline-size: stretch;

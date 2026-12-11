@@ -829,7 +829,7 @@ const unshown = (target         , options             ) => {
 // withheld until a pass after it is drawn. Revealing a panel or opening a disclosure
 // resizes what holds it, which brings that pass. A box that skips what it holds while
 // it is out of view (`content-visibility: auto`), as a run of a long text document's
-// lines, keeps its size as it draws them (notes/browser-support.md, "A skipped
+// lines, keeps its size as it draws them (browser/browser-support.md, "A skipped
 // `content-visibility: auto` box keeps its drawn height"), and a scroll that brings it
 // into view is read before it draws, so the box is heard saying it drew. A withheld row
 // keeps no record (`seatings`), so a pass for the rows reads it again.

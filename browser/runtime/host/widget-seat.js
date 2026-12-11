@@ -295,13 +295,9 @@ const recordedAttrsFor = (
 // A failed reading keeps the binding's last success (`AsyncResult`'s
 // `previousSuccess`), so a widget already drawing keeps drawing that value beside the
 // failure while its other inputs keep coming.
-const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) => {
-  const reader = seatInputReader(tag, scope, attrs, input);
-  return Atom.make((get) => {
-    const read = reader(get);
-    return read.ok ? Effect.succeed(read.snapshot) : Effect.fail(read.error);
-  });
-});
+const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) =>
+  seatInputReader(tag, scope, attrs, input),
+);
 
 const boundInputsFor = (
   node               ,
@@ -833,10 +829,7 @@ const SeatHostMount = Mount.makeStream(
           for (const complete of open)
             if (!producerHolds.has(complete))
               producerHolds.set(complete, ownerConnected ? holdRendering() : null);
-          const failed =
-            currentBox === "failed" ||
-            currentExt.inputError !== null ||
-            currentHasSoftFailure;
+          const failed = currentStatus === "failed";
           const drawingBox =
             currentBox !== "settled" && !currentExt.waitingData && !failed;
           if (drawingBox || open.size > 0 || pendingPublish > 0) {
@@ -852,9 +845,7 @@ const SeatHostMount = Mount.makeStream(
           }
           // Wait until `SeatRoot` has committed `data-lf-rendered` before settling the
           // render ticket when the box is ready to render.
-          if (currentBox === "settled" && !failed && !currentExt.waitingData) {
-            if (currentStatus !== "rendered") return;
-          }
+          if (currentBox === "settled" && currentStatus === "loading") return;
           const ticket = activeTicket;
           activeTicket = null;
           const release = readyHold;
@@ -1072,6 +1063,18 @@ const SeatHostMount = Mount.makeStream(
     ),
 );
 
+// Stands in the loading view, so `SeatRoot` keeps the `<tag>` inert for exactly as long
+// as the view stands: while the widget's code or first data is on its way. A widget
+// whose code has arrived mounts at once and never draws it.
+const SeatLoading = Component.define({
+  name: "leaf/SeatLoading",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    presentation: { provider: WidgetPresentation, report: () => "loading"          },
+  },
+}).logic({ init: () => null, update: {} });
+
 // While a widget loads, its authored children show as written, with every view but the
 // open one hidden as the loaded widget will hide them, inside the inert `<tag>`
 // (`SeatRoot`).
@@ -1082,9 +1085,9 @@ const drawLoadingAuthored =      (
   activeView                           ,
 ) => {
   const memberSelector = registry[node.tag]?.views?.members;
-  return contents(
-    h,
-    authoredChildren.map((child) => {
+  return contents(h, [
+    SeatLoading(h, {}),
+    ...authoredChildren.map((child) => {
       if (
         typeof child === "string" ||
         !memberSelector ||
@@ -1097,7 +1100,7 @@ const drawLoadingAuthored =      (
         attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
       });
     }),
-  );
+  ]);
 };
 
 const SeatInner = Html.component({
@@ -1288,10 +1291,11 @@ const SeatRoot = Html.component({
     // A failed input fails a widget that has drawn nothing yet. One whose view stands
     // keeps drawing, with what the user did in it, and the failure stands beside it.
     const inputFailureView = ext.inputError !== null && !mounted;
-    // Until the widget draws, nothing in it takes focus or typing, which the draw would
-    // replace. A failure view shown in its place stays readable and usable, and takes
-    // no typing where the page around it is editable (`renderFailureWithAuthored`).
-    const loading = box === "loading" && status !== "failed";
+    // While the loading view stands, nothing in it takes focus or typing, which the
+    // draw would replace. A failure view shown in its place stays readable and usable,
+    // and takes no typing where the page around it is editable
+    // (`renderFailureWithAuthored`).
+    const loading = reports.includes("loading") && status !== "failed";
     const failureView = model.failed || inputFailureView;
     const seatMarks                                     = {
       ...(loading ? { inert: "" } : {}),

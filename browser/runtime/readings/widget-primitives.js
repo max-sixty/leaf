@@ -69,7 +69,7 @@ export const DrawingScope = Html.component({
  *  the seat gives each its own rendering hold and one producer's landing is never
  *  credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literals(["mounted", "arrived"]),
+  Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
 ]);
 
@@ -78,8 +78,9 @@ export const PresentationReport = Schema.Union([
 export const presentedHolds = (reports                               ) =>
   reports.flatMap((report) => (typeof report === "object" ? [report.presented] : []));
 
-/** Share provider mounted by `Seat` collecting live `"mounted"` status and active
- *  `HoldPresentation` reports from the seated widget subtree. */
+/** Share provider mounted by `Seat` collecting live `"mounted"` status, the loading
+ *  view's `"loading"`, and active `HoldPresentation` reports from the seated widget
+ *  subtree. */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
   model: Schema.Null,
@@ -245,18 +246,28 @@ export const renderFailureBox =
 
 // The controls HTML gives a value the user enters, which `disabled` takes out of use.
 const FIELDS = new Set(["input", "textarea", "select"]);
+// The elements that draw another document inside them.
+const FRAMES = new Set(["iframe", "object", "embed"]);
 
-// Authored children as a failure view shows them: each field disabled and each box
-// the author made editable made fixed, so none takes input the widget's recovery would
-// replace, while prose, links and fields stay readable, usable where they are links,
-// and announced. The host itself takes no typing either (`SeatRoot`).
+// Whether the browser draws `node`'s insides from something other than its source
+// children, which a failure view can't fix: markup Leaf holds as a string (`<pre>`,
+// math), a shadow root, a custom element's own drawing, or another document.
+const unseen = (node               ) =>
+  node.markup !== undefined ||
+  node.shadow !== undefined ||
+  node.tag.includes("-") ||
+  FRAMES.has(node.tag);
+
+// Authored children as a failure view shows them: each field disabled, each box the
+// author made editable made fixed, and each element whose insides it can't see inert,
+// so none takes input the widget's recovery would replace, while the rest of its prose,
+// links and fields stay readable, usable where they are links, and announced. The host
+// itself takes no typing either (`SeatRoot`).
 const fixedSource = (nodes                       )                        =>
-  nodes.map((node) =>
-    typeof node === "string" || node.opaque || node.markup !== undefined
-      ? node
-      : fixedElement(node),
-  );
+  nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
 const fixedElement = (node               )                => {
+  if (unseen(node))
+    return sealed({ ...node, attrs: Object.freeze({ ...node.attrs, inert: "" }) });
   const editable =
     Object.hasOwn(node.attrs, "contenteditable") &&
     node.attrs.contenteditable !== "false";

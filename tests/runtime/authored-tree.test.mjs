@@ -517,7 +517,6 @@ test("a pending task dispatched twice holds the page once, runs once and leaks n
     assert.equal(renderingState().preparationsSettled, false);
     resolve();
     await whenApplicationPresented();
-    await settled();
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readApplicationPresentation().pending, []);
     assert.equal(runs, 1);

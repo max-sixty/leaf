@@ -38,7 +38,10 @@ count as activity on the page.
 
 A screen is the window as the reader sees it, fixed chrome included, scrolled by most
 of a window at a time, because the document is the page's scroller and a full-page
-capture would draw the floating panel in the wrong place."""
+capture would draw the floating panel in the wrong place. A workspace filling the
+window scrolls inside its regions instead, and a screenshot draws no scrollbar, so a
+screen's label names each of its regions that runs past what the screen shows
+(`overflowingRegions`, render-checks/layout.js), which would otherwise read as cut off."""
 
 import shutil
 import tempfile
@@ -59,6 +62,7 @@ from leaf.source.render_checks import (
     RENDER_VIEWPORT,
     PageNotReady,
     asked_again,
+    evaluate_probe,
     open_render_context,
     open_render_page,
     rendered,
@@ -249,6 +253,10 @@ def save_screens(
             shots, total = _down_the_page(page, into, f"{name}-{width}px")
             if total > len(shots):
                 label = f"{label}, the first {len(shots)} of the page's {total} screens"
+            label += "".join(
+                f"; {region['at']} scrolls {region['over']}px past what it shows"
+                for region in evaluate_probe(page, "overflowingRegions")
+            )
             saved.extend((shot, label) for shot in shots)
 
         context, page = _open(browser, url, desktop, scheme, "desktop screens")

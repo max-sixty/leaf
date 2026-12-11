@@ -769,18 +769,18 @@ export const commandReferenceLayer = Layer.mergeAll(
       const registry = yield* AtomRegistry.AtomRegistry;
       return ({ land, run, place, returnTo, entry }) =>
         Effect.gen(function* () {
+          if (entryKey() !== entry) return;
           const refs = yield* Renderer.Refs;
           const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-          const stays = entryKey() === entry;
           closeLayer(
             () => {
               if (currentLocationIn((atom) => registry.get(atom), dialog))
                 blurFocused();
               repaint();
             },
-            () => stays && handBack(land),
+            () => handBack(land),
           );
-          if (stays && run !== null && !executeCommand(run, place ?? undefined))
+          if (run !== null && !executeCommand(run, place ?? undefined))
             registry.update(
               referenceOpening,
               opening({

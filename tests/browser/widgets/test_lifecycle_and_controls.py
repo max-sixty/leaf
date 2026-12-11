@@ -213,12 +213,12 @@ export default defineWidget('lf-slow-view', SlowView);
 def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     browser, serve
 ):
-    """A failed widget shows its authored words, link and field for as long as the
-    failure lasts, readable and announced, and its link usable, but nothing in it takes
-    input that the widget's recovery would throw away: not its loose words or its alert
-    where the page around it is editable, its field, a box its author made editable,
-    nor anything drawn where Leaf holds no source to fix it by: a code block's
-    insides, a custom element's, a shadow root's or a frame's."""
+    """A failed widget shows its authored words, link, field and code block for as long
+    as the failure lasts, readable and announced, and its link usable, but nothing in it
+    takes input that the widget's recovery would throw away: not its loose words or its
+    alert where the page around it is editable, its field, a box or code block its
+    author made editable, a field inside a code block, nor anything drawn where Leaf
+    can't see inside: a custom element, a shadow root or a frame."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -277,7 +277,11 @@ export default defineWidget('lf-broken-view', BrokenView);
         )["nodes"]
         if not node.get("ignored") and "role" in node
     }
-    assert {("link", "evidence"), ("StaticText", "See the ")} <= exposed, exposed
+    assert {
+        ("link", "evidence"),
+        ("StaticText", "See the "),
+        ("StaticText", "pre words"),
+    } <= exposed, exposed
     written = broken.inner_text()
     # Where the words of `el` are drawn, read off their text.
     words_at = """el => {

@@ -249,38 +249,57 @@ const FIELDS = new Set(["input", "textarea", "select"]);
 // The elements that draw another document inside them.
 const FRAMES = new Set(["iframe", "object", "embed"]);
 
-// Whether the browser draws `node`'s insides from something other than its source
-// children, which a failure view can't fix: markup Leaf holds as a string (`<pre>`,
-// math), a shadow root, a custom element's own drawing, or another document.
-const unseen = (node               ) =>
-  node.markup !== undefined ||
-  node.shadow !== undefined ||
-  node.tag.includes("-") ||
-  FRAMES.has(node.tag);
+// The attribute a failure view sets on an element so it takes no input the widget's
+// recovery would replace: `inert` where Leaf can't see what the element draws (a custom
+// element, which may draw its own shadow root, or a frame's document), `disabled` on a
+// field, which keeps it visible and announced, and `contenteditable="false"` on a box
+// the author made editable.
+const fixFor = (
+  tag        ,
+  editable                           ,
+)                                   =>
+  tag.includes("-") || FRAMES.has(tag)
+    ? ["inert", ""]
+    : FIELDS.has(tag)
+      ? ["disabled", ""]
+      : editable != null && editable !== "false"
+        ? ["contenteditable", "false"]
+        : null;
 
-// Authored children as a failure view shows them: each field disabled, each box the
-// author made editable made fixed, and each element whose insides it can't see inert,
-// so none takes input the widget's recovery would replace, while the rest of its prose,
-// links and fields stay readable, usable where they are links, and announced. The host
-// itself takes no typing either (`SeatRoot`).
+// Markup Leaf holds as a string (`<pre>`, math), with each element in it fixed as a
+// source element is, so a code block stays selectable and announced.
+const fixedMarkup = (markup        )         => {
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  let changed = false;
+  for (const element of template.content.querySelectorAll("*")) {
+    const fix = fixFor(element.localName, element.getAttribute("contenteditable"));
+    if (!fix || element.getAttribute(fix[0]) === fix[1]) continue;
+    element.setAttribute(fix[0], fix[1]);
+    changed = true;
+  }
+  return changed ? template.innerHTML : markup;
+};
+
+// Authored children as a failure view shows them, each element fixed (`fixFor`) and a
+// declared shadow root's host inert, so none takes input the widget's recovery would
+// replace, while the rest of its prose, links and fields stay readable, usable where
+// they are links, and announced. The host itself takes no typing either (`SeatRoot`).
 const fixedSource = (nodes                       )                        =>
   nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
 const fixedElement = (node               )                => {
-  if (unseen(node))
-    return sealed({ ...node, attrs: Object.freeze({ ...node.attrs, inert: "" }) });
-  const editable =
-    Object.hasOwn(node.attrs, "contenteditable") &&
-    node.attrs.contenteditable !== "false";
-  const attrs = FIELDS.has(node.tag)
-    ? { ...node.attrs, disabled: "" }
-    : editable
-      ? { ...node.attrs, contenteditable: "false" }
-      : node.attrs;
+  const fix = node.shadow
+    ? (["inert", ""]         )
+    : fixFor(node.tag, node.attrs.contenteditable);
+  const attrs = fix ? Object.freeze({ ...node.attrs, [fix[0]]: fix[1] }) : node.attrs;
+  if (fix?.[0] === "inert") return sealed({ ...node, attrs });
+  const markup = node.markup === undefined ? undefined : fixedMarkup(node.markup);
   const children = fixedSource(node.children);
   return attrs === node.attrs &&
+    markup === node.markup &&
     children.every((child, i) => child === node.children[i])
     ? node
-    : sealed({ ...node, attrs: Object.freeze(attrs), children: sealed(children) });
+    : sealed({ ...node, attrs, markup, children: sealed(children) });
 };
 
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a

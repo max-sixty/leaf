@@ -5435,7 +5435,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # they do on a fast machine, and the margin places the marker by the card it measures.
     # So read the marker once the card has landed and a margin pass has measured it there.
     page.wait_for_function(
-        "() => !document.querySelector('lf-deck .lf-deck-drawing[data-lf-deck-flying]')"
+        "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
     )
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()

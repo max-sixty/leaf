@@ -1,4 +1,4 @@
-/* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `widgetProps`,
+/* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
    `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
@@ -38,7 +38,11 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 
-import { WidgetPresentation } from "./readings/widget-primitives.js";
+import {
+  HostMarks,
+  HostReport,
+  WidgetPresentation,
+} from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -215,6 +219,9 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
+
 const FnSchema = Schema.declare(
   (value)                                       => typeof value === "function",
 );
@@ -267,6 +274,7 @@ const DrawnKeysSchema = Schema.Struct({
   ready: Schema.optional(FnSchema),
   escape: Schema.optional(Schema.Literal("inner")),
   claims: Schema.optional(FnSchema),
+  at: Schema.optional(Schema.Literal("host")),
   also: Schema.optional(Schema.String),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
@@ -312,18 +320,19 @@ const ContributeMount = Mount.makeStream(
         // A top-level widget root container scopes its contributed keys to the widget
         // host so focus on `<tag>` or authored siblings sees them. An offered control
         // (`data-lf-offer`, such as `.lf-grip` or `.lf-tabstrip`) scopes its keys to
-        // that control itself.
+        // that control itself unless the keys declare `at: "host"`.
         const parent = node.parentElement;
-        const at =
+        const defaultAt =
           parent && isWidgetHost(parent) && !node.hasAttribute("data-lf-offer")
             ? parent
             : node;
         const element = drawerOf(node);
+        let installedAt          = defaultAt;
         const send = (message         ) => Queue.offerUnsafe(queue, message);
 
         let installed                     = null;
         // The element inside `node` that `keys.also` names, which holds the same
-        // declaration as `at` while it stands (`placeAlso`).
+        // declaration as `installedAt` while it stands (`placeAlso`).
         let alsoAt                                             = null;
         let also                                                   = null;
         const placeAlso = () => {
@@ -334,7 +343,7 @@ const ContributeMount = Mount.makeStream(
           if (also) setContributedCommands(also.el, installed);
         };
         const say = () => {
-          refreshContributedCommands(at);
+          refreshContributedCommands(installedAt);
           placeAlso();
         };
         let watched                                          = null;
@@ -350,15 +359,19 @@ const ContributeMount = Mount.makeStream(
           const owned = installed;
           installed = null;
           placeAlso();
-          setContributedCommands(at, null, owned);
+          setContributedCommands(installedAt, null, owned);
         };
         const stateKeys = (scope                                ) => {
           if (!scope) return withdrawKeys();
           const prev = watched;
+          const prevAt = installedAt;
+          const prevInstalled = installed;
           watched = null;
+          let nextAt          = defaultAt;
           try {
             validateDrawnKeys(scope);
-            const { also: selector, ...keys } = scope;
+            const { also: selector, at: target, ...keys } = scope;
+            nextAt = target === "host" && element ? element : defaultAt;
             // The widget's own object stays the scope's identity, so a scope it gives to
             // both its host and a control inside it counts its commands once.
             installed = {
@@ -370,11 +383,16 @@ const ContributeMount = Mount.makeStream(
           } catch (error) {
             stopControls();
             watched = prev;
-            reportFailure(at, error);
+            installed = prevInstalled;
+            reportFailure(nextAt, error);
             return;
           }
           prev?.stop();
-          setContributedCommands(at, installed ?? null);
+          if (prevInstalled && prevAt !== nextAt) {
+            setContributedCommands(prevAt, null, prevInstalled);
+          }
+          installedAt = nextAt;
+          setContributedCommands(installedAt, installed ?? null);
           placeAlso();
         };
 
@@ -461,6 +479,26 @@ export const Contribute = ContributeMount
 
 
                                        ;
+
+/** Place in a widget's `view` (at most once per widget) to set widget-owned
+ *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without
+ *  wrapping authored children. */
+export const MarkHost = Component.define({
+  name: "MarkHost",
+  props: HostReport,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    host: {
+      provider: HostMarks,
+      optional: true,
+      report: (_, props) => props,
+    },
+  },
+}).logic({
+  init: () => null,
+  update: {},
+});
 
 /** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
  *  `"presented"`, default) or deferred arrival (`"arrived"`). */

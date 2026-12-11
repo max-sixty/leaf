@@ -27,6 +27,7 @@ import {
   Contribute,
   HoldPresentation,
   Kept,
+  MarkHost,
   RecordAction,
   WidgetOutput,
   declare,
@@ -4076,5 +4077,186 @@ test("PendingTaskEvent from a descendant holds whenApplicationPresented() withou
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
   } finally {
     mountedTree.close();
+  }
+});
+
+test("MarkHost writes widget attrs and --<tag>-* styles onto <tag>, isolates nested seats, and preserves authored style", async () => {
+  const MarkMsg = UiSchema.TaggedEnum({ Toggle: {} });
+  const makeHostMarker = (tag) =>
+    Html.component({
+      name: `HostMarker_${tag}`,
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({ active: Schema.Boolean }),
+      message: MarkMsg,
+    }).make({
+      init: () => ({ active: true }),
+      update: { Toggle: ($) => $.evolve({ active: !$.model.active }) },
+      view: (h, model) =>
+        contents(h, [
+          model.active &&
+            MarkHost(h, {
+              key: "host",
+              props: {
+                attrs: {
+                  [`data-${tag}-kind`]: h.props.attrs?.kind ?? "outer",
+                  [`data-${tag}-flag`]: true,
+                  [`data-${tag}-off`]: false,
+                },
+                style: {
+                  [`--${tag}-gap`]: "12px",
+                  [`--${tag}-override`]: "4px",
+                },
+              },
+            }),
+          h.button.class("toggle").on("click", MarkMsg.Toggle()).children("Toggle"),
+          ...drawSource(h, h.props.children ?? []),
+        ]),
+    });
+
+  const outerTag = `lf-mark-outer-${++tags}`;
+  const innerTag = `lf-mark-inner-${++tags}`;
+  registerWidget(outerTag, makeHostMarker(outerTag));
+  registerWidget(innerTag, makeHostMarker(innerTag));
+
+  const mounted = mountMarkup(
+    `<${outerTag} id="m-outer" kind="outer" style="margin-block: 8px; --${outerTag}-override: 20px"><${innerTag} id="m-inner" kind="inner"><p id="authored-child">Hello</p></${innerTag}></${outerTag}>`,
+  );
+  try {
+    await settled();
+    const outer = mounted.host.querySelector("#m-outer");
+    const inner = mounted.host.querySelector("#m-inner");
+    const child = mounted.host.querySelector("#authored-child");
+    assert.ok(outer && inner && child);
+    assert.equal(child.parentElement, inner);
+    assert.equal(inner.parentElement, outer);
+
+    // Outer gets its own marks and styles; authored inline style stays and overrides collisions.
+    assert.equal(outer.getAttribute(`data-${outerTag}-kind`), "outer");
+    assert.equal(outer.getAttribute(`data-${outerTag}-flag`), "");
+    assert.equal(outer.hasAttribute(`data-${outerTag}-off`), false);
+    assert.equal(outer.style.getPropertyValue(`--${outerTag}-gap`), "12px");
+    assert.equal(outer.style.getPropertyValue(`--${outerTag}-override`).trim(), "20px");
+    assert.equal(outer.style.getPropertyValue("margin-block").trim(), "8px");
+
+    // Inner seat isolates its own MarkHost reports from the outer seat.
+    assert.equal(inner.getAttribute(`data-${innerTag}-kind`), "inner");
+    assert.equal(inner.style.getPropertyValue(`--${innerTag}-gap`), "12px");
+
+    // Unmounting MarkHost removes reported attrs and styles while keeping authored style intact.
+    outer.querySelector(":scope > button.toggle").click();
+    await settled();
+    assert.equal(outer.hasAttribute(`data-${outerTag}-kind`), false);
+    assert.equal(outer.hasAttribute(`data-${outerTag}-flag`), false);
+    assert.equal(outer.style.getPropertyValue(`--${outerTag}-gap`), "");
+    assert.equal(outer.style.getPropertyValue("margin-block").trim(), "8px");
+    assert.equal(inner.getAttribute(`data-${innerTag}-kind`), "inner");
+  } finally {
+    mounted.close();
+  }
+});
+
+test("MarkHost refuses attrs and styles outside the widget's tag prefix inside the Seat error boundary", async () => {
+  const cases = [
+    { name: "unprefixed attr", props: { attrs: { "data-custom": "1" } } },
+    { name: "foreign lf attr", props: { attrs: { "data-lf-rendered": "" } } },
+    { name: "non-tag style", props: { style: { "--lf-other": "1px" } } },
+    { name: "plain CSS style", props: { style: { color: "red" } } },
+  ];
+  for (const entry of cases) {
+    const BadWidget = Html.component({
+      name: `BadMarkHost_${tags}`,
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => contents(h, [MarkHost(h, { key: "host", props: entry.props })]),
+    });
+    const badTag = registerWidget(`lf-bad-mark-${++tags}`, BadWidget);
+    const errors = [];
+    const mounted = mountMarkup(`<${badTag} id="bad-${tags}"></${badTag}>`, {
+      onError: (e) => {
+        e.preventDefault();
+        errors.push(e);
+      },
+    });
+    try {
+      await settled();
+      const el = mounted.host.querySelector(badTag);
+      assert.ok(el, entry.name);
+      assert.equal(el.hasAttribute("data-lf-failed"), true, entry.name);
+      assert.equal(el.hasAttribute("data-custom"), false, entry.name);
+    } finally {
+      mounted.close();
+    }
+  }
+});
+
+test('Contribute keys with at: "host" attach to <tag> even when mounted on a data-lf-offer sibling', async () => {
+  const fired = [];
+  const FlatBarWidget = Html.component({
+    name: "FlatBarWidget",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        h.div
+          .class("bar")
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-offer", "")
+          .onMount(
+            Contribute({
+              keys: {
+                title: "Flat bar",
+                at: "host",
+                rows: [
+                  {
+                    id: "flat.step",
+                    keys: ["x"],
+                    title: "Step",
+                    run: () => fired.push("host"),
+                  },
+                ],
+              },
+            }),
+          )
+          .children(h.button.children("Step")),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const tag = registerWidget(`lf-flat-bar-${++tags}`, FlatBarWidget);
+  const mounted = mountMarkup(
+    `<${tag} id="flat-bar"><section id="flat-body" tabindex="0">Body</section></${tag}>`,
+  );
+  try {
+    await settled();
+    const host = mounted.host.querySelector("#flat-bar");
+    const body = mounted.host.querySelector("#flat-body");
+    const bar = mounted.host.querySelector(".bar");
+    assert.ok(host && body && bar);
+    assert.equal(body.parentElement, host);
+    assert.equal(declarationOf(bar), null);
+    assert.equal(declarationOf(host)?.title, "Flat bar");
+    assert.equal(
+      scopesAt(host).some((s) => s.title === "Flat bar"),
+      true,
+    );
+    assert.equal(
+      scopesAt(bar).some((s) => s.title === "Flat bar"),
+      false,
+    );
+    // Focus on an authored sibling directly inside <tag> reaches the host-scoped key.
+    reflectFirstScopes();
+    body.focus();
+    const handled = dispatchKey(new window.KeyboardEvent("keydown", { key: "x" }));
+    assert.equal(handled, true);
+    assert.deepEqual(fired, ["host"]);
+  } finally {
+    mounted.close();
   }
 });

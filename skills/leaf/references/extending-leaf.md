@@ -145,14 +145,17 @@ export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
 widget rendering `<tag>` and passing `widgetProps` plus each declared `inputs` prop
-whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or
-`data-lf-failed` (plus any scalar `value`-record attributes) on `<tag>` and mounts the
-widget's view directly inside `<tag>` with no intermediate wrapper; keep widget-specific
-flags on drawn elements. Scope native listeners, observers, third-party libraries, and
-timers in a `Mount` (`Mount.make` / `Mount.makeStream` with `Effect.acquireRelease`).
-Place and decorate authored `Source` children directly with
-`drawSource(h, node, overrides)` (or `drawAuthored(h, children)` when re-entering the
-reading face inside a generated box). Draw Markdown the widget holds, such as a body
+whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or `data-lf-failed` (plus any scalar `value`-record
+attributes) on `<tag>` and mounts the widget's view directly inside `<tag>` with no
+intermediate wrapper. To set widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom
+properties on `<tag>` without wrapping authored children, place one `MarkHost(h, { props:
+{ attrs, style } })` in `view` (authored inline styles take precedence, and marks outside
+the widget's tag prefix are refused); keep other state on drawn elements. Scope native
+listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
+`Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
+children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
+`drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
+the reading face inside a generated box). Draw Markdown the widget holds, such as a body
 record's words, as the page draws a `"markdown"` body with
 `drawSource(h, markdownSource(words, key))`, where `key` prefixes its elements' keys.
 Use
@@ -223,7 +226,9 @@ while explicit `datum` anchors still resolve in any view.
 ### Commands and keyboard routes
 
 Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather than global
-key listeners. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
+key listeners. `Contribute` on a control built with `offerAttributes` scopes its keys to
+that control; pass `at: "host"` in `keys` for keys that stand anywhere in the widget, as
+a toolbar's do. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
 click it natively while the view owns clicks and `aria-disabled`. When the widget
 draws a text field, such as an editor, name it with `keys.also` (a selector) so the
 same keys stand on the field, where they come before the keys typing claims. An editor

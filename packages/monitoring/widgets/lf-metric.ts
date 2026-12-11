@@ -1,10 +1,12 @@
 /* lf-metric: one live reading from a `metrics` source (registry.json), drawn as its
  * figure, a bar, a sparkline, or the age of the source's readings.
  *
- * A poller outside the conversation replaces the source's value, and Leaf passes each
- * value to every element bound to the source as the `metrics` prop. The widget is a view
- * of its props alone, with no Model, messages or Commands, and a new value redraws the
- * same nodes with new words.
+ * A poller outside the conversation replaces the source's value. Each element selects
+ * the one place in it that it shows (`select`, below): a figure, bar or sparkline the
+ * reading under `metrics` at its `key`, and an age the poll's `at`. Leaf passes that as
+ * the `reading` prop, and a poll that leaves it as it was redraws none of the elements
+ * that show it. The widget is a view of its props alone, with no Model, messages or
+ * Commands, and a new reading redraws the same nodes with new words.
  *
  * The decisions it embodies:
  *
@@ -20,10 +22,11 @@
  *   d, h, min, s and ms whose rounded figure has a whole number in front. A unit that
  *   starts with a letter follows the figure after a no-break space, and any other, such
  *   as `%` or `/min`, joins it.
- * - A `null` value, a key the source lacks and a source with no value yet all draw `no
- *   data`, and a bar without a value a dashed track, since an old figure would read as
- *   current and a dash or an empty bar as zero. A `null` in a series is a gap the line
- *   breaks at, so the values either side keep their places in time.
+ * - A `null` value, a key the source lacks, a source with no value yet and a source that
+ *   fails all draw `no data`, and a bar without a value a dashed track, since an old
+ *   figure would read as current and a dash or an empty bar as zero; Leaf says once why
+ *   a source failed. A `null` in a series is a gap the line breaks at, so the values
+ *   either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
  *   (`records/projection/data.js`, `projectMarked`), which would ask an id of every
@@ -31,18 +34,20 @@
  *   the figure carry its key and follow the reading across polls. */
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { Clock, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import type { DataMetrics } from "../../../browser/types/contract.js";
 
 type Tone = "warn" | "danger" | undefined;
 
-// Leaf marks each value it delivers to compare by reference (host/widget-seat.js).
-const Metrics = Schema.declare(
-  (value: unknown): value is DataMetrics => typeof value === "object" && value !== null,
-);
+// One reading of a `metrics` poll (registry.json).
+const Reading = Schema.Struct({
+  value: Schema.NullOr(Schema.Number),
+  unit: Schema.optional(Schema.String),
+  series: Schema.optional(Schema.Array(Schema.NullOr(Schema.Number))),
+});
 
 const MetricProps = Schema.Struct({
   ...widgetProps,
-  metrics: Schema.optional(Schema.NullOr(Metrics)),
+  // The reading under the element's key, or for an age the poll's `at` (`select`).
+  reading: Schema.optional(Schema.NullOr(Schema.Union([Reading, Schema.String]))),
 });
 
 const NONE = "no data";
@@ -192,17 +197,17 @@ export const Metric = Html.component({
   update: {},
   view: (h) => {
     const attrs = h.props.attrs ?? {};
-    const metrics = h.props.metrics ?? null;
+    const shown = h.props.reading ?? null;
+    if (typeof shown === "string")
+      return ReadingsAge(h, {
+        key: "age",
+        props: { at: shown, warn: attrs.warn, danger: attrs.danger },
+      });
     if (attrs.view === "age")
-      return metrics
-        ? ReadingsAge(h, {
-            key: "age",
-            props: { at: metrics.at, warn: attrs.warn, danger: attrs.danger },
-          })
-        : h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
+      return h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
 
     const key = attrs.key ?? "";
-    const reading = metrics?.metrics[key];
+    const reading = shown;
     const value = reading?.value ?? null;
     const none = value === null ? "" : undefined;
     const unit = reading?.unit;
@@ -255,4 +260,8 @@ export const Metric = Html.component({
   },
 });
 
-export default defineWidget("lf-metric", Metric);
+export default defineWidget("lf-metric", Metric, {
+  select: {
+    metrics: (attrs) => (attrs.view === "age" ? ["at"] : ["metrics", attrs.key ?? ""]),
+  },
+});

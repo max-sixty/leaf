@@ -11,6 +11,7 @@ import { isElementName } from "./registry-contract.js";
 
 
 
+
 // The vocabulary, composed per page: which tags a module upgrades, and which of their
 // attributes are words the page says. Empty only during the real fetch interval, when
 // the already-wired chrome can legitimately be used; a failed fetch still rejects
@@ -106,12 +107,34 @@ export const declarationFor = (
 
 
 
-// The attributes that bind a declared input (`inputs`), which markup binds by setting
-// one: the attribute `source` names holds a page source's id, and the one `reference`
-// names the id of a widget whose output the input reads. Python's list of the two keys
-// is `schema.INPUT_BINDINGS`, and the declaration's type is generated from its schema.
-export const bindingAttributes = ({ source, reference }                  ) =>
-  [source, reference].flatMap((attribute) => attribute ?? []);
+/** The data one declared input of an element reads: the page source or the widget its
+ *  authored attributes bind it to (`source` names the attribute holding a page source's
+ *  id, and `reference` the one holding a widget's, as Python's `schema.INPUT_BINDINGS`
+ *  does), its contract, and, for an input `Seat` delivers as a prop, the place in that
+ *  value the widget's module selects from them (`select`, `[]` for the whole value); or
+ *  null where markup binds it to nothing. Delivery and readiness (`host/data.ts`),
+ *  revision matching (`records/source-revision.ts`, `drawnAnew`), version comparison
+ *  (`features/version-comparison.ts`) and the stamp of what a widget drew
+ *  (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
+
+
+
+
+
+
+
+export const inputBinding = (
+  declaration                  ,
+  input        ,
+  attrs                                  ,
+  meta                        ,
+)                      => {
+  const source = (declaration.source && attrs[declaration.source]) || null;
+  const widget = (declaration.reference && attrs[declaration.reference]) || null;
+  if (!source && !widget) return null;
+  const path = (declaration.property && meta?.select?.[input]?.(attrs)) || [];
+  return { source, widget, contract: declaration.contract, path };
+};
 
 // How a tag is decided, or null where no verb decides it: `verb`, the verb (`verbs`)
 // whose detail `outcome` is the decision, and `retires`, each outcome's member

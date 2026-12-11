@@ -460,8 +460,8 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
             "Colours",
             '<h1>Colours</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>'
             '<lf-file-editor id="config" binding="values runbook"></lf-file-editor>'
-            f'<pre><code class="language-yaml">{yaml}</code></pre>'
-            f'<pre><code class="language-markdown">{markdown}</code></pre>',
+            f'<lf-code id="code-yaml"><pre><code class="language-yaml">{yaml}</code></pre></lf-code>'
+            f'<lf-code id="code-markdown"><pre><code class="language-markdown">{markdown}</code></pre></lf-code>',
         ),
         packages=["file-editor"],
     )
@@ -471,7 +471,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
     editor = page.locator("lf-file-editor").get_by_role(
         "textbox", name="File contents", exact=True
     )
-    # The face each word wears, in the editor and in the code block of its language: a
+    # The face each word wears, in the editor and in the code widget of its language: a
     # word the theme leaves uncoloured is in each one's own ink.
     faces = """([words, lang]) => {
       const face = (root) => Object.fromEntries(words.map((word) => {
@@ -487,7 +487,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
       }));
       return [
         face(document.querySelector("lf-file-editor .cm-content")),
-        face(document.querySelector(`pre code.language-${lang}`)),
+        face(document.querySelector(`#code-${lang} pre`)),
       ];
     }"""
     for words, lang, shown in (

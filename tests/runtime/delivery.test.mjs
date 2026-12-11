@@ -320,6 +320,40 @@ test("observing admission through a poll interrupts an active retry pause immedi
   assert.equal((await handle.answer).id, accepted.id);
 });
 
+test("interrupting an in-flight POST on poll admission still pairs sends and acked", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  let aborted = false;
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction")
+      return Promise.resolve(new Response(null, { status: 204 }));
+    assert.equal(path, "/api/event");
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(new DOMException("aborted", "AbortError"));
+      });
+    });
+  });
+
+  const handle = ledger.enqueue({ kind: "comment", text: "in flight" });
+  const accepted = admittedEvent(handle.event.attempt);
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      handle.resolveRead(accepted);
+      yield* Fiber.join(fiber);
+    }),
+  );
+
+  const traffic = JSON.parse(document.documentElement.getAttribute("data-lf-traffic"));
+  assert.equal(aborted, true);
+  assert.equal(traffic.acked, traffic.sends);
+  assert.equal((await handle.answer).id, accepted.id);
+});
+
 // A reading that logs a gesture takes it off the application's ledger before its sender
 // has the answer that reading came with. Its attempt names it until the sender has it,
 // or a second gesture under the same attempt would take the first one's answer.

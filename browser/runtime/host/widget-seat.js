@@ -52,7 +52,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import {
   failureDetails,
   failureMessage,
@@ -1082,22 +1082,19 @@ const drawLoadingAuthored =      (
   activeView                           ,
 ) => {
   const memberSelector = registry[node.tag]?.views?.members;
-  const children = contents(
-    h,
-    authoredChildren.map((child) => {
-      if (
-        typeof child === "string" ||
-        !memberSelector ||
-        activeView === undefined ||
-        !matchesSourceSelector(child, memberSelector)
-      )
-        return drawSource(h, child);
-      const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
-      return drawSource(h, child, {
-        attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
-      });
-    }),
-  );
+  const children = authoredChildren.map((child) => {
+    if (
+      typeof child === "string" ||
+      !memberSelector ||
+      activeView === undefined ||
+      !matchesSourceSelector(child, memberSelector)
+    )
+      return drawSource(h, child);
+    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    return drawSource(h, child, {
+      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+    });
+  });
   return SeatLoading(h, { slots: { children } });
 };
 

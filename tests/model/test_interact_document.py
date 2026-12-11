@@ -3271,6 +3271,7 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     assert (
         "not bound by the page source, a version, or a thread widget" in unbound.output
     )
+    assert "pass --contract with one of" in unbound.output
 
 
 def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):

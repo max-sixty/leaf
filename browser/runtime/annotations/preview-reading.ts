@@ -537,17 +537,17 @@ export function candidate(
 export function* climb(node: Element) {
   for (let at = node as Element | null; at; at = renderedParent(at)) yield at;
 }
-// The widget `target` stands in where that widget draws its previews itself, as the
-// nearest widget's declaration around it says (`draws-preview`), read without running
-// the widget, so a pointer only passing over runs none of its code. The declaration
-// covers the widget's own drawing, not the author's children it holds
-// (`[data-lf-authored]`), whose previews Leaf's face shows as anywhere on the page.
+// The element `target` stands in whose module draws its previews itself
+// (`lfDrawsPreview`), read off the DOM without calling `lfPreview`, so a pointer only
+// passing over runs none of its code. Stops at the author's nodes (`[data-lf-authored]`
+// or authored `Source` elements) and nested widgets, whose previews Leaf's face shows
+// as anywhere on the page.
 export function previewDrawer(target: Target) {
   if (!isElement(target)) return null;
   for (const at of climb(target)) {
     if (at.hasAttribute(AUTHORED)) return null;
-    const declared = declarationFor(at);
-    if (declared) return declared["draws-preview"] ? at : null;
+    if (at.lfDrawsPreview) return at;
+    if ("lfSourceNode" in at || declarationFor(at)) return null;
   }
   return null;
 }

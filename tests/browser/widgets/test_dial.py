@@ -355,7 +355,7 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, bro
 def test_the_sheets_hang_once_the_pointer_rests_and_never_while_it_crosses(
     browser, serve
 ):
-    """The sheets are part of the dial (`draws-preview`), so they hang once a pointer
+    """The sheets are part of the dial (`lfDrawsPreview`), so they hang once a pointer
     has rested on a depth for `SETTLE`, short of the `DWELL` a tooltip waits, and never
     while the pointer is still moving, however long it takes to cross a depth
     (annotations/preview.js)."""
@@ -644,7 +644,8 @@ def test_a_section_without_a_gist_folds_whole(browser, serve):
                 '<hgroup id="title"><h1>Report</h1></hgroup>'
                 '<p class="lf-lede">What happened.</p><lf-dial id="dial">'
                 '<section id="cause"><h2>Cause</h2>'
-                '<p class="gist" id="cause-gist">The key changed.</p>'
+                '<p class="gist" id="cause-gist">The key changed '
+                '(<a id="cause-link" href="#impact">see impact</a>).</p>'
                 '<section id="detail"><h3 id="detail-heading">Detail</h3>'
                 '<p id="detail-0">How the key changed.</p></section></section>'
                 '<section id="method"><h2 id="method-heading">Method</h2>'
@@ -685,6 +686,13 @@ def test_a_section_without_a_gist_folds_whole(browser, serve):
     assert preview_parts(page.locator("#impact .lf-dial-more button")) == [
         "Show the rest"
     ]
+    # A top-level ⋯ sibling and authored link inside the flat dial keep Leaf's preview face.
+    assert preview_parts(page.locator("lf-dial > .lf-dial-more button")) == [
+        "Show the rest",
+        "Steps",
+        "Appendix",
+    ]
+    assert "Impact" in preview_parts(page.locator("#cause-link"))
     gap.click()
     expect(page.locator("#detail-heading")).to_be_visible()
     expect(page.locator("#method-heading")).to_be_visible()

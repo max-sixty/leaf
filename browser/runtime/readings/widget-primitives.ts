@@ -86,6 +86,85 @@ export const WidgetPresentation = Html.component({
   parts: () => ({}),
 });
 
+const HostAttrValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Boolean]));
+const HostStyleValue = Schema.NullOr(
+  Schema.Union([Schema.String, Schema.Literal(false)]),
+);
+
+export const HostReport = Schema.Struct({
+  attrs: Schema.optional(
+    Schema.Record(Schema.String, Schema.UndefinedOr(HostAttrValue)),
+  ),
+  style: Schema.optional(
+    Schema.Record(Schema.String, Schema.UndefinedOr(HostStyleValue)),
+  ),
+});
+export type HostReport = typeof HostReport.Type;
+
+const ResolvedHostReport = Schema.Struct({
+  attrs: Schema.Record(Schema.String, Schema.String),
+  style: Schema.String,
+  error: Schema.NullOr(Schema.String),
+});
+type ResolvedHostReport = typeof ResolvedHostReport.Type;
+
+const mergeHostReports = (
+  tag: string,
+  collected: readonly (HostReport | null)[],
+): ResolvedHostReport => {
+  const attrPrefix = `data-${tag}-`;
+  const stylePrefix = `--${tag}-`;
+  const attrs: Record<string, string> = {};
+  const styleEntries: Record<string, string> = {};
+  let error: string | null = null;
+  for (const report of collected) {
+    if (!report) continue;
+    if (report.attrs) {
+      for (const [name, value] of Object.entries(report.attrs)) {
+        if (!name.startsWith(attrPrefix)) {
+          error ??= `MarkHost: host attribute "${name}" must match ${attrPrefix}*`;
+          continue;
+        }
+        if (value === false || value === null || value === undefined)
+          delete attrs[name];
+        else attrs[name] = value === true ? "" : value;
+      }
+    }
+    if (report.style) {
+      for (const [prop, value] of Object.entries(report.style)) {
+        if (!prop.startsWith(stylePrefix)) {
+          error ??= `MarkHost: host style property "${prop}" must match ${stylePrefix}*`;
+          continue;
+        }
+        if (!value) delete styleEntries[prop];
+        else styleEntries[prop] = value;
+      }
+    }
+  }
+  const declarations = Object.entries(styleEntries).map(
+    ([prop, value]) => `${prop}:${value}`,
+  );
+  return { attrs, style: declarations.join(";"), error };
+};
+
+/** Share provider mounted by `Seat` collecting widget-owned `data-<tag>-*` attributes
+ *  and `--<tag>-*` custom properties reported via `MarkHost` onto `<tag>`. */
+export const HostMarks = Html.component({
+  name: "leaf/HostMarks",
+  props: Schema.Struct({ tag: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  shares: {
+    schema: ResolvedHostReport,
+    value: ({ props, collected }) => mergeHostReports(props.tag, collected),
+    collects: { schema: Schema.NullOr(HostReport) },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  parts: () => ({}),
+});
+
 /** Strict-reference schema preserving the full object of an emitted widget event. */
 const EmittedEventRef = strictRef<{ readonly _tag: string }>(
   (v): v is { readonly _tag: string } =>

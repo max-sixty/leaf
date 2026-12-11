@@ -44,7 +44,8 @@ async function flushFrames() {
 
 const { mountPreviews, pointRange, PREVIEW_TIMERS } =
   await import("/runtime/annotations/preview.js");
-const { readFrom } = await import("/runtime/annotations/preview-reading.js");
+const { previewDrawer, readFrom } =
+  await import("/runtime/annotations/preview-reading.js");
 const { PREVIEW } = await import("/runtime/lib/widget-events.js");
 const { applicationState, whenDocumentPresented } =
   await import("/runtime/state/semantic-state.js");
@@ -454,4 +455,36 @@ test("a declared preview repeating the control's accessible name restates unless
 
   const plain = button("View image", null);
   assert.equal(readFrom(plain, "focus", null, chrome)?.reading.restates, true);
+});
+
+test("previewDrawer matches lfDrawsPreview containers without swallowing authored or sibling controls", (t) => {
+  const host = document.createElement("lf-dial");
+  host.lfSourceNode = {};
+  const bar = document.createElement("div");
+  bar.lfDrawsPreview = true;
+  const depthButton = document.createElement("button");
+  const authoredInBar = document.createElement("span");
+  authoredInBar.setAttribute("data-lf-authored", "");
+  const nestedLink = document.createElement("a");
+  authoredInBar.append(nestedLink);
+  bar.append(depthButton, authoredInBar);
+
+  const section = document.createElement("section");
+  section.lfSourceNode = {};
+  const authoredLink = document.createElement("a");
+  authoredLink.lfSourceNode = {};
+  const nestedGap = document.createElement("button");
+  section.append(authoredLink, nestedGap);
+
+  const topGap = document.createElement("button");
+  host.append(bar, section, topGap);
+  document.body.append(host);
+  t.after(() => host.remove());
+
+  assert.equal(previewDrawer(depthButton), bar);
+  assert.equal(previewDrawer(bar), bar);
+  assert.equal(previewDrawer(nestedLink), null);
+  assert.equal(previewDrawer(authoredLink), null);
+  assert.equal(previewDrawer(nestedGap), null);
+  assert.equal(previewDrawer(topGap), null);
 });

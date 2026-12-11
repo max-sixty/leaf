@@ -858,7 +858,6 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
             "verbs",
             "verbatim",
             "shadow",
-            "draws-preview",
         )
         if entry.get(key)
     ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])

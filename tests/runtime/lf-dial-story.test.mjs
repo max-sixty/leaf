@@ -163,7 +163,7 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
     );
   };
   const foldedIds = () => {
-    const reading = new Reading(dial, dial);
+    const reading = new Reading(dial);
     const blocks = [...reading.blocks(dial)];
     return reading
       .runs(blocks)

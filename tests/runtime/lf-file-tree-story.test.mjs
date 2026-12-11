@@ -60,23 +60,28 @@ test("opening a file asks nothing of Leaf without a key or a reference", () => {
 
 // The tab keeps `closed` via `Kept.set`.
 test("the folders the reader closed are kept for the tab, and none closed keeps nothing", () => {
+  /** @param {string[]} closed */
+  const keep = (closed) =>
+    Kept.set(
+      { id: "files", name: "closed", tag: "lf-file-tree", scope: undefined },
+      closed,
+    );
   story({}, (s) => {
     assert.deepEqual(s.model.closed, []);
-    const keepClosed = Kept.set(
-      { id: "files", name: "closed", tag: "lf-file-tree", scope: undefined },
-      ["src/"],
-    );
-    s.send(FileTreeMessage.ClosedFolders({ closed: ["src/"] }))
-      .expectExact(keepClosed)
-      .resolve(keepClosed, Component.noop);
+    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/", "docs/"], closed: ["src/"] }))
+      .expectExact(keep(["src/"]))
+      .resolve(keep(["src/"]), Component.noop);
     assert.deepEqual(s.model.closed, ["src/"]);
-    const keepOpen = Kept.set(
-      { id: "files", name: "closed", tag: "lf-file-tree", scope: undefined },
-      [],
-    );
-    s.send(FileTreeMessage.ClosedFolders({ closed: [] }))
-      .expectExact(keepOpen)
-      .resolve(keepOpen, Component.noop);
+    // A folder Trees no longer shows, as a closed folder hides one, stays as it was,
+    // and folds that change nothing keep nothing again.
+    s.send(FileTreeMessage.ChangedFolds({ shown: ["docs/"], closed: ["docs/"] }))
+      .expectExact(keep(["docs/", "src/"]))
+      .resolve(keep(["docs/", "src/"]), Component.noop);
+    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/"], closed: ["src/"] }));
+    assert.deepEqual(s.model.closed, ["docs/", "src/"]);
+    s.send(FileTreeMessage.ChangedFolds({ shown: ["src/", "docs/"], closed: [] }))
+      .expectExact(keep([]))
+      .resolve(keep([]), Component.noop);
     assert.deepEqual(s.model.closed, []);
   });
   // The tree starts from the folders the tab kept, and from none where it kept
@@ -186,6 +191,15 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     await settle();
     assert.equal(row("docs")?.getAttribute("aria-expanded"), "false");
     assert.deepEqual(kept(), ["docs/", "src/", "src/a/"]);
+    // A folder the reader opens as a new list arrives, before the tree has kept the
+    // fold, stays open.
+    row("docs")?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }),
+    );
+    await setFiles(listing("src/a/x.py", "src/b/z.py", "docs/guide.md"));
+    await settle();
+    assert.equal(row("docs")?.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(kept(), ["src/", "src/a/"]);
     // A thread view that closes takes the element away; one that opens again, in a
     // later task, mounts the tree back, and its tree is built anew.
     mounted.tree.close();
@@ -193,11 +207,11 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     await task();
     mounted = mountTreeWidget();
     await settle();
-    assert.equal(row("docs")?.getAttribute("aria-expanded"), "false");
+    assert.equal(row("docs")?.getAttribute("aria-expanded"), "true");
     assert.equal(row("src")?.getAttribute("aria-expanded"), "false");
     await fold("src");
     assert.equal(row("a")?.getAttribute("aria-expanded"), "false");
-    assert.deepEqual(kept(), ["docs/", "src/a/"]);
+    assert.deepEqual(kept(), ["src/a/"]);
   } finally {
     mounted.tree.close();
     mounted.host.remove();

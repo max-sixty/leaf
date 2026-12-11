@@ -282,8 +282,9 @@ dom-read	packages/diff/widgets/prose-diff.ts	wrapWholeBlock	2
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	10
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	predicatesFor	2
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	7
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	rowInFocus	5
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	6
 dom-read	packages/motion/widgets/lf-motion.ts	ReportDrawFailure	1
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
@@ -481,7 +482,6 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	10
 impure-component	packages/diff/widgets/lf-diff.ts	DiffHost	1
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
-impure-component	packages/file-tree/widgets/lf-file-tree.ts	FileTree	2
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	11
 impure-component	packages/playwright/widgets/lf-trace-compare.ts	TraceComparison	5
 impure-component	packages/playwright/widgets/lf-trace.ts	Trace	75
@@ -561,10 +561,6 @@ module-state	packages/file-editor/widgets/editor.ts	loaded	1
 module-state	packages/file-editor/widgets/editor.ts	loading	1
 module-state	packages/file-editor/widgets/lf-file-editor.ts	nextChoicesId	1
 module-state	packages/file-editor/widgets/lf-file-editor.ts	rowsOf	1
-module-state	packages/file-tree/widgets/lf-file-tree.ts	library	1
-module-state	packages/file-tree/widgets/lf-file-tree.ts	nextInstance	1
-module-state	packages/file-tree/widgets/lf-file-tree.ts	rowPredicates	1
-module-state	packages/file-tree/widgets/lf-file-tree.ts	stages	1
 module-state	packages/playground/widgets/lf-playground.ts	nextFormId	1
 module-state	packages/playwright/widgets/lf-trace-compare.ts	parsedCache	1
 module-state	packages/playwright/widgets/lf-trace.ts	byDestination	1
@@ -911,7 +907,6 @@ stateful-mount	packages/diff/widgets/lf-diff.ts	Present	1
 stateful-mount	packages/diff/widgets/lf-prose-diff.ts	RenderDiff	2
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	4
-stateful-mount	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	7
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
 stateful-mount	packages/playground/widgets/lf-playground.ts	Details	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1

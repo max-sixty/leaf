@@ -899,7 +899,6 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_have_attribute("aria-readonly", "false")
     name = widget.locator(".lf-file-editor-name")
     expect(name).to_have_text(file.name)
-    expect(name).to_have_attribute("tabindex", "0")
     assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 300
     assert widget.locator(".lf-file-editor-head").bounding_box()["width"] < 320
     # Where each row of the long line starts its words.

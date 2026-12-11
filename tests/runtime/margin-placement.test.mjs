@@ -136,10 +136,11 @@ const above = box(322, 52, 366, 96);
 const heading = box(24, 60, 366, 96);
 const title = box(24, 104, 362, 140);
 const action = box(300, 104, 362, 140);
-const seatSet = (seats) => ({
+const seatSet = (seats, along = []) => ({
   before: seats.slice(0, 1),
   home: seats[1],
   after: seats.slice(2),
+  along,
 });
 const pin = (over = {}) => {
   const value = {
@@ -282,21 +283,37 @@ test("a pin crowded off its seats takes the less covered of slid aside and pushe
 });
 
 test("a pin with no clear seat covers a drawing before any words", () => {
-  // A table row: a short label, a meter, a sparkline and a figure, Ask in its corner,
-  // and the row above's Ask above it. Each place along the row's top covers something;
-  // the label's end is the smallest, but the meter's end covers no words.
+  // A table row: a label, a bar filling the room to its figure, and Ask in the corner,
+  // with the row above's Ask above it. Each place along the row's top covers something.
+  // Just left of Ask the pin would cover the least, but half of it is the figure, so it
+  // takes the bar's end beside the figure.
   const label = box(24, 116, 40, 128);
-  const figure = box(260, 108, 326, 136);
+  const bar = box(44, 104, 300, 140);
+  const figure = box(304, 108, 326, 136);
   const ask = box(330, 104, 362, 140);
   const askAbove = box(330, 60, 362, 92);
-  const meter = box(80, 118, 150, 126);
-  const sparkline = box(160, 102, 256, 142);
-  const row = pin({
-    cover: [label, meter, sparkline, figure, ask, askAbove],
-    words: [label, figure],
-    controls: [ask, askAbove],
-  });
-  assert.deepEqual(seatOf(row).get("card").rect, box(112, 100, 156, 144));
+  const cover = [label, bar, figure, ask, askAbove];
+  const { along } = seatsBy(
+    [box(24, 100, 362, 144)],
+    corner,
+    false,
+    false,
+    { cover, beside: () => false },
+    { size: 44, gap: 4, inset: 0, bounds: box(4, -Infinity, 386, Infinity) },
+  );
+  const row = (words) =>
+    pin({
+      seats: seatSet([outside, corner, above], along),
+      cover,
+      words,
+      controls: [ask, askAbove],
+    });
+  assert.deepEqual(
+    seatOf(row([label, figure])).get("card").rect,
+    box(256, 100, 300, 144),
+  );
+  // Ranked by area alone, it would stand over the figure.
+  assert.deepEqual(seatOf(row([])).get("card").rect, box(282, 100, 326, 144));
 });
 
 // The same card's pin folded to its one control, opening leftward to 140px.
@@ -526,14 +543,19 @@ test("a pin read before a scroll and a move of its target moves every field that
   const read = {
     came: 3,
     held: at(10, 20),
-    seats: { before: [at(1, 2), null], home: at(3, 4), after: [null, at(5, 6)] },
+    seats: {
+      before: [at(1, 2), null],
+      home: at(3, 4),
+      after: [null, at(5, 6)],
+      along: [at(19, 20)],
+    },
     level: false,
     floor: 300,
     cover: [at(7, 8)],
     words: [at(17, 18)],
     controls: [at(9, 10)],
     folds: {
-      seats: { before: [at(11, 12)], home: at(13, 14), after: [at(15, 16)] },
+      seats: { before: [at(11, 12)], home: at(13, 14), after: [at(15, 16)], along: [] },
       open: 140,
     },
     folded: true,
@@ -546,6 +568,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       before: [moved(1, 2), null],
       home: moved(3, 4),
       after: [null, moved(5, 6)],
+      along: [moved(19, 20)],
     },
     level: false,
     floor: 90,
@@ -553,7 +576,12 @@ test("a pin read before a scroll and a move of its target moves every field that
     words: [moved(17, 18)],
     controls: [moved(9, 10)],
     folds: {
-      seats: { before: [moved(11, 12)], home: moved(13, 14), after: [moved(15, 16)] },
+      seats: {
+        before: [moved(11, 12)],
+        home: moved(13, 14),
+        after: [moved(15, 16)],
+        along: [],
+      },
       open: 140,
     },
     folded: true,

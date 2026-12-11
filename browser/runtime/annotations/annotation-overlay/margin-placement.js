@@ -43,6 +43,7 @@ import { clamp, overlaps, overlapsAcross, shifted, union } from "../../lib/rect.
 
 
 
+
 // A row stands in the rail when the page has one, the rail stands beside the box that
 // scrolls its target (the document, or a bounded block in its flow; never a pane), and
 // its block does not reach into the rail. A block grown past the rail's inner edge by
@@ -197,6 +198,10 @@ export const inSeatingOrder =                (rows              ) =>
 // the next column's card. Only the seat's span level with that part is asked, since a
 // pin is taller than a line and its foot overhangs the block below, where it reads as
 // the line's still. A seat not offered is null; `home` names the inside one.
+//
+// `along` holds the places level with `home` on the subject's own width, just left and
+// just right of each thing in `cover` there, nearest `home` first, which `seatRow`
+// ranks where no seat is clear: a crowded row's pin finds the end of its meter there.
 export function seatsBy(
   parts                ,
   home     ,
@@ -250,9 +255,25 @@ export function seatsBy(
       : box.bottom <= floor && !cover.some((box) => overlaps(box, under))
         ? { ...under, left: home.right - size }
         : null;
+  const along = cover
+    .filter((other) => other.bottom > home.top && other.top < home.top + height)
+    .flatMap((other) => [other.left - gap - size, other.right + gap])
+    .filter(
+      (left) =>
+        left >= Math.max(box.left, bounds.left) &&
+        left + size <= Math.min(home.right, bounds.right),
+    )
+    .sort((a, b) => b - a)
+    .map((left) => ({
+      left,
+      right: left + size,
+      top: home.top,
+      bottom: home.top + height,
+    }));
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
+    along,
     after: [
       {
         left: passage ? box.right - inset : home.right - size,
@@ -282,8 +303,8 @@ export function seatsBy(
 // of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
 // beside it, and one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the corner slid past the controls and
-// pins alone, as a card's header keeps its buttons at its right, then each place the
-// corner stops at as it slides along the target's top past what covers it, then the
+// pins alone, as a card's header keeps its buttons at its right, then the places along
+// the target's top beside each thing that covers it (`seatsBy`, `along`), then the
 // corner pushed below any pin already seated there, as a short list item's pin stands
 // below its neighbour's rather than over its words; the first wins a tie. The pushed
 // seat competes only while it ends within one pin's height of `floor`, the room `cover`
@@ -395,10 +416,9 @@ export function seatRow(
     const push = packRow({ rect: corner }, gap, occupied);
     const below = { ...corner, top: corner.top + push, bottom: corner.bottom + push };
     const read = below.bottom <= pin.floor + gap + (corner.bottom - corner.top);
-    const along = moves(corner, avoiding, gap, "left", bounds.left);
     rect =
       leastCovering(
-        [...choices, aside, ...along, ...(read ? [below] : [])],
+        [...choices, aside, ...seats.along, ...(read ? [below] : [])],
         pin,
         pressed,
         bounds,
@@ -420,10 +440,11 @@ export function shiftedPin(
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box     ) => shifted(box, dx, dy);
-  const seatsAt = ({ before, home, after }         ) => ({
+  const seatsAt = ({ before, home, after, along }         ) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
+    along: along.map(at),
   });
   return {
     ...pin,
@@ -478,32 +499,8 @@ function leastCovering(
   return best;
 }
 
-// The places `seat` stands in as it moves past each box `blocked` finds it overlapping,
-// `left` or `down`, from `seat` itself to the first that overlaps nothing, short of
-// `limit`: the left edge it may not cross, or the bottom it may not.
-function moves(
-  seat     ,
-  blocked         ,
-  gap        ,
-  way                 ,
-  limit        ,
-) {
-  const places = [seat];
-  for (let rect = seat, hit = blocked(rect); hit; hit = blocked(rect)) {
-    const width = rect.right - rect.left;
-    const height = rect.bottom - rect.top;
-    rect =
-      way === "left"
-        ? { ...rect, left: hit.left - gap - width, right: hit.left - gap }
-        : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
-    if (way === "left" ? rect.left < limit : rect.bottom > limit) break;
-    places.push(rect);
-  }
-  return places;
-}
-
-// `seat` moved to the first of those places that overlaps nothing, or null where it
-// passes `limit` first.
+// `seat` moved past each box `blocked` finds it overlapping, `left` or `down`, or null
+// once it passes `limit`: the left edge it may not cross, or the bottom it may not.
 function slid(
   seat     ,
   blocked         ,
@@ -511,8 +508,17 @@ function slid(
   way                 ,
   limit        ,
 ) {
-  const place = moves(seat, blocked, gap, way, limit).at(-1) ;
-  return blocked(place) ? null : place;
+  let rect = seat;
+  for (let hit                 ; (hit = blocked(rect));) {
+    const width = rect.right - rect.left;
+    const height = rect.bottom - rect.top;
+    rect =
+      way === "left"
+        ? { ...rect, left: hit.left - gap - width, right: hit.left - gap }
+        : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
+    if (way === "left" ? rect.left < limit : rect.bottom > limit) return null;
+  }
+  return rect;
 }
 
 // The first of a pin's `seats` inside `bounds` that `blocked` finds clear, or null.

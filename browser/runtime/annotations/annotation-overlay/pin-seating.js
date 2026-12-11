@@ -672,7 +672,7 @@ export function pinSeating(
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
-      seats: preformatted ? { before: [], home, after: [] } : seatsAt(wide),
+      seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
       level: Boolean(preformatted),
       floor,
       // A passage's own words count twice, so a pin with no clear seat covers its

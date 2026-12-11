@@ -446,7 +446,7 @@ export function createGoToSequence({
       const route =
         row && commandRoutes(readAtom, row).find(({ id }) => id === edge.id);
       if (row && route)
-        invoke({ id: edge.id, row, entry: { route } }, () => goToEdge(edge), jump);
+        invoke({ id: edge.id, row, entry: { route } }, () => goToEdge(edge));
     });
     goToJumps.append(jump);
     return { edge, jump };

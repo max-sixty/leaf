@@ -209,7 +209,7 @@ def test_the_keyboard_walks_up_through_the_users_messages_to_rewrite_one(
     its foot.
 
     Were ↑ from the start of a rewrite, or opening another message's in the thread, to
-    close it as Escape does, it would throw away words the user had changed. Changed
+    close it as Discard does, it would throw away words the user had changed. Changed
     words hold
     ↑ for the caret, as a reply box holding words does, and stay in their box when
     another rewrite opens beside it."""
@@ -464,11 +464,12 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
     frame and padding stand around the words, which keep their place, at the frame's
     padding; where the thread's reply box runs to the frame's edges under the message,
     in the panel and in a card, the rewrite takes the height of its field, less the
-    frame's padding a card's box takes in around it. Discard and
-    Save take the message's head. Escape and Discard take back what opened the
-    rewrite: after ↑ they step back up to the reply box, and after a double click or a
-    press on Edit they return to the message's Edit control. Save leaves the user on
-    the thread, as a send does, leaving the thread as it was.
+    frame's padding a card's box takes in around it. Discard and Save take the message's
+    head. Discard and an unchanged Escape take back what opened the rewrite: after ↑ they
+    step back up to the reply box, and after a double click or a press on Edit they
+    return to the message's Edit control. A changed Escape keeps the words under "unsaved
+    edit" and lands on the message's Edit control. Save leaves the user on the thread, as
+    a send does, leaving the thread as it was.
 
     In the margin card, the reply box's growth-following reading a reply row the
     rewrite has none of would throw on each keystroke in the rewrite; the browser
@@ -540,11 +541,23 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
         )
         # A pointer reaches it: a seat's first head could cut Save off at its end.
         control.click(trial=True)
+    page.keyboard.press("Escape")
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    expect(reply).to_be_focused()
+    rendered(page)
+    unmoved()
+    page.keyboard.press("ArrowUp")
     page.keyboard.type("Z")
     expect(editor).to_have_js_property("value", "Fit the north bracket.Z")
     page.keyboard.press("Escape")
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
-    expect(reply).to_be_focused()
+    expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
+    expect(message.locator(".lf-msg-edit")).to_be_focused()
+    message.locator(".lf-msg-edit").click()
+    expect(editor).to_have_js_property("value", "Fit the north bracket.Z")
+    message.get_by_role("button", name="Discard", exact=True).click()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    expect(message.locator(".lf-msg-kept")).to_have_count(0)
     rendered(page)
     unmoved()
 
@@ -553,10 +566,11 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
     expect(editor).to_be_focused()
     page.keyboard.type("Y")
     expect(editor).to_have_js_property("value", "Fit the north bracket.Y")
-    # Escape on the rewrite's own controls closes it as in its words.
+    # Escape on the rewrite's own controls closes and keeps it as in its words.
     message.get_by_role("button", name="Save", exact=True).focus()
     page.keyboard.press("Escape")
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
     expect(thread).to_be_visible()
     expect(message.locator(".lf-msg-edit")).to_be_focused()
     # Saved, the new words take the box's place, and the user stands on the thread.
@@ -888,12 +902,12 @@ def test_one_unchanged_rewrite_stands_open_in_a_thread_across_its_readers(
 
 
 def test_a_discarded_rewrite_comes_back(browser, serve):
-    """Discard and Escape throw a rewrite's changed words away, so a stray press could
-    lose a long rewrite for good. ⌘Z opens the message on those exact words again,
-    without sending them. A rewrite opened on its message returns the user to its Edit
-    control, where the discard's notice offers that Undo at once; one ↑ opened returns
-    them to the reply box, which keeps ⌘Z for its own words until the caret leaves it.
-    Save then sends the words as any rewrite."""
+    """Discard throws a rewrite's changed words away, so a stray press could lose a long
+    rewrite for good. ⌘Z opens the message on those exact words again, without sending
+    them. A rewrite opened on its message returns the user to its Edit control, where
+    the discard's notice offers that Undo at once; one ↑ opened returns them to the
+    reply box, which keeps ⌘Z for its own words until the caret leaves it. Save then
+    sends the words as any rewrite."""
     page, _, message = _rewrite_surface(browser, serve, "panel")
     editor = message.locator(".lf-msg-editor leaf-text")
     edit = message.locator(".lf-msg-edit")
@@ -925,20 +939,20 @@ def test_a_discarded_rewrite_comes_back(browser, serve):
     comes_back()
     # Opened again on the message, the rewrite returns there again; reopening the
     # freshly discarded untouched box and pressing ⌘Z restores the discard too.
-    page.keyboard.press("Escape")
+    message.get_by_role("button", name="Discard").click()
     expect(edit).to_be_focused()
     edit.click()
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "Fit the north bracket.")
     page.keyboard.press("ControlOrMeta+z")
     comes_back()
-    page.keyboard.press("Escape")
+    message.get_by_role("button", name="Discard").click()
     expect(edit).to_be_focused()
 
     reply.focus()
     page.keyboard.press("ArrowUp")
     write(editor, rewritten)
-    page.keyboard.press("Escape")
+    message.get_by_role("button", name="Discard").click()
     expect(editor).to_have_count(0)
     expect(reply).to_be_focused()
     expect_panel_says(page, "Edit discarded · Undo", says=False)
@@ -1127,9 +1141,9 @@ def test_a_cards_message_controls_cover_its_head(browser, serve):
 
 @pytest.mark.parametrize("previous", ["reply-after-empty-composer", "drawing"])
 def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous):
-    """Resume writing must not return to a rewrite Escape has just discarded, reopening
+    """Resume writing must not return to a rewrite Discard has thrown away, reopening
     it on the message's own words, ahead of the reply the user had been writing. A rewrite
-    put away hands Resume writing back to the place written in before it, including
+    discarded hands Resume writing back to the place written in before it, including
     a drawing whose accompanying words are still empty. An emptied composer between
     the reply and rewrite has nothing to resume and must not take the reply's place."""
     page, _, message = _rewrite_surface(browser, serve, "panel")
@@ -1162,7 +1176,7 @@ def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous)
     open_panel_thread(page, mine)
     message.locator(".lf-msg-text").dblclick()
     page.keyboard.type(" and more")
-    page.keyboard.press("Escape")
+    message.get_by_role("button", name="Discard").click()
     expect(message.locator(".lf-msg-edit")).to_be_focused()
     page.keyboard.press("Escape")
     page.keyboard.press("g")

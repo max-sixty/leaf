@@ -1313,8 +1313,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <li>
                 Double-click your message, or press the Edit control at the end of its
                 header: its words open for editing where they stand, nothing around the
-                message moves, and Cancel and Save take its header. A finger always sees
-                the Edit control; a pointer finds it on hover.
+                message moves, and Discard and Save take its header. A finger always
+                sees the Edit control; a pointer finds it on hover.
               </li>
               <li>
                 In the thread's empty reply box, press <kbd>&uarr;</kbd>: your latest
@@ -1322,15 +1322,16 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 open rewrite: your message before it opens.
               </li>
               <li>
-                Press <kbd>Enter</kbd> to save: the new words show at once, labelled
-                edited, with a tooltip saying what the message said before, and the
-                agent owes the message, as it now reads, an answer.
+                Press <kbd>Enter</kbd> or <kbd>Mod+S</kbd> to save: the new words show
+                at once, labelled edited, with a tooltip saying what the message said
+                before, and the agent owes the message, as it now reads, an answer.
+                Saving lands on the thread.
               </li>
               <li>
-                Press <kbd>Escape</kbd> or Discard instead: the message stays as it was
-                and your words are dropped. Words a reload interrupts wait as an
-                "unsaved edit". Saving, Escape, and Discard each put you back in the
-                reply box.
+                Press <kbd>Escape</kbd> instead: unchanged words step back to where you
+                opened the edit; changed words close and stay kept on the message as an
+                "unsaved edit" (as after a reload), landing on its Edit control. Press
+                Discard to drop them (<kbd>Mod+Z</kbd> brings a discarded edit back).
               </li>
             </ul>
             <p id="bg-rewrite">The kickoff runs from nine to eleven.</p>

@@ -168,8 +168,8 @@ away or moves them out of reach.
   `typed_box_findings`. Owner:
   `annotations/annotation-overlay/composing/floating-response.js`.
 - **A discard can be undone.** Escape, a press elsewhere, and a back gesture save or
-  keep an editor's words; a Discard control, and Escape in a message rewrite, discard
-  them through `discardDraft`, which ⌘Z takes back. Check:
+  keep an editor's words; only an explicit Discard control discards them through
+  `discardDraft`, which ⌘Z takes back. Check:
   `test_a_discarded_draft_edit_comes_back`. Owners: `records/draft-delivery.js`,
   `records/undo.js`.
 - **Editing something keeps it where it stood and as it read.** An editor draws the

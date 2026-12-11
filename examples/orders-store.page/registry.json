@@ -1,0 +1,127 @@
+{
+  "$data": {
+    "contracts": {
+      "slow-query-log": {
+        "description": "The orders store's latest statements over 1 s, newest first: when each finished (`at`), the shard and `role` it ran on, its duration in `seconds`, the `client` and the `action` it tagged, its SQL `statement` and `params`; plus a row of `kind: \"control\"` each time report queries moved (`reports`: `replica` or `analytics`).",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "kind": {
+                    "const": "control"
+                  },
+                  "reports": {
+                    "enum": ["replica", "analytics"]
+                  },
+                  "shard": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "enum": ["primary", "replica"]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "client": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "statement": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["id", "at"]
+              }
+            }
+          },
+          "required": ["at", "rows"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "lf-orders-shards": {
+    "description": "The eight shards as a table: disk used, its growth a day, the last half hour of replica lag with the slow queries that ran on each replica under it, and the lag now or at the pointer. An authored child with `data-after=\"sN\"` stands under shard sN's row.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "log": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source", "log"]
+    },
+    "content": "markup",
+    "inputs": {
+      "metrics": {
+        "contract": "metrics",
+        "source": "source",
+        "property": "metrics"
+      },
+      "log": {
+        "contract": "slow-query-log",
+        "source": "log",
+        "property": "log"
+      }
+    },
+    "example": "<lf-orders-shards id=\"shards-table\" source=\"orders\" log=\"slow-queries\"></lf-orders-shards>"
+  },
+  "lf-orders-log": {
+    "description": "The slow-query log: newest, longest or grouped by statement, filtered by client and shard, each row opening to its SQL, parameters and where it sits among every run of the same statement.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "empty",
+    "inputs": {
+      "log": {
+        "contract": "slow-query-log",
+        "source": "source",
+        "property": "log"
+      }
+    },
+    "example": "<lf-orders-log id=\"log-table\" source=\"slow-queries\"></lf-orders-log>"
+  },
+  "lf-orders-ask": {
+    "description": "One thing on the board the user can ask the agent about, such as a reading, which `label` names: its authored content, and at its end Ask, which opens Leaf's comment box on it.",
+    "attributes": {
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": ["id"]
+    },
+    "content": "markup",
+    "example": "<lf-orders-ask id=\"r-writes\" label=\"checkout-api writes\"><span class=\"label\">Writes</span></lf-orders-ask>"
+  }
+}

@@ -1,0 +1,1235 @@
+/* The orders-store board: its own palette in both schemes, on Leaf's faces. The page
+   selects no theme, so it sets Leaf's root tokens from its palette and Leaf's chrome
+   (the panel, thread cards, the comment box) follows it. */
+
+/* ---- Tokens ------------------------------------------------------------------------ */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f1f2f4, #0f1114);
+  --panel: light-dark(#ffffff, #171a1e);
+  --inset: light-dark(#f5f6f8, #1d2025);
+  --ink: light-dark(#16181c, #e9ebee);
+  --ink-2: light-dark(#596069, #a7adb6);
+  --ink-3: light-dark(#6b717a, #808791);
+  --line: light-dark(#e3e6ea, #272b31);
+  --line-2: light-dark(#cfd4da, #3a3f47);
+  --series: light-dark(#257de0, #3b8fec);
+  --series-wash: light-dark(rgb(37 125 224 / 0.12), rgb(59 143 236 / 0.16));
+  --quiet: light-dark(#b9bfc7, #5a626d);
+  --track: light-dark(#e6eef9, #283444);
+  --warn: light-dark(#f0a400, #f5b324);
+  --crit: light-dark(#dc3c3d, #e5484a);
+  --crit-wash: light-dark(rgb(220 60 61 / 0.16), rgb(229 72 74 / 0.2));
+  --code-ph: light-dark(#b4541b, #f0a26b);
+  --agent: light-dark(#6a4ce2, #9b8af0);
+  --agent-ink: light-dark(#4f35c2, #c0b5f7);
+  --agent-wash: light-dark(#f6f4fe, #1c1b26);
+  --agent-line: light-dark(#d9d1fa, #3a3466);
+  --r: 10px;
+  --gap: 20px;
+  --lane: 1.5rem;
+
+  --lf-paper: var(--page);
+  --lf-ink: var(--ink);
+  --lf-accent: var(--agent);
+}
+
+#dashboard {
+  padding: 18px 24px 40px;
+  font: 400 14px/1.45 var(--lf-sans);
+}
+:where(#dashboard) :is(h1, h2, h3, p, figure) {
+  margin: 0;
+}
+:where(#dashboard) :is(button, select) {
+  font: inherit;
+  color: inherit;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.num,
+.value,
+.now,
+.growth,
+.pct {
+  font-variant-numeric: tabular-nums;
+}
+.i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.st {
+  flex: none;
+}
+
+/* ---- Page header ------------------------------------------------------------------- */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 32px;
+  margin-bottom: 18px;
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+.title h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.title p {
+  color: var(--ink-2);
+}
+.fresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--series);
+}
+
+/* ---- Board layout ------------------------------------------------------------------ */
+/* Three columns follow the path a query takes: clients and the router on the left, the
+   shards in the middle, what the shards feed (and the agent) on the right. The log runs
+   full width underneath. */
+.board {
+  display: grid;
+  grid-template-columns: minmax(310px, 1fr) minmax(0, 2.5fr) minmax(310px, 1fr);
+  grid-template-areas: "left shards right" "log log log";
+  gap: var(--gap);
+}
+/* The side columns stretch their last panel, so all three end on one line. */
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.col > .panel:last-child {
+  flex: 1;
+}
+#col-left {
+  grid-area: left;
+}
+#col-right {
+  grid-area: right;
+}
+#clients {
+  grid-area: clients;
+}
+#router {
+  grid-area: router;
+}
+#shards {
+  grid-area: shards;
+}
+#stream {
+  grid-area: stream;
+}
+#backups {
+  grid-area: backups;
+}
+#agent {
+  grid-area: agent;
+}
+#log {
+  grid-area: log;
+}
+
+@media (width < 68.75rem) {
+  .col {
+    display: contents;
+  }
+  .board {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "shards shards" "agent agent" "clients stream" "router backups" "log log";
+  }
+}
+@media (width < 47.5rem) {
+  #dashboard {
+    padding: 14px 12px 32px;
+  }
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "shards" "agent" "clients" "router" "stream" "backups" "log";
+    gap: 14px;
+  }
+}
+
+/* ---- Panels ------------------------------------------------------------------------ */
+.panel {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 14px 18px 16px;
+}
+.ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: 10px;
+}
+.ph h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.ph p {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* A reading: its name, its figure and unit, and the agent's lane. lf-metric draws the unit
+   in an element of its own, which takes one width, so every figure in a panel shares one
+   right edge and every unit one left edge. */
+.readings {
+  display: grid;
+}
+lf-orders-ask {
+  display: block;
+}
+.reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto var(--lane);
+  align-items: baseline;
+  column-gap: 4px;
+  min-height: 30px;
+  padding: 4px 0;
+  border-radius: 6px;
+}
+.reading > .label {
+  grid-area: 1 / 1;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reading > .value {
+  grid-area: 1 / 2;
+  justify-self: end;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.reading > .lane {
+  grid-area: 1 / 3;
+}
+.reading > .sub {
+  grid-column: 1 / 3;
+  margin-top: -1px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.reading .value lf-metric {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+/* Live bars and lines draw in the series colour until a threshold colours them. */
+#dashboard lf-metric {
+  --lf-metric-mark: var(--series);
+}
+.reading .lf-metric-unit {
+  display: inline-block;
+  inline-size: 2.25rem;
+  padding-inline-start: 5px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.svc {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+.svc:first-child {
+  padding-top: 0;
+}
+.svc h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.svc span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.meter-row > .meter {
+  grid-column: 1 / 3;
+  height: 6px;
+  margin: 6px 0 2px;
+}
+.meter-row .lf-metric-bar {
+  border-radius: 3px;
+  background: var(--track);
+}
+
+/* The change stream's six hours. */
+.trend {
+  margin: 4px calc(var(--lane) + 2.25rem + 8px) 6px 0;
+}
+.trend lf-metric {
+  height: 48px;
+}
+.trend figcaption {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+/* ---- The agent's lane: Ask, and the mark on the noted row --------------------------- */
+.lane {
+  display: flex;
+  justify-content: center;
+  align-self: center;
+}
+.ask,
+.mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+}
+.ask {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .ask:hover {
+    color: var(--agent);
+    background: var(--agent-wash);
+  }
+  :is(.reading, .srow, .lrow):hover .ask {
+    opacity: 1;
+  }
+  .mark:hover {
+    background: var(--agent-wash);
+  }
+}
+.ask:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ask {
+    opacity: 0.55;
+  }
+}
+.mark {
+  position: relative;
+  color: var(--agent);
+}
+.mark[aria-expanded="true"] {
+  background: var(--agent-wash);
+}
+.mark .i {
+  width: 18px;
+  height: 18px;
+}
+.mark b {
+  position: absolute;
+  inset: 0 0 3px;
+  display: grid;
+  place-items: center;
+  color: light-dark(#fff, #16122e);
+  font: 700 11px/1 var(--lf-sans);
+}
+
+/* ---- Shards ------------------------------------------------------------------------ */
+#shards {
+  container: shards / inline-size;
+}
+lf-orders-shards,
+.sgrid-body {
+  display: block;
+}
+.sgrid {
+  --cols: 2.2rem minmax(4rem, 7rem) 3.7rem 3.4rem minmax(6rem, 1fr) 3.9rem var(--lane);
+  --lag-col: 5;
+  margin: 0 -8px;
+}
+.srow {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: 14px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .srow.shard:hover {
+    background: var(--inset);
+  }
+}
+.shead > *,
+.lhead > * {
+  white-space: nowrap;
+}
+.shead {
+  min-height: 26px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  align-items: end;
+  padding-bottom: 4px;
+}
+.sgrid .c-disk {
+  grid-column: 2 / 4;
+}
+.sgrid .c-growth {
+  grid-column: 4;
+}
+.num {
+  text-align: right;
+}
+.sid {
+  font-weight: 600;
+}
+.shard .meter {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+}
+.shard .meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v, 0%);
+  background: var(--series);
+  border-radius: 4px;
+}
+.shard.disk-warn .meter i {
+  background: var(--warn);
+}
+.shard.disk-crit .meter i {
+  background: var(--crit);
+}
+.pct,
+.now {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pct .st,
+.now .st {
+  width: 14px;
+  height: 14px;
+}
+.growth {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.disk-warn .growth,
+.disk-crit .growth {
+  color: var(--ink);
+  font-weight: 500;
+}
+.spark {
+  position: relative;
+  height: 30px;
+  cursor: crosshair;
+}
+.spark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.spark .base {
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.spark .ln {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.spark .area {
+  fill: var(--series-wash);
+}
+.spark .hot {
+  stroke: var(--crit);
+}
+.spark .hot-area {
+  fill: var(--crit-wash);
+}
+/* Each slow query that ran on this shard's replica, as a bar under its line. */
+.spark .runs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 3px;
+}
+.spark .run {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: var(--ink-3);
+  opacity: 0.6;
+  border-radius: 2px;
+}
+.k-run {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink-3);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.k-hot {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  background: var(--crit);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+/* Shards whose lag stayed low all half hour draw in grey, so the one that moved stands out. */
+.shard.quiet .spark .ln {
+  stroke: var(--quiet);
+}
+.shard.quiet .spark .area {
+  fill: none;
+}
+.xhair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink-3);
+  opacity: 0;
+  pointer-events: none;
+  left: calc(var(--xh, 0) * 100%);
+}
+.spark .nmark {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 2.5px solid var(--agent);
+  left: var(--nx);
+  top: var(--ny);
+  pointer-events: none;
+}
+.spark .hdot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--panel);
+  left: calc(var(--xh, 0) * 100%);
+  top: var(--hy, 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.sgrid-body.hover .spark .xhair {
+  opacity: 0.5;
+}
+.sgrid-body.hover .spark .hdot {
+  opacity: 1;
+}
+.sgrid-body.hover .now {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+#now-head.hist {
+  color: var(--ink);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.saxis,
+.skey {
+  min-height: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.saxis {
+  padding-top: 6px;
+}
+.skey {
+  padding-top: 2px;
+}
+:is(.saxis, .skey) .c-lag {
+  grid-column: var(--lag-col);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+.skey .c-lag {
+  justify-content: start;
+}
+@container shards (width < 26.25rem) {
+  .skey .c-lag {
+    grid-column: 1 / -1;
+  }
+}
+:is(.saxis, .skey) .c-lag > span {
+  white-space: nowrap;
+}
+.c-now {
+  white-space: nowrap;
+}
+
+@container shards (width < 37.5rem) {
+  .sgrid {
+    --cols: 2.1rem minmax(2.6rem, 5.25rem) 3.7rem 3.2rem minmax(5.25rem, 1fr) 3.9rem
+      var(--lane);
+  }
+  .srow {
+    column-gap: 10px;
+  }
+}
+/* On a phone the lag lines keep their room and the disk keeps its figure, without its
+   bar or its growth. */
+@container shards (width < 26.25rem) {
+  .sgrid {
+    --cols: 2.1rem 3.7rem minmax(0, 1fr) 3.4rem var(--lane);
+    --lag-col: 3;
+  }
+  .srow {
+    column-gap: 8px;
+  }
+  .sgrid .c-disk {
+    grid-column: 2;
+    text-align: right;
+  }
+  .shard .meter,
+  .c-growth,
+  .growth,
+  .wide {
+    display: none;
+  }
+}
+
+/* The row the agent wrote about, joined to its note below as one outlined shape. */
+.srow.noted {
+  background: var(--agent-wash);
+  border-radius: 8px 8px 0 0;
+  box-shadow:
+    inset 0 1px 0 var(--agent-line),
+    inset 1px 0 0 var(--agent-line),
+    inset -1px 0 0 var(--agent-line);
+}
+@media (hover: hover) {
+  .srow.noted:hover {
+    background: var(--agent-wash);
+  }
+}
+.note-slot[hidden] {
+  display: none;
+}
+.note {
+  padding: 4px 16px 16px;
+  background: var(--agent-wash);
+  border: 1px solid var(--agent-line);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.note-by {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.note-by .agent {
+  color: var(--agent);
+  width: 14px;
+  height: 14px;
+}
+.note-body {
+  display: grid;
+  gap: 14px 28px;
+}
+@container shards (width >= 47.5rem) {
+  .note-body {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+.note h3 {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-bottom: 6px;
+}
+/* Where the note fills the panel, Leaf seats the question's marker at its top right
+   corner, so the heading leaves that corner clear. */
+@container shards (width < 47.5rem) {
+  .note h3 {
+    padding-inline-end: 3.25rem;
+  }
+}
+.note-text p {
+  margin-bottom: 8px;
+  max-width: 68ch;
+}
+.note-text p:last-child {
+  margin-bottom: 0;
+}
+.cite {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--agent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .cite:hover {
+    text-decoration-color: var(--agent);
+  }
+}
+.note .choice {
+  margin: 0;
+}
+
+/* ---- The agent's panel -------------------------------------------------------------- */
+.ask-all {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--lane);
+  align-items: center;
+  min-height: 38px;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink-3);
+}
+.ask-all .ask {
+  opacity: 1;
+}
+.agent-does {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font: 500 11.5px/1.5 var(--lf-sans);
+}
+
+/* ---- Slow-query log ---------------------------------------------------------------- */
+#log {
+  container: log / inline-size;
+}
+lf-orders-log {
+  display: block;
+}
+.log-head {
+  margin-bottom: 12px;
+}
+.log-sub {
+  color: var(--ink-3);
+  font-size: 13px;
+  margin: -8px 0 12px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 8px;
+}
+.seg {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+}
+.seg button {
+  border: 0;
+  background: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .seg button:hover {
+    color: var(--ink);
+  }
+}
+.seg button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.seg button .n {
+  color: var(--ink-3);
+  font-weight: 400;
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.sel select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--inset);
+  color: var(--ink);
+  font-size: 13px;
+}
+.count {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lgrid {
+  --cols: 1.1rem 4.6rem 5.8rem 6.7rem 12.25rem minmax(0, 1fr) var(--lane);
+  --rule: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px
+    no-repeat;
+  margin: 0 -8px;
+}
+.lrow {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: 14px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+/* The column heads stay in view down the log, and a row Leaf scrolls to lands below them. */
+.lhead {
+  position: sticky;
+  top: var(--lf-top, 0px);
+  z-index: 2;
+  min-height: 30px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  background:
+    linear-gradient(var(--line-2), var(--line-2)) 8px 100% / calc(100% - 16px) 1px
+      no-repeat,
+    var(--panel);
+  border-radius: 0;
+}
+.lrow.q,
+.lrow.ctl {
+  background: var(--rule);
+}
+.lhead + .lrow {
+  background: none;
+}
+.lrow.q {
+  cursor: pointer;
+  scroll-margin-top: calc(var(--lf-top, 0px) + 34px);
+}
+.lrow.q.open {
+  background-color: var(--inset);
+  border-radius: 6px 6px 0 0;
+}
+@media (hover: hover) {
+  .lrow.q:hover {
+    background-color: var(--inset);
+  }
+}
+.lrow .chev {
+  display: flex;
+}
+.chev button {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-3);
+  transition: transform 0.15s ease;
+}
+.chev button[aria-expanded="true"] {
+  transform: rotate(90deg);
+  color: var(--ink);
+}
+.lrow .t {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.lrow .where b {
+  font-weight: 500;
+}
+.lrow .where span {
+  color: var(--ink-3);
+  margin-left: 6px;
+}
+.lrow .who {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Duration: the figure, then a bar on one linear scale for the whole log. */
+.dur,
+.lhead .c-dur {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.lhead .h-d {
+  text-align: right;
+}
+.dur .num {
+  font-weight: 500;
+}
+.dur .bar {
+  position: relative;
+  height: 6px;
+}
+.dur .bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: max(4px, var(--w));
+  background: var(--series);
+  border-radius: 3px;
+}
+.dur .bar.range i {
+  left: var(--lo);
+  width: max(3px, calc(var(--hi) - var(--lo)));
+  background: var(--series-wash);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--series) 45%, transparent);
+  border-radius: 3px;
+}
+.dur .bar.range b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  left: var(--md);
+  background: var(--series);
+  border-radius: 1px;
+}
+.stmt {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.qname {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.sqlline {
+  min-width: 0;
+  font: 12px/1.4 var(--lf-mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lrow.ctl {
+  min-height: 34px;
+  color: var(--ink-2);
+}
+.lrow.ctl .ctlmsg {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lrow.ctl .ctlmsg::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--agent);
+}
+.empty {
+  padding: 18px 8px;
+  color: var(--ink-2);
+}
+
+.detail {
+  margin: 0 0 6px;
+  padding: 6px 16px 16px calc(1.1rem + 22px);
+  background: var(--inset);
+  border-radius: 0 0 8px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 40rem) minmax(300px, 30rem);
+  justify-content: start;
+  gap: 14px 40px;
+}
+.detail > :first-child {
+  min-width: 0;
+}
+.code {
+  background: var(--panel);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.code pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font: 13px/1.6 var(--lf-mono);
+  color: var(--ink);
+  tab-size: 2;
+}
+.code .kw {
+  color: var(--agent-ink);
+  font-weight: 500;
+}
+.code .pm {
+  color: var(--code-ph);
+}
+.params {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  font: 12.5px/1.5 var(--lf-mono);
+}
+.params dt {
+  color: var(--code-ph);
+}
+.params dd {
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  font-size: 13px;
+}
+.facts .when {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.facts .same {
+  color: var(--ink);
+  line-height: 1.5;
+}
+.strip {
+  position: relative;
+  height: 30px;
+  margin-top: 4px;
+}
+.strip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 1px;
+  background: var(--line-2);
+}
+.strip i {
+  position: absolute;
+  bottom: 2px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--series) 50%, transparent);
+  z-index: 1;
+}
+.strip i.me {
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  bottom: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--inset);
+  z-index: 2;
+}
+.strip b {
+  position: absolute;
+  bottom: 0;
+  top: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-2);
+  border-radius: 1px;
+}
+/* The scale's ends at its edges, and the median under its own tick, kept clear of them. */
+.strip-axis {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.strip-axis .md {
+  position: absolute;
+  left: clamp(4.5rem, var(--md), calc(100% - 4.5rem));
+  translate: -50%;
+  white-space: nowrap;
+}
+.strip-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.strip-key i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .btn:hover {
+    border-color: var(--ink-3);
+  }
+}
+.btn.agent {
+  color: var(--agent-ink);
+  border-color: color-mix(in srgb, var(--agent) 45%, var(--line-2));
+}
+.btn .i {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- A narrow log ------------------------------------------------------------------ */
+/* Where the statement would have too little room to read, each row takes two lines
+   without it, and opening the row shows the statement whole. */
+@container log (width < 56rem) {
+  .lgrid {
+    --cols: 0.9rem 3.9rem minmax(0, 1fr) 4.2rem var(--lane);
+  }
+  .lrow {
+    column-gap: 10px;
+  }
+  .lrow.q {
+    padding-block: 5px;
+  }
+  .lhead > .h-c,
+  .lhead .c-sql,
+  .dur .bar {
+    display: none;
+  }
+  .seg {
+    flex-wrap: wrap;
+  }
+  .lrow.q > .chev {
+    grid-area: 1 / 1;
+  }
+  .lrow.q > .t {
+    grid-area: 1 / 2;
+  }
+  .lrow.q > .where {
+    grid-area: 1 / 3;
+  }
+  .lrow.q > .who {
+    display: none;
+  }
+  .lrow.q > .stmt {
+    display: flex;
+    grid-area: 2 / 3 / 3 / 5;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+  .lrow .qname {
+    font-weight: 400;
+  }
+  .lrow.q > .dur {
+    grid-area: 1 / 4;
+  }
+  .lrow.q > .lane {
+    grid-area: 1 / 5 / 3;
+  }
+  .dur,
+  .lhead .c-dur {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .count {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrow .chev {
+    transition: none;
+  }
+}

@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Orders store dashboard</title>
+    <meta
+      name="description"
+      content="Watch a sharded orders database's readings and slow-query log from two sources a feeder keeps current, choose the fix the agent proposes for a lagging replica, and ask about any reading."
+    />
+    <style>
+      @import url("/page/style.css");
+    </style>
+  </head>
+  <body>
+    <main id="dashboard">
+      <header class="top" id="top">
+        <div class="title">
+          <h1>Orders store</h1>
+          <p>
+            Production orders database in us-east-1: Postgres in eight shards behind
+            orders-router
+          </p>
+        </div>
+        <p class="fresh" id="fresh">
+          <span class="pulse" aria-hidden="true"></span>One recorded poll, read
+          <lf-metric source="orders" view="age" warn="20" danger="60"></lf-metric>
+        </p>
+      </header>
+
+      <div class="board" id="board">
+        <div class="col" id="col-left">
+          <section class="panel" id="clients" aria-labelledby="clients-h">
+            <header class="ph">
+              <h2 id="clients-h">Clients</h2>
+              <p>Services that read and write orders</p>
+            </header>
+            <div class="readings">
+              <div class="svc">
+                <h3>checkout-api</h3>
+                <span>24 pods</span>
+              </div>
+              <lf-orders-ask
+                class="reading"
+                id="r-checkout-writes"
+                label="checkout-api writes"
+                ><span class="label">Writes</span
+                ><span class="value"
+                  ><lf-metric source="orders" key="checkout_writes"></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="r-checkout-p95"
+                label="checkout-api write latency, p95"
+                ><span class="label">Write latency, p95</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="checkout_write_p95"
+                    warn="0.05"
+                    danger="0.2"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="r-checkout-errors"
+                label="checkout-api errors"
+                ><span class="label">Errors</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="checkout_errors"
+                    warn="10"
+                    danger="60"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <div class="svc">
+                <h3>order-events</h3>
+                <span>Kafka consumer</span>
+              </div>
+              <lf-orders-ask
+                class="reading"
+                id="r-events-lag"
+                label="order-events consumer lag"
+                ><span class="label">Consumer lag</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="events_lag"
+                    warn="5"
+                    danger="30"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <div class="svc">
+                <h3>reports</h3>
+                <span>Batch job</span>
+              </div>
+              <lf-orders-ask
+                class="reading"
+                id="r-reports-queries"
+                label="reports queries"
+                ><span class="label">Queries</span
+                ><span class="value"
+                  ><lf-metric source="orders" key="reports_queries"></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="reports-on-replicas"
+                label="reports’ share on shard replicas"
+                ><span class="label">On shard replicas</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="reports_on_replicas"
+                    digits="0"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+            </div>
+          </section>
+
+          <section class="panel" id="router" aria-labelledby="router-h">
+            <header class="ph">
+              <h2 id="router-h">Router</h2>
+              <p>orders-router, 6 pods</p>
+            </header>
+            <div class="readings">
+              <lf-orders-ask class="reading" id="r-router-reads" label="router reads"
+                ><span class="label">Reads</span
+                ><span class="value"
+                  ><lf-metric source="orders" key="router_reads"></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask class="reading" id="r-router-writes" label="router writes"
+                ><span class="label">Writes</span
+                ><span class="value"
+                  ><lf-metric source="orders" key="router_writes"></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="r-router-p95"
+                label="router added latency, p95"
+                ><span class="label">Added latency, p95</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="router_added_p95"
+                    warn="0.02"
+                    danger="0.1"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask class="reading" id="r-router-errors" label="router errors"
+                ><span class="label">Errors</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="router_errors"
+                    warn="10"
+                    danger="60"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading meter-row"
+                id="r-router-pool"
+                label="router connection pool in use"
+                ><span class="label">Connection pool</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="router_pool_used"
+                    digits="0"
+                    warn="80"
+                    danger="95"
+                  ></lf-metric></span
+                ><lf-metric
+                  class="meter"
+                  source="orders"
+                  key="router_pool_used"
+                  view="bar"
+                  max="100"
+                  warn="80"
+                  danger="95"
+                ></lf-metric
+                ><span class="sub">In use, of 960 connections</span></lf-orders-ask
+              >
+              <lf-orders-ask
+                class="reading"
+                id="r-router-waiting"
+                label="clients waiting for a connection"
+                ><span class="label">Clients waiting</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="router_pool_waiting"
+                    digits="0"
+                    warn="1"
+                    danger="50"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel" id="shards" aria-labelledby="shards-h">
+          <header class="ph">
+            <h2 id="shards-h">Shards</h2>
+            <p>Each a primary and one replica</p>
+          </header>
+          <lf-orders-shards
+            class="sgrid"
+            id="sgrid"
+            source="orders"
+            log="slow-queries"
+            role="table"
+            aria-label="Shards"
+          >
+            <article
+              class="note"
+              id="note-s5"
+              data-after="s5"
+              data-at="2026-12-11T09:13:40Z"
+              data-peak="34.7"
+              aria-labelledby="note-s5-h"
+            >
+              <p class="note-by">
+                <svg class="i agent" aria-hidden="true"><use href="#i-agent" /></svg
+                ><span>The agent noted this at 09:14 UTC.</span>
+              </p>
+              <lf-group
+                class="note-body"
+                id="reports-route-q"
+                label="Where should report queries run?"
+              >
+                <div class="note-text">
+                  <h3 id="note-s5-h">
+                    s5’s replica falls behind each time the reports job runs on it
+                  </h3>
+                  <p id="note-read">
+                    <a class="cite" href="#sgrid:shard-s5">s5’s replica lag</a> passed
+                    30 s six times in the last half hour, most recently at 09:13:40 UTC,
+                    and peaked at 42.8 s;
+                    <a class="cite" href="#sgrid">the other seven replicas</a> stayed
+                    under 1 s. Each rise matches a run of the reports job’s revenue
+                    rollup in <a class="cite" href="#log">the slow-query log</a>, such
+                    as
+                    <a class="cite" href="#log-table:q-1990"
+                      >31.0 s on s5’s replica at 09:13:31</a
+                    >
+                    and <a class="cite" href="#log-table:q-1988">24.2 s at 09:12:59</a>.
+                  </p>
+                  <p id="note-why">
+                    A replica holds back new writes until a long query on it finishes,
+                    so reads from s5’s replica see orders up to 43 s old.
+                  </p>
+                </div>
+                <lf-options id="reports-route" class="choice">
+                  <lf-option
+                    id="reports-route-warehouse"
+                    label="Move report queries to the warehouse"
+                    recommended
+                    ><strong>Move report queries to the warehouse</strong> Reports read
+                    the warehouse copy, about 3 s behind. s5 should drop under 1 s
+                    within two minutes, and
+                    <a class="cite" href="#reports-on-replicas"
+                      >reports’ share on shard replicas</a
+                    >
+                    fall to 0%.</lf-option
+                  >
+                  <lf-option id="reports-route-stay" label="Leave them on the replicas"
+                    ><strong>Leave them on the replicas</strong> s5 catches up after
+                    each report, then lags again on the next run.</lf-option
+                  >
+                </lf-options>
+              </lf-group>
+            </article>
+          </lf-orders-shards>
+        </section>
+
+        <div class="col" id="col-right">
+          <section class="panel" id="stream" aria-labelledby="stream-h">
+            <header class="ph">
+              <h2 id="stream-h">Change stream</h2>
+              <p>Shards to the warehouse</p>
+            </header>
+            <div class="readings">
+              <lf-orders-ask
+                class="reading"
+                id="r-cdc-events"
+                label="change stream events"
+                ><span class="label">Events</span
+                ><span class="value"
+                  ><lf-metric source="orders" key="cdc_events"></lf-metric></span
+              ></lf-orders-ask>
+              <figure class="trend" id="cdc-trend">
+                <lf-metric source="orders" key="cdc_events" view="spark"></lf-metric>
+                <figcaption><span>6 h ago</span><span>now</span></figcaption>
+              </figure>
+              <lf-orders-ask
+                class="reading"
+                id="r-cdc-lag"
+                label="change stream end-to-end lag"
+                ><span class="label">End-to-end lag</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="cdc_lag"
+                    warn="60"
+                    danger="600"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="r-cdc-errors"
+                label="warehouse loader errors"
+                ><span class="label">Loader errors</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="cdc_loader_errors"
+                    warn="1"
+                    danger="10"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+            </div>
+          </section>
+
+          <section class="panel" id="backups" aria-labelledby="backups-h">
+            <header class="ph">
+              <h2 id="backups-h">Backups</h2>
+              <p>pgBackRest, oldest of 8 shards</p>
+            </header>
+            <div class="readings">
+              <lf-orders-ask
+                class="reading"
+                id="r-base-backup"
+                label="time since the last base backup"
+                ><span class="label">Since last base backup</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="backup_base_age"
+                    warn="93600"
+                    danger="180000"
+                  ></lf-metric></span
+                ><span class="sub">Nightly, done by 02:40 UTC</span></lf-orders-ask
+              >
+              <lf-orders-ask class="reading" id="r-wal-lag" label="WAL archive lag"
+                ><span class="label">WAL archive lag</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="wal_archive_lag"
+                    warn="300"
+                    danger="3600"
+                  ></lf-metric></span
+              ></lf-orders-ask>
+              <lf-orders-ask
+                class="reading"
+                id="r-restore-test"
+                label="time since the last restore test"
+                ><span class="label">Since last restore test</span
+                ><span class="value"
+                  ><lf-metric
+                    source="orders"
+                    key="restore_test_age"
+                    warn="691200"
+                    danger="1209600"
+                  ></lf-metric></span
+                ><span class="sub">Weekly, Sundays at 05:10 UTC</span></lf-orders-ask
+              >
+            </div>
+          </section>
+
+          <section class="panel" id="agent" aria-labelledby="agent-h">
+            <header class="ph">
+              <h2 id="agent-h">Agent</h2>
+              <p>Watches this page with you</p>
+            </header>
+            <lf-orders-ask class="ask-all" id="ask-all" label="the orders store"
+              ><span class="ask-all-text">Ask about anything here</span></lf-orders-ask
+            >
+            <ul class="agent-does" id="agent-does">
+              <li>
+                It reads the same two sources as this board, and writes a note on it
+                when a reading passes its danger line, as on s5.
+              </li>
+              <li>
+                To ask about one reading, point at it and press the bubble at its end,
+                or select its words and press <kbd>c</kbd>.
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <section class="panel" id="log" aria-labelledby="log-h">
+          <header class="ph log-head">
+            <h2 id="log-h">Slow queries</h2>
+          </header>
+          <lf-orders-log id="log-table" source="slow-queries"></lf-orders-log>
+        </section>
+      </div>
+
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <defs>
+          <symbol id="i-ask" viewBox="0 0 16 16">
+            <path
+              d="M3.5 2.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-3.2 2.6c-.3.2-.8 0-.8-.4v-2.2h-.5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linejoin="round"
+            />
+          </symbol>
+          <symbol id="i-agent" viewBox="0 0 16 16">
+            <path
+              d="M3.5 2.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-3.2 2.6c-.3.2-.8 0-.8-.4v-2.2h-.5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"
+              fill="currentColor"
+            />
+          </symbol>
+          <symbol id="i-warn" viewBox="0 0 16 16">
+            <path
+              d="M7.1 2.2a1 1 0 0 1 1.8 0l5.6 10.3a1 1 0 0 1-.9 1.5H2.4a1 1 0 0 1-.9-1.5Z"
+              fill="var(--warn)"
+            />
+            <path
+              d="M8 6v3.6"
+              stroke="#1a1a1a"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+            <circle cx="8" cy="11.6" r=".95" fill="#1a1a1a" />
+          </symbol>
+          <symbol id="i-crit" viewBox="0 0 16 16">
+            <circle cx="8" cy="8" r="6.6" fill="var(--crit)" />
+            <path
+              d="M8 4.6v4"
+              stroke="#fff"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+            <circle cx="8" cy="11.2" r="1" fill="#fff" />
+          </symbol>
+          <symbol id="i-chev" viewBox="0 0 16 16">
+            <path
+              d="M6 4l4 4-4 4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </symbol>
+        </defs>
+      </svg>
+    </main>
+  </body>
+</html>

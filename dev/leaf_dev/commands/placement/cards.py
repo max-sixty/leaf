@@ -25,8 +25,7 @@ A page matters to placement only through its Layout, which sets the room around 
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
 wrapper. `bare` is a `main` with no Layout, whose words run the window's width and
 leave no room beside them. `grid` is a `main` with no Layout that the page's own CSS
-lays out as a body beside a sticky `aside` (`skills/leaf/references/page-layout.md`, "A
-region kept in view"). `workspace` is the other page Layout: a screen filling the window
+lays out as a body beside a sticky, scrolling `aside`. `workspace` is the other page Layout: a screen filling the window
 whose body is an `lf-pane` that scrolls on its own. Each non-column layout repeats the
 `LAYOUT_SHAPES`, the shapes whose placement depends most on room, in the wide and
 narrow windows.
@@ -370,7 +369,7 @@ def wrapped(layout: str, title: str, blocks: str) -> tuple[str, str, str]:
             return (
                 "",
                 f'<article id="document">{title}{blocks}</article>\n'
-                '<aside id="checks"><h2>Checks</h2><ul data-bound="start">'
+                '<aside id="checks"><h2>Checks</h2><ul>'
                 "<li>Reads match</li><li>Error budget held</li></ul></aside>",
                 KEPT_IN_VIEW,
             )

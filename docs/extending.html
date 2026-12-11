@@ -1311,39 +1311,28 @@ flowchart TD
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
   &lt;article&gt;…&lt;/article&gt;   &lt;!-- the log --&gt;
-  &lt;aside&gt;
-    &lt;h2&gt;Checks&lt;/h2&gt;
-    &lt;ul data-bound="start"&gt;   &lt;!-- the checklist --&gt;
-      &lt;li id="check-backup"&gt;…&lt;/li&gt;
-      &lt;li id="check-canary"&gt;…&lt;/li&gt;
-    &lt;/ul&gt;
-  &lt;/aside&gt;
+  &lt;aside&gt;&lt;h2&gt;Checks&lt;/h2&gt; &lt;ul&gt;…&lt;/ul&gt;&lt;/aside&gt;
 &lt;/main&gt;
 
 &lt;style&gt;
-  main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
-         align-items: start; --lf-measure: var(--lf-col); }
+  main { display: grid; gap: 2rem; align-items: start;
+         --lf-measure: var(--lf-col); }
   main &gt; header { grid-column: 1 / -1; }
-  main &gt; aside ul { --lf-bound: none; }
   @media screen and (width &gt;= 50rem) {
     main { grid-template-columns: minmax(0, 1fr) 18rem; }
-    main &gt; aside { position: sticky; top: calc(var(--lf-top) + 1rem);
-                   display: flex; flex-direction: column;
-                   max-block-size: calc(100dvh - var(--lf-top) - 2rem); }
-    main &gt; aside &gt; :not(ul) { flex-shrink: 0; }
+    main &gt; aside { position: sticky; top: 1rem;
+                   max-block-size: calc(100dvh - 2rem); overflow: auto; }
   }
 &lt;/style&gt;</code></pre>
             <p id="region-in-view-geometry">
-              Without a Layout, Leaf sets no page geometry. The body keeps the browser’s
-              margin, and prose runs the full width of its grid track unless the page
-              sets <code>--lf-measure</code>, as the sample does. The sample’s
-              <code>top</code> adds 1rem to <code>--lf-top</code>, the height of the
-              headers stuck at the window’s top (such as this page’s tab strip), so the
-              aside stops 1rem below them and ends within the window. The checklist
-              alone gives way: it shrinks to the room left and scrolls there. Because it
-              carries <code>data-bound</code> and each row an id, Leaf keeps the
-              reader’s place in it when a revision adds rows above; on a narrow window
-              or on paper it runs its full length with the page.
+              This is ordinary CSS. Without a Layout, Leaf sets no page geometry: the
+              body keeps the browser’s margin, and prose runs the full width of its grid
+              track unless the page sets <code>--lf-measure</code>, as the sample does.
+              An aside taller than the window scrolls inside it. A revision that adds
+              rows above the one being read leaves that row in place, and after a press
+              in the aside the reading keys scroll the aside. Under a page tab strip,
+              such as this page’s, add <code>--lf-top</code>, the height of the headers
+              stuck at the window’s top, to the aside’s <code>top</code>.
             </p>
             <p id="region-in-view-examples">
               Examples:

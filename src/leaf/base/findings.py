@@ -422,7 +422,7 @@ def _clipped_content(at: str, v: dict) -> str:
     if v["down"]:
         cuts.append(
             f"{v['down']}px of it below its height — let it grow to fit, move the rest"
-            " into a <details>, or give it data-bound so it scrolls"
+            " into a <details>, or give it overflow: auto so it scrolls"
         )
     if v["across"]:
         cuts.append(

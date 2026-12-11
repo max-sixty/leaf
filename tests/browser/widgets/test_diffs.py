@@ -373,7 +373,7 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
         serve(
             leaf_page(
                 "Scrolling boxes",
-                f'<aside><div class="layout-track" id="side">{long_diff("in-side")}</div></aside>'
+                f'<aside id="side">{long_diff("in-side")}</aside>'
                 f'<div class="layout-column"><h1>Scrolling boxes</h1><div id="box" class="lf-scroll">{long_diff("in-box")}</div>'
                 '<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">'
                 f"{long_diff('in-inline')}</div>"

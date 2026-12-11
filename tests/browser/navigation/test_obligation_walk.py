@@ -977,11 +977,11 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     )
     source = leaf_page(
         "An ask in the track",
-        '<aside id="route"><div class="layout-track" id="track">'
+        '<aside id="track">'
         '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>'
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
-        "<p>Notes beside the ask.</p></div></aside>"
+        "<p>Notes beside the ask.</p></aside>"
         f'<article class="layout-column"><h1>Release review</h1>{paragraphs}</article>',
         layout="sidebar",
     )
@@ -1032,12 +1032,12 @@ def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_do
     )
     source = leaf_page(
         "An ask a released track carries",
-        '<aside id="route"><div class="layout-track" id="track">'
+        '<aside id="track">'
         '<div id="before" style="height: 300px"></div>'
         '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>'
         '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>'
         '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>'
-        "</div></aside>"
+        "</aside>"
         f'<article class="layout-column"><h1>Release review</h1>{paragraphs}</article>',
         layout="sidebar",
     )

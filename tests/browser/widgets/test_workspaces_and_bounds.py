@@ -941,7 +941,7 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
       const left = box.left + parseFloat(style.paddingLeft);
       const right = box.right - parseFloat(style.paddingRight);
       read.main = {{left, right, width: right - left}};
-      const track = document.querySelector('#lp-rail > .layout-track');
+      const track = document.querySelector('#lp-rail');
       const trackBox = track.getBoundingClientRect();
       const trackStyle = getComputedStyle(track);
       read.track = {{

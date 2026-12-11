@@ -1098,9 +1098,9 @@ def test_the_current_entry_follows_the_document_from_a_sticking_track(
     )
     source = leaf_page(
         "contents in a sticking track",
-        '<aside><div class="layout-track">'
+        "<aside>"
         + holder.format(toc='<lf-toc id="track-contents"></lf-toc>')
-        + "</div></aside>"
+        + "</aside>"
         + f'<div class="{"layout-column" if layout == "column" else ""}">'
         + f"<header><h1>A migration</h1></header>{sections}</div>",
         layout="sidebar",
@@ -1583,8 +1583,8 @@ def test_the_outline_beside_the_body_marks_its_introduction_on_its_label(
     first section, clear of its words, and a pointer resting on it reads them."""
     source = leaf_page(
         "sidebar contents",
-        '<header><h1>Review</h1></header><aside id="rail"><div class="layout-track">'
-        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<header><h1>Review</h1></header><aside id="rail">'
+        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
         '<p id="lede">Why the review moved.</p>'
         '<section id="s1"><h2>Inputs</h2><p id="inputs">Three teams.</p></section>'
         '<section id="s2"><h2>Outputs</h2><p>Finance.</p></section></div>',
@@ -1619,8 +1619,8 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
     dropping down to a plain blue thread mark once the user answers it."""
     source = leaf_page(
         "anchored on me contents",
-        '<header><h1>Release check</h1></header><aside id="rail"><div class="layout-track">'
-        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<header><h1>Release check</h1></header><aside id="rail">'
+        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
         '<section id="s-ask"><h2>Rollout</h2><p id="p-ask">Can we cut over tonight?</p></section>'
         '<section id="s-mixed"><h2>Backups</h2><p id="p-mixed">Retention is thirty days.</p></section>'
         '<section id="s-fyi"><h2>Notes</h2><p id="p-fyi">Logs rotate hourly.</p></section></div>',
@@ -1723,8 +1723,8 @@ def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, s
     quote = "The canary runs for twenty minutes before promotion."
     source = leaf_page(
         "quoted on me contents",
-        '<header><h1>Deploy guide</h1></header><aside id="rail"><div class="layout-track">'
-        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<header><h1>Deploy guide</h1></header><aside id="rail">'
+        '<lf-toc id="contents"></lf-toc></aside><div id="body">'
         '<section id="outer"><h2>Outer</h2><p>Overview text.</p>'
         f'<section id="inner"><h3>Inner</h3><p>{quote}</p></section>'
         "</section></div>",

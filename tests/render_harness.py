@@ -3499,7 +3499,9 @@ def moved_glyphs(drawn, reopened_end, reopened_start):
             else cand_end or cand_start
         )
         if match is None or match[0] != glyph:
-            moved.append((glyph, at, [round(x, 2), round(y, 2), round(w, 2)], "missing"))
+            moved.append(
+                (glyph, at, [round(x, 2), round(y, 2), round(w, 2)], "missing")
+            )
             continue
         _, left, top, width, aside, scroll = match
         top += scroll

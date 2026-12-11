@@ -22,9 +22,7 @@ export const hasExternalMarkContent = (
   children                                                ,
 )          =>
   children.some((child) =>
-    typeof child === "string"
-      ? child.trim() !== ""
-      : !MEDIA_LINK_TAGS.has(child.tag),
+    typeof child === "string" ? child.trim() !== "" : !MEDIA_LINK_TAGS.has(child.tag),
   );
 
 const domChildren = (link         )                               => {

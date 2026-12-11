@@ -420,7 +420,9 @@ export function createFieldPreview(
           add(a, b - shown.length, revealed ? dim : hide);
         else if (revealed) add(a, b, dim);
         else
-          out.push(Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b));
+          out.push(
+            Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b),
+          );
       }
       const words: [number, number] | undefined =
         token.type === "code_inline" ? shownSpan(state, placement) : content;
@@ -446,7 +448,10 @@ export function createFieldPreview(
           token.type === "link_open" &&
           typeof token.lfSource?.url === "string"
         ) {
-          if (opensElsewhere(token.lfSource.url) && linkHasWords(placedIndex, words[1])) {
+          if (
+            opensElsewhere(token.lfSource.url) &&
+            linkHasWords(placedIndex, words[1])
+          ) {
             const last = Math.max(words[0], state.doc.lineAt(words[1]).from);
             add(words[0], last, link);
             add(last, words[1], externalLink);

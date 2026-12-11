@@ -318,7 +318,11 @@ export const documentState = (
 )                               =>
   (records ?? []).map((record) =>
     "id" in record
-      ? { id: record.id, name: record.name, ...(record.state && { state: record.state }) }
+      ? {
+          id: record.id,
+          name: record.name,
+          ...(record.state && { state: record.state }),
+        }
       : record,
   );
 

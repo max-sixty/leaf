@@ -102,8 +102,12 @@
     // page that does; its links, disclosures and selection still work.
     for (const field of fragment.querySelectorAll("input, textarea, select"))
       field.toggleAttribute("disabled", true);
-    for (const box of [document.body, ...fragment.querySelectorAll("[contenteditable]")])
-      if (box.hasAttribute("contenteditable")) box.setAttribute("contenteditable", "false");
+    for (const box of [
+      document.body,
+      ...fragment.querySelectorAll("[contenteditable]"),
+    ])
+      if (box.hasAttribute("contenteditable"))
+        box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);
     keepWords(inputs.wordsOf(carried));
   };
@@ -316,8 +320,11 @@
   // (`keepWords`); a page that starts puts them back.
   const carried            =
     handoff?.carry ??
-    (window.navigation?.currentEntry?.getState()                                        )
-      ?.controls ??
+    (
+      window.navigation?.currentEntry?.getState()
+
+
+    )?.controls ??
     [];
   let handingOn                      = () =>
     handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };

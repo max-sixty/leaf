@@ -44,10 +44,10 @@
   // press during a start; and a form's native Reset is no change, so the arrival puts
   // back words in the fields the user didn't touch, where they see them come back.
   // Each holds the words the user left in it (`typed`), read in the task after their
-  // edit, once the page's own handlers have answered it: a field's value, and an editable box's text as it
-  // reads, line by line, with the text each of its text nodes held then (`nodes`), so a
-  // change to those nodes that no edit of theirs made tells their words have gone from
-  // where they put them (`stays`).
+  // edit, once the page's own handlers have answered it: a field's value, and an editable
+  // box's text as it reads, line by line, with the text each of its text nodes held then
+  // (`nodes`), so a change to those nodes that no edit of theirs made tells their words
+  // have gone from where they put them (`stays`).
   const changed: WeakMap<Element, { said: string; nodes: Map<Text, string> }> =
     new WeakMap();
   const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
@@ -140,7 +140,9 @@
       if (!words?.said || !node.isConnected) return false;
       return holdsValue(node)
         ? node.value === words.said
-        : [...words.nodes].every(([text, data]) => text.isConnected && text.data === data);
+        : [...words.nodes].every(
+            ([text, data]) => text.isConnected && text.data === data,
+          );
     },
     letGo: (node) => changed.delete(node),
     // The words records carry, each after the label of the control they were typed in:

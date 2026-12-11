@@ -1,7 +1,8 @@
 # The page in the browser
 
 This file holds the browser rules that span `browser/` and `packages/`: how pages look
-and move, styles and layouts, widget rules, render gates and Effect UI renderers.
+and move, styles and layouts, keeping authored markup intact, widget rules, render gates
+and Effect UI renderers.
 Runtime-internal ownership, startup and runtime build checks live in `runtime/AGENTS.md`
 (which also covers `leaf.js`), and its owner tables in `runtime/owners.md`. Each
 module's header owns its local contract, the contracts modules and packages build on are
@@ -26,6 +27,7 @@ sheet `@import`s where the import stands (`stylesheet` in `src/leaf/source/layer
   - [What a style rule costs](#what-a-style-rule-costs)
   - [Layouts, styles and controls](#layouts-styles-and-controls)
 - [The browser answers first](#the-browser-answers-first)
+- [Authored markup stays intact](#authored-markup-stays-intact)
 - [The widget vocabulary stays open](#the-widget-vocabulary-stays-open)
 - [Render gates](#render-gates)
 - [Renderers](#renderers)
@@ -439,6 +441,38 @@ with no fallback. Where an engine draws a page differently but its content stays
 readable and its controls work, leave the difference and add no styling to make engines
 match. Record gaps in `browser/browser-support.md`.
 
+## Authored markup stays intact
+
+A page author writes ordinary HTML and CSS and expects the live DOM to keep the
+structure they wrote. Wrapping, reparenting, reordering, or replacing authored elements
+during delivery or at runtime breaks child (`>`) and sibling (`+`, `~`) selectors, makes
+the live tree diverge from pre-upgrade and printed HTML, disrupts passage anchors and
+scroll surfaces, and forces stylesheets to duplicate rules for authored and wrapped
+trees.
+
+Keep authored elements in place wherever CSS or a browser API can achieve the same
+result:
+
+- **Place authored elements directly inside `<tag>`.** In a widget `view()`, render
+  `drawSource(h, ...)` inside `contents(h, [...])` (`runtime/lib/effect-helpers.js`) so
+  authored elements stay direct children of `<tag>` without a widget-added wrapper
+  (including a `display: contents` container), as `lf-tabs` and `lf-worktree-diffs` do.
+  (`drawSource` still wraps non-whitespace bare text in
+  `<span data-lf-authored="text" style="display: contents">` to keep authored text
+  distinct from generated siblings.) Use `drawAuthored` only to re-enter the reading
+  face inside a generated box that the widget's layout requires.
+- **Decorate in place rather than inserting or splitting nodes.** Add attributes or state
+  to authored elements through `drawSource(h, node, overrides)`. Use `CSS.highlights` to
+  style text ranges without splitting text nodes into generated elements, and place
+  controls in chrome with CSS Anchor Positioning instead of inserting buttons into
+  authored blocks.
+- **Change DOM structure only when the element's job requires it.** Moving a board card
+  between columns, projecting structured data into a live view, or rendering a
+  syntax-specific source such as math or Markdown requires a different DOM tree. For
+  layout, grouping, or visual framing, check whether CSS (`grid`, `flex`, `subgrid`,
+  `@container`) or an author-written container gives the same result without altering
+  the tree.
+
 ## The widget vocabulary stays open
 
 Core names a widget only when it is part of how Leaf works (root `AGENTS.md`, "Keep the
@@ -553,13 +587,11 @@ the maintainer:
   holds, a page that grows one widget's content, and drives the input whose work grows.
 - **A widget draws its own view directly inside `<tag>`** (no wrapper element from
   `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
-  `Source` children directly with `drawSource` (returning `contents(h, [...])` from
-  `runtime/lib/effect-helpers.js` when a view draws multiple siblings) or inside an
-  authored outlet (`drawAuthored`) when re-entering the reading face inside a generated
-  box. `Seat` writes `data-lf-rendered` or `data-lf-failed` and declared scalar
-  `value`-record attributes onto `<tag>`; widgets keep all other state on their drawn
-  elements (and style host selectors with `:has()` when needed). A shadow root stays only
-  where a third-party library draws into one of its own inside a `Mount` (`shadowStage`).
+  `Source` children as "Authored markup stays intact" describes. `Seat` writes
+  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
+  onto `<tag>`; widgets keep all other state on their drawn elements (and style host
+  selectors with `:has()` when needed). A shadow root stays only where a third-party
+  library draws into one of its own inside a `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer

@@ -62,13 +62,24 @@
     return [...state.pages, ...state.otherPages];
   }
 
+  function defaultPage(pages) {
+    return (
+      pages.find((p) => !p.restarting && p.on_user > 0) ||
+      pages.find((p) => !p.restarting && p.threads.unread > 0) ||
+      pages[0] ||
+      null
+    );
+  }
+
   function selectedPage() {
     if (state.selectedPath) {
       const found = allPages().find((p) => p.page === state.selectedPath);
       if (found) return found;
       state.selectedPath = "";
     }
-    return state.pages[0] || null;
+    const initial = defaultPage(state.pages);
+    if (initial) state.selectedPath = initial.page;
+    return initial;
   }
 
   function selectTab(pagePath) {
@@ -77,35 +88,87 @@
     render();
   }
 
+  function tabSummary(page) {
+    const parts = [page.title];
+    if (page.restarting) {
+      parts.push("Restarting…");
+      return parts.join(" · ");
+    }
+    if (page.on_user > 0) parts.push(`On Me ${page.on_user}`);
+    if (page.threads.unread > 0) parts.push(`${page.threads.unread} unread`);
+    return parts.join(" · ");
+  }
+
+  function buildTab(page) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tab";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-controls", "frame");
+    btn.dataset.page = page.page;
+
+    const title = document.createElement("span");
+    title.className = "tab-title";
+
+    const onMe = document.createElement("span");
+    onMe.className = "tab-on-me";
+    onMe.hidden = true;
+
+    const unread = document.createElement("span");
+    unread.className = "tab-unread";
+    unread.hidden = true;
+
+    const restarting = document.createElement("span");
+    restarting.className = "tab-restarting";
+    restarting.textContent = "Restarting…";
+    restarting.hidden = true;
+
+    btn.append(title, onMe, unread, restarting);
+    btn.onclick = () => selectTab(page.page);
+    return btn;
+  }
+
   function syncTabs(tabsEl, pages, active) {
-    const sig = pages.map((p) => `${p.page}\0${p.title}`).join("\n");
+    const sig = pages.map((p) => p.page).join("\n");
     if (sig !== state.tabsSig) {
       const focusedPage = tabsEl.contains(document.activeElement)
         ? document.activeElement?.dataset?.page || ""
         : "";
-      tabsEl.innerHTML = "";
-      for (const page of pages) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tab";
-        btn.setAttribute("role", "tab");
-        btn.setAttribute("aria-controls", "frame");
-        btn.dataset.page = page.page;
-        btn.textContent = page.title;
-        btn.title = page.title;
-        btn.onclick = () => selectTab(page.page);
-        tabsEl.appendChild(btn);
-      }
+      tabsEl.replaceChildren(...pages.map((page) => buildTab(page)));
       state.tabsSig = sig;
       if (focusedPage) {
         const match = [...tabsEl.children].find((b) => b.dataset.page === focusedPage);
         match?.focus();
       }
     }
-    for (const btn of tabsEl.children) {
+    const buttons = [...tabsEl.children];
+    for (let i = 0; i < pages.length; i += 1) {
+      const page = pages[i];
+      const btn = buttons[i];
+      if (!btn) continue;
       const isSelected = Boolean(active && btn.dataset.page === active.page);
       btn.setAttribute("aria-selected", isSelected ? "true" : "false");
       btn.tabIndex = isSelected ? 0 : -1;
+
+      const summary = tabSummary(page);
+      if (btn.title !== summary) btn.title = summary;
+      if (btn.getAttribute("aria-label") !== summary) {
+        btn.setAttribute("aria-label", summary);
+      }
+
+      const [titleEl, onMeEl, unreadEl, restartingEl] = btn.children;
+      setText(titleEl, page.title);
+      if (page.restarting) {
+        setHidden(onMeEl, true);
+        setHidden(unreadEl, true);
+        setHidden(restartingEl, false);
+      } else {
+        setHidden(restartingEl, true);
+        setHidden(onMeEl, page.on_user <= 0);
+        if (page.on_user > 0) setText(onMeEl, `On Me ${page.on_user}`);
+        setHidden(unreadEl, page.threads.unread <= 0);
+        if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
+      }
     }
   }
 
@@ -122,7 +185,7 @@
     const dot = document.createElement("span");
     dot.className = "dot";
     dot.setAttribute("aria-hidden", "true");
-    dot.dataset.live = page.session_alive ? "true" : "false";
+    dot.dataset.live = page.session_alive ? "1" : "0";
 
     const title = document.createElement("span");
     title.className = "page-title";
@@ -142,7 +205,7 @@
       if (page.on_user > 0) {
         const span = document.createElement("span");
         span.className = "meta-on-me";
-        span.textContent = `On Me: ${page.on_user}`;
+        span.textContent = `On Me ${page.on_user}`;
         meta.appendChild(span);
       }
       if (page.threads.unread > 0) {

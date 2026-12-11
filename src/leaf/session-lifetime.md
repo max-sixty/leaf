@@ -246,12 +246,12 @@ page and is interrupted. Input that reaches the page after that has no watcher, 
 the claimant's harness may offer a nudge, the one way to reach such a session.
 
 Admission sends a nudge when an event is appended to a page whose claimant takes no
-input, once per ending of its turn (`wake.wake_page`). An interrupted turn
-runs no hook, so Claude Code also starts the watch as each prompt starts, which waits
-while that turn runs and wakes for what an interrupt leaves (`hooks.cmd_watch`). Where
-no watch holds the lease, the page's server sends for the input an interrupted turn
-left once its presence look reads the turn ended by the harness's record
-(`wake.wake_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
+input, once per ending of its turn across the session's pages (`wake.wake_page`). An
+interrupted turn runs no hook, so Claude Code also starts the watch as each prompt
+starts, which waits while that turn runs and wakes for what an interrupt leaves
+(`hooks.cmd_watch`). Where no watch holds the lease, the page's server sends for the
+input an interrupted turn left once its presence look reads the turn ended by the
+harness's record (`wake.wake_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
 (`harnesses/claude_code.py`, `message_claude_code_session`), whose docstring says
 when the recipient holds it; a background job whose worker has retired is resumed
 with the message as its next prompt instead (`resume_claude_code_job`).

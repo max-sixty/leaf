@@ -1299,3 +1299,36 @@ def test_a_fenced_answer_is_read():
     answer = {"asks": [], "findings": []}
     fenced = f"```json\n{json.dumps(answer)}\n```"
     assert carrier_model.read_answer(fenced, turn_end_check_model.ANSWER) == answer
+
+
+def test_closed_pages_are_omitted_from_the_turn_end_check_and_receive_no_writes(
+    claimed, tmp_path, capsys
+):
+    """A page the session closed stays claimed so its server can keep serving it,
+    but the turn-end check neither reads its text into the fork nor writes asks
+    or diagnostics to it."""
+    from interact_support import claim_page
+
+    from leaf.pages import vendoring as vendoring_model
+
+    hook(capsys, "UserPromptSubmit")
+    events_model.append_event(
+        claimed,
+        {"kind": "status", "author": "agent", "state": "closed", "attention": False},
+    )
+    assert hooks_model.cmd_fork({"session_id": "s1", "turn_end": True}) is None
+
+    sibling = tmp_path / "open-sibling"
+    vendoring_model.cmd_init(sibling)
+    claim_page(sibling)
+    question = asked()
+    assert str(sibling.resolve()) in question["prompt"]
+    assert str(claimed.resolve()) not in question["prompt"]
+
+    events_before = len(events_model.read_events(claimed))
+    done = take_answer(
+        "s1", reply(claimed.resolve(), "Should stay skipped"), question["basis"]
+    )
+    assert done["wrote"] == []
+    assert len(events_model.read_events(claimed)) == events_before
+    assert read_interactions(claimed, types=("turn_end_check",)) == []

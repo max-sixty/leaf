@@ -842,10 +842,13 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     back, with the caret where they left it, in the document startup recovery reloads:
     in a field the page names by `id`, in one it names only by `name`, and in a box it
     made editable. Where that document's entry fails too, its readable page holds them,
-    as where it starts. The engine decides what a departure writes and where focus and
-    the caret land, so each runs the case."""
+    as where it starts. The entry's own record of where the user stood, on the heading
+    before the reload that failed, is older than the caret and doesn't move it. The
+    engine decides what a departure writes and where focus and the caret land, so each
+    runs the case."""
     url = live_url(serve(leaf_page("Restarted", EVERY_EDITABLE)))
     page = open_page(request.getfixturevalue(engine), url)
+    page.locator("h1").click()
     documents = {"count": 0}
     held, failed = [], []
 
@@ -873,7 +876,7 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     page.on("request", navigated)
     page.route("**/runtime/base/rendering.js", lose)
     page.route("**/registry.json", probe)
-    page.goto(url, wait_until="commit")
+    page.reload(wait_until="commit")
     holding(page, held, 1, "startup recovery's probe")
     notice = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
     expect(notice).to_be_visible()
@@ -918,6 +921,32 @@ def test_startup_recovery_keeps_every_edit_and_the_caret(
     page.wait_for_function(
         f"(left) => JSON.stringify(({CARET})()) === JSON.stringify(left)", arg=left
     )
+
+
+def test_a_reload_the_user_asks_for_keeps_their_words_where_its_entry_fails(
+    browser, serve
+):
+    """Words the user typed into a running page come back in the readable page their
+    own reload leaves where its entry module fails, from the record their entry keeps,
+    as they would where it starts."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#town").fill("Paris")
+    page.locator("[contenteditable] p").first.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    page.evaluate("document.activeElement.blur()")
+    page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
+    page.reload(wait_until="commit")
+    page.wait_for_function("() => !document.getElementById('lf-source')")
+    expect(
+        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    ).to_be_visible()
+    expect(page.locator('[name="who"]')).to_have_value("Grace")
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator("[contenteditable] p")).to_have_text(["Notes for Monday", "Two"])
+    page.close()
+    take_browser_errors(page)
 
 
 @pytest.mark.parametrize("arrives", ["back at its entry", "at another entry"])

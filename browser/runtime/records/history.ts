@@ -542,8 +542,9 @@ async function returnTo(
       ? focusByKey({ ...key, thread } as FocusKey, drawingOf, lands)
       : null;
   // A field's caret is its whole selection, and clearing the document's would
-  // collapse it.
-  if (focus && key?.caret) return;
+  // collapse it. Where the handoff put focus back, the caret it put back is the one to
+  // keep, as the record's own may be older than the user's work since.
+  if (focus && (returnsFocus ? key?.caret : readCaret(focus))) return;
   if (!focus && !record.list) landAtReading();
   const { selection } = record;
   returnSelection(

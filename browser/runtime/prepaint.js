@@ -293,23 +293,36 @@
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
+  // What the document before this one carried of the page's controls: the handoff's, or
+  // where a reload hands none, as the user's own does, the record its entry keeps of
+  // them (records/history.js, `controls`).
+  const incoming                   =
+    handoff?.carry ??
+    (
+      window.navigation?.currentEntry?.getState()
+
+
+    )?.controls ??
+    [];
   // A document whose runtime never starts shows the page as its author wrote it, once a
   // fault reveals it (`revealSource`), and hands on, until the runtime says what it
-  // hands on (`handOnWith`), what the user changed there: each of the page's editables
+  // hands on (`handOnWith`), what the user changed there: each of the page's controls
   // they changed (base/document-inputs.js), by its id or else its place, and the one
   // focus is on, with the caret. Their input ends where the handoff it was given puts
   // them back (`place`), as an arrival's does (features/version-continuity.js), so the
   // handoff then puts them back at this entry and in that control, and carries of what
-  // it was given only the state of the controls they didn't change here.
+  // came before only the state of the controls they didn't change here.
   let handingOn                      = () => {
-    const among = inputs.editables(document);
+    const controls = inputs.controlsIn(document);
     const byId = (id        ) => document.getElementById(id);
     const acted = inputs.count !== inputs.away;
     const focus = acted ? document.activeElement : null;
-    const changed = among.filter((node) => inputs.edited(node) || node === focus);
+    const changed = controls.list.filter(
+      (node) => inputs.edited(node) || node === focus,
+    );
     if (!handoff && !changed.length) return null;
-    const kept = (handoff?.carry ?? []).filter((record) => {
-      const node = inputs.controlAt(record, among, byId);
+    const kept = incoming.filter((record) => {
+      const node = controls.find(record, byId);
       return !node || !inputs.edited(node);
     });
     return {
@@ -324,7 +337,7 @@
           const state = inputs.edited(node) && inputs.controlState(node);
           const caret = node === focus && inputs.readCaret(node);
           return {
-            ...inputs.controlKey(node, among),
+            ...controls.key(node),
             ...(state && { state }),
             ...(node === focus && { focus: true, ...(caret && { caret }) }),
           };
@@ -332,18 +345,23 @@
       ],
     };
   };
-  // What the handoff carries goes back into the page a fault reveals, as a runtime
-  // that started would put it back: each control's state, and focus with its caret
-  // where the handoff puts the user back here and they haven't acted since.
+  // What came before goes back into the page a fault reveals, as a runtime that started
+  // would put it back: each control's state, and focus with its caret where the handoff
+  // puts the user back here and they haven't acted since. An editable box's markup goes
+  // first and takes the controls inside it with it, so the rest are found after it.
   function putBack() {
-    const among = inputs.editables(document);
     const byId = (id        ) => document.getElementById(id);
-    for (const record of handoff?.carry ?? []) {
-      const node = inputs.controlAt(record, among, byId);
-      if (node && record.state) inputs.putControlState(node, record.state);
+    const markup = (record                ) =>
+      Boolean(record.state && "markup" in record.state);
+    let controls = inputs.controlsIn(document);
+    for (const record of [...incoming.filter(markup), ...incoming.filter((r) => !markup(r))]) {
+      const node = controls.find(record, byId);
+      if (!node || !record.state) continue;
+      inputs.putControlState(node, record.state);
+      if (markup(record)) controls = inputs.controlsIn(document);
     }
     if (!handedFocus || !placesUser() || inputs.count !== inputs.away) return;
-    const node = inputs.controlAt(handedFocus, among, byId);
+    const node = controls.find(handedFocus, byId);
     if (!(node instanceof HTMLElement)) return;
     node.focus();
     if (handedFocus.caret) inputs.putCaret(node, handedFocus.caret);

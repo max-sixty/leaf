@@ -136,9 +136,10 @@
   // (`Caret`, base/held-place.js). In a text box, or an input whose selection the
   // platform answers for (it answers `null` for any other type), they are offsets into
   // its value. In an editable box, each boundary point counts the characters before it
-  // and one more for each element that starts before it, so the end of one paragraph
-  // and the start of the next stay apart; another document reads them back where the
-  // box holds the same markup.
+  // and one more for each element that starts or ends before it, so the end of one
+  // paragraph and the start of the next, or the words inside a mention and those just
+  // after it, stay apart; another document reads them back where the box holds the same
+  // markup.
   const textControl = (
     node         ,
 
@@ -150,35 +151,40 @@
     "setSelectionRange" in node &&
     (node                    ).selectionStart !== null;
   const pointIn = (box      , container      , offset        ) => {
-    const text = container.nodeType === Node.TEXT_NODE;
+    const text = container instanceof Text;
     // The node the point stands just before, or none at the box's end.
     let before              = text ? container : (container.childNodes[offset] ?? null);
-    for (
-      let at              = container;
-      !before && at && at !== box;
-      at = at.parentNode
-    )
+    for (let at              = container; !before && at && at !== box; at = at.parentNode)
       before = at.nextSibling;
+    // Each element started before the point counts its start, and its end too unless the
+    // point stands inside it.
     let count = 0;
     const walk = box.ownerDocument?.createTreeWalker(box);
     for (let node = walk?.nextNode(); node && node !== before; node = walk?.nextNode())
-      count += node instanceof Text ? node.length : node instanceof Element ? 1 : 0;
+      count += node instanceof Text ? node.length : node instanceof Element ? 2 : 0;
+    for (let at = text ? container.parentNode : container; at && at !== box; at = at.parentNode)
+      count -= 1;
     return text ? count + offset : count;
   };
   const pointAt = (box      , point        )                 => {
     let count = 0;
-    const walk = box.ownerDocument?.createTreeWalker(box);
-    for (let node = walk?.nextNode(); node; node = walk?.nextNode()) {
-      if (node instanceof Text) {
-        if (count + node.length >= point) return [node, point - count];
-        count += node.length;
-      } else if (node instanceof Element && node.parentNode) {
-        if (count === point)
-          return [node.parentNode, [...node.parentNode.childNodes].indexOf(node)];
-        count += 1;
+    const inside = (parent      )                        => {
+      for (const [index, node] of [...parent.childNodes].entries()) {
+        if (node instanceof Text) {
+          if (count + node.length >= point) return [node, point - count];
+          count += node.length;
+        } else if (node instanceof Element) {
+          if (count === point) return [parent, index];
+          count += 1;
+          const found = inside(node);
+          if (found) return found;
+          if (count === point) return [node, node.childNodes.length];
+          count += 1;
+        }
       }
-    }
-    return [box, box.childNodes.length];
+      return null;
+    };
+    return inside(box) ?? [box, box.childNodes.length];
   };
   const readCaret                              = (node) => {
     if (!node) return null;
@@ -215,48 +221,54 @@
     const [anchor, focus] = direction === "backward" ? [to, from] : [from, to];
     node.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
   };
-  // The page's editables under `root`, in document order: each element holding state a
+  // The page's controls under `root`, in document order: each element holding state a
   // reload carries that the author wrote (`wrote`), since in a running page a widget's
-  // own controls stand beside them.
-  const editables                              = (root, wrote = () => true) =>
-    [...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`)].filter(
-      (node) => controlState(node) !== null && wrote(node),
-    );
-  // How a reload names one of the page's editables (`among`): by its id, or else by its
-  // place among those like it, its tag and any `name`, inside the nearest element the
-  // author wrote with an id (`owner`), so a field keeps its place where controls in
-  // other named parts of the page come and go or trade places.
-  const peers = (among                    , owner                , like        ) =>
-    among.filter((node) => (!owner || owner.contains(node)) && node.matches(like));
-  const controlKey                               = (
-    node,
-    among,
-    wrote = () => true,
-  ) => {
-    if (node.id) return { id: node.id, name: node.localName };
-    let owner = node.parentElement;
-    while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
-    const name = node.getAttribute("name");
-    const like =
-      name === null ? node.localName : `${node.localName}[name="${CSS.escape(name)}"]`;
+  // own controls stand beside them. A reload names one by its id, or else by its place
+  // among those like it, its tag and any `name`, whose nearest element the author wrote
+  // with an id (`owner`) is its own, so a field keeps its place where controls in other
+  // named parts of the page come and go or trade places. `find` takes a key back to the
+  // control it names, looking an id up with `byId`, where its tag is the key's.
+  const controlsIn                               = (root, wrote = () => true) => {
+    const list = [
+      ...root.querySelectorAll(`details, select, input, ${textBox}, ${editing}`),
+    ].filter((node) => controlState(node) !== null && wrote(node));
+    const groups = new Map                                        ();
+    const keys = new Map                     ();
+    for (const node of list) {
+      let owner = node.parentElement;
+      while (owner && !(owner.id && wrote(owner))) owner = owner.parentElement;
+      const name = node.getAttribute("name");
+      const like =
+        name === null ? node.localName : `${node.localName}[name="${CSS.escape(name)}"]`;
+      const kinds = groups.get(owner) ?? groups.set(owner, new Map()).get(owner) ;
+      const peers = kinds.get(like) ?? kinds.set(like, []).get(like) ;
+      keys.set(
+        node,
+        node.id
+          ? { id: node.id, name: node.localName }
+          : {
+              ...(owner && { owner: owner.id }),
+              at: [like, peers.length],
+              name: node.localName,
+            },
+      );
+      peers.push(node);
+    }
     return {
-      ...(owner && { owner: owner.id }),
-      at: [like, peers(among, owner, like).indexOf(node)],
-      name: node.localName,
+      list,
+      key: (node) => keys.get(node) ,
+      find(key, byId) {
+        const owner = key.owner === undefined ? null : byId(key.owner);
+        const node = key.at
+          ? key.owner !== undefined && !owner
+            ? null
+            : (groups.get(owner)?.get(key.at[0])?.[key.at[1]] ?? null)
+          : key.id === undefined
+            ? null
+            : byId(key.id);
+        return node?.localName === key.name ? node : null;
+      },
     };
-  };
-  // The control `record` names among `among`, looking up an id with `byId`, where its tag
-  // is the record's.
-  const controlAt                              = (record, among, byId) => {
-    const owner = record.owner === undefined ? null : byId(record.owner);
-    const node = record.at
-      ? record.owner !== undefined && !owner
-        ? null
-        : (peers(among, owner, record.at[0])[record.at[1]] ?? null)
-      : record.id === undefined
-        ? null
-        : byId(record.id);
-    return node?.localName === record.name ? node : null;
   };
   const edited                           = (node) => {
     if (changed.has(node)) return true;
@@ -284,9 +296,7 @@
     putControlState,
     readCaret,
     putCaret,
-    editables,
-    controlKey,
-    controlAt,
+    controlsIn,
     documentState,
     get count() {
       return inputs;

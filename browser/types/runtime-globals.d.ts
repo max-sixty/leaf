@@ -37,18 +37,15 @@ interface DocumentInputs {
   /** Where the user is inside a control, which another document can read back. */
   readCaret(node: Element | null): import("../runtime/base/held-place.js").Caret | null;
   putCaret(node: Element, caret: import("../runtime/base/held-place.js").Caret): void;
-  /** The page's editables under `root` the author wrote, in document order. */
-  editables(root: ParentNode, wrote?: (node: Element) => boolean): Element[];
-  controlKey(
-    node: Element,
-    among: readonly Element[],
+  /** The page's controls under `root` the author wrote, and how a reload names each. */
+  controlsIn(
+    root: ParentNode,
     wrote?: (node: Element) => boolean,
-  ): ControlKey;
-  controlAt(
-    key: ControlKey,
-    among: readonly Element[],
-    byId: (id: string) => Element | null,
-  ): Element | null;
+  ): {
+    readonly list: readonly Element[];
+    key(node: Element): ControlKey;
+    find(key: ControlKey, byId: (id: string) => Element | null): Element | null;
+  };
   /** What `records` carry of the document itself, without where the user was in it. */
   documentState(
     records: readonly CarriedControl[] | null | undefined,

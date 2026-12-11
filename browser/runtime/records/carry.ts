@@ -12,7 +12,7 @@
  * and drawing. Other unnamed elements and changed tags carry nothing here. A reload
  * adds each other control whose state differs (`captureForReload`), named by its
  * place among the editables like it that the author wrote (`at`,
- * base/document-inputs.js, `controlKey`), as a document whose runtime never started
+ * base/document-inputs.js, `controlsIn`), as a document whose runtime never started
  * names every control it hands on (prepaint.js, `handingOn`), and restore finds those
  * too.
  *
@@ -288,37 +288,44 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
 }
 
 // What finds the element standing for a record in `root` now, or null: the element with
-// its id, or at its place among the editables the author wrote, read once for the
-// records it is asked about (base/document-inputs.js, `controlAt`).
+// its id, or at its place among the controls the author wrote, read once for the
+// records it is asked about (base/document-inputs.js, `controlsIn`).
 export function standingIn(root: Element) {
-  let among: Element[] | null = null;
+  let controls: ReturnType<typeof inputs.controlsIn> | null = null;
   return (record: CarryRecord) =>
-    inputs.controlAt(
-      record,
-      record.at ? (among ??= inputs.editables(root, authorWrote)) : [],
-      (id) => elementById(id, root),
+    (controls ??= inputs.controlsIn(root, authorWrote)).find(record, (id) =>
+      elementById(id, root),
     );
 }
 
 // What a reload carries of the page, in its handoff or in its entry's record
 // (features/version-continuity.js, records/history.js): `captureCarry`'s records, and
-// each control without an id whose state differs from the authored source's, named by
-// its place. A revision matches those controls itself (`matchSourceElements`), so only
-// a reload takes them.
+// each control without an id whose state differs from the authored source's, or that
+// focus is on, with its caret, named by its place. A revision matches those controls
+// itself (`matchSourceElements`), so only a reload takes them.
 export function captureForReload(root: Element, authored: ParentNode): CarryRecord[] {
-  const among = inputs.editables(root, authorWrote);
-  const wrote = inputs.editables(authored);
+  const controls = inputs.controlsIn(root, authorWrote);
+  const wrote = inputs.controlsIn(authored);
   const byId = (id: string) => authored.querySelector(`#${CSS.escape(id)}`);
+  const focus = focused(readAtom);
   return [
     ...captureCarry(root, authored).records,
-    ...among.flatMap((node) => {
+    ...controls.list.flatMap((node) => {
       if (node.id) return [];
-      const key = inputs.controlKey(node, among, authorWrote);
-      const source = inputs.controlAt(key, wrote, byId);
+      const key = controls.key(node);
+      const source = wrote.find(key, byId);
       const state = controlState(node);
-      return state &&
-        JSON.stringify(state) !== JSON.stringify(source && controlState(source))
-        ? [{ ...key, state }]
+      const changed =
+        state && JSON.stringify(state) !== JSON.stringify(source && controlState(source));
+      const caret = node === focus && readCaret(node);
+      return changed || node === focus
+        ? [
+            {
+              ...key,
+              ...(changed && { state }),
+              ...(node === focus && { focus: true, ...(caret && { caret }) }),
+            },
+          ]
         : [];
     }),
   ];

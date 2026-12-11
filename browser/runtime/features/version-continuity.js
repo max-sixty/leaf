@@ -816,9 +816,14 @@ export function createVersionContinuity({
   // When a region switches subject, keep the reader's last recorded place for the
   // subject leaving and restore the place saved for the subject showing. Neither
   // waits on a composition around it, which restores where the reader is in what shows
-  // rather than which subject shows.
+  // rather than which subject shows. The box's place and hold are kept under the id
+  // the box scrolls as (`readingRegionOfBody`), which on a box another region also
+  // holds may be that region's; the places by subject are kept under the region
+  // showing the subject.
   function showSubject(region               , previous               ) {
-    const place = places.get(region.id);
+    const box = region.body;
+    const scroller = (readingRegionOfBody(box) ?? region).id;
+    const place = places.get(scroller);
     if (place) {
       let subjects = subjectPlaces.get(region.id);
       if (!subjects) {
@@ -827,21 +832,20 @@ export function createVersionContinuity({
       }
       subjects.set(previous, place.reading);
     }
-    holds.delete(region.id);
+    holds.delete(scroller);
     const reading = subjectPlaces.get(region.id)?.get(region.subject);
     if (!reading) {
-      places.delete(region.id);
+      places.delete(scroller);
       return;
     }
     // The place stands for this subject from now: the reader's scrolls in the box under
     // another subject chose nothing in this one.
-    places.set(region.id, {
+    places.set(scroller, {
       reading,
       at: ++placeCount,
       choices: scrollChoices(),
       inputs: inputCount(),
     });
-    const box = region.body;
     const owner = regionForBox(box);
     if (owner && box.checkVisibility()) restorePlace(reading, owner);
   }

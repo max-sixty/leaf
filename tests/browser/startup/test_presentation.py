@@ -854,7 +854,7 @@ def test_a_revision_that_ends_a_sections_region_keeps_its_typed_words(browser, s
 def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, serve):
     """A widget a revision moves into a workspace's body becomes that body's reading
     region as it stands, with no reload, and moving it out again ends the region and
-    takes the mark CSS reads off it."""
+    takes its `layout` mark off it."""
 
     def source(layout):
         return leaf_page(
@@ -868,15 +868,15 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
     reading = """async () => ({
       region: (await window.__lfCheckApi())
         .readingRegion('lf-region:snippet:layout')?.body.id ?? null,
-      mark: document.getElementById('snippet').getAttribute('data-lf-scroll'),
+      layout: document.getElementById('snippet').getAttribute('data-lf-scroll') === 'layout',
     })"""
-    assert page.evaluate(reading) == {"region": None, "mark": None}
+    assert page.evaluate(reading) == {"region": None, "layout": False}
     stamp_page(serve.page_dir, source("workspace"), "make the page a workspace")
     wait_for_revision(page, 2)
-    assert page.evaluate(reading) == {"region": "snippet", "mark": "layout"}
+    assert page.evaluate(reading) == {"region": "snippet", "layout": True}
     stamp_page(serve.page_dir, source("column"), "make the page a column again")
     wait_for_revision(page, 3)
-    assert page.evaluate(reading) == {"region": None, "mark": None}
+    assert page.evaluate(reading) == {"region": None, "layout": False}
 
 
 def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):

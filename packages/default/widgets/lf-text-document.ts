@@ -1949,7 +1949,8 @@ export const TextDocument = Html.component({
       .class("lf-text-document-listing lf-ring-frame")
       .pipe(asReadingRegion({ name: "" }))
       .children(
-        // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
+        // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js),
+        // and the box that scrolls a bounded listing.
         h.pre
           .ref(ListingPre)
           .style({ "--lf-number-digits": digits(count) })
@@ -1958,6 +1959,7 @@ export const TextDocument = Html.component({
             "data-lf-copy": "code",
             ...(preview ? marks("source", file) : { "data-lf-bound-box": "" }),
           })
+          .pipe(asReadingRegion({ name: "" }))
           .prop("lfCopy", () => source)
           .children(h.code.ref(ListingCodeRef)),
       );

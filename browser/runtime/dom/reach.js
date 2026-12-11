@@ -2,13 +2,14 @@
 
    A box is a scroll surface while its owner holds it (`reachSurface`), and this module
    reads only the boxes held. A view holds a box it draws from the Mount on that box,
-   `asReadingRegion`, whether it names a region or not (readings/reading-regions.js); the
-   authored tree does so for the blocks the theme scrolls sideways
-   (readings/authored-tree.js), and a reading region's body is held by its region
-   (`reachReadingScroller`). The one watch here, at its end, holds the rest while it
-   stands, each box by what declares it: a box the page's `lf-scroll` class marks, for as
-   long as its class does, and markup no view draws, what a page script, a Markdown body,
-   an opaque element or a dependency's component writes.
+   `asReadingRegion`, whether it names a region or not (readings/reading-regions.js), and
+   draws the box's `data-lf-scroll`; the authored tree does so for the blocks the theme
+   scrolls sideways and bounded blocks (readings/authored-tree.js). A reading region holds
+   its body without marking it (`reachReadingScroller`). The one watch here, at its end,
+   holds each mark that declares a scroll surface for as long as the mark stands: the
+   page's `lf-scroll` class, and `data-lf-scroll`, which a view draws on a box of its own
+   and a package writes on a box a dependency builds. The marks are what CSS and a
+   subtree's reading find a surface by.
 
    Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
@@ -116,7 +117,6 @@ watchScrolls((box) => {
   if (sideways.has(box)) paintSidewaysReach(box, true);
 });
 export function reachReadingScroller(el         ) {
-  el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
   const letGo = reachSurface(el);
   downwards.add(el);
   paintReach(sweep(el));
@@ -189,9 +189,8 @@ const waiting = new Set         ();
 
 // Hold `el` as a scroll surface until the returned release, which each holder calls
 // once. It is read as the script that holds it ends, or once it stands drawn where it
-// doesn't yet. Holders may overlap, and the surface is let go when the last of them
-// releases, as the script ends: one holder may hand it to another within a script, as a
-// region does to the page's mark when a bound lets go of its body.
+// doesn't yet. Holders may overlap, each for a declaration of its own, and the surface
+// is let go when the last of them releases.
 export function reachSurface(el         ) {
   surfaces.set(el, (surfaces.get(el) ?? 0) + 1);
   afterScript(() => reachScrollers(el));
@@ -200,7 +199,7 @@ export function reachSurface(el         ) {
     if (left) surfaces.set(el, left);
     else {
       surfaces.delete(el);
-      afterScript(() => surfaces.has(el) || forgetSurface(el));
+      forgetSurface(el);
     }
   };
 }
@@ -527,28 +526,28 @@ document.addEventListener(LAYOUT, (event) => {
   paintReach([changed, ...surfacesUnder(changed).held]);
 });
 
-// Markup no view draws, held while it stands, each box by what declares it: a block the
-// theme scrolls sideways that the page's author wrote holds as a block whatever its
-// class says, and wears the mark a surface wears, and a box the page's `lf-scroll` class
-// or a dependency's `data-lf-scroll` marks holds for as long as its mark stands. A box a
-// view or a region already holds is left to its holder, and one a script marks after it
-// was drawn is held from then. Installed last, since it holds what stands at once.
+// The marks that declare a box a scroll surface, each held for exactly as long as it
+// stands, whatever else holds the box: the page's `lf-scroll` class and the
+// `data-lf-scroll` a view or a dependency draws. A block the theme scrolls sideways that
+// the page's author wrote and no view draws, as a page script or a Markdown body writes
+// it, takes the mark as it arrives, so it holds as a block whatever its class says.
+// Installed last, since it holds what stands at once.
 const BLOCKS = "pre, table:not([role='presentation'])";
-const undrawn = new WeakMap                     ();
+const declared = new WeakMap                     ();
 watchArrivals(
   `${SCROLL_SURFACE}, ${BLOCKS}`,
   ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface],
   {
     arrive(el) {
-      if (surfaces.has(el)) return;
+      if (declared.has(el)) return;
       const block = el.matches(BLOCKS) && authorWrote(el);
       if (!block && !el.matches(SCROLL_SURFACE)) return;
       if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-      undrawn.set(el, reachSurface(el));
+      declared.set(el, reachSurface(el));
     },
     leave(el) {
-      undrawn.get(el)?.();
-      undrawn.delete(el);
+      declared.get(el)?.();
+      declared.delete(el);
     },
   },
 );

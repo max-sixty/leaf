@@ -1019,6 +1019,41 @@ def test_a_block_a_revision_stops_scrolling_loses_its_edge_and_slot(browser, ser
     assert code.evaluate("el => getComputedStyle(el).maskImage") == "none"
 
 
+def test_a_bounded_box_marked_a_scroller_keeps_its_edges_once_unbounded(browser, serve):
+    """A bounded box that one revision marks `lf-scroll` and the next unbounds still
+    scrolls sideways by its class, and fades each edge it holds more beyond as the
+    reader scrolls it."""
+
+    def source(bound, marked):
+        attrs = (' data-bound="start"' if bound else "") + (
+            ' class="lf-scroll"' if marked else ""
+        )
+        return leaf_page(
+            "Bounded, then marked",
+            f'<div id="box"{attrs} style="width:200px;white-space:nowrap">'
+            '<span style="display:inline-block;width:380px">Wide</span></div>',
+        )
+
+    page = open_page(browser, live_url(serve(source(True, False))))
+    stamp_page(serve.page_dir, source(True, True), "mark the bounded box")
+    wait_for_revision(page, 2)
+    stamp_page(serve.page_dir, source(False, True), "unbound it")
+    wait_for_revision(page, 3)
+    box = page.locator("#box")
+    expect(box).not_to_have_attribute("data-lf-bound", re.compile(".*"))
+    expect(box).to_have_attribute("data-lf-scrolls", re.compile(".*"))
+    for left, before, after in [(0, False, True), (60, True, True), (180, True, False)]:
+        box.evaluate("(el, left) => { el.scrollLeft = left; }", left)
+        for mark, shown in (
+            ("data-lf-more-before", before),
+            ("data-lf-more-after", after),
+        ):
+            if shown:
+                expect(box).to_have_attribute(mark, "")
+            else:
+                expect(box).not_to_have_attribute(mark, "")
+
+
 def test_a_box_a_script_unmarks_or_clips_loses_its_edge_and_slot(browser, serve):
     """A script that takes `lf-scroll` off a box the page wrote withdraws the box's
     marks, though its own CSS still scrolls it; and a `pre` a script made, which scrolls

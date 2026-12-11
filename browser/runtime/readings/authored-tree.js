@@ -229,16 +229,18 @@ const extractShadow = (
 
 
 
-// A block the theme scrolls sideways whatever its class says, which the tree draws as a
-// scroll surface its element holds (`drawPlainElement`, and a widget's seat): a `pre`, a
-// table that lays data out, and a widget that shows its data whole. A box the page's
-// `lf-scroll` class marks is held for as long as its class says (dom/reach.js).
-const scrollsAcross = (node               , marks                                  ) =>
+// A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
+// widget's seat): a block the theme scrolls sideways whatever its class says (a `pre`, a
+// table that lays data out, a widget that shows its data whole), and a bounded block,
+// which scrolls inside its own height. A box the page's `lf-scroll` class marks is held
+// for as long as its class says (dom/reach.js).
+const scrolls = (node               , marks                                  ) =>
   !node.ns &&
   (node.tag === "pre" ||
     (node.tag === "table" && node.attrs.role !== "presentation") ||
     (marks[kernelMarks.content.attribute] === "data" &&
-      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)));
+      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
+    Object.hasOwn(marks, kernelMarks.bound.attribute));
 
 const isOpaqueTag = (
   element         ,
@@ -360,8 +362,7 @@ export function walkSource(
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
-    else if (scrollsAcross(node, marks))
-      marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
+    else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
     const childExhibit = inExhibit || Object.hasOwn(marks, "data-lf-exhibit");
     let foundPaneBody = false;
     const frozenChildren               = node.children.map((child) => {

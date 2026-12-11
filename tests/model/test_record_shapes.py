@@ -282,7 +282,7 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     runner = CliRunner()
 
-    def checked_start(directory, host, persistent):
+    def checked_start(directory, host, persistent, *, alongside=False):
         hosting_model.check_servable(directory)
         return hosting_model.PageStart(
             "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
@@ -325,7 +325,7 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    def checked_start(directory, host, persistent):
+    def checked_start(directory, host, persistent, *, alongside=False):
         hosting_model.check_servable(directory)
         return hosting_model.PageStart(
             "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True

@@ -169,8 +169,17 @@ test("close and show-on-page route through commands and ChromeRoot error boundar
       .resolve(CloseDialog, PageInspectionMessage.DialogClosed())
       .emitted(PageInspectionEvents.RequestedClose());
 
-    const showStory = yield* openStory(intent);
     const observation = { at: "#target" };
+    const movedStory = yield* openStory(intent);
+    movedStory.send(PageInspectionMessage.PressedShow({ observation }));
+    assert.equal(movedStory.model.closing, false);
+    movedStory
+      .expectExact(CheckShowTarget)
+      .resolve(CheckShowTarget, PageInspectionMessage.LocationChanged());
+    assert.equal(movedStory.model.moved, true);
+    assert.equal(movedStory.model.closing, false);
+
+    const showStory = yield* openStory(intent);
     showStory
       .send(PageInspectionMessage.PressedShow({ observation }))
       .expectExact(CheckShowTarget)
@@ -179,6 +188,7 @@ test("close and show-on-page route through commands and ChromeRoot error boundar
         PageInspectionMessage.ReadyToShow({ target, revision: 3, intent }),
       )
       .emitted(PageInspectionEvents.RequestedShow({ target, revision: 3, intent }));
+    assert.equal(showStory.model.closing, true);
 
     const chrome = yield* Story.make(ChromeRoot, {});
     chrome

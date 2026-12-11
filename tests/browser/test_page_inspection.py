@@ -165,9 +165,25 @@ def test_diagnostics_does_not_navigate_a_new_revision(browser, serve):
     expect(show).to_have_count(1)
     stamp_page(serve.page_dir, source.replace("Before", "After"), "Revised heading")
     wait_for_revision(page, 2)
+    page.evaluate(
+        """() => {
+          window.__lfFocusEvents = [];
+          document.querySelector(".lf-inspection-dialog")?.addEventListener(
+            "click",
+            () => {
+              const push = (e) => window.__lfFocusEvents.push(e.type);
+              document.addEventListener("focusin", push);
+              document.addEventListener("focusout", push);
+            },
+            { capture: true, once: true },
+          );
+        }"""
+    )
     show.click()
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("This location changed")
+    expect(show).to_be_focused()
+    assert page.evaluate("window.__lfFocusEvents") == []
     page.keyboard.press("Escape")
 
 

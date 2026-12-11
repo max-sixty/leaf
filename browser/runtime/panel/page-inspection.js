@@ -169,7 +169,6 @@ export const PageInspectionMessage = UiSchema.TaggedEnum({
   PressedRetry: {},
   PressedShow: { observation: ObservationSchema },
   LocationChanged: {},
-  ClosingCancelled: {},
   ReadyToShow: {
     target: ElementRefSchema,
     revision: Schema.NullOr(Schema.Number),
@@ -278,7 +277,7 @@ export const CheckShowTarget = Command.make(
         dialog &&
         !intent.handoff(() => closeLayer(() => closeNativeLayer(dialog), null))
       ) {
-        return PageInspectionMessage.ClosingCancelled();
+        return Component.noop;
       }
       return PageInspectionMessage.ReadyToShow({
         target,
@@ -665,14 +664,13 @@ export const PageInspectionNoDeps = Html.component({
       $.run(HtmlCommand.focus(CloseRef, noop)).run(RefetchSource.make({})),
     PressedShow: ($, { observation }) =>
       $.model.opening && !$.model.closing
-        ? $.evolve({ closing: true }).run(
-            CheckShowTarget.make({ observation, opening: $.model.opening }),
-          )
+        ? $.run(CheckShowTarget.make({ observation, opening: $.model.opening }))
         : $.model,
-    LocationChanged: ($) => $.evolve({ closing: false, moved: true }),
-    ClosingCancelled: ($) => $.evolve({ closing: false }),
+    LocationChanged: ($) => $.evolve({ moved: true }),
     ReadyToShow: ($, { target, revision, intent }) =>
-      $.emit(PageInspectionEvents.RequestedShow({ target, revision, intent })),
+      $.evolve({ closing: true }).emit(
+        PageInspectionEvents.RequestedShow({ target, revision, intent }),
+      ),
     PressedSelectReport: ($) => $.run(SelectReport.make({})),
     CopiedReport: ($) => $.evolve({ copied: "success" }),
     FailedCopyingReport: ($) => $.evolve({ copied: "error" }),

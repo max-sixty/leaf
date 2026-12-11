@@ -610,7 +610,7 @@
   }
   /* The transcript is a block, so its padding below the turns, where a rewrite's ring
      stands at the card's end, stays in its scroll range beside New reply sticking in
-     it, which Firefox leaves out of a grid's (notes/browser-support.md, "A grid
+     it, which Firefox leaves out of a grid's (browser/browser-support.md, "A grid
      scroller's end padding beside a sticky item in Firefox"). */
   .lf-margin-thread .lf-thread-transcript {
     min-height: 1lh;

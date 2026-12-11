@@ -183,7 +183,7 @@
      steps and factors are those that give the reading theme the palette it was tuned
      to by hand, each colour within two levels of one channel. The axes are scaled
      rather than `oklch()`'s chroma because Chromium reads a near-grey colour's hue as
-     none there, which drew these neutrals pink (notes/browser-support.md). A theme
+     none there, which drew these neutrals pink (browser/browser-support.md). A theme
      restates a neutral it wants otherwise. */
   --lf-paper: Canvas;
   --lf-ink: CanvasText;
@@ -885,7 +885,7 @@
      plural in the console, where `page check --render` reports it against the page, and
      Firefox 159 reads only the plural. A custom property's value is parsed only where a
      declaration uses it, so no engine meets the spelling it doesn't take
-     (notes/browser-support.md, "Two spellings of position-visibility"). */
+     (browser/browser-support.md, "Two spellings of position-visibility"). */
   --lf-anchor-visible: anchors-visible;
 }
 @supports (position-visibility: anchor-visible) {

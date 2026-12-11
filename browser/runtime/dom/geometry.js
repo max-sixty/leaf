@@ -1543,7 +1543,7 @@ const pagePlaneRect = (box     , item         , clips           ) =>
 // presentation, which cannot wait for the observer's first task. It clips at each
 // scroller exactly, so it calls near only what the observer will, and the observer's
 // first record adds the rest. A percentage scroll margin misreads in Chromium
-// (notes/browser-support.md, "Percentage scroll margins in Chromium").
+// (browser/browser-support.md, "Percentage scroll margins in Chromium").
 export const nearObserver = (callback                              ) =>
   new IntersectionObserver(callback, { rootMargin: "100%", scrollMargin: "600px" });
 export function nearWindow(target         , clips            = new Map()) {

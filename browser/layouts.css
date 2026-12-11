@@ -150,7 +150,7 @@
    * own, gets its breakouts placed as for a centred one, and the render check reports
    * any that leave the window. Any other column, such as one in a tab's panel, gives
    * none. The lengths inherit, since WebKit left one passed down with `inherit` stale
-   * after a resize (notes/browser-support.md).
+   * after a resize (browser/browser-support.md).
    *
    * The column resolves every length in its room on itself, in registered `<length>`
    * properties that don't inherit, so each unit resolves there: the shell's `cqi`, and
@@ -165,7 +165,7 @@
    * column in Chromium 158 though its value was the same, inheriting or not, so each
    * restyle of the column, as when focus marks it on the user's return to a passage
    * or a `:has()` on it is asked again as focus moves, restyled every box under it
-   * (notes/browser-support.md). */
+   * (browser/browser-support.md). */
   @property --lf-shell-width {
     syntax: "<length>";
     inherits: true;
@@ -313,7 +313,7 @@
    * start margin, so its box in flow is where it is drawn. A relative offset or a
    * translate would leave its place in flow past the window, which Firefox counts into
    * the page's width once a style change re-reads its holder, as a focus ring on a
-   * paragraph beside it does (notes/browser-support.md). A page rule that sets the
+   * paragraph beside it does (browser/browser-support.md). A page rule that sets the
    * block's inline margins, such as `margin: 1rem 0`, replaces that margin, and the
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
@@ -364,7 +364,7 @@
          * from the room's start, where its margin puts it, its start is moved to the
          * axis and back by half its own width, so its box in flow stays inside the room.
          * Firefox lacks `justify-self` on a block, which would centre it
-         * (notes/browser-support.md). */
+         * (browser/browser-support.md). */
         > table[data-lf-space="available"] {
           max-inline-size: calc(100% + var(--lf-free-start) + var(--lf-free-end));
         }

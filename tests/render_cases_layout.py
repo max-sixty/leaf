@@ -1272,7 +1272,7 @@ def serious_axe_violations(page, skipped_rules=()):
     `scrollable-region-focusable` is skipped because axe-core checks for static
     `tabindex` or focusable descendants (its rule targets "accessible by keyboard in
     Safari") rather than native keyboard-focusable scrollers under Leaf's Chrome 132
-    floor (`notes/browser-support.md`, `browser/runtime/dom/reach.ts`)."""
+    floor (`browser/browser-support.md`, `browser/runtime/dom/reach.ts`)."""
     axe = Axe()
     disabled = {"scrollable-region-focusable", *skipped_rules}
     options = {

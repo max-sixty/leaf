@@ -1,8 +1,8 @@
 /* Compiled from reach.ts by build/typescript.mjs; edit that file. */ /* Sticky-header slots and continuation paint for scrollable page and shadow content.
 
-   Leaf's browser floor is Chrome 132 (notes/browser-support.md): Chrome 132+ and Firefox
+   Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
-   `tabindex` for overflow (Safari's gap is recorded in notes/browser-support.md). */
+   `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
 import {
   isElement,

@@ -84,9 +84,10 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
     expect(disclosure).to_have_attribute("open", "")
     resized(page, 390, 844)
     expect(disclosure).not_to_have_attribute("open", "")
+    # Paper prints a closed outline's links, by the print rule every disclosure follows.
     page.emulate_media(media="print")
-    expect(disclosure).to_have_attribute("open", "")
-    expect(toc.get_by_role("link")).to_have_count(3)
+    for name in ("Report", "Evidence", "Decision"):
+        expect(toc.locator("a", has_text=name)).to_be_visible()
     page.emulate_media(media="screen")
     expect(disclosure).not_to_have_attribute("open", "")
     expect(toc.get_by_role("link")).to_have_count(0)

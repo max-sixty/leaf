@@ -385,31 +385,26 @@ def trace_journey() -> dict:
     return json.loads(source.read_text())["release-journey"]
 
 
-def numbered_sections(n: int) -> str:
-    """`n` sections of headings and paragraphs, each naming `WORD`."""
-    return "".join(
+def prose_sections(n: int, contents: bool = False) -> str:
+    """`n` sections of headings and paragraphs after one ask, each naming `WORD`: the
+    document grows, and the widgets don't. With `contents`, the page is a reading
+    column with an `lf-toc` after its title: a row, a marker and a heading the reading
+    position follows for each section, so the map's fitting and the reading position
+    grow with the outline."""
+    sections = "".join(
         f'<section id="s{g}"><h2>Section {g}</h2>'
         f"<p>Some words about the {WORD} of section {g}, enough for a line or two.</p>"
         f'<p>Another paragraph in section {g} with a <a href="#s1">link</a>.</p>'
         "</section>"
         for g in range(1, n + 1)
     )
-
-
-def prose_sections(n: int) -> str:
-    """`n` sections after one ask: the document grows, and the widgets don't."""
-    return page("Prose", ONE_ASK + numbered_sections(n))
-
-
-def contents_sections(n: int) -> str:
-    """`prose_sections(n)` in a reading column with an `lf-toc` after its title: a row,
-    a marker and a heading the reading position follows for each of the `n` sections,
-    so the map's fitting and the reading position grow with the outline."""
-    return page(
-        "Prose",
-        '<lf-toc id="contents"></lf-toc>' + ONE_ASK + numbered_sections(n),
-        "layout-column",
-    )
+    if contents:
+        return page(
+            "Prose",
+            '<lf-toc id="contents"></lf-toc>' + ONE_ASK + sections,
+            "layout-column",
+        )
+    return page("Prose", ONE_ASK + sections)
 
 
 def steps(count: int, name: str = "") -> str:
@@ -830,7 +825,7 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "rows": Collection(table_rows),
     # Prose beside a reading map of its sections.
-    "contents": Collection(contents_sections),
+    "contents": Collection(lambda n: prose_sections(n, contents=True)),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
     "tabsets": Collection(tab_sets),

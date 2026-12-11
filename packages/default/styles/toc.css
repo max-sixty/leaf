@@ -62,10 +62,6 @@ lf-toc .lf-toc-disclosure {
   border-radius: 0;
   --lf-block-frame: 0;
 }
-lf-toc .lf-toc-heading {
-  display: none;
-  margin: 0 0 7px;
-}
 lf-toc .lf-toc-toggle {
   margin: 0;
   padding-block: max(7px, (var(--lf-aim-floor) - 1lh) / 2);
@@ -74,12 +70,11 @@ lf-toc .lf-toc-toggle {
 lf-toc .lf-toc-disclosure[open] .lf-toc-toggle {
   margin-bottom: 7px;
 }
+/* On paper the toggle is the outline's label, with nothing to press. */
 @media print {
-  lf-toc .lf-toc-heading {
-    display: block;
-  }
   lf-toc .lf-toc-toggle {
-    display: none;
+    padding-block: 0;
+    margin-bottom: 7px;
   }
 }
 lf-toc .lf-toc-start,
@@ -128,7 +123,10 @@ lf-toc a {
   text-decoration: none;
   padding-block: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
 }
+/* In the list, the section in view and the active search match take the ink; the map
+ * draws its own (below). */
 @media screen {
+  lf-toc a[aria-current="location"],
   lf-toc [data-lf-toc-match="active"] > a {
     color: var(--lf-ink);
   }

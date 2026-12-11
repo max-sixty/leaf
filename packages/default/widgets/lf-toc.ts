@@ -1287,11 +1287,6 @@ export const Toc = Html.component({
         }).pipe(Mount.map((current: number) => TocMessage.Read({ current }))),
       )
       .children(
-        h.p
-          .class("lf-toc-heading lf-label")
-          .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
-          .children("On this page"),
         h.details
           .class("lf-toc-disclosure")
           .attr("open", model.open ? "" : undefined)

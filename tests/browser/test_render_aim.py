@@ -4276,7 +4276,7 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
 
 COMPOSER_ATTACHMENT_PAGE = leaf_page(
     "An open comment keeps its writer",
-    """<aside id="bg-sidebar"><div class="layout-track"><lf-toc id="bg-contents" max-level="2"></lf-toc></div></aside>
+    """<aside id="bg-sidebar"><lf-toc id="bg-contents" max-level="2"></lf-toc></aside>
 <div class="layout-column"><h1 id="title">Resize an active comment</h1>
 <h2 id="first">First section</h2><p id="ordinary" tabindex="0">An ordinary paragraph remains visible at both widths.</p>
 <h2 id="second">Second section</h2><p>Another section gives the contents outline destinations.</p>

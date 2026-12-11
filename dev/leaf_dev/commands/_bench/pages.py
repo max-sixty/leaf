@@ -529,8 +529,8 @@ def page(title: str, body: str, track: str = "") -> str:
     there is one."""
     article = f'<article id="document"><h1>{title}</h1>{body}</article>'
     main = (
-        '<main class="layout-sidebar"><aside><div class="layout-track">'
-        f'{track}</div></aside><div class="layout-column">{article}</div></main>'
+        f'<main class="layout-sidebar"><aside>{track}</aside>'
+        f'<div class="layout-column">{article}</div></main>'
         if track
         else f"<main>{article}</main>"
     )

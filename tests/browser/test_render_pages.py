@@ -1596,7 +1596,7 @@ def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
     A board too narrow to share between columns stacks them inside that allocation,
     so neither it nor the page scrolls sideways.
     """
-    sidebar = '<div class="layout-sidebar"><aside><div class="layout-track"><lf-toc id="contents"></lf-toc></div></aside><div class="layout-column">'
+    sidebar = '<div class="layout-sidebar"><aside><lf-toc id="contents"></lf-toc></aside><div class="layout-column">'
     boards = "".join(
         f'<lf-board id="board-{count}">'
         + "".join(
@@ -2474,7 +2474,7 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
     )
     if layout == "sidebar":
         body = (
-            "<aside><div class='layout-track'><p>Summary.</p></div></aside>"
+            "<aside><p>Summary.</p></aside>"
             f"<div class='layout-column'>{body}</div>"
         )
     source = leaf_page(
@@ -3233,7 +3233,7 @@ def test_a_sidebar_pages_track_is_its_aside_in_the_order_it_is_written(browser, 
     it stands on the right and comes last. Source order is the reading order at every
     width, so a summary a reader needs first never lands below the whole body."""
     body = "<div id='body'>" + "<p>Body paragraph. " * 40 + "</p></div>"
-    track = "<aside id='track'><div class='layout-track'><p>Summary and contents.</p></div></aside>"
+    track = "<aside id='track'><p id='track-body'>Summary and contents.</p></aside>"
     for first in (True, False):
         source = leaf_page(
             "a sidebar page",
@@ -3244,8 +3244,12 @@ def test_a_sidebar_pages_track_is_its_aside_in_the_order_it_is_written(browser, 
         page = open_page(browser, serve(source))
         box = """(id) => document.getElementById(id).getBoundingClientRect()"""
         resized(page, 1440, 900)
-        body_box, track_box = page.evaluate(box, "body"), page.evaluate(box, "track")
-        assert track_box["top"] == pytest.approx(body_box["top"], abs=1)
+        body_box, track_box, track_body = (
+            page.evaluate(box, "body"),
+            page.evaluate(box, "track"),
+            page.evaluate(box, "track-body"),
+        )
+        assert track_body["top"] == pytest.approx(body_box["top"], abs=1)
         assert (track_box["x"] < body_box["x"]) is first
         assert track_box["width"] < body_box["width"]
         resized(page, 390, 844)
@@ -3286,8 +3290,8 @@ def test_a_sidebar_pages_items_trim_their_words_at_both_edges(browser, serve):
         + "<p>Body paragraph. "
         * 40
         + "</p><p id='last'>The last line.</p></div>"
-        "<aside id='track'><div class='layout-track'><h2 id='track-head'>Summary</h2>"
-        "<p>Summary and contents.</p></div></aside>",
+        "<aside id='track'><h2 id='track-head'>Summary</h2>"
+        "<p>Summary and contents.</p></aside>",
         layout="sidebar",
     )
     page = open_page(browser, serve(source))
@@ -3305,12 +3309,12 @@ def test_a_sidebar_pages_items_trim_their_words_at_both_edges(browser, serve):
 
 
 def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(browser, serve):
-    """An authored track scrolls beside the body, flows when stacked, and never covers the footer."""
+    """A sidebar aside scrolls beside the body, flows when stacked, and never covers the footer."""
     source = leaf_page(
         "Sidebar reading",
-        '<aside id="route"><div class="layout-track" id="track">'
+        '<aside id="track">'
         + "<p>Follow-up to check.</p>" * 60
-        + '</div></aside><div id="body">'
+        + '</aside><div id="body">'
         + "<p>Body paragraph.</p>" * 100
         + '</div><footer id="foot">Reviewed.</footer>',
         layout="sidebar",
@@ -3326,42 +3330,38 @@ def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(browser, serve
     assert track.evaluate("node => node.scrollTop > 0")
     page.evaluate("scrollTo(0,document.scrollingElement.scrollHeight)")
     scroll_settled(page)
-    assert (
-        track.bounding_box()["y"] + track.bounding_box()["height"]
-        <= page.locator("#foot").bounding_box()["y"]
-    )
+    track_box = track.bounding_box()
+    foot_box = page.locator("#foot").bounding_box()
+    assert track_box["x"] + track_box["width"] <= foot_box["x"] + 0.5
     resized(page, 390, 800)
     assert track.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
     route, body = (
-        page.locator("#route").bounding_box(),
+        page.locator("#track").bounding_box(),
         page.locator("#body").bounding_box(),
     )
     assert route["y"] + route["height"] <= body["y"]
 
 
 def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, serve):
-    """The box a track gathers its blocks into is a reading region named by the track's
-    id, so a neighbour never renames it. A revision that rewrites what the track holds,
-    adding a block before the reader's and renaming theirs, writes it inside that box,
-    which stays the one box the track holds and keeps the reader where they were. A
-    revision that replaces the track gathers the replacement's blocks into a box of its
-    own, standing beside the body, before the reader's place returns."""
+    """The sidebar aside is a reading region named by its id, so a neighbour never
+    renames it. A revision that rewrites what the aside holds, adding a block before the
+    reader's and renaming theirs, keeps the same aside box and keeps the reader where
+    they were. A revision that replaces the aside stands beside the body as a fresh
+    region."""
     paragraphs = "".join(f"<p id='f{n}'>Follow-up {n} to check.</p>" for n in range(60))
     body = "<div id='body'>" + "<p>Body paragraph. " * 600 + "</p></div>"
     regions = """async () => (await window.__lfCheckApi())
       .readingRegions().map((region) => region.id)"""
     held = """(id) => {
-      const track = document.getElementById(id);
-      const held = track.querySelector(':scope > .layout-track');
-      return { only: track.children.length === 1 && track.firstElementChild === held,
-               kept: held?.dataset.probe === 'kept',
-               blocks: [...(held?.children ?? [])].map((block) => block.id) };
+      const aside = document.getElementById(id);
+      return { kept: aside?.dataset.probe === 'kept',
+               blocks: [...(aside?.children ?? [])].map((block) => block.id) };
     }"""
 
     def source(track, blocks):
         return leaf_page(
             "a sidebar page",
-            f"<header><h1>Review</h1></header><aside id='{track}'><div class='layout-track' id='{track}-body'>{blocks}</div></aside>{body}",
+            f"<header><h1>Review</h1></header><aside id='{track}'>{blocks}</aside>{body}",
             layout="sidebar",
         )
 
@@ -3369,12 +3369,12 @@ def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, se
         browser, live_url(serve(source("track", f"<div id='block'>{paragraphs}</div>")))
     )
     resized(page, 900, 600)
-    assert page.locator("#track > .layout-track").evaluate(
+    assert page.locator("#track").evaluate(
         "node => node.scrollHeight > node.clientHeight"
     )
-    assert "lf-region:track-body:layout" in page.evaluate(regions)
+    assert "lf-region:track:layout" in page.evaluate(regions)
     page.evaluate("scrollTo(0, 1500)")
-    page.locator("#track > .layout-track").evaluate(
+    page.locator("#track").evaluate(
         "held => { held.dataset.probe = 'kept'; held.scrollTop = 1000; }"
     )
     scroll_settled(page)
@@ -3386,24 +3386,22 @@ def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, se
     wait_for_revision(page, 2)
     scroll_settled(page)
     assert page.evaluate(held, "track") == {
-        "only": True,
         "kept": True,
         "blocks": ["lead", "checks"],
     }
-    assert "lf-region:track-body:layout" in page.evaluate(regions)
+    assert "lf-region:track:layout" in page.evaluate(regions)
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
     stamp_page(serve.page_dir, source("new-track", rewritten), "rename the track")
     wait_for_revision(page, 3)
-    assert page.locator("#new-track > .layout-track").evaluate(
+    assert page.locator("#new-track").evaluate(
         "node => node.scrollHeight > node.clientHeight"
     )
     assert page.evaluate(held, "new-track") == {
-        "only": True,
         "kept": False,
         "blocks": ["lead", "checks"],
     }
-    assert "lf-region:new-track-body:layout" in page.evaluate(regions)
+    assert "lf-region:new-track:layout" in page.evaluate(regions)
 
 
 def test_a_page_views_sidebar_uses_the_columns_margin(browser, serve):
@@ -3411,7 +3409,7 @@ def test_a_page_views_sidebar_uses_the_columns_margin(browser, serve):
         "View composition",
         '<h1>Release review</h1><lf-tabs id="topics" flow="page">'
         '<lf-tab id="evidence-view" label="Evidence"><div class="layout-sidebar">'
-        '<aside id="route"><div class="layout-track">Read the evidence.</div></aside>'
+        '<aside id="route">Read the evidence.</aside>'
         '<div class="layout-column"><h2 id="evidence-title">Evidence</h2><p>Compare the counts.</p>'
         '<div id="wide" data-width="available">Evidence</div></div></div></lf-tab>'
         '<lf-tab id="decision-view" label="Decision"><h2>Decision</h2></lf-tab></lf-tabs>',
@@ -3443,7 +3441,7 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
     the window's foot without scrolling. On a phone the header, bar and view stack."""
     column_body = """
 <h1>Migration plan</h1>
-<div class="layout-sidebar"><aside id="route"><div class="layout-track"><lf-toc id="contents"></lf-toc></div></aside><div class="layout-column">
+<div class="layout-sidebar"><aside id="route"><lf-toc id="contents"></lf-toc></aside><div class="layout-column">
 <h2 id="move">Move</h2>
 <p>Shift one cohort at a time while keeping the old readers available.</p>
 <div id="room" data-width="available">Available evidence.</div>

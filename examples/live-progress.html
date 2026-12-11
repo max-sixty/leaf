@@ -605,31 +605,29 @@
       </div>
 
       <aside id="lp-rail">
-        <div class="layout-track">
-          <lf-group id="lp-rollback-region">
-            <h2>Roll back now, or hold for Ledger’s trace?</h2>
-            <p>
-              Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),
-              while Finance export is missing order <code>co_18427</code>
-              (<code>partially_refunded</code>). Escalate to Finance at 14:30; policy
-              hold ends at 14:32 unless a customer guardrail fails sooner.
-            </p>
-            <lf-options id="lp-rollback">
-              <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-                <small class="lf-tag warn">immediate</small>
-                <strong>Roll back to <code>checkout-v1</code></strong>
-                Returns all traffic from <code>checkout-v2</code> to the stable release
-                without repairing the missing finance row.
-              </lf-option>
-              <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-                <small class="lf-tag">policy window</small>
-                <strong>Hold at 25% until 14:32</strong>
-                Keeps canary traffic on <code>checkout-v2</code> while Ledger traces the
-                partial-refund fixture.
-              </lf-option>
-            </lf-options>
-          </lf-group>
-        </div>
+        <lf-group id="lp-rollback-region">
+          <h2>Roll back now, or hold for Ledger’s trace?</h2>
+          <p>
+            Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),
+            while Finance export is missing order <code>co_18427</code>
+            (<code>partially_refunded</code>). Escalate to Finance at 14:30; policy
+            hold ends at 14:32 unless a customer guardrail fails sooner.
+          </p>
+          <lf-options id="lp-rollback">
+            <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
+              <small class="lf-tag warn">immediate</small>
+              <strong>Roll back to <code>checkout-v1</code></strong>
+              Returns all traffic from <code>checkout-v2</code> to the stable release
+              without repairing the missing finance row.
+            </lf-option>
+            <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
+              <small class="lf-tag">policy window</small>
+              <strong>Hold at 25% until 14:32</strong>
+              Keeps canary traffic on <code>checkout-v2</code> while Ledger traces the
+              partial-refund fixture.
+            </lf-option>
+          </lf-options>
+        </lf-group>
       </aside>
     </main>
   </body>

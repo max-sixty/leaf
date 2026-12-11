@@ -608,8 +608,7 @@ def test_a_dial_in_a_sidebar_page_s_body_governs_the_body_alone(browser, serve):
         serve(
             leaf_page(
                 "Dial",
-                '<aside id="route"><div class="layout-track">'
-                '<lf-toc id="contents"></lf-toc></div></aside>'
+                '<aside id="route"><lf-toc id="contents"></lf-toc></aside>'
                 '<div class="layout-column" id="body"><h1>Report</h1>'
                 '<p class="lf-lede">What happened.</p><lf-dial id="dial">'
                 + "".join(section(name, 3) for name in SECTIONS)

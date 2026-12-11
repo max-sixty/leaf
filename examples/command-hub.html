@@ -24,21 +24,19 @@
       </header>
 
       <aside id="hub-rail">
-        <div class="layout-track">
-          <section class="atlas-overview" id="hub-readings">
-            <h2>Current work</h2>
-            <lf-tally id="hub-waiting" for="hub-plan" next></lf-tally>
-            <p class="atlas-progress">
-              6 of 18 tasks complete; 3 of 5 workers running.
-            </p>
-            <button type="button" class="atlas-refresh" disabled>Show latest</button>
-          </section>
-          <section id="hub-record">
-            <h2>Record</h2>
-            <p>Recent actions, newest first. Each row links to the affected item.</p>
-            <lf-activity id="atlas-record"></lf-activity>
-          </section>
-        </div>
+        <section class="atlas-overview" id="hub-readings">
+          <h2>Current work</h2>
+          <lf-tally id="hub-waiting" for="hub-plan" next></lf-tally>
+          <p class="atlas-progress">
+            6 of 18 tasks complete; 3 of 5 workers running.
+          </p>
+          <button type="button" class="atlas-refresh" disabled>Show latest</button>
+        </section>
+        <section id="hub-record">
+          <h2>Record</h2>
+          <p>Recent actions, newest first. Each row links to the affected item.</p>
+          <lf-activity id="atlas-record"></lf-activity>
+        </section>
       </aside>
 
       <section id="hub-tree">

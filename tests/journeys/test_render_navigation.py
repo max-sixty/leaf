@@ -407,7 +407,7 @@ def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus
         serve(
             leaf_page(
                 "Seated sidebar",
-                f'<aside><div class="layout-track" id="side"><ul>{entries}</ul></div></aside>'
+                f'<aside id="side"><ul>{entries}</ul></aside>'
                 '<div class="layout-column"><h1>Seated sidebar</h1>'
                 + "<p>Filler.</p>" * 30
                 + "</div>",

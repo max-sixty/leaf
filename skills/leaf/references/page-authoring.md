@@ -130,7 +130,7 @@ at a glance. Place `<lf-toc>` right after the title inside a reading column:
 
 On desktop with gutter room, it floats in the start margin and expands on hover; on narrow
 or touch screens it renders in flow as a disclosure. For an always-open outline column,
-place it in a sidebar's `layout-track` (`page-layout.md`, "A sidebar page"). Put verdicts
+place it in a sidebar's `<aside>` (`page-layout.md`, "A sidebar page"). Put verdicts
 or status at the top of the body, with detailed evidence below or collapsed. Workspaces,
 root tabs, and pages of parts supply their own navigation (column parts take their own
 `<lf-toc>` after their title).

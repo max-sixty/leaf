@@ -27,7 +27,9 @@
    reader corrects it in the same task before it paints. A scroll into a stale band
    refreshes it when Leaf hears the scroll. A browser scroll off the main thread,
    such as End, Home or a scrollbar drag, can cross the band and paint before that
-   pass. So can a native focus scroll during an animation-frame callback.
+   pass. So can a native focus scroll during an animation-frame callback, and another
+   script's write in a frame callback or resize delivery, which Leaf hears only by its
+   scroll event (dom/arrivals.js).
    Scrolling moves a row with its target in the frame that scrolls it, whether the
    document scrolls or a pane does.
    Mutation checkpoints and resize deliveries run the pass before native paint;
@@ -935,9 +937,8 @@ const pushes = new Map                     ();
 let pass = 0;
 let came = new Map              ();
 
-// Read a stale band when `watchScrolls` hears a scroll into it. Leaf hears instant
-// scroll writes in their task. The browser can paint before delivering a scroll event
-// for a scroll off the main thread or to native focus during rendering.
+// Read a stale band when `watchScrolls` hears a scroll into it, which may come after the
+// browser has painted that scroll (the header).
 function refreshWindow() {
   const top = scrollY;
   if (

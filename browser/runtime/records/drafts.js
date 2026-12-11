@@ -468,24 +468,24 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       const runWrite = yield* FiberMap.runtime(writeMap)                       ();
       const runPageHide = yield* FiberSet.makeRuntime                       ();
 
-      const readDraftsOnce                                                    = Effect.gen(
-        function* () {
+      const readDraftsOnce                                                    =
+        Effect.gen(function* () {
           const response = yield* executeHttp(config.pageUrl("api/drafts"), {
             headers: layerClient.layerHeaders(),
           });
-        if (!layerClient.admitResponse(response))
-          return yield* new DraftTransferError({
-            message: "drafts belong to another delivery",
-          });
-        if (!response.ok)
-          return yield* new DraftTransferError({
-            message: `drafts returned HTTP ${response.status}`,
-          });
-        const payload = (yield* Effect.tryPromise(() =>
-          response.json(),
-        ))                 ;
-        yield* Effect.sync(() => hearReading(payload, flushWaiting));
-      }).pipe(Effect.ignore);
+          if (!layerClient.admitResponse(response))
+            return yield* new DraftTransferError({
+              message: "drafts belong to another delivery",
+            });
+          if (!response.ok)
+            return yield* new DraftTransferError({
+              message: `drafts returned HTTP ${response.status}`,
+            });
+          const payload = (yield* Effect.tryPromise(() =>
+            response.json(),
+          ))                 ;
+          yield* Effect.sync(() => hearReading(payload, flushWaiting));
+        }).pipe(Effect.ignore);
 
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);

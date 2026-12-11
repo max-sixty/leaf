@@ -54,8 +54,13 @@ function buildHttpRequest(
     headers: Headers.fromRecordUnsafe(record),
     body,
   });
-  const { method: _method, headers: _headers, body: _body, signal: _signal, ...fetchInit } =
-    init;
+  const {
+    method: _method,
+    headers: _headers,
+    body: _body,
+    signal: _signal,
+    ...fetchInit
+  } = init;
   return { request, fetchInit };
 }
 

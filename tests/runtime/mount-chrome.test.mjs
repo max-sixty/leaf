@@ -807,7 +807,11 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   let unsubscribe = () => {};
   const aboutFailed = new Promise((resolve) => {
     unsubscribe = documentRuntime.registry.subscribe(errorsAtom, (entries) => {
-      if (entries.some((entry) => entry.message.startsWith("About this page could not open:"))) {
+      if (
+        entries.some((entry) =>
+          entry.message.startsWith("About this page could not open:"),
+        )
+      ) {
         unsubscribe();
         resolve();
       }

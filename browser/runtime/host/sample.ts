@@ -268,7 +268,8 @@ export class SampleRuntime extends Context.Service<
       const runFork = yield* FiberSet.runtime(fiberSet)<Scheduler.Scheduler>().pipe(
         Effect.provideService(Scheduler.Scheduler, asyncScheduler),
       );
-      const runHttpPromise = yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
+      const runHttpPromise =
+        yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
       let nextHost = 0;
 
       function loadWithinLimit<T>(

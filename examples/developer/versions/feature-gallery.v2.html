@@ -3,6 +3,15 @@
   <head>
     <title>Leaf feature gallery</title>
     <style>
+      #bg-metrics,
+      #bg-compare {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+        gap: var(--lf-sp-4);
+      }
+      #bg-compare > * {
+        margin: 0;
+      }
       .bg-feature-detail {
         color: var(--lf-ink-2);
         font-weight: 400;
@@ -416,7 +425,7 @@ Write a different invitation here. Try a few lines to see the editor grow.</pre>
           <p id="bg-metrics-guide">
             Metrics show individual values. A Chart compares the values across runs.
           </p>
-          <div id="bg-metrics" class="layout-tiles">
+          <div id="bg-metrics">
             <dl id="bg-metric-complete" class="lf-metric">
               <dt>checks complete</dt>
               <dd><strong>12</strong> <small>change: +3</small></dd>
@@ -506,7 +515,7 @@ gallery/
           <p id="bg-compare-guide">
             Ordinary sections compare alternatives. Small labels carry their attributes.
           </p>
-          <div id="bg-compare" class="layout-tiles">
+          <div id="bg-compare">
             <section id="bg-variant-paper">
               <small class="lf-tag">power: none</small>
               <small class="lf-tag ok">weight: low</small>

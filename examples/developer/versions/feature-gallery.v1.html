@@ -2,6 +2,17 @@
 <html lang="en">
   <head>
     <title>Leaf feature gallery</title>
+    <style>
+      #bg-metrics,
+      #bg-compare {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+        gap: var(--lf-sp-4);
+      }
+      #bg-compare > * {
+        margin: 0;
+      }
+    </style>
   </head>
   <body>
     <main class="layout-column">
@@ -311,7 +322,7 @@ Write a different invitation here. Try a few lines to see the editor grow.</pre>
 
         <section id="bg-metrics-and-chart">
           <h3>Metrics and chart</h3>
-          <div id="bg-metrics" class="layout-tiles">
+          <div id="bg-metrics">
             <dl id="bg-metric-complete" class="lf-metric">
               <dt>checks complete</dt>
               <dd><strong>12</strong> <small>change: +3</small></dd>
@@ -384,7 +395,7 @@ gallery/
 
         <section id="bg-neutral-comparison">
           <h3>Neutral comparison with chips</h3>
-          <div id="bg-compare" class="layout-tiles">
+          <div id="bg-compare">
             <section id="bg-variant-paper">
               <small class="lf-tag">power: none</small>
               <small class="lf-tag ok">weight: low</small>

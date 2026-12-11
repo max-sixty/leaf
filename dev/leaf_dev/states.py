@@ -2086,17 +2086,6 @@ def toc_map_search(page: Page) -> None:
     )
 
 
-def toc_outline_search(page: Page) -> None:
-    """Page search over a sidebar document with its open outline marking matching
-    sections."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("lock")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
-
-
 def tabs_side_search(page: Page) -> None:
     """Page search over a grouped side-list tab queue, badging matching and active
     tabs beside their On Me indicators."""
@@ -2733,8 +2722,8 @@ def settled_option_hover(page: Page) -> None:
 
 
 def into_the_body(page: Page) -> None:
-    """Two windows down the page, where a sidebar page's track stands beside the body
-    it scrolls past."""
+    """Two windows down the page, where what the page keeps in view, a contents map or a
+    sticky aside, stands beside the body it scrolls past."""
     page.evaluate("() => scrollTo(0, 2 * innerHeight)")
 
 
@@ -3543,8 +3532,8 @@ def contents_by_keyboard(page: Page) -> None:
 
 def contents_marks(page: Page) -> None:
     """Where each section's threads and On Me items stand along the contents: on the
-    map where the track stands beside the body, and in the outline the reader opened
-    where the track stacks over it."""
+    map where the column's margin has room for it, and in the outline the reader opened
+    where it doesn't."""
     toggle = page.locator("lf-toc .lf-toc-toggle")
     if toggle.is_visible():
         toggle.click()
@@ -4296,21 +4285,15 @@ STATES = (
         topic_contents,
         region="#bg-topic-contents",
     ),
-    # The contents map draws only in a sidebar the page narrows to it (page-layout.md,
-    # "A sidebar page"), as the sidebar-contents fixture's page does.
+    State("contents-map-keyboard", "contents-map", contents_by_keyboard),
     State(
-        "contents-map-keyboard",
-        "sidebar-contents",
-        contents_by_keyboard,
-    ),
-    State(
-        "contents-marks", "sidebar-contents", contents_marks, region="#rotation-route"
+        "contents-marks", "contents-map", contents_marks, region="#rotation-contents"
     ),
     State(
         "contents-marks-changes",
-        "sidebar-contents",
+        "contents-map",
         contents_marks_changes,
-        region="#rotation-route",
+        region="#rotation-contents",
     ),
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
@@ -4398,7 +4381,6 @@ STATES = (
     State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-network"),
     State("page-search", "review-a-plan", page_search, region=PANEL),
     State("toc-map-search", "security-boundary", toc_map_search),
-    State("toc-outline-search", "pr-walkthrough", toc_outline_search),
     State("tabs-side-search", "alert-review", tabs_side_search),
     State("parts-search", "review-parts", parts_search),
     State(

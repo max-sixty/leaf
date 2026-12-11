@@ -382,11 +382,6 @@
           margin-inline: auto;
         }
       }
-
-      .layout-scope {
-        display: block;
-        color: var(--lf-muted);
-      }
     </style>
   </head>
   <body class="site-page">
@@ -741,9 +736,8 @@ flowchart TD
               <ul>
                 <li><a href="#layouts">Layouts</a></li>
                 <li><a href="#column">The reading column</a></li>
-                <li><a href="#sidebar-page">Sidebar pages</a></li>
+                <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
-                <li><a href="#tiles">Tiles</a></li>
                 <li><a href="#page-tabs">Tabs and page views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
@@ -752,10 +746,8 @@ flowchart TD
           <section id="layouts">
             <h2>Layouts</h2>
             <p id="layouts-lede">
-              Leaf supplies page layouts and a layout for blocks within a page. A
-              column, sidebar, or workspace sets the page’s shape; tiles arrange a
-              block’s children and can be used within any of them. The table and
-              drawings below show the same classes in the same order.
+              Leaf supplies two page layouts, a column and a workspace, each setting the
+              page’s shape. The table and drawings below show them in the same order.
             </p>
             <table id="layouts-table" class="site-compact">
               <thead>
@@ -769,7 +761,6 @@ flowchart TD
                 <tr id="layouts-column">
                   <th scope="row">
                     <code>layout-column</code>
-                    <small class="layout-scope">Page</small>
                   </th>
                   <td>
                     Centered 720px column
@@ -782,18 +773,9 @@ flowchart TD
                   </td>
                   <td>Plans, reviews, and explanations (including this page)</td>
                 </tr>
-                <tr id="layouts-sidebar">
-                  <th scope="row">
-                    <code>layout-sidebar</code>
-                    <small class="layout-scope">Page</small>
-                  </th>
-                  <td>Body + side column, up to 1600px</td>
-                  <td>Dashboards, boards with status, reviews beside a diff</td>
-                </tr>
                 <tr id="layouts-workspace">
                   <th scope="row">
                     <code>layout-workspace</code>
-                    <small class="layout-scope">Page</small>
                   </th>
                   <td>
                     Full viewport height; panes scroll independently
@@ -805,14 +787,6 @@ flowchart TD
                     >
                   </td>
                   <td>Queues beside detail panes, playgrounds beside previews</td>
-                </tr>
-                <tr id="layouts-tiles">
-                  <th scope="row">
-                    <code>layout-tiles</code>
-                    <small class="layout-scope">Block</small>
-                  </th>
-                  <td>Equal-width auto-wrapping cells (≥ 9rem)</td>
-                  <td>Metric strips and status tiles inside any layout</td>
                 </tr>
               </tbody>
             </table>
@@ -911,67 +885,6 @@ flowchart TD
                   <code>layout-column</code> on <code>main</code>. Text keeps the 720px
                   column, and a block with a declared width, such as a diagram, extends
                   past it.
-                </figcaption>
-              </figure>
-              <figure id="kind-sidebar">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 240 160"
-                  role="img"
-                  aria-label="A sidebar page: a body beside its side column, each block starting at its region's left edge"
-                >
-                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
-                  <rect class="frame-head" x="2" y="2" width="236" height="11" rx="5" />
-                  <g id="kind-sidebar-main">
-                    <rect class="attr" x="8" y="18" width="224" height="136" rx="3" />
-                    <text class="mono" x="14" y="30">main.layout-sidebar</text>
-                  </g>
-                  <rect class="line" x="14" y="37" width="80" height="8" rx="2" />
-                  <g id="kind-sidebar-body">
-                    <rect
-                      class="line soft"
-                      x="14"
-                      y="53"
-                      width="120"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="14"
-                      y="61"
-                      width="110"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="box hot"
-                      x="14"
-                      y="72"
-                      width="140"
-                      height="54"
-                      rx="3"
-                    />
-                    <text x="84" y="103" text-anchor="middle">board</text>
-                    <rect
-                      class="line soft"
-                      x="14"
-                      y="134"
-                      width="120"
-                      height="4"
-                      rx="2"
-                    />
-                  </g>
-                  <g id="kind-sidebar-aside">
-                    <rect class="box" x="162" y="53" width="64" height="88" rx="3" />
-                    <text class="small" x="168" y="65">aside</text>
-                  </g>
-                </svg>
-                <figcaption id="cap-kind-sidebar">
-                  <strong>A sidebar page</strong>
-                  <code>layout-sidebar</code> on <code>main</code> widens the page and
-                  sets a body beside its side column. Every block starts at its region's
-                  left edge, and text retains its reading width.
                 </figcaption>
               </figure>
               <figure id="kind-workspace">
@@ -1136,71 +1049,22 @@ flowchart TD
                   window it fills the height, and its panes scroll separately.
                 </figcaption>
               </figure>
-              <figure id="kind-tiles">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 240 160"
-                  role="img"
-                  aria-label="A tile block within a page: equal cells wrap into rows"
-                >
-                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
-                  <rect class="frame-head" x="2" y="2" width="236" height="11" rx="5" />
-                  <rect class="line" x="30" y="23" width="90" height="7" rx="2" />
-                  <rect class="line soft" x="30" y="37" width="180" height="4" rx="2" />
-                  <g id="kind-tiles-block">
-                    <rect class="box hot" x="30" y="52" width="86" height="36" rx="3" />
-                    <text x="73" y="75" text-anchor="middle">Ready · 24</text>
-                    <rect
-                      class="box hot"
-                      x="124"
-                      y="52"
-                      width="86"
-                      height="36"
-                      rx="3"
-                    />
-                    <text x="167" y="75" text-anchor="middle">Review · 8</text>
-                    <rect class="box hot" x="30" y="96" width="86" height="36" rx="3" />
-                    <text x="73" y="119" text-anchor="middle">Blocked · 6</text>
-                    <rect
-                      class="box hot"
-                      x="124"
-                      y="96"
-                      width="86"
-                      height="36"
-                      rx="3"
-                    />
-                    <text x="167" y="119" text-anchor="middle">Done · 3</text>
-                  </g>
-                  <rect
-                    class="line soft"
-                    x="30"
-                    y="144"
-                    width="145"
-                    height="4"
-                    rx="2"
-                  />
-                </svg>
-                <figcaption id="cap-kind-tiles">
-                  <strong>A tile block</strong>
-                  <code>layout-tiles</code> arranges children in equal cells, wrapping
-                  as the available width changes. The surrounding page keeps its own
-                  layout.
-                </figcaption>
-              </figure>
             </div>
 
             <p id="layouts-css">
               Leaf's Layout classes are ordinary CSS, applied beneath the page's own
-              stylesheet in the cascade. A page can adjust them with CSS rules, for
-              example to change a column's share of the width or a gap. It can also use
-              its own grid when the supplied layouts do not fit.
+              stylesheet in the cascade, so the page's rules can adjust them, for
+              example to set the column's width (<code>--lf-col</code>). A page that no
+              Layout fits, such as one keeping a
+              <a href="#region-in-view">region in view</a> beside its body, leaves
+              <code>main</code> without a Layout and lays it out with its own CSS.
             </p>
           </section>
           <section id="column">
             <h2>The reading column</h2>
             <p id="column-measure">
-              On column and sidebar pages, prose wraps at 720px while wider blocks can
-              extend into the margins without moving the text around them.
+              On a column page, prose wraps at 720px while wider blocks can extend into
+              the margins without moving the text around them.
             </p>
             <table id="column-widths-table" class="site-compact">
               <thead>
@@ -1303,11 +1167,6 @@ flowchart TD
                 markers where the window fits them; otherwise markers become inline
                 pins.
               </li>
-              <li id="margin-sidebar">
-                <strong>A sidebar</strong> (<code>aside</code> in
-                <code>layout-sidebar</code>): sticky side column for contents, legends,
-                or reference facts; stacks in source order on narrow windows.
-              </li>
               <li id="margin-sidenotes">
                 <strong>Sidenotes</strong>: page-floated right-margin notes; add
                 <code>data-rail="none"</code> on <code>body</code> so rail markers do
@@ -1319,40 +1178,174 @@ flowchart TD
                 Rail viewport breakpoints and <code>data-rail</code> attributes
               </summary>
               <p id="margins-narrow">
-                The rail appears around 960px wide on column pages (~1010px on touch)
-                and around 1920px on sidebar pages—or from 640px with
-                <code>data-rail="right"</code> on <code>body</code>. Workspaces have no
-                rail and always use pins.
+                The rail appears around 960px wide on column pages (~1010px on touch). A
+                page whose content reaches the window’s right edge, such as one that
+                lays out <code>main</code> with its own grid, gets a rail from 640px
+                with <code>data-rail="right"</code> on <code>body</code>, which narrows
+                the page by the rail’s width. Workspaces have no rail and always use
+                pins.
               </p>
             </details>
           </section>
-          <section id="sidebar-page">
-            <h2>Sidebar pages</h2>
-            <p id="sidebar-page-what">
-              <code>layout-sidebar</code> on <code>main</code> places the header across
-              the top, with a body and a narrower side column below it. The page fills
-              the window up to 1600px, with an outer margin that grows from 24px to
-              64px. Its blocks and title share a left edge, while paragraphs still wrap
-              at 720px. In a page view, the sidebar keeps the page header's 24px margin
-              from the view's left edge, so under a row of tabs its blocks start under
-              the title.
+          <section id="region-in-view">
+            <h2>A region kept in view</h2>
+            <p id="region-in-view-what">
+              A page that keeps a short region beside its body while the reader scrolls,
+              such as a checklist beside a log or a status summary beside a board, takes
+              no Layout. Its own CSS lays out <code>main</code> as a grid of the body
+              and an <code>aside</code>, and <code>position: sticky</code> holds the
+              aside below the window’s top.
             </p>
-            <p id="sidebar-page-tracks">
-              The side column is an <code>aside</code>; placing it before or after the
-              body in the HTML puts it on the left or right. The regions stack in HTML
-              order on narrow windows (below about 860px, or about 1030px beside a
-              reading column).
+            <figure class="fig" id="region-in-view-figure">
+              <svg
+                class="lf-drawing"
+                viewBox="0 0 384 182"
+                role="img"
+                aria-label="As the page scrolls, the header and body move up and the aside stops below the window's top"
+              >
+                <g id="region-in-view-top">
+                  <text class="small" x="1" y="12">At the top</text>
+                  <rect class="frame" x="1" y="20" width="172" height="160" rx="6" />
+                  <rect
+                    class="frame-head"
+                    x="2"
+                    y="21"
+                    width="170"
+                    height="11"
+                    rx="5"
+                  />
+                  <rect class="line" x="10" y="40" width="70" height="7" rx="2" />
+                  <rect class="line soft" x="10" y="52" width="120" height="4" rx="2" />
+                  <rect class="line soft" x="10" y="66" width="92" height="4" rx="2" />
+                  <rect class="line soft" x="10" y="74" width="84" height="4" rx="2" />
+                  <rect class="box" x="10" y="84" width="96" height="34" rx="3" />
+                  <rect class="line soft" x="10" y="126" width="92" height="4" rx="2" />
+                  <rect class="line soft" x="10" y="134" width="76" height="4" rx="2" />
+                  <rect class="line" x="10" y="146" width="50" height="6" rx="2" />
+                  <rect class="line soft" x="10" y="158" width="92" height="4" rx="2" />
+                  <rect class="line soft" x="10" y="166" width="84" height="4" rx="2" />
+                  <rect class="box hot" x="114" y="66" width="50" height="56" rx="3" />
+                  <text class="small" x="120" y="78">aside</text>
+                  <rect class="line soft" x="120" y="88" width="36" height="4" rx="2" />
+                  <rect class="line soft" x="120" y="97" width="36" height="4" rx="2" />
+                  <rect
+                    class="line soft"
+                    x="120"
+                    y="106"
+                    width="30"
+                    height="4"
+                    rx="2"
+                  />
+                  <rect class="thumb" x="167" y="34" width="3" height="36" rx="1.5" />
+                </g>
+                <line class="arrow" x1="180" y1="100" x2="198" y2="100" />
+                <path class="tip" d="M198,95 L206,100 L198,105 z" />
+                <g id="region-in-view-scrolled">
+                  <text class="small" x="211" y="12">Scrolled</text>
+                  <rect class="frame" x="211" y="20" width="172" height="160" rx="6" />
+                  <rect
+                    class="frame-head"
+                    x="212"
+                    y="21"
+                    width="170"
+                    height="11"
+                    rx="5"
+                  />
+                  <rect class="box" x="220" y="34" width="96" height="34" rx="3" />
+                  <rect class="line soft" x="220" y="76" width="92" height="4" rx="2" />
+                  <rect class="line soft" x="220" y="84" width="76" height="4" rx="2" />
+                  <rect class="line" x="220" y="96" width="50" height="6" rx="2" />
+                  <rect
+                    class="line soft"
+                    x="220"
+                    y="108"
+                    width="92"
+                    height="4"
+                    rx="2"
+                  />
+                  <rect
+                    class="line soft"
+                    x="220"
+                    y="116"
+                    width="84"
+                    height="4"
+                    rx="2"
+                  />
+                  <rect
+                    class="line soft"
+                    x="220"
+                    y="126"
+                    width="88"
+                    height="4"
+                    rx="2"
+                  />
+                  <rect
+                    class="line soft"
+                    x="220"
+                    y="134"
+                    width="92"
+                    height="4"
+                    rx="2"
+                  />
+                  <rect class="box" x="220" y="144" width="96" height="28" rx="3" />
+                  <rect class="box hot" x="324" y="38" width="50" height="56" rx="3" />
+                  <text class="small" x="330" y="50">aside</text>
+                  <rect class="line soft" x="330" y="60" width="36" height="4" rx="2" />
+                  <rect class="line soft" x="330" y="69" width="36" height="4" rx="2" />
+                  <rect class="line soft" x="330" y="78" width="30" height="4" rx="2" />
+                  <rect class="thumb" x="377" y="84" width="3" height="36" rx="1.5" />
+                </g>
+              </svg>
+              <figcaption id="cap-region-in-view">
+                <strong>A sticky aside</strong> As the page scrolls, the header and body
+                move up, and the aside stops below the window’s top.
+              </figcaption>
+            </figure>
+            <p id="region-in-view-order">
+              An aside written before the body in the HTML stands on its left, and one
+              written after it stands on its right; list the grid’s track widths in the
+              same order. In a window narrower than the sample’s 50rem, the grid keeps
+              one column: the regions stack in HTML order, and the aside scrolls with
+              the page.
             </p>
-            <p id="sidebar-page-panels">
-              For a reading page, give the body <code>layout-column</code>: prose keeps
-              its reading measure while wide exhibits use the remaining room.
-            </p>
-            <pre id="sidebar-page-markup"><code>&lt;main class="layout-sidebar"&gt;
+            <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
-  &lt;div&gt;…&lt;/div&gt;      &lt;!-- body: the work in progress --&gt;
-  &lt;aside&gt;…&lt;/aside&gt;
-&lt;/main&gt;</code></pre>
-            <p id="sidebar-page-examples">
+  &lt;article&gt;…&lt;/article&gt;   &lt;!-- the log --&gt;
+  &lt;aside&gt;
+    &lt;h2&gt;Checks&lt;/h2&gt;
+    &lt;ul data-bound="start"&gt;   &lt;!-- the checklist --&gt;
+      &lt;li id="check-backup"&gt;…&lt;/li&gt;
+      &lt;li id="check-canary"&gt;…&lt;/li&gt;
+    &lt;/ul&gt;
+  &lt;/aside&gt;
+&lt;/main&gt;
+
+&lt;style&gt;
+  main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
+         align-items: start; --lf-measure: var(--lf-col); }
+  main &gt; header { grid-column: 1 / -1; }
+  main &gt; aside ul { --lf-bound: none; }
+  @media screen and (width &gt;= 50rem) {
+    main { grid-template-columns: minmax(0, 1fr) 18rem; }
+    main &gt; aside { position: sticky; top: calc(var(--lf-top) + 1rem);
+                   display: flex; flex-direction: column;
+                   max-block-size: calc(100dvh - var(--lf-top) - 2rem); }
+    main &gt; aside &gt; :not(ul) { flex-shrink: 0; }
+  }
+&lt;/style&gt;</code></pre>
+            <p id="region-in-view-geometry">
+              Without a Layout, Leaf sets no page geometry. The body keeps the browser’s
+              margin, and prose runs the full width of its grid track unless the page
+              sets <code>--lf-measure</code>, as the sample does. The sample’s
+              <code>top</code> adds 1rem to <code>--lf-top</code>, the height of the
+              headers stuck at the window’s top (such as this page’s tab strip), so the
+              aside stops 1rem below them and ends within the window. The checklist
+              alone gives way: it shrinks to the room left and scrolls there. Because it
+              carries <code>data-bound</code> and each row an id, Leaf keeps the
+              reader’s place in it when a revision adds rows above; on a narrow window
+              or on paper it runs its full length with the page.
+            </p>
+            <p id="region-in-view-examples">
               Examples:
               <a href="/examples/live-progress/">Live progress</a>,
               <a href="/examples/triage-board/">Triage board</a>,
@@ -1646,18 +1639,6 @@ flowchart TD
               <a href="/examples/alert-review/">Alert review</a>.
             </p>
           </section>
-          <section id="tiles">
-            <h2>Tiles</h2>
-            <p id="tiles-what">
-              <code>layout-tiles</code> arranges an element's children in equal cells at
-              least 9rem wide, placing as many cells in each row as fit. Cells in the
-              same row have equal heights. A page can set its own columns when it needs
-              a particular grouping, such as four tiles in two rows of two. A row of
-              headline numbers can use a <code>layout-tiles</code> block of native
-              <code>dl</code> elements with labels in <code>dt</code> and values in
-              <code>dd</code>.
-            </p>
-          </section>
           <section id="page-tabs">
             <h2>Tabs and page views</h2>
             <p id="page-tabs-what">
@@ -1685,9 +1666,9 @@ flowchart TD
             <h2>Narrow windows</h2>
             <p id="narrow-what">
               In a narrow window, page regions stack vertically in HTML order. Margin
-              notes move into the reading column, a side column appears above or below
-              its body, and workspace panes expand to fit their content. Tiles can still
-              fit two per row on a 390px phone.
+              notes move into the reading column, a region kept in view moves above or
+              below its body once the page’s grid drops to one column, and workspace
+              panes expand to fit their content.
             </p>
 
             <figure class="fig" id="narrow-figure">
@@ -1695,7 +1676,7 @@ flowchart TD
                 class="lf-drawing"
                 viewBox="0 0 360 190"
                 role="img"
-                aria-label="A sidebar page's regions, numbered in source order, stack into one column on a phone"
+                aria-label="A body and its aside, their regions numbered in source order, stack into one column on a phone"
               >
                 <g id="narrow-desktop">
                   <rect class="frame" x="1" y="20" width="220" height="150" rx="6" />
@@ -1741,8 +1722,8 @@ flowchart TD
                 </g>
               </svg>
               <figcaption id="cap-narrow">
-                <strong>A side column on a phone</strong> The side column stacks under
-                the body, so region 3 follows region 2.
+                <strong>An aside on a phone</strong> The page’s grid drops to one column
+                and stacks the aside under the body, so region 3 follows region 2.
               </figcaption>
             </figure>
           </section></lf-tab

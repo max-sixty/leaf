@@ -199,7 +199,7 @@ dom-read	packages/default/widgets/lf-toc.ts	FollowPosture	3
 dom-read	packages/default/widgets/lf-toc.ts	FollowReading	1
 dom-read	packages/default/widgets/lf-toc.ts	MapFit	4
 dom-read	packages/default/widgets/lf-toc.ts	ScrollToSection	3
-dom-read	packages/default/widgets/lf-toc.ts	Toc	3
+dom-read	packages/default/widgets/lf-toc.ts	Toc	2
 dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
@@ -388,7 +388,7 @@ element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
 element-channel	packages/default/widgets/lf-gloss.ts	Card	1
 element-channel	packages/default/widgets/lf-text-document.ts	Readings	1
 element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
-element-channel	packages/default/widgets/lf-toc.ts	Toc	3
+element-channel	packages/default/widgets/lf-toc.ts	Toc	2
 element-channel	packages/default/widgets/option-face.ts	OptionMark	1
 element-channel	packages/default/widgets/option-face.ts	Reference	1
 element-channel	packages/default/widgets/option-face.ts	StaticMark	1

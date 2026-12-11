@@ -1256,7 +1256,7 @@ WIDE_OBLIGATION_PAGE = leaf_page(
 </lf-options></lf-group></div>
 """,
     head=regions_side_by_side("layout", "2fr 1fr"),
-    layout="sidebar",
+    layout="workspace",
 )
 
 

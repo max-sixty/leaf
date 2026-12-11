@@ -85,7 +85,7 @@
     </style>
   </head>
   <body>
-    <main class="layout-sidebar">
+    <main class="layout-column">
       <header>
         <hgroup>
           <p>pull request review · captured revision</p>
@@ -106,13 +106,9 @@
         </p>
       </header>
 
-      <aside id="pr-rail">
-        <section id="pr-contents-panel">
-          <lf-toc id="pr-contents" max-level="2"></lf-toc>
-        </section>
-      </aside>
+      <lf-toc id="pr-contents" max-level="2"></lf-toc>
 
-      <div id="pr-body">
+      <article id="pr-body">
         <aside class="lf-callout ok" id="pr-verdict">
           <p>
             <strong>Safe to approve with two follow-ups.</strong> Review found four
@@ -632,7 +628,7 @@ index b856171b57..cfa4f0448e 100644
             </li>
           </ol>
         </section>
-      </div>
+      </article>
     </main>
   </body>
 </html>

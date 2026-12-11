@@ -167,9 +167,9 @@ non-inheriting `<length-percentage>` properties and its shell's width in `cqi`, 
 7,152 elements a move at 1,024 sections, and 1,014 with the room registered `*`.
 So the column resolves the lengths in its room in registered `<length>`
 properties (`--lf-room-length`, `browser/layouts.css`) and
-states the room from them, percentage and all, only in `--lf-free-start` and its
-kin, registered `*`. Firefox and WebKit were not checked. Recheck by registering
-`--lf-free-start` `<length-percentage>` again:
+states the room from them, percentage and all, only in `--lf-free`, registered
+`*`. Firefox and WebKit were not checked. Recheck by registering
+`--lf-free` `<length-percentage>` again:
 `test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks` in
 `tests/browser/test_chrome_contracts.py` fails while the gap stands.
 
@@ -695,7 +695,7 @@ Firefox 159.0 restyle it (2026-11-12, a parent's `--len` set from 10px to 30px
 left a child's and an `::after`'s `height: var(--len)` at 10px). On 2026-10-31
 the same engine kept a child's copy of the column's room through a window resize:
 an `available` block sized from it stayed 1392px wide at 1200 and 900px wide
-windows. So the column's room (`--lf-free-start`, `--lf-free-end`,
+windows. So the column's room (`--lf-free`,
 `browser/layouts.css`) inherits, and a box outside the column's flow sets it back
 to zero. Recheck with a page holding that pair of
 rules in `leaf-dev probe --browser webkit`, then with

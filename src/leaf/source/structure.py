@@ -1100,27 +1100,18 @@ def shown_children(parent) -> list:
     ]
 
 
-PAGE_LAYOUTS = frozenset({"column", "sidebar", "workspace"})
+LAYOUTS = frozenset({"column", "workspace"})
 
 
 def layout_names(box) -> list[str]:
-    """The `layout-` names a box carries, without the prefix (`layout-column` is
-    `column`)."""
+    """The Layouts (`column`, `workspace`) a box carries, each its class without the
+    `layout-` prefix."""
     return [
-        token.removeprefix("layout-")
+        name
         for token in box.attrs.get("class", [])
         if token.startswith("layout-")
+        and (name := token.removeprefix("layout-")) in LAYOUTS
     ]
-
-
-def page_layout_names(box) -> list[str]:
-    """The page Layout names (`column`, `sidebar`, `workspace`) a box carries."""
-    return [name for name in layout_names(box) if name in PAGE_LAYOUTS]
-
-
-def has_page_layout(box) -> bool:
-    """Whether `box` carries a page Layout class (`column`, `sidebar`, `workspace`)."""
-    return bool(page_layout_names(box))
 
 
 def is_views_holder(tag: str, registry: Mapping) -> bool:
@@ -1131,34 +1122,32 @@ def is_views_holder(tag: str, registry: Mapping) -> bool:
 
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's shown Layout boxes (matching `browser/runtime/readings/declared-marks.ts`).
-    When `main` carries a page Layout, `main` alone is one;
-    otherwise `main` (for any non-page `layout-` name), its shown children, and each
-    shown Layout child inside a view of a direct `views` holder."""
+    When `main` carries a Layout, `main` alone is one; otherwise each shown child that
+    carries one, and each shown Layout child inside a view of a direct `views` holder."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
-    if has_page_layout(main):
+    if layout_names(main):
         return [main]
-    boxes = [main, *shown_children(main)]
+    boxes = [child for child in shown_children(main) if layout_names(child)]
     boxes += [
         box
         for holder in shown_children(main)
         if is_views_holder(holder.tag, registry)
         for view in shown_children(holder)
         for box in shown_children(view)
-        if has_page_layout(box)
+        if layout_names(box)
     ]
     return boxes
 
 
 def page_layout(document: SourceDocument, registry: Mapping):
-    """The `layout-` names the document's Layout boxes carry (`layout_boxes`),
-    space-separated, or None.
+    """The Layouts the document's Layout boxes carry (`layout_boxes`), space-separated,
+    or None.
 
     The parser reaches those boxes after it has begun painting the body, so delivery
     repeats their names on the root for the Layout's own body rules to read before the
-    first paint. Every name goes across, since a block's own (`layout-tiles`) can stand
-    beside the page's and the body rules read only the page Layouts' names."""
+    first paint."""
     names = []
     for box in layout_boxes(document, registry):
         for name in layout_names(box):

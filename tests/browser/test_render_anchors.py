@@ -202,8 +202,9 @@ def test_a_comment_box_follows_its_passage_and_resume_returns_the_writer(
     source = named_source("triage-board")
     page = open_page(browser, serve(source))
     # Short enough that the page scrolls the box out with its passage: past the
-    # passage's foot, the box leaves with it, its own foot hanging below it.
-    resized(page, 1280, 400)
+    # passage's foot, the box leaves with it, its own foot hanging below it. Narrow
+    # enough that the page stacks its status under the board, so it scrolls that far.
+    resized(page, 780, 400)
     box = page.locator("#triage-lede").bounding_box()
     y = box["y"] + 10
     select(page, (box["x"] + 2, y), (box["x"] + 200, y))

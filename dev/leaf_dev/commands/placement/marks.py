@@ -686,7 +686,7 @@ def report(
         if tiles:
             sections.append(
                 f'<section id="{mark}">\n<h2>{title}</h2>\n'
-                f'<div class="layout-tiles marks{" pairs" if "base" in arms else ""}"'
+                f'<div class="marks{" pairs" if "base" in arms else ""}"'
                 ' data-width="available">\n' + "\n".join(tiles) + "\n</div>\n</section>"
             )
     commits = ", ".join(f"{arm} at {arm_.commit[:9]}" for arm, arm_ in arms.items())
@@ -717,7 +717,12 @@ to <code>CASES</code> in <code>dev/leaf_dev/commands/placement/marks.py</code>.<
 
 STYLE = """<style>
   .marks {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: var(--lf-sp-4);
+  }
+  .marks > * {
+    margin: 0;
   }
   .marks.pairs {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 40rem), 1fr));

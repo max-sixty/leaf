@@ -49,7 +49,7 @@ def test_a_pin_on_one_shape_of_a_drawing_stands_on_that_shape(browser, serve):
         '<div><h1 id="t">Parts</h1><figure id="fig" data-width="wide">'
         '<svg class="lf-drawing" viewBox="0 0 1000 200" role="img">'
         f"<title>Three shapes</title>{shapes}</svg></figure></div>",
-        layout="sidebar",
+        layout=None,
     )
     page = open_page(
         browser, serve(source, events=[_comment_on("left"), _comment_on("right")])
@@ -80,7 +80,7 @@ def test_a_pin_stands_by_its_run_of_text_rather_than_over_it(browser, serve):
         '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>'
         "<lf-new>only change to the run list</lf-new></lf-suggestion>.</p>"
         "<p>The next paragraph starts a new subject.</p></div>",
-        layout="sidebar",
+        layout=None,
     )
     page = open_page(browser, serve(source))
     resized(page, 1440, 900)
@@ -310,7 +310,7 @@ def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, optio
         f'<lf-options id="o">{options}</lf-options></lf-group>'
     )
     page = open_page(
-        browser, serve(leaf_page("a choice", f"<div>{body}</div>", layout="sidebar"))
+        browser, serve(leaf_page("a choice", f"<div>{body}</div>", layout=None))
     )
     page.locator("#o-leave .lf-pick").click()
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="o"]')
@@ -343,7 +343,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
     page = open_page(
         browser,
         serve(
-            leaf_page("keys beside pins", f"<div>{body}</div>", layout="sidebar"),
+            leaf_page("keys beside pins", f"<div>{body}</div>", layout=None),
             events=comments,
         ),
     )
@@ -390,7 +390,7 @@ def test_a_control_an_authored_anchor_name_moves_into_a_pin_s_seat_moves_the_pin
     page = open_page(
         browser,
         serve(
-            leaf_page("a moved anchor", f"<div>{body}</div>", layout="sidebar"),
+            leaf_page("a moved anchor", f"<div>{body}</div>", layout=None),
             events=[_comment_on("t")],
         ),
     )
@@ -496,7 +496,7 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     page = open_page(
         browser,
         serve(
-            leaf_page("a reaction", f"<div>{body}{button}</div>", layout="sidebar"),
+            leaf_page("a reaction", f"<div>{body}{button}</div>", layout=None),
             events=[_comment_on("a"), _comment_on("t")],
             layer_registry={
                 "lf-test-reactor": element_declaration("lf-test-reactor", upgrade=True)
@@ -724,7 +724,7 @@ def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, se
                 "a shadow tree",
                 '<div><lf-test-shadowed id="w" style="display: block; position: relative">'
                 "<p>Words beside the controls its root draws.</p></lf-test-shadowed></div>",
-                layout="sidebar",
+                layout=None,
             ),
             events=[_comment_on("w")],
             layer_registry={
@@ -776,11 +776,12 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     request to wake it, and keeps the reply being written."""
     source = leaf_page(
         "a contents target",
-        '<div><h1 id="t">Pair</h1><div style="display: flex; gap: 24px">'
+        '<div><h1 id="t">Pair</h1>'
+        '<div style="display: flex; gap: 24px; max-inline-size: 48rem">'
         '<div id="pair" style="display: contents">'
         '<p style="flex: 1">The first half.</p><p style="flex: 1">The second half.</p>'
         "</div></div></div>",
-        layout="sidebar",
+        layout=None,
     )
     page = open_page(browser, serve(source, events=[_comment_on("pair")]))
     resized(page, 1440, 900)
@@ -982,7 +983,7 @@ def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, 
         '<lf-options id="channel"><lf-option id="email">Email</lf-option>'
         '<lf-option id="chat">Chat</lf-option></lf-options></lf-group></div></div>',
         head="<style>#slotted-ask { position:relative; height:180px; margin:0; }</style>",
-        layout="sidebar",
+        layout=None,
     )
     page = open_page(browser, serve(source))
     page.evaluate("""async () => {
@@ -1112,7 +1113,7 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
         '<div id="subject" style="position:relative"><section hidden="until-found" style="position:absolute;inset:0">'
         "Hidden text.<div data-cover-probe><p>Hidden words beside the pin.</p></div>"
         "</section><h1>Shown title</h1></div>",
-        layout="sidebar",
+        layout=None,
     )
     page = open_page(
         browser,

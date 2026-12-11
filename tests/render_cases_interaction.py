@@ -5,6 +5,7 @@ from typing import Any
 
 from browser_sources import browser_source
 from interact_support import add_test_widget, append_carried_log_record, append_command
+from model_folds import CELLS
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,
@@ -103,7 +104,7 @@ STACKED_OPTIONS_PAGE = leaf_page(
   <lf-option id="t-gps" label="GPS"><small class="lf-tag">£240</small><small class="lf-tag">a week of battery</small><small class="lf-tag">resellable if the season ends early</small> <strong>GPS</strong>A week of
   battery.</lf-option>
 </lf-options></lf-group>
-<div id="pair" class="layout-tiles">
+<div id="pair" class="cells">
   <section id="cv-cedar"><strong>Cedar</strong>
     <dl class="lf-facts"><dt>Seal</dt><dd>never</dd></dl>
     <p>Weathers silver; no sealant, no schedule.</p></section>
@@ -111,11 +112,11 @@ STACKED_OPTIONS_PAGE = leaf_page(
     <dl class="lf-facts"><dt>Seal</dt><dd>yearly</dd></dl>
     <p>Cheaper up front; seal it every autumn.</p></section>
 </div>
-<div id="terse-pair" class="layout-tiles">
+<div id="terse-pair" class="cells">
   <section id="cv-oiled"><strong>Oiled</strong> Darker, and a spring job.</section>
   <section id="cv-bare"><strong>Bare</strong> Silver by June.</section>
 </div>
-<div id="spread" class="layout-tiles">
+<div id="spread" class="cells">
   <section id="cv-oak"><strong>Oak</strong> Heavy.</section>
   <section id="cv-ash"><strong>Ash</strong> Pale, and it moves in damp, so a board
     laid in March stands proud of the one beside it by June and the fixings work
@@ -125,6 +126,7 @@ STACKED_OPTIONS_PAGE = leaf_page(
   <section id="cv-fir"><strong>Fir</strong> Cheap, and it rots at the ground.</section>
 </div>
 """,
+    head=CELLS,
 )
 # A heading-first obligation in every shape its choice group takes: cards, rows, and a settled
 # collapse. The question belongs to the document region; the group only owns answers.
@@ -377,12 +379,13 @@ REBUILT_INLINE_PAGE = leaf_page(
     "stores",
     """
 <h1 id="h">Session store</h1>
-<div id="cmp-stores" class="layout-tiles">
+<div id="cmp-stores" class="cells">
   <section id="v-service"><lf-suggestion id="sug-store"><lf-old>Redis</lf-old><lf-new>Valkey</lf-new></lf-suggestion
     >, one hop from the app</section>
   <section id="v-cookie">A signed cookie, with nothing to run</section>
 </div>
 """,
+    head=CELLS,
 )
 SWAP_PAGE = leaf_page(
     "swap",

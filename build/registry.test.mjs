@@ -17,7 +17,11 @@
  *   declares. The runtime's readers of those values are typed by the same table
  *   (`AuthoredAllocations`, build/browser/contract-types.mjs);
  * - the phrasing content a suggestion slot's block test spells out is
- *   `$passages.phrasing`, which the runtime reads. */
+ *   `$passages.phrasing`, which the runtime reads;
+ * - the boxes whose marks stand at a control's gap (`element-marks.css`) are the
+ *   presses the runtime's gestures read (`PRESSES`, dom/control-selectors.js), and the
+ *   pane bodies that keep their own size (`elements.css`) are what the runtime reads as
+ *   drawing (`DRAWING_TAGS`, lib/shown-box.js). */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -117,6 +121,51 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
       .map((tag) => tag.trim())
       .filter(Boolean),
     registry.$passages.phrasing,
+  );
+});
+
+// A selector as both runtimes compare it: one quote style, no spaces.
+const selectorKey = (selector) => selector.replaceAll("'", '"').replaceAll(" ", "");
+
+test("the boxes whose marks stand at a control's gap are the runtime's presses", async () => {
+  // The module reads the text box's tags off the input clock the prepaint leaves on the
+  // window (base/inputs.js), so the prepaint runs first, as on a page.
+  Reflect.set(globalThis, "window", { addEventListener() {} });
+  await import(`${root}browser/runtime/base/document-inputs.js`);
+  const { PRESSES } = await import(`${root}browser/runtime/dom/control-selectors.js`);
+  const sheet = await readFile(
+    `${root}browser/styles/components/element-marks.css`,
+    "utf8",
+  );
+  const [, list] =
+    sheet.match(
+      /((?::where\(.*\),?\s*)+)\{\s*--lf-band-gap: var\(--lf-flush-at, var\(--lf-ring-at, var\(--lf-focus-ring-gap\)\)\);/,
+    ) ?? [];
+  assert.ok(list, "element-marks.css no longer lists the boxes at a control's gap");
+  const spelled = [...list.matchAll(/:where\((.*)\)/g)].map(([, member]) => member);
+  assert.deepEqual(
+    spelled.map(selectorKey).sort(),
+    PRESSES.split(",").map(selectorKey).sort(),
+  );
+});
+
+test("the pane bodies that keep their own size are the runtime's drawings", async () => {
+  // Read from the source, since the module measures boxes as it loads.
+  const module = await readFile(`${root}browser/runtime/lib/shown-box.ts`, "utf8");
+  const [, tags] = module.match(/export const DRAWING_TAGS = \[([^\]]*)\]/) ?? [];
+  assert.ok(tags, "lib/shown-box.ts no longer lists DRAWING_TAGS");
+  const sheet = await readFile(`${root}browser/elements.css`, "utf8");
+  const [, spelled] =
+    sheet.match(
+      /\[data-lf-reading-role="pane"\]\)\s*> :is\(([^)]*)\) \{\s*container-type: revert-layer;/,
+    ) ?? [];
+  assert.ok(
+    spelled,
+    "elements.css no longer lists the pane bodies that keep their size",
+  );
+  assert.deepEqual(
+    spelled.split(",").map((tag) => tag.trim()),
+    [...tags.matchAll(/"([^"]+)"/g)].map(([, tag]) => tag),
   );
 });
 

@@ -53,19 +53,6 @@ lf-playground:has(> .lf-playground-split) {
   background: transparent;
 }
 
-lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
-  display: flex;
-  flex-direction: column;
-  --lf-top-start: 0px;
-  padding: 0;
-}
-
-/* The well fills the stage however tall the rail beside it stands, and is never held
- * shorter than what it shows: a held stage scrolls instead. */
-.lf-playground-preview-body > .lf-playground-stage {
-  flex: 1 0 auto;
-}
-
 .lf-playground-controls-region {
   --lf-ground: var(--lf-card);
   border-color: var(--lf-rule);
@@ -514,10 +501,8 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     border-radius: 0 0 var(--lf-r) var(--lf-r);
   }
 
-  &
-    > .lf-playground-preview-region
-    > .lf-playground-preview-body
-    > .lf-playground-stage {
+  & > .lf-playground-preview-region > .lf-playground-stage {
+    --lf-top-start: 0px;
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -526,8 +511,8 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
 
   &:has(> .lf-playground-rail > .lf-playground-choice-head)
     > .lf-playground-preview-region
-    > .lf-playground-preview-body
     > .lf-playground-stage {
+    --lf-top-start: calc(-1 * var(--lf-sp-3));
     padding: var(--lf-sp-3);
   }
 
@@ -567,7 +552,7 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
       grid-template-rows: minmax(min-content, 1fr);
     }
 
-    .lf-playground-preview-body,
+    .lf-playground-preview-region > .lf-playground-stage,
     .lf-playground-controls-region > .lf-playground-asides {
       contain: size;
     }
@@ -706,16 +691,12 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope fieldset) {
     display: grid;
   }
-  :where(:scope fieldset > label:has(> input:is([type="radio"], [type="checkbox"]))) {
-    justify-self: stretch;
-    margin-inline-start: calc(-1 * var(--lf-choice-pad));
-  }
   :where(
     :scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input:is([type="radio"], [type="checkbox"]))
   ) {
+    justify-self: stretch;
     margin-inline-start: calc(-1 * var(--lf-choice-pad));
   }
 }
@@ -847,9 +828,10 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope fieldset > legend:has(> .lf-playground-detail-trigger)) {
     gap: 2px;
   }
-  :where(:scope fieldset > label:has(> input[type="radio"])),
   :where(
-    :scope fieldset > .lf-playground-detail-row > label:has(> input[type="radio"])
+    :scope
+      :is(fieldset, fieldset > .lf-playground-detail-row)
+      > label:has(> input[type="radio"])
   ),
   :where(:scope button[aria-pressed]) {
     position: relative;
@@ -871,9 +853,10 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     white-space: nowrap;
     --lf-ring-at: 0px;
   }
-  :where(:scope fieldset > label:has(> input[type="radio"]))::before,
   :where(
-    :scope fieldset > .lf-playground-detail-row > label:has(> input[type="radio"])
+    :scope
+      :is(fieldset, fieldset > .lf-playground-detail-row)
+      > label:has(> input[type="radio"])
   )::before,
   :where(:scope button[aria-pressed])::before {
     content: "";
@@ -945,16 +928,18 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope button[aria-pressed])::before {
     inset: -1px;
   }
-  :where(:scope fieldset > label[data-lf-control-focus-visible]),
   :where(
-    :scope fieldset > .lf-playground-detail-row > label[data-lf-control-focus-visible]
+    :scope
+      :is(fieldset, fieldset > .lf-playground-detail-row)
+      > label[data-lf-control-focus-visible]
   ),
   :where(:scope button[aria-pressed][data-lf-focus-visible]) {
     z-index: 2;
   }
   :where(
-      :scope fieldset > label:has(> input[type="radio"]),
-      :scope fieldset > .lf-playground-detail-row > label:has(> input[type="radio"])
+      :scope
+        :is(fieldset, fieldset > .lf-playground-detail-row)
+        > label:has(> input[type="radio"])
     )
     > input[type="radio"] {
     position: absolute;
@@ -965,21 +950,17 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     float: none;
     pointer-events: none;
   }
-  :where(:scope fieldset > label:has(> input[type="radio"]:checked)),
   :where(
     :scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"]:checked)
   ),
   :where(:scope button[aria-pressed="true"]) {
     color: var(--lf-accent);
   }
-  :where(:scope fieldset > label:has(> input[type="radio"]:checked))::before,
   :where(
     :scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"]:checked)
   )::before,
   :where(:scope button[aria-pressed="true"])::before {
@@ -1004,19 +985,15 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     background: transparent;
     padding-inline-end: 0;
   }
-  :where(:scope form[method="dialog" i] fieldset > label:has(> input[type="radio"])),
-  :where(form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"])),
   :where(
     :scope
       form[method="dialog" i]
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"])
   ),
   :where(
     form[method="dialog" i]:scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"])
   ),
   :where(:scope form[method="dialog" i] button[aria-pressed]),
@@ -1030,22 +1007,14 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     color: var(--lf-ink-2);
   }
   :where(
-    :scope form[method="dialog" i] fieldset > label:has(> input[type="radio"])
-  )::before,
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"])
-  )::before,
-  :where(
     :scope
       form[method="dialog" i]
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"])
   )::before,
   :where(
     form[method="dialog" i]:scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"])
   )::before,
   :where(:scope form[method="dialog" i] button[aria-pressed])::before,
@@ -1053,22 +1022,14 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     display: none;
   }
   :where(
-    :scope form[method="dialog" i] fieldset > label:has(> input[type="radio"]:checked)
-  ),
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
-  ),
-  :where(
     :scope
       form[method="dialog" i]
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"]:checked)
   ),
   :where(
     form[method="dialog" i]:scope
-      fieldset
-      > .lf-playground-detail-row
+      :is(fieldset, fieldset > .lf-playground-detail-row)
       > label:has(> input[type="radio"]:checked)
   ),
   :where(:scope form[method="dialog" i] button[aria-pressed="true"]),
@@ -1077,23 +1038,17 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     box-shadow: inset 0 -2px 0 var(--lf-ink);
   }
   @media (hover: hover) {
-    :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
     :where(
       :scope
-        fieldset
-        > .lf-playground-detail-row
+        :is(fieldset, fieldset > .lf-playground-detail-row)
         > label:has(> input[type="radio"]:not(:checked))
     ):hover,
     :where(:scope button[aria-pressed="false"]):hover {
       color: var(--lf-ink);
     }
     :where(
-        :scope fieldset > label:has(> input[type="radio"]:not(:checked))
-      ):hover::before,
-    :where(
         :scope
-          fieldset
-          > .lf-playground-detail-row
+          :is(fieldset, fieldset > .lf-playground-detail-row)
           > label:has(> input[type="radio"]:not(:checked))
       ):hover::before,
     :where(:scope button[aria-pressed="false"]):hover::before {
@@ -1165,6 +1120,7 @@ lf-playground-setting {
 .lf-playground-stage {
   --lf-ground: var(--lf-field);
   --lf-block-frame: 1;
+  --lf-top-start: calc(-1 * var(--lf-sp-4));
   display: grid;
   align-content: start;
   min-width: 0;
@@ -1172,6 +1128,12 @@ lf-playground-setting {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
+}
+
+/* Keep bare text nodes in row 1 so page-authored plain-text submit buttons share the
+ * same baseline as `<span>`-wrapped `data-lf-room` buttons (controls.css). */
+[data-lf-playground-action="submit"][data-lf-room]::before {
+  grid-row: 2;
 }
 
 /* The instruction is the task the agent receives, read at the size of the controls

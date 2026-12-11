@@ -405,6 +405,7 @@ type ParsedForm = Readonly<{
   stage: readonly SourceNode[];
   output: SourceElement | null;
   pageSubmit: boolean;
+  submitPlain: boolean;
   pageReset: boolean;
   initialSubmitLabel: string;
   initialInstruction: string;
@@ -453,6 +454,7 @@ function parseFormFromSource(props: Props): ParsedForm {
 
   const controls = new Map<string, SourceElement[]>();
   let submitButton: SourceElement | null = null;
+  let submitPlain = true;
   let resetButton: SourceElement | null = null;
   const slotNames: string[] = [];
 
@@ -474,8 +476,10 @@ function parseFormFromSource(props: Props): ParsedForm {
           }
         } else if (child.tag === "button") {
           const type = (child.attrs.type ?? "").toLowerCase();
-          if (type === "submit" && !submitButton) submitButton = child;
-          else if (type === "reset" && !resetButton) resetButton = child;
+          if (type === "submit" && !submitButton) {
+            submitButton = child;
+            submitPlain = child.children.every((node) => typeof node === "string");
+          } else if (type === "reset" && !resetButton) resetButton = child;
         } else if (child.tag === "output" && Object.hasOwn(child.attrs, "for")) {
           slotNames.push((child.attrs.for ?? "").trim());
         }
@@ -543,6 +547,7 @@ function parseFormFromSource(props: Props): ParsedForm {
     stage,
     output: output ?? null,
     pageSubmit: submitButton !== null,
+    submitPlain,
     pageReset: resetButton !== null,
     initialSubmitLabel: submitWords || attrs["submit-label"] || "Use these settings",
     initialInstruction: output ? sourceText(output).replace(/\s+/g, " ").trim() : "",
@@ -711,8 +716,10 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
 );
 
-const SplitRef = Html.ref("Playground.split", "form");
+const SplitRef = Html.ref("Playground.split", "div");
 const QuotedRef = Html.ref("Playground.quoted", "span");
+
+let nextFormId = 0;
 
 const playgroundOf = (node: Element) => node.closest<HTMLElement>("lf-playground")!;
 
@@ -936,23 +943,29 @@ const isTag =
 const belongsTo = (host: Element, member: Element) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
+const splitOf = (host: HTMLElement) =>
+  host.querySelector(":scope > .lf-playground-split");
+
 const ownFormOf = (host: HTMLElement) =>
-  host.querySelector(":scope > form.lf-playground-split");
+  host.querySelector<HTMLFormElement>(
+    ":scope > .lf-playground-split > form.lf-playground-form",
+  );
 
 function memberOf(host: HTMLElement) {
-  const ownForm = ownFormOf(host);
+  const ownFormId = ownFormOf(host)?.id || null;
   return (control: Element) => {
     const form = control.closest("form");
+    const formAttr = control.getAttribute("form");
     return (
       belongsTo(host, control) &&
-      !control.hasAttribute("form") &&
-      !(form && form !== ownForm && host.contains(form))
+      (formAttr === null || (ownFormId !== null && formAttr === ownFormId)) &&
+      !(form && host.contains(form))
     );
   };
 }
 
 function isGenerated(host: HTMLElement, node: Element) {
-  const box = ownFormOf(host);
+  const box = splitOf(host);
   const boundary = node.closest("[data-lf-gen], [data-lf-authored]");
   return Boolean(
     boundary &&
@@ -1101,16 +1114,6 @@ const Hear = Mount.makeStream(
                 },
                 { signal },
               );
-            host.addEventListener("submit", (event) => event.preventDefault(), {
-              signal,
-            });
-            host.addEventListener(
-              "reset",
-              (event) => {
-                if (event.target === region.closest("form")) event.preventDefault();
-              },
-              { signal },
-            );
             host.addEventListener(
               "click",
               (event) => {
@@ -1289,9 +1292,9 @@ const Show = Mount.makeStream(
     args: {
       interactive: Schema.Boolean,
       choosable: Schema.Boolean,
+      chosen: Schema.Boolean,
       fields: Schema.Array(Field),
-      submitWords: Schema.String,
-      submitRoom: Schema.String,
+      submitRoom: Schema.NullOr(Schema.String),
       values: Configuration,
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
@@ -1304,10 +1307,30 @@ const Show = Mount.makeStream(
       Effect.gen(function* () {
         const host = playgroundOf(node);
         let latest = args;
+        let formId: string | null = null;
         let wiredSubmit: HTMLButtonElement | null = null;
         let wiredReset: HTMLButtonElement | null = null;
-        const face = document.createElement("span");
-        face.setAttribute("data-lf-gen", "1");
+        let authoredSubmit: Node[] | null = null;
+        const undoFace = document.createElement("span");
+        undoFace.setAttribute("data-lf-gen", "1");
+        undoFace.textContent = UNDO_WORDS;
+
+        const setSubmitFace = (button: HTMLButtonElement, chosen: boolean) => {
+          if (chosen && !authoredSubmit) {
+            authoredSubmit = [...button.childNodes];
+            button.replaceChildren(undoFace);
+          } else if (!chosen && authoredSubmit) {
+            button.replaceChildren(...authoredSubmit);
+            authoredSubmit = null;
+          }
+        };
+
+        const restoreSubmit = () => {
+          if (!wiredSubmit) return;
+          setSubmitFace(wiredSubmit, false);
+          keeps(wiredSubmit, "data-lf-room", null);
+          keeps(wiredSubmit, ACTION, null);
+        };
 
         const syncButtons = (next: typeof args) => {
           const { submit, reset } = pageButtons(host);
@@ -1317,11 +1340,9 @@ const Show = Mount.makeStream(
             return;
           }
           if (submit !== wiredSubmit) {
-            if (wiredSubmit) keeps(wiredSubmit, ACTION, null);
+            restoreSubmit();
             wiredSubmit = submit;
             if (submit) {
-              submit.replaceChildren(face);
-              submit.dataset.lfRoom = next.submitRoom;
               if (submit.disabled) submit.disabled = false;
               keeps(submit, ACTION, "submit");
             }
@@ -1332,8 +1353,10 @@ const Show = Mount.makeStream(
             if (reset) keeps(reset, ACTION, "reset");
           }
           if (submit) {
+            if (formId) keeps(submit, "form", formId);
             keeps(submit, "aria-disabled", next.choosable ? null : "true");
-            keepsText(face, next.submitWords);
+            keeps(submit, "data-lf-room", next.submitRoom);
+            setSubmitFace(submit, next.chosen);
           }
         };
 
@@ -1343,8 +1366,9 @@ const Show = Mount.makeStream(
           for (const field of next.fields) {
             const value = next.values[field.name] ?? null;
             const held = controls.get(field.name) ?? [];
-            if (!next.interactive) {
-              for (const control of held) control.toggleAttribute("disabled", true);
+            for (const control of held) {
+              if (formId) keeps(control, "form", formId);
+              if (!next.interactive) control.toggleAttribute("disabled", true);
             }
             if (next.blank.includes(field.name) || same(read(field, held), value))
               continue;
@@ -1379,6 +1403,12 @@ const Show = Mount.makeStream(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
+
+            const ownForm = ownFormOf(host);
+            if (ownForm) {
+              formId = ownForm.id || `lf-playground-form-${++nextFormId}`;
+              keeps(ownForm, "id", formId);
+            }
 
             // Delegated click for page-authored submit/reset buttons (survives lazy child swaps).
             host.addEventListener(
@@ -1435,7 +1465,7 @@ const Show = Mount.makeStream(
             return () => {
               controller.abort();
               stopConnected?.();
-              if (wiredSubmit) keeps(wiredSubmit, ACTION, null);
+              restoreSubmit();
               if (wiredReset) keeps(wiredReset, ACTION, null);
               wiredSubmit = null;
               wiredReset = null;
@@ -1746,6 +1776,11 @@ function drawPlaygroundNode(
       const rest = node.children
         .filter((child) => child !== card)
         .map((child) => drawPlaygroundNode(h, child, ctx));
+      // `<button>` and `<div popover>` cannot stand inside `<label>`: HTML forbids a
+      // second labelable descendant, browsers fold trigger/popover text into the input's
+      // accessible name, and clicks inside the popover activate `<label>` even with
+      // `stopPropagation()`. Wrapping keeps `ⓘ` flush beside `<label>` across grid/flex
+      // parents (`<fieldset>`, `<aside>`, candidate cards).
       if (node.tag === "label") {
         return h.div
           .key(`detail-row:${node.key}`)
@@ -2103,9 +2138,9 @@ export const Playground = Html.component({
     const show = Show({
       interactive,
       choosable,
+      chosen,
       fields,
-      submitWords,
-      submitRoom,
+      submitRoom: parsed.submitPlain ? submitRoom : null,
       values: model.values,
       blank: model.blank,
       instruction,
@@ -2313,15 +2348,11 @@ export const Playground = Html.component({
       )
       .children(
         h.div
-          .class("lf-playground-preview-body")
+          .class("lf-playground-stage")
           .attr("data-lf-scroll", "preview")
+          .attr("data-lf-authored", "")
           .onMount(show)
-          .children(
-            h.div
-              .class("lf-playground-stage")
-              .attr("data-lf-authored", "")
-              .children(stageContent),
-          ),
+          .children(stageContent),
       );
 
     const railHasControls =
@@ -2377,7 +2408,7 @@ export const Playground = Html.component({
       model.instruction,
       model.restoreSampleFocus,
       () =>
-        h.form
+        h.div
           .ref(SplitRef)
           .class("lf-playground-split")
           .attr("data-lf-gen", "1")
@@ -2389,6 +2420,13 @@ export const Playground = Html.component({
           )
           .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
           .children(
+            // Empty hidden sibling form scopes owned radios across playgrounds and keeps
+            // Enter's implicit submission inside the playground without nesting authored
+            // `<form method="dialog">` lenses inside an outer `<form>`.
+            h.form
+              .class("lf-playground-form")
+              .attr("hidden", "")
+              .on("submit", () => undefined, { preventDefault: "always" }),
             h.span.attr("hidden", "").onMount(Details({ detailIds })),
             toolbar
               ? rail

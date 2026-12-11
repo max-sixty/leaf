@@ -15,9 +15,10 @@ document that binds the source to another contract governs from its next write.
 
 A source's revision identifies its encoded value; its run identifies the write,
 including a rerun with the same value. Both survive copying the page directory.
-Nothing retains an earlier value: a reader or anchor naming a revision the source
-no longer holds is reading a replaced value. A document that must keep one value
-binds a source id nothing rewrites.
+Nothing retains an earlier value. A reader or anchor that names a revision the
+source no longer holds read the source before it moved on, and the value at the place
+it names may be unchanged (`events.md`, "Anchors"). A document that must keep one
+value binds a source id nothing rewrites.
 
 A file the page binds (`file_bindings`) is a source too, under its binding's id:
 a `text-document` valued `{key, name, text, revision}`, the binding, the file's label,

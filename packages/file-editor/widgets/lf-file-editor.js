@@ -109,6 +109,7 @@ import {
   ReadFile,
   SaveFile,
   WidgetOutput,
+  asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
@@ -1177,7 +1178,7 @@ function draw(h             , model       , props       ) {
       h.div.class("lf-file-editor-head").children(
         h.span
           .class("lf-file-editor-name")
-          .attr("data-lf-scroll", "")
+          .pipe(asReadingRegion({ name: "" }))
           .attr("data-lf-said", "")
           .children(name),
         h.span

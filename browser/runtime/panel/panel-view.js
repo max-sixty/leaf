@@ -15,7 +15,7 @@
    it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws one native
    search field for every scope. Native comment editors retain their caret, words and undo
    history in an `Adopt` seat. */
-import { ReadingRegions } from "../readings/reading-regions.js";
+import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   settlementView,
   nextUnreadView,
@@ -1076,7 +1076,7 @@ const controlsView = (
     .children(
       h.div
         .class("lf-fp-filters")
-        .attr("data-lf-scroll", "")
+        .pipe(asReadingRegion({ name: "" }))
         .attr("role", "group")
         .attr("aria-label", "Show")
         .children(

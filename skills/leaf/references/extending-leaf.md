@@ -287,7 +287,10 @@ name is unique within the nearest element with an `id`, and
 host. A region that shows one subject of several in turn, as a tree showing one
 checkpoint at a time, names it as `subject`. An authored child the widget scrolls takes
 the region's mark from `drawSource`'s overrides:
-`drawSource(h, child, { attrs: { "data-lf-scroll": "NAME" } })`.
+`drawSource(h, child, { attrs: { "data-lf-scroll": "NAME" } })`. A box that scrolls
+without being a region, as a row of columns or a long line does sideways, applies the
+same with an empty name (`asReadingRegion({ name: "" })`), and Leaf fades each edge it
+holds more beyond.
 
 Offset sticky headers with `top: var(--lf-top)` (stacking via `--top-outer:
 var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),

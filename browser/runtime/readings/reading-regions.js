@@ -17,9 +17,11 @@
    laid out by a package's shadow reader belongs to that reader's region.
 
    A view states a region where it draws the box, with `asReadingRegion`. It draws the
-   box's `data-lf-scroll` (reach's mark with the region's name), so CSS and reach's
-   sweeps find it (dom/reach.js), and mounts `ReadingRegion`, which makes the box a
-   region's body for as long as it stands, under the name its args give.
+   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads, and
+   mounts `ReadingRegion`, which holds the box as a scroll surface whose edges reach
+   paints (dom/reach.js) and makes it a region's body, under the name its args give,
+   each for as long as the box stands. A view states a box that scrolls without being a
+   region the same way, with an empty name.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
    applies the same combinator from a layer of its own. An imperative owner no view
@@ -85,7 +87,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageScroller } from "../dom/scrolling.js";
-import { holdReach, reachReadingScroller } from "../dom/reach.js";
+import { holdReach, reachReadingScroller, reachSurface } from "../dom/reach.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { onCurrentLocation } from "../dom/focus.js";
@@ -658,8 +660,8 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 //   box is a region under an id of this document alone, and keeps that id while it
 //   stands. Each answers for what it scrolls, and only the earlier one's place is found
 //   again in a replacement document.
-// - A box with no name scrolls without being a region: it wears the mark for reach and
-//   CSS alone.
+// - A box with no name scrolls without being a region: reach paints its edges and CSS
+//   reads its mark.
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
 function holdRegion(body         , name        ) {
@@ -677,8 +679,9 @@ function holdRegion(body         , name        ) {
 
 
 
-/** Holds the reading region `asReadingRegion` marks on its box, and announces the
- *  subject the region shows, no subject where the view names none. */
+/** Holds the box `asReadingRegion` marks as a scroll surface and, under a name, as a
+ *  reading region, and announces the subject the region shows, no subject where the
+ *  view names none. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -689,27 +692,32 @@ export const ReadingRegion = Mount.make(
   },
   // Any element: the `ReadingRegions` part puts it on the host-neutral builder, whose
   // node is `unknown`.
-  (node         , _initial, changes) => {
-    const body = node           ;
-    let held                                                               = null;
-    return Stream.runForEach(changes, ({ name, subject }) =>
-      Effect.sync(() => {
-        if (held?.name !== name) {
-          held?.hold?.stop();
-          held = { name, hold: holdRegion(body, name) };
-        }
-        if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
-      }),
-    ).pipe(
-      Effect.ensuring(Effect.sync(() => held?.hold?.stop())),
-      Effect.as(Component.noop),
-    );
-  },
+  (node         , _initial, changes) =>
+    Effect.gen(function* () {
+      const body = node           ;
+      // The box scrolls, named or not, for as long as it stands.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => reachSurface(body)),
+        (letGo) => Effect.sync(letGo),
+      );
+      let held                                                               = null;
+      yield* Stream.runForEach(changes, ({ name, subject }) =>
+        Effect.sync(() => {
+          if (held?.name !== name) {
+            held?.hold?.stop();
+            held = { name, hold: holdRegion(body, name) };
+          }
+          if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(() => held?.hold?.stop())));
+      return Component.noop;
+    }),
 );
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
- *  paints its edges. An empty `name` marks a box that scrolls without being a region.
+ *  paints its edges. An empty `name` marks a box that scrolls without being a region,
+ *  whose edges Leaf paints alone.
  *  `subject` names what the region shows, once the draw that shows it has committed.
  *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of
  *  its own holds its region through `ReadingRegions`. */

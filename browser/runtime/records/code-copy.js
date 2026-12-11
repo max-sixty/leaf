@@ -30,11 +30,14 @@
    inside the block's top-right corner, so whatever shows the block shows it whole, and
    it covers the first line's last words only while it shows. The control takes no
    room, since room made for it would move the page's content (`../../AGENTS.md`,
-   "Nothing Leaf draws moves the page's content"). */
+   "Nothing Leaf draws moves the page's content").
+   The watch that finds the author's blocks also holds the author's scrollers, those
+   blocks and the page's `lf-scroll` boxes, for reach while they stand (dom/reach.js). */
 import { capitalized } from "../lib/words.js";
 import { keeps } from "../lib/keeps.js";
 import { copyControl } from "../transport/copy-control.js";
 import { watchArrivals } from "../dom/arrivals.js";
+import { reachSurface } from "../dom/reach.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import {
@@ -248,17 +251,27 @@ export function watchCodeBlocks() {
     if (block instanceof Element && block.matches(DECLARED))
       prepareDeclaredBlocks([block]);
   });
-  // The author's prose blocks scroll sideways, including in rendered thread messages.
-  // A widget's own blocks scroll as it draws them.
+  // The author's own scrollers, held while they stand (dom/reach.js): a box the page
+  // marks `lf-scroll`, and a prose block the theme scrolls sideways, which takes the
+  // mark a scroll surface wears, including in rendered thread messages. A widget's own
+  // boxes scroll as its view draws them. This finds the boxes of markup no view draws a
+  // mount on: what a page script, a Markdown body or an opaque element writes, and, until
+  // the authored tree holds them as it draws them, the author's elements it draws.
+  const scrollers = new WeakMap                     ();
   watchArrivals(
-    "pre, table:not([role='presentation']), [data-lf-content='data']:not([data-lf-verbatim])",
-    [],
+    ".lf-scroll, pre, table:not([role='presentation']), [data-lf-content='data']:not([data-lf-verbatim])",
+    ["class"],
     {
       arrive: (block) => {
-        if (authorWrote(block))
+        if (scrollers.has(block) || !authorWrote(block)) return;
+        if (!block.classList.contains("lf-scroll"))
           block.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
+        scrollers.set(block, reachSurface(block));
       },
-      leave: () => {},
+      leave: (block) => {
+        scrollers.get(block)?.();
+        scrollers.delete(block);
+      },
     },
   );
   // A block a widget draws is its renderer's notation, not one of the author's code

@@ -24,6 +24,7 @@ import {
   declare,
   defineWidget,
   HoldPresentation,
+  ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
@@ -184,7 +185,6 @@ function installDrawing(
 
   node.style.setProperty("--lf-diagram-height", `${height}px`);
   node.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
-  node.toggleAttribute("data-lf-scroll", true);
 
   // A class or an entity says its members too, so its name is its label.
   const named = type === "class" || type === "er";
@@ -232,10 +232,7 @@ const Paint = Mount.makeStream(
         };
         node.addEventListener("click", onClick);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            node.removeEventListener("click", onClick);
-            node.toggleAttribute("data-lf-scroll", false);
-          }),
+          Effect.sync(() => node.removeEventListener("click", onClick)),
         );
         const [pele] = yield* Effect.promise(() =>
           Promise.all([loadRenderer(), host.ownerDocument.fonts.ready]),
@@ -308,13 +305,19 @@ export const Diagram = Html.component({
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
   },
+  // A drawing too wide for its box scrolls there (defaults.css), so once drawn its box is
+  // a scroll surface whose cut edges fade, held from a part beside the Mount that paints.
   view: (h, model) =>
     contents(h, [
       !model.drawn && HoldPresentation(h, {}),
-      h.div
-        .class("lf-diagram-drawing")
-        .attr("data-lf-gen", "1")
-        .onMount(Paint({ source: sourceOf(h.props.value) })),
+      ReadingRegions(h, {
+        key: "drawing",
+        view: (regions) =>
+          (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
+            .class("lf-diagram-drawing")
+            .attr("data-lf-gen", "1")
+            .onMount(Paint({ source: sourceOf(h.props.value) })),
+      }),
     ]),
 });
 

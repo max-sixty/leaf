@@ -9,6 +9,7 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { Contribute, Navigate } from "/runtime/effect-widget.js";
+import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ReadingsMount,
   ShowWhole,
@@ -107,6 +108,13 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     const s = yield* Scene.make(TextDocument, props);
     s.expectMount(SyncPreviewTabs);
     s.expectMount(Contribute);
+    // Each tab's panel and the listing scroll.
+    for (const box of [
+      Locator.attr("aria-label", "Preview"),
+      Locator.attr("aria-label", "Source"),
+      Locator.className("lf-text-document-listing"),
+    ])
+      s.expectMount(box, ReadingRegion({ name: "" }));
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))

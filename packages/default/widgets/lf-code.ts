@@ -32,6 +32,7 @@ import {
   HoldPresentation,
   Contribute,
   Kept,
+  ReadingRegions,
   type DrawnRow,
   type SourceElement,
   type SourceNode,
@@ -481,30 +482,37 @@ export const Code = Html.component({
       .attr("data-lf-gen", "1")
       .children(
         hold,
-        h.pre
-          .ref(Source)
-          .class("lf-code-source")
-          .attrs({
-            "data-lf-scroll": "",
-            "data-lf-reader-wrap": wrap === null ? undefined : wrap ? "wrap" : "scroll",
-            "data-lf-code-folded": notesShown ? undefined : "",
-            tabindex: "0",
-            "data-lf-carry": "source",
-            "data-lf-copy": "code",
-            style: `--lf-code-digits: ${String(last).length}`,
-          })
-          .prop("lfCopy", () => source)
-          .onMount(ConnectCode({ playhead, instanceKey }))
-          .children(
-            rows.flatMap((row, index) => {
-              const to = row.kind === "elided" ? row.to : row.from;
-              const at = marked(row.from, to);
-              const mark = at ? (markedAny ? "marked" : "first") : null;
-              markedAny ||= at;
-              return drawRow(h, row, index, highlighted(row.from, to), mark, notes);
-            }),
-            foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
-          ),
+        // The listing scrolls its long lines sideways, from a part's layer beside the
+        // mount that connects it.
+        ReadingRegions(h, {
+          key: "source",
+          view: (regions) =>
+            regions
+              .region(h.pre, { name: "" })
+              .ref(Source)
+              .class("lf-code-source")
+              .attrs({
+                "data-lf-reader-wrap":
+                  wrap === null ? undefined : wrap ? "wrap" : "scroll",
+                "data-lf-code-folded": notesShown ? undefined : "",
+                tabindex: "0",
+                "data-lf-carry": "source",
+                "data-lf-copy": "code",
+                style: `--lf-code-digits: ${String(last).length}`,
+              })
+              .prop("lfCopy", () => source)
+              .onMount(ConnectCode({ playhead, instanceKey }))
+              .children(
+                rows.flatMap((row, index) => {
+                  const to = row.kind === "elided" ? row.to : row.from;
+                  const at = marked(row.from, to);
+                  const mark = at ? (markedAny ? "marked" : "first") : null;
+                  markedAny ||= at;
+                  return drawRow(h, row, index, highlighted(row.from, to), mark, notes);
+                }),
+                foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
+              ),
+        }),
         interactive
           ? h.div
               .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))

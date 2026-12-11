@@ -132,6 +132,7 @@ import {
   SourceElementRef,
   SourceNodes,
   WidgetOutput,
+  asReadingRegion,
   widgetProps,
 
 
@@ -2458,7 +2459,7 @@ function fileRows(
       h.code
         .attr("data-code", "")
         .class("lf-text-scroller")
-        .attr("data-lf-scroll", "")
+        .pipe(asReadingRegion({ name: "" }))
         .attr("role", "region")
         .attr("aria-label", path || "diff")
         .children(

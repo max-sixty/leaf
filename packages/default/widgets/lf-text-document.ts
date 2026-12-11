@@ -94,12 +94,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  asReadingRegion,
   Contribute,
   declare,
   defineWidget,
   drawSource,
   HoldPresentation,
   Navigate,
+  ReadingRegions,
   viewsOf,
   widgetProps,
   type DrawnKeys,
@@ -1945,7 +1947,7 @@ export const TextDocument = Html.component({
     const listing = h.div
       .ref(ListingRef)
       .class("lf-text-document-listing lf-ring-frame")
-      .attr("data-lf-scroll", "")
+      .pipe(asReadingRegion({ name: "" }))
       .children(
         // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
         h.pre
@@ -1990,41 +1992,52 @@ export const TextDocument = Html.component({
             .attr("data-lf-view-members", "lf-tab")
             .onMount(SyncPreviewTabs({ id, activeTab }))
             .children(
-              h.div
-                .attrs(offerAttributes("div", "lf-tabstrip"))
-                .attr("role", "tablist")
-                .attr("aria-label", named || undefined)
-                .attr("data-lf-scroll", "")
-                .onMount(Contribute({ keys: previewTabKeys(activeTab, focusedTab) }))
-                .children(
-                  (
-                    [
-                      ["preview", previewId, previewTabId, "Preview"],
-                      ["source", sourceId, sourceTabId, "Source"],
-                    ] as const
-                  ).map(([tab, panelId, tabElId, tabLabel]) => {
-                    const selected = activeTab === tab;
-                    return h.span
-                      .key(tab)
-                      .ref(TabBtnRef.at(tab))
-                      .attrs(selectableAttributes("tab", "lf-tab-btn"))
-                      .attr("id", tabElId)
-                      .attr("aria-selected", selected ? "true" : "false")
-                      .attr("aria-controls", panelId)
-                      .attr("tabindex", selected ? "0" : "-1")
-                      .on("click", TextDocumentMessage.PickedTab({ tab, focus: false }))
-                      .on("focus", TextDocumentMessage.FocusedTab({ tab }))
-                      .children(
-                        h.span
-                          .class("lf-tab-name")
+              // The strip's own mount contributes its keys, so it scrolls from a part's
+              // layer beside it.
+              ReadingRegions(h, {
+                key: "strip",
+                view: (regions) =>
+                  regions
+                    .region(h.div, { name: "" })
+                    .attrs(offerAttributes("div", "lf-tabstrip"))
+                    .attr("role", "tablist")
+                    .attr("aria-label", named || undefined)
+                    .onMount(
+                      Contribute({ keys: previewTabKeys(activeTab, focusedTab) }),
+                    )
+                    .children(
+                      (
+                        [
+                          ["preview", previewId, previewTabId, "Preview"],
+                          ["source", sourceId, sourceTabId, "Source"],
+                        ] as const
+                      ).map(([tab, panelId, tabElId, tabLabel]) => {
+                        const selected = activeTab === tab;
+                        return h.span
+                          .key(tab)
+                          .ref(TabBtnRef.at(tab))
+                          .attrs(selectableAttributes("tab", "lf-tab-btn"))
+                          .attr("id", tabElId)
+                          .attr("aria-selected", selected ? "true" : "false")
+                          .attr("aria-controls", panelId)
+                          .attr("tabindex", selected ? "0" : "-1")
+                          .on(
+                            "click",
+                            TextDocumentMessage.PickedTab({ tab, focus: false }),
+                          )
+                          .on("focus", TextDocumentMessage.FocusedTab({ tab }))
                           .children(
-                            tabLabel,
-                            h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
-                          ),
-                      );
-                  }),
-                  h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
-                ),
+                            h.span
+                              .class("lf-tab-name")
+                              .children(
+                                tabLabel,
+                                h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
+                              ),
+                          );
+                      }),
+                      h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
+                    ),
+              }),
               h
                 .el("lf-tab")
                 .ref(PreviewTab)
@@ -2034,7 +2047,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Preview")
                 .attr("aria-labelledby", previewTabId)
                 .attr("data-lf-view", "")
-                .attr("data-lf-scroll", "")
+                .pipe(asReadingRegion({ name: "" }))
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "0" : "-1")
                 .children(
@@ -2061,7 +2074,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Source")
                 .attr("aria-labelledby", sourceTabId)
                 .attr("data-lf-view", "")
-                .attr("data-lf-scroll", "")
+                .pipe(asReadingRegion({ name: "" }))
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "-1" : "0")
                 .attr(

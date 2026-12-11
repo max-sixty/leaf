@@ -1,15 +1,25 @@
-/* Reach discovers declared scroll surfaces through every nested shadow stage.
-   happy-dom has no layout, so this checks style discovery, not measured overflow. */
+/* Reach reads the scroll surfaces their owners hold, through every nested shadow stage.
+   happy-dom has no layout and delivers no sizes, so each test reads what is held with
+   `reachScrollers`, and this checks style reading, not measured overflow. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { watchArrivalsIn } from "/runtime/dom/arrivals.js";
 import { watchCodeBlocks } from "/runtime/records/code-copy.js";
-import { reachScrollers } from "/runtime/dom/reach.js";
+import { reachScrollers, reachSurface } from "/runtime/dom/reach.js";
 import { registry } from "/runtime/state/registry.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
-test("a sweep reaches a scroll surface in a nested declared shadow stage", () => {
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** Hold every `.lf-scroll` box under `root` as its owner would, until the release.
+ * @param {ParentNode} root */
+const holdScrollers = (root) => {
+  const releases = [...root.querySelectorAll(".lf-scroll")].map(reachSurface);
+  return () => releases.forEach((release) => release());
+};
+
+test("a held surface in a nested declared shadow stage reads no ordinary content", () => {
   const tag = "x-reach-nested-stage";
   registry[tag] = {
     shadow: true,
@@ -33,6 +43,7 @@ test("a sweep reaches a scroll surface in a nested declared shadow stage", () =>
   document.body.append(outer);
   watchArrivalsIn(outerRoot);
   watchArrivalsIn(innerRoot);
+  const release = reachSurface(surface);
   const computedStyle = globalThis.getComputedStyle;
   const inspectedContents = new Set();
   globalThis.getComputedStyle = (node, ...args) => {
@@ -43,7 +54,10 @@ test("a sweep reaches a scroll surface in a nested declared shadow stage", () =>
     reachScrollers(document.body);
     assert.equal(inspectedContents.size, 0, "ordinary content needs no style read");
     assert.equal(surface.getAttribute("data-lf-scrolls"), "");
+    release();
+    assert.equal(surface.hasAttribute("data-lf-scrolls"), false);
   } finally {
+    release();
     globalThis.getComputedStyle = computedStyle;
     outer.remove();
     delete registry[tag];
@@ -51,7 +65,6 @@ test("a sweep reaches a scroll surface in a nested declared shadow stage", () =>
 });
 
 test("late authored and native scroll surfaces enter reach", async () => {
-  reachScrollers(document.body);
   watchCodeBlocks();
   const authored = document.createElement("div");
   authored.className = "lf-scroll";
@@ -63,7 +76,7 @@ test("late authored and native scroll surfaces enter reach", async () => {
     document.body.append(authored, native);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(native.hasAttribute("data-lf-scroll"));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    reachScrollers(document.body);
     assert.equal(authored.getAttribute("data-lf-scrolls"), "");
     assert.equal(native.getAttribute("data-lf-scrolls"), "");
     authored.classList.remove("lf-scroll");
@@ -75,9 +88,8 @@ test("late authored and native scroll surfaces enter reach", async () => {
   }
 });
 
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-// The boxes whose overflow the paint after `widget`'s layout signal reads, once the page
-// `reachScrollers` swept has drawn.
+// The boxes whose overflow the paint after `widget`'s layout signal reads, once the
+// surfaces held have been read as they stand.
 /** @param {Element} widget */
 async function overflowsRead(widget) {
   reachScrollers(document.body);
@@ -119,8 +131,14 @@ test("a widget's layout signal reads as many scrollers on a page of 64 as of 8",
         `<section id="s${k}"><div class="lf-scroll" style="overflow: auto">` +
         `<p>Words ${k}</p></div></section>`,
     ).join("");
-    return (await overflowsRead(/** @type {Element} */ (document.querySelector("#s3"))))
-      .length;
+    const release = holdScrollers(document.body);
+    try {
+      return (
+        await overflowsRead(/** @type {Element} */ (document.querySelector("#s3")))
+      ).length;
+    } finally {
+      release();
+    }
   };
   try {
     const few = await reads(8);
@@ -143,10 +161,12 @@ test("a widget's layout signal reads the scroller it is slotted into", async () 
   host.append(widget);
   document.body.append(host);
   watchArrivalsIn(root);
+  const release = holdScrollers(root);
   try {
     const pane = /** @type {Element} */ (root.querySelector(".lf-scroll"));
     assert.ok((await overflowsRead(widget)).includes(pane));
   } finally {
+    release();
     document.body.replaceChildren();
     delete registry[tag];
   }

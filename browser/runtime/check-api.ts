@@ -174,7 +174,6 @@ export {
   readSampleVisibility,
 } from "./base/frame-visibility.js";
 export { createDocumentPass } from "./base/presentation.js";
-export { reachScrollers } from "./dom/reach.js";
 export { releaseReachStop } from "./dom/focus.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";

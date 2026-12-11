@@ -108,13 +108,16 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     const s = yield* Scene.make(TextDocument, props);
     s.expectMount(SyncPreviewTabs);
     s.expectMount(Contribute);
-    // Each tab's panel and the listing scroll.
-    for (const box of [
-      Locator.attr("aria-label", "Preview"),
-      Locator.attr("aria-label", "Source"),
+    // Each tab's panel scrolls within the document's bound, and the listing scrolls.
+    for (const tab of ["Preview", "Source"])
+      s.expectMount(
+        Locator.attr("aria-label", tab),
+        ReadingRegion({ name: "", bound: "start" }),
+      );
+    s.expectMount(
       Locator.className("lf-text-document-listing"),
-    ])
-      s.expectMount(box, ReadingRegion({ name: "" }));
+      ReadingRegion({ name: "" }),
+    );
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))

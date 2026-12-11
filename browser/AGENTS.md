@@ -325,7 +325,7 @@ reached like the page around it.
 - **A necessary scroller works like part of the document.** It passes scrolling on at
   its edges, except at a bounded task or a modal. Wheel and touch keep moving through
   content, and pan and zoom need a deliberate control. It has visible bounds and visible
-  focus (`reachScrollers` in `runtime/dom/reach.js` paints sticky-header slots and
+  focus (`runtime/dom/reach.js` paints sticky-header slots and
   continuation marks; native keyboard-focusable scrollers under Leaf's Chrome 132 floor
   supply the Tab route, `browser/browser-support.md`). An object taken out of flow for
   inspection restores the selection and the document position on return. Checks: the

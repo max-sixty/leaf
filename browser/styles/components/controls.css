@@ -558,7 +558,7 @@ input[data-lf-voice="leaf"]::placeholder {
 :where([data-lf-scrolls]) {
   position: relative;
 }
-/* The layer's marks for a box that shows less than it holds (reachScrollers, for why the
+/* The layer's marks for a box that shows less than it holds (dom/reach.js, for why the
  * surface owner opts into the shared primitive): across it, and down
  * a reading region (reachReadingScroller). Scrolling is the honest answer when the room
  * ran short, and on a platform drawing overlay scrollbars it is an answer the user is

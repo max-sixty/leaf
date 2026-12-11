@@ -40,11 +40,15 @@ export async function loadWidgetDependencies(scope       ) {
 }
 
 // A widget's component, the `export default` of its module, which loads the first time
-// a seat draws the tag.
+// a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
+// services, which each seat's Layer provides, the document's `AtomRegistry`, and an
+// ancestor widget's shares.
+
+
 const loadWidget = (tag        ) =>
-  Component.lazy(tag, async ()                                   => {
+  Component.lazy(tag, async ()                  => {
     const mod = await import(widgetUrl(tag));
-    const widget = mod?.default                                       ;
+    const widget = mod?.default                      ;
     if (!widget) {
       throw new Error(
         `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,

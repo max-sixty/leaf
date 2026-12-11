@@ -87,8 +87,8 @@ import {
   shownBox,
   shownParts,
   shownWindow,
-  userScrollport,
 } from "../dom/geometry.js";
+import { userScrollport } from "../lib/scroll-range.js";
 import { holds } from "../lib/rect.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { atLayoutPrecision, keeps, layoutPx } from "../lib/keeps.js";

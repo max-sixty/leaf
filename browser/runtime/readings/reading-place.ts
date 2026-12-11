@@ -76,13 +76,13 @@ import {
   seenRect,
   shownBox,
   shownWindow,
-  userScrollport,
   stuckBox,
   drawsText,
   placedBy,
   scrollsBy,
   stickyHolder,
 } from "../dom/geometry.js";
+import { userScrollport } from "../lib/scroll-range.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import { layoutsChanged } from "../state/visual-parts.js";

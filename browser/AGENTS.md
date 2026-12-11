@@ -327,7 +327,8 @@ reached like the page around it.
   content, and pan and zoom need a deliberate control. It has visible bounds and visible
   focus (`runtime/dom/reach.js` paints sticky-header slots and
   continuation marks; native keyboard-focusable scrollers under Leaf's Chrome 132 floor
-  supply the Tab route, `browser/browser-support.md`). An object taken out of flow for
+  supply the Tab route, `browser/browser-support.md`, and a press focuses the innermost
+  one under it, `runtime/dom/focus.js`). An object taken out of flow for
   inspection restores the selection and the document position on return. Checks: the
   reach tests; `/ui-sweep` reviews scroll chaining.
 

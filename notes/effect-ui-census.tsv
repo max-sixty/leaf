@@ -94,7 +94,6 @@ atom-read	browser/runtime/dom/keyboard/control-keys.ts	stepsIn	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	answerCloseRequest	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	dispatchKey	6
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	executeCommand	1
-atom-read	browser/runtime/dom/keyboard/dispatch.ts	invokeCommand	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	invokePress	1
 atom-read	browser/runtime/dom/keyboard/dispatch.ts	pressCommand	2
 atom-read	browser/runtime/dom/keyboard/key-sequence.ts	completeRowKeySteps	2

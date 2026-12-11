@@ -145,6 +145,8 @@ type MatchedCommand = {
   row: Command;
   binding: string | undefined;
   entry: CommandEntry;
+  // What running it does, as its press would.
+  invocation: Invocation;
   // The element the row's scope stands on, or the scope where it stands on none.
   attachment: object;
 };
@@ -534,13 +536,6 @@ function invocationFor(
   return current ? entryInvocation(get, row, binding, current) : null;
 }
 
-function invokeCommand(command: MatchedCommand) {
-  const found = invocationFor(readAtom, command.row, command.binding, command.entry);
-  if (!found) return false;
-  found.run();
-  return true;
-}
-
 // Reference invocation names a command directly, so another row on the same key does not
 // hide it; a nearer claim still does. Resolve Escape claims once through its semantic
 // scope order, then let every row in the outer walk read the same result.
@@ -562,33 +557,32 @@ function unclaimedScopes(get: AtomRead, scopes: readonly Scope[], binding: strin
 const INPUT_PENDING = Symbol("command input pending");
 type Settled = Invocation | typeof INPUT_PENDING;
 // The walk every press resolves by, through `scopes` innermost first, for the keys
-// `keysOf` names on each row, each as the press it is (`key`) and the binding that
-// spells it. A key settles at the first scope where a row runs it, or where one leaves
-// it waiting for its input, so nothing further out takes it; a scope with two rows
-// that run one key has two live meanings for it, which is the author's to fix. A row
-// whose key a nearer scope claims never answers it, and `claimed` hears each such key.
-// The walk ends once `wanted` keys have settled.
-function resolvePresses<K>(
+// `keysOf` names on each row. A key settles at the first scope where a row runs it, or
+// where one leaves it waiting for its input, so nothing further out takes it; a scope
+// with two rows that run one key has two live meanings for it, which is the author's to
+// fix. Each key is yielded as it settles, once its scope has been read whole: a press
+// takes the first, and the command reference reads them all. A row whose key a nearer
+// scope claims never answers it, and `claimed` hears each such key.
+function* pressWinners(
   get: AtomRead,
   scopes: Iterable<Scope>,
-  keysOf: (row: Command) => readonly (readonly [K, string])[],
+  keysOf: (row: Command) => readonly string[],
   {
     recovered = null,
-    wanted = Infinity,
     claimed,
   }: {
     recovered?: Element | null;
-    wanted?: number;
     claimed?: (scope: Scope, row: Command, binding: string) => unknown;
   } = {},
-): Map<K, Settled> {
-  const settled = new Map<K, Settled>();
+): Generator<readonly [string, Settled]> {
+  const settled = new Set<string>();
   const nearer = shadow(get);
   for (const scope of scopes) {
-    const matched = new Map<K, Invocation>();
-    const pending = new Set<K>();
+    const matched = new Map<string, Invocation>();
+    const pending = new Set<string>();
     for (const row of scope.rows)
-      for (const [key, binding] of keysOf(row)) {
+      for (const binding of keysOf(row)) {
+        const key = canonicalBinding(binding);
         if (settled.has(key)) continue;
         if (nearer.takes(binding, row, scope)) {
           claimed?.(scope, row, binding);
@@ -613,28 +607,34 @@ function resolvePresses<K>(
           );
         matched.set(key, invocation);
       }
-    for (const [key, invocation] of matched) settled.set(key, invocation);
-    for (const key of pending) if (!settled.has(key)) settled.set(key, INPUT_PENDING);
-    if (settled.size >= wanted) break;
+    for (const [key, invocation] of matched) {
+      settled.add(key);
+      yield [key, invocation];
+    }
+    for (const key of pending)
+      if (!settled.has(key)) {
+        settled.add(key);
+        yield [key, INPUT_PENDING];
+      }
     nearer.past(scope);
   }
-  return settled;
 }
 function resolveKey(
   get: AtomRead,
   ev: KeyboardEvent,
   all: Stacks = stacks(get),
 ): Invocation | typeof INPUT_PENDING | null {
-  const pressed = resolvePresses(
+  // The press settles at the first key the walk yields; the walk goes no further.
+  const [first] = pressWinners(
     get,
     stackFor(all, answers("Escape", ev) ? "Escape" : null),
-    (row) => {
-      const binding = bindings(get, row).find((each) => answers(each, ev));
-      return binding === undefined ? [] : [[ev, binding] as const];
-    },
-    { recovered: recoveredLabelFocus(ev), wanted: 1 },
+    (row) =>
+      bindings(get, row)
+        .filter((binding) => answers(binding, ev))
+        .slice(0, 1),
+    { recovered: recoveredLabelFocus(ev) },
   );
-  return pressed.get(ev) ?? null;
+  return first?.[1] ?? null;
 }
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
@@ -768,17 +768,18 @@ function* commandDeclarations(
         unclaimedEscape,
         true,
       );
-      for (const entry of commandEntries(get, row, reachable))
-        if (
-          (entry.binding != null || allBindings(get, row).length === 0) &&
-          invocationFor(get, row, entry.binding, entry)
-        )
+      for (const entry of commandEntries(get, row, reachable)) {
+        if (entry.binding == null && allBindings(get, row).length) continue;
+        const invocation = invocationFor(get, row, entry.binding, entry);
+        if (invocation)
           yield {
             row,
             binding: entry.binding,
             entry,
             attachment: attachmentOf(get, scope),
+            invocation,
           };
+      }
     }
     nearer.past(scope);
   }
@@ -896,21 +897,19 @@ export function pressCommand(id: string) {
  *  not at all. */
 export function executeCommand(id: string, attachment?: object) {
   settleKeys();
-  let command: MatchedCommand | null = null;
-  for (const each of commandDeclarations(readAtom))
-    if (each.entry.id === id) {
-      command = each;
-      break;
-    }
-  if (!command || (attachment !== undefined && command.attachment !== attachment))
-    return false;
-  return invokeCommand(command);
+  for (const command of commandDeclarations(readAtom)) {
+    if (command.entry.id !== id) continue;
+    if (attachment !== undefined && command.attachment !== attachment) return false;
+    command.invocation.run();
+    return true;
+  }
+  return false;
 }
 
 /** What each press does from where the user stands, read through `get`, which the
  *  command reference lists. `scopes` holds each scope the user stands in, innermost
  *  first, and for each of its rows what a press of one of its keys does (`lands`), as
- *  `dispatchKey` resolves that press, every key in one walk (`resolvePresses`), Escape in
+ *  `dispatchKey` resolves that press, every key in one walk (`pressWinners`), Escape in
  *  its own order: it runs that row (the invocation), runs another row or none at all
  *  (null), or meets no Leaf command and no nearer scope's claim, so the browser does
  *  what the row says (`"unclaimed"`). `byId` holds, for each command id, the declaration
@@ -921,20 +920,19 @@ export function executeCommand(id: string, attachment?: object) {
 export function pressReading(get: AtomRead) {
   const all = stacks(get);
   const claimed = new Map<Scope, Map<Command, Set<string>>>();
-  const pressed = resolvePresses(
-    get,
-    all.press,
-    (row) =>
-      bindings(get, row).flatMap((binding) =>
-        binding === "Escape" ? [] : [[canonicalBinding(binding), binding] as const],
-      ),
-    {
-      claimed: (scope, row, binding) => {
-        const rows = claimed.get(scope) ?? new Map<Command, Set<string>>();
-        claimed.set(scope, rows);
-        rows.set(row, (rows.get(row) ?? new Set()).add(binding));
+  const pressed = new Map(
+    pressWinners(
+      get,
+      all.press,
+      (row) => bindings(get, row).filter((binding) => binding !== "Escape"),
+      {
+        claimed: (scope, row, binding) => {
+          const rows = claimed.get(scope) ?? new Map<Command, Set<string>>();
+          claimed.set(scope, rows);
+          rows.set(row, (rows.get(row) ?? new Set()).add(binding));
+        },
       },
-    },
+    ),
   );
   const escape = matchNow(get, "Escape", all);
   if (escape) pressed.set("Escape", escape);

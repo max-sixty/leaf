@@ -1632,3 +1632,84 @@ def test_going_back_with_the_image_viewer_open_goes_through(browser, serve):
     page.go_back()
     page.wait_for_url(re.compile(r"#first$"))
     page.wait_for_function("() => window.stepped")
+
+
+# A command that records the address it runs at, on a control the user stands on.
+RECORDING_CONTROL = """async () => {
+  const { setContributedCommands } = await window.__lfCheckApi();
+  const button = document.createElement('button');
+  button.id = 'recording';
+  button.textContent = 'Recording';
+  document.querySelector('main').prepend(button);
+  window.records = [];
+  setContributedCommands(button, { title: 'Recording', rows: [
+    { id: 'test.record', keys: ['F7'], title: 'Record this place',
+      run: () => window.records.push(location.hash) },
+  ] });
+  button.focus();
+}"""
+
+
+def test_a_move_as_the_reference_opens_ends_it(browser, serve):
+    """A page that moves the user as the reference takes focus, as a `focusin` handler
+    pushing a fragment does, moves them away from the place the reference read: it
+    ends, and no pick runs at the new place."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'from-focusin'; }")
+    page.wait_for_url(re.compile(r"#from-focusin$"))
+    page.evaluate(RECORDING_CONTROL)
+    page.evaluate(
+        """() => document.addEventListener('focusin', (event) => {
+          if (!window.pushed && event.target.matches?.('.lf-search-input')) {
+            window.pushed = true;
+            location.hash = 'to-focusin';
+          }
+        }, true)"""
+    )
+    page.keyboard.press("?")
+    page.wait_for_function("() => window.pushed")
+    page.wait_for_url(re.compile(r"#to-focusin$"))
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert page.evaluate("() => window.records") == []
+
+
+def test_words_a_move_interrupts_come_back_whole_with_their_selection(browser, serve):
+    """The words in the reference's search as a move ends it, the last one typed
+    included, come back on the next opening with the selection they had."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(RECORDING_CONTROL)
+    search = page.get_by_role("combobox", name="Search commands")
+    reference = page.locator(".lf-command-reference")
+
+    # The page moves on the very keystroke that completes the word.
+    page.evaluate(
+        """() => document.addEventListener('input', (event) => {
+          if (event.target.value === 'page' && !window.pushed) {
+            window.pushed = true;
+            location.hash = 'typed';
+          }
+        }, true)"""
+    )
+    page.keyboard.press("?")
+    expect(search).to_be_focused()
+    page.keyboard.type("page")
+    expect(reference).to_be_hidden()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "page"})
+    page.locator("#recording").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("page")
+
+    # A selection drawn backwards comes back as it was.
+    search.fill("page map")
+    search.evaluate("input => input.setSelectionRange(1, 4, 'backward')")
+    page.evaluate("() => { location.hash = 'selected'; }")
+    expect(reference).to_be_hidden()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "page map"})
+    page.locator("#recording").focus()
+    page.keyboard.press("?")
+    expect(search).to_have_value("page map")
+    assert search.evaluate(
+        "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
+    ) == [1, 4, "backward"]

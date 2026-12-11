@@ -125,11 +125,15 @@ export function commandSteps(id: string): string[] {
  * is reached by its own binding or not at all, so its door is passed over. A row behind
  * a door is available by what it declares, since its control is drawn only once the
  * door opens. Null where no key would make it, as with the caret in a box, where each
- * is a letter typed. The command reference reads it for a command no key of its own
- * reaches (`doorDestinations`), wherever keys show or not. */
-export function pressNow(get: AtomRead, id: string): string[] | null {
+ * is a letter typed. */
+function pressNow(get: AtomRead, id: string): string[] | null {
   const own = activeCommandBinding(get, [id]);
-  if (own !== null) return [own];
+  return own !== null ? [own] : pressThroughDoors(get, id);
+}
+/** The bindings that make a command's press through a door (`pressNow`), or null: what
+ * the command reference shows for a command no key of its own reaches, wherever keys
+ * show or not. */
+export function pressThroughDoors(get: AtomRead, id: string): string[] | null {
   for (const { door, opened } of doors()) {
     if (opened.at?.(get)) continue;
     const row = opened.rows.find(
@@ -142,10 +146,6 @@ export function pressNow(get: AtomRead, id: string): string[] | null {
   }
   return null;
 }
-/** The commands a door opens a scope holding, by id: the ones `pressNow` may reach
- * through a door. */
-export const doorDestinations = () =>
-  new Set(doors().flatMap(({ opened }) => opened.rows.map((row) => row.id)));
 // Those bindings for a command, or none, as on a page that shows no keys, a
 // touchscreen's.
 const bindingsNow = (get: AtomRead, id: string): readonly string[] =>

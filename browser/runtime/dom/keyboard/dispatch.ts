@@ -98,6 +98,7 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
+  canonicalBinding,
   scopeAvailable,
   routedCommand,
   referencedCommandEntry,
@@ -559,40 +560,81 @@ function unclaimedScopes(get: AtomRead, scopes: readonly Scope[], binding: strin
 // scope, claim, contribution, and native-control check. A press reads with `readAtom`,
 // so it asks each predicate it reaches as the key goes down (bindings.js, `holds`).
 const INPUT_PENDING = Symbol("command input pending");
+type Settled = Invocation | typeof INPUT_PENDING;
+// The walk every press resolves by, through `scopes` innermost first, for the keys
+// `keysOf` names on each row, each as the press it is (`key`) and the binding that
+// spells it. A key settles at the first scope where a row runs it, or where one leaves
+// it waiting for its input, so nothing further out takes it; a scope with two rows
+// that run one key has two live meanings for it, which is the author's to fix. A row
+// whose key a nearer scope claims never answers it, and `claimed` hears each such key.
+// The walk ends once `wanted` keys have settled.
+function resolvePresses<K>(
+  get: AtomRead,
+  scopes: Iterable<Scope>,
+  keysOf: (row: Command) => readonly (readonly [K, string])[],
+  {
+    recovered = null,
+    wanted = Infinity,
+    claimed,
+  }: {
+    recovered?: Element | null;
+    wanted?: number;
+    claimed?: (scope: Scope, row: Command, binding: string) => unknown;
+  } = {},
+): Map<K, Settled> {
+  const settled = new Map<K, Settled>();
+  const nearer = shadow(get);
+  for (const scope of scopes) {
+    const matched = new Map<K, Invocation>();
+    const pending = new Set<K>();
+    for (const row of scope.rows)
+      for (const [key, binding] of keysOf(row)) {
+        if (settled.has(key)) continue;
+        if (nearer.takes(binding, row, scope)) {
+          claimed?.(scope, row, binding);
+          continue;
+        }
+        // Match the key before reading availability: its predicate may fold the whole
+        // event log. A sibling route cannot make this contribution ready or live.
+        const entries = commandEntries(get, row, [binding], {
+          includeUnavailable: true,
+        });
+        if (entries.some(({ route }) => !commandReady(get, row, route)))
+          pending.add(key);
+        const entry = commandEntries(get, row, [binding])[0];
+        const invocation =
+          entry && entryInvocation(get, row, binding, entry, recovered);
+        if (!invocation) continue;
+        const prior = matched.get(key);
+        if (prior)
+          throw new Error(
+            `leaf: ${scope.title ?? "a scope"} has two live meanings for ${binding}: ` +
+              `${titleOf(get, prior.row)}; ${titleOf(get, row)}`,
+          );
+        matched.set(key, invocation);
+      }
+    for (const [key, invocation] of matched) settled.set(key, invocation);
+    for (const key of pending) if (!settled.has(key)) settled.set(key, INPUT_PENDING);
+    if (settled.size >= wanted) break;
+    nearer.past(scope);
+  }
+  return settled;
+}
 function resolveKey(
   get: AtomRead,
   ev: KeyboardEvent,
   all: Stacks = stacks(get),
 ): Invocation | typeof INPUT_PENDING | null {
-  const recovered = recoveredLabelFocus(ev);
-  const nearer = shadow(get);
-  for (const scope of stackFor(all, answers("Escape", ev) ? "Escape" : null)) {
-    let matched = null;
-    let pending = false;
-    for (const row of scope.rows) {
-      // Match the key before reading availability: its predicate may fold the whole
-      // event log. A sibling route cannot make this contribution ready or live.
-      const binding = bindings(get, row).find((b) => answers(b, ev));
-      if (!binding || nearer.takes(binding, row, scope)) continue;
-      const entries = commandEntries(get, row, [binding], {
-        includeUnavailable: true,
-      });
-      pending ||= entries.some(({ route }) => !commandReady(get, row, route));
-      const entry = commandEntries(get, row, [binding])[0];
-      const invocation = entry && entryInvocation(get, row, binding, entry, recovered);
-      if (!invocation) continue;
-      if (matched)
-        throw new Error(
-          `leaf: ${scope.title ?? "a scope"} has two live meanings for ${binding}: ` +
-            `${titleOf(get, matched.row)}; ${titleOf(get, row)}`,
-        );
-      matched = invocation;
-    }
-    if (matched) return matched;
-    if (pending) return INPUT_PENDING;
-    nearer.past(scope);
-  }
-  return null;
+  const pressed = resolvePresses(
+    get,
+    stackFor(all, answers("Escape", ev) ? "Escape" : null),
+    (row) => {
+      const binding = bindings(get, row).find((each) => answers(each, ev));
+      return binding === undefined ? [] : [[ev, binding] as const];
+    },
+    { recovered: recoveredLabelFocus(ev), wanted: 1 },
+  );
+  return pressed.get(ev) ?? null;
 }
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
@@ -706,11 +748,14 @@ const reachableBindings = (
         ? unclaimedEscape.has(scopeIdentity(scope))
         : !nearer.takes(binding, row, scope),
   );
-// The command the reference runs for each id from where the user stands
-// (`executeCommand`): the first declaration in the stack's order whose entry for the id
-// a key or its id reaches, with the place it is attached to.
-function commandsById(get: AtomRead, all: Stacks = stacks(get)) {
-  const found = new Map<string, MatchedCommand>();
+// The commands the reference runs from where the user stands, in the stack's order:
+// each declaration whose entry a key or its id reaches, with the place it is attached
+// to. The first for an id is the one `executeCommand` runs, so a pick reads as far as
+// that and the reference's catalog reads them all (`pressReading`).
+function* commandDeclarations(
+  get: AtomRead,
+  all: Stacks = stacks(get),
+): Generator<MatchedCommand> {
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get);
   for (const scope of all.press) {
@@ -725,20 +770,18 @@ function commandsById(get: AtomRead, all: Stacks = stacks(get)) {
       );
       for (const entry of commandEntries(get, row, reachable))
         if (
-          !found.has(entry.id) &&
           (entry.binding != null || allBindings(get, row).length === 0) &&
           invocationFor(get, row, entry.binding, entry)
         )
-          found.set(entry.id, {
+          yield {
             row,
             binding: entry.binding,
             entry,
             attachment: attachmentOf(get, scope),
-          });
+          };
     }
     nearer.past(scope);
   }
-  return found;
 }
 const attachmentOf = (get: AtomRead, scope: Scope): object =>
   scopeRoot(get, scope) ?? scopeIdentity(scope);
@@ -853,7 +896,12 @@ export function pressCommand(id: string) {
  *  not at all. */
 export function executeCommand(id: string, attachment?: object) {
   settleKeys();
-  const command = commandsById(readAtom).get(id);
+  let command: MatchedCommand | null = null;
+  for (const each of commandDeclarations(readAtom))
+    if (each.entry.id === id) {
+      command = each;
+      break;
+    }
   if (!command || (attachment !== undefined && command.attachment !== attachment))
     return false;
   return invokeCommand(command);
@@ -862,60 +910,66 @@ export function executeCommand(id: string, attachment?: object) {
 /** What each press does from where the user stands, read through `get`, which the
  *  command reference lists. `scopes` holds each scope the user stands in, innermost
  *  first, and for each of its rows what a press of one of its keys does (`lands`), as
- *  `dispatchKey` resolves that press (`matchNow`), Escape in its own order: it runs that
- *  row (the invocation), runs another row or none at all (null), or meets no Leaf
- *  command and no nearer scope's claim, so the browser does what the row says
- *  (`"unclaimed"`). `byId` holds, for each command id, the declaration `executeCommand`
- *  runs for it here, with the place that declaration is attached to (`attachment`: the
- *  element its scope stands on, or the scope where it stands on none), which a pick
- *  hands back to run on that place alone, and `presses` each key whose press runs a
- *  command, by the command's id. */
+ *  `dispatchKey` resolves that press, every key in one walk (`resolvePresses`), Escape in
+ *  its own order: it runs that row (the invocation), runs another row or none at all
+ *  (null), or meets no Leaf command and no nearer scope's claim, so the browser does
+ *  what the row says (`"unclaimed"`). `byId` holds, for each command id, the declaration
+ *  `executeCommand` runs for it here, with the place that declaration is attached to
+ *  (`attachment`: the element its scope stands on, or the scope where it stands on
+ *  none), which a pick hands back to run on that place alone, and `presses` each key
+ *  whose press runs a command, by the command's id. */
 export function pressReading(get: AtomRead) {
   const all = stacks(get);
-  // Each key's press, resolved once: its invocation, null where a scope it reaches
-  // leaves it pending, or undefined where it reaches no Leaf command.
-  const winners = new Map<string, Invocation | null | undefined>();
-  const press = (binding: string) => {
-    if (!winners.has(binding)) {
-      const matched = matchNow(get, binding, all);
-      winners.set(binding, matched === INPUT_PENDING ? null : (matched ?? undefined));
-    }
-    return winners.get(binding);
-  };
+  const claimed = new Map<Scope, Map<Command, Set<string>>>();
+  const pressed = resolvePresses(
+    get,
+    all.press,
+    (row) =>
+      bindings(get, row).flatMap((binding) =>
+        binding === "Escape" ? [] : [[canonicalBinding(binding), binding] as const],
+      ),
+    {
+      claimed: (scope, row, binding) => {
+        const rows = claimed.get(scope) ?? new Map<Command, Set<string>>();
+        claimed.set(scope, rows);
+        rows.set(row, (rows.get(row) ?? new Set()).add(binding));
+      },
+    },
+  );
+  const escape = matchNow(get, "Escape", all);
+  if (escape) pressed.set("Escape", escape);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
-  const nearer = shadow(get);
-  const scopes = [...all.press].map((scope) => {
-    const rows = scope.rows.map((row) => {
-      const pressed = bindings(get, row);
-      for (const binding of pressed) press(binding);
-      // The keys of this row a nearer scope claims, or, for Escape, takes first.
-      const taken = new Set(
-        pressed.filter((binding) =>
-          binding === "Escape"
-            ? !unclaimedEscape.has(scopeIdentity(scope))
-            : nearer.takes(binding, row, scope),
-        ),
-      );
+  const scopes = [...all.press].map((scope) => ({
+    scope,
+    rows: scope.rows.map((row) => {
       // A key of the row's own whose command stands unavailable here does nothing.
       const lands = (binding: string) => {
-        const won = press(binding);
+        const won = pressed.get(
+          binding === "Escape" ? binding : canonicalBinding(binding),
+        );
+        if (won === INPUT_PENDING) return null;
         if (won) return won.declaredRow === row ? won : null;
-        if (won === null || taken.has(binding)) return null;
+        const taken =
+          binding === "Escape"
+            ? !unclaimedEscape.has(scopeIdentity(scope))
+            : claimed.get(scope)?.get(row)?.has(binding);
+        if (taken) return null;
         return commandEntries(get, row, [binding]).length
           ? ("unclaimed" as const)
           : null;
       };
       return { row, lands };
-    });
-    nearer.past(scope);
-    return { scope, rows };
-  });
+    }),
+  }));
   const presses = new Map<string, { binding: string; runs: Invocation }[]>();
-  for (const [binding, runs] of winners) {
-    if (!runs) continue;
+  for (const [binding, runs] of pressed) {
+    if (runs === INPUT_PENDING) continue;
     const group = presses.get(runs.id);
     if (group) group.push({ binding, runs });
     else presses.set(runs.id, [{ binding, runs }]);
   }
-  return { scopes, byId: commandsById(get, all), presses };
+  const byId = new Map<string, MatchedCommand>();
+  for (const each of commandDeclarations(get, all))
+    if (!byId.has(each.entry.id)) byId.set(each.entry.id, each);
+  return { scopes, byId, presses };
 }

@@ -123,7 +123,7 @@ import { DeclareKeys, settleKeys, type DrawnScope } from "../../dom/keyboard/sco
 import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { executeCommand, pressReading } from "../../dom/keyboard/dispatch.js";
-import { doorDestinations, pressNow } from "../../dom/keyboard/control-keys.js";
+import { pressThroughDoors } from "../../dom/keyboard/control-keys.js";
 import { returnPlace } from "../../records/history.js";
 import type { WorkingPlace } from "../../base/held-place.js";
 import { ReadingRegions } from "../../readings/reading-regions.js";
@@ -253,7 +253,6 @@ type Candidate = {
 // its first listed row does, and a way out reads after the interaction it exits.
 function captureCatalog(get: AtomRead, quick: boolean) {
   const reading = pressReading(get);
-  const destinations = doorDestinations();
   const candidates: Candidate[] = [];
   for (const { scope, rows } of reading.scopes) {
     // The boundary a native layer stands at holds only `?` itself.
@@ -306,10 +305,7 @@ function captureCatalog(get: AtomRead, quick: boolean) {
           whole: keys.length === own.length,
           others,
           keyless: !declared.length,
-          door:
-            declared.length || !destinations.has(row.id)
-              ? []
-              : (pressNow(get, row.id) ?? []),
+          door: declared.length ? [] : (pressThroughDoors(get, row.id) ?? []),
           actionable,
         });
       }

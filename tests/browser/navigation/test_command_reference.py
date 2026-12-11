@@ -1243,7 +1243,8 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 
 def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
     """Opening the reference asks each command for its keys and whether it is available
-    a number of times that doesn't grow with how many commands stand beside it."""
+    a number of times that doesn't grow with how many commands, each with a key of its
+    own, stand beside it."""
     page = open_page(browser, serve(NOTED_PAGE))
     reference = page.locator(".lf-command-reference")
 
@@ -1256,10 +1257,16 @@ def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
               box.textContent = 'Counted';
               document.querySelector('main').prepend(box);
               window.asked = 0;
+              const letters = [...'abcdefghijklmnopqrstuvwxyz'];
+              const keys = [
+                ...['Alt', 'Mod+Alt', 'Alt+Shift', 'Mod+Alt+Shift'].flatMap((mods) =>
+                  letters.map((letter) => `${mods}+${letter}`)),
+                ...[...'0123456789'].flatMap((digit) => [`Alt+${digit}`, `Mod+Alt+${digit}`]),
+              ];
               setContributedCommands(box, { title: 'Counted', rows: Array.from(
                 { length: n }, (_, k) => ({
                   id: `test.counted${n}.c${k}`, title: `Counted ${k}`,
-                  keys: () => { window.asked += 1; return []; },
+                  keys: () => { window.asked += 1; return [keys[k]]; },
                   when: () => { window.asked += 1; return true; },
                   run: () => {},
                 })) });

@@ -68,10 +68,11 @@ function text(node) {
   return null;
 }
 
-// The `keydown` listeners: every `addEventListener` call, and every Effect UI view's
-// `.on(…)` handler, whose event type is the literal "keydown", or the variable of an
-// enclosing `for (… of [...])` whose array lists "keydown"
-// (tests/*/test_interact_layer.py).
+// The `keydown` listeners written as an `addEventListener` call or an `.on(…)`
+// handler whose event type is the literal "keydown", or the variable of an enclosing
+// `for (… of [...])` whose array lists "keydown" (tests/*/test_interact_layer.py). A
+// listener added through a helper, or a subscription to document events, is not among
+// them.
 function keydown() {
   const found = [];
   for (const file of files)

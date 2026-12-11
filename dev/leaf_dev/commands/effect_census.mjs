@@ -63,7 +63,6 @@ const STAGES = new Set([
   "presentDocument",
   "presentDocumentReaders",
   "attachApplicationPresentation",
-  "attachWidgetPresentation",
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?$/;
 // The document runtime's atom registry, as a callee or receiver reads after imports.

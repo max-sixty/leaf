@@ -387,9 +387,10 @@ draw-wait	browser/runtime/features/version.ts	showComparison	1
 draw-wait	browser/runtime/host/data.ts	notifyDataSubscribers	1
 draw-wait	browser/runtime/host/since-seen.ts	createSinceSeen	1
 draw-wait	browser/runtime/host/state-application.ts	createStateApplication	2
-draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	5
+draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	1
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	handlePendingTask	2
+draw-wait	browser/runtime/host/widget-seat.ts	makeSeatLayer	2
 draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
@@ -878,8 +879,9 @@ setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
 stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2
 stage	browser/runtime/application.ts	createApplication	2
 stage	browser/runtime/features/version.ts	createVersionController	2
-stage	browser/runtime/host/widget-seat.ts	SeatHostMount	3
+stage	browser/runtime/host/widget-seat.ts	SeatHostMount	1
 stage	browser/runtime/host/widget-seat.ts	handlePendingTask	2
+stage	browser/runtime/host/widget-seat.ts	makeSeatLayer	1
 stage	browser/runtime/readings/passages.ts	hear	1
 stage	browser/runtime/readings/passages.ts	watchPassageRoot	1
 stage	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1

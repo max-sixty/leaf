@@ -1569,6 +1569,39 @@ test("a module whose load failed once is reported once for each widget of its ta
   }
 });
 
+test("a module that fails to load again as it failed before is told once for each widget of its tag", async () => {
+  // A browser rejects each import of a module whose fetch failed with a new error that
+  // reads like the first; here each load evaluates a source of its own that throws one.
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  /** @type {Record<string, unknown[]>} */
+  const errors = { first: [], second: [] };
+  const mountOne = (/** @type {"first" | "second"} */ id) =>
+    mountMarkup(`<${tag} id="${tag}-${id}"></${tag}>`, {
+      onError: (/** @type {Event} */ event) => {
+        errors[id].push(/** @type {ErrorEvent} */ (event).error);
+        event.stopPropagation();
+      },
+    });
+  const first = mountOne("first");
+  /** @type {ReturnType<typeof mountMarkup> | null} */
+  let second = null;
+  try {
+    await whenApplicationPresented();
+    registerWidget(tag, '// loaded again\nthrow new Error("module failed to load");');
+    second = mountOne("second");
+    await whenApplicationPresented();
+    assert.equal(errors.second.length, 1);
+    assert.notEqual(errors.second[0], errors.first[0]);
+    assert.equal(errors.first.length, 1);
+  } finally {
+    second?.close();
+    first.close();
+  }
+});
+
 // A widget that holds the page's presentation and sets a mark Leaf refuses on `<tag>`
 // while its value is "bad".
 const Marked = Html.component({

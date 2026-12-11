@@ -857,14 +857,16 @@ const failureStanding = (
   failureIn(reports) ??
   (hostError === null ? null : { attempt: -1, reason: hostError });
 
-// The seat tells the page of each value a try of the widget throws once while a failure
-// stands: a reading that leaves a failure as it was tells nothing, nor does a module
-// whose cached failure another seat's mount shows again, and each try that fails is
-// told, whatever it threw. A failure that goes and comes back is told again.
+// The seat tells the page of each failure of a try of the widget once while a failure
+// stands, where a thrown value that `Equal` finds alike to the one told is the same
+// failure: a reading that leaves a failure as it was tells nothing, nor does a module
+// whose failed load another seat's mount shows again, though a browser rejects that
+// load anew, and each try that fails is told, whatever it threw. A failure that goes
+// and comes back is told again.
 const toldBefore = (told: Failure | null, failure: Failure) =>
   told !== null &&
   told.attempt === failure.attempt &&
-  Object.is(told.reason, failure.reason);
+  Equal.equals(told.reason, failure.reason);
 
 // The `<tag>` `SeatRoot` draws, which its own Commands act on.
 const SeatElement = Renderer.ref<HTMLElement>("leaf/Seat.element");
@@ -1263,17 +1265,18 @@ const SeatFailure = Html.component({
     reason: Schema.Any,
     children: SourceNodes,
   }),
-  model: FailureRef,
+  model: Schema.Null,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      report: (model) => ({ failed: model }),
+      report: (_model, props) => ({
+        failed: { attempt: props.attempt, reason: props.reason },
+      }),
     },
   },
 }).make({
-  init: ({ props }) =>
-    Equal.byReferenceUnsafe({ attempt: props.attempt, reason: props.reason }),
+  init: () => null,
   update: {},
   view: (h) =>
     contents(h, [

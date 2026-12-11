@@ -1,12 +1,6 @@
 /* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
-import {
-  Command as UiCommand,
-  Equivalence,
-  Html,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 const OutputReported = UiSchema.TaggedEnum({
@@ -57,14 +51,11 @@ export const DrawingScope = Html.component({
 });
 
 /** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
- *  attempt) and what the widget's code or module threw, untouched. Each failure view
- *  makes a record of its own, which compares by reference: Effect's `Equal` finds two
- *  `Error`s with the same message equal, so the seat would otherwise not hear a new view
- *  whose failure reads like the one before it. */
+ *  attempt) and what the widget's code or module threw. */
 export const FailureRef = Schema.Struct({
   attempt: Schema.Number,
   reason: Schema.Unknown,
-}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+});
 
 
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat

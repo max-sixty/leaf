@@ -990,11 +990,15 @@ const SeatHostMount = Mount.makeStream(
 
         // A `pending-task` holds the seat's region and the page's rendering until it
         // settles. One that fails fails the widget, unless a newer reading has come
-        // since it began, and once the element has gone it is nobody's to report.
+        // since it began, and once the element has gone it is nobody's to report. The
+        // reading a task begins on is the one the seat holds as it starts, which the
+        // args this Mount last heard may not carry yet: a widget's own Mount starts a
+        // task in the commit that draws a new reading, before `changes` delivers it.
+        const reading = () => documentRuntime.registry.get(latestAtom);
         const holdPendingTask = (complete                      ) => {
           if (disposed || tasks.has(complete)) return;
           tasks.set(complete, seatHost.claim({ ticket: true, render: true }));
-          const startedExt = currentExt;
+          const startedExt = reading();
           // A task that lands after a page script took the element away gave
           // nothing to the page, as the claim's own release tells.
           const settle = () => {
@@ -1003,7 +1007,7 @@ const SeatHostMount = Mount.makeStream(
           };
           Promise.resolve(complete).then(settle, (reason         ) => {
             if (!disposed) {
-              if (startedExt === currentExt)
+              if (startedExt === reading())
                 emit(SeatMsg.SoftFailed(failureDetails(activeHost, reason)));
               reportPresentationError(reason, activeHost.ownerDocument);
             }
@@ -1020,7 +1024,7 @@ const SeatHostMount = Mount.makeStream(
                 return afterDraw(() => {});
               },
               externalChanged: () => {
-                const next = documentRuntime.registry.get(latestAtom);
+                const next = reading();
                 return next !== currentExt && !next.waitingData && !next.inputFailed;
               },
               isRendered: () => currentStatus === "rendered",

@@ -4802,6 +4802,79 @@ test("Seat shows soft failures from PendingTaskEvent rejections and drawn projec
   }
 });
 
+// A widget that starts a task the page waits for (`pending-task`) as it draws "slow",
+// which the test settles.
+/** @type {PromiseWithResolvers<void>} */
+let slowTask = Promise.withResolvers();
+const SlowTask = Html.component({
+  name: "SlowTask",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.output
+      .key(h.props.value ?? "")
+      .children(h.props.value ?? "")
+      .onMount(
+        Mount.make("StartTask", { args: { slow: Schema.Boolean } }, (el, { slow }) =>
+          Effect.sync(() => {
+            if (slow) el.dispatchEvent(new PendingTaskEvent(slowTask.promise));
+            return Component.noop;
+          }),
+        )({ slow: h.props.value === "slow" }),
+      ),
+});
+
+test("a widget's task that fails after a newer reading drew it leaves that drawing standing, and one that fails on the reading it began on fails the widget", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
+    decl: {
+      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+    },
+  });
+  const src = `slow-task-${tags}`;
+  const page = documentRuntime;
+  /** @type {unknown[]} */
+  const defects = [];
+  const reportDefect = page.reportDefect;
+  page.reportDefect = (reason) => void defects.push(reason);
+  slowTask = Promise.withResolvers();
+  await pushData({ [src]: "slow" });
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
+  const el = () => mountedTree.host.querySelector(tag);
+  try {
+    await settled();
+    // A newer reading draws while the task runs, and the task then fails.
+    void pushData({ [src]: "ok" });
+    await settled();
+    slowTask.reject(new Error("task failed late"));
+    await settled();
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
+    assert.equal(el()?.querySelector(".lf-error"), null);
+    assert.equal(el()?.querySelector("output")?.textContent, "ok");
+    assert.equal(defects.length, 1);
+
+    // A task that fails on the reading it began on fails the widget.
+    slowTask = Promise.withResolvers();
+    void pushData({ [src]: "slow" });
+    await settled();
+    slowTask.reject(new Error("task failed on time"));
+    await settled();
+    await settled();
+    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el()?.querySelector(".lf-error")?.textContent ?? "",
+      /task failed on time/,
+    );
+  } finally {
+    page.reportDefect = reportDefect;
+    mountedTree.close();
+  }
+});
+
 test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
   const Held = Html.component({
     name: "HeldReuse",

@@ -60,6 +60,51 @@ OPTIONAL_END = {
 }
 # HTML's ASCII whitespace: an id may hold none of it.
 ASCII_WHITESPACE = frozenset("\t\n\f\r ")
+# The attributes HTML lets any element carry (the HTML standard's "Global attributes"):
+# its own list, DOM's `class`, `id` and `slot`, ARIA's `role` and `aria-*`, custom data
+# attributes, and the event handler content attributes, each `on` and an event's name.
+# One pattern, which the static check compiles (`markup_checks/instances.py`) and the
+# render check compiles in the browser (`undeclaredAttrs`), each with its own exceptions.
+GLOBAL_ATTRIBUTES = "|".join(
+    (
+        "accesskey",
+        "autocapitalize",
+        "autocorrect",
+        "autofocus",
+        "class",
+        "contenteditable",
+        "customelementregistry",
+        "dir",
+        "draggable",
+        "enterkeyhint",
+        "headingoffset",
+        "headingreset",
+        "hidden",
+        "id",
+        "inert",
+        "inputmode",
+        "is",
+        "itemid",
+        "itemprop",
+        "itemref",
+        "itemscope",
+        "itemtype",
+        "lang",
+        "nonce",
+        "popover",
+        "role",
+        "slot",
+        "spellcheck",
+        "style",
+        "tabindex",
+        "title",
+        "translate",
+        "writingsuggestions",
+        "aria-[a-z]+",
+        "data-.+",
+        "on[a-z]+",
+    )
+)
 
 # Blocks a user predictably points at whole rather than quoting: a run of code,
 # a table, a figure, an aside set off from the prose, and a picture, which holds no

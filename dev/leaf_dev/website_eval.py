@@ -22,6 +22,7 @@ from pathlib import Path
 from leaf_dev import ROOT
 from leaf_dev.arms import arm_python, environment
 from leaf_dev.eval_cases import definition
+from leaf_dev.page_fixtures import copy_page_logs
 from leaf_dev.sandbox import (
     child_home,
     child_state,
@@ -213,11 +214,10 @@ def run_hosted() -> None:
             break
     finally:
         agent.close()
-        (work / "events.jsonl").write_text((page / "events.jsonl").read_text())
+        copy_page_logs(page, work)
     records = [
         record for record in read_interactions(page) if record.get("eventId") in inputs
     ]
-    (work / "observations.jsonl").write_text((page / "observations.jsonl").read_text())
     ended = {
         record["turnId"]: record["completed"]
         for record in records

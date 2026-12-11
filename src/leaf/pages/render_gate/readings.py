@@ -28,7 +28,7 @@ from leaf.source.render_checks import (
     rendered,
     wait_for_probe,
 )
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import GLOBAL_ATTRIBUTES, SourceDocument
 
 # A probe's arguments cross as JSON, so a node only CDP can name is handed to the
 # `issueNode` probe as the receiver of a call made on the node itself. A cross-origin
@@ -237,7 +237,7 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     # attribute it may state that fact in. A page that never caught up is already
     # reported there and read no further.
     if replayed:
-        undeclared_attrs = evaluate_probe(page, "undeclaredAttrs", declarations)
+        undeclared_attrs = undeclared_attributes(page, declarations)
         # Last: set the complete state again to prove idempotence, against the same
         # settled projection the read-only probes before it observed.
         evaluate_probe(page, "replayStates")
@@ -255,6 +255,12 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     found += {(u["tag"], u["attr"]): Finding.read(u) for u in undeclared_attrs}.values()
     found += map(Finding.read, relative)
     return found
+
+
+def undeclared_attributes(page, declarations: dict) -> list[dict]:
+    """Each attribute on a widget in `page` that its entry in `declarations` doesn't
+    name and that isn't one of HTML's global attributes (`undeclaredAttrs`)."""
+    return evaluate_probe(page, "undeclaredAttrs", declarations, GLOBAL_ATTRIBUTES)
 
 
 def thread_findings(context: _PageContext, known: list[Finding]) -> list[Finding]:

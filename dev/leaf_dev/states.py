@@ -1267,6 +1267,27 @@ def panel_reply_empty(page: Page) -> None:
     expect(page.locator(".lf-fp-field leaf-text")).to_be_focused()
 
 
+def panel_rewrite_grown(page: Page) -> None:
+    """The user's own turn in the panel's thread view, opened for a rewrite by ↑ from the
+    empty reply and grown by lines typed after its last word, past the view's foot."""
+    panel_reply_empty(page)
+    messages = page.locator(".lf-fp-view .lf-msg")
+    sent = messages.count() + 1
+    page.keyboard.insert_text(
+        "Then we should never do things like that, and think hard about how to "
+        "prevent it: we are building a good system."
+    )
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(messages).to_have_count(sent)
+    page.locator(".lf-fp-field leaf-text").click()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    for line in range(6):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type(f"Line {line} of the words added after the last one.")
+    settle(page)
+
+
 def panel_dictating(page: Page) -> None:
     """The floating panel's field while Dictate listens. Headless has no microphone, so
     the button takes the state a listening dictation renders on it. Firefox has no
@@ -4608,6 +4629,13 @@ STATES = (
         "review-a-plan",
         panel_reply_empty,
         region=".lf-fp-row",
+    ),
+    State(
+        "plan-panel-rewrite-grown",
+        "review-a-plan",
+        panel_rewrite_grown,
+        window=Window((1280, 700)),
+        region=".lf-fp-opened",
     ),
     State(
         "plan-panel-dictating", "review-a-plan", panel_dictating, region=".lf-fp-row"

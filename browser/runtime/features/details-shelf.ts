@@ -42,6 +42,7 @@
  * (chrome.css).
  */
 import { chromeRoot } from "../base/chrome.js";
+import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { move } from "../dom/dom-move.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
@@ -123,12 +124,14 @@ const authoredDetails = (element: Element, value: string | null) => {
     });
 };
 
+const { details: DETAILS } = RUNTIME_PROJECTED_ATTRIBUTE;
+
 // The relation this module wrote still stands where the attribute is the empty value
 // writing it leaves.
-const written = (element: Element) => element.getAttribute("aria-details") === "";
+const written = (element: Element) => element.getAttribute(DETAILS) === "";
 
 function name(element: Element, record: ShelfRecord) {
-  if (!written(element)) record.authored = element.getAttribute("aria-details");
+  if (!written(element)) record.authored = element.getAttribute(DETAILS);
   const wanted = [...authoredDetails(element, record.authored), ...record.notes];
   if (written(element) && same(element.ariaDetailsElements ?? [], wanted)) return;
   element.ariaDetailsElements = wanted;
@@ -177,8 +180,8 @@ function forget(element: Element, note: Element) {
     if (record.notes.length) name(element, record);
     else {
       if (written(element)) {
-        if (record.authored === null) element.removeAttribute("aria-details");
-        else element.setAttribute("aria-details", record.authored);
+        if (record.authored === null) element.removeAttribute(DETAILS);
+        else element.setAttribute(DETAILS, record.authored);
       }
       records.delete(element);
     }

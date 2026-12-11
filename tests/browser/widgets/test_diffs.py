@@ -51,8 +51,8 @@ from browser.widgets import (
     walks_said,
 )
 from leaf.log import event_log as events_model
+from leaf.pages.render_gate.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
-from leaf.source import render_checks as render_checks_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import text_field
@@ -1268,12 +1268,7 @@ def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve)
     group = page.locator("lf-diff .lf-diff-thread-outlet lf-options")
     expect(group).to_have_css("display", "grid")
     expect(group.locator("lf-option").first).to_have_css("display", "flow-root")
-    assert (
-        render_checks_model.evaluate_probe(
-            page, "undeclaredAttrs", page_declarations(page)
-        )
-        == []
-    )
+    assert undeclared_attributes(page, page_declarations(page)) == []
 
 
 @pytest.mark.parametrize("manifest, changes_kind", [(False, True), (True, False)])

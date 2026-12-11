@@ -472,7 +472,9 @@ const SetMood = Mount.make(
   {{ args: {{}} }},
   (node) =>
     Effect.sync(() => {{
-      node.closest('{tag}')?.setAttribute('mood', 'calm');
+      const host = node.closest('{tag}');
+      host?.setAttribute('mood', 'calm');
+      host?.setAttribute('translate', 'no');
       return Component.noop;
     }}),
 );
@@ -500,8 +502,9 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     browser, serve
 ):
     """A module that writes an attribute its declaration doesn't name is told, since no
-    version can carry it. A declaration that opens its attribute schema admits
-    attributes it doesn't name, so the gate has nothing to say of the same write."""
+    version can carry it, unless HTML gives the attribute to every element, as it gives
+    `translate`. A declaration that opens its attribute schema admits attributes it
+    doesn't name, so the gate has nothing to say of the same write."""
     boxes = {tag: element_declaration(tag) for tag in ("lf-shut-box", "lf-open-box")}
     boxes["lf-open-box"]["attributes"]["additionalProperties"] = True
     reading = render_gate_model.render_version(
@@ -535,9 +538,9 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     the marks Leaf's runtime paints there: a standalone `/media/…` image's zoom mark,
     the keyboard stop that image and a code block borrow, the keys the register
     projects onto them, the anchor name Leaf adds to a code block's inline style after
-    the names its stylesheet gave it, and the focus marks round the image the user is
-    on. Authors follow that advice, so a false one would have them wrap a plain image
-    or code block in a widget."""
+    the names its stylesheet gave it, the focus marks round the image the user is on,
+    and an outbound link's mark. Authors follow that advice, so a false one would have
+    them wrap a plain image or code block in a widget."""
     page = open_page(
         browser,
         serve(
@@ -550,6 +553,7 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
                   <pre id="listing" style="tab-size:4"><code>alpha_name</code></pre>
                   <pre id="anchored" style="anchor-name: --before"><code>beta</code></pre>
                   <p id="drawn">Words a script marks.</p>
+                  <p id="outbound"><a href="https://example.com/">Elsewhere</a></p>
                 </section>""",
                 head="<style>#listing { anchor-name: --listing; }</style><script>"
                 "document.getElementById('drawn').dataset.drawn = 'yes';"
@@ -572,6 +576,7 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     expect(page.locator("#anchored")).to_have_attribute(
         "style", re.compile(r"--after, --lf-a\d")
     )
+    expect(page.locator("#outbound a")).to_have_attribute("data-lf-external", "")
 
     found = render_checks_model.evaluate_probe(page, "authoredDomMutations")
 

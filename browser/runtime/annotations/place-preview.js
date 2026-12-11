@@ -349,10 +349,11 @@ function listPart(list         , parts        ) {
   listed(parts, shown, items.length);
 }
 
-// A run of like members, as a question's options, a board's columns or a set of tabs
-// are, reads as a list of their names, the first few and every one the widget's answer
-// picks, marked as picked.
+// A widget whose content is its members (`content: members`), as a question's options,
+// a board's columns or a set of tabs are, reads as a list of their names, the first few
+// and every one the widget's answer picks, marked as picked.
 function membersPart(element         , parts        ) {
+  if (declarationFor(element)?.content !== "members") return false;
   // Each member is named, shown or not, as a set of tabs names each of its panels and
   // a settled question its folded options. The members are the widget's own children,
   // which its answer names, whether it draws them in place, through a slot of a root
@@ -364,14 +365,7 @@ function membersPart(element         , parts        ) {
     member = member.nextElementSibling
   )
     if (!member.matches(LEAF_DRAWN)) members.push(member);
-  const [first] = members;
-  if (
-    !first ||
-    members.length < 2 ||
-    !registry[first.localName] ||
-    members.some((member) => member.localName !== first.localName)
-  )
-    return false;
+  if (!members.length) return false;
   const chosen = picked(element);
   const kept = new Set(members.filter((member) => chosen.has(member.id)));
   for (const member of members) {

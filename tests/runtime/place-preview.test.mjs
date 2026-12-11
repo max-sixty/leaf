@@ -168,6 +168,41 @@ test("a list shows its first items and how many more it holds", () => {
   );
 });
 
+test("a widget whose content is its members lists them, and other markup reads its children", () => {
+  Object.assign(registry, {
+    "lf-set": { content: "members" },
+    "lf-item": { owners: ["lf-set"] },
+    "lf-step": { owners: ["lf-set"] },
+    "lf-chart": {},
+    $layer: { generation: "place-preview-members" },
+  });
+  // One member, or members of different kinds, are still the widget's members.
+  assert.deepEqual(
+    previewed(`<lf-set id="it"><lf-item label="Only">Words.</lf-item></lf-set>`).parts,
+    [
+      ["name", "Set"],
+      ["list", "Only"],
+    ],
+  );
+  assert.deepEqual(
+    previewed(`<lf-set id="it"><lf-item label="First">One.</lf-item>
+      <lf-step label="Second">Two.</lf-step></lf-set>`).parts,
+    [
+      ["name", "Set"],
+      ["list", "FirstSecond"],
+    ],
+  );
+  // Two widgets of one kind in plain markup are no widget's members.
+  assert.deepEqual(
+    previewed(`<div id="it"><lf-chart><p>North.</p></lf-chart>
+      <lf-chart><p>South.</p></lf-chart></div>`).parts,
+    [
+      ["text", "North."],
+      ["text", "South."],
+    ],
+  );
+});
+
 test("a table shows its caption over its first rows, cell by cell", () => {
   const { parts } = previewed(`<table id="it"><caption>Budget</caption>
     <tr><th>Quarter</th><th>Spent</th></tr><tr><td>Q1</td><td>$38k</td></tr>

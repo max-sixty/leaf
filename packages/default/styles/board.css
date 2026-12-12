@@ -244,27 +244,22 @@ lf-card {
     clear: right;
   }
 }
-/* A card's title is the <strong> its author writes first in it; its `label` is its name,
-   which nothing draws. Only that leading <strong> is the title: a bold word later in the
-   card's prose stays in its sentence rather than standing on a line of its own in the
-   title's face. The prose after the title starts on its
-   next line whether the author wrote it as a sentence or as a paragraph, so neither the
-   title nor that paragraph has a margin between them. */
-lf-card > strong:nth-child(1 of :not([data-lf-gen])) {
+/* A card's title is the first <strong> its author writes in it; its `label` is its name,
+   which nothing draws. A later bold word stays in its sentence. The prose after the
+   title starts on its next line whether the author wrote it as a sentence or as a
+   paragraph, so neither the title nor that paragraph has a margin between them. */
+lf-card > strong:first-of-type {
   display: block;
   font: var(--lf-font-title);
   color: var(--lf-ink);
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
 }
-lf-card > strong:nth-child(1 of :not([data-lf-gen])) + p {
+lf-card > strong:first-of-type + p {
   margin-block-start: 0;
 }
-/* A card keeps its history and reasoning in a closed <details> at its foot, so the face
-   is what a scan of the column reads. The summary is the card's apparatus, a quiet line
-   under the face, rather than a second heading in the title's weight on every card. It
-   stands a step under the face, closer than a page's disclosure stands to the prose
-   around it. */
+/* A card's history waits in a closed <details> at its foot. Its summary is apparatus,
+   a quiet line a step under the face rather than a second heading on every card. */
 lf-card > details {
   margin-block: var(--lf-sp-2) 0;
   padding-block: 0;

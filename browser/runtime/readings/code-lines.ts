@@ -23,7 +23,7 @@
    The hang an indented line takes is not reserved before the pass, so a wrapped
    indented line moves once as the runtime starts, as lf-code's does (code.css). */
 import { setChildLists } from "../dom/dom-children.js";
-import { indentColumns } from "../lib/syntax-tokens.js";
+import { hangColumns } from "../lib/syntax-tokens.js";
 import { DATA_BODY, wearsCodeFace } from "./syntax.js";
 
 const LINE = "data-lf-pre-line";
@@ -100,8 +100,10 @@ function boxed(holder: Element, tab: number): (readonly [Element, Node[]])[] {
   return lines.map((nodes) => {
     const box = document.createElement("span");
     box.setAttribute(LINE, "boxed");
-    const indent = indentColumns(nodes.map(textOf).join(""), tab);
-    if (indent) box.style.setProperty("--lf-code-indent", String(indent));
+    box.style.setProperty(
+      "--lf-code-hang",
+      String(hangColumns(nodes.map(textOf).join(""), tab)),
+    );
     return [box, nodes] as const;
   });
 }

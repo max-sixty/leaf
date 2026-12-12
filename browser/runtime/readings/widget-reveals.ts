@@ -1,13 +1,16 @@
 /* Asking a widget to show a place of its own.
 
-   Travel to a place a widget names by a key (a thread's datum, a link to
-   `#<id>:<key>`, another widget's `Navigate`) asks the widget to draw it first, since
-   only the widget knows which of its states shows it: a file folded away, a line not yet
-   highlighted, a checkpoint in a recording.
+   Travel to a place a widget names by a key (a thread's datum, a link to `#<id>:<key>`,
+   another widget's `Navigate`) asks the widget to draw it first, since only the widget
+   knows which of its states shows it: a file folded away, a line not yet highlighted, a
+   checkpoint in a recording. Travel that lands on a widget still loading asks for the
+   whole widget, with no key, and waits for it to draw, since nothing in a loading widget
+   takes focus (host/widget-seat.js).
 
    A question is a trip: a key and a number, so a second trip to one key, made once the
    reader has folded the place away again, is a new question, and an answer to an earlier
-   trip ends no later one. The trips to one widget live in the document's registry, in a
+   trip ends no later one. A trip with no key is the seat's alone to answer, so the widget
+   is never told of it. The trips to one widget live in the document's registry, in a
    member of `tripsAtom` keyed by the widget's identity and drawing (`widgetKey`). Travel
    writes a trip there with the promise of what it comes to (`askWidget`), and the
    widget's seat, which stands at the key for as long as its scope does
@@ -17,13 +20,13 @@
    `state`, obligations, and bound data"). Each member's own write takes every move, so
    one rule decides which trip a move ends and settles its promise (`moved`).
 
-   A trip ends at the widget's answer, at a newer trip to the widget, or as the widget
-   fails or its seat closes; a widget whose code or data is still arriving hasn't
-   answered yet. A widget that reads no trips, or that no seat stands for, shows what it
-   shows, so the trip ends at once. There is no deadline, since travel itself ends as
-   soon as the reader acts again (dom/user-intent.js). Travel goes on as the promise
-   settles, a microtask that runs once the draw the answer came with has committed
-   (readings/effect-root.js). */
+   A trip ends at the widget's answer, or for the whole widget as it stands drawn, at a
+   newer trip to the widget, or as the widget fails or its seat closes; a widget whose
+   code or data is still arriving hasn't answered yet. A widget that reads no trips, or
+   that no seat stands for, shows what it shows, so the trip ends at once. There is no
+   deadline, since travel itself ends as soon as the reader acts again
+   (dom/user-intent.js). Travel goes on as the promise settles, a microtask that runs once
+   the draw the answer came with has committed (readings/effect-root.js). */
 import {
   Atom,
   AtomRegistry,
@@ -37,8 +40,10 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { widgetKey, type WidgetIdentity } from "../state/widget-output.js";
 
+// A trip as the widget is told of it, to a place of its own; one with no key asks for
+// the whole widget.
 const Trip = Schema.Struct({ id: Schema.Number, key: Schema.String });
-type Trip = typeof Trip.Type;
+type Trip = Readonly<{ id: number; key: string | null }>;
 const Answer = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 
 /** What a trip came to: the address the widget drew the place under, null where it has
@@ -62,7 +67,7 @@ type Trips = Readonly<{
 type Move = Readonly<
   | { seat: symbol }
   | { unseat: symbol }
-  | { ask: string; settle: Settle }
+  | { ask: string | null; settle: Settle }
   | { end: number; at: Shown }
 >;
 
@@ -99,8 +104,12 @@ const tripsAtom = Atom.family((_widget: string) => {
 
 const TripsFamily = UiAtom.family(tripsAtom, { name: "leaf/Trips" });
 
-/** Ask `widget` to draw the place `key` names, and wait for what the trip comes to. */
-export const askWidget = (widget: TravelledWidget, key: string): Promise<Shown> => {
+/** Ask `widget` to draw the place `key` names, or with null to draw at all, and wait for
+ *  what the trip comes to. */
+export const askWidget = (
+  widget: TravelledWidget,
+  key: string | null,
+): Promise<Shown> => {
   const { promise, resolve } = Promise.withResolvers<Shown>();
   documentRuntime.registry.set(tripsAtom(widgetKey(widget.scope, widget.id)), {
     ask: key,
@@ -133,6 +142,9 @@ export const seatTripsLayer = ({ id, scope }: TravelledWidget) =>
     }),
   );
 
+const keyed = (trip: Trip | null): trip is typeof Trip.Type =>
+  typeof trip?.key === "string";
+
 const RevealMessage = UiSchema.TaggedEnum({
   // The trip under way, where the widget stands, or what it reports moved.
   Moved: {},
@@ -150,7 +162,8 @@ export const WidgetReveal = Html.component({
   model: Schema.Null,
   message: RevealMessage,
   shares: {
-    value: ({ props, reads }) => (props.phase === "settled" ? reads.trips.trip : null),
+    value: ({ props, reads }) =>
+      props.phase === "settled" && keyed(reads.trips.trip) ? reads.trips.trip : null,
     schema: Schema.NullOr(Trip),
     collects: {
       schema: Schema.NullOr(Answer),
@@ -173,7 +186,10 @@ export const WidgetReveal = Html.component({
       const { phase, widget } = $.props;
       if (!trip || phase === "loading") return $.model;
       const answer = $.collected.find((report) => report?.id === trip.id);
-      return phase === "failed" || answer || $.collected.length === 0
+      return phase === "failed" ||
+        trip.key === null ||
+        answer ||
+        $.collected.length === 0
         ? $.run(TripsFamily.set(widget, { end: trip.id, at: answer?.at }))
         : $.model;
     },

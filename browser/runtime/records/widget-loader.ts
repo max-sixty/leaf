@@ -1,5 +1,6 @@
 /* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
 import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
+import type { WidgetDeclaration } from "../../types/contract.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
@@ -34,10 +35,6 @@ const widgetUrl = (tag: string) =>
     ? runtimeModule(`/widgets/${tag}.js`)
     : runtimeResource(`/widgets/${tag}.js`);
 
-export async function loadWidgetDependencies(scope: Scope) {
-  if (widgetImports(scope, registry).shadow) await loadShadowRules();
-}
-
 // A widget's component, the `export default` of its module, which loads the first time
 // a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
 // services, which each seat's Layer provides, the document's `AtomRegistry`, and an
@@ -46,7 +43,18 @@ type Widget = Component.Mountable.Members<any, any, never>;
 
 const loadWidget = (tag: string) =>
   Component.lazy(tag, async (): Promise<Widget> => {
-    const mod = await import(widgetUrl(tag));
+    // A creator can draw its declared child directly. Have the sheet ready before
+    // either can mount, with the same failure boundary as the widget's own code.
+    const entry: WidgetDeclaration = registry[tag];
+    const shadow =
+      entry?.shadow ||
+      Object.values(entry?.verbs ?? {}).some(
+        (verb) => verb.creates && registry[verb.creates.child]?.shadow,
+      );
+    const [mod] = await Promise.all([
+      import(widgetUrl(tag)),
+      shadow && loadShadowRules(),
+    ]);
     const widget = mod?.default as Widget | undefined;
     if (!widget) {
       throw new Error(
@@ -68,7 +76,7 @@ export const lazyWidgetFor = (tag: string): LazyWidget => {
 
 /** Begin downloading declared widget modules for `scope` without awaiting them. */
 export function warmWidgetModules(scope: Scope) {
-  for (const tag of widgetImports(scope, registry).modules)
+  for (const tag of widgetImports(scope, registry.$modules))
     void lazyWidgetFor(tag).preload();
 }
 
@@ -79,7 +87,7 @@ export type InitialSource = {
 };
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
- *  captured template source, and prepare Markdown/shadow dependencies before mount.
+ *  captured template source before mount.
  *  False where the registry names another layer generation, which LayerClient's
  *  source probe settles by reloading. */
 export const prepareDocument = (captured: InitialSource) =>
@@ -93,10 +101,6 @@ export const prepareDocument = (captured: InitialSource) =>
     if (!(yield* LayerClient).sameLayer(registry.$layer.generation)) return false;
     const scope = captured.source;
     if (!scope) throw new Error("The initial document has no authored root");
-    yield* Effect.tryPromise({
-      try: () => loadWidgetDependencies(scope),
-      catch: (error) => error,
-    });
     const descriptors = stageWidgetDescriptors(scope);
     const authored = stageAuthoredStates(scope);
     const prior = readApplication().document;

@@ -65,14 +65,13 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
-import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote } from "/runtime/base/ui-marks.js";
+import { authorWrote, drawnFrom } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
@@ -275,8 +274,8 @@ const shown = (/** @type {Element | null} */ el) =>
   el?.querySelector("output")?.textContent;
 
 /** Makes `el` a visual whose parts are the outputs it draws, named by their words, and
- *  returns a reading of them kept as Leaf's readers keep one (state/visual-parts.js). */
-function keptOutputs(/** @type {HTMLElement} */ el) {
+ *  returns a reader of them as Leaf reads them (state/visual-parts.js). */
+function outputParts(/** @type {HTMLElement} */ el) {
   el.lfParts = {
     read: () =>
       [...el.querySelectorAll("output")].map((output) => ({
@@ -285,10 +284,10 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return kept(() => registeredVisualParts(el).map((part) => part.id));
+  return () => registeredVisualParts(el).map((part) => part.id);
 }
 
-test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and notifies kept visual parts", async () => {
+test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -302,7 +301,7 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(el), "none");
-    const parts = keptOutputs(el);
+    const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
     let layouts = 0;
@@ -991,6 +990,75 @@ test("a widget whose module is still loading shows its authored words inert, and
   } finally {
     mountedTree.close();
     delete globalThis[Symbol.for("leaf.test.heldVerdict")];
+  }
+});
+
+// The passage walk and the page's Source facts meet at the association of each drawn
+// element with the Source it was drawn from (base/ui-marks.js, `drawnFrom`).
+test("each drawn element names the Source it was drawn from: a plain element, a widget's tag while its code loads, once drawn and once failed, and each drawing of a repeated Source", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldSource")] = { held: held.promise, Verdict };
+  const loading = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Verdict } = globalThis[Symbol.for("leaf.test.heldSource")];
+     await held;
+     export default Verdict;`,
+  );
+  const failing = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  const template = document.createElement("template");
+  template.innerHTML =
+    `<section id="plain-${tags}"><p>authored <em>words</em></p></section>` +
+    `<${loading} id="loading-${tags}"><p>held</p></${loading}>` +
+    `<${failing} id="failing-${tags}"><p>broken</p></${failing}>`;
+  const nodes = walkSource(template.content, { keyOf: (el) => el.id || freshKey() });
+  const [section, widget, broken] = nodes;
+  // The same Source drawn twice, as a message is in its card and in the panel.
+  const drawings = [document.createElement("div"), document.createElement("div")];
+  const quiet = (/** @type {Event} */ event) => event.stopPropagation();
+  const trees = drawings.map((host) => {
+    host.addEventListener("error", quiet);
+    document.body.append(host);
+    return mountTree(host, nodes);
+  });
+  const at = (/** @type {Element} */ host, /** @type {string} */ selector) =>
+    /** @type {Element} */ (host.querySelector(selector));
+  try {
+    await settled();
+    for (const host of drawings) {
+      const plain = at(host, `#plain-${tags}`);
+      assert.equal(drawnFrom(plain), section);
+      assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
+      // Words are drawn from no element of their own.
+      assert.equal(drawnFrom(at(plain, "p").firstChild), null);
+      const tag = at(host, loading);
+      assert.equal(tag.hasAttribute("inert"), true);
+      assert.equal(drawnFrom(tag), widget);
+      assert.equal(drawnFrom(at(host, `${failing}[data-lf-failed]`)), broken);
+    }
+    assert.notEqual(
+      at(drawings[0], `#plain-${tags}`),
+      at(drawings[1], `#plain-${tags}`),
+    );
+
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    for (const host of drawings) {
+      const tag = at(host, `${loading}[data-lf-rendered]`);
+      assert.equal(drawnFrom(tag), widget);
+      // What the widget's view draws comes from no Source of the page's.
+      assert.equal(drawnFrom(at(tag, "output")), null);
+    }
+  } finally {
+    for (const tree of trees) tree.close();
+    for (const host of drawings) {
+      host.removeEventListener("error", quiet);
+      host.remove();
+    }
+    delete globalThis[Symbol.for("leaf.test.heldSource")];
   }
 });
 
@@ -1722,6 +1790,32 @@ const Unstartable = Html.component({
   },
   update: {},
   view: (h) => h.output.children("started"),
+});
+
+test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
+  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { shadow: true },
+  });
+  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
+  });
+  const other = registerWidget(`lf-effect-${++tags}`, Verdict);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const tree = mountMarkup(
+    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    { onError: (/** @type {Event} */ event) => event.stopPropagation() },
+  );
+  try {
+    await whenApplicationPresented();
+    assert.match(
+      tree.host.querySelector("#garden .lf-error")?.textContent ?? "",
+      /shadow\.css failed to load/,
+    );
+    assert.equal(tree.host.querySelector("#garden p")?.textContent, "A seedling");
+    assert.ok(tree.host.querySelector("#other[data-lf-rendered]"));
+  } finally {
+    tree.close();
+  }
 });
 
 test("each widget of a tag reports the new failure when another seat's mount loads its module again", async () => {

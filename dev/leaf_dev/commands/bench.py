@@ -23,7 +23,9 @@ and `--input` takes some of them. A page without what an input needs, such as an
 option to click, reads none of that input, and the report names it as missing.
 
 `--read` chooses what is read, by default `count`, `cpu` and `paint`, and in Firefox
-`cpu`:
+`cpu`. With `--base` and no `--profile`, the default is `count` alone. A run beside a
+base answers for growth (root `AGENTS.md`, "Responsiveness"), and only counts carry
+growth marks; the timing passes, which take most of a run's time, mark nothing.
 
 - `count` counts the work of the page's load and of each input in a tab of its own
   (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its style
@@ -60,11 +62,12 @@ three sizes or more, each count has an exponent, fitted from its growth across t
 sizes (`exponent`), and an exponent above the count's `limit` is marked `!`. A busy
 host slows the page but scarcely changes what it counts, so two runs make the same
 marks, and a time is a level for the reader, with no exponent. A span's script
-grows as fast as its steepest function once the page is large enough, so its
-`blocks` take that function's exponent where it is steeper (`steepest`), and the
-report names each function over the limit by its hottest block's runs at each size:
-a walk of one collection for each member of another, which the rest of the span's
-script hides at these sizes.
+grows as fast as its steepest function once the page is large enough. Where that
+function's exponent is steeper than the span's own, the span's `blocks` cell shows
+the span's exponent and then the function's, as in `0.48 2.25!`, and marks the
+function's (`steepest`). The report names each function over the limit by its
+hottest block's runs at each size: a walk of one collection for each member of
+another, which the rest of the span's script hides at these sizes.
 
 The work of an input the browser answers alone, such as a keystroke or a wheel step,
 and the requests and bytes an input causes shouldn't grow at all (`held`). Above
@@ -165,7 +168,8 @@ SIZES = (32, 64, 128, 256)
     "reads",
     multiple=True,
     type=click.Choice(["count", "cpu", "paint", "server"]),
-    help="Read only this; repeat for more [default: count, cpu and paint].",
+    help="Read only this; repeat for more [default: count, cpu and paint; with "
+    "--base and no --profile, count; in Firefox, cpu].",
 )
 @click.option(
     "--rounds",
@@ -189,11 +193,17 @@ def bench(
     profile: bool,
 ) -> None:
     """Measure what a page costs to load and to answer each input."""
-    # Firefox reads only CPU: the count and paint passes read Chrome's DevTools
-    # protocol.
-    chosen = set(
-        reads or (("count", "cpu", "paint") if engine == "chromium" else ("cpu",))
-    )
+    if reads:
+        chosen = set(reads)
+    elif engine != "chromium":
+        # Only CPU: the count and paint passes read Chrome's DevTools protocol.
+        chosen = {"cpu"}
+    elif base is not None and not profile:
+        # Beside a base, only the counts that carry growth marks; a profile is read
+        # in the timing passes.
+        chosen = {"count"}
+    else:
+        chosen = {"count", "cpu", "paint"}
     named_pages = [name for name in pages if name not in COLLECTIONS]
     for name in named_pages:
         try:

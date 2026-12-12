@@ -244,9 +244,8 @@ export const inputCount = () => inputs.count;
 // them away from it, their steps Back and Forward and their leaving the window
 // (base/document-inputs.js, `away`). A return to an entry's record (records/history.js) yields to
 // these alone, counted from where it began, or for the document's arrival from the
-// user's latest step (`enteredInputCount`).
+// document's start.
 export const entryInputCount = () => inputs.count - inputs.away;
-export const enteredInputCount = () => inputs.entered;
 // Mechanical owners may stop motion at the input edge, before a command or drawing
 // handler consumes it. Observation adds no binding and never claims the event.
 export const onUserInput                        = (read) => inputs.observe(read);

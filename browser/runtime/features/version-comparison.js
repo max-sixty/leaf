@@ -33,7 +33,7 @@
  */
 import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
-import { inChrome } from "../base/ui-marks.js";
+import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
 import { addressableWord } from "../lib/element-word.js";
@@ -332,13 +332,13 @@ function materializeNodes(
   }
 }
 
-/** Build an on-demand map from `SourceElement` to live DOM `Element` via `.lfSourceNode`. */
+/** Build an on-demand map from `SourceElement` to live DOM `Element` (`drawnFrom`). */
 function liveElementsBySource(
   root          = pageDocument(),
 )                              {
   const map = new Map                        ();
   for (const el of root.querySelectorAll("*")) {
-    const src = el.lfSourceNode                             ;
+    const src = drawnFrom(el);
     if (src) map.set(src, el);
   }
   return map;

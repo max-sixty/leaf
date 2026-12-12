@@ -12,9 +12,8 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { keptEach } from "../state/kept.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   resolvedElement,
@@ -30,7 +29,6 @@ import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   closedOver,
   closestAcross,
-  composedParentNode,
   shadowHost,
   under,
   upFrom,
@@ -48,7 +46,6 @@ import {
   visualPartFocus,
   visualPartAdmission,
   declaredVisuals,
-  layoutsChanged,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -63,16 +60,17 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
+  dataOwner,
   elementById,
   excerpt,
   findQuote,
   quoteCopies,
-  readsData,
   holdsEditedValue,
   leafSurface,
   pageDocument,
   pageQueryAll,
   settledAway,
+  widgetData,
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
@@ -95,7 +93,7 @@ import type {
   PassageTarget,
   ResolvedTarget,
 } from "./resolved-target.js";
-import type { Segment } from "./passages.js";
+import type { PageReading, Segment } from "./passages.js";
 import type { VisualPart } from "../state/visual-parts.js";
 export type { Anchor };
 
@@ -128,42 +126,23 @@ export function setAnchoringReady(ready: boolean) {
 export const sectionOf = (anchor: { section?: string | null } | null | undefined) =>
   anchor?.section ? elementById(anchor.section) : null;
 
-/** The widget whose data `node` is part of: the nearest element up the composed tree,
- *  `node` aside, whose tag declares bound data (records/projection/data.js). */
-export const dataOwner = (node: Element) => {
-  for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (at instanceof Element && registry[at.localName]?.inputs) return at;
-  return null;
+/** What one pass over many anchors reads once for all of them, as placement places
+ *  every thread (records/thread/anchor-placement.js): each datum's words, as the page
+ *  stands while the pass runs, read as first asked and gone with the pass. A reader of
+ *  one anchor takes a pass of its own. */
+export type ReadingPass = {
+  readonly words: (datum: Element) => PageReading;
 };
-
-// The data a widget drew, by key and by identity. The index is kept until an item of
-// any widget's data changes (passages.js, `readsData`), which a reader in the task that
-// changed it reads after too, or the document does (`documentPresented`), and so is
-// whatever a reader reads of them after. Each presentation places every thread on a
-// widget's data and names it in several views, and those reads share one search of the
-// widget.
-const drawnData = keptEach((source: Element) => {
-  readsData();
-  documentPresented();
-  const byKey = new Map<string, Element[]>();
-  const byIdentity = new Map<string, Element[]>();
-  const file = (
-    index: Map<string, Element[]>,
-    value: string | null,
-    datum: Element,
-  ) => {
-    if (value === null) return;
-    const filed = index.get(value);
-    if (filed) filed.push(datum);
-    else index.set(value, [datum]);
+export function readingPass(): ReadingPass {
+  const words = new Map<Element, PageReading>();
+  return {
+    words: (datum) => {
+      let read = words.get(datum);
+      if (!read) words.set(datum, (read = pageText(datum)));
+      return read;
+    },
   };
-  for (const datum of queryAllUnder(source, DATUM))
-    if (dataOwner(datum) === source) {
-      file(byKey, datum.getAttribute("data-lf-datum"), datum);
-      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
-    }
-  return { byKey, byIdentity };
-});
+}
 
 /** What is wrong with the data `source` draws, as placement groups it: data drawn by a
  *  widget with no id, which a comment names a datum by, a key or an identity it draws
@@ -173,7 +152,7 @@ const drawnData = keptEach((source: Element) => {
  *  (`anchorForDatum`). */
 export function dataRefusal(source: Element) {
   const who = `<${source.localName} id=${source.id}>`;
-  const { byKey, byIdentity } = drawnData(source);
+  const { byKey, byIdentity } = widgetData(source);
   if (!source.id && byKey.size)
     return `<${source.localName}> needs an id to name its drawn data`;
   for (const [name, index] of [
@@ -195,9 +174,8 @@ function currentDatums(
   identity: string | null = null,
   dataSource: string | null = null,
 ) {
-  documentPresented();
   if (!source?.id) return [];
-  const { byKey, byIdentity } = drawnData(source);
+  const { byKey, byIdentity } = widgetData(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
   return dataSource === null
     ? drawn
@@ -422,14 +400,10 @@ const outermostAcross = (element: Element, selector: string) => {
 // A picture inside a press is that control's rendering, so the control keeps the
 // gesture and no visual reading is offered for it. A region that holds content — a tab
 // panel, a scroll region, a stage that takes keys, a grid — leaves its pictures
-// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is not
-// what the page's reading hears, so it follows the document changing
-// (`documentPresented`) and a widget's layout (state/visual-parts.js, `layoutsChanged`).
-const claimsVisualGesture = (element: Element) => {
-  documentPresented();
-  layoutsChanged();
-  return element.matches(`${PRESSES},${PRESSABLE}`);
-};
+// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is
+// read as it stands.
+const claimsVisualGesture = (element: Element) =>
+  element.matches(`${PRESSES},${PRESSABLE}`);
 
 export const unclaimedVisualGesture = (target: Node | null) => {
   if (inChrome(target) || inUi(target)) return false;
@@ -1130,33 +1104,33 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 // copy the page shows open is the one the quote names, and a hidden copy only where none
 // is open. Two copies either way are words the page shows more than once, so the quote
 // stands on its section. Which datum that is gets asked of every datum in the section,
-// as many as a long diff's lines, so the answer is kept with the anchor until the page's
-// words move (`keptEach`), though each presentation's placement asks again. Opening or
-// closing a box moves no words, so the thread keeps the copy it found until the page's
-// words next change, and travel to it opens the box again.
-const quotedDatum = keptEach((_anchor: Anchor, quote: string, section: Element) => {
+// as many as a long diff's lines, each time placement places the thread, so opening or
+// closing a box moves the thread to the copy now open, and travel to it opens the box
+// again.
+const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of partsUnder(section)) {
-    const copies = quoteCopies(pageText(part), quote);
+    const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
   }
   const [datum, ...more] = open.length ? open : closed;
   return datum && !more.length ? datum : null;
-});
+};
 
 function quoteInData(
   quote: string,
   anchor: Anchor,
   section: Element,
+  pass: ReadingPass,
 ): PassageTarget | null {
   if (anchor.prefix !== undefined || anchor.suffix !== undefined) return null;
   if (quoteCopies(pageText(), quote, section)) return null;
-  const datum = quotedDatum(anchor, quote, section);
+  const datum = quotedDatum(quote, section, pass);
   if (!datum) return null;
-  const segments = findQuote(pageText(datum), quote, anchor, datum);
+  const segments = findQuote(pass.words(datum), quote, anchor, datum);
   const [first] = segments;
   return first
     ? {
@@ -1166,7 +1140,12 @@ function quoteInData(
     : null;
 }
 
-export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | null {
+/** Where `anchor` stands on the page now. `pass` shares what it reads with the other
+ *  anchors a pass places (`readingPass`). */
+export function resolveAnchor(
+  anchor: Anchor,
+  pass: ReadingPass = readingPass(),
+): ElementTarget | PassageTarget | null {
   // Capture exhausted the selected occurrence's real fences without identifying it.
   // Later uniqueness cannot prove that the survivor was the user's occurrence.
   if (anchor.detached) return null;
@@ -1263,7 +1242,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
     }
     const segments =
       start === datum
-        ? findQuote(pageText(datum), anchor.quote, anchor, datum)
+        ? findQuote(pass.words(datum), anchor.quote, anchor, datum)
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
     if (!first && (anchor.prefix || anchor.suffix)) return null;
@@ -1341,7 +1320,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
   // not at all. A quote with no section has nowhere to stand.
   if (!first)
     return section && !settledAway(readAtom, section)
-      ? (quoteInData(anchor.quote, anchor, section) ?? {
+      ? (quoteInData(anchor.quote, anchor, section, pass) ?? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),

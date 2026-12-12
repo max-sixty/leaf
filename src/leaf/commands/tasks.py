@@ -94,11 +94,9 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     `identity`, within `page`, an open `transaction.PageTransaction`; the record.
 
     The start names the turn the command acts in (`sessions.acting_turn`), whether
-    or not its session holds the page yet. That is what lets the turn end over the
-    update it started, and what ends the start's hold once that turn has ended and no
-    background work of the session carries it on (`activity.start_holds`). A Claude
-    Code subagent runs as its parent's session, so a worker's start is the main
-    thread's.
+    or not its session holds the page yet, which ties it to the session's generation
+    (`activity.start_holds`). A Claude Code subagent runs as its parent's session, so
+    a worker's start is the main thread's.
     `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
     start consumer reads either form through `todos.start_reading`."""

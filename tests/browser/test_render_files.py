@@ -937,6 +937,45 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(name).to_be_focused()
 
 
+def test_a_file_editor_wraps_a_long_indented_line_inside_it(
+    firefox_browser, serve, tmp_path
+):
+    """A long indented line wraps inside the editor once its colours arrive, in
+    Firefox, which measures a hanging indent once for each row a line has wrapped into
+    when the line's text changes (browser/browser-support.md, "A hanging indent in a
+    box sized to its content in Firefox")."""
+    file = tmp_path / "notes.py"
+    file.write_text(
+        "def describe():\n" + " " * 30 + 'value = "' + "a long line " * 12 + '"\n'
+    )
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<div style="inline-size: 26rem">'
+            '<lf-file-editor id="notes" binding="notes"></lf-file-editor></div>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(firefox_browser, live_url(url))
+    line = page.locator("#notes .cm-line", has_text="value =")
+    # The string's colour, which changes the line's text after it first wrapped.
+    expect(line.locator("span", has_text="a long line")).to_be_visible()
+    box = line.evaluate(
+        """(line) => {
+          const content = line.closest('.cm-content').getBoundingClientRect();
+          const scroller = line.closest('.cm-scroller').getBoundingClientRect();
+          return {
+            rows: Math.round(line.getBoundingClientRect().height
+              / parseFloat(getComputedStyle(line).lineHeight)),
+            content: Math.round(content.right),
+            scroller: Math.round(scroller.right),
+          };
+        }"""
+    )
+    assert box["rows"] > 2 and box["content"] <= box["scroller"], box
+
+
 def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tmp_path):
     """Retry and the conflict menu are words in a one-line header, so their press is the
     header's whole height, and the header has to be tall enough for a finger: at 390px

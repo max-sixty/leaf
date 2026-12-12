@@ -327,6 +327,11 @@ def handed_over(
     each of them names.
     """
     deliveries: dict[str, dict[str, dict]] = {}
+    # The first pickup that handed each input toward a session, queued or opened, which
+    # a start on it must come after (`activity.holding_start`, `handed_seq`). The newest
+    # of each phase says which turn took it in (`delivery_*`); a later reminder of it
+    # (`record_pickup`) moves that, and leaves a start on it standing.
+    first: dict[str, dict] = {}
     # The newest `answer.ref` receipts recorded for each input (`record_pickup`)
     # under each claim its deliveries were captured under.
     refs: dict[str, dict[str | None, str]] = {}
@@ -335,6 +340,8 @@ def handed_over(
             continue
         for event_id in event["events"]:
             deliveries.setdefault(event_id, {})[event["phase"]] = event
+            if event["phase"] != "failed":
+                first.setdefault(event_id, event)
         for event_id, ref in event.get("refs", {}).items():
             refs.setdefault(event_id, {})[ref["claim"]] = ref["ref"]
 
@@ -387,11 +394,10 @@ def handed_over(
         queued = delivery.get("queued")
         pickup = opened or queued
         start = todo_reading.starts.get(source["id"])
+        handed = first.get(source["id"])
         if start is None and target["kind"] == "widget":
             held = widget_starts.get(target["id"])
-            delivered = max(
-                (p["seq"] for p in (opened, queued) if p), default=source["seq"]
-            )
+            delivered = handed["seq"] if handed else source["seq"]
             if held and held["seq"] >= delivered:
                 start = held
         if failure:
@@ -413,6 +419,7 @@ def handed_over(
             "delivery_seq": pickup["seq"] if pickup else None,
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
+            "handed_seq": handed["seq"] if handed else None,
             "receipt_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
@@ -426,7 +433,7 @@ def handed_over(
             "started_by": [
                 {
                     key: start.get(key)
-                    for key in ("item", "session", "turn", "seq", "ts")
+                    for key in ("item", "session", "turn", "seq", "ts", "text")
                 }
             ]
             if start
@@ -434,20 +441,19 @@ def handed_over(
         }
 
     def batch(sources: list[dict], thread=None, failure=None) -> None:
-        """One answer covers the batch. Its address carries all starts that hold
-        any of the inputs, and each other input retains its own."""
+        """One answer covers the batch, and each input retains its own starts. So a
+        start on an earlier input doesn't hold the newer one the answer is addressed
+        to: a correction the user sends while the agent works stays owed until the
+        agent starts or answers it (`activity.in_hand`)."""
         address = (
             by_id[failure["responds"]]
             if failure and thread is not None
             else sources[-1]
         )
         obligation = publish(address, thread, "user" if failure else "agent")
-        rows = [workflow(source, thread, obligation, failure) for source in sources]
-        if not failure:
-            rows[-1]["started_by"] = [
-                start for row in rows for start in row["started_by"]
-            ]
-        workflows.extend(rows)
+        workflows.extend(
+            workflow(source, thread, obligation, failure) for source in sources
+        )
 
     # One receipt per widget and unit. A tick and the Done press that follows
     # name different verbs on one unit. Only the later one can carry a receipt,

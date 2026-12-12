@@ -7,10 +7,7 @@ import { Window } from "happy-dom";
 
 import { runtimeEntries } from "../../build/runtime-bundle.mjs";
 import { bundleSite } from "../bundle-runtime.mjs";
-import {
-  registeredTags,
-  widgetImports,
-} from "../../browser/runtime/state/widget-imports.js";
+import { widgetImports } from "../../browser/runtime/state/widget-imports.js";
 
 it("an arriving widget scope requires its own upgrade while template contents stay inert", async () => {
   const window = new Window();
@@ -19,24 +16,11 @@ it("an arriving widget scope requires its own upgrade while template contents st
     const scope = window.document.createElement("lf-arrival") as unknown as Element;
     scope.innerHTML =
       "<p>Prose</p><table></table><lf-unregistered></lf-unregistered><template><lf-unused></lf-unused></template>";
-    const registry = {
-      $modules: {
-        "lf-arrival": "widgets/lf-arrival.js",
-        "lf-unused": "widgets/lf-unused.js",
-      },
-      "lf-arrival": { content: "empty" },
-      "lf-unused": { content: "empty" },
-      table: {
-        example: "<table></table>",
-      },
-      "lf-arrival.selected": {
-        example: '<lf-arrival class="selected"></lf-arrival>',
-      },
-    } as unknown as import("../../browser/runtime/state/widget-imports.js").Registry;
-    expect(registeredTags(scope, registry)).toEqual(["lf-arrival"]);
-    expect(widgetImports(scope, registry)).toMatchObject({
-      modules: ["lf-arrival"],
-    });
+    const modules = {
+      "lf-arrival": "widgets/lf-arrival.js",
+      "lf-unused": "widgets/lf-unused.js",
+    };
+    expect(widgetImports(scope, modules)).toEqual(["lf-arrival"]);
   } finally {
     await window.happyDOM.close();
   }

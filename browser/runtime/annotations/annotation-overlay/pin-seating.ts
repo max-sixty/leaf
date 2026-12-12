@@ -524,8 +524,15 @@ export function pinSeating(
     bands,
     shell,
     pinInset,
+    ringRoom,
     documentScrolls,
-  }: { bands: ClipCache; shell: number; pinInset: number; documentScrolls: boolean },
+  }: {
+    bands: ClipCache;
+    shell: number;
+    pinInset: number;
+    ringRoom: number;
+    documentScrolls: boolean;
+  },
 ) {
   // What every pin reads alike, read once the first pin is prepared.
   let shared: ReturnType<typeof readShared> | undefined;
@@ -655,7 +662,9 @@ export function pinSeating(
     // Seat the entire reach, and point the face toward the words.
     const marker = row.querySelector(".lf-margin-marker:not([hidden])");
     const inset = marker ? parseFloat(getComputedStyle(marker).marginLeft) : 0;
-    const gap = Math.max(0, GAP - inset);
+    // A pin stands a focus ring's room (`--lf-focus-ring-room`) off its target, so the
+    // ring of a control flush with the target's edge shows whole beside it.
+    const gap = Math.max(0, ringRoom - inset);
     const within: { left?: number; right?: number; top: number; bottom?: number } =
       still
         ? shown

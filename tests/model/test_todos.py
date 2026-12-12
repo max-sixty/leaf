@@ -502,11 +502,11 @@ def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
     assert (step["next_actor"], step["state"]) == ("agent", "waiting")
 
 
-def test_a_plan_step_reads_its_todo_stopped_once_the_turn_that_started_it_ends(
+def test_a_plan_step_stands_where_its_todo_does_past_the_turn_that_started_it(
     claimed,
 ):
-    """A step naming a to-do stands where the to-do does: the start its turn left,
-    seen to end, reads blocked and stopped, under the line it last said."""
+    """A step naming a to-do stands where the to-do does: the start its turn left
+    stands past the turn's end as the agent's word, under the line it last said."""
     todo = written(leaf("task", "create", claimed, "page", "--title", "Cut it"))
     written(
         leaf("task", "status", claimed, todo["id"], "running", "--text", "Cutting it")
@@ -525,8 +525,8 @@ def test_a_plan_step_reads_its_todo_stopped_once_the_turn_that_started_it_ends(
     [step] = state_json(claimed)["plan"]["steps"]
     assert (step["next_actor"], step["state"], step["reason"]) == (
         "agent",
-        "stalled",
-        "stopped",
+        "running",
+        None,
     )
     assert step["start"]["text"] == "Cutting it"
 
@@ -1787,11 +1787,11 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     assert not delivered_later.get("waiting")
 
 
-def test_a_start_names_the_exact_move_and_covers_its_threads_answer(page_dir):
+def test_a_start_names_the_exact_move_and_not_a_correction_after_it(page_dir):
     """`task start` takes the id a delivery names, which for a reply in a thread is
     that reply's id, and that move reads Working. A correction the user adds keeps its
-    own receipt, and the start still covers it: the thread's one reply answers both,
-    so the Stop hook reads the newest input as started (`started_by`)."""
+    own receipt and stays owed, however often the agent restates the earlier start,
+    until the agent starts or answers the correction itself (`started_by`)."""
     claim_page(page_dir)
     first = append_carried_log_record(
         page_dir,
@@ -1844,9 +1844,15 @@ def test_a_start_names_the_exact_move_and_covers_its_threads_answer(page_dir):
     ]
     newest = workflows[-1]
     assert newest["obligation"] == f"update:{correction['id']}"
-    assert [start["seq"] for start in newest["started_by"]] == [
-        events_model.read_events(page_dir)[-1]["seq"]
-    ]
+    assert newest["started_by"] == []
+    switched = _start(page_dir, correction["id"], "Switching to B")
+    assert switched.exit_code == 0, switched.output
+    [start] = next(
+        item["started_by"]
+        for item in page_state(page_dir)["workflows"]
+        if item["input"] == correction["id"]
+    )
+    assert start["seq"] == json.loads(switched.output.splitlines()[-1])["seq"]
 
 
 def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):

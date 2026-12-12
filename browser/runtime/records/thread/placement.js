@@ -7,7 +7,7 @@
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
    a place has no name of its own. */
-import { generatedOver } from "../../base/ui-marks.js";
+import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
   ownNamingWith,
@@ -239,7 +239,7 @@ export function filedForRegions   (
       for (let node              = dom; node; node = composedParentNode(node)) {
         push(byNode, node, item);
         if (node instanceof Element) {
-          const src = node.lfSourceNode                             ;
+          const src = drawnFrom(node);
           if (src && !seenSource.has(src)) {
             seenSource.add(src);
             push(bySource, src, item);
@@ -287,7 +287,7 @@ export function nodeInRegion(node             , region              )          {
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
   for (let cur              = node; cur; cur = composedParentNode(cur)) {
     if (!(cur instanceof Element)) continue;
-    if (typeof region === "string" ? cur.id === region : cur.lfSourceNode === region)
+    if (typeof region === "string" ? cur.id === region : drawnFrom(cur) === region)
       return true;
   }
   return false;

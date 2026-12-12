@@ -112,7 +112,7 @@ def claim_reading(claim: dict | None) -> dict | None:
             "turn": None,
             "turn_opened": None,
             "turn_closed": None,
-            "working_since": None,
+            "session_began": None,
         }
     return {
         **claim,
@@ -120,7 +120,7 @@ def claim_reading(claim: dict | None) -> dict | None:
         "turn": record["turn"],
         "turn_opened": record["turn_opened"],
         "turn_closed": record["turn_closed"],
-        "working_since": record["working_since"],
+        "session_began": record["began"],
     }
 
 

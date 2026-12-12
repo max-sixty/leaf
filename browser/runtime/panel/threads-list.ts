@@ -51,7 +51,9 @@ const ThreadRowProps = Schema.Struct({
   resolved: Schema.Boolean,
   userTurn: Schema.Boolean,
   status: Schema.NullOr(SaidPart),
-  resolvedAge: Schema.NullOr(AgeProps),
+  // How old the status is, beside it: when the thread was resolved, or since when the
+  // agent's On it has stood (`workflow.workflowSince`).
+  age: Schema.NullOr(AgeProps),
 });
 type ThreadRowProps = typeof ThreadRowProps.Type;
 
@@ -124,8 +126,8 @@ const ThreadRowView = <Msg>(
   userTurn: boolean,
   statusText: string | null,
   statusVoice: "agent" | "leaf" | null,
-  resolvedAt: string | null,
-  resolvedAgo: string | null,
+  ageAt: string | null,
+  ageText: string | null,
   onEvent: (event: ThreadsListEvents) => Msg,
   combobox: boolean,
   selected: boolean,
@@ -159,9 +161,9 @@ const ThreadRowView = <Msg>(
             statusText !== null && statusVoice !== null
               ? voicedNodes(h, { text: statusText, voice: statusVoice })
               : null,
-            resolvedAt !== null && resolvedAgo !== null ? " " : null,
-            resolvedAt !== null && resolvedAgo !== null
-              ? PanelAge(h, { datetime: resolvedAt, text: resolvedAgo })
+            ageAt !== null && ageText !== null ? " " : null,
+            ageAt !== null && ageText !== null
+              ? PanelAge(h, { datetime: ageAt, text: ageText })
               : null,
           ),
       ),
@@ -264,8 +266,8 @@ export const threadsListView = <Msg>(
       row.userTurn,
       row.status?.text ?? null,
       row.status?.voice ?? null,
-      row.resolvedAge?.datetime ?? null,
-      row.resolvedAge?.text ?? null,
+      row.age?.datetime ?? null,
+      row.age?.text ?? null,
       onEvent,
       asOption,
       asOption && row.key === selectedKey,

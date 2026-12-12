@@ -5,14 +5,12 @@ import json
 import math
 import re
 import sys
-from datetime import datetime, timedelta
 from itertools import pairwise
 
 import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
-    declare_open,
     wait_for,
 )
 from PIL import Image
@@ -20,7 +18,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     HELD_EDGE,
     HOLD_MOTION,
-    OBLIGATION_PAGE,
     OBLIGATIONS_PAGE,
     live_url,
 )
@@ -58,7 +55,6 @@ from render_harness import (
     FOLLOWER_MARK,
     LONG_PAGE,
     PANEL,
-    PREVIEW,
     RELEASE_FOCUS,
     REPLAYED_PAGE,
     SUBJECT_MARK,
@@ -92,11 +88,9 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import service as service_model
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
-from leaf.serving.served_state import context as served_context
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
@@ -1789,52 +1783,6 @@ def test_design_legend_tracks_a_height_only_page_reflow(browser, serve):
     assert abs(after["dx"] + 1) < 2 and abs(after["dy"] + 1) < 2, (
         f"the legend did not follow height-only page growth: {before} then {after}"
     )
-
-
-def test_a_margin_preview_stands_clear_of_the_target_trace(browser, serve, monkeypatch):
-    """A margin marker's preview is about its target, so it stands clear of the target
-    and of the trace it summons around it, rather than painting over that trace."""
-    single = OBLIGATION_PAGE.replace(
-        '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
-    )
-    page = open_page(browser, live_url(serve(single)))
-    page_dir = serve.page_dir
-    resized(page, 1440, 900)
-    with sending(page, "the mounts choice"):
-        page.locator("#job-mounts").click()
-    logged_action = next(
-        event
-        for event in reversed(events_model.read_events(page_dir))
-        if event.get("widget") == "jobs" and event.get("action") == "choose"
-    )
-    sent_at = datetime.fromisoformat(logged_action["ts"])
-    advanced = (sent_at + timedelta(minutes=3)).isoformat()
-    for clock_owner in (served_context, events_model, service_model):
-        monkeypatch.setattr(clock_owner, "now_iso", lambda: advanced)
-    declare_open(page_dir)
-    told(page)
-
-    marker = page.locator('[data-lf-margin-for="jobs"] > .lf-margin-marker')
-    expect(marker).to_have_attribute(
-        "aria-label", re.compile(r"^Still queued for \w+,")
-    )
-    marker.hover()
-    label = page.locator(PREVIEW)
-    traced = page.locator("#jobs")
-    expect(label).to_be_visible()
-    expect(traced).to_have_attribute("data-lf-traced", "")
-    label.evaluate(
-        "node => Promise.all(node.getAnimations().map(animation => animation.finished))"
-    )
-
-    label_box = label.bounding_box()
-    ring = traced.evaluate(MARK)["ring"]
-    assert (
-        label_box["x"] >= ring["right"]
-        or label_box["x"] + label_box["width"] <= ring["left"]
-        or label_box["y"] >= ring["bottom"]
-        or label_box["y"] + label_box["height"] <= ring["top"]
-    ), (label_box, ring)
 
 
 def test_an_aim_at_a_seam_promises_the_element_its_press_takes(

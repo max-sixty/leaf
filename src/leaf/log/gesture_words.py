@@ -63,7 +63,7 @@ from leaf.source.passages import (
     fitted,
 )
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import event_spec
+from leaf.source.registry.contract import created_child, event_spec
 from leaf.source.revision_artifact import read_revision
 
 # revision → its immutable document read under the registry captured with it.
@@ -227,7 +227,7 @@ class GestureWords:
         verb and that one records a set of ids on the widget, in `event`'s document."""
         if "answer" not in (event.get("meaning") or {}):
             return None
-        entry = self.declaration(event)
+        entry = self._declaration(event)
         verb = (entry.get("awaits") or {}).get("value")
         spec = entry.get("verbs", {}).get(verb)
         if (
@@ -295,14 +295,16 @@ class GestureWords:
         return done, document.authored(done["widget"], verb)
 
     @cached_property
-    def _creations(self) -> dict[str, list[tuple[int, dict]]]:
-        """id → (log position, action) for each `creates` action that wrote a child
-        with that id, in log order. An undone add frees its id for a later one."""
-        creations: dict[str, list[tuple[int, dict]]] = {}
+    def _creations(self) -> dict[str, list[tuple[int, str]]]:
+        """id → (log position, words) for each child a user wrote, in log order.
+        An undone add frees its id for a later one."""
+        creations: dict[str, list[tuple[int, str]]] = {}
         for position, event in enumerate(self.events):
-            meaning = event.get("meaning") or {}
-            if event["kind"] == "action" and "creates" in meaning:
-                creations.setdefault(meaning["unit"], []).append((position, event))
+            if event["kind"] == "action" and (
+                child := created_child(event, event["meaning"].get("state", {}))
+            ):
+                identity, words = child
+                creations.setdefault(identity, []).append((position, words))
         return creations
 
     @cached_property
@@ -314,25 +316,10 @@ class GestureWords:
         latest action creating that id at or before the gesture, as the child
         shows them (`created_words`)."""
         at = self._positions.get(gesture["id"], len(self.events))
-        creators = [
-            event
-            for position, event in self._creations.get(identity, ())
-            if position <= at
-        ]
-        if not creators:
-            return None
-        creator = creators[-1]
-        # Admission stored the child's tag; only the name of the detail field that
-        # carries its words is left to the creator's declaration.
-        creates = (
-            self.declaration(creator)
-            .get("verbs", {})
-            .get(creator["action"], {})
-            .get("creates")
-        )
-        if not creates:
-            return None
-        return collapse(created_words(creator["detail"][creates["words"]]))
+        for position, words in reversed(self._creations.get(identity, ())):
+            if position <= at:
+                return collapse(created_words(words))
+        return None
 
     def says(self, event: dict) -> dict[str, str]:
         """id → what it says, for the elements one gesture names.
@@ -373,7 +360,9 @@ class GestureWords:
     def gesture(self, event: dict) -> dict:
         """What an action did, in its record form's terms and its own document's
         words: the reading a history row and an undo offer both carry."""
-        spec = self.declaration(event).get("verbs", {}).get(event["action"], {})
+        # A thread is read under today's registry. Only the log knows which
+        # operation the same verb named when the user acted.
+        spec = event["meaning"].get("state", {})
         record = spec.get("record") or {}
         detail = event["detail"]
         if record.get("kind") == "attribute":
@@ -385,7 +374,7 @@ class GestureWords:
             # A widget that orders its own members is named once, as the widget.
             return {
                 "form": "move",
-                "unit": self.name(event, detail[spec["unit"]]),
+                "unit": self.name(event, event["meaning"]["unit"]),
                 **(
                     {"to": self.name(event, detail["value"])}
                     if detail["value"] != event["widget"]
@@ -397,14 +386,14 @@ class GestureWords:
         if record.get("kind") == "value":
             return {"form": "set", "value": detail["value"]}
         if spec.get("creates"):
-            return {"form": "add", "words": self.name(event, detail[spec["unit"]])}
+            return {"form": "add", "words": self.name(event, event["meaning"]["unit"])}
         if self._value_verb(event):
             # Done, by the pick it answered with (`_voice`).
             _, picked = self._voice(event)
             return {"form": "answer", "chosen": [self.name(event, i) for i in picked]}
         return {"form": "verb", "verb": event["action"]}
 
-    def declaration(self, event: dict) -> dict:
+    def _declaration(self, event: dict) -> dict:
         """The registry entry the gesture's widget had in its own document."""
         document = self._document(event)
         tag = document.element(event["widget"]).tag if document else None
@@ -414,7 +403,7 @@ class GestureWords:
         """Whether the action's verb records work the user hasn't sent
         (`$verbs.unsent`), as the document they acted in declared it, so a later
         version redeclaring the verb leaves earlier actions as they were."""
-        spec = event_spec(self.declaration(action), action)
+        spec = event_spec(self._declaration(action), action)
         return bool(spec and spec.get("unsent"))
 
     def name(self, event: dict, identity: str) -> str:

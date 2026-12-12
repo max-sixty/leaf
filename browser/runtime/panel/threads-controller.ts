@@ -356,7 +356,7 @@ export function createThreadsController({
     const threadRow = (thread: ThreadRecord) => {
       const attention = threadAttention(thread, agent);
       const word = threadWord(thread, agent);
-      const resolvedTs = thread.resolved?.ts ?? null;
+      const dated = thread.resolved?.ts ?? attention?.since ?? null;
       return {
         key: thread.key,
         heading: threadHeadingWords(get, thread),
@@ -364,9 +364,7 @@ export function createThreadsController({
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",
         status: word,
-        resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgo(get, resolvedTs) }
-          : null,
+        age: dated ? { datetime: dated, text: shortAgo(get, dated) } : null,
       };
     };
     const open = rows

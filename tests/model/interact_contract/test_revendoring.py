@@ -16,6 +16,7 @@ from interact_support import (
     fetch,
     leaf,
     page_packages,
+    page_state,
     publish,
 )
 
@@ -292,8 +293,30 @@ def test_revendoring_can_change_thread_widget_vocabulary(
         f"Pick one:\n\n{markup}",
     )
 
+    for action, detail in (
+        ("add", {"option": "mine", "text": "**My** answer"}),
+        ("choose", {"value": ["mine"]}),
+    ):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "thread-choice",
+                "action": action,
+                "detail": detail,
+                "answered": action == "choose",
+            },
+        )
+
     registry = vocabulary(page_dir)
     options = registry["lf-options"]
+    add = options["verbs"]["add"]
+    add["creates"]["words"] = "label"
+    properties = add["detail"]["properties"]
+    properties["label"] = properties.pop("text")
+    add["detail"]["required"] = ["option", "label"]
     options["verbs"]["decide"] = {
         "decides": True,
         "detail": {
@@ -319,7 +342,14 @@ def test_revendoring_can_change_thread_widget_vocabulary(
 
     assert result.exit_code == 0, result.output
 
-    assert events_model.read_events(page_dir)
+    browser = page_state(page_dir)["browser"]
+    choice = {"form": "choice", "chosen": ["My answer"]}
+    [view] = browser["views"].values()
+    assert view["undo"][0]["gesture"] == choice
+    assert [r["gesture"] for r in browser["history"] if r["kind"] == "action"] == [
+        choice,
+        {"form": "add", "words": "My answer"},
+    ]
 
 
 def test_revendoring_checks_the_effective_page_owned_vocabulary(page_dir):

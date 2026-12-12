@@ -29,9 +29,11 @@
       },
     };
   };
-  // Inputs belong to this document from its first script, even while the module
-  // graph is still loading. Delayed arrival work must not take focus or scroll
-  // back from someone already using the authored page. dom/focus-targets.js exposes this
+  // The user's inputs on the page, counted from the moment the page shows anything
+  // (`showsPage`), even while the module graph is still loading. Delayed arrival work
+  // must not take focus or scroll back from someone already using the page. An input
+  // before the page shows, such as a key pressed while a reload is still blank, acts on
+  // nothing, and delayed work doesn't yield to it. dom/focus-targets.js exposes this
   // same counter and subscription after startup; no later listener starts over.
   let inputs = 0;
   // The inputs among them that take the user away from the entry they are on rather
@@ -44,13 +46,6 @@
   // for another application while a slow reload arrives is the commoner case, and
   // counting it would lose their place for good.
   let away = 0;
-  // The user's inputs, `away` aside, as they last stepped Back or Forward, or none
-  // before any step (`entered`). The arrival counts their acts within the entry it
-  // arrives at from there (records/history.js, `beginArrival`), so what they did at the entry
-  // they left doesn't keep them from the record of the one they reached, though the
-  // step came before Leaf handled steps. The count itself only grows, so a return an
-  // act of theirs superseded stays superseded.
-  let entered = 0;
   const inputReaders: Set<(event: Event) => void> = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
   // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`), and
@@ -132,6 +127,17 @@
     if (holdsValue(node)) return { value: node.value };
     return null;
   };
+  // Delivery sends the body inside the source template (`#lf-source`), which shows
+  // nothing. The page shows once it has parsed and either Leaf's root has drawn it,
+  // removing the template (document-root.js, `mountDocument`), or a startup fault, which
+  // names itself on the root, has shown a copy of the source (prepaint.js,
+  // `revealSource`). Elements a browser extension adds to the body show neither.
+  // Subscribers hear every input all the same, so a key on a blank page still tells
+  // prepaint the user stayed.
+  const showsPage = () =>
+    document.readyState !== "loading" &&
+    (!document.getElementById("lf-source") ||
+      document.documentElement.hasAttribute("data-lf-startup-error"));
   const state: DocumentInputs = {
     textField,
     textBox,
@@ -143,9 +149,6 @@
     },
     get away() {
       return away;
-    },
-    get entered() {
-      return entered;
     },
     changed,
     secret,
@@ -175,8 +178,10 @@
     // input through that child. Only leaving the document supersedes its gesture.
     if (event.type === "blur" && (event.target !== window || document.hasFocus()))
       return;
-    inputs++;
-    if (event.type === "blur") away++;
+    if (showsPage()) {
+      inputs++;
+      if (event.type === "blur") away++;
+    }
     secret(event.target);
     for (const read of inputReaders) read(event);
   };
@@ -188,12 +193,10 @@
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has
   // no such handler, and the `popstate` that follows the step counts. An opaque frame,
-  // as a live sample is, has the API with no entries and fires only `popstate`. Every
-  // step moves the clock and the arrival's baseline (`entered`).
+  // as a live sample is, has the API with no entries and fires only `popstate`.
   const step = () => {
     inputs++;
     away++;
-    entered = inputs - away;
   };
   if (window.navigation?.currentEntry)
     window.navigation.addEventListener("navigate", (event) => {

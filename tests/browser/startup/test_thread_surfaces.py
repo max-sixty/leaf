@@ -396,12 +396,17 @@ const TestCard = Html.component({
         .key('threads')
         .attrs(offerAttributes('div', 'lf-test-threads'))
         .children(ThreadCards(h, { key: 'cards', props: {} })),
-      actionPress(h, 'symbol', 'lf-test-comment', undefined, {
-        action: 'comment',
-      })
-        .key('comment')
-        .attr('hidden', h.reads.commentable ? undefined : '')
-        .on('click', Message.PressedComment()),
+      actionPress(
+        h,
+        'symbol',
+        'lf-test-comment',
+        undefined,
+        { key: 'comment', action: 'comment' },
+        (press) =>
+          press
+            .attr('hidden', h.reads.commentable ? undefined : '')
+            .on('click', Message.PressedComment()),
+      ),
     ),
 });
 

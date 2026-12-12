@@ -12,7 +12,7 @@
  * item holding it and the item's bullet inside the quote. Each quote and list item is a
  * ranked `BlockWrapper` box instead.
  */
-import { indentColumns } from "../../lib/syntax-tokens.js";
+import { hangColumns } from "../../lib/syntax-tokens.js";
 import {
   formulaElement,
   formulasReady,
@@ -547,15 +547,14 @@ export function createFieldPreview(
           ].join("");
           const kept = body[each.number - opened];
           // A code line's rows hang from its indent, as the sent block's do
-          // (marks.css, `[data-lf-pre-line]`), which the line states as the block's
-          // boxes do.
-          const indent = kept === undefined ? 0 : indentColumns(kept, state.tabSize);
+          // (marks.css, `[data-lf-pre-line]`), and the line states its hang as the
+          // block's boxes do.
           out.push(
             Decoration.line({
               class: `lf-md-code-block${ends}`,
               attributes: {
                 "data-lf-pre-line": "",
-                ...(indent && { style: `--lf-code-indent: ${indent}` }),
+                style: `--lf-code-hang: ${hangColumns(kept ?? "", state.tabSize)}`,
               },
             }).range(each.from),
           );

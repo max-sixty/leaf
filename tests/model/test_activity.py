@@ -310,7 +310,8 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     ]
 
     # A start the agent writes after that renews the turn, and the move it starts
-    # stops being believed at the next interrupt, which only the user's nudge moves.
+    # stands through the next interrupt: the agent's word stands until it says
+    # otherwise.
     harness_says("idle", ago=5)
     assert _start(claimed, comment["id"], "Cutting the lede").exit_code == 0
     assert _activity_at(claimed)["counts"]["running"] == 1
@@ -326,8 +327,8 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         ended["state"],
         ended["reason"],
         ended["next_actor"],
-    ) == ("away", "stalled", "stopped", "user")
-    assert _standing(ended["obligations"][0]) == ("stalled", "stopped")
+    ) == ("away", "running", None, "agent")
+    assert _standing(ended["obligations"][0]) == ("running", None)
 
     # A status the harness has no word on is no reading at all.
     harness_says("compacting")
@@ -337,11 +338,10 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
 def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     """Claude Code's record stays `busy` after a turn ends while the background
     subagents it left run. Until the record leaves `busy`, the page reads working,
-    in the agent's last line, with the background observed beside it. A command the
-    turn left running carries the start on once they end, though a command alone
-    isn't observed work, and once a turn closes with nothing running the page reads
-    the turn ended. Work a later turn starts after that break doesn't bring the
-    start back."""
+    in the agent's last line, with the background observed beside it. The start's
+    line stands once they end, a command alone being no observed work, and after a
+    turn closes with nothing running: the agent's word stands until it says
+    otherwise, and each later prompt lists the item it marked running."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
     registry = claude_code_model.claude_code_sessions()
@@ -433,14 +433,15 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     assert (
         ended["presence"],
         ended["state"],
-        ended["reason"],
+        ended["detail"],
         ended["observed"],
-    ) == ("away", "stalled", "stopped", "")
+    ) == ("away", "running", "Workers are comparing layouts", "")
 
-    # A later turn is reminded of the message, which it takes in rather than reading
-    # it in hand, though that turn's work makes the session busy again.
+    # A later turn's prompt names the follow-up as owed: the start on the first
+    # message doesn't hold the newer one the thread's answer is addressed to.
     hooks_model.cmd_hook("claude-code", prompt)
-    assert comment["id"] in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "user update with no answer" in said and follow_up["id"] in said
     harness_says("busy")
     [owed] = _activity_at(claimed, 10)["obligations"]
     assert (owed["state"], owed["reason"]) == ("waiting", None)
@@ -1081,43 +1082,27 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         )
         assert activity["counts"]["unseen"] == 1
 
-        # A claim of work that has gone quiet is still a claim of work, and a live
-        # watcher does not turn it into an invitation: it is the silence with no
-        # watcher, dated by the claim's last word.
+        # The claimant's own start stands however long ago it was said, dated by its
+        # word: it goes neither quiet in its turn nor stops as the turn ends, and a
+        # live watcher doesn't turn it into an invitation.
         _, activity = declare("working", "revising the plan", quiet_for=20 * 60)
         assert (
             activity["presence"],
             activity["state"],
             activity["reason"],
             minutes_old(activity),
-        ) == ("here", "stalled", "quiet", 20)
+        ) == ("here", "running", None, 20)
         assert activity["detail"] == "revising the plan"
-
-        # The same silence reached by evidence rather than by the clock: the Stop hook
-        # watched the turn that wrote the claim end, and the silence is dated by that
-        # ending, not by the claim's own last word.
-        for quiet_for in (6 * 60, 5 * 60):
+        for quiet_for in (6 * 60, 60):
             _, activity = declare(
-                "working", "revising the plan", quiet_for=quiet_for, turn_ended=5 * 60
+                "working", "revising the plan", quiet_for=quiet_for, turn_ended=30
             )
             assert (
                 activity["presence"],
                 activity["state"],
                 activity["reason"],
                 minutes_old(activity),
-            ) == ("here", "stalled", "stopped", 5)
-
-        # A turn that has only just ended holds it no longer: with no word from the
-        # harness that work goes on, the page stops reading working at the ending.
-        # Nor does a start written since, as by a worker that ran on unseen.
-        _, activity = declare(
-            "working", "revising the plan", quiet_for=60, turn_ended=30
-        )
-        assert (activity["state"], activity["reason"]) == ("stalled", "stopped")
-        _, activity = declare(
-            "working", "revising the plan", quiet_for=60, turn_ended=5 * 60
-        )
-        assert (activity["state"], activity["reason"]) == ("stalled", "stopped")
+            ) == ("here", "running", None, round(quiet_for / 60))
 
         # Waiting on the user, with input on its way.
         _, activity = declare("open")
@@ -1139,6 +1124,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         "waiting",
         "agent",
     )
+    # Between turns, the agent's word that it is at work stands.
     _, activity = declare(
         "working", "running the migration", quiet_for=6 * 60, turn_ended=5 * 60
     )
@@ -1147,10 +1133,10 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["state"],
         activity["reason"],
         activity["next_actor"],
-    ) == ("away", "stalled", "stopped", "agent")
+    ) == ("away", "running", None, "agent")
 
-    # Once an update has waited past the pickup grace with nothing to carry it, the
-    # remedy is the user's, dated since nobody has been there.
+    # Once an update has waited past the pickup grace with nothing to carry it and
+    # nothing in hand, the remedy is the user's, dated since nobody has been there.
     append_carried_log_record(
         d,
         {
@@ -1162,9 +1148,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             ),
         },
     )
-    _, activity = declare(
-        "working", "running the migration", quiet_for=6 * 60, turn_ended=5 * 60
-    )
+    _, activity = declare("open", quiet_for=6 * 60, turn_ended=5 * 60)
     assert (
         activity["presence"],
         activity["state"],
@@ -1310,7 +1294,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "queued": False,
         "input": "e1",
         "answer": {"kind": "reply", "ref": "t1"},
-        "delivery_seq": 1,
+        "handed_seq": 1,
         "delivery_session": "s1",
         "delivery_turn": None,
         "started_by": [],
@@ -1322,6 +1306,5 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "session_alive": True,
         "turn": None,
         "turn_closed": "2026-10-28T12:00:00+00:00",
-        "turn_ended": datetime.fromisoformat("2026-10-28T12:00:00+00:00"),
     }
     assert activity_model.left_owed(state) == [obligation]

@@ -48,6 +48,7 @@ import {
   workflowWord,
 } from "./workflow.js";
 import {
+  ageSince,
   agentSays,
   leafSays,
   runOf,
@@ -78,7 +79,7 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
+import { warmWidgetModules } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
@@ -302,20 +303,24 @@ function threadStands(
   const agent = get(agentAtom);
   const attention = threadAttention(thread, agent);
   const word = threadWord(thread, agent);
+  const since = thread.resolved ? null : (attention?.since ?? null);
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
+  const parts = [
+    ...(word ? [word] : []),
+    ...(detail ? [agentSays(labelWords(detail))] : []),
+    ...(unread ? [leafSays(`${unread} unread`)] : []),
+    ...(hasDraft ? [leafSays("Draft")] : []),
+    leafSays(counted(turns(thread).length, "message")),
+  ].filter((part) => !saidParts.has(wordsText(part)));
+  // The age an On it carries follows its word, where the line says the word at all.
+  const dated = since && word && parts[0] === word;
   return {
     turn: attention?.turn === "user" ? "user" : null,
-    words: [
-      ...(word ? [word] : []),
-      ...(detail ? [agentSays(labelWords(detail))] : []),
-      ...(unread ? [leafSays(`${unread} unread`)] : []),
-      ...(hasDraft ? [leafSays("Draft")] : []),
-      leafSays(counted(turns(thread).length, "message")),
-    ]
-      .filter((part) => !saidParts.has(wordsText(part)))
-      .flatMap((part, at) => (at ? [" · ", part] : [part])),
+    words: parts.flatMap((part, at)             =>
+      at ? [" · ", part] : dated ? [part, ageSince(since)] : [part],
+    ),
   };
 }
 
@@ -478,22 +483,22 @@ const authoredMessages = new Map                                              ()
 /** Each message → the wording adopted in the current semantic reading. */
 const adoptedMessages = new Map                                 ();
 
+
+
+
+
+
 /** What adopting a reading changes about its authored messages against the reading
  * adopted before it: `retired`, the widget ids a prior wording held that the new reading
  * drops, and `commit`, which activates each message's `Source` index and inert metadata. */
-export function authoredChange(
-  entries
-
-
-     ,
-) {
+export function authoredChange(entries                               ) {
   const changed
 
 
 
       = [];
   const retired           = [];
-  for (const { message, prepared = null } of entries) {
+  for (const { message, prepared } of entries) {
     const key = messageKey(message);
     const prior = adoptedMessages.get(key) ?? null;
     if (prior === prepared) continue;
@@ -528,10 +533,10 @@ export function authoredChange(
   };
 }
 
-export async function prepareAuthoredMessage(
+export function prepareAuthoredMessage(
   message                                                 ,
   thread        ,
-)                                   {
+)                          {
   const key = messageKey(message);
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
@@ -552,7 +557,6 @@ export async function prepareAuthoredMessage(
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    await loadWidgetDependencies(sourceBox);
     warmWidgetModules(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",

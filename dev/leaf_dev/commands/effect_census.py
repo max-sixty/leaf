@@ -210,7 +210,6 @@ NAMED = (
     ("dom/layer-stack.ts", "layersMoved"),
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
-    ("state/kept.ts", "version kept keptEach"),
     ("base/state-atom.ts", "invalidation"),
     ("state/semantic-state.ts", "documentChangesAtom"),
     (

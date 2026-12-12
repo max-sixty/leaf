@@ -137,16 +137,14 @@ verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "Wh
 question holds").
 
 Start every active item (including workers') so its line appears in its thread, On
-<your name>, and panel status. Starts go stale after ~15 minutes without updates in your
-turn, or once your turn ends with no background work running; start an update before
-ending a turn if a background worker is answering it (where your harness tracks background
-agents/commands, the start holds while they run and Leaf reminds you once they finish).
+<your name>, and panel status. A start stands, with its age beside it, until you answer
+or settle the item, across turns, so start an update before ending a turn if a
+background worker is answering it, and settle each item when the work behind it ends.
 
 For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
-`--running` where a background agent or command of yours carries it, such as a build or
-a watch on CI, and `--on-hold` where it waits on anything else, such as another session,
-a review or a person. Leaf sees only your own background work, so a to-do left running on
-anything else reads Stopped once your turn ends, and Leaf reminds you of it:
+`--running` where work of yours carries it, such as a background agent, a build or a
+watch on CI, and `--on-hold` where it waits on anything else, such as another session,
+a review or a person:
 
 ```bash
 leaf thread reply <answer.ref> --todo "<what you owe>" --running "<what is running>" --text "<your answer>"

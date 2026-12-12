@@ -245,15 +245,6 @@ class ClaudeCodeHarness(EnvironmentHarness):
         listing (`claude_code_session_records`)."""
         return claude_code_live_turn(claude_code_session_records(self.session))
 
-    def background_runs(self, payload: dict) -> bool | None:
-        """Claude Code's Stop hook lists in `background_tasks` the session's
-        background work in flight, running or pending, a stopped agent's own
-        commands among it (measured at 2.1.339), and an empty list where there is
-        none; a payload without the key says nothing."""
-        if "background_tasks" not in payload:
-            return None
-        return bool(payload["background_tasks"])
-
     def session_name(self) -> str | None:
         """The `name` of the session's current registry record
         (`claude_code_current_record`): Claude Code's own after the first prompt,
@@ -479,20 +470,16 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     """A session's live status from its current registry record
     (`claude_code_current_record`): `waiting` while a turn holds a dialog open (a
     permission prompt, a question), `busy` while a turn runs or an agent the
-    session started works in the background, and `idle` otherwise. Where it would
-    say `idle` while a command of the session's runs, a background command or a
-    Monitor among them, Claude Code says `shell`, which reads `idle` with
-    `command` (read in 2.1.331's source).
+    session started works in the background, and `idle` otherwise, `shell` included:
+    Claude Code says that where it would say `idle` while a command of the session's
+    runs, a background command or a Monitor among them (read in 2.1.331's source).
 
     Its `idle` is the one reading of a turn's end that an interrupt moves: Escape
     ends a turn without running the Stop hook, and the record turns `idle` at that
     moment (measured at Claude Code 2.1.283). `busy` is weaker: a background job's
     record stays `busy` across turn endings while its background work runs, so it
     does not prove a turn is running. It says the session works, in its turn or,
-    after the turn ends, in the background (`activity.Turn.busy`). Its `idle` is no
-    proof that nothing runs: the Stop hook's own list is what Leaf takes for that
-    (`background_runs`), since a session whose agents are at work can read `idle`. So
-    `command` is never False here. The record belongs to the
+    after the turn ends, in the background (`activity.Turn.busy`). The record belongs to the
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)
@@ -504,7 +491,6 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
         "since": datetime.fromtimestamp(record["statusUpdatedAt"] / 1000)
         .astimezone()
         .isoformat(),
-        "command": record["status"] == "shell" or None,
     }
 
 

@@ -66,10 +66,10 @@ form it would have to take apart.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and
-  `focusout` payloads and move focus with `HtmlCommand.focus`. The kit's `Dialog`,
-  `Popover`, `Tooltip` and `PreviewCard` run Leaf's layers, one Mount on each root Leaf
-  enrolls hears the page's own, and Escape and a platform close request ask for the
-  same next step.
+  `focusout` payloads and move focus with `HtmlCommand.focus`. Native modal dialogs
+  (`h.dialog.modal(open)`) and the kit's `Popover`, `Tooltip` and `PreviewCard` run
+  Leaf's layers, one Mount on each root Leaf enrolls hears the page's own, and Escape
+  and a platform close request ask for the same next step.
 - **Browser APIs** run in Mounts on the component's own nodes. A native listener there
   reads what expires with its event, such as the composed path, as the kit's
   `Dismissal` does (`effect/src/ui/kit/Dismissal.ts:190-250`). `Renderer.onFlush` reads
@@ -199,8 +199,9 @@ custom-element promise:
 - Each view draws its own Copy controls and spoken prefixes, so the page-wide
   discovery of them goes (items 11, 14 and 15).
 - Leaf hears native keys and layers in the document and in the shadow roots it
-  enrolls. Its own layers are the kit's `Dialog` and `Popover`, one Mount per root
-  hears the page's layers, and the `showModal` and `showPopover` wrappers go (item 2).
+  enrolls. Its own layers are native modal dialogs and the kit's `Popover`, one Mount
+  per root hears the page's layers, and the `showModal` and `showPopover` wrappers go
+  (item 2).
 - A page script that writes code calls `dressCode` itself, so the dressing pass after
   head scripts goes (item 12).
 - A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
@@ -275,8 +276,14 @@ change no module in common.
    _The cutover_ moves the state, every reader and every declaration together, in one
    pull request, the close order included, and deletes `dom/keyboard/register.ts`,
    `dispatch.ts`, `scopes.ts`, `control-keys.ts` and `close-requests.ts`, with the
-   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own layers
-   become the kit's `Dialog` and `Popover`. One Mount on each root, the document's and
+   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own
+   dialogs (`?`, the Page Map, the image viewer and About) are native modals drawn with
+   `h.dialog.modal(open)`, the guide's form where the browser owns modality, and its
+   popovers become the kit's `Popover`. The kit's `Dialog` is a manual popover, which
+   every engine makes inert while a page's own modal is open, so a dialog drawn with it
+   couldn't be used over one. The kit's `Popover`, `Tooltip` and `PreviewCard` are
+   manual popovers too and share that limit, as all of Leaf's chrome outside a page's
+   open modal does; no page in the corpus opens one. One Mount on each root, the document's and
    each shadow root Leaf enrolls, hears the page's own layers and reports them to the
    same provider, and `dom/layer-stack.ts`'s `showModal` and `showPopover` wrappers go
    (the maintainer's 12 Dec choice). The old register's
@@ -317,7 +324,28 @@ change no module in common.
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
    changed. A reading derived from the server's state is a fold of the reading's value,
    which item 18's query readers call unchanged, never a new atom over
-   `applicationState`.
+   `applicationState`. The page's words split by who answers them:
+   - What the authored page and the widgets' data settle, such as names, which region
+     holds an obligation or a thread, headings and version facts, is a fold of
+     `pageSourceAtom`, the server's reading and the tab's gestures. Nothing reads it
+     back from the page.
+   - The composed text is one walk, which a scoped Layer of the document's core
+     services owns (`PageWalk`) and which selection, search, quote resolution and
+     geometry share. Readers still outside Effect UI, such as commands and key dispatch,
+     need it synchronously through the document's context, which `Component.provide`
+     doesn't publish, building its Layers in the background. It holds
+     the words widgets and page scripts draw, which Source doesn't, and the nodes a
+     selection, a highlight or a box needs. It tells the components that draw a
+     passage what changed, such as its place, status or label, so placement follows
+     its inputs and no reader catches the walk up. Only the walk may take the page
+     watcher's pending records, for a caller in the same task as a change.
+   - Item 15 C's association of each drawn occurrence with its source joins the two,
+     so this item builds it first.
+
+   No piece of the page becomes an atom. `kept.ts` and its versions, the catch-ups,
+   settle-on-read, the counters and the frame, stretch and part caches go; quote search
+   keeps an index only where `leaf-dev bench` growth needs one.
+
 5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
    news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
    where the user chose or Leaf forces, and which outlet draws it is state one owner
@@ -545,9 +573,9 @@ change no module in common.
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
     names and deletes the code whose last consumer it moves. B can start at once,
-    C waits on item 7, and D waits on B and C, though not on the retirement of the
-    datum index read from the page (`drawnData`), which follows item 4.
-
+    C waits on item 7 apart from its association of each drawn occurrence with its
+    source, which item 4 builds, and D waits on B and C, though not on the retirement of the
+    datum index read from the page (`widgetData`), which follows item 4.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
@@ -579,7 +607,7 @@ change no module in common.
       has, as it knows what stands in for one it hasn't drawn; a cache of the rows the
       page once drew is ruled out, as a second copy of the widget's state that goes
       stale with the next value. Readers still find a widget's datums in
-      the page (`drawnData`, `readsData`), and a widget still says what stands in for a
+      the page through its walk (`widgetData`), and a widget still says what stands in for a
       datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
       until item 4's readings take that index and DOM invalidation. What remains: a
       walking widget applies a walk-stop part to its stop, with the place as its prop,

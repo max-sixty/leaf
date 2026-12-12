@@ -32,7 +32,7 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadAttention, threadWord } from "../records/thread/workflow.js";
+import { threadAttention, threadWords } from "../records/thread/workflow.js";
 import { leafSays, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -389,7 +389,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 };
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
-// place, from the one reading of the thread's state (`threadAttention`, `threadWord`)
+// place, from the one reading of the thread's state (`threadAttention`, `threadWords`)
 // that Threads paints as its status: whose turn it is; the workflow its progress
 // decoration paints while the thread waits on the agent, saying that workflow's word
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
@@ -401,11 +401,11 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
   const onUser = attention?.turn === "user";
   const receipt = attention?.turn === "agent" ? attention.workflow : null;
   const unread = thread.unread.length;
-  // The thread's word, said by whoever says it (`threadWord`), or Leaf's count of what
+  // The thread's word, said by whoever says it, with its On it's age (`threadWords`), or Leaf's count of what
   // it holds unread, with Draft appended while a reply or edit the user put away waits.
   const word =
     !receipt || receipt.state === "stalled" || receipt.reason !== null
-      ? threadWord(thread, agent)
+      ? threadWords(thread, agent)
       : null;
   const base = word || (unread ? leafSays(`${unread} unread`) : null);
   const line = withDraft(base, hasDraft);

@@ -478,7 +478,6 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     idle = {
         "state": "idle",
         "since": datetime.now().astimezone().isoformat(),
-        "command": False,
     }
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(idle)

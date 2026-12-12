@@ -9,7 +9,7 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
-   `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
+   `AtomRead`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
@@ -46,6 +46,7 @@ import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
+import { anchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
@@ -215,7 +216,10 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  createDataProjection({ invalidateDom, refuse: refuseData });
+  const dataProjectionLayer = createDataProjection({
+    invalidateDom,
+    refuse: refuseData,
+  });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -766,22 +770,9 @@ function createApplication({
       exact,
     });
   };
-  // A widget's reading of the threads (threads.js, `readThreads`). Its lazy getters read
-  // through the `get` it was made with, so a reading is kept only for that `get`, while
-  // the threads it holds stand: repeated reads through one `get` give one object, and a
-  // reader with another `get`, as the widget's next build of its `inputs` has, gets a
-  // reading of its own.
-  const pageReadings = new WeakMap<
-    AtomRead,
-    { page: object; reading: PageThreadsReading }
-  >();
-  type CachedRegionReading = {
-    phase: string;
-    threads: readonly unknown[];
-    reading: RegionThreadsReading;
-  };
-  const regionReadings = new WeakMap<AtomRead, WeakMap<object, CachedRegionReading>>();
-  const regionIdReadings = new WeakMap<AtomRead, Map<string, CachedRegionReading>>();
+  // A widget's reading of the threads (threads.js, `readThreads`), made anew at each
+  // read. Its lazy getters read through the `get` it was made with, so a widget's
+  // `inputs` follows only what it reads of them.
   function readThreadsWithComposing(get: AtomRead): PageThreadsReading;
   function readThreadsWithComposing(
     get: AtomRead,
@@ -790,9 +781,7 @@ function createApplication({
   function readThreadsWithComposing(get: AtomRead, region?: ThreadRegion) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
-      const cached = pageReadings.get(get);
-      if (cached?.page === page) return cached.reading;
-      const reading: PageThreadsReading = Object.freeze({
+      return Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -801,19 +790,9 @@ function createApplication({
         get commentable() {
           return !offlineInteractive;
         },
-      });
-      pageReadings.set(get, { page, reading });
-      return reading;
+      }) satisfies PageThreadsReading;
     }
     const scoped = readPlacementThreads(get, region);
-    let cached: CachedRegionReading | undefined;
-    if (typeof region === "string") {
-      cached = regionIdReadings.get(get)?.get(region);
-    } else {
-      cached = regionReadings.get(get)?.get(region);
-    }
-    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
-      return cached.reading;
     const regionId =
       typeof region === "string"
         ? region
@@ -822,7 +801,7 @@ function createApplication({
           : region instanceof Element
             ? region.id
             : "";
-    const reading: RegionThreadsReading = Object.freeze({
+    return Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -841,22 +820,7 @@ function createApplication({
       get commentable() {
         return !offlineInteractive && readPageSourceIndex(get).has(regionId);
       },
-    });
-    const entry: CachedRegionReading = {
-      phase: scoped.phase,
-      threads: scoped.threads,
-      reading,
-    };
-    if (typeof region === "string") {
-      let byId = regionIdReadings.get(get);
-      if (!byId) regionIdReadings.set(get, (byId = new Map()));
-      byId.set(region, entry);
-    } else {
-      let regions = regionReadings.get(get);
-      if (!regions) regionReadings.set(get, (regions = new WeakMap()));
-      regions.set(region, entry);
-    }
-    return reading;
+    }) satisfies RegionThreadsReading;
   }
   const composeThread = (caller: WidgetIdentity, datum?: string) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);
@@ -1061,6 +1025,8 @@ function createApplication({
 
   const layer = Layer.mergeAll(
     trafficWatchLayer,
+    dataProjectionLayer,
+    anchorPlacement.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

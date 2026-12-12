@@ -384,6 +384,19 @@ def deck_page(serve):
     return Built(live_url(serve(DECK_PAGE)), serve.page_dir, DECK_PAGE)
 
 
+def filter_page(serve):
+    """A list ending a long page, short enough to see its controls at the bottom."""
+    source = leaf_page(
+        "Session changes",
+        "<h1>Session changes</h1>"
+        + paragraphs(0, 20)
+        + '<lf-filter id="changes" by="status">'
+        + "".join(f'<p data-status="Merged">Change {n}</p>' for n in range(8))
+        + '<p data-status="Draft">Preview replies</p></lf-filter>',
+    )
+    return Built(live_url(serve(source)), serve.page_dir, source)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -396,6 +409,7 @@ PAGES = {
     "decisions": decisions_page,
     "floating": floating_page,
     "deck": deck_page,
+    "filter": filter_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -677,6 +691,14 @@ def put_deck_back(page, built):
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     scroll_settled(page)
     page.locator("lf-deck .lf-deck-back").hover()
+
+
+def put_filter(page, built):
+    page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
+    scroll_settled(page)
+    draft = page.get_by_role("radio", name="Draft")
+    expect(draft).to_be_in_viewport(ratio=1)
+    draft.hover()
 
 
 def put_map_row(page, built):
@@ -1349,6 +1371,14 @@ PLACES = [
         engines=BOTH_ENGINES,
     ),
     Place(
+        "filter",
+        "filter",
+        put_filter,
+        Found('lf-filter [role="radio"]', "Draft"),
+        {"filter rows": "changes"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
         "on-me-row",
         "queue",
         put_on_me_row,
@@ -1830,6 +1860,13 @@ def deck_back(page, built, target, place):
     page.wait_for_function(DECK_LANDED)
 
 
+def narrow_filter(page, built, target, place):
+    """Press Draft under the resting pointer, leaving only one row below it."""
+    page.mouse.down()
+    page.mouse.up()
+    expect(page.locator(f"#{target}").get_by_role("status")).to_have_text("1 of 9")
+
+
 def dial_turn(page, built, target, place):
     """Skim, which folds the paragraph read behind its section's gist, then Read."""
     turn(page, "Skim")
@@ -1930,6 +1967,7 @@ CHANGES = [
     Change("deletions", "lines above", deletions),
     Change("dial-turn", "dial", dial_turn),
     Change("deck-back", "deck back", deck_back),
+    Change("narrow", "filter rows", narrow_filter),
     Change("dial-skim", "skim", dial_skim),
     Change("grown-after-glide", "glided", grown_after_glide),
     Change("press-while-pending", "grammar pending", press_while_pending),

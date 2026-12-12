@@ -1234,9 +1234,14 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The command reference, which is a dialog and owes the most of any of them.
+    # The command reference, which is a dialog and owes the most of any of them, read
+    # once its fade has finished: mid-fade, axe measures its words at part of their ink.
     page.keyboard.press("?")
-    expect(page.locator(".lf-command-reference")).to_be_visible()
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    reference.evaluate(
+        "dialog => Promise.all(dialog.getAnimations({subtree: true}).map((move) => move.finished))"
+    )
     search = page.locator(".lf-command-reference-search input")
     assert search.evaluate(
         "input => input.ariaControlsElements?.[0] === document.querySelector('.lf-command-reference-results')"

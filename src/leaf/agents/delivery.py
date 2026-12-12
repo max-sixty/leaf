@@ -21,9 +21,9 @@ parts remain (`pending_parts`, on paged CLI output), or the reader must run
 Server `leaf_delivery`, and the single or final part of `leaf delivery read` (for
 pointer deliveries without `--no-ack`) present `confirmed` with `acknowledge: null`,
 while `leaf wait`, Codex inline hooks, and `leaf delivery read --no-ack` present
-`required` with `acknowledge` naming `leaf delivery ack`. Every route hands a delivery
-over in one of two texts: inline, as `inline_context` writes it, or by pointer, as
-`pointer_context` writes it. `inline_delivery` reads an inline delivery back from a
+`required` with `acknowledge` naming `leaf delivery ack`. Hooks hand over an inline delivery
+(`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
+pointer's read command. `inline_delivery` reads an inline delivery back from a
 harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
@@ -466,6 +466,10 @@ def delivery_pointer_xml(delivery_id: str) -> str:
     return f"```xml\n{pointer}\n```"
 
 
+def delivery_read_command(delivery_id: str) -> str:
+    return f"leaf delivery read {delivery_id}"
+
+
 def pointer_context(delivery: dict) -> str:
     """The context that hands `delivery` over by pointer: an opening line saying
     how many updates the pointer holds and from which pages (since a pointer shows
@@ -476,7 +480,7 @@ def pointer_context(delivery: dict) -> str:
     updates = "1 update" if count == 1 else f"{count} updates"
     opening = (
         f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
-        f"`leaf delivery read {delivery['id']}` and follow any `next` command before "
+        f"`{delivery_read_command(delivery['id'])}` and follow any `next` command before "
         "answering."
     )
     return "\n\n".join([opening, delivery_pointer_xml(delivery["id"])])
@@ -978,7 +982,7 @@ def delivery_reading(
         "parts": count,
         "text": serialized[(part - 1) * READ_CHARS : part * READ_CHARS],
         "next": (
-            f"leaf delivery read {payload['id']} --part {part + 1}{suffix}"
+            f"{delivery_read_command(payload['id'])} --part {part + 1}{suffix}"
             if not final
             else None
         ),
@@ -1059,38 +1063,40 @@ def pickup_receipts(
     ]
 
 
-def reminded(
-    events: list[dict],
-    items: set[str],
-    session: str | None,
-    *,
-    ended: str | None = None,
-) -> bool:
+def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     """Whether `session` has been reminded of an update or to-do it owes since the
     item last moved: an opened pickup of its own without a ref names one of `items`,
     the ids the work is written under (`activity.item_ids`), after the newest of its
-    delivery with an `answer.ref`, its status changes and its starts.
+    delivery with an `answer.ref`, its status changes and the start that set it
+    running.
 
-    A start of `ended`, a turn that closed with none of its work running on, doesn't
-    count as a move. The agent, reminded of the item already, said there how it stands,
-    and that word stands as the turn closes: counted, each turn that said the work goes
-    on somewhere Leaf can't see would wake another to ask again."""
+    A start moves the item only where none was standing on it: one that restates an
+    item already running doesn't. So while an item stays running, a session is
+    reminded of it at most once (`activity.marked_running`): the agent answers a
+    running check by saying what carries the item, and that word stands rather than
+    arming another check. The item stops running at a status change, at a `status`
+    declaration, which puts down every start (`todos.item_starts`), and at a new
+    delivery of an update, a new input it answers; a start after any of these moves
+    it again."""
     from leaf.records.todos import start_reading
 
     named = moved = 0
+    running = False
     for event in events:
         if event["kind"] == "pickup":
             if event["phase"] == "opened" and items.intersection(event["events"]):
                 if items.intersection(event.get("refs", {})):
-                    moved = event["seq"]
+                    moved, running = event["seq"], False
                 elif event["session"] == session:
                     named = event["seq"]
         elif event["kind"] == "task_status":
             if event["item"] in items:
-                moved = event["seq"]
+                moved, running = event["seq"], False
+        elif event["kind"] == "status":
+            running = False
         elif start := start_reading(event):
-            if start["item"] in items and not (ended and start.get("turn") == ended):
-                moved = event["seq"]
+            if start["item"] in items and not running:
+                moved, running = event["seq"], True
     return named > moved
 
 
@@ -1150,13 +1156,6 @@ def record_pickup(
         event["id"] for event in events if reminder or requires_agent_attention(event)
     ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
-    # An item that has moved since its last reminder, or had none, takes a new one
-    # whatever the turn's earlier pickups name.
-    unreminded = {
-        event_id
-        for event_id in wanted
-        if reminder and not reminded(page.events, {event_id}, session)
-    }
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
         for event in pickups
@@ -1179,11 +1178,13 @@ def record_pickup(
     # its claim can use, as when a delivery hands the page's owner debt an older
     # receipt, or an earlier owner's, left without one (`unreferenced`), and the
     # prompt has already re-presented it. Otherwise that debt stays deliverable.
+    # A reminder is recorded whatever the turn's earlier pickups name: its caller gave
+    # it only for items due one since they last moved (`reminded`).
     fresh = list(
         dict.fromkeys(
             event_id
             for event_id in wanted
-            if event_id in unreminded
+            if reminder
             or (event_id, phase, session, turn) not in picked
             or (event_id in refs and not usable(event_id))
         )

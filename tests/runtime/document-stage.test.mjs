@@ -7,13 +7,14 @@ import test from "node:test";
 import {
   applicationRegionsPresented,
   applicationState,
-  documentPresented,
+  documentChangesAtom,
   documentStage,
   presentDocumentReaders,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 // A region paints from its reading, which holds a state atom besides the root as the
 // thread presenter's holds the comment box's draft.
@@ -227,7 +228,11 @@ for (const when of ["before", "after"])
   });
 
 test("document stages run in fixed order even when an intermediary stage is idle", async () => {
-  const before = documentPresented();
+  // How many passes have presented the document's readers (`documentChangesAtom`).
+  const { registry } = documentRuntime;
+  const unfollow = registry.subscribe(documentChangesAtom, () => {});
+  const presented = () => registry.get(documentChangesAtom);
+  const before = presented();
   const seen = [];
   const thread = documentStage({
     region: "thread",
@@ -242,7 +247,7 @@ test("document stages run in fixed order even when an intermediary stage is idle
     region: "annotations",
     reading: () => ({}),
     paint: () => {
-      seen.push(`annotations:${documentPresented() - before}`);
+      seen.push(`annotations:${presented() - before}`);
     },
   });
   // Claim downstream before upstream while the intermediary `thread` is idle.
@@ -250,6 +255,7 @@ test("document stages run in fixed order even when an intermediary stage is idle
   await presentDocumentReaders();
   thread.disconnect();
   annotations.disconnect();
+  unfollow();
   assert.deepEqual(
     seen,
     ["annotations:1"],

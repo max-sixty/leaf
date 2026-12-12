@@ -21,6 +21,8 @@ resetting module memory).
 
 ## A page script
 
+For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
+
 A page script is ordinary JavaScript, and can add to and change the page as on any web
 page.
 

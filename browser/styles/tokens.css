@@ -74,6 +74,13 @@
   inherits: true;
   initial-value: 8px;
 }
+/* Registered as a length so it computes to one, which pin seating reads back to stand a
+   pin clear of the ring round a control at its target's edge (pin-seating.js). */
+@property --lf-focus-ring-room {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 5px;
+}
 /* Registered as a length so it computes to one, which the reach of a mark over a list
    marker reads back (dom/geometry.js, `markerReach`). */
 @property --lf-list-inset {

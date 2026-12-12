@@ -11,6 +11,7 @@ import "/runtime/stage-integration.js";
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 
 import {
   aimTargetAt,
@@ -387,22 +388,25 @@ test("a selection across a datum's edge is captured detached", () => {
 // selected, and the other copies are told apart by the letter beside each, read from the
 // datum's reading: no copy's neighbouring words are read unless its letters match, and
 // the selected copy's read the lines in the 4,096 characters around it. Read word by
-// word, the 2,000 copies read every line of the datum.
-test("capturing a word a datum repeats reads the words beside only the copies that could match", () => {
+// word, the 2,000 copies read every line of the datum. Reading the datum itself walks
+// each of its lines once, as any reading of it does.
+test("telling a word's copies in a datum apart reads the words beside only the copies that could match", () => {
   Object.assign(registry, { $layer: { generation: "datum-capture-copies" } });
   const lines = Array.from({ length: 2000 }, (_, i) => `<p>x${i} needle y${i}</p>`);
   const datum = page(lines.join(""));
-  pageText(datum);
   const line = datum.querySelectorAll("p")[1000].firstChild;
   const range = document.createRange();
   range.setStart(line, line.data.indexOf("needle"));
   range.setEnd(line, line.data.indexOf("needle") + "needle".length);
+  const anchor = anchorForRange(range);
+  assert.equal(anchor?.detached, undefined);
+  assert.equal(anchor?.quote, "needle");
+  assert.equal(resolveAnchor(anchor)?.segments[0]?.node, line);
+  const reading = pageText(datum);
   const read = readsOutside(document.createElement("div"), () => {
-    const anchor = anchorForRange(range);
-    assert.equal(anchor?.detached, undefined);
-    assert.equal(anchor?.quote, "needle");
+    const [found] = findQuote(reading, "needle", anchor, datum);
+    assert.equal(found?.node, line);
   });
-  assert.equal(resolveAnchor(anchorForRange(range))?.segments[0]?.node, line);
   assert.ok(read < lines.length / 4, `${read} text nodes read for 2,000 copies`);
 });
 

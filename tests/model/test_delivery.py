@@ -194,11 +194,11 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     newest = write("reply", parent=question["id"], text="Keep the launch small.")
     assert newest["attention"]
     receive_through(page_dir, newest["seq"])
-    assert _start(page_dir, question["id"], "Revising").exit_code == 0
+    assert _start(page_dir, newest["id"], "Revising").exit_code == 0
     assert not write("resolve", parent=question["id"])["attention"]
     [owed] = owed_answers(page_dir)
     assert owed["input"] == newest["id"]
-    assert [start["item"] for start in owed["started_by"]] == [question["id"]]
+    assert [start["item"] for start in owed["started_by"]] == [newest["id"]]
     assert not write("unresolve", parent=question["id"])["attention"]
     assert not write("resolve", parent=question["id"])["attention"]
     # The answer asks, so it reopens the thread, and its question waits on the user.

@@ -6,7 +6,7 @@
 
 import { langForPath, leafEditorView } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { syntaxNow } from "/runtime/lib/syntax-tokens.js";
+import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
 import {
   Annotation,
@@ -19,7 +19,6 @@ import {
   Transaction,
   EditorView,
   ViewPlugin,
-  countColumn,
   keymap,
   lineNumbers,
   highlightActiveLineGutter,
@@ -204,20 +203,19 @@ const loadLanguage = (name        ) => {
 // Each line in view is a line of code whose wrapped rows hang from its indent behind a
 // mark, as a code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
 // wraps onto reads as the rest of that line: started at the editor's edge, it read as a
-// line of its own, and in YAML as a new top-level key. The line states its indent
-// (`--lf-code-indent`), which CSS can't read: its leading spaces and tabs, in the
-// columns CodeMirror counts for them.
-const indents = (view            ) => {
+// line of its own, and in YAML as a new top-level key. The line states its hang
+// (`--lf-code-hang`), which CSS can't count, from its leading spaces and tabs at the
+// editor's tab stops.
+const lineHangs = (view            ) => {
   const marks = [];
   for (const { from, to } of view.visibleRanges)
     for (let at = from; at <= to;) {
       const { text, from: start, to: end } = view.state.doc.lineAt(at);
-      const indent = countColumn(text, view.state.tabSize, text.search(/[^ \t]|$/));
       marks.push(
         Decoration.line({
           attributes: {
             "data-lf-pre-line": "",
-            ...(indent && { style: `--lf-code-indent: ${indent}` }),
+            style: `--lf-code-hang: ${hangColumns(text, view.state.tabSize)}`,
           },
         }).range(start),
       );
@@ -229,11 +227,11 @@ const hangs = ViewPlugin.fromClass(
   class {
 
     constructor(view            ) {
-      this.decorations = indents(view);
+      this.decorations = lineHangs(view);
     }
     update(update            ) {
       if (update.docChanged || update.viewportChanged)
-        this.decorations = indents(update.view);
+        this.decorations = lineHangs(update.view);
     }
   },
   { decorations: (plugin) => plugin.decorations },

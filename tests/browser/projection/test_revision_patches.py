@@ -425,8 +425,8 @@ def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serv
     lines = page.locator("#rewritten [data-lf-pre-line]")
     expect(lines).to_have_count(3)
     assert lines.evaluate_all(
-        "(lines) => lines.map((line) => line.style.getPropertyValue('--lf-code-indent'))"
-    ) == ["", "2", "4"]
+        "(lines) => lines.map((line) => line.style.getPropertyValue('--lf-code-hang'))"
+    ) == ["2", "4", "6"]
     assert page.locator("#rewritten").text_content() == "alpha\n  beta\n    gamma\n"
     assert page.evaluate(
         "() => window.__kept === document.querySelector('#kept [data-lf-pre-line]')"

@@ -1500,6 +1500,16 @@ function textNoneRead(record                ) {
   const ctx = contextAt(holder, frameOf(holder));
   return !Object.values(READINGS).some((reads) => reads(ctx));
 }
+// Whether a record only puts in or takes out Leaf's own surfaces, as a widget seating a
+// thread beside its lines does, which no walk reads (`LEAF_SURFACE`, `collect`), so it
+// moves no reading: outside a declared host, where a child coming takes the place of a
+// slot's fallback.
+const surfacesOnly = (record                ) =>
+  record.type === "childList" &&
+  !declaresHost(isElement(record.target) ? record.target : null) &&
+  [...record.addedNodes, ...record.removedNodes].every(
+    (node) => isElement(node) && node.matches(LEAF_SURFACE),
+  );
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say: one in force now, or one the reading was made
 // under (`held`).
@@ -1839,7 +1849,12 @@ function hear(walker      , records                           ) {
       }
     }
     if (readingDocument(target) !== page) continue;
-    if (!movesWalk(record, walker.holders) || textNoneRead(record)) continue;
+    if (
+      !movesWalk(record, walker.holders) ||
+      textNoneRead(record) ||
+      surfacesOnly(record)
+    )
+      continue;
     if (target.isConnected) {
       moved = true;
       if (

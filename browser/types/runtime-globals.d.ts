@@ -25,7 +25,6 @@ interface DocumentInputs {
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;
   readonly away: number;
-  readonly entered: number;
   /** Whether the user has changed `node` in this document (base/document-inputs.js). */
   edited(node: Element): boolean;
   observe(read: (event: Event) => void): () => boolean;

@@ -46,13 +46,6 @@
   // for another application while a slow reload arrives is the commoner case, and
   // counting it would lose their place for good.
   let away = 0;
-  // The user's inputs, `away` aside, as they last stepped Back or Forward, or none
-  // before any step (`entered`). The arrival counts their acts within the entry it
-  // arrives at from there (records/history.js, `beginArrival`), so what they did at the entry
-  // they left doesn't keep them from the record of the one they reached, though the
-  // step came before Leaf handled steps. The count itself only grows, so a return an
-  // act of theirs superseded stays superseded.
-  let entered = 0;
   const inputReaders: Set<(event: Event) => void> = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
   // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`), and
@@ -157,9 +150,6 @@
     get away() {
       return away;
     },
-    get entered() {
-      return entered;
-    },
     changed,
     secret,
     // The words records carry, each after the label of the control they were typed in.
@@ -203,12 +193,10 @@
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has
   // no such handler, and the `popstate` that follows the step counts. An opaque frame,
-  // as a live sample is, has the API with no entries and fires only `popstate`. Every
-  // step moves the clock and the arrival's baseline (`entered`).
+  // as a live sample is, has the API with no entries and fires only `popstate`.
   const step = () => {
     inputs++;
     away++;
-    entered = inputs - away;
   };
   if (window.navigation?.currentEntry)
     window.navigation.addEventListener("navigate", (event) => {

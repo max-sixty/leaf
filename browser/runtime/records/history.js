@@ -144,13 +144,7 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
-import {
-  deepFocus,
-  drawn,
-  enteredInputCount,
-  entryInputCount,
-  readCaret,
-} from "../dom/focus-targets.js";
+import { deepFocus, drawn, entryInputCount, readCaret } from "../dom/focus-targets.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
@@ -877,17 +871,15 @@ function beginRestoration(
 // restoration of the record that entry kept, where the document came by a reload or by
 // Back or Forward from another document (records/document-arrival.js, `readNavigationKind`),
 // and of none for a fresh visit, whose address alone says where to go, under the arrival's
-// intent still. Its intent counts the user's inputs within that entry from the latest
-// step to it, or from the document's start, as a document arrival's does
-// (dom/user-intent.js; dom/focus-targets.js, `enteredInputCount`).
+// intent still. Its intent counts the user's inputs within the entry from the document's
+// start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
   const record = isRestoredNavigation(navigation)
     ? ((entry?.getState()                           ) ?? null)
     : null;
-  const since = enteredInputCount();
-  const intent = retainUserIntent({ count: entryInputCount, since });
-  return beginRestoration(record, intent, null, since);
+  const intent = retainUserIntent({ count: entryInputCount, since: 0 });
+  return beginRestoration(record, intent, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;

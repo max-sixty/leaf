@@ -3,7 +3,7 @@ import {
   DIRECT_PRESSES,
   inChrome,
   textNodesUnder,
-  keyReading,
+  offered,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -366,35 +366,43 @@ export function heldScrollers(tags) {
 // elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
 // no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
 // which names the command it shows a key of, effect-widget.ts), or a margin entry
-// answering it (features/contribution-controls.ts, `paintFace`). A key the page never shows works only for a user who
-// already knows it (extending-leaf.md, "Commands and keyboard routes"). The question's
-// scope is reported whatever the user is on, and its name stands on the asking widget
-// (records/obligations/view-elements.ts, `questionScope`), so the reading is the same
-// wherever the user is. A dependency's widget nested in one of `tags`' answers for its
-// own questions.
+// answering it (features/contribution-controls.ts, `paintFace`). A key the page never
+// shows works only for a user who already knows it (extending-leaf.md, "Commands and
+// keyboard routes"). The widget offers its question's answers whatever the user is on
+// (records/obligations/offered.ts), and the question's name stands on the asking widget
+// (state/obligations/source.ts, `questionScope`), so the reading is the same wherever
+// the user is. A dependency's widget nested in one of `tags`' answers for its own
+// questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
   const found = [];
   const seen = new Set();
-  for (const scope of keyReading(readAtom)?.input.scopes ?? []) {
-    if (!scope.scope.startsWith("question:")) continue;
+  const questions = new Set(
+    [...document.querySelectorAll('[data-lf-key-scope*="question:"]')].flatMap((at) =>
+      (at.getAttribute("data-lf-key-scope") ?? "")
+        .split(" ")
+        .filter((name) => name.startsWith("question:")),
+    ),
+  );
+  for (const question of questions) {
     // Each place that names the question: the widget, and controls standing for it
     // elsewhere, as the margin entries it contributes.
     const places = [
-      ...document.querySelectorAll(`[data-lf-key-scope~="${CSS.escape(scope.scope)}"]`),
+      ...document.querySelectorAll(`[data-lf-key-scope~="${CSS.escape(question)}"]`),
     ];
     const owner = places.find((place) => own.has(place.localName));
     if (!owner) continue;
-    for (const row of scope.rows) {
-      if (!row.keys.length || row.does === "browser") continue;
-      const face = `[data-lf-key-for="${CSS.escape(row.command)}"]`;
-      if (places.some((place) => place.querySelector(face))) continue;
-      const key = `${owner.localName}#${owner.id}#${row.command}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      found.push({ tag: owner.localName, id: owner.id, command: row.command });
-    }
+    for (const { answers } of offered(readAtom, question))
+      for (const { command, keys } of answers) {
+        if (!keys.length) continue;
+        const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
+        if (places.some((place) => place.querySelector(face))) continue;
+        const key = `${owner.localName}#${owner.id}#${command}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push({ tag: owner.localName, id: owner.id, command });
+      }
   }
   return found;
 }

@@ -269,7 +269,6 @@ import { syncInput } from "../annotations/composing/input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
-import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceSays } from "./page-keys/status-context.js";
@@ -376,7 +375,6 @@ export type FloatingPanelOptions = {
   queueActions: ReturnType<typeof createQueueActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
-  obligations: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
   onMe: QueueWalk["onMe"];
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
   showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
@@ -389,7 +387,6 @@ export function createFloatingPanel({
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread, observeFeedback },
-  obligations: obligationView,
   queueActions,
   onMe,
   withdraw,
@@ -1621,7 +1618,6 @@ export function createFloatingPanel({
     heardQueue,
   } = createQueueController({
     stage,
-    obligationView,
     queueActions,
     withdraw,
     onMe,

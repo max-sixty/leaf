@@ -269,7 +269,6 @@ import { syncInput } from "../annotations/composing/input.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
-
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceSays } from "./page-keys/status-context.js";
@@ -382,14 +381,12 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
-
 export function createFloatingPanel({
   pageSearchOpen,
   searchPageText,
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread, observeFeedback },
-  obligations: obligationView,
   queueActions,
   onMe,
   withdraw,
@@ -1621,7 +1618,6 @@ export function createFloatingPanel({
     heardQueue,
   } = createQueueController({
     stage,
-    obligationView,
     queueActions,
     withdraw,
     onMe,

@@ -42,7 +42,8 @@ import {
 import { ariaKeys, spell } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
-import { KeyScopeHere, KeyScopeRows } from "./dom/keyboard/key-scopes.js";
+import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { OfferAnswers } from "./records/obligations/offered.js";
 import { questionScope } from "./state/obligations/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
 
@@ -303,9 +304,11 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`awaits`, as `h.props.id` names it) reports its answers, the rows marked
- *  `decision`, always, as the question's own scope, whose name Leaf puts on the widget's
- *  host (state/obligations/source.ts, `questionScope`). */
+ *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
+ *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  (records/obligations/offered.ts), and their `contextKeys` report while the user is in
+ *  the question's own scope, whose name Leaf puts on the widget's host and on each place
+ *  that stands for the question (state/obligations/source.ts, `questionScope`). */
 export function withKeys     (
   h             ,
   { title, rows, at }                ,
@@ -333,6 +336,7 @@ export function withKeys     (
    ;
   const question =
     answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
+  const keyed = answers.filter(({ contextKeys }) => contextKeys?.length);
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
     // The keys of the question's answers too, for a badge or a tooltip to show.
@@ -342,7 +346,8 @@ export function withKeys     (
         KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
-          KeyScopeRows(h, {
+          keyed.length > 0 &&
+          KeyScopeHere(h, {
             key: "answers",
             props: {
               scope: {
@@ -350,14 +355,31 @@ export function withKeys     (
                 of: name,
                 title,
                 stands: "around",
-                rows: answers.map((row) => ({
-                  ...keyRow(row, row.contextKeys ?? []),
-                  // An answer no key reaches is On Me's to offer, not `?`'s.
-                  ...(!row.contextKeys?.length && { listed: "never"          }),
-                  ...(row.recommended && { recommended: true }),
-                  ...(row.chosen && { chosen: true }),
-                  ...(row.commits && { commits: true }),
-                })),
+                rows: keyed.map((row) => keyRow(row, row.contextKeys ?? [])),
+              },
+            },
+            onEmit: pressed(keyed),
+          }),
+        question &&
+          OfferAnswers(h, {
+            key: "offer",
+            props: {
+              offer: {
+                question,
+                of: name,
+                // An answer with no message is one the browser gives itself.
+                answers: answers
+                  .filter(({ message }) => message !== undefined)
+                  .map((row) => ({
+                    command: row.id,
+                    title: row.title,
+                    ...(row.description && { description: row.description }),
+                    keys: row.contextKeys ?? [],
+                    available: row.when !== false,
+                    recommended: Boolean(row.recommended),
+                    chosen: Boolean(row.chosen),
+                    commits: Boolean(row.commits),
+                  })),
               },
             },
             onEmit: pressed(answers),

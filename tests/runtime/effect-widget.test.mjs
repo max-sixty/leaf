@@ -7,13 +7,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   Atom,
+  BrowserHost,
   Command,
   Component,
   Context,
   Effect,
+  Fiber,
   Html,
   HtmlCommand,
   Layer,
+  MessageLog,
   Mount,
   Schema,
   Stream,
@@ -75,7 +78,11 @@ import { authorWrote, drawnFrom } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
+import { OutsideScopes, askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
+import { choicesOf, pressAnswer } from "/runtime/records/obligations/offered.js";
 import { servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
 
@@ -2376,66 +2383,127 @@ const Asking = Html.component({
     ),
 });
 
-test("a widget reports its question's answers always, under the question's name, which Leaf puts on its element", async () => {
+test("a widget offers its question's answers wherever the user is, and their keys to a user in the question", async () => {
   const tag = registerWidget(`lf-asking-${++tags}`, Asking);
   const id = `asking-${tags}`;
+  const item = /** @type {any} */ ({ id: `widget:${id}` });
+  const offered = () =>
+    choicesOf(readAtom, item)?.map(({ id, recommended, chosen, commits }) => ({
+      id,
+      recommended,
+      chosen,
+      commits,
+    }));
+  const question = `question:widget:${id}`;
+  const keyed = () =>
+    readAtom(OutsideScopes.atom)
+      .find(({ scope }) => scope === question)
+      ?.rows.map(({ command, keys }) => [command, keys]);
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
   try {
     await whenApplicationPresented();
     await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const question = `question:widget:${id}`;
-    assert.deepEqual(el?.getAttribute("data-lf-key-scope")?.split(" "), [question]);
-    const reported = () =>
-      readAtom(OutsideScopes.atom).find(({ scope }) => scope === question);
-    const rows = () =>
-      reported()?.rows.map(({ command, keys, does, ...facts }) => ({
-        command,
-        keys,
-        does,
-        listed: facts.listed,
-        recommended: facts.recommended,
-        chosen: facts.chosen,
-        commits: facts.commits,
-      }));
-    // Reported though the user is nowhere in it.
-    assert.deepEqual(rows(), [
-      {
-        command: "ask.yes",
-        keys: ["1"],
-        does: "runs",
-        listed: undefined,
-        recommended: true,
-        chosen: undefined,
-        commits: undefined,
-      },
-      {
-        command: "ask.no",
-        keys: ["2"],
-        does: "runs",
-        listed: undefined,
-        recommended: undefined,
-        chosen: true,
-        commits: undefined,
-      },
-      {
-        command: "ask.done",
-        keys: [],
-        does: "unavailable",
-        listed: "never",
-        recommended: undefined,
-        chosen: undefined,
-        commits: true,
-      },
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    assert.deepEqual(el.getAttribute("data-lf-key-scope")?.split(" "), [question]);
+    // Offered though the user is nowhere in the question, less the Done that can't be
+    // given yet, and its digits answer nothing from there.
+    assert.deepEqual(offered(), [
+      { id: "ask.yes", recommended: true, chosen: false, commits: false },
+      { id: "ask.no", recommended: false, chosen: true, commits: false },
+    ]);
+    assert.equal(keyed(), undefined);
+    // An answer pressed from away is the widget's own, and what it changed is offered.
+    const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
+    pressAnswer(/** @type {any} */ (yes).to);
+    await settled();
+    assert.equal(el.querySelector("output")?.textContent, "no yes");
+    assert.deepEqual(offered(), [
+      { id: "ask.yes", recommended: true, chosen: true, commits: false },
+      { id: "ask.no", recommended: false, chosen: true, commits: false },
+      { id: "ask.done", recommended: false, chosen: false, commits: true },
+    ]);
+    // In the question, its digits answer it.
+    el.tabIndex = -1;
+    el.focus();
+    await settled();
+    assert.deepEqual(keyed(), [
+      ["ask.yes", ["1"]],
+      ["ask.no", ["2"]],
     ]);
   } finally {
     mountedTree.close();
   }
   await settled();
+  assert.equal(choicesOf(readAtom, item), null);
   assert.equal(
     readAtom(OutsideScopes.atom).some(({ scope }) => scope.startsWith("question:")),
     false,
   );
+});
+
+test("a key pressed away from a page's questions and with no tooltip standing reaches none of them", async (t) => {
+  /** @type {string[]} */
+  const updated = [];
+  const log = {
+    enabled: true,
+    /** @param {any} entry */
+    record: (entry) => void (entry._tag === "Update" && updated.push(entry.path)),
+  };
+  const Ran = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+  const Page = Html.component({ name: "Page", model: Schema.Null, message: Ran }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      contents(h, [
+        ...Array.from({ length: 40 }, (_, at) =>
+          Asking(h, { key: `asking-${at}`, props: { id: `asking-${at}` } }),
+        ),
+        KeyScopeRows(h, {
+          key: "page",
+          props: {
+            scope: {
+              scope: "page",
+              title: null,
+              stands: "page",
+              rows: [
+                { command: "page.fold", title: "fold", keys: ["."], does: "runs" },
+              ],
+            },
+          },
+          onEmit: { Pressed: ({ command }) => Ran.Pressed({ command }) },
+        }),
+        Keys(h, { key: "keys" }),
+        HintKeys(h, { key: "hint" }),
+      ]),
+  });
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(
+        Page.pipe(Component.provide([...keyboardProviders, TooltipDismissal])),
+        {},
+        at,
+      ),
+    ).pipe(
+      Effect.provide(documentRuntime.layer),
+      Effect.provideService(MessageLog, log),
+    ),
+  );
+  t.after(async () => {
+    await Effect.runPromise(Fiber.interrupt(root));
+    at.remove();
+  });
+  await settled();
+  updated.length = 0;
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  // The keyboard, the page's own commands and the page that runs the one pressed.
+  assert.deepEqual(updated.map((path) => path.split("/").at(-1)).sort(), [
+    "KeyPresses[%provider]",
+    "KeyScopeRows[page]",
+    "Page",
+  ]);
 });
 
 /** @param {Iterable<Node>} nodes */

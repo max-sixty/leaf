@@ -2,69 +2,135 @@
    `StandingTooltips`, which each root that draws tooltips provides, the document's
    (document-root.js) and each of the chrome's own (readings/effect-root.js).
 
-   Every tooltip under the root says whether it stands. While any does, the root offers
+   Every tooltip under a root says whether it stands, and the root tells the page whether
+   one does. While one stands anywhere, the document's root draws `HintKeys`, which offers
    putting them away at the keyboard's `hint` place, ahead of every other step, and Escape
-   does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"). A press of it
-   counts one more putting away, and every tooltip standing then closes, so the kit's own
-   Escape never meets one: the keyboard takes the key first. */
-import { Component, Schema, UiSchema } from "/vendor/effect-ui.js";
+   does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"); while none
+   does, nothing of theirs reports to the keyboard or hears a press. A press of it counts
+   one more putting away at each root where a tooltip stands, and every tooltip standing
+   there then closes, so the kit's own Escape never meets one: the keyboard takes the key
+   first. */
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Schema,
+  Stream,
+  Subscription,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
+import { contents } from "../lib/effect-helpers.js";
 import { StandingTooltips } from "../lib/tooltip.js";
 import { KeyScope } from "./keyboard/key-reading.js";
-import { KeyPress, KeyPresses, KeyReports, pressedRow } from "./keyboard/key-scopes.js";
+import { KeyScopeRows } from "./keyboard/key-scopes.js";
 
-const scope = (standing: boolean): KeyScope => ({
+const HINT: KeyScope = {
   scope: "hint",
   stands: "over",
   title: "A tooltip",
-  rows: standing
-    ? [
-        {
-          command: "hint.dismiss",
-          title: "put the tooltip away",
-          keys: ["Escape"],
-          does: "runs",
-        },
-      ]
-    : [],
-});
+  rows: [
+    {
+      command: "hint.dismiss",
+      title: "put the tooltip away",
+      keys: ["Escape"],
+      does: "runs",
+    },
+  ],
+};
 
-const TooltipKeysMessage = UiSchema.TaggedEnum({
-  Reported: {},
-  Pressed: { press: KeyPress },
-});
+// The roots under which a tooltip stands, and how many times each root's have been put
+// away, which the root shares with its tooltips.
+const standing = createStateAtom<ReadonlySet<number>>(new Set());
+const stand = (root: number, stands: boolean) => {
+  const now = standing.peek();
+  if (now.has(root) === stands) return;
+  const next = new Set(now);
+  if (stands) next.add(root);
+  else next.delete(root);
+  standing.set(next);
+};
+// A root's count stands while its provider reads it, and goes with the root.
+const putAwayCounts = Atom.family((_root: number) => Atom.make(0));
+const PutAwayCounts = UiAtom.family(putAwayCounts, { name: "TooltipsPutAway" });
+const Standing = UiAtom.share(
+  Atom.make((get) => get(standing.atom).size > 0),
+  { name: "TooltipsStanding" },
+);
 
-/** The tooltips standing under a root, and Escape's step that puts them away. */
+const Stand = Command.make(
+  "Tooltips.stand",
+  { args: { root: Schema.Number, stands: Schema.Boolean } },
+  ({ root, stands }) =>
+    Effect.sync(() => {
+      stand(root, stands);
+      return Component.noop;
+    }),
+);
+const PutAway = Command.make("Tooltips.putAway", {}, () =>
+  Effect.sync(() => {
+    const { registry } = documentRuntime;
+    for (const root of standing.peek())
+      registry.set(putAwayCounts(root), registry.get(putAwayCounts(root)) + 1);
+    return Component.noop;
+  }),
+);
+
+const RootMessage = UiSchema.TaggedEnum({ Reported: {} });
+
+let roots = 0;
+/** The tooltips standing under a root, and how many times they have been put away. Its
+ *  Model is the root's number. */
 export const TooltipDismissal = Component.define({
   name: "StandingTooltips",
-  model: Schema.Struct({ standing: Schema.Boolean, putAway: Schema.Number }),
-  message: TooltipKeysMessage,
-  reads: {
-    keys: {
-      provider: KeyReports,
-      report: ({ standing }) => scope(standing),
-    },
-    pressed: {
-      provider: KeyPresses,
-      onChange: (press) => (press ? TooltipKeysMessage.Pressed({ press }) : undefined),
-    },
-  },
+  model: Schema.Number,
+  message: RootMessage,
+  reads: { putAway: { provider: PutAwayCounts, select: (root) => root } },
   shares: {
     key: StandingTooltips,
     schema: Schema.Number,
-    value: ({ model }) => model.putAway,
-    collects: {
-      schema: Schema.Boolean,
-      onChange: () => TooltipKeysMessage.Reported(),
-    },
+    value: ({ reads }) => reads.putAway,
+    collects: { schema: Schema.Boolean, onChange: () => RootMessage.Reported() },
   },
   restore: false,
 }).make({
-  init: () => ({ standing: false, putAway: 0 }),
+  init: () => (roots += 1),
   update: {
-    Reported: ($) => $.evolve({ standing: $.collected.some(Boolean) }),
-    Pressed: ($, { press }) =>
-      $.model.standing && pressedRow(press, scope(true))
-        ? $.evolve({ putAway: $.model.putAway + 1 })
-        : $.model,
+    Reported: ($) =>
+      $.run(Stand.make({ root: $.model, stands: $.collected.some(Boolean) })),
   },
+  // A root that closes takes its tooltips with it.
+  subscriptions: ({ model }) => [
+    Subscription.make("standing", model, (root) =>
+      Stream.callback<never>(() =>
+        Effect.addFinalizer(() => Effect.sync(() => stand(root, false))),
+      ),
+    ),
+  ],
+});
+
+const HintMessage = UiSchema.TaggedEnum({ Pressed: {} });
+/** Escape's step that puts the standing tooltips away, while one stands. */
+export const HintKeys = Html.component({
+  name: "HintKeys",
+  model: Schema.Null,
+  message: HintMessage,
+  reads: { standing: Standing },
+}).make({
+  init: () => null,
+  update: { Pressed: ($) => $.run(PutAway.make()) },
+  view: (h) =>
+    contents(h, [
+      h.reads.standing
+        ? KeyScopeRows(h, {
+            key: "hint",
+            props: { scope: HINT },
+            onEmit: { Pressed: () => HintMessage.Pressed() },
+          })
+        : null,
+    ]),
 });

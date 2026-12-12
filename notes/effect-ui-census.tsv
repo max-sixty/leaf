@@ -826,6 +826,8 @@ module-state	browser/runtime/dom/shadow-stage.ts	integration	1
 module-state	browser/runtime/dom/shadow.ts	loading	1
 module-state	browser/runtime/dom/shadow.ts	refusedRoots	1
 module-state	browser/runtime/dom/shadow.ts	shadowRules	1
+module-state	browser/runtime/dom/tooltip-keys.ts	roots	1
+module-state	browser/runtime/dom/tooltip-keys.ts	standing	1
 module-state	browser/runtime/dom/user-intent.ts	passed	1
 module-state	browser/runtime/dom/widget-elements.ts	hands	1
 module-state	browser/runtime/dom/widget-elements.ts	swapped	1
@@ -1030,6 +1032,7 @@ module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
 module-state	browser/runtime/records/native-content.ts	quietWords	1
+module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
 module-state	browser/runtime/records/thread/held-news.ts	HeldNews	7

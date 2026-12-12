@@ -3,9 +3,9 @@
 
    The application publisher owns the complete obligation inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
-   current nodes for focus, geometry and blanket actions, and reads each question's
-   answers from what its widget reports for On Me (`choicesOf`). Questions answered in
-   words navigate through their thread owner instead.
+   current nodes for focus, geometry and blanket actions; On Me answers a widget's
+   question from what the widget offers (records/obligations/offered.js). Questions
+   answered in words navigate through their thread owner instead.
 
    An obligation keeps its source identity. Its prompt.target names where the user arrives:
    the group the author declares round it (records/obligations/place.js), otherwise the widget
@@ -38,13 +38,11 @@ import { elementById } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
-import { hasObligationSource, questionScope } from "../../state/obligations/source.js";
+import { hasObligationSource } from "../../state/obligations/source.js";
 import { obligationEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -260,38 +258,6 @@ export function createObligationView({
     return obligationNode(currentLocationObligation(get, held), scopeFor(held));
   };
 
-  // The answers an obligation's question offers, for a surface that answers it away from
-  // where it stands, as the floating panel's On view does: each answer the asking widget
-  // reports in the question's scope (state/obligations/source.ts, `questionScope`), with its words,
-  // whether the page advises it, whether the user has given it, whether it commits the
-  // answer, and its press, which goes to the widget by the answer's address, as a pick
-  // from `?` does, so the answer is the widget's, recorded as a press there would be.
-  // Null while no drawn widget reports the question, as in a thread turn not yet drawn;
-  // the caller then offers the arrival instead.
-  function choicesOf(get: AtomRead, item: Obligation) {
-    const asked = questionScope(item.id);
-    const reported = keyReading(get)?.input.scopes.find(({ scope }) => scope === asked);
-    if (!reported) return null;
-    return reported.rows
-      .filter(({ does }) => does === "runs" || does === "pending")
-      .map((row) => {
-        const to = {
-          scope: reported.scope,
-          ...(reported.of !== undefined && { of: reported.of }),
-          command: row.command,
-        };
-        return Object.freeze({
-          key: `${row.commits ? "commit" : "answer"}:${row.command}`,
-          id: row.command,
-          label: row.title,
-          description: row.description ?? "",
-          recommended: Boolean(row.recommended),
-          commits: Boolean(row.commits),
-          chosen: Boolean(row.chosen),
-          press: () => askKey(to),
-        });
-      });
-  }
   // The ring that says so, painted from the focus rather than written where the user was
   // put. Rejected: the walk writing it, which then says where the walk left them rather
   // than where they are: click away, work in the panel, come back tomorrow, and an obligation
@@ -635,6 +601,5 @@ export function createObligationView({
     markHere,
     arrivalFocusIn,
     arriveAtRecord,
-    choicesOf,
   };
 }

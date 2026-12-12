@@ -40,7 +40,7 @@ import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
-import { TooltipDismissal } from "./dom/tooltip-keys.js";
+import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
@@ -274,6 +274,7 @@ export const ChromeRoot = Html.component({
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
+        HintKeys(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
       ),

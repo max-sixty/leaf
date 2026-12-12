@@ -889,6 +889,14 @@ def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
     )
     page = open_page(browser, live_url(serve(source)))
     page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
+
+    # Recovery's own reload waits on its probe of the source, the registry at the
+    # server's root, so the press is what reloads the page.
+    def probe(route):
+        if urlsplit(route.request.url).path != "/registry.json":
+            route.continue_()
+
+    page.route("**/registry.json", probe)
     page.reload(wait_until="commit")
     notice = page.get_by_text(WAITING)
     expect(notice).to_have_js_property("isContentEditable", False)

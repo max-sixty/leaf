@@ -157,7 +157,9 @@ export function nameIn(holder: Element, active: Element): FocusKey {
     active;
   if (named && standIn === named) return { id: named.id, name: named.localName };
   const like = likeSelector(standIn);
-  const nth = placesIn(root, like).indexOf(standIn);
+  // A place names no field of the page a key would type into, since a page's own script
+  // may have put another field there.
+  const nth = page && typesText(active) ? -1 : placesIn(root, like).indexOf(standIn);
   return {
     ...(named && { id: named.id, name: named.localName }),
     ...(nth >= 0 && { at: [like, nth] as [string, number] }),
@@ -188,12 +190,9 @@ export function focusKey(active: Element | null): FocusKey | null {
   }
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
-  // A place names no field a key would type into, since a page's own script may have
-  // put another field there: the field stands for its named holder.
-  if (key.at && typesText(active)) {
-    const { at: _place, ...holder } = key;
-    return key.id ? holder : null;
-  }
+  // So a field with no name of its own stands for its named holder, without its caret.
+  if (typesText(active) && key.id !== active.id && key.part === undefined)
+    return key.id ? key : null;
   return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
 }
 

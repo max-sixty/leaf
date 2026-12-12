@@ -40,7 +40,7 @@ import {
   Subscription,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -240,8 +240,7 @@ type MutableSource = {
 // for as long as its class says (dom/reach.js).
 const scrolls = (node: MutableSource, marks: Readonly<Record<string, string>>) =>
   !node.ns &&
-  (node.tag === "pre" ||
-    (node.tag === "table" && node.attrs.role !== "presentation") ||
+  (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
     (marks[kernelMarks.content.attribute] === "data" &&
       !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
     Object.hasOwn(marks, kernelMarks.bound.attribute));

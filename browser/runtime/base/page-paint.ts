@@ -123,6 +123,18 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   failed: "data-lf-failed",
 });
 
+// The authored blocks the theme scrolls sideways whatever their class says, which hold
+// `scrollSurface` as the tree draws them (readings/authored-tree.js) and as they arrive
+// otherwise (dom/reach.js): a `pre`, and a table that lays data out. `tag` is a lowercase
+// HTML tag, read with its attributes through `attribute`, so an element and a Source node
+// each answer; `SIDEWAYS_BLOCK_TAGS` lists every tag of one.
+export const SIDEWAYS_BLOCK_TAGS = ["pre", "table"] as const;
+export const sidewaysBlock = (
+  tag: string,
+  attribute: (name: string) => string | null | undefined,
+): boolean =>
+  tag === "pre" || (tag === "table" && attribute("role") !== "presentation");
+
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
 // names (features/details-shelf.js), the keys that reach the element

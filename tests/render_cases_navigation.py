@@ -151,9 +151,19 @@ OVER_WORDS = """(el, id) => {
 # the chip belongs is a relation rather than a pinned number. A compact row keeps its
 # binding badge before that opening; a titled card puts it after the opening in the trailing
 # header-state slot. Both keep it inside the cell and off the authored words.
+#
+# `first` is the chip's middle against the middle of the first rendered line of the
+# option's own words, which is where a card centres its digit: level with its title.
 INSIDE_ITS_OPTION = """el => {
     const option = el.closest('lf-option');
     const chip = el.getBoundingClientRect();
+    const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
+    let text = walk.nextNode();
+    while (text && (!text.textContent.trim() || text.parentElement.closest('.lf-ui')))
+      text = walk.nextNode();
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const line = range.getClientRects()[0];
     const opt = option.getBoundingClientRect();
     const s = getComputedStyle(option);
     const top = opt.y + parseFloat(s.borderTopWidth);
@@ -165,6 +175,7 @@ INSIDE_ITS_OPTION = """el => {
             width: opt.right - parseFloat(s.borderRightWidth) - left,
             y: chip.y - top, past: chip.bottom - bottom,
             level: (chip.y + chip.height / 2) - words,
+            first: (chip.y + chip.height / 2) - (line.y + line.height / 2),
             opens: parseFloat(s.paddingInlineStart)};
 }"""
 

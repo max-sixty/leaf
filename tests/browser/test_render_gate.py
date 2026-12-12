@@ -2975,20 +2975,22 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
         key for key in registry if not key.startswith("$") and not is_element_name(key)
     ]
     assert idioms, "no idioms read — an empty catalog demonstrates itself"
+    # Parsed rather than loaded, so an example's own scripts, whose imports name the
+    # server's `/runtime/` paths, never run here.
     page = browser.new_page()
     held, invalid = set(), set()
     for example in authored_sources():
-        page.set_content(example.read_text(), wait_until="domcontentloaded")
         answer = page.evaluate(
-            """(selectors) => {
+            """([html, selectors]) => {
+                const doc = new DOMParser().parseFromString(html, "text/html");
                 const held = [], bad = [];
                 for (const s of selectors) {
-                    try { if (document.querySelector(s)) held.push(s); }
+                    try { if (doc.querySelector(s)) held.push(s); }
                     catch { bad.push(s); }
                 }
                 return {held, bad};
             }""",
-            idioms,
+            [example.read_text(), idioms],
         )
         held |= set(answer["held"])
         invalid |= set(answer["bad"])

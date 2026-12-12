@@ -335,8 +335,9 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.equal(document.activeElement, first);
 });
 
-test("early input ignores inaccessible foreign events but counts keys before interception", async () => {
+test("early input ignores inaccessible foreign events, counts none before the page shows, and counts keys before interception", async () => {
   const page = new Window({ url: "https://leaf.test/" });
+  page.document.body.innerHTML = '<template id="lf-source"><p>Words.</p></template>';
   try {
     let wheel;
     const listen = page.addEventListener.bind(page);
@@ -371,6 +372,11 @@ test("early input ignores inaccessible foreign events but counts keys before int
     assert.doesNotThrow(() => wheel(foreign));
     assert.equal(inputs.count, 0);
     assert.deepEqual(heard, []);
+    // A body holding only the source template shows nothing, so a wheel there moves
+    // no count, though subscribers hear it; the page Leaf draws after the template does.
+    wheel(new page.WheelEvent("wheel"));
+    assert.equal(inputs.count, 0);
+    page.document.body.append(page.document.createElement("p"));
     wheel(new page.WheelEvent("wheel"));
     // Bootstrap holds startup shortcuts at window capture. The user's key must
     // count before that handler stops it from reaching the document.
@@ -383,7 +389,7 @@ test("early input ignores inaccessible foreign events but counts keys before int
       }),
     );
     assert.equal(inputs.count, 2);
-    assert.deepEqual(heard, ["wheel", "keydown"]);
+    assert.deepEqual(heard, ["wheel", "wheel", "keydown"]);
   } finally {
     await page.happyDOM.close();
   }

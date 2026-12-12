@@ -341,8 +341,8 @@ export async function acquireEnvironment<Env = never, E = never>(
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
  *  complete context once, then removes what the body held as parsed (the source
- *  template, or where an early fault already revealed it, the authored content and the
- *  notice of the fault), and reloads if the root fails. */
+ *  template, and where an early fault revealed it, the locked copy of the authored
+ *  content and the notice of the fault), and reloads if the root fails. */
 export async function mountDocument<A>(
   rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable = Scope.makeUnsafe(),

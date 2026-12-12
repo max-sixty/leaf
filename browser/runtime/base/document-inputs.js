@@ -29,9 +29,11 @@
       },
     };
   };
-  // Inputs belong to this document from its first script, even while the module
-  // graph is still loading. Delayed arrival work must not take focus or scroll
-  // back from someone already using the authored page. dom/focus-targets.js exposes this
+  // The user's inputs on the page, counted from the moment the page shows anything
+  // (`showsPage`), even while the module graph is still loading. Delayed arrival work
+  // must not take focus or scroll back from someone already using the page. An input
+  // before the page shows, such as a key pressed while a reload is still blank, acts on
+  // nothing, and delayed work doesn't yield to it. dom/focus-targets.js exposes this
   // same counter and subscription after startup; no later listener starts over.
   let inputs = 0;
   // The inputs among them that take the user away from the entry they are on rather
@@ -132,6 +134,16 @@
     if (holdsValue(node)) return { value: node.value };
     return null;
   };
+  // Delivery sends the body inside the source template (`#lf-source`), which shows
+  // nothing. The page shows once something stands after the template: the page Leaf's
+  // root draws, which then removes the template (document-root.js, `mountDocument`), or
+  // the copy a startup fault reveals (prepaint.js, `revealSource`). Subscribers hear
+  // every input all the same, so a key on a blank page still tells prepaint the user
+  // stayed.
+  const showsPage = () => {
+    const last = document.body?.lastElementChild;
+    return last != null && last.id !== "lf-source";
+  };
   const state                 = {
     textField,
     textBox,
@@ -149,6 +161,7 @@
     },
     changed,
     secret,
+    showsPage,
     // The words records carry, each after the label of the control they were typed in.
     wordsOf: (records) =>
       records
@@ -175,8 +188,10 @@
     // input through that child. Only leaving the document supersedes its gesture.
     if (event.type === "blur" && (event.target !== window || document.hasFocus()))
       return;
-    inputs++;
-    if (event.type === "blur") away++;
+    if (showsPage()) {
+      inputs++;
+      if (event.type === "blur") away++;
+    }
     secret(event.target);
     for (const read of inputReaders) read(event);
   };

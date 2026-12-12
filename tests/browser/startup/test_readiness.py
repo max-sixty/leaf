@@ -822,7 +822,9 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
     if replacement == "starts":
         wait_until_ready(page)
     else:
-        page.wait_for_function("() => !document.getElementById('lf-source')")
+        page.wait_for_function(
+            "() => document.documentElement.hasAttribute('data-lf-startup-error')"
+        )
         expect(page.get_by_text(WAITING)).to_be_visible()
     page.unroute("**/runtime/base/rendering.js")
     page.unroute("**/registry.json")
@@ -887,14 +889,28 @@ EARLY_THROW = """document.addEventListener("readystatechange", () => {
 }, {once: true});"""
 
 
-def test_a_page_that_starts_after_an_early_error_takes_typing(browser, serve):
-    """An error thrown before Leaf starts doesn't stop it, so the page that starts takes
-    typing in its fields and boxes, and a reload keeps the words."""
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_that_starts_after_an_early_error_takes_typing(request, serve, engine):
+    """An error thrown before Leaf starts shows the page's content while Leaf still
+    loads, but takes no typing there, since the page Leaf draws once it starts replaces
+    that content. Leaf starts all the same, running the page's own script, and its page
+    takes typing in its fields and boxes, and a reload keeps the words."""
+    source = leaf_page(
+        "Restarted",
+        EVERY_EDITABLE + "<script>document.title = 'Ran';</script>",
+    )
     page = open_page(
-        browser,
-        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        request.getfixturevalue(engine),
+        live_url(serve(source)),
         init_script=EARLY_THROW,
     )
+    with hold_routes(page, "**/runtime/base/rendering.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "a module Leaf's entry imports")
+        expect(page.locator("#town")).to_be_disabled()
+        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
+    wait_until_ready(page)
+    expect(page).to_have_title("Ran")
     type_everywhere(page)
     page.reload()
     wait_until_ready(page)
@@ -1797,7 +1813,8 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     with page.expect_navigation(wait_until="commit"):
         probes.pop().continue_()
     holding(page, states, 1, "the reloaded document's first reading")
-    page.wait_for_function("document.readyState !== 'loading'")
+    # A key counts once the page shows: a key on a page still blank acts on nothing.
+    expect(page.locator("#first")).to_be_visible()
     page.keyboard.press("t")
     page.unroute("**/api/state*")
     for route in states:

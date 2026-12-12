@@ -93,22 +93,32 @@
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
-  const revealSource = () => {
-    const source = document.getElementById("lf-source");
-    if (!(source instanceof HTMLTemplateElement)) return;
-    const fragment = source.content.cloneNode(true)                    ;
-    for (const script of fragment.querySelectorAll("script")) script.remove();
-    source.replaceWith(fragment);
-  };
+  //
   // A page that can't start takes no typing or choices until a load starts it, since none
   // would reach the page that does; its links, disclosures and selection still work. One
   // that has started keeps its own words (records/carry.js).
+  const lock = (scope            ) => {
+    for (const field of scope.querySelectorAll("input, textarea, select"))
+      field.toggleAttribute("disabled", true);
+    const editable = '[contenteditable]:not([contenteditable="false" i])';
+    for (const box of scope.querySelectorAll(editable))
+      box.setAttribute("contenteditable", "false");
+  };
+  // A fault while the page shows nothing shows a copy of the page's source, after the
+  // template that holds the source. The copy takes no typing either. A page that starts
+  // after all draws from the template and then removes the copy, which would take any
+  // words typed into it along (document-root.js, `mountDocument`).
+  const revealSource = () => {
+    const source = document.getElementById("lf-source");
+    if (!(source instanceof HTMLTemplateElement) || inputs.showsPage()) return;
+    const fragment = source.content.cloneNode(true)                    ;
+    for (const script of fragment.querySelectorAll("script")) script.remove();
+    lock(fragment);
+    source.after(fragment);
+  };
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
-    for (const field of document.querySelectorAll("input, textarea, select"))
-      field.toggleAttribute("disabled", true);
-    for (const box of document.querySelectorAll("[contenteditable]"))
-      box.setAttribute("contenteditable", "false");
+    lock(document);
     // What the document before this one carried: the handoff's, or where a reload hands
     // none, as the user's own does, the record its entry keeps (records/history.js,
     // `controls`).

@@ -21,6 +21,8 @@ interface DocumentInputs {
   };
   /** Whether a field has held a password, whose words nothing carries or records. */
   secret(node: EventTarget | null | undefined): boolean;
+  /** Whether the page shows anything yet (base/document-inputs.js). */
+  showsPage(): boolean;
   /** The words `records` carry, each after its control's label. */
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;

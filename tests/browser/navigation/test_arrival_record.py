@@ -514,17 +514,13 @@ def test_a_key_before_back_taken_before_leaf_starts_leaves_the_entry_its_record(
     browser, serve
 ):
     """A key the user presses at the entry a reload Leaf asks for brings back, then Back
-    to another entry before Leaf starts: the key acted at the entry the user left, so the
-    entry Back reached gets its record back, the thread open there."""
+    to another entry before Leaf starts: the entry Back reached gets its record back,
+    the thread open there."""
     page, first, _, card = two_thread_entries(browser, serve)
     module = []
     try:
         leaf_reloads_with_its_module_held(page, serve, module)
-        # A key the hold doesn't keep acts at once and counts as input on this entry.
         page.keyboard.press("ArrowDown")
-        page.wait_for_function(
-            'Reflect.get(window, Symbol.for("leaf.inputs")).count > 0'
-        )
         page.evaluate("history.back()")
         page.wait_for_function(
             f"new URL(location.href).searchParams.get('thread') === '{first}'"
@@ -533,6 +529,45 @@ def test_a_key_before_back_taken_before_leaf_starts_leaves_the_entry_its_record(
         start_leaf(page, module)
     expect(card).to_have_attribute("data-lf-thread", first)
     expect(card).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_key_pressed_before_a_reload_draws_leaves_the_reader_their_place(
+    request, serve, engine
+):
+    """A key pressed while a reload's page is still blank, before Leaf draws it, acts
+    on nothing there, so the reload still returns the reader to the line they read and
+    the words they had selected."""
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    page.evaluate("""() => {
+      const words = document.getElementById('p30');
+      words.scrollIntoView({block: 'start'});
+      getSelection().setBaseAndExtent(words.firstChild, 0, words.firstChild, 13);
+    }""")
+    page.wait_for_function("scrollY > 0")
+    scroll_settled(page)
+    there = page.evaluate("scrollY")
+    page.wait_for_function("navigation.transition === null")
+    module = []
+    page.route("**/leaf.js", lambda route: module.append(route))
+    born = page.evaluate("performance.timeOrigin")
+    try:
+        page.reload(wait_until="commit")
+        holding(page, module, 1, "the reloaded document's entry module")
+        page.wait_for_function(
+            "(born) => performance.timeOrigin !== born"
+            " && document.readyState !== 'loading'",
+            arg=born,
+        )
+        page.keyboard.press("Shift")
+    finally:
+        page.unroute("**/leaf.js")
+        for route in module:
+            route.continue_()
+    wait_until_ready(page)
+    scroll_settled(page)
+    assert page.evaluate("getSelection().toString()") == "Paragraph 30."
+    assert abs(page.evaluate("scrollY") - there) <= 2
 
 
 def test_a_step_after_the_user_left_a_pending_return_keeps_their_newer_place(

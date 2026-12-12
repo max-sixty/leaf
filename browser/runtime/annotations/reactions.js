@@ -532,8 +532,10 @@ export function createReactionController({
         picker.palette.querySelector(".lf-react");
       if (first) focusDestination(first, "move");
     }
-    getService(Notifications).announce(() =>
-      ["React", sayKeys((to) => to.scope === "reactions")].filter(Boolean).join(" — "),
+    getService(Notifications).announce((get) =>
+      ["React", sayKeys(get, (to) => to.scope === "reactions")]
+        .filter(Boolean)
+        .join(" — "),
     );
     repaint();
   }

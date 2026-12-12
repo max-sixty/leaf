@@ -63,7 +63,7 @@
 
 import { Effect, Stream, Subscription } from "/vendor/effect-ui.js";
 import { releaseFocus, closeLayer, handBack } from "./focus-layers.js";
-import { focused, focusDestination } from "./focus.js";
+import { focusDestination } from "./focus.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { canPlaceFocus, deepFocus } from "./focus-targets.js";
 import {
@@ -300,17 +300,6 @@ export function nativeLayers(get           = readAtom)                {
     const kind = nativeLayerKind(entry.root);
     return kind ? [{ ...entry, kind }] : [];
   });
-}
-
-/** The layers that stand as a mode over the keys beneath them, for the old register's
- *  dispatcher (dom/keyboard/dispatch.ts), which goes with it: every modal, every auto
- *  popover, and a manual popover while focus is inside it. */
-export function nativeModes(get          ) {
-  focused(get);
-  return nativeLayers(get).filter(
-    ({ kind, root }) =>
-      kind !== "popover" || root.popover !== "manual" || root.matches(":focus-within"),
-  );
 }
 
 /** Call `listener` once a layer has opened or closed, which changes what a modal admits

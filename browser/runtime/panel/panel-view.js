@@ -65,7 +65,7 @@ import {
   PANEL_THREAD_SCOPES,
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
-import { threadRows } from "../records/thread/thread-keys.js";
+import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { arrowsFor } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -137,6 +137,9 @@ const OnPageControl = Schema.Struct({
 const PanelHeadProps = Schema.Struct({
   threadHead: Schema.NullOr(DrawnThreadHead),
   threadId: Schema.NullOr(Schema.String),
+  // The question the user in the thread is in (records/thread/thread-keys.ts,
+  // `threadQuestion`).
+  question: Schema.NullOr(Schema.String),
   backLabel: Schema.NullOr(Schema.String),
   title: Schema.String,
   threadHeading: Schema.NullOr(ThreadHeadingWords),
@@ -221,6 +224,9 @@ const PanelStageProps = Schema.Struct({
   nomination: Schema.optional(Schema.NullOr(Schema.String)),
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
+  // The question the user in the thread is in (records/thread/thread-keys.ts,
+  // `threadQuestion`).
+  question: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
   landingGen: Schema.optional(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
@@ -647,17 +653,7 @@ const ShowNews = Command.make(
 const WALK_ROWS                    = walkKeys({
   id: "panel.floating.rows",
   noun: "Row",
-  plural: "rows of the open view",
-}).flatMap(({ routes, repeat, travels }) =>
-  routes.map(({ id, binding, title }) => ({
-    command: id,
-    title,
-    keys: [binding],
-    does: "runs"         ,
-    ...(repeat && { repeat }),
-    ...(travels && { travels }),
-  })),
-);
+});
 const PANEL_SCOPE = "panel";
 const VERSIONS_COMPARE = "panel.floating.versions.compare";
 const VERSIONS_PICK = "panel.floating.versions.pick";
@@ -1255,7 +1251,12 @@ const stageView = (
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
-    .attr(KEY_SCOPE, stage.threadId !== null ? PANEL_THREAD_SCOPES : undefined)
+    .attr(
+      KEY_SCOPE,
+      stage.threadId !== null
+        ? drawingScopes(PANEL_THREAD_SCOPES, stage.question)
+        : undefined,
+    )
     .attr("data-lf-rises", stage.rises ? "" : undefined)
     .onMount(
       PresentView({
@@ -1653,7 +1654,16 @@ export const FloatingPanelView = Html.component({
     const editors = h.div
       .class("lf-fp-editors")
       .ref(EditorsRef)
-      .attr(KEY_SCOPE, stage !== null && !thread ? FIELD_SCOPE : undefined)
+      // A thread's reply is a box in the thread, so it stands in the question the thread
+      // asks and leaves for the thread by its own Escape.
+      .attr(
+        KEY_SCOPE,
+        thread
+          ? (stage?.question ?? undefined)
+          : stage !== null
+            ? FIELD_SCOPE
+            : undefined,
+      )
       .children(
         props.activeEditor
           ? h.div
@@ -1710,7 +1720,9 @@ export const FloatingPanelView = Html.component({
                     .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
                     .attr(
                       KEY_SCOPE,
-                      headThreadId !== null ? PANEL_THREAD_SCOPES : undefined,
+                      headThreadId !== null
+                        ? drawingScopes(PANEL_THREAD_SCOPES, head?.question ?? null)
+                        : undefined,
                     )
                     .children(
                       head ? headView(h, head, expanded) : [],

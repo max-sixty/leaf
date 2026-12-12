@@ -103,18 +103,17 @@ const walk = (groupId        ) =>
   rowWalk({
     id: "option",
     noun: "Option",
-    plural: "options",
     rows: () => {
       const host = activeGroup(groupId);
       return host ? optionsOf(host).flatMap((o) => markOf(o) ?? []) : [];
     },
-  })[0] ;
+  });
 const Walk = Command.make(
   "WalkOptionMarks",
   { args: { groupId: Schema.String, binding: Schema.String } },
   ({ groupId, binding }) =>
     Effect.sync(() => {
-      walk(groupId).runKey(binding);
+      walk(groupId)(binding);
       return Component.noop;
     }),
 );

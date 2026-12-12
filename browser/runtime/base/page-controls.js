@@ -7,7 +7,7 @@
  * a count, the `command` its press runs, whose Go-to key the row wears
  * (panel/page-keys/go-to-sequence.js, `data-lf-command`), the `shortcut` that reaches it
  * from the keyboard as its steps, each spelled as a key chip spells it, where it isn't
- * that command's own (dom/keyboard/control-keys.js, `commandSteps`), the `group` of
+ * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), whether

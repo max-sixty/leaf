@@ -46,6 +46,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { clampedRow } from "../dom/keyboard/bindings.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
+
 import {
   answeringStepAtom,
   Notifications,
@@ -284,12 +285,12 @@ export const walkWords = (
   says                     ,
 ) => (walk.about !== null && says.has(walk.about) ? walk.place : walk.text);
 
-const STEPS                                            = Object.freeze([
-  "previous",
-  "next",
-  "first",
-  "last",
-]);
+const STEPS = [
+  ["ArrowUp", "previous"],
+  ["ArrowDown", "next"],
+  ["Home", "first"],
+  ["End", "last"],
+]         ;
 // The row a walk's key lands on from `current`: the row beside it for ArrowUp and
 // ArrowDown, entering at the first where `current` is none of them, and the ends for
 // Home and End.
@@ -329,63 +330,34 @@ export function landOn(
   if (row !== was) landed?.(row);
 }
 
-// The two register rows of such a walk, each of which its caller gives what the key
-// pressed does: a list that keeps its rows as nodes walks them with `rowWalk`, and a
-// view that draws them sends itself the step and lands with `walkTarget` and `landOn`.
-export function walkKeys({
-  id,
-  noun,
-  plural,
-  steps = STEPS,
-  scroll = true,
-}
-
-
-
-
-
- ) {
-  const [up, down, home, end] = steps;
-  const route = (binding        , step        ) => ({
-    id: `${id}.${step}`,
-    binding,
+/** The rows of such a walk, for its owner's scope (dom/keyboard/key-reading.ts,
+ *  `KeyRow`): `<id>.previous`, `.next`, `.first` and `.last` on ArrowUp, ArrowDown, Home
+ *  and End, each titled as a step of `noun`. A list that keeps its rows as nodes answers
+ *  a press with `rowWalk`, and a view that draws them sends itself the step and lands
+ *  with `walkTarget` and `landOn`. */
+export const walkKeys = ({ id, noun }                              )           =>
+  STEPS.map(([binding, step]) => ({
+    command: `${id}.${step}`,
     title: `${capitalized(step)} ${noun.toLowerCase()}`,
-  });
-  return [
-    {
-      id: `${id}.walk`,
-      keys: ["ArrowUp", "ArrowDown"],
-      routes: [route("ArrowUp", up), route("ArrowDown", down)],
-      title: `walk the ${plural}`,
-      repeat: true,
-      travels: scroll,
-    },
-    {
-      id: `${id}.edge`,
-      keys: ["Home", "End"],
-      routes: [route("Home", home), route("End", end)],
-      title: `${home} / ${end}`,
-      travels: scroll,
-    },
-  ];
-}
+    keys: [binding],
+    does: "runs"         ,
+    ...(binding.startsWith("Arrow") && { repeat: true }),
+    travels: true,
+  }));
 
-// The walk over a flat list of focusable rows, declared once for every list that has
-// one: ArrowUp and ArrowDown step and clamp, Home and End land on the ends, and a
-// landing reports its position. It returns the two register rows, `<id>.walk` and
-// `<id>.edge`, for the owner's own scope; `id` is also the walk's position key and the
-// prefix of each route, and `noun` names its steps ("Next entry"). `steps` names the
-// four routes and their words, in the order ArrowUp, ArrowDown, Home, End, for a list
-// whose ends have a meaning of their own. The rows are a list on screen, which its
-// first and last rows bound (`beginWalk`), so a landing shows its position, "Entry 3 of
-// 14", or nothing where the whole list stands in view. `position` reads where a landing
-// stands, by default its place among the rows. A list passes its own where the items
-// it counts are narrower than the stops the walk lands on, as a fold's door between
-// items is a stop and not an item, or where another walk over the same items already
-// reports their position, so both say the same. A reader returns null for a landing it
-// counts no item at, which shows no position and ends any walk standing, as a list in
-// the panel's own view does, whose rows name their places to a screen reader
-// themselves.
+// The walk over a flat list of focusable rows, the same for every list that has one:
+// ArrowUp and ArrowDown step and clamp, Home and End land on the ends, and a landing
+// reports its position. It returns the step a key makes, which the owner runs as its
+// scope's walk rows are pressed (`walkKeys`); `id` is the walk's position key, and
+// `noun` names a stop. The rows are a list on screen, which its first and last rows
+// bound (`beginWalk`), so a landing shows its position, "Entry 3 of 14", or nothing
+// where the whole list stands in view. `position` reads where a landing stands, by
+// default its place among the rows. A list passes its own where the items it counts are
+// narrower than the stops the walk lands on, as a fold's door between items is a stop
+// and not an item, or where another walk over the same items already reports their
+// position, so both say the same. A reader returns null for a landing it counts no item
+// at, which shows no position and ends any walk standing, as a list in the panel's own
+// view does, whose rows name their places to a screen reader themselves.
 // `from` reads the row a step counts from, by default the focused one. A list whose
 // rows carry a second stop, as a version row carries its Compare, passes the row that
 // stop stands in, so the walk answers from either.
@@ -397,16 +369,12 @@ export function walkKeys({
 export function rowWalk({
   id,
   noun,
-  plural,
   rows,
   position = () => listWalkPosition(rows(), focused(readAtom)),
   from = () => focused(readAtom),
-  steps = STEPS,
   landed,
   scroll = true,
 }
-
-
 
 
 
@@ -419,12 +387,8 @@ export function rowWalk({
     const all = rows();
     return [all[0], all.at(-1)];
   };
-  const runKey = (binding        ) => {
+  return (binding        ) => {
     const row = walkTarget(rows(), from(), binding);
     if (row) landOn(row, { id, noun, position, list: ends, landed, scroll });
   };
-  return walkKeys({ id, noun, plural, steps, scroll }).map((row) => ({
-    ...row,
-    runKey,
-  }));
 }

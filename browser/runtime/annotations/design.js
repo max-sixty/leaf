@@ -92,8 +92,8 @@ export function createDesignMode({
     if (spoken)
       getService(Notifications).announce(
         on
-          ? () =>
-              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys([DESIGN_EXIT])}`
+          ? (get) =>
+              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys(get, [DESIGN_EXIT])}`
           : "Design mode off",
       );
     syncGeneral(); // the general box's hint says which of the two it posts

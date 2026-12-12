@@ -16,7 +16,6 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { sameDrawn } from "./base/command-declaration.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
@@ -237,7 +236,8 @@ export function declare(node      , declarations              )             {
 /** The parts a view draws its keys with (`withKeys`): `scope` marks the element where
  *  they work, `control` puts the keys that run its commands on a control as
  *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
- *  runs a command now in Leaf's key face, or nothing where none does. `name` is the
+ *  runs a command now in Leaf's key face, or nothing where none does, naming the command
+ *  (`data-lf-key-for`). `name` is the
  *  scope's own name, for an element the view doesn't draw, such as the content of an
  *  editor its mount creates, to carry as `data-lf-key-scope`. */
 
@@ -361,12 +361,17 @@ export function withKeys     (
           name,
           badge: (element, command) => {
             const [binding] = keys.keys(command);
-            return element
-              .class("lf-key-badge", "lf-binding-seat")
-              .attr("aria-hidden", "true")
-              .children(
-                binding === undefined ? null : spell(binding),
-              )                  ;
+            return (
+              element
+                .class("lf-key-badge", "lf-binding-seat")
+                .attr("aria-hidden", "true")
+                // Which command's key it shows, for the render check that every answer
+                // a question takes from elsewhere is shown (`unshownContextKeys`).
+                .attr("data-lf-key-for", command)
+                .children(
+                  binding === undefined ? null : spell(binding),
+                )
+            );
           },
         }),
       ]),
@@ -375,6 +380,48 @@ export function withKeys     (
 
 let unnamed = 0;
 const margined = new WeakSet         ();
+
+/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
+
+
+/** Whether `value` is an Effect UI element `Renderer.Ref`. */
+const isElementRef = Schema.is(Renderer.Ref)
+
+                        ;
+
+const isPlainObject = (value        ) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
+ *  Whether two drawn contribution values are equal: data by value, `Renderer.Ref`
+ *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
+ *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
+ *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
+ *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
+function sameDrawn(a         , b         )          {
+  if (Object.is(a, b)) return true;
+  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDrawn(item, b[index]))
+    );
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const x = a                           ;
+  const y = b                           ;
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
+  );
+}
 
 const ContributeArgsSchema = Schema.Struct({
   margin: Schema.optional(Schema.Any),

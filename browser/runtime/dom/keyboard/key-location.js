@@ -53,17 +53,6 @@ export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
 
-// The elements the old register's declarations stand on carry no name of their own
-// (unported-keys.ts), so it gives them one here until they move.
-// A name ending in `ALIASES` is a scope's answers forwarded to where the user is, such as a
-// question's digits, which come after what a control there keeps for itself.
-const ALIASES = ".aliases";
-
-let unportedNames        = () => new Map();
-export const nameKeyScopes = (names       ) => {
-  unportedNames = names;
-};
-
 const controlOf = (get          , control                )                         => ({
   types: takesLetters(control),
   yields: yieldedKeys(get, control),
@@ -79,11 +68,8 @@ export const keyLocation                         = Atom.make((get)              
   const on = focused(get);
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
-  const unported = unportedNames(get, on);
-  const scopesOn = (element         ) => [
-    ...(element.getAttribute(KEY_SCOPE)?.split(" ") ?? []),
-    ...(unported.get(element) ?? []),
-  ];
+  const scopesOn = (element         ) =>
+    element.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
   const here = on ? scopesOn(on) : [];
   // A summary's <details> holds whether it stands open.
   const details = on?.matches("details > summary") ? on.parentElement : null;
@@ -126,13 +112,9 @@ export const keyLocation                         = Atom.make((get)              
     )
     .map(({ root, kind }) => layerOf(root, kind));
   return {
-    on: here.filter((scope) => !scope.endsWith(ALIASES)),
+    on: here,
     control: controlOf(get, on),
-    around: [
-      ...apart,
-      ...here.filter((scope) => scope.endsWith(ALIASES)).map((scope) => ({ scope })),
-      ...around,
-    ],
+    around: [...apart, ...around],
   };
 }).pipe(Atom.withEquality(Equal.equals));
 

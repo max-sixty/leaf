@@ -104,7 +104,6 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
-import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
   openDocumentLayout,
@@ -535,7 +534,6 @@ async function boot() {
         document.dispatchEvent(new Event(PRESENTATION));
         return;
       }
-      paintKeys();
       repaint();
       app.overlay?.flushLayout();
       landFragment();
@@ -615,7 +613,6 @@ async function boot() {
       }
       anchorControls.publishVisualActions();
       responseSurface.updateFab();
-      paintKeys();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 

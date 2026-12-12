@@ -343,8 +343,8 @@ export function createTargetPicker({
     if (on) {
       hints.arm((found) =>
         getService(Notifications).announce(
-          () =>
-            `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys()}`,
+          (get) =>
+            `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
         ),
       );
     } else {
@@ -384,7 +384,7 @@ export function createTargetPicker({
       // again rather than being the one search covered.
       hints.invalidate();
       getService(Notifications).announce(
-        () => `Choose a target — press an element. ${choosingKeys()}`,
+        (get) => `Choose a target — press an element. ${choosingKeys(get)}`,
       );
     }
     armChanged();
@@ -711,7 +711,9 @@ export function createTargetPicker({
     setTargetPicker(false);
     const said = landOnMatch(segments, repeatedSearch.query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
-    getService(Notifications).announce(() => `${match} ${sayKeys(SELECTED_SAID)}`);
+    getService(Notifications).announce(
+      (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
+    );
   }
 
   function landOnMatch(segments       , query        ) {
@@ -1077,7 +1079,8 @@ export function createTargetPicker({
 
   // What Select mode says beside its words as it stands up: its own keys and search's,
   // which the page still answers over the hints, read off the reading (`sayKeys`).
-  const choosingKeys = () => sayKeys(({ scope }) => scope === "target picker");
+  const choosingKeys = (get          ) =>
+    sayKeys(get, ({ scope }) => scope === "target picker");
   // What a chosen match says it can do next: search again from it, or comment on it with
   // the page's `c`, declared where commenting is (surface.js).
   const SELECTED_SAID = ({ scope, command }            ) =>

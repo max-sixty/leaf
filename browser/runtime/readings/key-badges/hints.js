@@ -1055,7 +1055,7 @@ export function createHintSession                            ({
     const heard = `${enabled(target) ? `Hint ${target.code}: ` : ""}${said}${stop}`;
     // The key that takes it, as the keyboard reads it once the walk has moved.
     getService(Notifications).announce(
-      () => `${heard} ${sayKeys(({ command }) => command === WALK.choose)}`,
+      (get) => `${heard} ${sayKeys(get, ({ command }) => command === WALK.choose)}`,
     );
     repaint();
   }

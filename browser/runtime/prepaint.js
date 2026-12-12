@@ -98,17 +98,17 @@
     if (!(source instanceof HTMLTemplateElement)) return;
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
-    // The page takes no typing or choices until it starts, since none would reach the
-    // page that does; its links, disclosures and selection still work.
-    for (const field of fragment.querySelectorAll("input, textarea, select"))
-      field.toggleAttribute("disabled", true);
-    for (const box of [
-      document.body,
-      ...fragment.querySelectorAll("[contenteditable]"),
-    ])
-      if (box.hasAttribute("contenteditable"))
-        box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);
+  };
+  // A page that can't start takes no typing or choices until a load starts it, since none
+  // would reach the page that does; its links, disclosures and selection still work. One
+  // that has started keeps its own words (records/carry.js).
+  const lockPage = () => {
+    if (document.body.hasAttribute("data-lf-upgraded")) return;
+    for (const field of document.querySelectorAll("input, textarea, select"))
+      field.toggleAttribute("disabled", true);
+    for (const box of document.querySelectorAll("[contenteditable]"))
+      box.setAttribute("contenteditable", "false");
     // What the document before this one carried: the handoff's, or where a reload hands
     // none, as the user's own does, the record its entry keeps (records/history.js,
     // `controls`).
@@ -122,6 +122,11 @@
       [];
     keepWords(inputs.wordsOf(carried));
   };
+  const onceParsed = (work            ) => {
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", work, { once: true });
+    else work();
+  };
   const fault = (
     reason        ,
     incomplete         ,
@@ -129,10 +134,10 @@
     page          = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
-      if (document.readyState === "loading")
-        document.addEventListener("DOMContentLoaded", revealSource, { once: true });
-      else revealSource();
+      onceParsed(revealSource);
       if (incomplete) {
+        // The first such fault still finds the mark it takes off.
+        if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
         root.toggleAttribute("data-lf-interactive", false);
         for (const member of document.querySelectorAll("[data-lf-view]"))
           member.removeAttribute("hidden");

@@ -881,6 +881,49 @@ def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
     expect(page.locator("#notes")).to_have_js_property("isContentEditable", True)
 
 
+# An error thrown on the page before its modules run, which stops nothing Leaf needs.
+EARLY_THROW = """document.addEventListener("readystatechange", () => {
+  throw new Error("thrown early");
+}, {once: true});"""
+
+
+def test_a_page_that_starts_after_an_early_error_takes_typing(browser, serve):
+    """An error thrown before Leaf starts doesn't stop it, so the page that starts takes
+    typing in its fields and boxes, and a reload keeps the words."""
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        init_script=EARLY_THROW,
+    )
+    type_everywhere(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    take_browser_errors(page)
+
+
+def test_an_early_error_before_a_failed_entry_leaves_the_page_locked(browser, serve):
+    """A page whose entry module fails takes no typing, and shows the words a reload
+    carried into it, where an earlier error had already revealed its content."""
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        init_script=EARLY_THROW,
+    )
+    page.locator("#town").fill("Paris")
+
+    def locked():
+        expect(page.locator("#town")).to_be_disabled()
+        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
+        kept = page.locator("label[data-lf-runtime] textarea")
+        expect(kept).to_have_count(1)
+        expect(kept).to_have_value("Town: Paris")
+
+    recover_from_a_failed_entry(page, "starts", locked)
+    expect(page.locator("#town")).to_have_value("Paris")
+
+
 def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
     """A page whose entry module failed takes no words where its body is editable, its
     failure notice included, and its notice offers the reload that would start it."""

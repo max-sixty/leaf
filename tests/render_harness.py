@@ -1421,7 +1421,7 @@ def available_commands(page):
 TEST_KEYS = """async () => {
   if (window.__lfKeys) return;
   const { Atom } = await import('/vendor/effect-ui.js');
-  const { declareKeys } = await import('/runtime/dom/keyboard/outside-keys.js');
+  const { declareKeys } = await window.__lfCheckApi();
   const owners = new Map();
   let made = 0;
   const named = (element, name, on) => {

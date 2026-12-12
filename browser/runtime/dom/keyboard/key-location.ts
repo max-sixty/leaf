@@ -28,24 +28,12 @@ import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeLayers } from "../layer-stack.js";
 import { nativeLayerKind, renderedParent } from "../../lib/shadow-tree.js";
-import type { AtomRead } from "../../base/state-atom.js";
 import { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
-
-// The elements the old register's declarations stand on carry no name of their own
-// (unported-keys.ts), so it gives them one here until they move.
-// A name ending in `ALIASES` is a scope's answers forwarded to where the user is, such as a
-// question's digits, which come after what a control there keeps for itself.
-const ALIASES = ".aliases";
-type Names = (get: AtomRead, on: Element | null) => ReadonlyMap<Element, string[]>;
-let unportedNames: Names = () => new Map();
-export const nameKeyScopes = (names: Names) => {
-  unportedNames = names;
-};
 
 const controlOf = (control: Element | null): KeyLocation["control"] => ({
   types: takesLetters(control),
@@ -61,11 +49,8 @@ export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get): KeyLocation 
   const on = focused(get);
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
-  const unported = unportedNames(get, on);
-  const scopesOn = (element: Element) => [
-    ...(element.getAttribute(KEY_SCOPE)?.split(" ") ?? []),
-    ...(unported.get(element) ?? []),
-  ];
+  const scopesOn = (element: Element) =>
+    element.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
   const here = on ? scopesOn(on) : [];
   // A summary's <details> holds whether it stands open.
   const details = on?.matches("details > summary") ? on.parentElement : null;
@@ -96,13 +81,9 @@ export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get): KeyLocation 
     )
     .map(({ kind }) => ({ layer: kind }));
   return {
-    on: here.filter((scope) => !scope.endsWith(ALIASES)),
+    on: here,
     control: controlOf(on),
-    around: [
-      ...apart,
-      ...here.filter((scope) => scope.endsWith(ALIASES)).map((scope) => ({ scope })),
-      ...around,
-    ],
+    around: [...apart, ...around],
   };
 }).pipe(Atom.withEquality(Equal.equals));
 

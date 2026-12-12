@@ -68,11 +68,15 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
-import type { WireInput, InputField, InputOptions } from "../composition-input.js";
+import type {
+  Cell,
+  WireInput,
+  InputField,
+  InputOptions,
+} from "../composition-input.js";
 import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { ThreadRecord } from "./thread-card.js";
-import type { Cell } from "../../base/command-declaration.js";
 import type { landInThread, landSent } from "./landing.js";
 
 export type ReplyCommands = {

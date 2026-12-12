@@ -218,9 +218,6 @@ NAMED = (
         "createApplication.pageReadings createApplication.regionReadings "
         "createApplication.regionIdReadings",
     ),
-    # Keyboard scopes.
-    ("dom/keyboard/scopes.ts", "reflectElementShortcuts"),
-    ("dom/keyboard/control-keys.ts", "painting"),
     # Thread cards and package thread readers.
     ("records/thread/surfaces.ts", "registerThreadSeat"),
     ("records/thread/inline.ts", "ResolvedThreads"),

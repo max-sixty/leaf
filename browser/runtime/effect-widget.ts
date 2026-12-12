@@ -16,7 +16,6 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { sameDrawn } from "./base/command-declaration.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
@@ -381,6 +380,48 @@ export function withKeys<Msg>(
 
 let unnamed = 0;
 const margined = new WeakSet<Element>();
+
+/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
+type ElementRef = Renderer.Ref<any>;
+
+/** Whether `value` is an Effect UI element `Renderer.Ref`. */
+const isElementRef = Schema.is(Renderer.Ref) as (
+  value: unknown,
+) => value is ElementRef;
+
+const isPlainObject = (value: object) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
+ *  Whether two drawn contribution values are equal: data by value, `Renderer.Ref`
+ *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
+ *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
+ *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
+ *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
+function sameDrawn(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDrawn(item, b[index]))
+    );
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
+  );
+}
 
 const ContributeArgsSchema = Schema.Struct({
   margin: Schema.optional(Schema.Any),

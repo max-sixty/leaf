@@ -3,11 +3,9 @@
    carries such an owner's report in and a press back, and decides nothing.
 
    An imperative owner gives `declareKeys` an atom of the scopes it offers now, as data, so
-   its report moves as what it read through `get` moves. Where a command depends on
-   something only the document shows, such as a control another owner draws, the owner
-   reads an invalidation that the change itself moves (`changesUnder`, or
-   base/state-atom.ts, `eventInvalidation`) before it reads the document. Nothing asks it
-   as a key goes down.
+   its report moves as what it read through `get` moves. Its availability comes from that
+   state, never from the document read as the atom computes, and nothing asks it as a
+   key goes down.
 
    A root of the chrome's own hosts `relayedKeyboard`, the same two keys the document's
    root provides, so a view in it reports with `KeyScopeRows` (key-scopes.ts) exactly as it
@@ -43,9 +41,8 @@ const relayed = createStateAtom<ReadonlyMap<number, readonly KeyScope[]>>(new Ma
 const pressed = createStateAtom<KeyPress | null>(null);
 
 /** Offer the commands of `scopes` for as long as the owner stands, and hear each press of
- *  one, with its row as reported. Returns what withdraws them. An owner that runs a press
- *  as a button's click says itself what ran (scopes.ts, `invoke`); any other says it with
- *  `sayRan` (key-scopes.ts). */
+ *  one, with its row as reported. Returns what withdraws them. The owner says what ran
+ *  with `sayRan` (key-scopes.ts). */
 export function declareKeys(
   scopes: Scopes,
   press: (row: KeyRow, scope: KeyScope, binding: string | null) => void,
@@ -74,17 +71,6 @@ export function declareKeys(
     declared.set(declared.peek().filter((one) => one !== read));
   };
 }
-
-/** An invalidation that moves as anything under `element` is drawn, for a command whose
- *  availability only the document shows. It watches only while a reading follows it. */
-export const changesUnder = (element: Element): Atom.Atom<number> =>
-  Atom.make((get) => {
-    let moves = 0;
-    const observer = new MutationObserver(() => Atom.batch(() => get.setSelf(++moves)));
-    observer.observe(element, { childList: true, subtree: true, attributes: true });
-    get.addFinalizer(() => observer.disconnect());
-    return moves;
-  });
 
 // ---------------------------------------------------------------------------
 // The document's side (keyboard.ts)

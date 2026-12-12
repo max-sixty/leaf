@@ -3,12 +3,15 @@
    wiring hands back. A thread's reply box and a message's rewrite wire their own fields
    from below the composer, so the contract is named here. */
 
-import type { Cell } from "../base/command-declaration.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
 import type { View } from "effect/ui";
+
+/** A field that may follow the page: a value, or a function of the page read through the
+ *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
+export type Cell<T> = T | ((get: AtomRead) => T);
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 export type InputField = HTMLElement & {

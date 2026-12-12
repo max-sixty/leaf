@@ -145,7 +145,6 @@ atom-read	browser/runtime/panel/field-controller.ts	pressReading	1
 atom-read	browser/runtime/panel/floating-panel.ts	createFloatingPanel	48
 atom-read	browser/runtime/panel/menu-controller.ts	createMenuController	9
 atom-read	browser/runtime/panel/navigation.ts	createNavigation	5
-atom-read	browser/runtime/panel/navigation.ts	stepStart	1
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
@@ -1166,6 +1165,7 @@ module-state	browser/runtime/readings/presentation.ts	landing	1
 module-state	browser/runtime/readings/presentation.ts	nearing	1
 module-state	browser/runtime/readings/quote-search.ts	spellings	1
 module-state	browser/runtime/readings/quote-search.ts	unitKinds	1
+module-state	browser/runtime/readings/reading-regions.ts	actedOn	1
 module-state	browser/runtime/readings/reading-regions.ts	announcing	1
 module-state	browser/runtime/readings/reading-regions.ts	byBody	1
 module-state	browser/runtime/readings/reading-regions.ts	byHost	1

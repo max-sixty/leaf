@@ -143,11 +143,11 @@ for fonts, `--lf-r` for corners, `--lf-col` for column width, and `color-scheme:
 
 Put page content (including the title) in one direct `<main>` under `body` carrying the
 page's Layout, if it has one; site-wide headers, navigation, or footers can stand beside
-`main` (`page-layout.md`, "Layouts"). Leaf pads `html` for the phone status bar, paints
-the canvas from `--lf-paper`, and overlays its panel at the foot without taking layout
-room. An unthemed page sets `--lf-paper` and `--lf-ink` on `:root` so both canvas and
-Leaf's chrome match; only a custom scrolling shell that overrides `html` padding keeps
-`padding-top: env(safe-area-inset-top)`. Opaque page chrome such as a sticky bar uses
+`main` (`page-layout.md`, "Layouts"). Leaf pads `html` for the phone status bar and
+overlays its panel at the foot without taking layout room. An unthemed page colours
+`body` as on any page, and sets `--lf-paper` and `--lf-ink` on `:root` to the same colours
+so Leaf's panel and threads match; only a custom scrolling shell that overrides `html`
+padding keeps `padding-top: env(safe-area-inset-top)`. Opaque page chrome such as a sticky bar uses
 `background: var(--lf-ground)` to match its surface (cards and playground previews set it
 for their descendants). See `page-layout.md`, "Page CSS and Leaf's controls", and
 `page-checkpoints.md`, "Page diagnostics".

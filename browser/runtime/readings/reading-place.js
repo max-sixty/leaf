@@ -82,7 +82,7 @@ import {
   scrollsBy,
   stickyHolder,
 } from "../dom/geometry.js";
-import { userScrollport } from "../lib/scroll-range.js";
+import { userScrollsDown } from "../lib/scroll-range.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import { layoutsChanged } from "../state/visual-parts.js";
@@ -1064,12 +1064,7 @@ function scrollsAlone(node      , box         ) {
     at?.nodeType === 1 && at !== box;
     at = renderedParent(at)
   )
-    if (
-      at !== document.body &&
-      userScrollport(getComputedStyle(at).overflowY) &&
-      at.scrollHeight > at.clientHeight
-    )
-      alone = at;
+    if (at !== document.body && userScrollsDown(at)) alone = at;
   return alone;
 }
 // What the landing edge cuts at `x` when no words stand there, and how far through its

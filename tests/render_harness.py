@@ -1652,7 +1652,8 @@ def clean_browser(test=None):
     by `WatchedBrowser`, render helpers, and tests that navigate a page
     themselves. The fixture hands over its `test` node to select shift coverage
     (`watches_shifts`); every problem a watch reports reaches this collector. A test
-    that failed or left problems leaves a picture of each page (`_picture_pages`).
+    that left problems leaves a picture of each page (`_picture_pages`), unless its
+    failure already pictured them (`picture_failure`).
     """
     global _BROWSER_PROBLEM_LISTS, _TEST
     assert _BROWSER_PROBLEM_LISTS is None, "browser problem collector already active"
@@ -1665,8 +1666,8 @@ def clean_browser(test=None):
         _BROWSER_PROBLEM_LISTS = None
         _TEST = None
     problems = _named_problems(captured)
-    if test is not None and (problems or getattr(test, "lf_failed", False)):
-        _picture_pages(test, [page for page, _ in captured])
+    if test is not None and problems and not getattr(test, "lf_pictured", False):
+        _picture_pages(test, [page for page, _ in captured], "teardown")
     assert not problems, "\n".join(problems)
 
 
@@ -1697,24 +1698,119 @@ def reject_browser_problems():
     assert not problems, "\n".join(problems)
 
 
-def _picture_pages(test, pages):
+# How `_picture_pages` frames an element a check named. The picture is a band as wide as
+# the window, reaching this many CSS pixels above and below the element, so it shows
+# where the element stands. A mark in the top layer outlines the element's box, so no
+# shadow root, frame or stacking context hides the outline, and it is removed once the
+# picture is taken.
+PICTURE_ROOM = 120
+PICTURE_MARK = """([x, y, width, height]) => {
+  const mark = document.createElement("div");
+  mark.popover = "manual";
+  mark.style.cssText = `position: fixed; inset: auto; margin: 0; padding: 0;
+    border: 0; background: none; overflow: visible; pointer-events: none;
+    left: ${x - 3}px; top: ${y - 3}px; width: ${width + 6}px; height: ${height + 6}px;
+    outline: 2px solid #e5484d;`;
+  document.documentElement.append(mark);
+  mark.showPopover();
+  return mark;
+}"""
+
+
+def picture_failure(test):
+    """Picture each page a failing test holds (`_picture_pages`) as its body fails,
+    while the fixtures behind them still answer: by teardown a page's server may have
+    stopped, and the page then draws its closed state instead of what the test read."""
+    test.lf_pictured = True
+    _picture_pages(test, [page for page, _ in _BROWSER_PROBLEM_LISTS or ()], "call")
+
+
+def _picture_pages(test, pages, when):
     """Save what each page of a failing test shows under `.tmp/test-results/screens/`,
     which CI uploads with the junit results: an assertion names only what it read, and
-    the picture shows the rest, such as a widget drawn without its styles. A page that
-    can't answer leaves no picture, since the test's own failure is the one to report.
-    The node id is cut to fit a file name, and its hash keeps cut names apart."""
+    the picture shows the rest, such as a widget drawn without its styles. Each element
+    a check named in one of the page's documents (`lfNamed`, kept by
+    `render-checks/locate.js` and the axe sweeps) gets a picture of its own, the band of
+    the window it stands in with the element outlined, so whoever reads the failure, or
+    a post about it, sees the element the finding concerns as the page drew it. The
+    files, each beside its page's address or its element's name, are listed in the
+    test's report for the phase `when`, as pytest's "Captured pictures" section. A page
+    or element that can't answer leaves no picture, since the test's own failure is the
+    one to report. The node id is cut to fit a file name, and its hash keeps cut names
+    apart."""
     stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
     name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
+    screens = ROOT / ".tmp/test-results/screens"
+    saved = []
     for n, page in enumerate(pages):
         if page.is_closed():
             continue
         try:
             page.screenshot(
-                path=ROOT / f".tmp/test-results/screens/{name}-{n}.png",
+                path=screens / f"{name}-{n}.png",
                 timeout=render_checks_model.SERVED_TIMEOUT_MS,
             )
         except PlaywrightError:
             continue
+        saved.append((screens / f"{name}-{n}.png", page.url))
+        for m, (said, element) in enumerate(_named_elements(page), 1):
+            path = screens / f"{name}-{n}-{m}.png"
+            try:
+                if _picture_element(page, element, path):
+                    saved.append((path, f"{said}, outlined"))
+            except PlaywrightError:
+                continue
+    if saved:
+        test.add_report_section(
+            when,
+            "pictures",
+            "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
+        )
+
+
+def _named_elements(page):
+    """Each element a check named in the page's documents (`lfNamed`) and still in its
+    document, with the words the check named it by."""
+    for frame in page.frames:
+        try:
+            kept = frame.evaluate_handle(
+                "() => [...(globalThis.lfNamed ?? [])].filter(([el]) => el.isConnected)"
+            )
+            for entry in kept.get_properties().values():
+                element = entry.get_property("0").as_element()
+                if element is not None:
+                    yield entry.get_property("1").json_value(), element
+        except PlaywrightError:
+            continue
+
+
+def _picture_element(page, element, path):
+    """Picture the band of the window `element` stands in, the element outlined
+    (`PICTURE_ROOM`, `PICTURE_MARK`), and say whether it was drawn: one that isn't
+    shows nothing to picture."""
+    if not element.is_visible():
+        return False
+    element.scroll_into_view_if_needed(timeout=render_checks_model.SERVED_TIMEOUT_MS)
+    box = element.bounding_box()
+    if box is None:
+        return False
+    width, height = page.evaluate("() => [innerWidth, innerHeight]")
+    top = max(0, box["y"] - PICTURE_ROOM)
+    bottom = min(height, box["y"] + box["height"] + PICTURE_ROOM)
+    if bottom <= top:
+        return False
+    mark = page.evaluate_handle(
+        PICTURE_MARK, [box["x"], box["y"], box["width"], box["height"]]
+    )
+    try:
+        page.screenshot(
+            path=path,
+            clip={"x": 0, "y": top, "width": width, "height": bottom - top},
+            timeout=render_checks_model.SERVED_TIMEOUT_MS,
+        )
+    finally:
+        mark.evaluate("mark => mark.remove()")
+    return True
 
 
 def judge_watches():

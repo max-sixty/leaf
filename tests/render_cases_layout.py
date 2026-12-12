@@ -1296,22 +1296,23 @@ def serious_axe_violations(page, skipped_rules=()):
         "iframes": False,
         "rules": {rule: {"enabled": False} for rule in disabled},
     }
-    violations = [
-        {**violation, "document": frame.url}
-        for frame in accessible_documents(page)
-        for violation in axe.run(frame, options=options).response["violations"]
-        if violation["impact"] in {"serious", "critical"}
-    ]
+    violations = []
+    for frame in accessible_documents(page):
+        for violation in axe.run(frame, options=options).response["violations"]:
+            if violation["impact"] not in {"serious", "critical"}:
+                continue
+            violations.append({**violation, "document": frame.url})
+            for node in violation["nodes"]:
+                for selector in node["target"]:
+                    frame.evaluate(
+                        KEEP_NAMED,
+                        [selector, f"{violation['id']}: {axe_selector(selector)}"],
+                    )
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
             "  {}: {}".format(
-                ", ".join(
-                    # A target inside a shadow tree arrives as a selector chain
-                    # (a list), one hop per root.
-                    sel if isinstance(sel, str) else " >>> ".join(sel)
-                    for sel in node["target"]
-                ),
+                ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
             )
             for node in violation["nodes"]
@@ -1319,6 +1320,12 @@ def serious_axe_violations(page, skipped_rules=()):
         for violation in violations
     )
     return violations, report
+
+
+def axe_selector(selector):
+    """An axe target's selector as one line: a target inside a shadow tree arrives as a
+    selector chain (a list), one hop per root."""
+    return selector if isinstance(selector, str) else " >>> ".join(selector)
 
 
 def accessible_documents(page):
@@ -1352,6 +1359,13 @@ AXE_TARGET = """(selector) => {
   for (const hop of [].concat(selector)) el = (el.shadowRoot ?? el).querySelector(hop);
   return el;
 }"""
+# Keeps the element at an axe target in its document's `lfNamed` map, under the words a
+# report gives it, as `render-checks/locate.js` keeps each element a finding names, so
+# a failing test pictures it (`render_harness._picture_pages`).
+KEEP_NAMED = f"""([selector, said]) => {{
+  const el = ({AXE_TARGET})(selector);
+  if (el) (globalThis.lfNamed ??= new Map()).set(el, said);
+}}"""
 # Whether boxes that paint nothing are all that stand over these words: no background
 # colour or image, border, shadow, or replaced content. Axe finds what stands over words
 # by geometry and ignores pointer-events, so such a box hides words from it that no
@@ -1427,7 +1441,9 @@ def overlapped_words(page):
                 if frame.evaluate(
                     UNDER_EMPTY_BOXES, frame.evaluate_handle(AXE_TARGET, words)
                 ):
-                    unread.append(f"{frame.url}: {' >>> '.join(words)}")
+                    said = " >>> ".join(words)
+                    frame.evaluate(KEEP_NAMED, [words, f"unread words: {said}"])
+                    unread.append(f"{frame.url}: {said}")
     return unread
 
 

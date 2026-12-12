@@ -25,9 +25,9 @@ sections below by heading.
 Before fixing a failing test, name the user-facing behavior its failure caught. A test
 that broke only on the shape it read, above all one that unrelated changes keep
 breaking (`git log -L`), is simplified to that behavior, moved lower, or deleted. Look
-at the picture a failing browser test leaves of each page it held
-(`.tmp/test-results/screens/`, uploaded by CI) before reading the cause off the
-assertion. A failure that comes and goes on the same code is a defect, a race in the
+at the pictures a failing browser test lists in its report ("Captured pictures": each
+page it held, and each element a check named, outlined; CI uploads them) before reading
+the cause off the assertion. A failure that comes and goes on the same code is a defect, a race in the
 product or in the test's setup ("Races"); fix that cause.
 
 When a change turns a test red, the assertion is evidence, not authority. Choose the

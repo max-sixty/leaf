@@ -99,7 +99,7 @@ import {
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey, declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
@@ -148,7 +148,7 @@ import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross, drawn, renderedParent } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import {
   type createNavigation,
@@ -613,13 +613,6 @@ export function createGoToSequence({
         { binding, around: around.has(to.scope) ? to.scope : null },
       ]);
     return { byCommand, entered: commentBox(get) };
-  };
-  // The scope names on `member` and around it.
-  const scopesAround = (member: Element) => {
-    const names = new Set<string>();
-    for (let at: Element | null = member; at; at = renderedParent(at))
-      for (const name of at.getAttribute(KEY_SCOPE)?.split(" ") ?? []) names.add(name);
-    return names;
   };
   // Whether a target may wear `binding`, a page key that reaches it: a key a chip
   // spells as one keycap, which the map answers as it answers a code's letter, and

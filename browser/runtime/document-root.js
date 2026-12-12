@@ -40,6 +40,7 @@ import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
+import { scopesAround } from "./dom/keyboard/key-location.js";
 import { TooltipDismissal } from "./dom/tooltip-keys.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
@@ -309,22 +310,34 @@ const LeafDocument = Html.component({
 // the keyboard's reading (dom/keyboard/shown-keys.js), as the control says them
 // (`aria-keyshortcuts`, which its view draws from the same reading), and those of the
 // command it names (`data-lf-command`), or the presses through the door that reaches a
-// command no key of its own does, as `g A`, less those its face already draws.
+// command no key of its own does, as `g A`, less those its face already draws. A key a
+// scope runs only in the element carrying its name reaches the control only where the
+// control stands in that element, so another drawing's control naming the same command,
+// as another thread's Resolve, shows none of it, nor does a button beside a box show the
+// Enter that sends the box.
 const tooltipReadingLayer = Layer.succeed(TooltipReading, {
   opens: (control) =>
     control.matches(":hover") && recentPlaceInput() === "pointer"
       ? Promise.resolve(true)
       : steppedOnto(control),
   keys: (control) => {
-    const reading = keyReading(readAtom)?.reading;
-    if (!reading || !advertisesKeys(readAtom)) return [];
+    const mirrored = keyReading(readAtom);
+    if (!mirrored || !advertisesKeys(readAtom)) return [];
+    const { input, reading } = mirrored;
     const drawn = new Set(
       [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
         key.textContent.trim(),
       ),
     );
+    const around = new Set(
+      input.scopes.flatMap(({ scope, stands }) => (stands === "around" ? [scope] : [])),
+    );
+    const names = scopesAround(control);
+    const reaching = reading.bindings.filter(
+      ({ to }) => !around.has(to.scope) || names.has(to.scope),
+    );
     const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
-    const own = reading.bindings.flatMap(({ binding }) => {
+    const own = reaching.flatMap(({ binding }) => {
       const aria = ariaBindings(binding);
       return aria.length && aria.every((key) => says.has(key))
         ? [[spell(binding)]]
@@ -333,7 +346,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
     // A control that names a command it doesn't run itself, as a menu row or a tab, until
     // its view draws that command's keys as its own.
     const command = control.getAttribute("data-lf-command");
-    const named = reading.bindings
+    const named = reaching
       .filter(({ to }) => command !== null && to.command === command)
       .map(({ binding }) => spell(binding));
     const door = reading.commands.find(({ at }) => at.command === command)?.through;

@@ -46,6 +46,15 @@ export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
 
+/** The scopes the elements on and around `element` name, where a scope that works only
+ *  in the element carrying its name reaches it. */
+export const scopesAround = (element: Element) => {
+  const names = new Set<string>();
+  for (let at: Element | null = element; at; at = renderedParent(at))
+    for (const name of at.getAttribute(KEY_SCOPE)?.split(" ") ?? []) names.add(name);
+  return names;
+};
+
 const controlOf = (control: Element | null): KeyLocation["control"] => ({
   types: takesLetters(control),
   names: typesAhead(control),

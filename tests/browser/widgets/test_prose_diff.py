@@ -304,6 +304,8 @@ ATTRS_BEFORE = """<p>Greet them with <span lang="ar" dir="rtl">مرحبا</span>
 <tr><th scope="col" class="word">Word</th><th scope="col">Use</th></tr>
 <tr valign="top"><td lang="fr" align="center">bonjour</td><td>on arrival</td></tr>
 </table>
+
+Pictures of a greeting on arrival:
 """
 
 ATTRS_AFTER = (
@@ -311,7 +313,28 @@ ATTRS_AFTER = (
         "</table>",
         '<tr valign="top"><td lang="fr">salut</td><td>to friends</td></tr>\n</table>',
     )
-    + f"\nPictures ![Twin](/media/{NEW_PICTURE})![Twin](/media/{NEW_PICTURE})\n"
+    # Beside the paragraph's changed words, so the diff takes the two apart and rebuilds
+    # them rather than drawing a new paragraph whole.
+    + f"![Twin](/media/{NEW_PICTURE})![Twin](/media/{NEW_PICTURE})\n"
+)
+
+# Nothing a thead or the first tbody holds changes: only the caption, a later group's
+# cell, a group one text holds, and a foot one text holds.
+TABLE_BEFORE = """<table>
+<caption>Requests by region</caption>
+<colgroup><col width="260"><col></colgroup>
+<thead><tr><th>Place</th><th>Requests</th></tr></thead>
+<tbody><tr><td>Dublin</td><td>120</td></tr></tbody>
+<tbody><tr><td>Tokyo</td><td>200</td></tr><tr><td>Osaka</td><td>40</td></tr></tbody>
+<tfoot><tr><td>Total</td><td>360</td></tr></tfoot>
+</table>
+"""
+
+TABLE_AFTER = (
+    TABLE_BEFORE.replace("by region", "by city")
+    .replace("<td>40</td>", "<td>45</td>")
+    .replace("<tfoot>", "<tbody><tr><td>Boston</td><td>310</td></tr></tbody>\n<tfoot>")
+    .replace("<tfoot><tr><td>Total</td><td>360</td></tr></tfoot>\n", "")
 )
 
 
@@ -325,6 +348,7 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
             '<lf-prose-diff id="ids-diff" before="ids-before" after="ids-after"></lf-prose-diff>'
             '<lf-prose-diff id="attrs-diff" before="attrs-before" after="attrs-after"></lf-prose-diff>'
+            '<lf-prose-diff id="table-diff" before="table-before" after="table-after"></lf-prose-diff>'
             '<p id="install">The page\'s own install notes.</p>',
         )
     )
@@ -337,6 +361,8 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ("ids-after", IDS_AFTER),
         ("attrs-before", ATTRS_BEFORE),
         ("attrs-after", ATTRS_AFTER),
+        ("table-before", TABLE_BEFORE),
+        ("table-after", TABLE_AFTER),
     ]:
         page_data_model.cmd_data_set(
             serve.page_dir, name, {"name": "notes.md", "text": text}
@@ -448,6 +474,35 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         openers = page.locator("#attrs-diff button.lf-media-open")
         expect(openers).to_have_count(2)
         expect(openers.locator("img")).to_have_count(2)
+
+    with subtests.test("a table keeps every part it holds, and a change in any shows"):
+        expect(page.locator("#table-diff .lf-prose-diff-summary")).to_have_text(
+            "1 changed block"
+        )
+        parts = page.locator("#table-diff .lf-prose-diff-body > table").evaluate(
+            """(table) => {
+              const read = (node) => [...node.childNodes].map((child) =>
+                child.nodeType === Node.TEXT_NODE ? child.data
+                  : child.localName === "del" ? `[-${child.textContent}-]`
+                  : child.localName === "ins" ? `[+${child.textContent}+]`
+                  : read(child) + (child.matches("td, th") ? " " : "")).join("");
+              return [...table.children].map((part) => [
+                part.localName,
+                part.localName === "colgroup"
+                  ? part.firstElementChild.getAttribute("width")
+                  : read(part).trim(),
+              ]);
+            }"""
+        )
+        assert parts == [
+            ["caption", "Requests by [-region-][+city+]"],
+            ["colgroup", "260"],
+            ["thead", "Place Requests"],
+            ["tbody", "Dublin 120"],
+            ["tbody", "Tokyo 200 Osaka [-40-][+45+]"],
+            ["tbody", "[+Boston+] [+310+]"],
+            ["tfoot", "[-Total-] [-360-]"],
+        ]
 
 
 def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):

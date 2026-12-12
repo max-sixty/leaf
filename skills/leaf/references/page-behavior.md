@@ -53,8 +53,10 @@ Leaf asks four things of page code:
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
   boxes. Declared page widgets register shortcuts in Leaf's command reference with
   `Contribute` (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body`, which survives revisions,
-  or re-bind when `lf-page-interface` fires on `document`.
+- **Survive in-place revisions**: attach listeners on `body`, which survives revisions.
+  Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
+  after each in-place revision, so one listener for it can draw and bind to new elements
+  both times.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

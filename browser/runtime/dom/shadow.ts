@@ -72,12 +72,7 @@ export const queryAllUnder = <E extends Element = Element>(
 // rather than written here so a project override travels with the widget, and fetched
 // during upgrade so the stage below stays synchronous for its callers.
 export let shadowRules = "";
-// One read for the tab. The three boundaries that import widget modules each ask for
-// the rules the widgets they are about to upgrade render under, and a `shadow`
-// widget can arrive at any of them — in the document, in a later version, or in an
-// agent's reply — so the ask is repeated and the answer is not. Sharing the promise
-// rather than the text also holds a second caller behind the first read instead of
-// starting another.
+// The first widget that needs the sheet starts it. Others share the same read.
 let loading: Promise<void> | null = null;
 export function loadShadowRules() {
   loading ??= readShadowRules();

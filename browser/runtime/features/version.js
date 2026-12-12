@@ -90,7 +90,7 @@ import {
   drawDescriptors,
   stageWidgetDescriptors,
 } from "../records/widget-descriptors.js";
-import { loadWidgetDependencies, warmWidgetModules } from "../records/widget-loader.js";
+import { warmWidgetModules } from "../records/widget-loader.js";
 import {
   LIVE_ROOT,
   PAGE_ROOT,
@@ -991,10 +991,6 @@ export function createVersionController({
     try {
       doc = await revisionDocument(target);
       source = pageDocument(doc);
-      // Await semantic dependencies (Markdown / shadow rules) needed to construct Source,
-      // then warm declared widget modules fire-and-forget (`Component.lazy` settles each
-      // widget inside its own Seat and isolates per-widget failures beside authored markup).
-      await loadWidgetDependencies(source);
       warmWidgetModules(source);
       incomingNodes = buildPageSource(source);
     } catch (error) {

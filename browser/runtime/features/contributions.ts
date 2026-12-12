@@ -7,40 +7,28 @@
    A focus asked with an update, or by `focus`, lands once those draws have committed,
    on the control they left, still in that task. A control lookup in the same script
    finds the controls already drawn and none about to be. */
-import { commandRun } from "../dom/keyboard/bindings.js";
 import { afterScript } from "../base/rendering.js";
-import { invoke, watchCommandAvailability } from "../dom/keyboard/scopes.js";
 import {
-  normalizeReading,
-  contributionCommand,
-  contributionOwnsCommand,
-  contributionCommandDisabled,
   contributionControl,
   contributionContains,
   contributionHasCurrentLocation,
   focusContributionControl,
   forgetContributionControls,
+  normalizeReading,
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import type { ReadingOptions } from "./contribution-controls.js";
 import type {
   ContributionModel,
   ContributionReading,
   OwnedEntry,
 } from "../base/contribution-model.js";
+import type { ReadingOptions } from "./contribution-controls.js";
 
 export type ContributionSurface = "margin" | "map" | "inline";
 // The control the press was on, which a command the entry runs records as its origin.
 type ActivationRequest = { origin?: Element | null };
 type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
-type UnscopedAction = {
-  entry: Exclude<OwnedEntry, { behavior: "status" }>;
-  activate: Activate;
-};
 export type ContributionOffer = ContributionModel & {
   source: () => ContributionSource;
 };
@@ -52,7 +40,6 @@ export type ContributionSource = {
   activate: Activate | undefined;
   reading: ContributionReading;
   model: ContributionOffer;
-  unscoped: UnscopedAction[];
   readingActions: Map<string, (() => unknown) | undefined>;
   registration: ContributionRegistration;
 };
@@ -76,89 +63,27 @@ type ContributionRegistration = {
   unregister: () => void;
 };
 const text = (value: unknown) => String(value ?? "").trim();
-let publishing = 0;
 function readPublication(
   offered: { key: string; read: () => ReadingOptions; activate: Activate | undefined },
-  previous: ContributionReading | null,
   source: () => ContributionSource,
 ) {
-  // A command's control lookup cannot settle an older update during normalization.
-  publishing++;
-  try {
-    const declared = offered.read();
-    const reading = normalizeReading(declared, offered.key, previous);
-    const unscoped: UnscopedAction[] = [];
-    for (const entry of reading.entries) {
-      if (entry.behavior === "status" || contributionOwnsCommand(entry)) continue;
-      const activate = offered.activate;
-      if (!activate)
-        throw new TypeError(
-          "An unscoped contribution action needs an activate function",
-        );
-      unscoped.push({ entry, activate });
-    }
-    const readingActions = new Map(
-      (declared.readings ?? []).map(({ id, activate }) => [id, activate]),
-    );
-    const { readings, ...fields } = reading;
-    const model = Object.freeze({
-      key: offered.key,
-      reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
-      source,
-    });
-    return { reading, readingActions, unscoped, model };
-  } finally {
-    publishing--;
-  }
+  const declared = offered.read();
+  const reading = normalizeReading(declared, offered.key);
+  if (!offered.activate && reading.entries.some((entry) => entry.behavior !== "status"))
+    throw new TypeError("A contribution action needs an activate function");
+  const readingActions = new Map(
+    (declared.readings ?? []).map(({ id, activate }) => [id, activate]),
+  );
+  const { readings, ...fields } = reading;
+  const model = Object.freeze({
+    key: offered.key,
+    reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
+    source,
+  });
+  return { reading, readingActions, model };
 }
 function publishReading(offered: ContributionSource) {
-  Object.assign(
-    offered,
-    readPublication(offered, offered.reading, offered.model.source),
-  );
-  hearAvailability(offered);
-}
-
-// Whether each entry that owns a command is disabled, read through `get`, one atom per
-// entry of a registration's current reading. A registration hears its entries' while it
-// stands, and publishes again when one moves; every pass that paints keys reads them
-// again, since a command's predicate may read a widget's nodes.
-const registry = documentRuntime.registry;
-const hearing = new Map<
-  ContributionSource,
-  { readonly atoms: readonly Atom.Atom<boolean>[]; readonly stop: () => void }
->();
-function hearAvailability(offered: ContributionSource) {
-  hearing.get(offered)?.stop();
-  hearing.delete(offered);
-  if (!contributions.has(offered)) return;
-  const owning = offered.reading.entries.filter(contributionOwnsCommand);
-  const atoms = owning.map((entry) =>
-    Atom.make((get) => contributionCommandDisabled(get, entry)),
-  );
-  // Held before any subscription is made, so one that throws leaves those already made
-  // for the next hearing to stop.
-  const stops: (() => void)[] = [];
-  hearing.set(offered, {
-    atoms,
-    stop: () => {
-      for (const stop of stops) stop();
-    },
-  });
-  // Hearing reads each entry's command, whose control lookup is part of publishing the
-  // reading, so it settles no older update.
-  publishing++;
-  try {
-    owning.forEach((entry, index) =>
-      stops.push(
-        registry.subscribe(atoms[index]!, (disabled) => {
-          if (entry.disabled !== disabled) offered.registration.update();
-        }),
-      ),
-    );
-  } finally {
-    publishing--;
-  }
+  Object.assign(offered, readPublication(offered, offered.model.source));
 }
 
 const contributions = new Set<ContributionSource>();
@@ -172,27 +97,12 @@ const changed = () => {
   afterScript(settle);
 };
 function settle() {
-  if (!owed || publishing) return;
+  if (!owed) return;
   owed = false;
   drawn = Promise.all(Array.from(listeners, (listener) => listener()));
 }
 
 export const contributionEntries = () => contributions.values();
-// A refresh that moves an entry publishes its registration again, which hears its new
-// reading, so the pass reads the registrations heard as it began, each until one of its
-// own entries' moves replaces it. An entry whose reading fails is reported, and every
-// other one is still read.
-watchCommandAvailability(() => {
-  for (const [offered, heard] of [...hearing])
-    for (const atom of heard.atoms) {
-      if (hearing.get(offered) !== heard) break;
-      try {
-        registry.refresh(atom);
-      } catch (error) {
-        reportError(error);
-      }
-    }
-});
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
   owed = false;
@@ -224,11 +134,7 @@ export function registerContribution({
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;
   const sourceCapability = () => offered;
-  const publication = readPublication(
-    { key: owner, read, activate },
-    null,
-    sourceCapability,
-  );
+  const publication = readPublication({ key: owner, read, activate }, sourceCapability);
 
   const entry = (entryKey: string) =>
     offered.reading.entries.find((candidate) => candidate.key === entryKey) ?? null;
@@ -269,23 +175,12 @@ export function registerContribution({
       if (
         !current ||
         !current.visible ||
-        (contributionOwnsCommand(current)
-          ? contributionCommandDisabled(readAtom, current)
-          : current.disabled) ||
-        current.behavior === "status"
+        current.disabled ||
+        current.behavior === "status" ||
+        !offered.activate
       )
         return false;
-      const activationContext = { ...context, entry: current };
-      const command = contributionCommand(current);
-      const run = command && commandRun(command.row, command.binding);
-      if (command && run) {
-        const { row, route } = command;
-        invoke({ id: route?.id ?? row.id, row, entry: { route } }, run);
-      } else if (!command) {
-        const action = offered.unscoped.find(({ entry }) => entry === current);
-        if (!action) return false;
-        action.activate(action.entry.activation, activationContext);
-      }
+      offered.activate(current.activation, { ...context, entry: current });
       return true;
     },
     activateReading(id) {
@@ -318,7 +213,6 @@ export function registerContribution({
     },
     unregister() {
       if (!contributions.delete(offered)) return;
-      hearAvailability(offered);
       forgetContributionControls(offered);
       changed();
     },
@@ -333,7 +227,6 @@ export function registerContribution({
     registration,
   };
   contributions.add(offered);
-  hearAvailability(offered);
   changed();
   return registration;
 }

@@ -292,62 +292,6 @@ test("the keys a control and a command say follow the preference and the control
   }
 });
 
-test("a contribution's availability follows a widget's own state at the next key pass", async () => {
-  const { registerContribution } = await import("/runtime/features/contributions.js");
-  const owner = document.createElement("div");
-  owner.dataset.ok = "1";
-  document.body.append(owner);
-  const scope = commandScope("Contributed", [
-    {
-      id: "probe.contributed",
-      title: "Act",
-      keys: ["F6"],
-      when: () => owner.dataset.ok === "1",
-      run: () => {},
-    },
-  ]);
-  const offered = registerContribution({
-    key: "probe-contributor",
-    target: owner,
-    read: () => ({
-      entries: [
-        {
-          key: "act",
-          label: "Act",
-          icon: "check",
-          scope,
-          activation: "probe.contributed",
-        },
-      ],
-    }),
-  });
-  try {
-    reflectKeys();
-    await settled();
-    assert.equal(offered.entry("act")?.disabled, false);
-    // The widget's own state, which no atom holds; a sibling's button declared since
-    // runs the pass.
-    owner.dataset.ok = "0";
-    const sibling = placed();
-    keys(sibling.owner, "Sibling", [
-      {
-        id: "probe.sibling",
-        title: "Act",
-        keys: ["F7"],
-        control: sibling.button,
-      },
-    ]);
-    reflectFirstScopes();
-    reflectKeys();
-    await settled();
-    assert.equal(offered.entry("act")?.disabled, true);
-    sibling.owner.remove();
-  } finally {
-    offered.unregister();
-    owner.remove();
-  }
-});
-
 test("a read of the painted keys keeps its value where nothing it paints moved, and a press reads the keys as they stand", async (t) => {
   const { owner, button } = placed();
   // A package's own state, which no atom holds.

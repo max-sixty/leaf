@@ -1000,79 +1000,6 @@ test("a batched contribution focus uses the completed render without publishing 
   }
 });
 
-// A projected entry invokes the same keyed command as the keyboard route, and says it
-// ran as any press of a command's control does.
-test("a contribution invokes its declared command and derives refusal from it", async () => {
-  const { registerContribution } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { contributionEntry } =
-    await import("../../browser/runtime/features/contribution-controls.js");
-  const target = document.createElement("section");
-  document.body.append(target);
-  let available = true;
-  const received = [];
-  const scope = commandScope("Projected action", [
-    {
-      id: "probe.projected",
-      title: "Apply",
-      keys: ["x"],
-      when: () => available,
-      runKey: (binding) => received.push(binding),
-    },
-  ]);
-  const cached = contributionEntry({
-    key: "apply",
-    icon: "check",
-    label: "Apply",
-    scope,
-    activation: "probe.projected",
-  });
-  const registration = registerContribution({
-    key: "projected-command-probe",
-    target,
-    read: () => ({ entries: [cached] }),
-  });
-  const control = document.createElement("button");
-  target.append(control);
-  const said = [];
-  const hear = (/** @type {Event} */ event) => {
-    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
-    said.push(`${id} ${binding}`);
-  };
-  document.addEventListener("lf-command-invoked", hear);
-  assert.equal(
-    registration.activate("apply", {
-      origin: control,
-      surface: "map",
-      input: "pointer",
-    }),
-    true,
-  );
-  document.removeEventListener("lf-command-invoked", hear);
-  assert.deepEqual(received, ["x"]);
-  assert.deepEqual(said, ["probe.projected undefined"]);
-  available = false;
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.entry("apply").disabled, true);
-  assert.equal(
-    registration.activate("apply", {
-      origin: control,
-      surface: "margin",
-      input: "keyboard",
-    }),
-    false,
-  );
-  assert.equal(received.length, 1);
-  available = true;
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.entry("apply").disabled, false);
-  registration.unregister();
-  assert.equal(registration.activate("apply"), false);
-  target.remove();
-});
-
 // A contribution that projects keys onto its control but runs its press with its own
 // activation, not a command it owns, leaves the press to that activation, so a key
 // that presses the control says its own row ran, once.
@@ -1166,167 +1093,6 @@ test("a key on a button whose command was just withdrawn says its row ran", () =
   }
 });
 
-test("a control lookup during contribution normalization waits for the complete reading", async () => {
-  const { registerContribution, watchContributions } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { contributionEntry } =
-    await import("../../browser/runtime/features/contribution-controls.js");
-  const target = document.createElement("section");
-  document.body.append(target);
-  let registration;
-  let reading = false;
-  let state = "idle";
-  const seen = [];
-  const scope = commandScope("Reading transaction", [
-    {
-      id: "probe.reading",
-      title: "Apply",
-      control: () => registration?.control("apply"),
-      run: () => {},
-    },
-  ]);
-  const stop = watchContributions(() => {
-    seen.push({ reading, state: registration.entry("apply").state });
-  });
-  try {
-    registration = registerContribution({
-      key: "reading-transaction-probe",
-      target,
-      read: () => {
-        reading = true;
-        try {
-          return {
-            state,
-            entries: [
-              contributionEntry({
-                key: "apply",
-                icon: "check",
-                label: "Apply",
-                state,
-                scope,
-                activation: "probe.reading",
-              }),
-            ],
-          };
-        } finally {
-          reading = false;
-        }
-      },
-    });
-    state = "engaged";
-    registration.update();
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.deepEqual(seen, [{ reading: false, state: "engaged" }]);
-  } finally {
-    stop();
-    registration?.unregister();
-    target.remove();
-  }
-});
-
-test("source constraints and derived disabled output share one availability reading", async () => {
-  const { live } = await import("../../browser/runtime/dom/keyboard/bindings.js");
-  const { registerContribution, contributionEntries } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { contributionEntry, presentContributionHost, trackContributionControl } =
-    await import("../../browser/runtime/features/contribution-controls.js");
-  const owner = document.createElement("section");
-  const fieldset = document.createElement("fieldset");
-  const legend = document.createElement("legend");
-  const source = document.createElement("button");
-  fieldset.append(legend, source);
-  owner.append(fieldset);
-  document.body.append(owner);
-  let available = true;
-  let runs = 0;
-  const row = {
-    id: "probe.constraints",
-    title: "Apply",
-    keys: ["x"],
-    control: source,
-    when: () => available,
-    run: () => runs++,
-  };
-  const scope = commandScope("Source constraints", [row]);
-  keys(owner, scope);
-  reflectFirstScopes();
-  const cached = contributionEntry({
-    key: "apply",
-    icon: "check",
-    label: "Apply",
-    activation: row.id,
-    scope,
-  });
-  const registration = registerContribution({
-    key: "constraints-probe",
-    target: owner,
-    read: () => ({ entries: [cached] }),
-  });
-  const projection = document.createElement("button");
-  owner.append(projection);
-  trackContributionControl(
-    [...contributionEntries()].find((offered) => offered.target() === owner),
-    "map",
-    "apply",
-    projection,
-  );
-  const refresh = () => {
-    paintKeys();
-    reflectKeys();
-    presentContributionHost(projection, registration.entry("apply"));
-  };
-  const refused = () => {
-    refresh();
-    assert.equal(live(readAtom, row), false);
-    assert.equal(registration.entry("apply").disabled, true);
-    assert.equal(projection.getAttribute("aria-disabled"), "true");
-    assert.equal(registration.activate("apply"), false);
-  };
-  // Source button's own ARIA disabled state refuses the command.
-  source.setAttribute("aria-disabled", "true");
-  refused();
-  source.removeAttribute("aria-disabled");
-  refresh();
-  assert.equal(live(readAtom, row), true);
-  const input = document.createElement("input");
-  owner.append(input);
-  row.control = input;
-  input.setAttribute("aria-disabled", "true");
-  refused();
-  input.removeAttribute("aria-disabled");
-  row.control = source;
-  available = false;
-  refused();
-  available = true;
-  refresh();
-  assert.equal(source.disabled, false);
-  assert.equal(registration.entry("apply").disabled, false);
-  assert.equal(registration.activate("apply"), true);
-  fieldset.disabled = true;
-  refused();
-  legend.append(source);
-  refresh();
-  assert.equal(live(readAtom, row), true);
-  assert.equal(registration.entry("apply").disabled, false);
-  assert.equal(registration.activate("apply"), true);
-  assert.equal(runs, 2);
-  // A declaration may return its generated projected host. Its own stale ARIA paint
-  // must not become a new authority that prevents its false-to-true transition.
-  row.control = projection;
-  available = false;
-  refused();
-  available = true;
-  refresh();
-  assert.equal(live(readAtom, row), true);
-  assert.equal(registration.entry("apply").disabled, false);
-  assert.equal(projection.getAttribute("aria-disabled"), "false");
-  registration.unregister();
-  projection.setAttribute("aria-disabled", "true");
-  assert.equal(live(readAtom, row), false);
-  assert.equal(registration.activate("apply"), false);
-  owner.remove();
-});
-
 test("each contribution publication validates its current activation capability", async () => {
   const { registerContribution } =
     await import("../../browser/runtime/features/contributions.js");
@@ -1350,7 +1116,7 @@ test("each contribution publication validates its current activation capability"
   action = true;
   assert.throws(
     () => registration.update(),
-    /unscoped contribution action needs an activate function/,
+    /contribution action needs an activate function/,
   );
   assert.equal(registration.entry("changing").behavior, "status");
   registration.unregister();
@@ -1499,62 +1265,6 @@ test("the command reference retains unavailable command identities", async () =>
     }).map(({ id }) => id),
     ["probe.leave"],
   );
-});
-
-test("a disappearing projected command refuses instead of becoming a generic action", async () => {
-  const { registerContribution } =
-    await import("../../browser/runtime/features/contributions.js");
-  const owner = document.createElement("section");
-  document.body.append(owner);
-  let routeId = "probe.current";
-  let runs = 0;
-  const row = {
-    id: "probe.changing",
-    title: "Changing",
-    keys: ["x"],
-    routes: () => [{ id: routeId, title: "Current", binding: "x" }],
-    run: () => runs++,
-  };
-  const scope = commandScope("Changing projection", [row]);
-  const registration = registerContribution({
-    key: "changing-projected-command",
-    target: owner,
-    read: () => ({
-      entries: [
-        {
-          key: "apply",
-          icon: "check",
-          label: "Apply",
-          scope,
-          activation: "probe.current",
-        },
-      ],
-    }),
-  });
-  assert.equal(registration.activate("apply"), true);
-  routeId = "probe.other";
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.entry("apply").disabled, true);
-  assert.equal(registration.activate("apply"), false);
-  routeId = "probe.current";
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.entry("apply").disabled, false);
-  assert.equal(registration.activate("apply"), true);
-  const run = row.run;
-  delete row.run;
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.entry("apply").disabled, true);
-  assert.equal(registration.activate("apply"), false);
-  row.run = run;
-  paintKeys();
-  reflectKeys();
-  assert.equal(registration.activate("apply"), true);
-  assert.equal(runs, 3);
-  registration.unregister();
-  owner.remove();
 });
 
 // The hints stand in a fixed layer, which a script may place by what another box's
@@ -2725,17 +2435,15 @@ test("a declaration said while another is being stood up leaves the one said las
 });
 
 test("one stated object is one scope on each element and margin entry that holds it", async () => {
-  const { registerContribution } = await import("/runtime/features/contributions.js");
   const { presentContributionEntry } =
     await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   const editor = owner.appendChild(document.createElement("div"));
   const control = owner.appendChild(document.createElement("button"));
   document.body.append(owner);
-  let runs = 0;
   const stated = {
     title: "Stated",
-    rows: [{ id: "stated.run", title: "Run", keys: ["Alt+2"], run: () => runs++ }],
+    rows: [{ id: "stated.run", title: "Run", keys: ["Alt+2"], run: () => {} }],
   };
   for (const at of [owner, editor]) setContributedCommands(at, stated);
   const entry = {
@@ -2747,11 +2455,6 @@ test("one stated object is one scope on each element and margin entry that holds
   };
   // An entry's control in the widget, as a seated margin entry's is.
   presentContributionEntry(control, entry);
-  const registration = registerContribution({
-    key: "stated-probe",
-    target: owner,
-    read: () => ({ entries: [entry] }),
-  });
   try {
     reflectFirstScopes();
     reflectKeys();
@@ -2761,12 +2464,7 @@ test("one stated object is one scope on each element and margin entry that holds
       commandsWithin(readAtom, owner).map(({ row }) => row.id),
       ["stated.run"],
     );
-    // The entry is the command the elements declared: its availability and its run.
-    assert.equal(registration.entry("run").disabled, false);
-    assert.equal(registration.activate("run"), true);
-    assert.equal(runs, 1);
   } finally {
-    registration.unregister();
     owner.remove();
   }
 });

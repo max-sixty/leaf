@@ -1,6 +1,6 @@
 /* Compiled from contribution-controls.ts by build/typescript.mjs; edit that file. */ /* Shared contribution controls. Records carry no browser capabilities; this owner
-   retains their command scopes and presented controls, independently of the renderer
-   that seats them. Every projection uses this directory for control, focus and
+   retains the command scope an entry projects onto its control, and its presented
+   controls, independently of the renderer that seats them. Every projection uses this directory for control, focus and
    containment, so a producer updates one registration whichever surface shows it. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconElement, setIcon } from "../lib/icon-paths.js";
@@ -13,26 +13,16 @@ import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { projectCommandScope, statedScope } from "../dom/keyboard/scopes.js";
 import {
-  commandAvailable,
-  commandBinding,
-  commandRoutes,
-  controlAvailabilityOutput,
-} from "../dom/keyboard/bindings.js";
-import {
   isContributionEntry,
   contributionEntry as normalizeContributionEntry,
   normalizeContributionReading,
 } from "../base/contribution-model.js";
-
-
-
-
 
 
 
@@ -78,9 +68,6 @@ import {
 
 // Scopes belong to the browser declaration, not the immutable model record.
 const commandScopes = new WeakMap                      ();
-const commandEntries = new WeakSet        ();
-export const contributionOwnsCommand = (record                    ) =>
-  record !== undefined && commandEntries.has(record);
 // The key this module projects an entry's scope onto its control under.
 const CONTRIBUTION_ENTRY = Symbol("contribution entry");
 // An entry's scope: the one kept for its record, or the one its `scope` states, which
@@ -91,88 +78,17 @@ const scopeOf = (declared            ) =>
 function bindScope                  (record   , declared            ) {
   const scope = scopeOf(declared);
   if (scope) commandScopes.set(record, scope);
-  if (contributionOwnsCommand(declared)) commandEntries.add(record);
   return record;
 }
 
 export function contributionEntry(offered            ) {
-  const command = entryCommand(scopeOf(offered), offered.activation);
-  if (command) commandEntries.add(offered);
-  return bindScope(
-    normalizeContributionEntry(
-      contributionOwnsCommand(offered)
-        ? {
-            ...offered,
-            disabled: commandDisabled(readAtom, command),
-          }
-        : offered,
-    ),
-    offered,
-  );
+  return bindScope(normalizeContributionEntry(offered), offered);
 }
 
-// An entry may project a declared command as its native action. The stable command
-// id in activation keeps every projection on that callback, including its disabled
-// reading, while the native adapter retains surface and gesture intent.
-export function contributionCommand(record                                ) {
-  if (!record || !contributionOwnsCommand(record)) return null;
-  const scope = commandScopes.get(record);
-  return entryCommand(scope, record.activation);
-}
-export function contributionCommandDisabled(
-  get          ,
-  record                                ,
-) {
-  const command = contributionCommand(record);
-  return contributionOwnsCommand(record) && commandDisabled(get, command);
-}
-const commandDisabled = (get          , command                                 ) =>
-  Boolean(
-    !command ||
-    (command.scope.scope.when && !command.scope.scope.when(get)) ||
-    !commandAvailable(get, command.row, command.route),
+export function normalizeReading(reading                , owner        ) {
+  const entries = (reading.entries ?? []).map((entry) =>
+    isContributionEntry(entry) ? entry : contributionEntry(entry),
   );
-function entryCommand(
-  scope                                 ,
-  id                           ,
-) {
-  if (!scope) return null;
-  for (const row of scope.scope.rows) {
-    if (!row.run && !row.runKey) continue;
-    const routes = commandRoutes(readAtom, row);
-    if (!routes.length && row.id === id)
-      return { scope, row, route: null, binding: commandBinding(readAtom, row) };
-    const route = routes.find((route) => route.id === id);
-    if (route)
-      return { scope, row, route, binding: commandBinding(readAtom, row, route) };
-  }
-  return null;
-}
-
-export function normalizeReading(
-  reading                ,
-  owner        ,
-  previous                             = null,
-) {
-  const priorEntries = new Map(
-    (previous?.entries ?? []).map((entry) => [entry.key, entry]),
-  );
-  const entries = (reading.entries ?? []).map((entry) => {
-    const prior = priorEntries.get(entry.key);
-    if (
-      prior &&
-      contributionOwnsCommand(prior) &&
-      entry.activation === prior.activation &&
-      scopeOf(entry) === commandScopes.get(prior)
-    )
-      commandEntries.add(entry);
-    if (!isContributionEntry(entry)) return contributionEntry(entry);
-    if (!contributionOwnsCommand(entry)) return entry;
-    const { owner: _owner, ...fields } = entry;
-    const declaration = { ...fields, scope: commandScopes.get(entry) };
-    commandEntries.add(declaration);
-    return contributionEntry(declaration);
-  });
   const normalized = normalizeContributionReading({ ...reading, entries }, owner);
   const declarations = entries[Symbol.iterator]();
   for (const entry of normalized.entries) {
@@ -368,13 +284,6 @@ export function presentContributionHost(
     : contributionEntry(offered);
   if (control instanceof HTMLButtonElement && record.behavior === "status")
     throw new TypeError("A status margin entry needs a stable span host");
-  controlAvailabilityOutput(
-    control,
-    CONTRIBUTION_ENTRY,
-    contributionOwnsCommand(record)
-      ? { disabled: control instanceof HTMLButtonElement, ariaDisabled: true }
-      : null,
-  );
   records.set(control, record);
   keeps(control, "data-lf-margin-entry-key", record.key);
   keeps(control, "data-lf-margin-entry-owner", record.owner || null);
@@ -682,7 +591,6 @@ export const contributionHasCurrentLocation = (offered                    ) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
 function releaseContributionControl(control         ) {
-  controlAvailabilityOutput(control, CONTRIBUTION_ENTRY);
   projectCommandScope(control, CONTRIBUTION_ENTRY, null);
   controlContributions.delete(control);
 }

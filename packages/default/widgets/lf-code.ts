@@ -43,7 +43,12 @@ import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { sourceCodeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
+import {
+  indentColumns,
+  sourceCodeLanguage,
+  syntax,
+  tokenLines,
+} from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // An input event from the followed widget may come from script. Only the document's
@@ -98,18 +103,6 @@ const Token = Schema.Struct({
 const Lines = Schema.Array(Schema.Array(Token));
 type Lines = typeof Lines.Type;
 
-function indentOf(tokens: Lines[number]) {
-  const leading =
-    tokens
-      .map(({ text }) => text)
-      .join("")
-      .match(/^[ \t]*/)?.[0] ?? "";
-  let columns = 0;
-  for (const char of leading)
-    columns = char === "\t" ? columns - (columns % 8) + 8 : columns + 1;
-  return columns;
-}
-
 type Row =
   | {
       kind: "line";
@@ -150,7 +143,8 @@ export function rowsOf(
       add({ kind: "elided", from: last + 1, to: from - 1, notes });
     }
     const notes = byLine.get(from)?.map(({ index }) => index) ?? [];
-    add({ kind: "line", from, tokens, indent: indentOf(tokens), notes });
+    const indent = indentColumns(tokens.map(({ text }) => text).join(""), 8);
+    add({ kind: "line", from, tokens, indent, notes });
     last = from;
   }
   // Where two ranges quote the same line, its note stands at the last copy.

@@ -506,7 +506,7 @@ def test_named_wide_is_the_evidence_width_of_a_document_layout(browser, serve):
     line = (line + "x" * 200)[:200]
     blocks = f"""
 <div id="named" data-width="wide">Named wide.</div>
-<lf-diff id="patch"><pre>
+<lf-diff id="patch" overflow="scroll"><pre>
 diff --git a/feeders/mount.py b/feeders/mount.py
 --- a/feeders/mount.py
 +++ b/feeders/mount.py

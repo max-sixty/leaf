@@ -84,7 +84,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),

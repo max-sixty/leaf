@@ -814,7 +814,7 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     "patch",
     "<h1 id='t'>Review</h1>"
     + _filler("lead", 30)
-    + '<lf-diff id="patch" source="review-patch"></lf-diff>'
+    + '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
     + _filler("tail", 30),
 )
 
@@ -824,7 +824,7 @@ PANE_DIFF_PAGE = leaf_page(
     "pane patch",
     "<header><h1 id='t'>Review</h1></header>"
     '<lf-pane id="patch-pane" label="Patch"><header><h2>Patch</h2></header>'
-    '<lf-diff id="patch" source="review-patch"></lf-diff></lf-pane>',
+    '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff></lf-pane>',
     layout="workspace",
 )
 

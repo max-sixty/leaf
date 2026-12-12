@@ -289,7 +289,7 @@ def _stacked_headers(browser, serve, flow):
                 + f'<lf-tabs id="tabs"{in_flow}>'
                 '<lf-tab id="diff-tab" label="Diff"><lf-diff id="patch"><pre>'
                 + patch
-                + '</pre></lf-diff><lf-diff id="wide"><pre>'
+                + '</pre></lf-diff><lf-diff id="wide" overflow="scroll"><pre>'
                 + short
                 + '</pre></lf-diff></lf-tab><lf-tab id="notes-tab" label="Notes">'
                 "<p>Notes.</p></lf-tab></lf-tabs>"

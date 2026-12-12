@@ -62,6 +62,8 @@ lf-gloss[data-lf-control-focus-visible] {
   margin: var(--lf-gloss-gap) 0;
   padding: 10px 13px 11px;
   font: var(--lf-font-message);
+  letter-spacing: normal;
+  text-transform: none;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;

@@ -84,7 +84,7 @@ test("replacing or removing a gloss popover updates ariaControlsElements and lfP
   try {
     await flush();
     const mark = /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-      host().querySelector("button.lf-gloss-mark")
+      host().querySelector(".lf-gloss-mark")
     );
     const first = host().querySelector("[popover]");
     assert.ok(mark);
@@ -104,7 +104,7 @@ test("replacing or removing a gloss popover updates ariaControlsElements and lfP
     await flush();
     const afterSwap =
       /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-        host().querySelector("button.lf-gloss-mark")
+        host().querySelector(".lf-gloss-mark")
       );
     const second = host().querySelector("[popover]");
     assert.ok(afterSwap);
@@ -118,7 +118,7 @@ test("replacing or removing a gloss popover updates ariaControlsElements and lfP
     // Remove the popover child: button disappears and lfPreview withdraws.
     tree.revise(parse('<lf-gloss id="g1">walking skeleton</lf-gloss>'));
     await flush();
-    assert.equal(host().querySelector("button.lf-gloss-mark"), null);
+    assert.equal(host().querySelector(".lf-gloss-mark"), null);
     assert.equal(host().lfPreview, undefined);
   } finally {
     tree.close();

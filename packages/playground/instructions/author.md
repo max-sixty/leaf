@@ -33,8 +33,9 @@ on the design itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
 A preset can name a combination worth trying. For a subtle distinction,
-a `<div popover>` inside a label or legend holds a detail the reader can
-open there.
+write the setting's name in its label or legend as an `lf-gloss`. The
+reader points at the name to read the explanation, or presses it to keep
+it open.
 
 ## What reaches the agent
 

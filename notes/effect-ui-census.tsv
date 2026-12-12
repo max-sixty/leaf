@@ -467,11 +467,10 @@ dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	6
 dom-read	packages/motion/widgets/lf-motion.ts	ReportDrawFailure	1
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
-dom-read	packages/playground/widgets/lf-playground.ts	Details	15
 dom-read	packages/playground/widgets/lf-playground.ts	Hear	6
 dom-read	packages/playground/widgets/lf-playground.ts	Show	4
 dom-read	packages/playground/widgets/lf-playground.ts	belongsTo	2
-dom-read	packages/playground/widgets/lf-playground.ts	candidate	9
+dom-read	packages/playground/widgets/lf-playground.ts	candidate	6
 dom-read	packages/playground/widgets/lf-playground.ts	fieldControls	1
 dom-read	packages/playground/widgets/lf-playground.ts	fieldOfControl	1
 dom-read	packages/playground/widgets/lf-playground.ts	holdRangePreview	6
@@ -531,7 +530,6 @@ dom-write	packages/diff/widgets/prose-diff.ts	isMathPre	2
 dom-write	packages/diff/widgets/prose-diff.ts	markupOf	2
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
-dom-write	packages/playground/widgets/lf-playground.ts	Details	5
 dom-write	packages/playground/widgets/lf-playground.ts	Show	23
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playwright/widgets/lf-trace.ts	<module>	3
@@ -1644,7 +1642,6 @@ stateful-mount	packages/diff/widgets/lf-diff.ts	Present	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
-stateful-mount	packages/playground/widgets/lf-playground.ts	Details	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Hear	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Show	7

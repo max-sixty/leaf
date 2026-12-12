@@ -10,8 +10,11 @@
  * Pointing reads; pressing acts. A pointer resting on the phrase, keyboard focus on it
  * and a finger holding it read the explanation as the phrase's preview (`lfPreview`).
  * A press pins the explanation's own card open, and a second press puts it away. The
- * phrase is the visible affordance; a proxy button (`.lf-gloss-mark`) gives Tab, Enter,
- * and Space their native route, and its description is the card.
+ * phrase is the visible affordance; a proxy (`.lf-gloss-mark`) with a button's role gives
+ * Tab, Enter and Space their route (lib/controls.js, `ROLE_BUTTON_OFFER`), and its
+ * description is the card. The proxy is a span, not a `<button>`: a `<label>` with no
+ * `for` names the first button inside it, so a gloss on a field's words, written before
+ * the field as a label's words usually are, would take the field's name and its clicks.
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
  * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
@@ -38,7 +41,7 @@ import {
   type SourceNode,
 } from "/runtime/effect-widget.js";
 import { aimedAt, named, readAtom, says } from "/runtime/widget-api.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { selectableAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -80,7 +83,7 @@ const cardBeside = (mark: Element) =>
   mark.closest("lf-gloss")?.querySelector<HTMLElement>(":scope > [popover]") ?? null;
 
 // The phrase's proxy, beside which the press's Command finds the card.
-const MarkRef = Html.ref("Gloss.mark", "button");
+const MarkRef = Html.ref("Gloss.mark", "span");
 
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
@@ -99,7 +102,7 @@ export const ToggleCard = Command.make(
 const Card = Mount.makeStream(
   "GlossCard",
   { args: { phrase: Schema.String, words: Schema.String, cardKey: Schema.String } },
-  (mark: HTMLButtonElement, _initial, changes) =>
+  (mark: HTMLElement, _initial, changes) =>
     Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
         const host = mark.closest<HTMLElement>("lf-gloss")!;
@@ -156,9 +159,11 @@ const Card = Mount.makeStream(
               if (startedOpen) pressedOpen.delete(event.pointerType);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
-              if ((at !== host && at !== mark) || event.composedPath().includes(card))
-                return;
+              if (at !== host && at !== mark) return;
+              // A press on the card's own words acts on nothing, not even on the field
+              // a label around the gloss names.
               event.preventDefault();
+              if (event.composedPath().includes(card)) return;
               Queue.offerUnsafe(queue, Message.Pressed({ startedOpen }));
             },
             { signal },
@@ -236,9 +241,10 @@ export const Gloss = Html.component({
     });
     return contents(h, [
       card && words !== null
-        ? h.button
+        ? h.span
             .ref(MarkRef)
-            .attrs(pressAttributes("proxy", "lf-gloss-mark"))
+            .attrs(selectableAttributes("button", "lf-gloss-mark", "proxy"))
+            .attr("tabindex", "0")
             .attr("aria-label", `Explain “${phrase}”`)
             .attr("aria-expanded", open ? "true" : "false")
             .onMount(Card({ phrase, words, cardKey: card.key }))

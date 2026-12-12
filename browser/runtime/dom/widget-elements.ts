@@ -33,7 +33,7 @@ export { generatedElement } from "../base/element-markers.js";
 import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
 
-import { CONTROLS, PRESSES, WORKS } from "./control-selectors.js";
+import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
@@ -201,9 +201,12 @@ document.addEventListener(HOLD, (event) => {
 // A container that takes a gesture on its whole box has to tell one aimed at itself from
 // one aimed at what it holds or what holds it. This is the second: the nearest thing
 // between `node` and `container` that has a use for the gesture, else a press around the
-// container, or null where the container is the aim. A press around it, as a link or a
-// label around a gloss, has the container's words for its face, and its activation is
-// the click's meaning, which a container taking the click would cancel.
+// container, or null where the container is the aim. A press around it, as a link around
+// a gloss, has the container's words for its face, and its activation is the click's
+// meaning, which a container taking the click would cancel. A label or a summary around
+// it only hands a press on to what it names, and the platform hands none on from a
+// control inside it, so the container inside one takes its own press, as a gloss on a
+// field's name does (`DIRECT_PRESSES`).
 //
 // It exists because an option's case is argued inside the option — a screenshot pair
 // to flip, a disclosure to open, tabs to walk — while the whole card is what takes the
@@ -253,7 +256,7 @@ export function worksInside(node: Element, container: Element) {
   if (container.contains(node))
     for (let at: Element | null = node; at && at !== container; at = at.parentElement)
       if (at.matches(works) || typeof at.lfPreview === "function") return at;
-  return closestAcross(container.parentNode, PRESSES);
+  return closestAcross(container.parentNode, DIRECT_PRESSES);
 }
 
 // What a click on such a container was for, asked once so that no caller holds two

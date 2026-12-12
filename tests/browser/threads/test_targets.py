@@ -146,8 +146,9 @@ def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
     """A press means one thing. A press on an option card's marked words picks the
     option and one on a gloss's pins its card, so neither opens the thread on those
     words, whose reply box would take the user's focus (annotations/composing/surface.js,
-    the page's click). A gloss in a label leaves the press to the label, which ticks its
-    box. A press on marked words outside any control still opens their thread."""
+    the page's click). A gloss in a label takes the press itself, as a link there would,
+    and leaves the box as it was; the label's other words still tick it. A press on
+    marked words outside any control still opens their thread."""
     source = leaf_page(
         "Commented question",
         '<lf-group id="cache-q" label="Which cache should the importer use?">'
@@ -195,10 +196,13 @@ def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
         "aria-checked", "true"
     )
     page.locator("#wal").click()
-    expect(page.locator("#wal-on")).to_be_checked()
     expect(page.locator("#wal [aria-expanded]")).to_have_attribute(
-        "aria-expanded", "false"
+        "aria-expanded", "true"
     )
+    expect(page.locator("#wal-on")).not_to_be_checked()
+    wal_label = page.locator("label:has(#wal-on)")
+    wal_label.click(position={"x": 30, "y": wal_label.bounding_box()["height"] / 2})
+    expect(page.locator("#wal-on")).to_be_checked()
     page.locator("#durable").click()
     expect(page.locator("#durable [aria-expanded]")).to_have_attribute(
         "aria-expanded", "true"

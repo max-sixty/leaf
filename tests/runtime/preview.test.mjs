@@ -20,6 +20,9 @@ window.HTMLElement.prototype.hidePopover = function hidePopover() {
   this.removeAttribute("data-lf-test-open");
 };
 
+// Happy-DOM hit-tests nothing, so no control stands where a preview would.
+document.elementsFromPoint ??= () => [];
+
 // Deterministic animation-frame queue so `nextRender` / `cancelRender` run on demand.
 let nextRafId = 1;
 const rafQueue = new Map();
@@ -54,6 +57,17 @@ const { applicationState, whenDocumentPresented } =
 const chrome = document.createElement("div");
 document.body.append(chrome);
 mountPreviews(chrome);
+// The one element every preview draws in. Happy-DOM lays nothing out, so its box is
+// where a test says the preview stands (`tipBox`).
+const tip = document.getElementById("lf-preview");
+let tipBox = makeBox(0, 0, 0, 0);
+tip.getBoundingClientRect = () => tipBox;
+// The words of the preview standing, or null where none stands.
+const showing = () => (tip.matches(":popover-open") ? tip.textContent : null);
+// A preview stands once its face has drawn, a microtask after it shows.
+async function drawn() {
+  for (let hop = 0; hop < 20; hop++) await Promise.resolve();
+}
 
 function makeBox(x, y, width = 80, height = 24) {
   return {
@@ -69,33 +83,24 @@ function makeBox(x, y, width = 80, height = 24) {
   };
 }
 
-function makeTarget(t, label, rect, { nestSurface = false } = {}) {
+// A target whose preview names it, standing where `rect` says, its marks taking no room
+// past it.
+function makeTarget(t, label, rect) {
   const target = document.createElement("div");
   target.textContent = label;
   target.getBoundingClientRect = () => rect;
-  const surface = document.createElement("div");
-  surface.setAttribute("popover", "manual");
-  surface.textContent = `${label} preview`;
-  surface.getBoundingClientRect = () => makeBox(rect.left, rect.bottom + 4, 120, 32);
+  target.getClientRects = () => [rect];
+  target.style.setProperty("--lf-band-room", "0px");
   let reads = 0;
   target.lfPreview = () => {
     reads += 1;
-    return { surface };
+    return { name: `${label} preview` };
   };
-  if (nestSurface) {
-    target.append(surface);
-    document.body.append(target);
-  } else {
-    document.body.append(target, surface);
-  }
-  t.after(() => {
-    target.remove();
-    surface.remove();
-  });
+  document.body.append(target);
+  t.after(() => target.remove());
   return {
     target,
-    surface,
-    isOpen: () => surface.hasAttribute("data-lf-test-open"),
+    isOpen: () => showing() === `${label} preview`,
     reads: () => reads,
   };
 }
@@ -121,7 +126,9 @@ function pressKey(key) {
   document.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
 }
 
+// The pointer leaves the page, a mouse's, whatever the test last moved.
 function resetPreviewState() {
+  document.body.dispatchEvent(pointerEvent("pointermove", { x: 0, y: 0 }));
   document.body.dispatchEvent(
     pointerEvent("pointerout", { x: 0, y: 0, relatedTarget: null }),
   );
@@ -137,6 +144,7 @@ test("hiding a preview cancels its pending decide frame and does not refresh a r
 
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 50 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.isOpen(), true);
   assert.equal(a.reads(), 1);
 
@@ -149,6 +157,7 @@ test("hiding a preview cancels its pending decide frame and does not refresh a r
   // trigger a spurious extra `lfPreview` read on Beta.
   b.target.dispatchEvent(pointerEvent("pointerover", { x: 210, y: 50 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(b.isOpen(), true);
   assert.equal(b.reads(), 1);
 
@@ -156,32 +165,38 @@ test("hiding a preview cancels its pending decide frame and does not refresh a r
   assert.equal(b.reads(), 1);
 });
 
-test("dismissing a ridden pointer preview clears riding so moving the pointer preserves quiet, and returning onto the target keeps it open", (t) => {
+test("dismissing a ridden pointer preview clears riding so moving the pointer preserves quiet, and returning onto the target keeps it open", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const a = makeTarget(t, "RideTarget", makeBox(40, 120), { nestSurface: true });
-  t.after(resetPreviewState);
+  const a = makeTarget(t, "RideTarget", makeBox(40, 120));
+  tipBox = makeBox(40, 150, 120, 32);
+  t.after(() => {
+    tipBox = makeBox(0, 0, 0, 0);
+    resetPreviewState();
+  });
 
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 50, y: 130 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.isOpen(), true);
 
-  // Move pointer onto the preview surface (`riding`), then back onto the target:
-  // the standing preview stays open with no hide/reopen flicker.
-  a.surface.dispatchEvent(pointerEvent("pointerover", { x: 55, y: 155 }));
+  // Move pointer onto the preview (`riding`), then back onto the target: the standing
+  // preview stays open with no hide/reopen flicker.
+  tip.dispatchEvent(pointerEvent("pointerover", { x: 55, y: 155 }));
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 52, y: 132 }));
   assert.equal(a.isOpen(), true);
   assert.equal(a.reads(), 1);
 
-  // Move onto the preview surface again (`riding`), then dismiss with a key (`quieten`).
-  a.surface.dispatchEvent(pointerEvent("pointerover", { x: 55, y: 155 }));
+  // Move onto the preview again (`riding`), then dismiss with a key (`quieten`).
+  tip.dispatchEvent(pointerEvent("pointerover", { x: 55, y: 155 }));
   pressKey("x");
   assert.equal(a.isOpen(), false);
 
   // Moving 1px on the same node must NOT trigger a stale `riding -> point(null)`
   // that wipes `quiet` and lets a subsequent `lf-preview` redraw reopen the preview.
-  a.surface.dispatchEvent(pointerEvent("pointermove", { x: 56, y: 156 }));
+  tip.dispatchEvent(pointerEvent("pointermove", { x: 56, y: 156 }));
   a.target.dispatchEvent(new CustomEvent(PREVIEW, { bubbles: true, composed: true }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.isOpen(), false);
   assert.equal(a.reads(), 1);
 });
@@ -194,6 +209,7 @@ test("a presentation refresh started for one preview does not refresh a replacem
 
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 170 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.isOpen(), true);
   assert.equal(a.reads(), 1);
 
@@ -202,6 +218,7 @@ test("a presentation refresh started for one preview does not refresh a replacem
   applicationState.markRead([]);
   b.target.dispatchEvent(pointerEvent("pointerover", { x: 210, y: 170 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(b.isOpen(), true);
   assert.equal(b.reads(), 1);
 
@@ -223,6 +240,7 @@ test("a standing preview reads again once for a publication and the presentation
 
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 170 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.reads(), 1);
 
   applicationState.markRead([]);
@@ -251,6 +269,7 @@ test("a standing preview reads again only once a renderer's own region has commi
     await import("/runtime/state/semantic-state.js");
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 310, y: 310 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.reads(), 1);
 
   applicationState.setHostAvailable(!applicationState.peek().hostAvailable);
@@ -272,7 +291,7 @@ test("a standing preview reads again only once a renderer's own region has commi
   assert.equal(a.reads(), 2);
 });
 
-test("touch hold cancels touchend only after arming and reading a preview", (t) => {
+test("touch hold cancels touchend only after arming and reading a preview", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const a = makeTarget(t, "TouchTarget", makeBox(40, 280));
   t.after(resetPreviewState);
@@ -289,13 +308,14 @@ test("touch hold cancels touchend only after arming and reading a preview", (t) 
   assert.equal(tapEnd.defaultPrevented, false);
   assert.equal(a.isOpen(), false);
 
-  // Long press: `contextmenu` arms the hold and opens the surface preview -> `touchend` is canceled.
+  // Long press: `contextmenu` arms the hold and shows its preview -> `touchend` is canceled.
   a.target.dispatchEvent(
     pointerEvent("pointerdown", { x: 50, y: 290, pointerType: "touch", pointerId: 11 }),
   );
   const ctx = new Event("contextmenu", { bubbles: true, cancelable: true });
   a.target.dispatchEvent(ctx);
   assert.equal(ctx.defaultPrevented, true);
+  await drawn();
   assert.equal(a.isOpen(), true);
 
   a.target.dispatchEvent(
@@ -308,59 +328,17 @@ test("touch hold cancels touchend only after arming and reading a preview", (t) 
   assert.equal(a.isOpen(), true);
 });
 
-test("in-place surface replacement while riding exits riding so pointer moves do not hide the new surface", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const target = document.createElement("div");
-  target.textContent = "Switcher";
-  target.getBoundingClientRect = () => makeBox(40, 340);
-  const surfaceA = document.createElement("div");
-  surfaceA.setAttribute("popover", "manual");
-  surfaceA.getBoundingClientRect = () => makeBox(40, 370, 120, 32);
-  const surfaceB = document.createElement("div");
-  surfaceB.setAttribute("popover", "manual");
-  surfaceB.getBoundingClientRect = () => makeBox(40, 370, 120, 32);
-  let activeSurface = surfaceA;
-  target.lfPreview = () => ({ surface: activeSurface });
-  document.body.append(target, surfaceA, surfaceB);
-  t.after(() => {
-    resetPreviewState();
-    target.remove();
-    surfaceA.remove();
-    surfaceB.remove();
-  });
-
-  // Hover target -> surfaceA opens; move pointer onto surfaceA (`riding`).
-  target.dispatchEvent(pointerEvent("pointerover", { x: 50, y: 350 }));
-  t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
-  assert.equal(surfaceA.hasAttribute("data-lf-test-open"), true);
-  surfaceA.dispatchEvent(pointerEvent("pointerover", { x: 60, y: 380 }));
-
-  // Target swaps to surfaceB in place (`lf-preview`); riding must clear because surfaceA closed.
-  activeSurface = surfaceB;
-  target.dispatchEvent(new CustomEvent(PREVIEW, { bubbles: true, composed: true }));
-  assert.equal(surfaceA.hasAttribute("data-lf-test-open"), false);
-  assert.equal(surfaceB.hasAttribute("data-lf-test-open"), true);
-
-  // Moving 1px on the now-closed surfaceA must not linger-hide surfaceB via stale riding.
-  surfaceA.dispatchEvent(pointerEvent("pointermove", { x: 61, y: 381 }));
-  t.mock.timers.tick(PREVIEW_TIMERS.LINGER);
-  assert.equal(surfaceB.hasAttribute("data-lf-test-open"), true);
-});
-
-test("returning to a standing range preview with a cloned Range updates its words and keeps refreshes live", (t) => {
+test("returning to a standing range preview with a cloned Range updates its words and keeps refreshes live", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const p = document.createElement("p");
   p.textContent = "annotated passage";
   p.getBoundingClientRect = () => makeBox(20, 420, 160, 20);
-  const surface = document.createElement("div");
-  surface.setAttribute("popover", "manual");
-  surface.getBoundingClientRect = () => makeBox(20, 444, 120, 32);
-  document.body.append(p, surface);
+  p.getClientRects = () => [p.getBoundingClientRect()];
+  document.body.append(p);
   t.after(() => {
     pointRange(null);
     resetPreviewState();
     p.remove();
-    surface.remove();
   });
 
   const makeRange = () => {
@@ -373,12 +351,13 @@ test("returning to a standing range preview with a cloned Range updates its word
   const seenWords = [];
   const readWith = (word) => () => {
     seenWords.push(word);
-    return { surface };
+    return { name: word };
   };
 
   pointRange(makeRange(), readWith("v1"), { x: 40, y: 430 });
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
-  assert.equal(surface.hasAttribute("data-lf-test-open"), true);
+  await drawn();
+  assert.equal(showing(), "v1");
   assert.deepEqual(seenWords, ["v1"]);
 
   // Leave the range briefly (entering `lingering`), then return with a fresh cloned Range
@@ -387,7 +366,8 @@ test("returning to a standing range preview with a cloned Range updates its word
   pointRange(makeRange(), readWith("v2"), { x: 42, y: 430 });
   pointRange(makeRange(), readWith("v3"), { x: 42, y: 430 });
   t.mock.timers.tick(PREVIEW_TIMERS.LINGER);
-  assert.equal(surface.hasAttribute("data-lf-test-open"), true);
+  await drawn();
+  assert.equal(showing(), "v3");
   assert.deepEqual(seenWords, ["v1", "v2", "v3"]);
 });
 
@@ -411,21 +391,24 @@ test("a throwing stand during decide does not wedge subsequent decide frames", a
 
   a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 490 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  await drawn();
   assert.equal(a.isOpen(), true);
   assert.equal(a.reads(), 1);
 
-  // First resize throws inside `stand()`; `finally` must clear `record.decide`.
+  // A scroll decides its place again in the frame, where `stand()` throws; `finally`
+  // must clear `record.decide`.
   shouldThrow = true;
-  window.dispatchEvent(new Event("resize"));
+  document.dispatchEvent(new Event("scroll"));
   await flushFrames();
   assert.equal(reported.length, 1);
-  assert.equal(a.reads(), 2);
 
-  // Second resize recovers and refreshes normally.
+  // A resize then decides again, reading the target anew.
   shouldThrow = false;
   window.dispatchEvent(new Event("resize"));
   await flushFrames();
-  assert.equal(a.reads(), 3);
+  assert.equal(a.reads(), 2);
+  await drawn();
+  assert.equal(a.isOpen(), true);
 });
 
 test("a declared preview repeating the control's accessible name restates unless it adds detail", (t) => {

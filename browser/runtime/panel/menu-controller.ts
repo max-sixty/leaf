@@ -7,7 +7,7 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
-import { commandSteps } from "../dom/keyboard/control-keys.js";
+import { shortcutOf } from "./page-keys/touch-controls.js";
 import {
   versionPicker,
   versionsAtom,
@@ -34,6 +34,7 @@ import {
   type RouteFor,
 } from "./panel-routes.js";
 import type { PanelUiState } from "./panel-state.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 import type { VersionsListEvents, VersionsListProps } from "./versions-list.js";
 
 type PageControlEntry = ReturnType<typeof pageControls>[number];
@@ -123,7 +124,7 @@ export function createMenuController({
     const steps =
       entry.shortcut.length || !entry.command
         ? entry.shortcut
-        : commandSteps(entry.command);
+        : shortcutOf(readAtom, entry.command);
     return {
       kind: "control",
       key: entry.key,
@@ -408,11 +409,17 @@ export function createMenuController({
         comparing: selection.on && selection.base === entry.revision,
       })),
       token: picker.token,
+      latest: isLatestVersionOffered(get(versionsAtom)),
     };
   }
 
+  // A version's row and its digit show it pinned; `l` opens the live latest version from
+  // an older one, as Open latest does; Compare and `v` compare with it. Each puts
+  // Versions away first.
   function heardVersions(event: VersionsListEvents) {
     if (event._tag === "RequestedShow") showVersion(event);
+    else if (event._tag === "RequestedLatest")
+      putAwayThen(() => versionPicker.latest());
     else putAwayThen(() => versionPicker.compare(event.version));
   }
 

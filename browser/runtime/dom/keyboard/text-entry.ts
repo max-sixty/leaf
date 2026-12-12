@@ -100,6 +100,9 @@ export const disclosureOpen = (control: Element | null): boolean | null =>
     : control.matches("summary")
       ? control.matches("details[open] > summary")
       : control.getAttribute("aria-expanded") === "true";
+/** Whether a control whose activation is `presses` is a link: Enter alone follows one. */
+export const followsLink = ({ presses }: { readonly presses: readonly string[] }) =>
+  presses.length === 1 && presses[0] === "Enter";
 export const nativeActivationKeys = (control: Element | null): readonly string[] =>
   ACTIVATION.find(([selector]) => control?.matches(selector))?.[1] ?? [];
 export function nativeActivationAt(control: Element | null) {

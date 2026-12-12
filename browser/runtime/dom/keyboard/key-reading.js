@@ -25,11 +25,15 @@
    unavailable. After the user's own scopes it takes the surfaces standing `open` beside
    them and the page's, in the order of `PLACES`.
 
+   A mode standing at a place may say it is one (`stance`), with the words the panel names
+   it by and the row its ✕ runs. The reading names the innermost, in the same order.
+
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
    commands, or misspells one, fails its own report and leaves every other standing. */
 import { Schema } from "/vendor/effect-ui.js";
 import { COMMAND_ID, bindingEnabledFor, canonicalBinding, parsed } from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
+import { PageControlGroup } from "../../base/page-controls.js";
 
 /** One command as its scope offers it now. */
 export const KeyRow = Schema.Struct({
@@ -60,8 +64,17 @@ export const KeyRow = Schema.Struct({
   // binds, as Go-to says that no target answers the letter.
   misses: Schema.optional(Schema.Boolean),
   // The words of its row among the page's controls, which the menu lists for a finger
-  // that no key reaches (panel/page-keys/touch-controls.ts).
-  touch: Schema.optional(Schema.String),
+  // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it
+  // stands in (base/page-controls.ts, `PageControlGroup`).
+  touch: Schema.optional(
+    Schema.Struct({
+      words: Schema.String,
+      group: PageControlGroup,
+      // It acts from where the reader stands, so the menu hands them back to it before
+      // the press.
+      retains: Schema.optional(Schema.Boolean),
+    }),
+  ),
   // The command whose press opens the scope where `binding` runs this one, as `g` opens
   // Go-to's for `g T`, for a command no key of its own reaches.
   through: Schema.optional(
@@ -122,6 +135,12 @@ export const KeyScope = Schema.Union([
     ...scopeFields,
     stands: Schema.Literals(["over", "open", "page"]),
     scope: Place,
+    // A mode the user stands in, such as Draw mode: the words the panel names it by
+    // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
+    // it where Escape would close that step first.
+    stance: Schema.optional(
+      Schema.Struct({ says: Schema.String, exit: Schema.String }),
+    ),
   }),
 ]);
 
@@ -131,6 +150,11 @@ export function checkedScope(scope          )           {
   const where = scope.title ?? scope.scope;
   const commands = new Set        ();
   const takes = new Map                ();
+  const exit = scope.stands === "around" ? undefined : scope.stance?.exit;
+  if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
+    throw new Error(
+      `leaf: ${where} names ${exit} its way out, which it has no row for`,
+    );
   for (const row of scope.rows) {
     if (!COMMAND_ID.test(row.command))
       throw new Error(`leaf: ${where} names ${row.command}, which is not a command id`);
@@ -237,9 +261,20 @@ export const KeyReading = Schema.Struct({
   closes: Schema.NullOr(KeyAddress),
   // What a printed key no binding runs asks for, where a scope claims every key.
   misses: Schema.NullOr(KeyAddress),
+  // The innermost mode standing, in the order of `PLACES`: its words, its way out and
+  // whether that runs now.
+  stance: Schema.NullOr(
+    Schema.Struct({ says: Schema.String, exit: KeyAddress, runs: Schema.Boolean }),
+  ),
   // The rows a finger reaches from the page's controls, innermost first, each command once.
   touch: Schema.Array(
-    Schema.Struct({ at: KeyAddress, words: Schema.String, runs: Schema.Boolean }),
+    Schema.Struct({
+      at: KeyAddress,
+      words: Schema.String,
+      group: PageControlGroup,
+      retains: Schema.Boolean,
+      runs: Schema.Boolean,
+    }),
   ),
 });
 
@@ -362,7 +397,9 @@ const touchRows = (steps                 ) => {
           return [
             {
               at: addressOf({ from, row }),
-              words: row.touch,
+              words: row.touch.words,
+              group: row.touch.group,
+              retains: row.touch.retains ?? false,
               runs: row.does === "runs",
             },
           ];
@@ -425,6 +462,11 @@ export function readKeys(input          , quick         )             {
     }
   }
   const closes = closing(input, steps);
+  const held = placed(input.scopes, "over", "open", "page").find(
+    (scope) => scope.stance,
+  );
+  const exit =
+    held?.stance && held.rows.find(({ command }) => command === held.stance?.exit);
   const keyOf = (command        ) =>
     [...runs].find(([, { row }]) => row.command === command)?.[0];
   const through = (row        )           => {
@@ -474,6 +516,14 @@ export function readKeys(input          , quick         )             {
     }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
+    stance:
+      held?.stance && exit
+        ? {
+            says: held.stance.says,
+            exit: addressOf({ from: held, row: exit }),
+            runs: exit.does === "runs",
+          }
+        : null,
     touch: touchRows(steps),
   };
 }

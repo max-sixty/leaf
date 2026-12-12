@@ -129,6 +129,7 @@ import {
   defineWidget,
   drawSource,
   HoldPresentation,
+  ShowFailure,
   Kept,
   SourceElementRef,
   SourceNodes,
@@ -153,7 +154,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { failSoft, reportFailure } from "/runtime/lib/failure.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -2150,20 +2151,12 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// new failure as the element's `error`. `Seat` owns `data-lf-rendered` and
-// `data-lf-failed` on `<lf-diff>`.
-const Refusal = Schema.Struct({
-  key: Schema.String,
-  message: Schema.String,
-  text: Schema.NullOr(Schema.String),
-});
+// new failure of a file as the element's `error`. A diff that can't be read at all says
+// so in its view (`ShowFailure`).
 const Present = Mount.makeStream(
   "PresentDiff",
   {
-    args: {
-      refusal: Schema.NullOr(Refusal),
-      failures: Schema.Array(Failure),
-    },
+    args: { failures: Schema.Array(Failure) },
   },
   (foot: HTMLDivElement, args, changes) =>
     Stream.callback<DiffMessage>((queue) =>
@@ -2171,12 +2164,6 @@ const Present = Mount.makeStream(
         const host = foot.closest("lf-diff")!;
         let previous: typeof args | null = null;
         const show = (next: typeof args) => {
-          if (next.refusal && previous?.refusal?.key !== next.refusal.key)
-            failSoft(
-              host,
-              new Error(next.refusal.message),
-              next.refusal.text ?? undefined,
-            );
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -3081,9 +3068,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
       }),
     );
   const drawn = failed
-    ? // Whole-diff refusals report through `failSoft` in `PresentDiff`, so `Seat`
-      // owns the `.lf-error` box and `data-lf-failed` / `data-lf-rendered` marks.
-      body.children(files(h, props, model, derived, places))
+    ? body.children(files(h, props, model, derived, places))
     : !ready
       ? // Keep the body mounted while `HoldPresentation` waits for the first open files.
         body
@@ -3112,22 +3097,15 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             ? [HoldPresentation(h, { key: `hold:${source.path}` })]
             : [],
         ),
+      failed &&
+        ShowFailure(h, {
+          props: { reason: failed.message, source: failed.text ?? undefined },
+        }),
       drawn,
       ready || failed
         ? h.div
             .key("foot")
-            .onMount(
-              Present({
-                refusal: failed
-                  ? {
-                      key: `\n${failed.message}`,
-                      message: failed.message,
-                      text: failed.text,
-                    }
-                  : null,
-                failures: failed ? [] : failuresOf(props, derived),
-              }),
-            )
+            .onMount(Present({ failures: failed ? [] : failuresOf(props, derived) }))
             .children(
               places
                 .filter((place) => place.path === null)

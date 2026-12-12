@@ -997,10 +997,9 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = """
-import { Component, Effect, Equal, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
-import { failSoft } from '/runtime/lib/failure.js';
 
 const tokens = new WeakMap();
 const tokenFor = (value) => {
@@ -1010,25 +1009,25 @@ const tokenFor = (value) => {
   return token;
 };
 
-const ShowFeed = Mount.make(
+const FeedMessage = UiSchema.TaggedEnum({
+  Failed: { token: Schema.Any, reason: Schema.Defect() },
+});
+const ShowFeed = Mount.makeStream(
   'test/FeedShown',
   { args: { token: Schema.Any } },
   (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ token }) =>
-      Effect.sync(() => {
-        const host = node.closest('lf-feed');
-        if (!host) return;
-        const value = token && typeof token === 'object' ? token.value : token;
-        host.value = value;
-        if (typeof host.show === 'function') {
-          try {
-            host.show(value);
-          } catch (error) {
-            failSoft(host, error);
-          }
-        }
-      }),
-    ).pipe(Effect.as(Component.noop)),
+    Stream.map(changes, ({ token }) => {
+      const host = node.closest('lf-feed');
+      if (!host) return Component.noop;
+      const value = token && typeof token === 'object' ? token.value : token;
+      host.value = value;
+      try {
+        host.show?.(value);
+        return Component.noop;
+      } catch (reason) {
+        return FeedMessage.Failed({ token, reason });
+      }
+    }),
 );
 
 const Feed = Html.component({
@@ -1037,18 +1036,20 @@ const Feed = Html.component({
     ...widgetProps,
     value: Schema.optional(Schema.Any),
   }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ failed: Schema.NullOr(FeedMessage.cases.Failed) }),
+  message: FeedMessage,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
+  init: () => ({ failed: null }),
+  update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
+  view: (h, { failed }) => {
     const value = h.props.value?.value ?? null;
     const rows = Array.isArray(value) ? value : [];
+    const token = tokenFor(value);
     return h.div
       .style({ display: 'contents' })
-      .onMount(ShowFeed({ token: tokenFor(value) }))
+      .onMount(ShowFeed({ token }))
       .children(
+        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
         ...rows.map(({ key, value: words }, index) =>
           h.p
             .key(key)

@@ -2,22 +2,22 @@
  * retains its nodes across updates to the same pull request, and its datum marks name
  * where the value came from, for comments. */
 import {
-  Component,
   Effect,
   Equivalence,
   Html,
   Mount,
   Schema,
   Stream,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
+  HoldPresentation,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 
 const PullRequest = Schema.Struct({
@@ -51,17 +51,18 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// A bound delivery redraws without sending an update message. The Mount holds the
-// page's presentation while its code dresses each delivery the view drew.
-const Present = Mount.makeStream(
-  "PresentPrBrief",
+// Dresses the code of each value the view draws. The page waits on it, since the view
+// holds the page's presentation until the value it shows is the one last dressed.
+const Message = UiSchema.TaggedEnum({ Dressed: { value: Value } });
+const Dress = Mount.makeStream(
+  "DressPrBrief",
   { args: { value: Value } },
   (/** @type {HTMLElement} */ node, _args, changes) =>
     Stream.mapEffect(changes, ({ value }) =>
-      Effect.sync(() => {
-        if (value) node.dispatchEvent(new PendingTaskEvent(dressCode(node)));
-        return Component.noop;
-      }),
+      Effect.as(
+        Effect.promise(() => dressCode(node)),
+        Message.Dressed({ value }),
+      ),
     ),
 );
 
@@ -71,15 +72,15 @@ const PrBrief = Html.component({
     ...widgetProps,
     value: Schema.optional(InputReading()),
   }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ dressed: Value }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
+  init: () => ({ dressed: null }),
+  update: { Dressed: ($, { value }) => $.evolve({ dressed: () => value }) },
+  view: (h, { dressed }) => {
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
-    const drawing = h.div.style({ display: "contents" }).onMount(Present({ value }));
+    const drawing = h.div.style({ display: "contents" }).onMount(Dress({ value }));
     if (!value)
       return drawing.children(
         h.p
@@ -99,6 +100,7 @@ const PrBrief = Html.component({
         )
         .attrs(datumMarks(identity, origin, { identity }))
         .children(
+          dressed !== value && HoldPresentation(h, {}),
           h.header.children(
             h.p.children(`${value.repository} · PR #${value.number} · ${value.status}`),
             h.h3.children(value.title),

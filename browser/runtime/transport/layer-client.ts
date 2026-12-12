@@ -27,11 +27,11 @@
    request, so the event door throws it as it throws a lost connection and the page
    status names the link that ends it.
 
-   `reportPageError` is the common runtime error surface. A widget failure may `failSoft`
-   its own element so the rest of the page and Threads remain usable, but a presentation
+   `reportPageError` is the common runtime error surface. A widget failure shows in the
+   widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
-   shown. The window error listener, module load failures, a widget's `failSoft`, the
-   application's presentation and settlement of a gesture, and the render gate all
+   shown. The window error listener, module load failures, a failure a widget shows
+   (`ShowFailure`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render gate all
    report through the same page-level evidence. Do not catch an error merely to stamp
    readiness or continue accounting for pending attempts.
 

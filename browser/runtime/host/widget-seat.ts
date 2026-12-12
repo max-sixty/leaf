@@ -25,10 +25,17 @@
      widget gets the input's reading (host/data.js, `InputReading`): its value and
      where the value came from, which the widget draws on the data it draws from that
      value (`datumMarks`, records/projection/data.js).
-   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
-     post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
-     commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
-     `Renderer.onFlush` hook (`SeatFlush`).
+   - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
+     is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
+     presentation (host/presentation-claims.js), and Leaf's Command services. None of it
+     asks whether the widget's element stands in the document, so a page script that takes
+     the element out changes nothing. A failure the widget shows itself (`ShowFailure`)
+     is a report of its view, like its holds, and `SeatRoot` draws its box and marks the
+     widget failed for as long as the report stands.
+   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; gives Leaf's
+     services the element they act on from the post-commit `SeatHostMount`; notifies
+     `decl.visual` widgets with `lf-layout` after commit; and preserves `[data-lf-datum]`
+     focus deepest-first through one tree-level `Renderer.onFlush` hook (`SeatFlush`).
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -44,7 +51,6 @@ import {
   Layer,
   Mount,
   Option,
-  Queue,
   Renderer,
   Scheduler,
   Schema,
@@ -56,26 +62,16 @@ import {
 import type { View } from "effect/ui";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import type { PresentationTicket } from "../base/presentation.js";
 import { immutable } from "../base/snapshot.js";
-import { holdRendering, type PreparationPhase } from "../base/rendering.js";
 import { readAtom } from "../base/state-atom.js";
-import { isWidgetHost, MESSAGE_BODY } from "../base/ui-marks.js";
+import { isWidgetHost } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
-import { watchOwner } from "../dom/arrivals.js";
 import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import {
-  failureMessage,
-  placesFailure,
-  reportFailure,
-  showFailure,
-  type FailureDetails,
-} from "../lib/failure.js";
+import { failureMessage, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
-import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { layoutChanged } from "../lib/widget-events.js";
@@ -85,8 +81,8 @@ import {
   sourceDataBody,
   SourceNodes,
 } from "../readings/authored-tree.js";
+import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush, type SeatFlushHook } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
 import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
@@ -99,6 +95,8 @@ import {
   FailureRef,
   HostMarks,
   PresentationReport,
+  shownIn,
+  type ShownFailure,
   WidgetOutput,
   presentedHolds,
   WidgetPresentation,
@@ -110,6 +108,7 @@ import {
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
+import { dataRefusalAtom } from "../records/projection/data.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
@@ -117,7 +116,6 @@ import {
   readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
-import { widgetDescriptorFor } from "../records/widget-descriptors.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
   decisionFor,
@@ -127,14 +125,13 @@ import {
   type InputDeclaration,
 } from "../state/registry.js";
 import {
-  attachApplicationPresentation,
   presentDocument,
-  reportPresentationError,
+  whenApplicationPresented,
   widgetRegion,
 } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
-  mountOutputProducer,
+  outputProducer,
   scopeKeyOf,
   widgetMetaAtom,
   type WidgetMeta,
@@ -147,7 +144,7 @@ import {
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
-import { widgetStateWith } from "../state/widget-reading.js";
+import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
 import {
   awaitsDataAttrs,
@@ -157,36 +154,33 @@ import {
   type InputReading,
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
+import {
+  presentationClaims,
+  type Claim,
+  type PresentationClaims,
+} from "./presentation-claims.js";
 
 type SeatBoxPhase = "loading" | "settled" | "failed";
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 type SeatStatus = typeof SeatStatusSchema.Type;
-// Keyed by a DOM `PendingTaskEvent`'s promise.
-type HoldMap = Map<Promise<unknown>, ReturnType<typeof holdRendering> | null>;
+// What the focus hook asks of a seat (`createSeatFocusHook`), by its widget's element.
 type LiveSeat = {
-  readonly holdPendingTask: (
-    complete: Promise<unknown>,
-    began: DerivedExternal,
-  ) => void;
-  readonly replay: () => Promise<void>;
   readonly externalChanged: () => boolean;
   readonly isRendered: () => boolean;
 };
 
 const liveSeats = new WeakMap<Element, LiveSeat>();
-// PendingTaskEvents dispatched by a child mount in the same `tree.committed` pass
-// before the parent `<tag>`'s post-commit `SeatHostMount` registers in `liveSeats`,
-// each with the reading it began on.
-const earlyPendingTasks = new WeakMap<
-  Element,
-  Map<Promise<unknown>, DerivedExternal>
->();
 let seatRegions = 0;
 
-/** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
- *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
-export function replaySeat(host: Element): Promise<void> | null {
-  return liveSeats.get(host)?.replay() ?? null;
+// Moved by each replay (`replayWidgets`).
+const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
+
+/** Hand every seated widget an equal copy of its state, as the render check does to find
+ *  one whose drawing builds on its last, and wait until the page stands presented with
+ *  what they drew. */
+export async function replayWidgets(): Promise<void> {
+  documentRuntime.registry.update(replaysAtom, (n) => n + 1);
+  await afterDraw(whenApplicationPresented);
 }
 
 // ---------- Derived external + kept atom families ----------
@@ -243,34 +237,23 @@ type DerivedExternal = Readonly<{
   inputProps: Readonly<Record<string, unknown>>;
   inputFailed: boolean;
   waitingData: boolean;
+  // Why no comment can name one item of the data the widget drew (`dataRefusal`).
+  dataRefused: string | null;
   quietWords: string;
   originMarks: UnitOriginMarks;
 }>;
 
-const settlementOutcomeFor = (
-  tag: string,
-  state: WidgetState | undefined,
-): string | null => {
-  const decision = decisionFor(tag);
-  const wanted = decision && state ? state[decision.verb]?.detail?.outcome : undefined;
-  return typeof wanted === "string" && Object.hasOwn(decision!.retires, wanted)
-    ? wanted
-    : null;
-};
-
-// Mark direct retired slot children declaratively on `Source` so every mounted copy of a
-// deciding widget commits its host `data-lf-state` and its retired slots' `data-lf-retired`
-// in one Effect UI pass, with no page-wide DOM sweep.
+// Mark the slots a widget's decision retired declaratively on `Source`, so every mounted
+// copy of it commits its host `data-lf-state` and its retired slots' `data-lf-retired` in
+// one Effect UI pass, with no page-wide DOM sweep.
 const applyRetiredChildren = (
   children: readonly SourceNode[],
-  tag: string,
-  outcome: string | null,
+  retires: readonly string[] | undefined,
 ): readonly SourceNode[] => {
-  const retired = outcome ? decisionFor(tag)?.retires[outcome] : undefined;
-  if (!retired?.length) return children;
+  if (!retires?.length) return children;
   let changed = false;
   const next = children.map((child) => {
-    if (typeof child === "string" || !retired.includes(child.tag)) return child;
+    if (typeof child === "string" || !retires.includes(child.tag)) return child;
     changed = true;
     return sealed({
       ...child,
@@ -321,7 +304,6 @@ const boundInputsFor = (
 type SeatExternalKey = Readonly<{
   node: SourceElement;
   drawing: string | null;
-  replay: number;
 }>;
 
 const seatIdentity = (node: SourceElement, drawing: string | null): WidgetIdentity => {
@@ -348,7 +330,7 @@ const inputFailure = Atom.family((words: string) =>
 );
 
 const seatExternalAtom = Atom.family(
-  ({ node, drawing, replay }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
+  ({ node, drawing }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
     const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
     const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
     const decl = registry[tag];
@@ -372,7 +354,9 @@ const seatExternalAtom = Atom.family(
       const boundInputs = boundInputsFor(node, outputScope, get(widgetMetaAtom(tag)));
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
       const state: WidgetState | undefined =
-        rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
+        get(replaysAtom) > 0 && rawState
+          ? Equal.byReferenceUnsafe({ ...rawState })
+          : rawState;
       // A stored `null` means the holder shows no view; only `undefined` (no selection
       // yet) falls back to the authored opening view.
       const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
@@ -406,21 +390,22 @@ const seatExternalAtom = Atom.family(
           ? get(unitOriginsAtom(id))
           : EMPTY_UNIT_ORIGINS;
       const { quietWords, originMarks } = originPresentation(origins, scope.kind);
-      const settlement = settlementOutcomeFor(tag, state);
+      const settlement = settlementOf(get, node);
 
       return Object.freeze({
         node,
         scope,
         outputScope,
         scopeKey,
-        authoredChildren: applyRetiredChildren(node.children, tag, settlement),
+        authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
         state,
         recorded: recordedAttrsFor(tag, state),
-        settlement,
+        settlement: settlement?.outcome ?? null,
         activeView,
         inputProps: Object.freeze(inputProps),
         inputFailed,
         waitingData,
+        dataRefused: get(dataRefusalAtom(node)),
         quietWords,
         originMarks,
       });
@@ -515,30 +500,14 @@ function createSeatFocusHook(): SeatFlushHook {
 
 // ---------- Per-seat service, host mount, and components ----------
 
-type SeatBinding = Readonly<{
-  host: Element;
-  // Whether the outputs changed and went to their consumers.
-  publishOutputs: (reports: readonly unknown[]) => boolean;
-}>;
-
-// What one piece of a seat's work holds while it runs: the seat's region of the page's
-// presentation (`ticket`), the page's rendering (`render`), or the widget's arrival
-// (`arrival`).
-type SeatClaim = Readonly<{ ticket?: true; render?: true; arrival?: true }>;
-type ReleaseClaim = (phase?: Exclude<PreparationPhase, "begin">) => void;
-
 type SeatHostService = {
-  // Hold `claim` until the returned release. A release says whether the work landed
-  // (`settle`) or was given up (`cancel`); by default, whether the widget's element
-  // still stands in the document.
-  readonly claim: (claim: SeatClaim) => ReleaseClaim;
-  // The seat has said what it owes for the first time (`SeatInner`): the region's
-  // claim from the seat's start, until then, lets go.
-  readonly begin: ReleaseClaim;
-  // Whether the widget's element stands in the document. One a page script takes out
-  // holds nothing until it returns.
-  readonly connect: (connected: boolean) => void;
-  readonly attach: (binding: SeatBinding) => () => void;
+  // What the seat owes the page's presentation, until its scope closes.
+  readonly claims: PresentationClaims;
+  // The seat has said what it owes for the first time (`SeatInner`): the region's claim
+  // from the seat's start, until then, lets go.
+  readonly begin: () => void;
+  // Gives Leaf's services the widget's element to act on, until the returned detach.
+  readonly attach: (host: Element) => () => void;
 };
 
 class SeatHost extends Context.Service<SeatHost, SeatHostService>()("leaf/SeatHost") {}
@@ -560,109 +529,72 @@ const seatKey = (node: SourceElement, drawing: string | null): SeatKey => {
   });
 };
 
-type Held = {
-  readonly claim: SeatClaim;
-  hold: ReleaseClaim | null;
-  arrival: PromiseWithResolvers<void> | null;
-};
-
-// What a seat owes the page's presentation lives for the seat's life, across the
-// nodes its widget's element is drawn as. Its region stands from the seat's first
-// draw and holds one ticket while any claim on it is outstanding, the seat's start
-// among them, and while the element stands in the document.
+// What a seat's widget tells Leaf, and what Leaf does for it, for the seat's life. Its
+// region of the presentation stands from the seat's first draw, unfinished until the seat
+// has said what it owes and while any claim on it is outstanding.
 const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
-  let bound: SeatBinding | null = null;
-  const regionName = named ?? `seat:${identity.tag}:${++seatRegions}`;
-  const hasInputs = Object.keys(registry[identity.tag]?.inputs ?? {}).length > 0;
+  let bound: Element | null = null;
+  const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
+  const { inputs = {}, outputs } = registry[identity.tag] ?? {};
 
-  const seatHost = Effect.acquireRelease(
-    Effect.sync(() => {
-      const region = attachApplicationPresentation(regionName);
-      const leaveData = hasInputs ? joinDataDelivery(regionName) : null;
-      const claims = new Set<Held>();
-      let connected = true;
-      let ticket: PresentationTicket | null = null;
-      const sync = () => {
-        const owes = connected && [...claims].some(({ claim }) => claim.ticket);
-        if (owes) ticket ??= region.present();
-        else {
-          ticket?.resolve(undefined);
-          ticket = null;
-        }
-      };
-      const resume = (held: Held) => {
-        if (held.claim.render) held.hold = holdRendering();
-        if (held.claim.arrival) {
-          held.arrival = Promise.withResolvers<void>();
-          deferredArrival(held.arrival.promise);
-        }
-      };
-      const pause = (held: Held, phase: Exclude<PreparationPhase, "begin">) => {
-        held.hold?.(phase);
-        held.hold = null;
-        held.arrival?.resolve();
-        held.arrival = null;
-      };
-      const claim = (claim: SeatClaim): ReleaseClaim => {
-        const held: Held = { claim, hold: null, arrival: null };
-        claims.add(held);
-        if (connected) resume(held);
-        sync();
-        return (phase = bound?.host.isConnected ? "settle" : "cancel") => {
-          if (!claims.delete(held)) return;
-          pause(held, phase);
-          sync();
+  const seatHost = Effect.gen(function* () {
+    const claims = yield* presentationClaims(region);
+    if (Object.keys(inputs).length)
+      yield* Effect.acquireRelease(
+        Effect.sync(() => joinDataDelivery(region)),
+        (leave) => Effect.sync(leave),
+      );
+    const endStart = claims.hold({ region: true });
+    let begun = false;
+    const service: SeatHostService = {
+      claims,
+      begin: () => {
+        if (begun) return;
+        begun = true;
+        endStart("settle");
+      },
+      attach: (host) => {
+        bound = host;
+        return () => {
+          if (bound === host) bound = null;
         };
-      };
-      const service: SeatHostService = {
-        claim,
-        begin: claim({ ticket: true }),
-        connect: (now) => {
-          if (now === connected) return;
-          connected = now;
-          for (const held of claims) {
-            if (now) resume(held);
-            else pause(held, "cancel");
-          }
-          sync();
-        },
-        attach: (binding) => {
-          bound = binding;
-          return () => {
-            if (bound === binding) bound = null;
-          };
-        },
-      };
-      return { service, region, leaveData, claims, pause };
-    }),
-    ({ region, leaveData, claims, pause }) =>
-      Effect.sync(() => {
-        bound = null;
-        for (const held of claims) pause(held, "cancel");
-        claims.clear();
-        leaveData?.();
-        region.disconnect();
-      }),
-  ).pipe(Effect.map(({ service }) => service));
+      },
+    };
+    return service;
+  });
 
   return Layer.mergeAll(
-    leafServicesLayer(identity, () => bound?.host ?? null),
+    leafServicesLayer(identity, () => bound),
     // A publication that reached its consumers holds the seat's region until they
     // have drawn, so data-delivery readiness includes their own asynchronous work.
     PublishOutputs.toLayer(
       Effect.gen(function* () {
-        const seat = yield* SeatHost;
+        const { claims } = yield* SeatHost;
+        const publish =
+          outputs && identity.id ? yield* outputProducer(identity) : () => false;
         return ({ reports }: { readonly reports: readonly unknown[] }) =>
-          Effect.promise(() => {
-            if (!bound?.publishOutputs(reports)) return Promise.resolve();
-            const release = seat.claim({ ticket: true });
-            return afterDraw(() => release("settle"));
+          Effect.suspend(() => {
+            if (!publish(Object.assign({}, ...reports))) return Effect.void;
+            for (const capture of activeOutputCaptures) capture();
+            return claims.during(
+              { region: true },
+              Effect.promise(() => afterDraw(() => {})),
+            );
           });
       }),
     ),
+    Layer.effect(
+      FinishDrawing,
+      Effect.map(
+        SeatHost,
+        ({ claims }) =>
+          (work) =>
+            claims.during({ region: true, rendering: true }, work),
+      ),
+    ),
     DispatchWidgetEvent.toLayer(({ event }) =>
       Effect.sync(() => {
-        bound?.host.dispatchEvent(
+        bound?.dispatchEvent(
           new CustomEvent(event._tag.toLowerCase(), {
             bubbles: true,
             composed: true,
@@ -678,22 +610,10 @@ const objRef = <T>() =>
   strictRef<T>((v): v is T => typeof v === "object" && v !== null);
 const ExtRef = objRef<DerivedExternal>();
 const AtomRef = objRef<Atom.Atom<DerivedExternal>>();
-const SoftFailureRecord = Schema.NullOr(
-  Schema.Struct({
-    message: Schema.String,
-    source: Schema.String,
-    ext: ExtRef,
-  }),
-);
 
 const SeatMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, or the marks it sets on `<tag>`, changed.
   PresentationChanged: {},
-  ExternalChanged: { waitingData: Schema.Boolean },
-  SoftFailed: { message: Schema.String, source: Schema.String },
-  // A task the widget began (`pending-task`) on the reading `began` failed.
-  TaskFailed: { reason: Schema.Any, began: ExtRef },
-  Replay: {},
 });
 
 const SeatInnerMsg = UiSchema.TaggedEnum({
@@ -709,23 +629,21 @@ const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
   // The failure the seat last told the page of, while a failure stands.
   told: Schema.NullOr(FailureRef),
-  softFailure: SoftFailureRecord,
-  replay: Schema.Number,
 });
 type SeatModel = typeof SeatModel.Type;
-
-const activeSoftFailure = (
-  model: SeatModel,
-  ext: DerivedExternal,
-): { readonly message: string; readonly source: string } | null =>
-  model.softFailure && model.softFailure.ext === ext
-    ? { message: model.softFailure.message, source: model.softFailure.source }
-    : null;
 
 // Whether the widget stands drawn in its place: the seat places it, its code has
 // arrived, and no failure view stands there.
 const widgetDrawn = (reports: readonly PresentationReport[]) =>
   reports.includes("mounted") && !reports.includes("loading") && !failureIn(reports);
+
+// A failure that stands beside the widget's drawing, outside any try: one its view shows
+// (`ShowFailure`), or a mark on `<tag>` that Leaf refuses (`MarkHost`).
+const failureBeside = (
+  reports: readonly PresentationReport[],
+  hostError: string | null,
+): ShownFailure | null =>
+  shownIn(reports) ?? (hostError === null ? null : { reason: hostError });
 
 const seatStatus = (
   model: SeatModel,
@@ -733,9 +651,9 @@ const seatStatus = (
   reports: readonly PresentationReport[],
   hostError: string | null,
 ): SeatStatus =>
-  activeSoftFailure(model, ext) ||
   failureIn(reports) ||
-  hostError !== null ||
+  failureBeside(reports, hostError) ||
+  ext.dataRefused !== null ||
   ext.inputFailed
     ? "failed"
     : ext.waitingData
@@ -744,14 +662,15 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// The failure standing in the seat: the one its failure view stands for, or a mark on
-// `<tag>` that Leaf refuses (`MarkHost`), which stands outside any try.
+// The failure standing in the seat, which the seat tells the page of: the one its failure
+// view stands for, or one beside the widget's drawing.
 const failureStanding = (
   reports: readonly PresentationReport[],
   hostError: string | null,
-): Failure | null =>
-  failureIn(reports) ??
-  (hostError === null ? null : { attempt: -1, reason: hostError });
+): Failure | null => {
+  const beside = failureBeside(reports, hostError);
+  return failureIn(reports) ?? (beside && { attempt: -1, reason: beside.reason });
+};
 
 // The seat tells the page of each failure of a try of the widget once while a failure
 // stands. It hears a standing failure change only where the failure view's report does,
@@ -770,17 +689,18 @@ const toldBefore = (told: Failure | null, failure: Failure) =>
 const SeatElement = Renderer.ref<HTMLElement>("leaf/Seat.element");
 
 // Tells the page the widget failed with an `error` event on `<tag>`, which names the
-// widget to the agent. It first releases the threads seated in the widget's drawing
-// (`releaseThreadSeats`), which rescues a reply being written in one.
+// widget to the agent. Where a failure view replaces the widget's drawing, it first
+// releases the threads seated there (`releaseThreadSeats`), which rescues a reply being
+// written in one.
 const ReportFailure = Command.make(
   "leaf/SeatReportFailure",
-  { args: { reason: Schema.Any } },
-  ({ reason }) =>
+  { args: { reason: Schema.Any, replaced: Schema.Boolean } },
+  ({ reason, replaced }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(SeatElement));
       if (host) {
-        releaseThreadSeats(host);
+        if (replaced) releaseThreadSeats(host);
         reportFailure(host, reason);
       }
       return Component.noop;
@@ -794,7 +714,6 @@ const makeSeatElement = (tag: string) =>
     properties: {
       lfSourceNode: Schema.Any,
       lfWidgetHost: Schema.Boolean,
-      lfReading: ExtRef,
     },
   });
 const seatElements = new Map<string, ReturnType<typeof makeSeatElement>>();
@@ -807,201 +726,77 @@ const seatElementFor = (tag: string) => {
   return bound;
 };
 
-// Post-commit mount on `<tag>` holding what Leaf registers on the widget's element for
-// as long as it stands: the seat its `pending-task`s, `failSoft` calls and replays
-// reach, its output producer, the element Leaf's services act on, whether the element
-// stands in the document, and its notice of a first draw. What the seat owes the page's
-// presentation (`makeSeatLayer`, `SeatInner`) and its report of a failure (`SeatRoot`)
-// are the seat's own.
-const SeatHostMount = Mount.makeStream(
+// Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
+// as it stands: the element Leaf's services act on, what the focus hook asks of the seat,
+// and its notice of each new drawing. What the widget tells Leaf is the seat's own
+// (`makeSeatLayer`, `SeatRoot`).
+const SeatHostMount = Mount.make(
   "leaf/SeatHost",
   {
     args: {
       ext: ExtRef,
       externalAtom: AtomRef,
       status: SeatStatusSchema,
-      hasSoftFailure: Schema.Boolean,
     },
   },
   (hostNode: unknown, initial, changes) =>
-    Stream.callback<typeof SeatMsg.Type, never, SeatHost>((queue) =>
-      Effect.gen(function* () {
-        const seatHost = yield* SeatHost;
-        const activeHost = hostNode as Element;
-        const emit = (msg: typeof SeatMsg.Type) => Queue.offerUnsafe(queue, msg);
-        let currentExt = initial.ext;
-        let latestAtom = initial.externalAtom;
-        let currentStatus: SeatStatus = initial.status;
-        let currentHasSoftFailure = initial.hasSoftFailure;
-        let disposed = false;
-        let lastOutputs: Readonly<Record<string, unknown>> | null = null;
-        let producer: ReturnType<typeof mountOutputProducer> | null = null;
-        const tasks = new Map<Promise<unknown>, ReturnType<SeatHostService["claim"]>>();
-
-        const initialNode = initial.ext.node;
-        const initialId = initialNode.attrs.id ?? "";
-        const decl = registry[initialNode.tag];
-
-        const publishOutputs = (reports: readonly unknown[]) => {
-          if (disposed) return false;
-          const id = currentExt.node.attrs.id ?? "";
-          if (!id) return false;
-          producer ??= mountOutputProducer(
-            currentExt.outputScope,
-            id,
-            currentExt.node.tag,
-            activeHost,
-          );
-          const merged: Record<string, unknown> = {};
-          for (const report of reports) {
-            if (report && typeof report === "object") Object.assign(merged, report);
-          }
-          if (lastOutputs && Equal.equals(lastOutputs, merged)) return false;
-          lastOutputs = merged;
-          producer.publish(merged);
-          for (const capture of activeOutputCaptures) capture();
-          return true;
-        };
-
-        // A `pending-task` holds the seat's region and the page's rendering until it
-        // settles, and once the element has gone its failure is nobody's to report.
-        // The seat says whether a failure fails the widget from the reading the task
-        // began on (`TaskFailed`).
-        const holdPendingTask = (
-          complete: Promise<unknown>,
-          began: DerivedExternal,
-        ) => {
-          if (disposed || tasks.has(complete)) return;
-          tasks.set(complete, seatHost.claim({ ticket: true, render: true }));
-          // A task that lands after a page script took the element away gave
-          // nothing to the page, as the claim's own release tells.
-          const settle = () => {
-            tasks.get(complete)?.();
-            tasks.delete(complete);
-          };
-          complete.then(settle, (reason: unknown) => {
-            if (!disposed) {
-              emit(SeatMsg.TaskFailed({ reason, began }));
-              reportPresentationError(reason, activeHost.ownerDocument);
-            }
-            settle();
+    Effect.gen(function* () {
+      const seatHost = yield* SeatHost;
+      const host = hostNode as Element;
+      const visual = Boolean(registry[initial.ext.node.tag]?.visual);
+      let seen = initial;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          liveSeats.set(host, {
+            externalChanged: () => {
+              const next = documentRuntime.registry.get(seen.externalAtom);
+              return next !== seen.ext && !next.waitingData && !next.inputFailed;
+            },
+            isRendered: () => seen.status === "rendered",
           });
-        };
-
-        yield* Effect.acquireRelease(
+          return seatHost.attach(host);
+        }),
+        (detach) =>
           Effect.sync(() => {
-            liveSeats.set(activeHost, {
-              holdPendingTask,
-              replay: () => {
-                emit(SeatMsg.Replay());
-                return afterDraw(() => {});
-              },
-              externalChanged: () => {
-                const next = documentRuntime.registry.get(latestAtom);
-                return next !== currentExt && !next.waitingData && !next.inputFailed;
-              },
-              isRendered: () => currentStatus === "rendered",
-            });
-            const unplaceFailure = placesFailure(activeHost, (failure) => {
-              emit(SeatMsg.SoftFailed(failure));
-            });
-            if (initialId && decl?.outputs) {
-              producer ??= mountOutputProducer(
-                initial.ext.outputScope,
-                initialId,
-                initialNode.tag,
-                activeHost,
-              );
-            }
-            const detach = seatHost.attach({ host: activeHost, publishOutputs });
-            // The seat holds its claims while the element stands in the document, and
-            // takes them up again, in the task that brings it back, once it returns.
-            seatHost.connect(activeHost.isConnected);
-            const stopOwner = watchOwner(activeHost, {
-              connect: () => seatHost.connect(true),
-              // The renderer letting the element go ends this Mount, not the seat's
-              // claims, which carry on to the node that replaces it.
-              disconnect: () => {
-                if (!disposed) seatHost.connect(false);
-              },
-            });
-            const early = earlyPendingTasks.get(activeHost);
-            if (early) {
-              earlyPendingTasks.delete(activeHost);
-              for (const [complete, began] of early) holdPendingTask(complete, began);
-            }
-            return { detach, unplaceFailure, stopOwner };
+            detach();
+            liveSeats.delete(host);
+            clearHighlights(host);
           }),
-          ({ detach, unplaceFailure, stopOwner }) =>
-            Effect.sync(() => {
-              disposed = true;
-              unplaceFailure();
-              detach();
-              liveSeats.delete(activeHost);
-              earlyPendingTasks.delete(activeHost);
-              for (const release of tasks.values()) release("cancel");
-              tasks.clear();
-              stopOwner();
-              producer?.release();
-              producer = null;
-              clearHighlights(activeHost);
-            }),
-        );
-
-        let seenFirst = false;
-        yield* Stream.runForEach(
-          changes,
-          ({ ext, externalAtom, status, hasSoftFailure }) =>
-            Effect.sync(() => {
-              const prevExt = currentExt;
-              const prevStatus = currentStatus;
-              const prevHasSoftFailure = currentHasSoftFailure;
-              currentExt = ext;
-              latestAtom = externalAtom;
-              currentStatus = status;
-              currentHasSoftFailure = hasSoftFailure;
-              if (
-                seenFirst &&
-                ext !== prevExt &&
-                (ext.waitingData || prevHasSoftFailure)
-              )
-                emit(SeatMsg.ExternalChanged({ waitingData: ext.waitingData }));
-              // Notify layout and presentation once the seat reaches `rendered`, since
-              // initially held widgets mount `settled` while still showing placeholders.
-              if (prevStatus !== "rendered" && status === "rendered") {
-                void presentDocument();
-                if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
-              } else if (seenFirst && ext !== prevExt) {
-                if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
-              }
-              seenFirst = true;
-            }),
-        );
-      }),
-    ),
+      );
+      // Notify layout and presentation once the seat reaches `rendered`, since initially
+      // held widgets mount `settled` while still showing placeholders.
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          const before = seen;
+          seen = next;
+          const drawn = before.status !== "rendered" && next.status === "rendered";
+          if (drawn) void presentDocument();
+          if (visual && host.isConnected && (drawn || next.ext !== before.ext))
+            layoutChanged(host);
+        }),
+      );
+      return Component.noop;
+    }),
 );
 
-// A Stream that holds `claim` of the seat while a component's `subscriptions` issue it,
-// and first tells the seat it has said what it owes.
-const claiming = (claim: SeatClaim | null) =>
+// A Stream that holds `claim` while a component's `subscriptions` issue it, and then
+// tells the seat it has said what it owes.
+const claiming = (claim: Claim | null) =>
   Stream.callback<never, never, SeatHost>(() =>
     Effect.gen(function* () {
-      const seat = yield* SeatHost;
-      if (claim)
-        yield* Effect.acquireRelease(
-          Effect.sync(() => seat.claim(claim)),
-          (release) => Effect.sync(() => release()),
-        );
-      seat.begin();
+      const { claims, begin } = yield* SeatHost;
+      if (claim) yield* claims.issued(claim);
+      begin();
     }),
   );
 
-// Leaf's declarative `.lf-error` view, shared by load, runtime and soft (`failSoft`)
-// failures on a `Seat`, with what else the failure view shows beneath the failure
-// (`below`). It takes no typing where the page around it is editable.
+// Leaf's declarative `.lf-error` view, for a failure of `<tag>` the seat or its failure
+// view shows, with the text it failed on and what else the failure view shows beneath the
+// failure (`below`). It takes no typing where the page around it is editable.
 const renderFailureBox = <Msg, R = never>(
   h: Html.H<Msg>,
-  failure: FailureDetails,
+  tag: string,
+  { reason, source }: ShownFailure,
   below: View.Input<Msg, R> = null,
 ) =>
   h.div
@@ -1010,8 +805,8 @@ const renderFailureBox = <Msg, R = never>(
     .attr("role", "alert")
     .attr("contenteditable", "false")
     .children(
-      failure.message,
-      failure.source ? h.pre.children(failure.source) : null,
+      failureMessage(tag, reason),
+      source ? h.pre.children(source) : null,
       below,
     );
 
@@ -1157,7 +952,8 @@ const SeatFailure = Html.component({
       ...drawSource(h, fixedSource(h.props.children)),
       renderFailureBox(
         h,
-        { message: failureMessage(h.props.tag, h.props.reason), source: "" },
+        h.props.tag,
+        { reason: h.props.reason },
         SeatDrafts(h, { props: { tag: h.props.tag, id: h.props.id } }),
       ),
     ]),
@@ -1244,9 +1040,9 @@ const retrying = (
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, and
 // what the seat owes the page's presentation while it draws, held as the Subscriptions
-// its props issue (`makeSeatLayer`): a ticket on the seat's region while it `owes`, a
-// hold on the page's rendering while it is `drawing` and for each of its `holds`, and an
-// arrival while one is `arrived`. It reports `"mounted"` while it places the widget.
+// its props issue (`claiming`): the seat's region while it `owes`, the page's rendering
+// while it is `drawing` and for each of its `holds`, and an arrival while one is
+// `arrived`. It reports `"mounted"` while it places the widget.
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
@@ -1289,11 +1085,12 @@ const SeatInner = Html.component({
   },
   subscriptions: ({ props }) => [
     Subscription.make("leaf/SeatOwes", props.owes, (owes) =>
-      claiming(owes ? { ticket: true } : null),
+      claiming(owes ? { region: true } : null),
     ),
-    props.drawing && Subscription.make("leaf/SeatDrawing", claiming({ render: true })),
+    props.drawing &&
+      Subscription.make("leaf/SeatDrawing", claiming({ rendering: true })),
     ...props.holds.map((id) =>
-      Subscription.make("leaf/SeatHold", id, () => claiming({ render: true })),
+      Subscription.make("leaf/SeatHold", id, () => claiming({ rendering: true })),
     ),
     props.arrived && Subscription.make("leaf/SeatArrival", claiming({ arrival: true })),
   ],
@@ -1349,11 +1146,7 @@ const SeatRoot = Html.component({
   reads: {
     external: {
       provider: SeatExternalFamily,
-      select: (model, props) => ({
-        node: props.node,
-        drawing: props.drawing,
-        replay: model.replay,
-      }),
+      select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
     },
     presentation: {
       provider: WidgetPresentation,
@@ -1365,12 +1158,7 @@ const SeatRoot = Html.component({
     },
   },
 }).make({
-  init: () => ({
-    rendered: false,
-    told: null,
-    softFailure: null,
-    replay: 0,
-  }),
+  init: () => ({ rendered: false, told: null }),
   update: {
     PresentationChanged: ($) => {
       const reports = $.reads.presentation;
@@ -1379,34 +1167,19 @@ const SeatRoot = Html.component({
       const next = $.evolve({
         rendered:
           !failureIn(reports) &&
+          !$.reads.external.waitingData &&
           ($.model.rendered || canRenderNow($.reads.external, reports)),
         told: failure && (tell ?? $.model.told),
       });
-      return tell ? next.run(ReportFailure.make({ reason: tell.reason })) : next;
-    },
-    ExternalChanged: ($, { waitingData }) => {
-      const reports = $.reads.presentation;
-      const rendered =
-        !waitingData &&
-        !failureIn(reports) &&
-        ($.model.rendered || canRenderNow($.reads.external, reports));
-      return $.evolve({ rendered, softFailure: null });
-    },
-    SoftFailed: ($, { message, source }) =>
-      $.evolve({ softFailure: () => ({ message, source, ext: $.reads.external }) }),
-    // A task's failure fails the widget only while the seat still holds the reading
-    // the task began on.
-    TaskFailed: ($, { reason, began }) =>
-      began === $.reads.external
-        ? $.evolve({
-            softFailure: () => ({
-              message: failureMessage($.props.node.tag, reason),
-              source: "",
-              ext: began,
+      return tell
+        ? next.run(
+            ReportFailure.make({
+              reason: tell.reason,
+              replaced: failureIn(reports) !== undefined,
             }),
-          })
-        : $,
-    Replay: ($) => $.evolve({ replay: (n) => n + 1 }),
+          )
+        : next;
+    },
   },
   view: (h, model) => {
     const { node, overrides, drawing } = h.props;
@@ -1422,11 +1195,11 @@ const SeatRoot = Html.component({
         : drawn && !ext.waitingData
           ? "settled"
           : "loading";
-    const softFailure =
-      activeSoftFailure(model, ext) ??
-      (hostError !== null
-        ? { message: failureMessage(node.tag, hostError), source: "" }
-        : null);
+    // Data no comment can name one item of fails the widget beside its drawing too, and
+    // the owner that read the data tells the page (`dataRefusalAtom`).
+    const beside =
+      failureBeside(reports, hostError) ??
+      (ext.dataRefused === null ? null : { reason: ext.dataRefused });
     const status = seatStatus(model, ext, reports, hostError);
     // While the loading view stands, nothing in it takes focus or typing, which the
     // draw would replace. A failure view shown in its place stays readable and usable,
@@ -1455,7 +1228,7 @@ const SeatRoot = Html.component({
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),
     };
-    const externalAtom = seatExternalAtom({ node, drawing, replay: model.replay });
+    const externalAtom = seatExternalAtom({ node, drawing });
     const attrs = mergeSourceAttrs(node, {
       ...host.attrs,
       ...overrides?.attrs,
@@ -1466,12 +1239,7 @@ const SeatRoot = Html.component({
       const authoredStyle = attrs.style?.trim();
       attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
     }
-    const mount = SeatHostMount({
-      ext,
-      externalAtom,
-      status,
-      hasSoftFailure: softFailure !== null,
-    });
+    const mount = SeatHostMount({ ext, externalAtom, status });
     const inner = SeatInner(h, {
       key: "inner",
       props: {
@@ -1491,9 +1259,7 @@ const SeatRoot = Html.component({
             .attr("data-lf-gen", "1")
             .children(ext.quietWords)
         : null;
-    const softFailureBox = softFailure
-      ? renderFailureBox(h, softFailure).key("failure")
-      : null;
+    const besideBox = beside && renderFailureBox(h, node.tag, beside).key("failure");
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.
@@ -1507,9 +1273,8 @@ const SeatRoot = Html.component({
         return (region === undefined ? host : regions.region(host, region))
           .prop("lfSourceNode", node)
           .prop("lfWidgetHost", true)
-          .prop("lfReading", ext)
           .onMount(mount)
-          .children(quiet, inner, softFailureBox);
+          .children(quiet, inner, besideBox);
       },
     });
   },
@@ -1563,88 +1328,3 @@ export const seatLayer = Layer.merge(
   SeatFeature.toLayer(Seat),
   Layer.succeed(SeatFlush, createSeatFocusHook),
 ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
-
-// Document-level adapter for the Web Components `pending-task` protocol: routes events
-// bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`
-// readiness gate, and holds an element-scoped region for undeclared custom elements,
-// non-module widgets, and `lf-sample` frames outside a Seat.
-type UnseatedTaskState = {
-  readonly holds: HoldMap;
-  handle: ReturnType<typeof attachApplicationPresentation> | null;
-  readonly regionName: string;
-};
-const unseatedTasks = new WeakMap<Element, UnseatedTaskState>();
-let unseatedRegions = 0;
-
-function handlePendingTask(event: PendingTaskEvent) {
-  const path = event.composedPath();
-  for (const node of path) {
-    if (!(node instanceof Element) || !isWidgetHost(node)) continue;
-    // A task begins on the reading the seat's last commit drew on `<tag>`, which the
-    // args its Mount last heard may not carry yet: a widget's own Mount starts a task
-    // in the commit that draws a new reading.
-    const began = node.lfReading as DerivedExternal;
-    const seat = liveSeats.get(node);
-    if (seat) return seat.holdPendingTask(event.complete, began);
-    let early = earlyPendingTasks.get(node);
-    if (!early) earlyPendingTasks.set(node, (early = new Map()));
-    early.set(event.complete, began);
-    return;
-  }
-  const owner =
-    path.find(
-      (node): node is Element =>
-        node instanceof Element &&
-        Boolean(widgetDescriptorFor({ id: node.id, tag: node.localName })),
-    ) ?? (path[0] instanceof Element ? path[0] : null);
-  if (!owner) return;
-  let entry = unseatedTasks.get(owner);
-  if (!entry) {
-    const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
-    const regionName =
-      descriptor && !owner.matches("[data-lf-exhibit] *")
-        ? widgetRegion(
-            descriptor.id,
-            owner.closest(MESSAGE_BODY) ? String(++unseatedRegions) : null,
-          )
-        : `element:${owner.localName}:drawing:${++unseatedRegions}`;
-    entry = { holds: new Map(), handle: null, regionName };
-    unseatedTasks.set(owner, entry);
-    const current = entry;
-    watchOwner(owner, {
-      connect() {
-        for (const [promise, release] of current.holds)
-          if (!release) current.holds.set(promise, holdRendering());
-        if (current.holds.size && !current.handle) {
-          current.handle = attachApplicationPresentation(current.regionName);
-          current.handle
-            .present((reason) => showFailure(owner, reason))
-            .resolve(Promise.all(current.holds.keys()));
-        }
-      },
-      disconnect() {
-        current.handle?.disconnect();
-        current.handle = null;
-        for (const [promise, release] of current.holds) {
-          release?.("cancel");
-          current.holds.set(promise, null);
-        }
-      },
-    });
-  }
-  if (entry.holds.has(event.complete)) return;
-  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
-  const done = () => {
-    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
-    entry.holds.delete(event.complete);
-  };
-  event.complete.then(done, done);
-  if (owner.isConnected) {
-    entry.handle ??= attachApplicationPresentation(entry.regionName);
-    entry.handle
-      .present((reason) => showFailure(owner, reason))
-      .resolve(Promise.all(entry.holds.keys()));
-  }
-}
-
-document.addEventListener(PENDING_TASK, handlePendingTask);

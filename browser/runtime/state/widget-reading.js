@@ -2,10 +2,13 @@
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
    that `state` as the application's current reading holds it (`widgetStateWith`), or a
    root not yet published (`widgetStateIn`), which the class's statics read beside the
-   answer they word or judge. */
+   answer they word or judge; and what its decision in force takes off the page
+   (`settlementOf`). */
 
 
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
+import { decisionFor } from "./registry.js";
+
 
 
 
@@ -96,6 +99,21 @@ export const widgetStateWith = (get          , id        )              => {
   if (!selection)
     selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
   return widgetState(get(selection.atom));
+};
+
+/** What a deciding widget's decision in force did: its `outcome`, and the tags of the
+ *  widget's children that left the page under it (`retires`). Null where the widget
+ *  decides nothing or no decision stands. */
+export const settlementOf = (
+  get          ,
+  { tag, attrs }               ,
+)                                                                           => {
+  const decision = decisionFor(tag);
+  if (!decision || !attrs.id) return null;
+  const outcome = widgetStateWith(get, attrs.id)[decision.verb]?.detail?.outcome;
+  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
+    ? { outcome, retires: decision.retires[outcome]  }
+    : null;
 };
 
 // The same `state` as `root` holds it, read once: a root a gesture's transition is

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Contribute, Navigate } from "/runtime/effect-widget.js";
+import { Contribute, Navigate, ShowFailure } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ReadingsMount,
@@ -39,6 +39,7 @@ const props = {
 const rest = {
   drawn: undefined,
   settled: undefined,
+  failed: null,
   all: false,
   overflows: false,
   previewBlock: null,
@@ -140,4 +141,18 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
     s.expectMount(readings(configReading, configReading));
     named(config, "4");
+    // A drawing that fails shows why, unless its file has given way to another.
+    const failures = () =>
+      Scene.children(s.view, ShowFailure).map(({ props }) => props);
+    const reason = new Error("a row broke");
+    s.mounted(
+      ReadingsMount,
+      TextDocumentMessage.Failed({ value: readmeReading, reason }),
+    );
+    assert.deepEqual(failures(), []);
+    s.mounted(
+      ReadingsMount,
+      TextDocumentMessage.Failed({ value: configReading, reason }),
+    );
+    assert.deepEqual(failures(), [{ reason, source: config.text }]);
   }).pipe(Effect.scoped, Effect.runSync));

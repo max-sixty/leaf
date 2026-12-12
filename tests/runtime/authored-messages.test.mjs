@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
+import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
-  mountOutputProducer,
+  outputProducer,
   readWidgetOutput,
   sourceNodeById,
 } from "/runtime/state/widget-output.js";
@@ -152,8 +153,20 @@ test("a message's words part its blocks, as the page reading does", async () => 
 test("distinct drawings of a message producer own independent outputs without clobbering each other", () => {
   const firstScope = { kind: "message", thread: "t1", message: "m1", drawing: "1" };
   const secondScope = { kind: "message", thread: "t1", message: "m1", drawing: "2" };
-  const first = mountOutputProducer(firstScope, "shared-producer", "lf-producer");
-  const second = mountOutputProducer(secondScope, "shared-producer", "lf-producer");
+  const produce = (/** @type {any} */ scope) => {
+    const standing = Scope.makeUnsafe();
+    const publish = Effect.runSync(
+      outputProducer({ id: "shared-producer", tag: "lf-producer", scope }).pipe(
+        Scope.provide(standing),
+      ),
+    );
+    return {
+      publish,
+      release: () => Effect.runSync(Scope.close(standing, Exit.void)),
+    };
+  };
+  const first = produce(firstScope);
+  const second = produce(secondScope);
   first.publish({ rows: [1, 2] });
   second.publish({ rows: [1, 2, 3] });
   assert.deepEqual(readWidgetOutput(readAtom, firstScope, "shared-producer")?.outputs, {

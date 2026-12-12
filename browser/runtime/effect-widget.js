@@ -1,7 +1,7 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
-   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`, `PageSearch`, and Leaf
-   Command services). Leaf's `Seat`
+   `HoldPresentation`, `ShowFailure`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
 
@@ -42,6 +42,7 @@ import { registerContribution } from "./features/contributions.js";
 import {
   HostMarks,
   HostReport,
+  ShownFailure,
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
@@ -542,6 +543,28 @@ export const HoldPresentation = Component.define({
   },
 }).logic({
   init: () => ++nextHold,
+  update: {},
+});
+
+/** Place in a widget's `view` for as long as the widget can't draw what it was given.
+ *  Leaf shows `reason` in an error box after what the view draws, with `source`, the text
+ *  it failed on, beneath it, marks the widget failed, and tells the agent once for as long
+ *  as the failure stands. The view decides how long that is, so work that began on an
+ *  earlier value than the view now draws has no failure to show. */
+export const ShowFailure = Component.define({
+  name: "ShowFailure",
+  props: ShownFailure,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      optional: true,
+      report: (_model, props) => ({ shows: props }),
+    },
+  },
+}).logic({
+  init: () => null,
   update: {},
 });
 

@@ -1,0 +1,94 @@
+/* Compiled from presentation-claims.ts by build/typescript.mjs; edit that file. */ /* What one owner owes the page's presentation: claims on a region of it
+   (base/presentation.ts), which live in the owner's scope.
+
+   A claim holds the owner's region, the page's rendering (base/rendering.ts) or the
+   page's arrival (readings/presentation.ts) while the work it stands for runs. A widget's
+   seat holds its own (`SeatHost`, widget-seat.ts), and the page holds the dressing of
+   code drawn outside every seat (`pageDressingLayer`). Each claim ends with its work or
+   with the scope the work runs in, so nothing reads whether the owner's elements stand
+   in the document.
+
+   Ending a claim on the rendering says whether its work landed (`settle`) or was given up
+   (`cancel`), which the tests' watch over moving boxes reads. Work that runs as an Effect
+   says so by its exit. A claim a Subscription holds (`issued`) ends without one: the seat
+   stops issuing it because its work landed, or the seat itself goes. Effect UI closes a
+   component's Subscriptions before the Layer above it, in one task, so such a claim ends
+   a microtask later, by when the owner's scope has closed if the seat is going. */
+import { Effect, Exit, Layer } from "/vendor/effect-ui.js";
+
+import { holdRendering } from "../base/rendering.js";
+import { FinishDrawing } from "../readings/code-dressing.js";
+import { deferredArrival } from "../readings/presentation.js";
+import { attachApplicationPresentation } from "../state/semantic-state.js";
+
+/** What one piece of work holds while it runs. */
+
+
+
+
+
+
+
+/** Claims on region `name`, which stands from now until the scope closes, unfinished
+ *  until a claim on it ends and while any is held. */
+export const presentationClaims = (name        ) =>
+  Effect.gen(function* () {
+    let standing = true;
+    const region = yield* Effect.acquireRelease(
+      Effect.sync(() => attachApplicationPresentation(name)),
+      (region) =>
+        Effect.sync(() => {
+          standing = false;
+          region.disconnect();
+        }),
+    );
+    let held = 0;
+    let ticket                            = null;
+    /** Holds `claim` until the returned end. */
+    const hold = (claim       )           => {
+      const rendered = claim.rendering ? holdRendering() : null;
+      const arriving = claim.arrival ? Promise.withResolvers      () : null;
+      if (arriving) deferredArrival(arriving.promise);
+      if (claim.region && held++ === 0) ticket = region.present();
+      return (phase) => {
+        rendered?.(phase);
+        arriving?.resolve();
+        if (claim.region && --held === 0) ticket?.resolve();
+      };
+    };
+    return {
+      hold,
+      /** Runs `work` under `claim`. */
+      during:          (claim       , work                        ) =>
+        Effect.acquireUseRelease(
+          Effect.sync(() => hold(claim)),
+          () => work,
+          (end, exit) =>
+            Effect.sync(() => end(Exit.hasInterrupts(exit) ? "cancel" : "settle")),
+        ),
+      /** Holds `claim` until the caller's scope closes, as a Subscription's does once the
+       *  component stops issuing it. */
+      issued: (claim       ) =>
+        Effect.asVoid(
+          Effect.acquireRelease(
+            Effect.sync(() => hold(claim)),
+            (end) =>
+              Effect.sync(() =>
+                queueMicrotask(() => end(standing ? "settle" : "cancel")),
+              ),
+          ),
+        ),
+    };
+  });
+
+
+
+/** Holds the page's presentation for the dressing of code drawn outside every seat, as a
+ *  paragraph's formula or a message's code block (`FinishDrawing`). */
+export const pageDressingLayer                             = Layer.effect(
+  FinishDrawing,
+  Effect.map(presentationClaims("page:dressing"), ({ hold, during }) => {
+    hold({ region: true })("settle");
+    return (work) => during({ region: true, rendering: true }, work);
+  }),
+);

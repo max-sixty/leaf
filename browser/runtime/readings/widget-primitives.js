@@ -58,16 +58,26 @@ export const FailureRef = Schema.Struct({
 });
 
 
+/** A failure the widget's own view shows (`ShowFailure`, effect-widget.ts): what went
+ *  wrong, and the text it went wrong on, where that helps the reader. */
+export const ShownFailure = Schema.Struct({
+  reason: Schema.Defect({ includeStack: true }),
+  source: Schema.optional(Schema.String),
+});
+
+
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,
- *  the `failed` failure while the failure view stands there, `"arrived"` and each
- *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
- *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
- *  one producer's landing is never credited to the input that began another's. */
+ *  the `failed` failure while the failure view stands there, each failure the widget
+ *  `shows` beside what it draws, `"arrived"` and each `"presented"` hold of a
+ *  `HoldPresentation`. A `"presented"` hold carries the id of the `HoldPresentation` that
+ *  reports it, so the seat gives each its own rendering hold and one producer's landing
+ *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
+  Schema.Struct({ shows: ShownFailure }),
 ]);
 
 
@@ -83,6 +93,13 @@ export const failureIn = (reports                               ) =>
     (report)                                         =>
       typeof report === "object" && "failed" in report,
   )?.failed;
+
+/** The failure the widget shows beside what it draws, the first where it shows several. */
+export const shownIn = (reports                               ) =>
+  reports.find(
+    (report)                                             =>
+      typeof report === "object" && "shows" in report,
+  )?.shows;
 
 /** Share provider mounted by `Seat` collecting what its widget's subtree reports
  *  (`PresentationReport`). */

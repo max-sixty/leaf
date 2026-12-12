@@ -313,8 +313,6 @@ NAMED = (
     # Widget-to-Leaf channels, the frame pass and the runtime's DOM builders.
     ("effect-widget.ts", "declare HoldReading.rememberedBy"),
     ("readings/passages.ts", "elementById"),
-    ("lib/failure.ts", "failSoft placesFailure"),
-    ("host/widget-seat.ts", "SeatHostMount.publishOutputs"),
     ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
     ("lib/controls.ts", "offer offerAction"),

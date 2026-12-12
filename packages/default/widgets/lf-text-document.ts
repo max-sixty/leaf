@@ -104,6 +104,7 @@ import {
   defineWidget,
   drawSource,
   HoldPresentation,
+  ShowFailure,
   Navigate,
   ReadingRegions,
   viewsOf,
@@ -124,7 +125,6 @@ import {
   readAtom,
 } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { failSoft } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
   pressAttributes,
@@ -1011,6 +1011,8 @@ type TabKey = typeof TabKey.Type;
 export const TextDocumentMessage = UiSchema.TaggedEnum({
   Drew: { value: Value },
   Settled: { value: Value },
+  // Drawing `value` threw `reason`.
+  Failed: { value: Value, reason: Schema.Defect() },
   PressedMore: {},
   HeldSource: { block: Schema.String },
   Overflowed: { overflows: Schema.Boolean },
@@ -1503,7 +1505,9 @@ class Readings {
         try {
           this.#waiting.write();
         } catch (error) {
-          failSoft(this.host, error, textOf(drawn?.value ?? null));
+          this.send(
+            TextDocumentMessage.Failed({ value: this.#waiting.value, reason: error }),
+          );
         }
       this.followFrame(drawn);
       if (!first) this.settle(drawn);
@@ -1614,7 +1618,7 @@ class Readings {
       await dressed;
     } catch (error) {
       if (rendering !== this.rendering) return;
-      failSoft(host, error, source);
+      this.send(TextDocumentMessage.Failed({ value: shown, reason: error }));
     } finally {
       if (rendering === this.rendering)
         this.send(TextDocumentMessage.Settled({ value: shown }));
@@ -1886,6 +1890,7 @@ export const TextDocument = Html.component({
   model: Schema.Struct({
     drawn: Drawn,
     settled: Drawn,
+    failed: Schema.NullOr(Schema.Struct({ value: Value, reason: Schema.Defect() })),
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
@@ -1897,6 +1902,7 @@ export const TextDocument = Html.component({
   init: () => ({
     drawn: undefined,
     settled: undefined,
+    failed: null,
     all: false,
     overflows: false,
     previewBlock: null,
@@ -1907,6 +1913,7 @@ export const TextDocument = Html.component({
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     Settled: ($, { value }) =>
       value === $.model.settled ? $ : $.evolve({ settled: value }),
+    Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
@@ -1938,7 +1945,7 @@ export const TextDocument = Html.component({
   // value to draw next goes to the readings.
   view: (
     h,
-    { drawn, settled, all, overflows, previewBlock, activeTab, focusedTab },
+    { drawn, settled, failed, all, overflows, previewBlock, activeTab, focusedTab },
   ) => {
     const id = h.props.id ?? "";
     const attrs = h.props.attrs ?? {};
@@ -2120,6 +2127,11 @@ export const TextDocument = Html.component({
       );
     return contents(h, [
       settled !== value && HoldPresentation(h, {}),
+      // A drawing that failed shows why until there is another value to draw.
+      failed?.value === value &&
+        ShowFailure(h, {
+          props: { reason: failed.reason, source: textOf(value.value) },
+        }),
       figure,
       ...(drawn === undefined && h.props.children?.length
         ? drawSource(h, h.props.children)

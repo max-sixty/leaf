@@ -75,9 +75,11 @@
    takes the changes the reader holds first, so one in the task that drew the data
    finds it as it now stands, as travel to a datum a widget has just revealed does.
    Each such change asks for the page to be presented again once it has presented,
-   batched until the next microtask, and a draw whose items can't each anchor a comment
-   to one datum, as placement groups them (`dataRefusal`), fails its widget softly, once
-   for each reason. The application constructs this owner with its semantic
+   batched until the next microtask. A draw whose items can't each anchor a comment to
+   one datum, as placement groups them (`dataRefusal`), fails its widget softly for as
+   long as its data stands that way: the widget's seat reads why (`dataRefusalAtom`) and
+   shows it beside the drawing, and the agent is told once for each reason. The
+   application constructs this owner with its semantic
    invalidation command; the renderer never imports application coordination to
    discover how a changed datum is presented.
 
@@ -92,14 +94,24 @@
    comparison, can make that wait longer than the documents' draws. The user chose that
    wait over presenting each draw. */
 
+import { Atom } from "/vendor/effect-ui.js";
 import type { DataOrigin } from "../../../types/domain.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { closedOver } from "../../lib/shadow-tree.js";
-import { failSoft } from "../../lib/failure.js";
+import { reportFailure } from "../../lib/failure.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
 import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
 import { hearPageWords } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
+import type { SourceElement } from "../../state/page-source.js";
 import { registry } from "../../state/registry.js";
+
+/** Why no comment can name one item of the data the widget drawn from `source` shows
+ *  (`dataRefusal`), or null where each item can be named. Drawings of one message share
+ *  the widget's source and its data, so they share the answer. */
+export const dataRefusalAtom = Atom.family((_source: SourceElement) =>
+  Atom.make<string | null>(null),
+);
 
 /** The attributes that make an element a widget draws an item of its data: `key`, the
  *  item's key; `origin`, where the value it shows came from, as the input's reading
@@ -151,8 +163,6 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
   const changedRoots = new Set<Element>();
   // Whether a presentation waits for the page's arrivals (the header's last paragraph).
   let closedPaintOwed = false;
-  // The reason each widget's data was last refused for, which it is told once.
-  const refused = new WeakMap<Element, string>();
   function present(root: Element) {
     changedRoots.add(root);
     if (dataPaintQueued) return;
@@ -164,10 +174,12 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
       for (const changed of roots) {
         if (!changed.isConnected) continue;
         const reason = dataRefusal(changed);
-        if (reason !== null && reason !== refused.get(changed))
-          failSoft(changed, new Error(reason));
-        if (reason === null) refused.delete(changed);
-        else refused.set(changed, reason);
+        const before = documentRuntime.registry.modify(
+          dataRefusalAtom(changed.lfSourceNode as SourceElement),
+          (before) => [before, reason],
+        );
+        if (reason !== null && reason !== before)
+          reportFailure(changed, new Error(reason));
       }
       // The page's first presentation reads every widget's data as it then stands.
       if (!pagePresented()) return;

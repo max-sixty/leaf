@@ -196,6 +196,10 @@ const Model = Schema.Struct({
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
   interactive: Schema.Boolean,
+  // The answer to the last trip to a line here (`WidgetReveal`).
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
@@ -417,8 +421,7 @@ export const Code = Html.component({
       provider: WidgetReveal,
       optional: true,
       onChange: (trip) => (trip ? Message.Asked(trip) : undefined),
-      // Each trip is answered as it arrives (`Asked`).
-      report: () => null,
+      report: (model) => model.shown,
     },
   },
 }).make({
@@ -427,11 +430,11 @@ export const Code = Html.component({
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
     interactive: true,
+    shown: null,
   }),
   update: {
-    // Every line stands drawn, so the answer is whether the key names one.
     Asked: ($, { id, key }) =>
-      $.send(WidgetReveal, { _tag: "Answered", id, at: addressed($.props, key) }),
+      $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),

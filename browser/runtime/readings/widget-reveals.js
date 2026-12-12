@@ -13,10 +13,9 @@
    widget's seat, which stands at the key for as long as its scope does
    (`seatTripsLayer`), hosts one `WidgetReveal` that reads the member and shares the trip
    under way with the widget once the widget stands drawn. How a widget reads it and
-   answers is the package contract's (extending-leaf.md, "Verbs, `state`, obligations,
-   and bound data"): with what it draws now (`report`), or once with `Answered`. Each
-   member's own write takes every move, so one rule decides which trip a move ends and
-   settles its promise (`moved`).
+   answers, by what it reports, is the package contract's (extending-leaf.md, "Verbs,
+   `state`, obligations, and bound data"). Each member's own write takes every move, so
+   one rule decides which trip a move ends and settles its promise (`moved`).
 
    A trip ends at the widget's answer, at a newer trip to the widget, or as the widget
    fails or its seat closes; a widget whose code or data is still arriving hasn't
@@ -137,8 +136,6 @@ export const seatTripsLayer = ({ id, scope }                 ) =>
 const RevealMessage = UiSchema.TaggedEnum({
   // The trip under way, where the widget stands, or what it reports moved.
   Moved: {},
-  // The widget's answer to trip `id`: where it drew the place, or null where it has none.
-  Answered: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
 });
 
 /** Share provider each seat mounts around its widget, which tells the widget of the trip
@@ -155,7 +152,6 @@ export const WidgetReveal = Html.component({
   shares: {
     value: ({ props, reads }) => (props.phase === "settled" ? reads.trips.trip : null),
     schema: Schema.NullOr(Trip),
-    receives: ["Answered"],
     collects: {
       schema: Schema.NullOr(Answer),
       onChange: () => RevealMessage.Moved(),
@@ -181,8 +177,6 @@ export const WidgetReveal = Html.component({
         ? $.run(TripsFamily.set(widget, { end: trip.id, at: answer?.at }))
         : $.model;
     },
-    Answered: ($, { id, at }) =>
-      $.run(TripsFamily.set($.props.widget, { end: id, at })),
   },
   parts: () => ({}),
 });

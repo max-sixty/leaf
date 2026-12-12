@@ -102,6 +102,10 @@ const SortModel = Schema.Struct({
   playing: Schema.Boolean,
   autoplay: Schema.Boolean,
   width: Schema.Number,
+  // What the last trip Leaf made to a moment came to.
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 
 // The model holding `target`'s input and shuffle, stopped at its step.
@@ -273,8 +277,7 @@ export const SortFilm = Html.component({
       provider: WidgetReveal,
       optional: true,
       onChange: (trip) => (trip ? SortMessage.Travelled(trip) : undefined),
-      // Each trip is answered as it arrives (`Travelled`).
-      report: () => null,
+      report: (model) => model.shown,
     },
   },
 }).make({
@@ -284,9 +287,9 @@ export const SortFilm = Html.component({
     speed: 2,
     playing: false,
     autoplay: true,
+    shown: null,
   }),
-  update: ($, message) => {
-    const { model } = $;
+  update: ({ model }, message) => {
     switch (message._tag) {
       case "ToggledPlay":
         return model.playing ? stop(model) : play(model);
@@ -336,11 +339,8 @@ export const SortFilm = Html.component({
           : { ...model, autoplay: false };
       case "Travelled": {
         const target = moment(message.key);
-        return $.set(target ? reveal(model, target) : model).send(WidgetReveal, {
-          _tag: "Answered",
-          id: message.id,
-          at: target ? message.key : null,
-        });
+        const shown = { id: message.id, at: target ? message.key : null };
+        return { ...(target ? reveal(model, target) : model), shown };
       }
       case "RevealedMoment":
         return reveal(model, message);

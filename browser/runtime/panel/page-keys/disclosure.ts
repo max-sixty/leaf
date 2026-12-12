@@ -10,9 +10,9 @@
    surface names is a key that works, and the row's one word covers the keys it binds.
 
    `DISCLOSE` answers that for the control the user is on, and the page's one row over
-   every disclosure reads it (page.js), a widget's among them, so a widget declares no row
-   for its own. A disclosure in Leaf's chrome, such as one in a widget a Thread reply
-   holds, keeps the platform's pair alone.
+   every disclosure reads it (page.ts), a widget's among them, so a widget declares no row
+   for its own. A surface around it that answers the arrows itself, as the floating
+   panel's lists do, keeps them.
 
    One row covers both spellings (dom/keyboard/text-entry.ts, `DISCLOSURE`), because a
    user on a settled group cannot see which of the two they are on. A widget keeping the
@@ -22,13 +22,12 @@
 import { arrowsFor, PRESS } from "../../lib/keys.js";
 import type { KeyLocation } from "../../dom/keyboard/key-reading.js";
 
-/** The keys the disclosure the user is on answers. One in Leaf's chrome (`chrome`) keeps
- *  the platform's pair. */
-export const DISCLOSE = (
-  { expanded, rtl }: KeyLocation["control"],
-  chrome: boolean,
-): readonly string[] => {
-  if (expanded === null || chrome) return PRESS;
+/** The keys the disclosure the user is on answers. */
+export const DISCLOSE = ({
+  expanded,
+  rtl,
+}: KeyLocation["control"]): readonly string[] => {
+  if (expanded === null) return PRESS;
   const [back, ahead] = arrowsFor(rtl);
   return [...PRESS, expanded ? back : ahead];
 };

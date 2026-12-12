@@ -20,6 +20,7 @@ import {
   nativeKeyEvents,
 } from "/runtime/dom/keyboard/key-events.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -94,4 +95,13 @@ test("the first listener to take a key ends it", () => {
   const native = pressed("x");
   assert.equal(hearKey(native), true);
   assert.equal(native.defaultPrevented, false);
+});
+
+test("a command asked for with no key reaches its owner, each time it is asked", async () => {
+  const ran = await drawn(() => [row("page.fold", ["."], { touch: "Fold" })]);
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  assert.equal(ran(), "page.fold page.fold");
 });

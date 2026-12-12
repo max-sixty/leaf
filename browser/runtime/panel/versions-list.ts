@@ -48,6 +48,8 @@ export const VersionsListProps = Schema.Struct({
   rows: Schema.Array(VersionRow),
   // The version shown, as the menu's Versions row says it, for a page with none to list.
   token: Schema.String,
+  // Whether the live latest version is on offer from the version shown (`l`).
+  latest: Schema.Boolean,
 });
 export type VersionsListProps = typeof VersionsListProps.Type;
 
@@ -61,6 +63,8 @@ const Compare = { version: Schema.NullOr(Schema.Number) };
 export const VersionsListEvents = UiSchema.TaggedEnum({
   RequestedShow: Show,
   RequestedCompare: Compare,
+  // The live latest version, from an older one: what Open latest does.
+  RequestedLatest: {},
 });
 export type VersionsListEvents = (typeof VersionsListEvents)["Type"];
 

@@ -80,7 +80,10 @@
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { cycledRow, savedReadingSettled,           } from "../dom/keyboard/bindings.js";
-import { pageCommand } from "../dom/keyboard/register.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
@@ -106,7 +109,6 @@ import {
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
-import { Atom } from "/vendor/effect-ui.js";
 import {                readAtom } from "../base/state-atom.js";
 import {
   planAtom,
@@ -670,38 +672,43 @@ export function createQueueWalk({
     });
   }
 
-  pageCommand({
-    id: "queue.walk",
-    ready: savedReadingSettled,
-    touch: false,
-    keys: QUEUE_WALK_KEYS,
-    routes: [
-      // The whole page's list, which a tally's Next On Me, walking one region, is not.
-      {
-        id: "queue.next",
-        binding: "m",
-        title: "Next On Me",
-      },
-      {
-        id: "queue.previous",
-        binding: "Shift+m",
-        title: "Previous On Me",
-      },
-    ],
-    title: "On Me",
-    repeat: true,
-    travels: true,
-    // The same shape as the thread walk: it moves the user from item to item rather than
-    // down a level, so the current scope lets go of whichever one they end on. An item
-    // reached through the panel leaves the panel a level of its own on the way out,
-    // whether this walk opened it or the user already had it.
-    runKey: (binding) => {
+  // The whole page's list, which a tally's Next On Me, walking one region, is not. The
+  // same shape as the thread walk: it moves the user from item to item rather than down
+  // a level, so the current scope lets go of whichever one they end on. An item reached
+  // through the panel leaves the panel a level of its own on the way out, whether this
+  // walk opened it or the user already had it.
+  const QUEUE_WALK = [
+    { command: "queue.next", key: "m", title: "Next On Me", dir: 1 },
+    { command: "queue.previous", key: "Shift+m", title: "Previous On Me", dir: -1 },
+  ]         ;
+  declareKeys(
+    Atom.make((get)                      => {
+      const does = savedReadingSettled(get) ? "runs" : "pending";
+      return [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: QUEUE_WALK.map(({ command, key, title }) => ({
+            command,
+            title,
+            keys: [key],
+            does,
+            repeat: true,
+            travels: true,
+          })),
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      const dir = QUEUE_WALK.find(({ command }) => command === row.command)?.dir;
+      if (dir === undefined) return;
+      sayRan(row, binding);
       const reading = readAtom(queuesAtom);
-      return reading.on_user.length
-        ? walk(binding === "m" ? 1 : -1)
-        : getService(Notifications).notice(emptyOnList(reading.phase, "me"));
+      if (reading.on_user.length) void walk(dir);
+      else getService(Notifications).notice(emptyOnList(reading.phase, "me"));
     },
-  });
+  );
 
   // An On Me row arrives where the walk would, whichever list its obligation is on.
   const arriveAtItem = (item           ) => arriveAt(stopOf(item));

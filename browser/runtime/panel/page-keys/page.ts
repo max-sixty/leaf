@@ -1,195 +1,167 @@
-/* The page's own parts: what the user is on when it belongs to no feature,
-   the one press that lets go of it, and the foot of the Escape ladder.
+/* The page's own parts: what the user is on when it belongs to no feature, the browser's
+   presses the page names, and Escape's step at the page's place.
 
-   Everything else the page answers is declared by the owner that implements it and joins
-   the stack through `dom/keyboard/register.js`. This file keeps the document's own parts — a link, a
-   disclosure — and the presses that are nobody's capability: the browser's caret
-   browsing and its Back and Forward, letting go of whatever the user is on, and
-   backing out of the chrome onto the page.
+   Everything else the page answers is reported by the owner that implements it. This file
+   keeps the document's own parts — a link, a disclosure — and the presses that are
+   nobody's capability: the browser's caret browsing and its Back and Forward, and the one
+   step Escape takes at the page's place (dom/keyboard/key-reading.ts, `PLACES`), after
+   every surface, mode and selection standing beside it has had its turn.
 
-   Importing this module is what puts the page's parts in the register. The let-go is the
-   one declaration that reads other owners' state — the modes, the captured target, the
-   Page Map's rung — so `declareCurrentLocation` is the one export, and the boot entry calls it
-   once those owners stand. */
+   That step depends on where the user is, one at a time: letting go of a thread, an
+   obligation or a control of the page's, which waits for the page's own listeners
+   (`last`), since a popup of the page's may close on the same Escape and keep focus on its
+   trigger; back to the page from Leaf's chrome; and, in a live sample with nothing held,
+   back to the containing page. What is open nearer, a box, a mode, the panel, the
+   selection, a native layer, closes first by the order the keyboard reads every Escape
+   in, so this step reads none of them.
+
+   `declarePageKeys` reports them once the old register's declarations stand
+   (controller.ts): until the selection, margin options and the page's modes report at
+   places of their own, their Escape reaches the keyboard as the old register's row at the
+   page's place, which reads ahead of this one only while it is reported first. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { sampleNotice } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
-import { selectsPageWords } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { heldObligation } from "../../records/current-target.js";
-import { leavesBox } from "../../records/thread/landing.js";
-import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { MAC } from "../../lib/keys.js";
-import { nativePress, type Command } from "../../dom/keyboard/bindings.js";
+import { nativePress } from "../../dom/keyboard/bindings.js";
 import { DISCLOSE } from "./disclosure.js";
-import { nativeModes } from "../../dom/layer-stack.js";
-import { DISCLOSURE, LINK } from "../../dom/keyboard/text-entry.js";
+import { followsLink } from "../../dom/keyboard/text-entry.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
-import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
-
-// Where the user is , when what they are on is one of the page's own
-// parts rather than a widget's own declaration. A widget's control scope cannot cover
-// these: it works a span `offer` made pressable, where these arrive with platform keys
-// already bound. Enter follows an <a> while Space scrolls the page out from under it; both
-// work a disclosure. A generated `g` hint puts the user on a disclosure, and Tab can put
-// them on either. Until a scope existed the line went quiet at exactly the moment they
-// arrived, with the press that finishes the motion unnamed.
-//
-// The page's parts and not every one, which is the reading the target map takes as well:
-// the chrome's own links are All pages' and its resolved comments are the panel's,
-// and both of those declare what they answer themselves. Each scope stands only while
-// the user is on one of its parts, so the reference lists it only where its keys work.
-// One derivation and not a copy apiece: what a scope here asks is the same pair of
-// questions of a different selector, and the day the chrome rule changes is the day a
-// second copy of it is wrong.
-function currentLocationOn(
-  name: string,
-  title: string,
-  sel: string,
-  rows: readonly Command[],
-) {
-  const at = (get: AtomRead) => {
-    const el = focused(get);
-    return Boolean(el?.matches(sel)) && !inChrome(el);
-  };
-  pageScope(name, { title, root: (get) => focused(get), at, when: at, rows });
-}
-
-// A link's press is the browser's whole answer, so this row binds no `run`: it promises
-// nothing the browser does not already do, and what it adds is the promise being on
-// screen. Enter alone, Space under a link being the page's own scroll.
-currentLocationOn("link", "On a link", LINK, [
-  { id: "link.follow", keys: ["Enter"], title: "Follow", touch: false },
-]);
-
-// A disclosure, in either spelling the page has for one (disclosure.ts).
-currentLocationOn("disclosure", "On a disclosure", DISCLOSURE, [
-  {
-    id: "disclosure.toggle",
-    touch: false,
-    keys: (get) => DISCLOSE(get(keyLocation).control, inChrome(focused(get))),
-    // Read as the disclosure stands rather than named once for both branches: what the
-    // press does is whichever way it is set, and a word fixed at declaration could only
-    // ever say one of them.
-    title: (get) => (get(keyLocation).control.expanded ? "close" : "open"),
-    // Through the element's own click, so keyboard and pointer are one behaviour: a
-    // <summary>'s click is the toggle the browser was already making, and a widget's
-    // control runs the handler its own pointer press runs. Enter and Space are the
-    // runtime's here rather than the platform's, because a row owns its whole binding set
-    // and the dispatcher takes the key before the platform sees it. One toggle answers all
-    // three: the arrow bound is the one that changes this disclosure, so a press cannot
-    // mean anything else.
-    run: () => nativePress(focused(readAtom))?.(),
-  },
-]);
-
-pageCommand({
-  id: "browser.caret",
-  touch: false,
-  keys: ["F7"],
-  title: "Caret browsing",
-  description: "Select text with the keyboard caret to comment on it",
-});
+import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 
 // Every walk, Go-to and link that moves the page leaves a history entry where the user
-// stood (features/anchor-travel.js), so the browser's own Back is the way back to it. Leaf binds
-// no key of its own for that; this row names the browser's, which differ by platform.
+// stood (features/anchor-travel.js), so the browser's own Back is the way back to it. Leaf
+// binds no key of its own for that; these rows name the browser's, which differ by
+// platform.
 const [BACK, FORWARD] = MAC ? ["Mod+[", "Mod+]"] : ["Alt+ArrowLeft", "Alt+ArrowRight"];
-pageCommand({
-  id: "browser.history",
-  touch: false,
-  keys: [BACK, FORWARD],
-  title: "Back and Forward",
-  routes: [
-    {
-      id: "browser.history.back",
-      binding: BACK,
-      title: "Back",
-      description: "Return to the place the last walk, Go-to or link left",
-    },
-    { id: "browser.history.forward", binding: FORWARD, title: "Forward" },
-  ],
-});
+const BROWSER: readonly KeyRow[] = [
+  {
+    command: "browser.caret",
+    title: "Caret browsing",
+    description: "Select text with the keyboard caret to comment on it",
+    keys: ["F7"],
+    does: "browser",
+  },
+  {
+    command: "browser.history.back",
+    title: "Back",
+    description: "Return to the place the last walk, Go-to or link left",
+    keys: [BACK],
+    does: "browser",
+  },
+  {
+    command: "browser.history.forward",
+    title: "Forward",
+    keys: [FORWARD],
+    does: "browser",
+  },
+];
 
-// Current location is a destination on the page. Releasing it lands at its floor, the document.
-// A thread in the floating panel has no floor of its own: what stands open there, the
-// menu and then a view, is a step of this ladder (panel/floating-panel.js), so putting the
-// view away is the way out of a panel thread.
-//
-// Inner controls, reply boxes, and native layers answer first. Page-side state waits
-// while focus is in the panel. On the page, a selection or mode unwinds before the
-// destination does. Chrome controls belong to the surface's own Escape ladder.
-const holding = (get: AtomRead) => {
-  const active = focused(get, document);
-  return Boolean(active) && active !== document.body;
-};
-let currentLocationFloor: (get: AtomRead) => HTMLElement | null = () => null;
-export function declareCurrentLocation({
-  pageState,
-}: {
-  pageState: (get: AtomRead) => unknown;
-}) {
-  currentLocationFloor = (get) => {
-    if (!holding(get)) return null;
-    if (nativeModes(get).length) return null;
-    if (leavesBox(get)) return null;
-    if (claimsEsc(get, focused(get))) return null;
-    if (inChrome(focused(get, document))) return null;
-    const thread = heldThread(get);
-    if (selectsPageWords(get) || pageState(get)) return null;
-    return thread || heldObligation(get) || !inUi(focused(get)) ? document.body : null;
-  };
-  pageScope("current-location", {
-    title: "Current location",
-    reach: "when on a thread, question, or control",
-    root: (get) => focused(get),
-    escape: "inner",
-    at: holding,
-    rows: [
-      {
-        id: "navigation.release",
-        touch: false,
+// Escape's step at the page's place, from where the user is (the header).
+const LET_GO = "navigation.release";
+const BACK_TO_PAGE = "navigation.page";
+const SAMPLE_RETURN = "navigation.sample.return";
+const escapeAt = (get: AtomRead): KeyRow | null => {
+  const on = focused(get, document);
+  if (!on || on === document.body)
+    return document.documentElement.lfSample
+      ? {
+          command: SAMPLE_RETURN,
+          title: "return to containing page",
+          keys: ["Escape"],
+          does: "runs",
+        }
+      : null;
+  if (inChrome(on))
+    return {
+      command: BACK_TO_PAGE,
+      title: "back to the page",
+      keys: ["Escape"],
+      does: "runs",
+    };
+  const held = heldThread(get) || heldObligation(get) || !inUi(focused(get));
+  return held
+    ? { command: LET_GO, title: "let go", keys: ["Escape"], does: "runs", last: true }
+    : {
+        command: BACK_TO_PAGE,
+        title: "back to the page",
         keys: ["Escape"],
-        title: "let go",
-        // A popup of the page's may answer the same Escape from a listener on the
-        // document, and keeps focus on its trigger, so this waits for it.
-        waits: true,
-        when: (get) => Boolean(currentLocationFloor(get)),
-        run: release,
-      },
-    ],
-  });
-}
+        does: "runs",
+        last: true,
+      };
+};
 
-// The foot of Escape's ladder, the page's own. Above it stand the surfaces a user can
-// put on — a captured target, the floating panel's views, a page mode — each
-// contributed by its owner, so the ladder is read off `RUNG_LADDER` rather than written
-// out anywhere. This step leaves the chrome, after every surface has had its turn, and
-// stands down while the let-go above answers, so the reference names one press rather
-// than two spellings of it. It stands down under a native mode too (`nativeModes`): a
-// popover or a modal is the browser's own mode, its own scope is the way out of it, and the page
-// beneath is not somewhere a press can reach from inside it.
-// dom/keyboard/AGENTS.md's "Escape" holds the rest.
-pageRung("page", (get) => {
-  if (nativeModes(get).length) return null;
-  if (holding(get))
-    return currentLocationFloor(get)
-      ? null
-      : {
-          title: "back to the page",
-          out: letGo,
-          // From a control in the page, as the let-go above; the chrome is Leaf's own.
-          waits: !inChrome(focused(get, document)),
-        };
-  // A sample has one more containing page. Its own controls and current location unwind
-  // first; the frame's owner takes the focus back, not another keyboard listener
-  // competing with this register.
-  return document.documentElement.lfSample
-    ? {
-        title: "return to containing page",
-        out: () => sampleNotice({ type: "return" }),
+// The page's parts the user may be on, each a scope of its own while they are: a link,
+// whose press is the browser's whole answer, so its row binds nothing Leaf runs and adds
+// only the promise being on screen; and a disclosure, in either spelling the page has for
+// one (disclosure.ts), whose arrow Leaf answers through the element's own click, so
+// keyboard and pointer are one behaviour, while Enter and Space stay its own.
+const onPart = (get: AtomRead): readonly KeyScope[] => {
+  const { control } = get(keyLocation);
+  if (followsLink(control))
+    return [
+      {
+        scope: "page",
+        stands: "page",
+        title: "On a link",
+        rows: [
+          { command: "link.follow", title: "Follow", keys: ["Enter"], does: "browser" },
+        ],
+      },
+    ];
+  if (control.expanded === null) return [];
+  return [
+    {
+      scope: "page",
+      stands: "page",
+      title: "On a disclosure",
+      rows: [
+        {
+          command: "disclosure.toggle",
+          title: control.expanded ? "close" : "open",
+          keys: DISCLOSE(control),
+          does: "runs",
+        },
+      ],
+    },
+  ];
+};
+
+/** Report the page's own keys. */
+export function declarePageKeys() {
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      const escape = escapeAt(get);
+      return [
+        ...onPart(get),
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [...BROWSER, ...(escape ? [escape] : [])],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      switch (row.command) {
+        case LET_GO:
+          return release();
+        case BACK_TO_PAGE:
+          return letGo();
+        case SAMPLE_RETURN:
+          return sampleNotice({ type: "return" });
+        case "disclosure.toggle":
+          // The disclosure the location reported, which holds focus until the press.
+          return nativePress(focused(readAtom))?.();
       }
-    : null;
-});
+    },
+  );
+}

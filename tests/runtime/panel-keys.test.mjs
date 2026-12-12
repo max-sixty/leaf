@@ -1,19 +1,49 @@
-/* The floating panel's own keys follow what its view drew through `get`: as a draw
-   commits, the scopes its view stands read the facts that draw gave them, whether the
-   open view lists a stop and which match its search names, so no key waits for a paint
-   of the keys to read the panel again. */
+/* The floating panel's own keys come from what its view draws and where the user is in
+   it, through the keyboard the document's root hosts: the scopes its view reports read
+   the facts each draw gives them, whether the open view lists a row, which match its
+   search names and the row the user stands on, so no key reads the panel again as it
+   goes down. */
 import assert from "node:assert/strict";
-import test from "node:test";
-import { Atom } from "/vendor/effect-ui.js";
+import { after, test } from "node:test";
+import {
+  BrowserHost,
+  Component,
+  Effect,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { word } from "/runtime/dom/keyboard/bindings.js";
-import { reflectFirstScopes, reflectKeys } from "/runtime/dom/keyboard/scopes.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { createVersionsCommands } from "/runtime/panel/panel-keyboard-controller.js";
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The keyboard the document's root hosts, which the panel's own root reports to.
+const Root = Html.component({
+  name: "Root",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
+});
+{
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  after(() => Effect.runPromise(Fiber.interrupt(root)));
+}
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -83,18 +113,20 @@ const menu = (keys, query = "", searching = true) =>
     },
   });
 
-// The panel's view drawn into a host on the page, and what a key pass reads of it.
+// The panel's view drawn into a host on the page, what it emits, and the keys an
+// element of it names as running there now.
 async function panel(props) {
   const host = document.createElement("div");
   document.body.append(host);
   const state = createStateAtom(props);
-  const root = mountChrome(FloatingPanelView, host, state.atom);
+  const emitted = /** @type {any[]} */ ([]);
+  const root = mountChrome(FloatingPanelView, host, state.atom, {
+    onEmit: (event) => emitted.push(event),
+  });
   await settled();
-  reflectFirstScopes();
-  reflectKeys();
-  // The keys an element of the view says it takes, `<leaf-floating-panel>` where `selector` is
-  // null.
-  const keysOf = (selector) =>
+  // The keys an element of the view says it takes, `<leaf-floating-panel>` where
+  // `selector` is null.
+  const keysOf = (/** @type {string | null} */ selector) =>
     (
       host
         .querySelector(selector ?? "leaf-floating-panel")
@@ -105,12 +137,18 @@ async function panel(props) {
   return {
     host,
     keysOf,
-    // Draw `next` and let its Mounts hear it, then read the keys with no paint of them.
+    emitted,
+    /** Draw `next` and let the keyboard read it. */
     async draw(next) {
       state.set(next);
       await root.committed();
       await settled();
-      reflectKeys();
+    },
+    /** Put the user on `selector` and let the keyboard read where they are. */
+    async focus(selector) {
+      /** @type {HTMLElement} */ (host.querySelector(selector)).focus();
+      await settled();
+      await settled();
     },
     close() {
       root.close();
@@ -119,14 +157,18 @@ async function panel(props) {
     },
   };
 }
+/** @param {string} key */
+const press = async (key) => {
+  hearKey(new KeyboardEvent("keydown", { key, cancelable: true }));
+  await settled();
+  await settled();
+};
 
 test("the menu's search offers its keys as its matches are drawn", async () => {
   const view = await panel(menu(["versions"]));
   try {
     const search = () => view.keysOf("input.lf-fp-search");
-    view.host.querySelector("input.lf-fp-search").focus();
-    await settled();
-    reflectKeys();
+    await view.focus("input.lf-fp-search");
     assert.ok(search().includes("ArrowDown") && search().includes("ArrowUp"));
     assert.ok(
       search().includes("ArrowLeft") && search().includes("ArrowRight"),
@@ -156,8 +198,7 @@ test("the panel's walk is live on a list's view once the view draws a row", asyn
   const view = await panel(menu([], "", false));
   try {
     const walks = () => view.keysOf(null).includes("ArrowDown");
-    view.host.querySelector(".lf-fp-view").focus();
-    reflectKeys();
+    await view.focus(".lf-fp-view");
     assert.equal(walks(), false, "an empty list has no row to walk to");
     await view.draw(menu(["versions"], "", false));
     assert.equal(document.activeElement, view.host.querySelector(".lf-fp-view"));
@@ -167,72 +208,55 @@ test("the panel's walk is live on a list's view once the view draws a row", asyn
   }
 });
 
-test("Escape's let-go stands down while the page's words are selected", async () => {
-  const { declareCurrentLocation } = await import("/runtime/panel/page-keys/page.js");
-  const { escapeInvocation } = await import("/runtime/dom/keyboard/dispatch.js");
-  declareCurrentLocation({ pageState: () => false });
-  const words = document.createElement("p");
-  words.textContent = "Words on the page";
-  const button = document.createElement("button");
-  document.body.append(words, button);
-  const reading = Atom.make((get) => escapeInvocation(get)?.row.id ?? null);
-  const stop = documentRuntime.registry.mount(reading);
-  const now = () => documentRuntime.registry.get(reading);
-  try {
-    button.focus();
-    reflectKeys();
-    assert.equal(now(), "navigation.release");
-    getSelection()?.selectAllChildren(words);
-    await settled();
-    reflectKeys();
-    assert.notEqual(now(), "navigation.release");
-    getSelection()?.removeAllRanges();
-    await settled();
-    reflectKeys();
-    assert.equal(now(), "navigation.release");
-  } finally {
-    stop();
-    words.remove();
-    button.remove();
-  }
-});
-
-test("Versions' `v` presses the Compare the user stands on, else the one Versions opened at as drawn", () => {
-  const view = document.createElement("div");
-  view.className = "lf-fp-view";
-  document.body.append(view);
-  // A version row as Versions draws it, with its Compare.
-  const version = (at) => {
-    const row = document.createElement("div");
-    row.className = "lf-fp-version";
-    if (at) row.dataset.lfAt = "";
-    const item = document.createElement("button");
-    const compare = document.createElement("button");
-    compare.className = "lf-fp-compare";
-    row.append(item, compare);
-    return { row, item, compare };
-  };
-  const { keys, noteDrawn } = createVersionsCommands({
-    shownView: () => view,
-    versionsShown: () => true,
-    putAwayThen: (run) => run(),
-    showVersion: () => {},
+// Versions standing open over three versions, the second the one it opens at.
+const versions = () =>
+  baseProps({
+    stage: {
+      openingKey: "versions",
+      route: "versions",
+      threadId: null,
+      rises: false,
+      body: {
+        kind: "versions",
+        props: {
+          failed: null,
+          token: "v3",
+          latest: true,
+          rows: [1, 2, 3].map((version) => ({
+            key: `v${version}`,
+            version,
+            active: version === 3,
+            name: `v${version}`,
+            note: null,
+            current: version === 3,
+            at: version === 2,
+            comparable: version < 3,
+            comparing: false,
+          })),
+        },
+      },
+    },
   });
-  const compare = keys.find((row) => row.id === "panel.floating.versions.compare");
-  const reading = Atom.make((get) => word(get, compare.control));
-  const stop = documentRuntime.registry.mount(reading);
-  const now = () => documentRuntime.registry.get(reading);
+
+test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for the row the user is on", async () => {
+  const view = await panel(versions());
   try {
-    assert.equal(now(), null);
-    const opened = version(true);
-    const other = version(false);
-    view.append(opened.row, other.row);
-    noteDrawn();
-    assert.equal(now(), opened.compare);
-    other.item.focus();
-    assert.equal(now(), other.compare);
+    await view.focus('[data-lf-walk-key="v1"]');
+    assert.ok(view.keysOf(null).includes("v") && view.keysOf(null).includes("1"));
+    await press("v");
+    await press("2");
+    await press("l");
+    await view.focus('[data-lf-walk-key="v3"]');
+    await press("v");
+    const sent = view.emitted.map(({ event }) => event);
+    assert.deepEqual(sent, [
+      { _tag: "RequestedCompare", version: 1 },
+      { _tag: "RequestedShow", version: 2, current: false, active: false },
+      { _tag: "RequestedLatest" },
+    ]);
+    // The version shown offers no comparison, so `v` there runs nothing.
+    assert.ok(!view.keysOf(null).includes("v"));
   } finally {
-    stop();
-    view.remove();
+    view.close();
   }
 });

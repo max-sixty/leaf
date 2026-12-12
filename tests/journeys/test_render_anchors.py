@@ -18,7 +18,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import (
     _publish,
-    source_revision,
+    patch_value,
 )
 from render_harness import (
     INLINE_PAGE,
@@ -742,8 +742,8 @@ diff --git a/README.md b/README.md
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")
-    revision = source_revision(serve.page_dir, "review-patch")
-    expect(added).to_have_attribute("data-lf-source-revision", revision)
+    value = patch_value(serve.page_dir, "review-patch", new_key)
+    expect(added).to_have_attribute("data-lf-value", value)
 
     details = page.locator("lf-diff details").first
     summary = details.locator("summary")
@@ -940,13 +940,13 @@ diff --git a/README.md b/README.md
             "section": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "source_revision": revision,
+            "value": value,
         },
         {
             "section": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "source_revision": revision,
+            "value": value,
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
@@ -1016,7 +1016,9 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )

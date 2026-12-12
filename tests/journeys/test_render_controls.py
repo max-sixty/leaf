@@ -317,7 +317,6 @@ RING_CASES = (
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
-                ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
                 ("main p[data-lf-marked]", "[data-lf-mark]"),

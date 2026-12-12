@@ -78,8 +78,8 @@
  * the reader's choice; saving the draft checks that revision again. An in-document
  * move retains the editor, its history and in-flight receipt. Removing the component
  * closes its editor and listeners. Reattaching it recovers drafts and settles any
- * submitted text through a fresh read, as a reload does. A new line reveal replaces
- * a pending reveal. The displaced promise settles without moving the caret.
+ * submitted text through a fresh read, as a reload does. A newer trip to a line
+ * replaces one still waiting on its file.
  */
 import {
   Atom,
@@ -101,7 +101,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  declare,
   HoldPresentation,
   Kept,
   Contribute,
@@ -109,6 +108,7 @@ import {
   ReadFile,
   SaveFile,
   WidgetOutput,
+  WidgetReveal,
   asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -180,7 +180,9 @@ const Props = Schema.Struct({
   kept: widgetProps.kept,
 });
 type Props = typeof Props.Type;
+// A trip to a file, and to a line of it (`WidgetReveal`), and the trip's answer.
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
+const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
   open: OpenFile,
   closed: Schema.Record(Schema.String, OpenFile),
@@ -188,6 +190,7 @@ const Model = Schema.Struct({
   initialRead: Schema.Literals(["waiting", "loading", "done"]),
   adoptions: Schema.Record(Schema.String, Adoption),
   jump: Schema.NullOr(Jump),
+  shown: Schema.NullOr(Shown),
   sequence: Schema.Number,
   typing: Schema.Boolean,
   heldText: Schema.NullOr(Schema.String),
@@ -207,7 +210,8 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   RetryPressed: {},
   FileChanged: { binding: Schema.String },
   VisibilityChanged: { visible: Schema.Boolean },
-  RequestedFile: { binding: Schema.String, jump: Jump },
+  Asked: { id: Schema.Number, key: Schema.String },
+  Jumped: { id: Schema.Number },
   Read: { binding: Schema.String, current: Snapshot, returnFocus: Schema.Boolean },
   Saved: { binding: Schema.String, saved: SaveResult, returnFocus: Schema.Boolean },
   RequestFailed: {
@@ -644,6 +648,12 @@ export const FileEditor = Html.component({
         text: textOf(model, props),
       }),
     },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
   },
 }).make({
   init: ($) => {
@@ -658,6 +668,7 @@ export const FileEditor = Html.component({
       opening: true,
       initialRead: "waiting",
       jump: null,
+      shown: null,
       sequence: 0,
       typing: false,
       heldText: drafts[binding]?.text ?? null,
@@ -754,10 +765,16 @@ export const FileEditor = Html.component({
         ...keepDrafts($.model, next.model, $.props),
       );
     },
-    RequestedFile: ($, { binding, jump }) => {
+    Jumped: ($, { id }) =>
+      $.model.jump?.id === id
+        ? $.evolve({ shown: () => ({ id, at: $.model.open.binding }) })
+        : $,
+    Asked: ($, { id, key }) => {
       const { model, props } = $;
+      const [binding = "", line] = key.split(":");
       const file = fileFor(model, binding);
-      if (!file) return $;
+      if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
+      const jump = { id, line: Number(line) || null };
       if (file === model.open) return $.evolve({ jump });
       const { [binding]: _opening, ...closed } = model.closed;
       const switched = {
@@ -948,8 +965,6 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      labels: Props.fields.labels,
-      closed: Model.fields.closed,
       binding: Schema.String,
       name: Schema.String,
       readOnly: Schema.Boolean,
@@ -963,12 +978,11 @@ const BindEditor = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const host = node.closest<HTMLElement>("lf-file-editor")!;
+        const view = node.closest("[data-lf-address]");
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const kept = new Map<string, KeptFile>();
         let current = args;
-        let revealId = 0;
-        let reveal: { id: number; resolve: () => void } | null = null;
+        let jumped: number | null = null;
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
@@ -983,45 +997,12 @@ const BindEditor = Mount.makeStream(
           editor.revealCaret();
         };
 
-        const undeclare = declare(node, {
-          lfRevealDatum(key) {
-            const [binding = "", line] = key.split(":");
-            if (!Object.hasOwn(current.labels, binding)) return null;
-            const jump = { id: ++revealId, line: Number(line) || null };
-            reveal?.resolve();
-            const { resolve, promise } = Promise.withResolvers<void>();
-            reveal = { id: jump.id, resolve };
-            send(Msg.RequestedFile({ binding, jump }));
-            return promise;
-          },
-          lfElementsFor(key) {
-            const [binding, line] = key.split(":");
-            return binding === current.binding &&
-              (!Number(line) || (current.ready && editor.caretOn(Number(line))))
-              ? [host]
-              : [];
-          },
-          lfDatumLabel(key) {
-            const [binding = "", line] = key.split(":");
-            if (!Object.hasOwn(current.labels, binding)) return null;
-            const name =
-              current.labels[binding] ??
-              (binding === current.binding
-                ? current.name
-                : current.closed[binding]?.base?.label) ??
-              binding;
-            return line ? `${name}, line ${line}` : name;
-          },
-        });
-
         const stopLanding = onCurrentLocation((at) => {
-          if (at === host) returnToEditor();
+          if (at && at === view) returnToEditor();
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopLanding();
-            undeclare();
-            reveal?.resolve();
             editor.destroy();
           }),
         );
@@ -1055,10 +1036,10 @@ const BindEditor = Mount.makeStream(
             editor.setLabel(next.name);
             if (next.returned !== null && current.returned !== next.returned)
               returnToEditor();
-            if (reveal && next.jump?.id === reveal.id) {
+            if (next.jump && next.jump.id !== jumped) {
+              jumped = next.jump.id;
               if (next.jump.line && next.ready) editor.goToLine(next.jump.line);
-              reveal.resolve();
-              reveal = null;
+              send(Msg.Jumped({ id: jumped }));
             }
             current = next;
           }),
@@ -1106,7 +1087,7 @@ const MENU_CHOICES = [
 
 function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const { open, menuOpen, choice, choicesId } = model;
-  const { id = "", labels, writable } = props;
+  const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
@@ -1128,6 +1109,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .attr("data-lf-gen", "1")
+    .attr("data-lf-address", open.binding)
     .onMount(
       Contribute<Msg>({
         keys: {
@@ -1268,8 +1250,6 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           BindEditor({
             binding: open.binding,
             name,
-            labels,
-            closed: model.closed,
             adoptions: model.adoptions,
             readOnly: !base || !writable,
             placeholder: base

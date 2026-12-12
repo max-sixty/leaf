@@ -147,6 +147,7 @@ const browserGlobals = Object.fromEntries(
     "ShadowRoot",
     "StaticRange",
     "Text",
+    "TextEncoder",
     "ToggleEvent",
     "URL",
     "URLSearchParams",

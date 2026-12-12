@@ -14,6 +14,7 @@ from render_cases_navigation import (
     composer_quote,
     data_projection_page,
     source_revision,
+    value_digest,
 )
 from render_harness import (
     LONG_PAGE,
@@ -82,14 +83,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     }, "authored prose, projected data, and runtime apparatus became conflated"
 
     api = page.locator('[data-lf-datum="api"]')
-    seen = source_revision(serve.page_dir, "deployments")
-    origin = {
-        "source": "deployments",
-        "contract": "deployment-rows",
-        "revision": seen,
-        "path": [0, "value"],
-    }
-    assert api.evaluate("node => JSON.parse(node.dataset.lfOrigin)") == origin
+    expect(api).to_have_attribute("data-lf-source", "deployments")
+    expect(api).to_have_attribute("data-lf-value", value_digest("Ready"))
     api.click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
@@ -107,7 +102,7 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         "prefix": "",
         "suffix": "",
         "source": "deployments",
-        "source_revision": seen,
+        "value": value_digest("Ready"),
     }
 
     page_data_model.cmd_data_set(
@@ -118,10 +113,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
             {"key": "api", "value": "Running"},
         ],
     )
-    replaced = source_revision(serve.page_dir, "deployments")
-    assert replaced != seen
     expect(page.locator('[data-lf-datum="api"]')).to_have_attribute(
-        "data-lf-source-revision", replaced
+        "data-lf-value", value_digest("Running")
     )
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
     expect(page.locator('[data-lf-datum="api"]')).not_to_have_attribute(
@@ -130,11 +123,6 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0, (
         "the comment followed its old display text onto the other datum"
     )
-    assert api.evaluate("node => JSON.parse(node.dataset.lfOrigin)") == {
-        **origin,
-        "revision": replaced,
-        "path": [1, "value"],
-    }, "the source coordinate must follow construction order, not the datum key"
     head = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote-head")
     expect(head).to_contain_text("Ready")
     expect(head.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -632,13 +620,11 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
 
     page = open_page(browser, url)
     expect(page.locator("lf-text-document figcaption")).to_have_text(long_label)
-    origin = {
-        "source": "leaf-skill",
-        "contract": "text-document",
-        "revision": source_revision(serve.page_dir, "leaf-skill"),
-    }
     datum = page.locator('[data-lf-datum="document"]')
-    assert datum.evaluate("node => JSON.parse(node.dataset.lfOrigin)") == origin
+    expect(datum).to_have_attribute("data-lf-source", "leaf-skill")
+    expect(datum).to_have_attribute(
+        "data-lf-source-revision", source_revision(serve.page_dir, "leaf-skill")
+    )
     expect(page.locator("lf-text-document code")).to_have_text(
         "# Leaf\n\nOriginal instructions.\n"
     )
@@ -654,10 +640,9 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     expect(page.locator("lf-text-document code")).to_have_text(
         "Current instructions.\n"
     )
-    assert datum.evaluate("node => JSON.parse(node.dataset.lfOrigin)") == {
-        **origin,
-        "revision": source_revision(serve.page_dir, "leaf-skill"),
-    }
+    expect(datum).to_have_attribute(
+        "data-lf-source-revision", source_revision(serve.page_dir, "leaf-skill")
+    )
     current = (serve.page_dir / "index.html").read_text()
     _publish(
         serve.page_dir,
@@ -961,13 +946,13 @@ def test_a_data_widget_draws_each_new_value_and_recovers(browser, serve):
     original = json.loads(publication_file.read_text())
     first = page.evaluate("window.publications")[0]
     datum = page.locator('[data-lf-datum="api"]')
-    revision = datum.get_attribute("data-lf-source-revision")
+    value = datum.get_attribute("data-lf-value")
 
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
     assert deliveries == [first], deliveries
     assert json.loads(publication_file.read_text())["run"] != original["run"]
-    expect(datum).to_have_attribute("data-lf-source-revision", revision)
+    expect(datum).to_have_attribute("data-lf-value", value)
     assert len(read()) == 1
 
     publication_file.write_text("{}")
@@ -978,7 +963,7 @@ def test_a_data_widget_draws_each_new_value_and_recovers(browser, serve):
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
     assert len(deliveries) == 3 and deliveries[-1] == first, deliveries
-    expect(datum).to_have_attribute("data-lf-source-revision", revision)
+    expect(datum).to_have_attribute("data-lf-value", value)
 
     page_data_model.cmd_data_clear(serve.page_dir, "deployments")
     deliveries = read()
@@ -988,7 +973,7 @@ def test_a_data_widget_draws_each_new_value_and_recovers(browser, serve):
     page_data_model.cmd_data_set(serve.page_dir, "deployments", original["value"])
     deliveries = read()
     assert len(deliveries) == 5 and deliveries[-1] == first, deliveries
-    expect(datum).to_have_attribute("data-lf-source-revision", revision)
+    expect(datum).to_have_attribute("data-lf-value", value)
 
 
 def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
@@ -1556,45 +1541,44 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
     expect(page.locator("#lede")).to_have_text("Live status follows now.")
 
 
-# A data widget that draws row `a` and two rows keyed `dup`, and draws any other row
-# the moment Leaf asks it to reveal one (`lfRevealDatum`), in the task that asks; and a
-# declared tag that refers to it, which navigation names as its caller.
+# A data widget that draws row `a` and two rows keyed `dup`, and draws any other row Leaf
+# asks it to reveal (`WidgetReveal`); and a declared tag that refers to it, which
+# navigation names as its caller.
 REVEALING_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps, WidgetReveal } from '/runtime/effect-widget.js';
 
-const marked = (key, words) => {
-  const row = document.createElement('p');
-  row.textContent = words;
-  for (const [name, value] of Object.entries(datumMarks(key, null)))
-    if (value !== undefined) row.setAttribute(name, value);
-  return row;
-};
-
-const Reveals = Mount.make('test/Reveals', {}, (node) =>
-  Effect.sync(() => {
-    node.closest('lf-revealing').lfRevealDatum = (key) => {
-      if (!node.querySelector(`[data-lf-datum="${key}"]`))
-        node.append(marked(key, `Row ${key}`));
-      return null;
-    };
-    return Component.noop;
-  }),
-);
+const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
+const Msg = UiSchema.TaggedEnum({ Asked: { id: Schema.Number, key: Schema.String } });
 
 const Revealing = Html.component({
   name: 'Revealing',
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ more: Schema.Array(Schema.String), shown: Schema.NullOr(Shown) }),
+  message: Msg,
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div.onMount(Reveals()).children(
+  init: () => ({ more: [], shown: null }),
+  update: {
+    Asked: ($, { id, key }) =>
+      $.evolve({
+        more: (more) => (key === 'a' || more.includes(key) ? more : [...more, key]),
+        shown: () => ({ id, at: key }),
+      }),
+  },
+  view: (h, { more }) =>
+    h.div.children(
       h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
       h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
       h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
+      ...more.map((key) => h.p.key(key).attrs(datumMarks(key, null)).children(`Row ${key}`)),
     ),
 });
 
@@ -1640,9 +1624,10 @@ def open_revealing(page_browser, serve):
 def test_a_row_a_widget_draws_as_it_reveals_it_is_found_on_the_first_press(
     request, serve, engine
 ):
-    """Travel asks the widget to reveal a datum and then looks for it, in one task. The
-    row the widget draws as it reveals it is found then, on the first press, and travel
-    lands on it, though an earlier trip read the widget's data before the row stood."""
+    """Travel asks the widget to reveal a datum and then looks for the row it answers
+    with. The row the widget draws as it reveals it is found on the first press, and
+    travel lands on it, though an earlier trip read the widget's data before the row
+    stood."""
     page = open_revealing(request.getfixturevalue(engine), serve)
     travel = """async (key) => {
       const check = await window.__lfCheckApi();

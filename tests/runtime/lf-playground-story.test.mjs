@@ -198,8 +198,10 @@ test("a slice joins with the value the log already holds for it", () =>
     (s) => {
       assert.deepEqual(s.model.pending, { scale: { size: 3 } });
       s.send(
-        Message.DeclaredSlices({
-          slices: { scale: { default: { size: 1 }, editor: "scale-editor" } },
+        Message.CollectedReports({
+          reports: [
+            { slices: { scale: { default: { size: 1 }, editor: "scale-editor" } } },
+          ],
         }),
       );
       assert.deepEqual(s.model.values.scale, { size: 3 });
@@ -208,11 +210,11 @@ test("a slice joins with the value the log already holds for it", () =>
     },
   ));
 
-test("each edit a script sets holds, and setting the values held changes nothing", () =>
+test("each edit a child sets holds, and setting the values held changes nothing", () =>
   story(verbs(), (s) => {
     s.send(
-      Message.DeclaredSlices({
-        slices: { filters: { default: "", editor: "editor" } },
+      Message.CollectedReports({
+        reports: [{ slices: { filters: { default: "", editor: "editor" } } }],
       }),
     );
     s.send(Message.SetValues({ values: { filters: "n" } }));
@@ -252,18 +254,16 @@ test("a preset applies fields and declared slices in one tune step and refuses u
     assert.equal(s.model.values.tone, "quiet");
     settle(s);
 
-    // Declaring slices that still omit a preset's target refuses immediately on DeclaredSlices.
-    s.send(Message.DeclaredSlices({ slices: {} }));
-    assert.equal(
-      command(s, "PlaygroundRefusal").args.words,
-      "preset Errors names no field or slice filters",
-    );
-    settle(s);
-
-    // Declaring the slice with `editor: null` lets the preset apply field + slice in one tune.
+    // A second child may still be mounting when the first reports its editor.
+    const first = { slices: { limit: { default: 10 } } };
+    s.send(Message.CollectedReports({ reports: [first] }));
+    assert.ok(!names(s).includes("PlaygroundRefusal"));
     s.send(
-      Message.DeclaredSlices({
-        slices: { filters: { default: { level: "info" }, editor: null } },
+      Message.CollectedReports({
+        reports: [
+          first,
+          { slices: { filters: { default: { level: "info" }, editor: null } } },
+        ],
       }),
     );
     s.send(Message.PressedPreset({ index: 0 }));
@@ -273,6 +273,7 @@ test("a preset applies fields and declared slices in one tune step and refuses u
       values: {
         title: "Field note",
         tone: "bold",
+        limit: 10,
         filters: { level: "error" },
       },
     });
@@ -326,8 +327,8 @@ test("kept unsent edits are pruned once the recorded tune holds them", () =>
 test("an unsent null slice value is kept and holds through a tune from elsewhere", () =>
   story(verbs(), (s) => {
     s.send(
-      Message.DeclaredSlices({
-        slices: { note: { default: "initial", editor: null } },
+      Message.CollectedReports({
+        reports: [{ slices: { note: { default: "initial", editor: null } } }],
       }),
     );
     s.send(Message.SetValues({ values: { note: null } }));

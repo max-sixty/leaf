@@ -78,7 +78,12 @@ export function parseThreadTarget(raw: string | null | undefined): ThreadTarget 
   return { id: trimmed, surface: "page" };
 }
 
+const Appearance = Schema.Struct({
+  attributes: Schema.Record(Schema.String, Schema.String),
+  properties: Schema.Record(Schema.String, Schema.String),
+});
 export const SampleHostState = Schema.Struct({
+  appearance: Appearance,
   restoreSampleFocus: Schema.Number,
 });
 export const SampleFocusReport = Schema.Struct({
@@ -86,7 +91,7 @@ export const SampleFocusReport = Schema.Struct({
 });
 
 /** Optional Effect UI share provided by a host widget (such as `<lf-playground>`) so
- *  nested `<lf-sample>` elements report child-frame focus and restore it on demand. */
+ *  nested samples take its appearance, report child-frame focus and restore it on demand. */
 export const SampleHostShare = Component.sharedKey({
   name: "SampleHost",
   schema: SampleHostState,
@@ -182,6 +187,7 @@ const LivePage = Mount.makeStream(
       asWindow: Schema.Boolean,
       threadTarget: Schema.NullOr(Schema.String),
       threadTargetSeq: Schema.Number,
+      appearance: Schema.UndefinedOr(Appearance),
       restoreSampleFocus: Schema.Number,
     },
   },
@@ -272,6 +278,7 @@ const LivePage = Mount.makeStream(
             signal,
           }).then((mounted) => {
             child = mounted;
+            if (args.appearance) child.setAppearance(args.appearance);
             for (const stop of [
               child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
               child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
@@ -295,6 +302,8 @@ const LivePage = Mount.makeStream(
             const changedTarget =
               next.threadTarget !== args.threadTarget ||
               next.threadTargetSeq !== args.threadTargetSeq;
+            if (next.appearance !== args.appearance)
+              child?.setAppearance(next.appearance);
             args = next;
             setWindow();
             if (changedTarget) showTarget();
@@ -512,6 +521,7 @@ export const SampleComponent = Html.component({
                     asWindow: asWindow || expanded,
                     threadTarget: effectiveTarget,
                     threadTargetSeq,
+                    appearance: h.reads.sampleHost?.appearance,
                     restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
                   }),
                 ),

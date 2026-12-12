@@ -1032,9 +1032,9 @@ export const ThreadMessage = Html.component({
                 ? [
                     DrawingScope(h, {
                       key: "authored",
-                      view: () =>
-                        h.div
-                          .class("lf-msg-text")
+                      view: (drawing) =>
+                        drawing
+                          .body(h.div.class("lf-msg-text"))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                   ]

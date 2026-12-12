@@ -71,13 +71,13 @@ PLAYGROUND_PAGE = leaf_page(
 <style>
   #playground-card {
     --lf-block-frame: 1;
-    border: 2px solid var(--playground-accent);
-    border-radius: calc(var(--playground-radius) * 1px);
+    border: 2px solid var(--lf-playground-field-accent);
+    border-radius: calc(var(--lf-playground-field-radius) * 1px);
     padding: 24px;
   }
-  #playground-card::before { content: var(--playground-title); }
-  #card-playground[data-playground-compact="true"] #playground-card { padding: 8px; }
-  #card-playground[data-playground-tone="bold"] #playground-card { font-weight: 700; }
+  #playground-card::before { content: var(--lf-playground-field-title); }
+  #card-playground[data-lf-playground-field-compact="true"] #playground-card { padding: 8px; }
+  #card-playground[data-lf-playground-field-tone="bold"] #playground-card { font-weight: 700; }
 </style>
 <lf-group id="card-playground-ask" label="How should the card look?">
   <h2 id="card-playground-ask-h">How should the card look?</h2>

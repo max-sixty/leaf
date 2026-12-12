@@ -47,7 +47,7 @@ import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
-import { indentColumns } from "../readings/code-lines.js";
+import { indentColumns } from "../lib/syntax-tokens.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 

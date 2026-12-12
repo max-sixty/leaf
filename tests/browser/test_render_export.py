@@ -16,7 +16,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    source_revision,
+    patch_value,
 )
 from render_harness import (
     PREVIEW,
@@ -797,7 +797,9 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )

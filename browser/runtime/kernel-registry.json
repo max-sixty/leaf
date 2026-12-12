@@ -319,10 +319,10 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 78,
+    "protocol": 79,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the composer reads only its current format.",
-      "since": 52,
+      "since": 53,
       "schema": {
         "type": "object",
         "properties": {
@@ -702,6 +702,7 @@
                 "from": { "type": "string", "minLength": 1 },
                 "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
                 "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+                "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "identity": { "type": "string", "minLength": 1 },
                 "visual": { "type": "string", "minLength": 1 },
                 "prefix": { "type": "string" },
@@ -725,8 +726,9 @@
               ],
               "dependentRequired": {
                 "datum": ["section"],
-                "source": ["datum", "source_revision"],
+                "source": ["datum"],
                 "source_revision": ["datum", "source"],
+                "value": ["datum", "source"],
                 "identity": ["datum"],
                 "from": ["datum", "quote"],
                 "part": ["section"],
@@ -966,6 +968,7 @@
                 "from": { "type": "string", "minLength": 1 },
                 "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
                 "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+                "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "identity": { "type": "string", "minLength": 1 },
                 "visual": { "type": "string", "minLength": 1 },
                 "prefix": { "type": "string" },
@@ -989,8 +992,9 @@
               ],
               "dependentRequired": {
                 "datum": ["section"],
-                "source": ["datum", "source_revision"],
+                "source": ["datum"],
                 "source_revision": ["datum", "source"],
+                "value": ["datum", "source"],
                 "identity": ["datum"],
                 "from": ["datum", "quote"],
                 "part": ["section"],

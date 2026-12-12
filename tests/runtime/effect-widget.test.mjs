@@ -31,6 +31,7 @@ import {
   MarkHost,
   RecordAction,
   WidgetOutput,
+  WidgetReveal,
   declare,
   drawAuthored,
   drawSource,
@@ -50,6 +51,7 @@ import {
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
 import { draft } from "/runtime/records/draft-delivery.js";
+import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
@@ -92,6 +94,7 @@ import {
 import { pageScope } from "/runtime/dom/keyboard/register.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { servedState } from "../served.mjs";
+import { valueDigest } from "/runtime/lib/digest.js";
 
 let tags = 0;
 
@@ -221,7 +224,7 @@ function pushWidgetState(updates) {
 function pushData(sources, contract = "json/v1") {
   dataTaken += 1;
   for (const [name, value] of Object.entries(sources)) {
-    dataSources[name] = { contract, revision: `r${dataTaken}`, value };
+    dataSources[name] = { contract, revision: valueDigest(value), value };
   }
   acceptData({ version: `v${dataTaken}`, sources: { ...dataSources } }, dataTaken);
   return notifyDataSubscribers();
@@ -1242,6 +1245,130 @@ test("a widget whose module loads after its input failed draws no value it was g
   } finally {
     mountedTree.close();
     delete globalThis[Symbol.for("leaf.test.heldJotting")];
+  }
+});
+
+// A widget that holds each trip Leaf makes to a place of its own until a press answers
+// the oldest, with the place drawn, or with none where the trip names `none`; another
+// press makes its view throw.
+const TripMsg = UiSchema.TaggedEnum({
+  Asked: { id: Schema.Number, key: Schema.String },
+  Answered: {},
+  Broke: {},
+});
+const Trip = Schema.Struct({ id: Schema.Number, key: Schema.String });
+const Shelf = Html.component({
+  name: "Shelf",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({
+    held: Schema.Array(Trip),
+    shown: Schema.NullOr(
+      Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+    ),
+    broken: Schema.Boolean,
+  }),
+  message: TripMsg,
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? TripMsg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
+}).make({
+  init: () => ({ held: [], shown: null, broken: false }),
+  update: {
+    Asked: ($, trip) =>
+      $.evolve({ held: (held) => [...held, { id: trip.id, key: trip.key }] }),
+    Answered: ($) => {
+      const [first, ...rest] = $.model.held;
+      if (!first) return $;
+      const at = first.key === "none" ? null : first.key;
+      return $.evolve({ held: () => rest, shown: () => ({ id: first.id, at }) });
+    },
+    Broke: ($) => $.evolve({ broken: true }),
+  },
+  view: (h, { broken }) => {
+    if (broken) throw new Error("cannot draw the shelf");
+    return h.div.children(
+      h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
+      h.button.class("break").on("click", TripMsg.Broke()).children("Break"),
+    );
+  },
+});
+
+// A trip is an address and a number, so a second trip to one address is a new question,
+// and only the widget's answer to the trip under way ends it.
+test("a trip to a widget's place ends at its answer to that trip, at a newer trip, as the widget fails or as its seat closes, and not while its code is on its way", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldShelf")] = { held: held.promise, Shelf };
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Shelf } = globalThis[Symbol.for("leaf.test.heldShelf")];
+     await held;
+     export default Shelf;`,
+  );
+  const id = `shelf-${tags}`;
+  const shelf = { id, scope: PAGE_OUTPUT_SCOPE };
+  const tree = mountMarkup(`<${tag} id="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => event.stopPropagation(),
+  });
+  const widget = () => tree.host.querySelector(tag);
+  const press = async (/** @type {string} */ name) => {
+    widget().querySelector(`.${name}`)?.click();
+    await settled();
+  };
+  /** @type {Map<string, unknown>} */
+  const ended = new Map();
+  const ask = (/** @type {string} */ name, /** @type {string} */ key) =>
+    void askWidget(shelf, key)?.then((at) => ended.set(name, at));
+  try {
+    await settled();
+    ask("while loading", "a");
+    await settled();
+    assert.equal(ended.has("while loading"), false, "a widget loading hasn't answered");
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(ended.has("while loading"), false, "a widget answers in its own time");
+    // A newer trip, to the same place, ends the one under way with no answer, and the
+    // widget's late answer to the first ends nothing.
+    ask("again", "a");
+    await settled();
+    assert.equal(ended.get("while loading"), undefined);
+    assert.ok(ended.has("while loading"));
+    await press("answer");
+    assert.equal(
+      ended.has("again"),
+      false,
+      "an earlier trip's answer ends no later one",
+    );
+    await press("answer");
+    assert.equal(ended.get("again"), "a");
+    ask("nowhere", "none");
+    await settled();
+    await press("answer");
+    assert.equal(ended.get("nowhere"), null, "a widget may have no such place");
+    ask("failing", "b");
+    await settled();
+    await press("break");
+    assert.ok(ended.has("failing"), "a failed widget ends the trip");
+    assert.equal(ended.get("failing"), undefined);
+  } finally {
+    tree.close();
+    delete globalThis[Symbol.for("leaf.test.heldShelf")];
+  }
+  const closing = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const trip = askWidget(shelf, "c");
+    assert.ok(trip);
+    closing.close();
+    assert.equal(await trip, undefined, "a seat that closes ends the trip");
+  } finally {
+    closing.close();
   }
 });
 
@@ -3772,7 +3899,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   }
 });
 
-test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, and page Navigate from WidgetIdentity with no host element", async () => {
+test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate from the widget's identity", async () => {
   const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
@@ -3813,12 +3940,12 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       Layer.succeed(
         PageNavigation,
         /** @type {any} */ ({
-          openObligation: (id, from) => {
-            calls.push(["openObligation", id, from]);
+          openObligation: (id, caller) => {
+            calls.push(["openObligation", id, caller]);
             return Promise.resolve(true);
           },
-          nextObligation: (opts) => {
-            calls.push(["nextObligation", opts]);
+          nextObligation: (within, caller) => {
+            calls.push(["nextObligation", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -3898,14 +4025,14 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
-      ["openObligation", "ob-1", null],
-      ["nextObligation", { within: "queue-1", from: null }],
+      ["openObligation", "ob-1", identity],
+      ["nextObligation", "queue-1", identity],
       [
         "navigateToDatum",
         identity,
         "for",
         "row:1",
-        { focus: false, success: "Found", missing: "Missing", from: null },
+        { focus: false, success: "Found", missing: "Missing" },
       ],
     ]);
   } finally {
@@ -3925,7 +4052,6 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   const { Notifications } = await import("/runtime/transport/notifications.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
-  const host = document.createElement("div");
   const identity = Object.freeze({
     id: "isolated-widget",
     tag: "lf-plan",
@@ -3945,7 +4071,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       ThreadActions,
       /** @type {any} */ ({
-        composeThread: (el, datum) => calls.push(["compose", el, datum]),
+        composeThread: (caller, datum) => calls.push(["compose", caller, datum]),
         threadActions: {
           open: (thread, opts) => calls.push(["open", thread, opts]),
           reply: (...args) => {
@@ -3971,16 +4097,14 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       PageNavigation,
       /** @type {any} */ ({
-        openObligation: (id, from) => {
-          calls.push(["openObligation", id, from]);
+        openObligation: (id, caller) => {
+          calls.push(["openObligation", id, caller]);
           return Promise.resolve(true);
         },
       }),
     ),
   );
-  const serviceLayer = leafServicesLayer(identity, () => host).pipe(
-    Layer.provide(deps),
-  );
+  const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(
     Effect.gen(function* () {
       yield* Effect.flatMap(OpenThread, (invoke) =>
@@ -4001,11 +4125,11 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   );
   assert.deepEqual(calls, [
     ["open", "t-open", { part: "reply" }],
-    ["compose", host, "row:2"],
+    ["compose", identity, "row:2"],
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openObligation", "ob-2", host],
+    ["openObligation", "ob-2", identity],
   ]);
 });
 

@@ -2937,13 +2937,10 @@ def diff_path_by_keyboard(page: Page) -> None:
 
 
 def diff_source_by_pointer(page: Page) -> None:
-    """A click stands on the scrolling source without a keyboard ring."""
-    file = page.locator("#pr-exact-patch .lf-diff-file").filter(
-        has=page.locator("summary", has_text="benches/picker_preview.rs")
-    )
-    file.locator("summary").click()
-    source = file.locator("code[data-code]")
-    source.click(position={"x": 150, "y": 25})
+    """A click stands on the gallery's scrolling source without a keyboard ring."""
+    source = page.locator("#dfg-scroll code[data-code]")
+    source.scroll_into_view_if_needed()
+    source.click(position={"x": 150, "y": 10})
     expect(source).to_be_focused()
     page.mouse.move(0, 0)
 
@@ -2953,20 +2950,18 @@ def diff_source_by_keyboard(page: Page) -> None:
     diff_source_by_pointer(page)
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
-    source = page.locator(
-        '#pr-exact-patch code[data-code][aria-label="benches/picker_preview.rs"]'
-    )
+    source = page.locator("#dfg-scroll code[data-code]")
     expect(source).to_be_focused()
     page.keyboard.press("ArrowRight")
     page.wait_for_function(
-        "document.querySelector('#pr-exact-patch code[data-code][aria-label=\"benches/picker_preview.rs\"]').scrollLeft > 0"
+        "document.querySelector('#dfg-scroll code[data-code]').scrollLeft > 0"
     )
 
 
 def diff_long_lines(page: Page) -> None:
-    """The gallery's long-line patches at the top of the window: Markdown that wraps
-    above code that wraps and code that scrolls."""
-    page.locator("#dfg-prose").evaluate("diff => diff.scrollIntoView({block: 'start'})")
+    """The gallery's long-line patches at the top of the window: code that wraps, its
+    later rows hanging past the line's indent, above code that scrolls."""
+    page.locator("#dfg-wrap").evaluate("diff => diff.scrollIntoView({block: 'start'})")
 
 
 def diff_file_reply(page: Page) -> None:
@@ -4793,18 +4788,18 @@ STATES = (
         window=Window(WINDOWS["phone"].size),
     ),
     State(
-        "walkthrough-diff-source-pointer",
-        "pr-walkthrough",
+        "diff-source-pointer",
+        "diff-thread-gallery",
         diff_source_by_pointer,
         window=Window((600, 900)),
-        region="#pr-exact-patch .lf-diff-file:has(code[data-code])",
+        region="#dfg-scroll .lf-diff-file",
     ),
     State(
-        "walkthrough-diff-source-keyboard",
-        "pr-walkthrough",
+        "diff-source-keyboard",
+        "diff-thread-gallery",
         diff_source_by_keyboard,
         window=Window((600, 900)),
-        region="#pr-exact-patch .lf-diff-file:has(code[data-code])",
+        region="#dfg-scroll .lf-diff-file",
     ),
     State(
         "walkthrough-source-touch",

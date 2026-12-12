@@ -27,13 +27,13 @@ test("a kept datum's place follows its source's revision once the document is pr
   document.body.innerHTML =
     '<main><lf-w id="w"><div id="row" data-lf-projection ' +
     'data-lf-datum="row" data-lf-source="feed" data-lf-identity="i1" ' +
-    'data-lf-source-revision="r1">Row words</div></lf-w></main>';
+    'data-lf-value="r1">Row words</div></lf-w></main>';
   const anchor = {
     section: "w",
     datum: "row",
     identity: "i1",
     source: "feed",
-    source_revision: "r1",
+    value: "r1",
   };
   const where = (/** @type {ReturnType<typeof resolveAnchor>} */ found) => [
     found?.kind,
@@ -41,8 +41,8 @@ test("a kept datum's place follows its source's revision once the document is pr
   ];
   const placed = kept(() => where(resolveAnchor(anchor)));
   assert.deepEqual(placed(), where(resolveAnchor(anchor)));
-  for (const at of document.querySelectorAll("[data-lf-source-revision]"))
-    at.setAttribute("data-lf-source-revision", "r2");
+  for (const at of document.querySelectorAll("[data-lf-value]"))
+    at.setAttribute("data-lf-value", "r2");
   document.querySelector("#row")?.setAttribute("data-lf-identity", "i2");
   await presentDocument();
   assert.deepEqual(placed(), where(resolveAnchor(anchor)));

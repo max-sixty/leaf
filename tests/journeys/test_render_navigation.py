@@ -591,7 +591,8 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     street = page.locator("#map-street")
     trail = page.locator("#map-trail")
     street.locator(".lf-pick").focus()
-    expect(page.locator("#map")).not_to_have_attribute(
+    # The option's own control names the digit that picks it, only while the digit runs.
+    expect(street.locator(".lf-pick")).not_to_have_attribute(
         "aria-keyshortcuts", re.compile(r"(?:^| )1(?: |$)")
     )
     page.keyboard.press("1")
@@ -621,7 +622,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     setting.check()
     page.keyboard.press("Escape")
     street.locator(".lf-pick").focus()
-    expect(page.locator("#map")).to_have_attribute(
+    expect(street.locator(".lf-pick")).to_have_attribute(
         "aria-keyshortcuts", re.compile(r"(?:^| )1(?: |$)")
     )
     page.keyboard.press("1")

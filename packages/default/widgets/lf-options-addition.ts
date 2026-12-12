@@ -61,7 +61,7 @@ class OptionAddition {
     // An option's title is one line, so Return adds it from a phone's keyboard too.
     input.toggleAttribute("one-line", true);
     // The field's digit, which the group's keys fill (`show`).
-    const digit = (this.digit = offer("span", "lf-key-badge lf-binding-seat"));
+    const digit = (this.digit = offer("span", "lf-key-badge"));
     digit.setAttribute("aria-hidden", "true");
     // Which answer's key it shows, as `withKeys`' `badge` names its own
     // (`data-lf-key-for`, effect-widget.ts).

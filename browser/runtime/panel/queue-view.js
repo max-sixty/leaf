@@ -38,6 +38,8 @@
      while the panel stays open. Chosen over search-only resolved items (leaving nothing
      to browse) and over showing the newest three resolved items with the rest behind a
      row. */
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { questionScope } from "../records/obligations/view-elements.js";
 
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
@@ -56,6 +58,10 @@ import {
   VoiceWord,
 } from "./panel-helpers.js";
 
+// An item that asks a question carries the question's name, so its digits answer it from
+// the item as from the thread asking it (records/obligations/view-elements.ts).
+const askedHere = ({ obligationId }                                 ) =>
+  obligationId === null ? undefined : questionScope(obligationId);
 const PlanFace = Schema.Literals([
   "waiting",
   "running",
@@ -687,6 +693,7 @@ const queueItemView =      (
       .ref(PanelRowSectionRef.at(`card:${item.key}`))
       .onMount(HoldCardSeat())
       .class("lf-fp-on-item")
+      .attr(KEY_SCOPE, askedHere(item))
       .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
       .attr("data-lf-list", item.list)
@@ -747,6 +754,7 @@ const queueItemView =      (
   const section = h.section
     .key(item.key)
     .class("lf-fp-on-item")
+    .attr(KEY_SCOPE, askedHere(item))
     .attr("data-lf-list", item.list)
     .attr("data-lf-key", item.key)
     .attr("data-lf-obligation-id", item.obligationId ?? undefined)

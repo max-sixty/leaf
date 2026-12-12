@@ -579,6 +579,15 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
     tree.get_by_role("treeitem", name="values.yaml").focus()
     lists(page, "files.open")
     lists(page, "files.walk")
+    # The browser and Trees answer them, so `?` lists them for their keys alone.
+    assert page.evaluate(
+        """async () => {
+          const {keyReading, readAtom} = await window.__lfCheckApi();
+          return keyReading(readAtom).reading.commands
+            .filter(({at}) => at.command.startsWith('files.'))
+            .map(({runs}) => runs);
+        }"""
+    ) == [False, False]
     page.keyboard.press("v")
     expect(tree.locator("input")).to_be_focused()
     wait_for_check_api(

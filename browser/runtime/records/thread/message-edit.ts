@@ -559,15 +559,15 @@ export function attachRewriteEditor(
         // A walk passes over words as they stand: words the user changed hold ↑ for
         // the caret, as a reply box holding words does, until Save or Escape. It
         // starts where the caret stood as the key went down, before the field's own ↑
-        // took it to the start of a first line; a held ↑'s repeats run no row. A
-        // reading through `get` follows the field's words and caret.
+        // took it to the start of a first line, so it stands only as a key goes down;
+        // a held ↑'s repeats run no row. A reading through `get` follows the field's
+        // words and that caret.
         when: (get) => {
           fieldCaret(get, input);
-          const [start, end] = caretAtKey(get, input) ?? [
-            input.selectionStart,
-            input.selectionEnd,
-          ];
-          return start === 0 && end === 0 && unchanged() && Boolean(previous());
+          const caret = caretAtKey(get, input);
+          return (
+            caret?.[0] === 0 && caret[1] === 0 && unchanged() && Boolean(previous())
+          );
         },
         run: () => {
           openWalkedRewrite(previous());

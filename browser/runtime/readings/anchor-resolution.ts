@@ -204,14 +204,18 @@ function currentDatums(
 // What stands for a datum a widget hasn't drawn as the anchor names it
 // (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
 // anchor's key, where the anchor names an identity no row now bears, or else the item
-// it offers for the key, as a diff offers a closed file's head for a line in it; null
-// otherwise. Another item the widget drew says nothing of the datum's own revision.
+// it offers for the key; null otherwise. An offered item that isn't a datum itself is
+// judged by the first datum it holds, as a diff offers a closed file for a line in it
+// and the file's head names the revision it shows. Another item the widget drew says
+// nothing of the datum's own revision.
 function undrawnBasis(source: Element | null, anchor: Anchor) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
     ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
     : [];
-  const offered = keyed ?? source?.lfDataDatum?.(anchor.datum);
+  const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
+  const offered =
+    item instanceof Element && !item.matches(DATUM) ? item.querySelector(DATUM) : item;
   return offered instanceof Element &&
     offered.matches(DATUM) &&
     dataOwner(offered) === source &&

@@ -197,6 +197,37 @@ def test_a_scrolled_tab_keeps_its_focus_ring_at_the_viewport(browser, serve, rea
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
+def test_a_ring_frame_rings_its_scroller_and_copy_beside_it_rings_itself(
+    browser, serve
+):
+    """A text document's listing wears its scroller's ring, which the lines would paint
+    over. Copy stands in the same frame and takes the next Tab, so its ring stands on
+    Copy: one round the listing would say the keyboard is still on the code."""
+    lines = "\n".join(f"line {n}" for n in range(60))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Read a capture",
+                '<h1>Read a capture</h1><p><a id="before" href="#doc">Capture</a></p>'
+                f'<lf-text-document id="doc" label="capture.log"><pre>{lines}</pre></lf-text-document>',
+            )
+        ),
+    )
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#doc .lf-text-document-listing > pre")).to_be_focused()
+    framed = rings_drawn(page)
+    assert [".lf-ring-frame" in ring["rule"] for ring in framed] == [True], framed
+    assert not ring_faults(framed, "on the listing")
+
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Copy code")).to_be_focused()
+    own = rings_drawn(page)
+    assert [".lf-ring-frame" in ring["rule"] for ring in own] == [False], own
+    assert not ring_faults(own, "on Copy")
+
+
 def test_a_side_lists_open_panel_rings_its_whole_cell(browser, serve):
     """A list taller than the open panel leaves the panel its whole cell, so the ring
     the set draws round the panel meets the frame on every side, where it stopped under

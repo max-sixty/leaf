@@ -12,7 +12,6 @@ from typing import cast
 
 import pytest
 import turbohtml
-from click.testing import CliRunner
 from interact_support import (
     Json,
     Prose,
@@ -21,6 +20,7 @@ from interact_support import (
     command_notes,
     fetch,
     found,
+    leaf,
     page_packages,
     publish,
     registry_refusal,
@@ -37,7 +37,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import base as harness_base_model
-from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -156,14 +155,11 @@ def test_init_inherits_contract_members_a_layer_does_not_state(
     overlay.mkdir(parents=True)
     (overlay / "registry.json").write_text(json.dumps({section: {}}))
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
     assert result.exit_code == 0, result.output
     merged = vocabulary_model.load_registry(page_dir)[section]
@@ -189,14 +185,11 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
         )
     )
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
     assert result.exit_code == 0, result.output
     merged = vocabulary_model.load_registry(page_dir)["$events"]["handling"]
@@ -1084,14 +1077,11 @@ def test_a_project_layer_restates_a_key_doc(page_dir, tmp_path):
     (overlay / "registry.json").write_text(
         json.dumps({"$keys": {"space": "wider, in this project"}})
     )
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
     assert result.exit_code == 0, result.output
     keys = vocabulary_model.load_registry(page_dir)["$keys"]

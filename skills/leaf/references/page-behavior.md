@@ -1,13 +1,12 @@
 # Page behavior
 
 Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/page/…`,
-or from an external `http(s)://` URL. Leaf mounts the page's body from
-`<template id="lf-source">` into one Effect UI tree, then runs every authored script once
-in document order inside `<head>` after first commit. `document.write` is a no-op,
-scripts see the mounted body, and inline HTML handlers like `onload` can race
-definitions (attach listeners from script instead). A script runs after the document
-has parsed, so one that waits for `DOMContentLoaded` or `load` checks
-`document.readyState` first, as on any page.
+or from an external `http(s)://` URL. Leaf draws the page, then runs each script once, in
+document order, from `<head>`. So a script sees the whole page, `document.write` does
+nothing, and an inline handler like `onload` can fire before the function it calls is
+defined (attach listeners from script instead). The document has already parsed, so a script
+that waits for `DOMContentLoaded` or `load` checks `document.readyState` first, as on any
+page.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
@@ -22,28 +21,23 @@ resetting module memory).
 
 ## A page script
 
-Because Leaf's Effect UI tree owns the page's authored DOM, page scripts outside an
-undeclared custom element may read the DOM, measure geometry, listen to events, and
-perform user-level acts (focus, click, fullscreen, media playback), without adding,
-removing, moving, restyling, or rewriting authored or drawn nodes (`page check --render`
-reports DOM mutations on authored plain elements).
+A page script is ordinary JavaScript, and can add to and change the page as on any web
+page.
 
-When page code needs to draw interactive UI, animations, or derived readouts, choose one
-of two routes:
+Give what a script draws an element of its own that your markup leaves empty, such as a
+`<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
+can show a mix of the two after a revision. Give each row or item the script draws an `id`,
+so a comment on it stays with it through redraws.
 
-- **A declared page widget (`page/widgets/<tag>.js`):** declare the tag in
-  `page/registry.json` and export `defineWidget(tag, Component, options)` as `default`
-  from `page/widgets/<tag>.js` (`extending-leaf.md`, "Widget components and lifecycle").
-  Leaf loads it through `Seat` and composes it with Effect UI shares (importing share
-  keys from `/widgets/<tag>.js`), declared `inputs`/`outputs`, passages, and live
-  revisions.
-- **An undeclared custom element (`customElements.define`):** use any hyphenated tag
-  absent from the composed registry (for example `<spring-demo>`). Leaf renders the empty
-  host element, runs `element.setHTMLUnsafe(innerMarkup)` once, and never diffs inside it,
-  so `connectedCallback` owns everything inside that subtree (canvas, SVG, DOM controls,
-  animation frames). When drawing runs asynchronously, dispatch a `PendingTaskEvent`
-  (`pending-task`) so readiness and static export wait for it. Passage anchors inside an
-  undeclared custom element resolve only by visible words and do not survive replacement.
+Two other forms suit a larger part:
+
+- **A custom element** (`customElements.define`, with any hyphenated tag that doesn't start
+  with `lf-`) keeps the part's code together, and Leaf leaves what is inside it alone. When
+  it draws asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and
+  static export wait for it.
+- **A page widget** (`page/widgets/<tag>.js`) is a component in Leaf's framework, for a part
+  that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
+  components and lifecycle").
 
 Leaf asks four things of page code:
 
@@ -64,10 +58,10 @@ Leaf asks four things of page code:
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 
-Do not drive declared Leaf widgets through imperative JS properties (such as `.values`,
-`.instruction`, or `.renderFrame`), synthetic widget `change` events,
-or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs` and
-`outputs`, or HTML attributes instead.
+Leave what a Leaf widget draws to the widget, and do not drive one through imperative JS
+properties (such as `.values`, `.instruction`, or `.renderFrame`), synthetic widget `change`
+events, or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs`
+and `outputs`, or HTML attributes instead.
 
 Avoid depending on Leaf's `data-lf-*` attributes on page elements in page CSS or scripts.
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing

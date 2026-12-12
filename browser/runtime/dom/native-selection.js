@@ -189,8 +189,8 @@ function letterAt(node      , offset        ) {
 // The browser fires it a task after the change, so a reactive reading follows a change a
 // task late, and the keys, which read where the user is at once, would run what the old
 // selection offered for a key pressed before it arrives. So the atom moves too as the
-// changes Leaf knows of happen: Leaf's own write (`selectEnds`), as Restore selection
-// makes, and each focus move, which takes the selection into the box focus lands in
+// changes Leaf knows of happen: Leaf's own writes (`selectEnds`, `clearSelection`), as
+// Restore selection and putting the comment bar away make, and each focus move, which takes the selection into the box focus lands in
 // (focus.ts, `focused`, the one reader of where the user is).
 const selectionChanges = eventInvalidation(document, "selectionchange");
 const written = invalidation();
@@ -226,6 +226,12 @@ export function selectEnds(anchor              , focus              ) {
   unselected = false;
   writtenBackward = selection.direction === "backward";
   writtenSelection = selectionEnds(selection);
+  invalidate(written);
+}
+// Take `selection`'s words off, as Leaf's own write, which a reading follows at once.
+export function clearSelection(selection                  ) {
+  if (!selection) return;
+  selection.removeAllRanges();
   invalidate(written);
 }
 // The selection's ends as the platform holds them and as the composed range reads them,

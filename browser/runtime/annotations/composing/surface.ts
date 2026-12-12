@@ -77,6 +77,7 @@
    Its constructor binds no document listeners; mount installs the selection gesture
    lifecycle and field-focus tracking after all capabilities have been composed. */
 import {
+  clearSelection,
   pageRange,
   programmaticSelection,
   selectEnds,
@@ -86,8 +87,6 @@ import {
 import {
   type AtomRead,
   createStateAtom,
-  invalidate,
-  invalidation,
   readAtom,
   type StateAtom,
 } from "../../base/state-atom.js";
@@ -666,14 +665,10 @@ export function createResponseSurface({
     repaint(); // the c row names this anchor, so the line is one more rendering of it
   }
   let dismissedSelectionKeyup = false;
-  // The words this owner took off the page, which the browser says only in a later task
-  // (`selectionchange`): a reading of whether words stand selected follows this too, so
-  // the next key reads them gone (`composerKeys`).
-  const wordsTakenOff = invalidation();
   function dismissFab() {
     dismissedSelectionKeyup = Boolean(pageSelection() || fabAnchor.peek()?.quote);
-    pageSelection()?.removeAllRanges();
-    invalidate(wordsTakenOff);
+    // Through the selection's own writer, so the next key reads the words gone.
+    clearSelection(pageSelection());
     putAwayFab();
   }
   function refreshFab() {
@@ -1853,7 +1848,6 @@ export function createResponseSurface({
   // holding (`selection`), asked first of the target: a read of the selection after an
   // edit lays the page out.
   const composerKeys = Atom.make((get): readonly KeyScope[] => {
-    get(wordsTakenOff);
     const optionsOpen = composer.responseOptionsAreOpen(get);
     const withheld = placement?.withheld(get) ?? false;
     const holds = (fabAnchorAt(get) && !withheld) || selectsPageWords(get);

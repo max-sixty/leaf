@@ -15,10 +15,7 @@
    selection, a native layer, closes first by the order the keyboard reads every Escape
    in, so this step reads none of them.
 
-   `declarePageKeys` reports them once the old register's declarations stand
-   (controller.ts): until the selection, margin options and the page's modes report at
-   places of their own, their Escape reaches the keyboard as the old register's row at the
-   page's place, which reads ahead of this one only while it is reported first. */
+   Boot reports them (`declarePageKeys`, leaf.ts). */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { sampleNotice } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";

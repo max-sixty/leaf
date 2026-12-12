@@ -102,6 +102,7 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed in `mountApplication`.
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
+import { declarePageKeys } from "./runtime/panel/page-keys/page.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -390,14 +391,15 @@ async function boot() {
       goToSequence,
     } = chrome;
 
-    // Widget commands belong to interactive documents, including offline exports.
-    // The register admits page and chrome commands only in a live document.
+    // Widget commands belong to interactive documents, including offline exports; the
+    // keyboard keeps page and chrome commands to a live document (keyboard.ts).
     mountKeyboard({
       goToSequenceActive: goToSequence.goToSequenceActive,
       setGoToSequence: goToSequence.setGoToSequence,
       reactArmed: reactions.isReactArmed,
       setReact: reactions.setReact,
     });
+    declarePageKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

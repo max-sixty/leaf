@@ -24,7 +24,6 @@
 import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
-import { declarePageKeys } from "./page.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { answers, quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
@@ -59,7 +58,6 @@ export function mountKeyboard({
     if (handled && event.defaultPrevented) event.stopPropagation();
     return handled;
   };
-  declarePageKeys();
   const armed = () => goToSequenceActive() || reactArmed();
   const disarm = () => {
     setGoToSequence(false);

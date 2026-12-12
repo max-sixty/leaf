@@ -483,7 +483,7 @@ test("a box wired out of the page arrives in its seat without moving a connected
   assert.equal(holds, 0);
 });
 
-test("a press of the microphone, by pointer or by key, starts one dictation", async (t) => {
+test("a press of the microphone, by pointer or by key, starts one dictation, and its key says it ran once", async (t) => {
   const previous = globalThis.SpeechRecognition;
   let started = 0;
   globalThis.SpeechRecognition = class {
@@ -494,8 +494,12 @@ test("a press of the microphone, by pointer or by key, starts one dictation", as
     abort() {}
     addEventListener() {}
   };
+  const heard = [];
+  const hear = (event) => heard.push(event.detail);
+  document.addEventListener("lf-command-invoked", hear);
   t.after(() => {
     globalThis.SpeechRecognition = previous;
+    document.removeEventListener("lf-command-invoked", hear);
   });
   await keyboard(t);
   const { row, sync } = composer(t);
@@ -516,6 +520,10 @@ test("a press of the microphone, by pointer or by key, starts one dictation", as
   );
   await drawn();
   assert.equal(started, 2);
+  assert.deepEqual(
+    heard.map(({ id, binding }) => [id, binding]),
+    [["text.dictate", "Enter"]],
+  );
 });
 
 test("ephemeral wired boxes leave no mounted registry nodes behind once removed", async (t) => {

@@ -7,16 +7,10 @@
    does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"). A press of it
    counts one more putting away, and every tooltip standing then closes, so the kit's own
    Escape never meets one: the keyboard takes the key first. */
-import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { StandingTooltips } from "../lib/tooltip.js";
 import { KeyScope } from "./keyboard/key-reading.js";
-import {
-  KeyPress,
-  KeyPresses,
-  KeyReports,
-  pressedRow,
-  sayRan,
-} from "./keyboard/key-scopes.js";
+import { KeyPress, KeyPresses, KeyReports, pressedRow } from "./keyboard/key-scopes.js";
 
 const scope = (standing         )           => ({
   scope: "hint",
@@ -33,14 +27,6 @@ const scope = (standing         )           => ({
       ]
     : [],
 });
-
-const Said = Command.make("Tooltips.said", { args: { press: KeyPress } }, ({ press }) =>
-  Effect.sync(() => {
-    const row = pressedRow(press, scope(true));
-    if (row) sayRan(row, press.binding);
-    return Component.noop;
-  }),
-);
 
 const TooltipKeysMessage = UiSchema.TaggedEnum({
   Reported: {},
@@ -78,7 +64,7 @@ export const TooltipDismissal = Component.define({
     Reported: ($) => $.evolve({ standing: $.collected.some(Boolean) }),
     Pressed: ($, { press }) =>
       $.model.standing && pressedRow(press, scope(true))
-        ? $.evolve({ putAway: $.model.putAway + 1 }).run(Said.make({ press }))
+        ? $.evolve({ putAway: $.model.putAway + 1 })
         : $.model,
   },
 });

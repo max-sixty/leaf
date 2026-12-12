@@ -110,6 +110,18 @@ test("a command asked for with no key reaches its owner, each time it is asked",
   assert.equal(ran(), "page.fold page.fold");
 });
 
+test("a command asked for once its owner no longer offers it to run reaches no one", async () => {
+  // The command can't run once it has, as a control disables after its press.
+  const ran = await drawn((done) => [
+    row("page.fold", ["."], { does: done.length ? "unavailable" : "runs" }),
+  ]);
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  assert.equal(ran(), "page.fold");
+});
+
 test("an announcement names the keys of a command whose place several owners share", async () => {
   await drawn(() => [row("page.fold", ["."])]);
   // A second owner at the page's place, reporting from outside the root.

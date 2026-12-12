@@ -1088,9 +1088,9 @@ export function wireInput(
   // does here is what the line is for: a composer in suggestion mode and a thread's
   // reply are one key doing two things. Then come the caller's rows, as a reply's ↑ from
   // an empty box to the user's last message. ⌘Z stays the field's own undo, but in a box
-  // reopened on words a Discard just threw away, untouched since, where the field yields
-  // it to the page's undo, which takes the discard back (dom/keyboard/text-entry.js,
-  // `yieldedKeys`).
+  // reopened on words a Discard just threw away, untouched since, where the page's undo
+  // offers it in the box's scope and takes the discard back (records/undo.js,
+  // `reopenedBoxes`).
   //
   // The frame itself answers while the user stands on it rather than in its words, as a
   // walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):

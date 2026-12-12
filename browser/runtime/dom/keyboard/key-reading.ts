@@ -196,9 +196,6 @@ export function checkedScope(scope: KeyScope): KeyScope {
  *  item by name, the keys that step its value, and the presses that activate it. */
 const KeyControl = Schema.Struct({
   types: Schema.Boolean,
-  // The keys its typing gives up to the scopes around it now (text-entry.ts,
-  // `yieldedKeys`).
-  yields: Schema.Array(Schema.String),
   names: Schema.Boolean,
   steps: Schema.Array(Schema.String),
   presses: Schema.Array(Schema.String),
@@ -301,7 +298,6 @@ export type KeyReading = typeof KeyReading.Type;
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
 const controlKeeps = (control: KeyLocation["control"], binding: string) => {
-  if (control.yields.includes(binding)) return false;
   const { key, mods } = parsed(binding);
   if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
   if (control.steps.includes(key)) return true;
@@ -445,14 +441,14 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   const runs = new Map<string, Offer>();
   const kept = new Set<string>();
   const offered: { offer: Offer; keys: readonly string[] }[] = [];
-  let presses: readonly string[] = [];
-  const controls: KeyLocation["control"][] = [];
+  // The focused control, once the steps have passed it: the scopes outside it read past
+  // the keys it keeps.
+  let control: KeyLocation["control"] | null = null;
   let claimed = false;
   let misses: Offer | null = null;
   for (const step of steps) {
     if ("control" in step) {
-      controls.push(step.control);
-      presses = step.control.presses;
+      control = step.control;
       continue;
     }
     if ("layer" in step) {
@@ -469,8 +465,8 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
           bindingEnabledFor(binding, quick) &&
           !kept.has(binding) &&
           !runs.has(binding) &&
-          !controls.some((control) => controlKeeps(control, binding)) &&
-          !(presses.includes(binding) && row.does !== "browser"),
+          !(control && controlKeeps(control, binding)) &&
+          !(control?.presses.includes(binding) && row.does !== "browser"),
       );
       for (const binding of reaches) {
         if (row.does === "runs") runs.set(binding, offer);

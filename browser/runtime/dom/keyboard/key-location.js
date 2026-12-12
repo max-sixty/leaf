@@ -13,8 +13,7 @@
 
    A page's own controls carry no name, so what a focused one keeps for itself, and
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
-   the platform gives it, apart from the keys a box yields while it has nothing of the
-   user's to take back, which the page's undo reads through `get`. Between focus moves,
+   the platform gives it. Between focus moves,
    only a change to what the climb read can move the reading, so while it stands it
    watches those elements' attributes and no others, the <details> a focused summary
    opens among them.
@@ -40,22 +39,24 @@ import {
   renderedParent,
   renderedUnder,
 } from "../../lib/shadow-tree.js";
-
 import { KeyLocation } from "./key-reading.js";
-import {
-  disclosureOpen,
-  nativeActivationKeys,
-  typesAhead,
-  yieldedKeys,
-} from "./text-entry.js";
+import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
 
-const controlOf = (get          , control                )                         => ({
+/** The scopes the elements on and around `element` name, where a scope that works only
+ *  in the element carrying its name reaches it. */
+export const scopesAround = (element         ) => {
+  const names = new Set        ();
+  for (let at                 = element; at; at = renderedParent(at))
+    for (const name of at.getAttribute(KEY_SCOPE)?.split(" ") ?? []) names.add(name);
+  return names;
+};
+
+const controlOf = (control                )                         => ({
   types: takesLetters(control),
-  yields: yieldedKeys(get, control),
   names: typesAhead(control),
   steps: controlNavigationKeys(control),
   presses: nativeActivationKeys(control),
@@ -113,7 +114,7 @@ export const keyLocation                         = Atom.make((get)              
     .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here,
-    control: controlOf(get, on),
+    control: controlOf(on),
     around: [...apart, ...around],
   };
 }).pipe(Atom.withEquality(Equal.equals));

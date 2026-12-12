@@ -56,11 +56,16 @@ export const KeyPresses = Component.sharedKey({
   receives: ["Pressed"],
 });
 
-/** The row of `scope` a press names, or none where the press is another owner's. */
-export const pressedRow = ({ to }: KeyPress, scope: KeyScope) =>
-  scope.rows.find((row) =>
-    sameAddress(to, { scope: scope.scope, of: scope.of, command: row.command }),
-  );
+/** The row a press names among `scopes`, the first that has it, or none where the press
+ *  is another owner's or its owner offers the command as no longer running, as a control
+ *  disabled since the press was asked for. */
+export const pressedRow = ({ to }: KeyPress, ...scopes: readonly KeyScope[]) => {
+  for (const { scope, of, rows } of scopes)
+    for (const row of rows)
+      if (row.does === "runs" && sameAddress(to, { scope, of, command: row.command }))
+        return row;
+  return undefined;
+};
 
 /** Say a command ran, as the interaction log records it and the suite's shift watch reads
  *  it (`lf-command-invoked`). */

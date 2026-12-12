@@ -37,7 +37,6 @@ const ON_THE_PAGE: KeyLocation = {
   on: [],
   control: {
     types: false,
-    yields: [],
     names: false,
     steps: [],
     presses: [],

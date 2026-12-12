@@ -1,21 +1,8 @@
 /* The platform's own keys at the focused control, as where the user is reads them
-   (key-location.ts, `KeyLocation`'s `control`): a widget's typeahead, the keys a box
-   yields while it holds nothing of the user's to take back, a disclosure standing open,
-   and native activation. */
-import type { AtomRead } from "../../base/state-atom.js";
+   (key-location.ts, `KeyLocation`'s `control`): a widget's typeahead, a disclosure
+   standing open, and native activation. */
 import { ROLE_BUTTON_OFFER } from "../../lib/controls.js";
 import { PRESS } from "../../lib/keys.js";
-
-// The keys a box gives up to the scopes around it while it has none of the user's typing
-// to take back: an editor reopened on the edit a Discard just threw away, untouched since,
-// yields ⌘Z to the page's undo, which takes the discard back (records/undo.js sets this as
-// the application mounts).
-let yielded: (get: AtomRead, box: Element) => readonly string[] = () => [];
-export const yieldKeysWith = (keys: typeof yielded) => {
-  yielded = keys;
-};
-export const yieldedKeys = (get: AtomRead, box: Element | null) =>
-  box ? yielded(get, box) : [];
 
 // A widget whose ARIA pattern types ahead moves to the item whose name starts with the
 // letter or digit typed: a menu, a tree, a listbox or a select-only combobox, whether

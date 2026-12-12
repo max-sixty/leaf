@@ -87,7 +87,7 @@ import {
 } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 
-
+import { live,                         } from "../../state/obligations/source.js";
 
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
@@ -96,6 +96,9 @@ export const obligationsAtom = pageObligationsPart.atom;
 /** The page's reading less its indexes, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */
+
+
+
 
 
 
@@ -196,9 +199,6 @@ export function obligationPlace(
 export const subjectPlace = (subject               ) =>
   subject.kind === "page" || subject.kind === "thread" ? null : elementById(subject.id);
 
-// Whether an obligation still asks anything: a withdrawn one stands in no region.
-const live = (item                  ) => item.outcome !== "dropped";
-
 // The obligations each of `regions` holds, in the order `items` lists them, filed in
 // one pass over the list rather than one per region.
 export function obligationsByRegion(
@@ -226,15 +226,6 @@ export function obligationsByRegion(
   );
 }
 
-// The inventory's live widget obligations, those of the page's markup and those of a
-// message's, read once per inventory.
-const placed = keptEach((all                             ) => {
-  const widgets = all.filter((item) => item.source.kind === "widget" && live(item));
-  return {
-    onPage: widgets.filter((item) => item.thread === null),
-    inMessages: widgets.filter((item) => item.thread !== null),
-  };
-});
 // Where an actionable On Me queue row stands on the authored page (excluding Leaf's own
 // surfaces): page widgets, page-widget resends, seated inline-message widgets, and
 // anchored threads. Message widgets mounted inside a Leaf surface are matched live in
@@ -261,9 +252,9 @@ function queueItemPagePlace(get          , item                  )              
 // Each region's live page-widget list is handed to every reader of the region, frozen,
 // filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
 const filedOnPage = keptEach(
-  (all                             , sourceIndex                              ) =>
+  (onPage                             , sourceIndex                              ) =>
     filedForRegions(
-      placed(all).onPage,
+      onPage,
       obligationSource,
       (item) =>
         item.source.kind === "widget"
@@ -386,9 +377,13 @@ function heldBy(
   page                 ,
   root                           ,
 ) {
-  const { all } = page;
-  const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
-  const inMessages = placed(all).inMessages.filter((item) =>
+  const { all, liveWidgets } = page;
+  const onPage = lookupRegion(
+    filedOnPage(liveWidgets.onPage, readPageSourceIndex(get)),
+    region,
+    NONE,
+  );
+  const inMessages = liveWidgets.inMessages.filter((item) =>
     Boolean(messageElementIn(item.source.id, region, root)),
   );
   if (!inMessages.length) return onPage;

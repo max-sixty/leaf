@@ -776,22 +776,9 @@ function createApplication({
       exact,
     });
   };
-  // A widget's reading of the threads (threads.js, `readThreads`). Its lazy getters read
-  // through the `get` it was made with, so a reading is kept only for that `get`, while
-  // the threads it holds stand: repeated reads through one `get` give one object, and a
-  // reader with another `get`, as the widget's next build of its `inputs` has, gets a
-  // reading of its own.
-  const pageReadings = new WeakMap
-
-
-   ();
-
-
-
-
-
-  const regionReadings = new WeakMap                                                ();
-  const regionIdReadings = new WeakMap                                            ();
+  // A widget's reading of the threads (threads.js, `readThreads`), made anew at each
+  // read. Its lazy getters read through the `get` it was made with, so a widget's
+  // `inputs` follows only what it reads of them.
 
 
 
@@ -800,9 +787,7 @@ function createApplication({
   function readThreadsWithComposing(get          , region               ) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
-      const cached = pageReadings.get(get);
-      if (cached?.page === page) return cached.reading;
-      const reading                     = Object.freeze({
+      return Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -811,19 +796,9 @@ function createApplication({
         get commentable() {
           return !offlineInteractive;
         },
-      });
-      pageReadings.set(get, { page, reading });
-      return reading;
+      })                             ;
     }
     const scoped = readPlacementThreads(get, region);
-    let cached                                 ;
-    if (typeof region === "string") {
-      cached = regionIdReadings.get(get)?.get(region);
-    } else {
-      cached = regionReadings.get(get)?.get(region);
-    }
-    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
-      return cached.reading;
     const regionId =
       typeof region === "string"
         ? region
@@ -832,7 +807,7 @@ function createApplication({
           : region instanceof Element
             ? region.id
             : "";
-    const reading                       = Object.freeze({
+    return Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -851,22 +826,7 @@ function createApplication({
       get commentable() {
         return !offlineInteractive && readPageSourceIndex(get).has(regionId);
       },
-    });
-    const entry                      = {
-      phase: scoped.phase,
-      threads: scoped.threads,
-      reading,
-    };
-    if (typeof region === "string") {
-      let byId = regionIdReadings.get(get);
-      if (!byId) regionIdReadings.set(get, (byId = new Map()));
-      byId.set(region, entry);
-    } else {
-      let regions = regionReadings.get(get);
-      if (!regions) regionReadings.set(get, (regions = new WeakMap()));
-      regions.set(region, entry);
-    }
-    return reading;
+    })                               ;
   }
   const composeThread = (caller                , datum         ) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);

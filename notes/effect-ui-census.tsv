@@ -1052,13 +1052,8 @@ module-state	browser/runtime/readings/passages.ts	parts	1
 module-state	browser/runtime/readings/passages.ts	pieceVersions	1
 module-state	browser/runtime/readings/passages.ts	readingHolders	1
 module-state	browser/runtime/readings/passages.ts	readingPieces	1
-module-state	browser/runtime/readings/passages.ts	readingSettled	1
 module-state	browser/runtime/readings/passages.ts	readingVocabulary	1
 module-state	browser/runtime/readings/passages.ts	refusals	1
-module-state	browser/runtime/readings/passages.ts	settled	1
-module-state	browser/runtime/readings/passages.ts	settledDecisions	1
-module-state	browser/runtime/readings/passages.ts	settledKey	1
-module-state	browser/runtime/readings/passages.ts	settledSelection	1
 module-state	browser/runtime/readings/passages.ts	stretches	1
 module-state	browser/runtime/readings/passages.ts	watchedRoots	1
 module-state	browser/runtime/readings/passages.ts	watcher	1
@@ -1325,10 +1320,7 @@ named	browser/runtime/annotations/design.ts	legendRoot	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
-named	browser/runtime/application.ts	createApplication.pageReadings	1
 named	browser/runtime/application.ts	createApplication.queuedInvalidation	1
-named	browser/runtime/application.ts	createApplication.regionIdReadings	1
-named	browser/runtime/application.ts	createApplication.regionReadings	1
 named	browser/runtime/base/page-controls.ts	revision	1
 named	browser/runtime/base/rendering.ts	afterScript	1
 named	browser/runtime/base/state-atom.ts	invalidation	1

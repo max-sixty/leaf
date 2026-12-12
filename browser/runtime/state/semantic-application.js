@@ -9,6 +9,7 @@
 import {
   ended,
   hasObligationSource,
+  liveWidgetObligations,
   obligationContexts,
   obligationPlaceNames,
   on,
@@ -1030,6 +1031,7 @@ export function createSemanticApplication({
         byId: obligationsById,
         placeNames: obligationPlaceNames(items.all),
         contexts: obligationContexts(items.all),
+        liveWidgets: liveWidgetObligations(items.all),
       },
       workflows,
       asking: askingWidgets(document.descriptors),

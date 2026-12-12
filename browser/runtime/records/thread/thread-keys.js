@@ -324,12 +324,14 @@ const MessageTargets = Html.component({
   reads: { at: MessageHere },
 }).make({
   init: () => null,
-  update: ($, { command }) => {
-    const { copy, link } = targets($.props.messages, $.props.of, $.reads.at.id);
-    const target = command === "message.copy" ? copy : link;
-    if (!target) return $.model;
-    const asked = command === "message.copy" ? "copy" : "link";
-    return $.emit(Asked.Asked({ id: target.id, command: asked }));
+  update: {
+    Pressed: ($, { command }) => {
+      const { copy, link } = targets($.props.messages, $.props.of, $.reads.at.id);
+      const target = command === "message.copy" ? copy : link;
+      if (!target) return $.model;
+      const asked = command === "message.copy" ? "copy" : "link";
+      return $.emit(Asked.Asked({ id: target.id, command: asked }));
+    },
   },
   view: (h) => {
     const { messages, of, here } = h.props;

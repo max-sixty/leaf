@@ -48,7 +48,7 @@ import {
   getLastLocation,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
+import { drawn, focusLost } from "../dom/focus-targets.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
@@ -1265,7 +1265,6 @@ export const FloatingPanelView = Html.component({
   model: FloatingPanelModel,
   message: FloatingPanelMessage,
   events: FloatingPanelEvents,
-  reads: { holdsKeys: DocumentHoldsKeys },
 }).make({
   init: () => ({ walk: null, searchSelection: null }),
   update: {
@@ -1445,7 +1444,6 @@ export const FloatingPanelView = Html.component({
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
-        "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
       })
       .onMount(
         PanelKeys({

@@ -9,8 +9,7 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
-   `AtomRead`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
-   and `records/thread/anchor-placement.ts`'s settle-on-read. */
+   `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
@@ -46,7 +45,7 @@ import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
-import { anchorPlacement } from "./records/thread/anchor-placement.js";
+import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
@@ -1060,7 +1059,9 @@ function createApplication({
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
-    anchorPlacement.layer,
+    Layer.mergeAll(anchorPaint.layer, anchorControls.layer, threadPresenter.layer).pipe(
+      Layer.provideMerge(AnchorPlacement.layer),
+    ),
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

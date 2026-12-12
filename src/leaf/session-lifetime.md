@@ -175,7 +175,7 @@ comparing the name. A watcher is one of:
   lease and a lease of its own (`codex_run.py`), in the desktop app, an IDE extension
   or a terminal. Where the desktop app exposes a router that can start a turn in
   the chat, the delivery enters without a user message (`codex_desktop.py`).
-  Otherwise the adapter queues the read command as the task's next user message.
+  Otherwise the adapter queues the XML pointer as the task's next user message.
   Leaf reaches the task only through its hooks, its transcript and those two offers,
   and has no more control over a turn than under Claude Code.
 - **The host**: a harness that drives App Server itself, as the website's container

@@ -348,10 +348,10 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
 (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
-`--lf-block-frame` trims edge blocks and propagates into bare wrappers automatically when
-authored children stand in `drawAuthored(h, ...)` (`[data-lf-authored]`); a widget that
-places generated chrome directly beside authored children trims direct edge blocks in its
-own stylesheet (without propagating through nested bare wrappers).
+`--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
+a `drawAuthored(h, ...)` outlet there. A widget that draws a part beside authored blocks
+in that box trims the block next to the part in its own stylesheet, as
+`lf-tag > .part + * { margin-block-start: 0 }`.
 Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
 on a page whose theme declares both, such as `reading`, in the screens
 `page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).

@@ -611,14 +611,12 @@ with caching enabled when changing the policy or sample lifetime.
 
 ### Frame margin trimming
 
-The frame-edge rules in `browser/base.css` traverse bare wrappers,
-skip generated apparatus and stop at declared rows. Native `margin-trim`
-cannot replace that behavior across the checked engines: on 2026-10-08,
-Chrome 155 trimmed block-flow margins but left flex and grid item margins;
-a generated child could prevent trimming the authored paragraph. On 2026-12-10
-Playwright Chromium 159.0.8154.6 and WebKit 27.2 accepted `margin-trim: block`;
-Firefox 159.0 did not.
-Recheck wrapper and row behavior, not just parser support, against
+The frame-edge rules in `browser/styles/components/rendered.css` stand in for
+`margin-trim: block`. On 2026-12-11 Firefox 162 lacked it (bug 1506241). Playwright
+Chromium 159.0.8154.6 and WebKit 27.2 trimmed through a wrapper or a `display: contents`
+outlet and past a floated, absolute or undisplayed sibling, and left the margins of a flex
+or grid box's items. Once Firefox ships it, weigh it against the rules, the edge tokens and
+`--lf-holds-edge`, rechecking
 `test_block_margins_follow_density_frames_and_the_column_on_one_page` and
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
 `tests/browser/test_render_gate.py`.
@@ -1269,12 +1267,12 @@ sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
 `main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms with the trims
 written as `:first-child` and `:last-child` and the two sibling rules taken out. The
 first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
-or a heading's place in it, and the frame-edge trims (`rendered.css`, `options.css`,
-`board.css`) now use `:first-child` and `:last-child` outside outlets, quiet-word hosts,
-and individual widget selectors (keeping `:nth-*(… of …)` out of `:is()` parents and
-off `[data-lf-rendered]` so Stylo's ancestor Bloom filter fast-rejects them on `main`
-and inside page-wrapping widgets); rewriting `.lf-inspection-body :is(h2, h3) + *`
-(`chrome.css`) remains open (#5194).
+or a heading's place in it. The frame-edge trims (`rendered.css`) use `:first-child` and
+`:last-child`, and the one `+` among them names its parent's tag, `lf-old` or `lf-new`:
+Stylo drops a rule at once for an element whose ancestors lack a tag it names, before it
+matches the `+`. Written with no parent, that `+` took an insertion at the top of a
+150-section page from under 1 ms to 20 in Playwright Firefox 159 on 2026-12-11. Rewriting
+`.lf-inspection-body :is(h2, h3) + *` (`chrome.css`) remains open (#5194).
 
 To recheck, build a `pre` of 97,000 `div` rows in runs of 128 with
 `content-visibility: auto`, each row numbered by a `::before` counter, let it paint,

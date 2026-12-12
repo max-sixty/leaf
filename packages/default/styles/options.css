@@ -96,29 +96,6 @@ lf-option {
 lf-option > .lf-option-words {
   white-space: normal;
 }
-/* Trim the first and last authored blocks' outer margins inside a framed option even
- * when leading marks/badges or a trailing generated reference (`[part~="ref"]`) stand
- * beside them. Bundled packages stay on `$public-styling`, so this trims direct edge
- * children without writing private `--lf-frame-start` / `--lf-frame-end`: a bare wrapper
- * (`<div>` / `<section>`) placed directly beside generated chrome keeps its inner block
- * margin unless `lf-option` moves its authored children into a `[data-lf-authored]`
- * outlet. */
-@container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
-  lf-option
-    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ) {
-    margin-block-start: 0;
-  }
-  lf-option
-    > :where(
-      :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ):nth-last-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ) {
-    margin-block-end: 0;
-  }
-}
 /* Card dressing belongs to the titled form: a padded box framing the author's blocks
  * everywhere, bordered on its own ground only when not joined. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
@@ -363,6 +340,12 @@ lf-option > [part~="mark"] {
    * accessible name. */
   font-size: 0;
   gap: 0;
+}
+/* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
+ * the author's words, so the block after it is trimmed here. The last block keeps its
+ * margin above a reference, whose line stands under it. */
+lf-option > [part~="mark"] + * {
+  margin-block-start: 0;
 }
 lf-option > [part~="mark"]::before {
   content: "";

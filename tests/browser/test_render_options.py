@@ -1082,14 +1082,32 @@ def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_samp
     )
 
 
-def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
-    """A plain author frame trims its first and last child and propagates that trim
-    through bare wrappers, while widgets that mix generated chrome beside authored
-    children (`lf-card` with leading grip and trailing Move controls, `lf-option` with
-    `dl.lf-facts`, and quiet-word hosts such as `lf-old` / `lf-new`) skip that chrome.
-    In Chromium, `[data-lf-quiet]` covers `lf-old` / `lf-new` here; the synchronous
-    `lf-old` / `lf-new` branches are guarded by
-    `test_a_decided_change_folds_away_rather_than_vanishing[firefox_browser]`."""
+def edge_gaps(page, box, first, last):
+    """The room between `box`'s padding and its `first` and `last` blocks."""
+    return page.locator(box).evaluate(
+        """(box, [first, last]) => {
+            const outer = box.getBoundingClientRect();
+            const style = getComputedStyle(box);
+            const inset = (side) =>
+              parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+            return {
+              top: document.querySelector(first).getBoundingClientRect().top
+                - outer.top - inset('Top'),
+              bottom: outer.bottom - inset('Bottom')
+                - document.querySelector(last).getBoundingClientRect().bottom,
+            };
+        }""",
+        [first, last],
+    )
+
+
+def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
+    """A frame's first and last blocks stand at its padding: through a bare wrapper,
+    between the grip and the Move controls a board card draws, and after the word a
+    screen reader hears before a suggestion's words. A list of facts keeps its own
+    spacing. In Chromium the folded suggestion keeps that word;
+    `test_a_decided_change_folds_away_rather_than_vanishing[firefox_browser]` guards the
+    fold that removes it."""
     page = open_page(
         browser,
         serve(
@@ -1126,101 +1144,60 @@ def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
     expect(page.locator("#sug lf-old > .lf-quiet")).to_be_attached()
     expect(page.locator("#sug lf-new > .lf-quiet")).to_be_attached()
 
-    gaps = page.evaluate(
-        """() => {
-            const edgeGaps = (boxSel, firstSel, lastSel) => {
-              const boxEl = document.querySelector(boxSel);
-              const box = boxEl.getBoundingClientRect();
-              const style = getComputedStyle(boxEl);
-              const inset = (side) =>
-                parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
-              return {
-                top: document.querySelector(firstSel).getBoundingClientRect().top
-                  - box.top - inset('Top'),
-                bottom: box.bottom - inset('Bottom')
-                  - document.querySelector(lastSel).getBoundingClientRect().bottom,
-              };
-            };
-            return {
-              frame: edgeGaps('#frame', '#first', '#last'),
-              card: edgeGaps('#card-a', '#card-first', '#card-last'),
-              facts: edgeGaps('#opt-facts', '#opt-dt', '#opt-dt2'),
-              factsDt2: parseFloat(getComputedStyle(document.querySelector('#opt-dt2')).marginTop),
-              old: edgeGaps('#sug lf-old', '#old-p', '#old-p'),
-              new: edgeGaps('#sug lf-new', '#new-p', '#new-p'),
-            };
-        }"""
-    )
-    assert gaps["factsDt2"] == pytest.approx(6, abs=0.5), gaps
-    assert abs(gaps["facts"]["top"]) < 1, gaps
-    for name in ("frame", "card", "old", "new"):
-        edge = gaps[name]
+    gaps = {
+        "frame": edge_gaps(page, "#frame", "#first", "#last"),
+        "card": edge_gaps(page, "#card-a", "#card-first", "#card-last"),
+        "old": edge_gaps(page, "#sug lf-old", "#old-p", "#old-p"),
+        "new": edge_gaps(page, "#sug lf-new", "#new-p", "#new-p"),
+    }
+    for name, edge in gaps.items():
         assert abs(edge["top"]) < 1 and abs(edge["bottom"]) < 1, (
             f"{name} leaves {edge} beside its edge blocks"
         )
+    facts = edge_gaps(page, "#opt-facts", "#opt-dt", "#opt-dt2")
+    assert abs(facts["top"]) < 1, facts
+    second = page.locator("#opt-dt2").evaluate(
+        "term => parseFloat(getComputedStyle(term).marginTop)"
+    )
+    assert second == pytest.approx(6, abs=0.5)
 
 
-def test_an_option_card_trims_the_margins_of_its_first_and_last_blocks(browser, serve):
-    """A card frames the words its author wrote in it, so its first and last paragraphs
-    stand at its padding, as they do in any frame, though its view holds them."""
+def test_an_option_card_trims_its_paragraphs_and_spaces_its_reference(browser, serve):
+    """An option card's first and last paragraphs stand at its padding, as in any frame,
+    though its mark stands before them. Where the option names the block it is about,
+    that block's reference is a line under the last paragraph, set apart from it by the
+    paragraph's own margin."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Card edges",
-                """<lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
+                """<p id="queue-note">The queue backs up at noon.</p>
+<lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
 <lf-options id="cards">
   <lf-option id="card" label="Cache"><p id="first">Keep the cache warm.</p><p id="last">One day.</p></lf-option>
-  <lf-option id="other" label="Queue"><p>Drain the queue.</p></lf-option>
+  <lf-option id="about" label="Queue" for="queue-note"><strong>Queue</strong><p id="words">Drain the queue.</p></lf-option>
 </lf-options>
 </lf-group>""",
             )
         ),
     )
-    expect(page.locator("#card > #last")).to_be_attached()
-    gaps = page.locator("#card").evaluate(
-        """card => {
-            const box = card.getBoundingClientRect();
-            const style = getComputedStyle(card);
-            const inset = (side) =>
-              parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
-            return {
-              top: document.querySelector('#first').getBoundingClientRect().top
-                - box.top - inset('Top'),
-              bottom: box.bottom - inset('Bottom')
-                - document.querySelector('#last').getBoundingClientRect().bottom,
-            };
-        }"""
-    )
+    reference = page.locator("#about > [part~='ref']")
+    expect(reference).to_be_visible()
+    gaps = edge_gaps(page, "#card", "#first", "#last")
     assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
         f"the card leaves {gaps} beside its first and last paragraphs"
     )
-
-
-def test_an_option_whose_words_a_reference_follows_trims_its_last_block(browser, serve):
-    """An option that names the block it is about draws that block's reference after
-    its words, and its last paragraph still stands at the edge of its words."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Reference edges",
-                """<p id="cache-note">The cache misses on Mondays.</p>
-<p id="queue-note">The queue backs up at noon.</p>
-<lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
-<lf-options id="cards">
-  <lf-option id="card" label="Cache" for="cache-note"><p>Keep the cache warm.</p><p id="last">One day.</p></lf-option>
-  <lf-option id="other" label="Queue" for="queue-note"><p>Drain the queue.</p></lf-option>
-</lf-options>
-</lf-group>""",
-            )
-        ),
+    apart = page.locator("#words").evaluate(
+        """words => {
+            const line = document.querySelector("#about > [part~='ref']");
+            return {
+              gap: line.getBoundingClientRect().top - words.getBoundingClientRect().bottom,
+              margin: parseFloat(getComputedStyle(words).marginBlockEnd),
+            };
+        }"""
     )
-    expect(page.locator("#card > #last")).to_be_attached()
-    margin = page.locator("#last").evaluate(
-        "last => getComputedStyle(last).marginBlockEnd"
-    )
-    assert margin == "0px", f"the last paragraph keeps a {margin} end margin"
+    assert apart["gap"] >= apart["margin"] > 0, apart
 
 
 WIDE_PROSE = (

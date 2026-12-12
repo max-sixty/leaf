@@ -2,39 +2,37 @@
 
 ## Pre-handover review
 
-`SKILL.md`, "Publish and review", says when a page takes this review. Run the browser
-render check alongside markup checks and fix every failure (a screenshot does not replace
-it):
+`SKILL.md`, "Publish and review", says when to review. Start with the browser
+check, which includes the markup check. Fix every failure.
 
 ```bash
 leaf page check <page> --render
 ```
 
-The check reads desktop at the user's recent window size (or `1280x720` beforehand, named
-in `browser.desktop`) and saves screenshots at desktop, widest-window, and phone widths
-(up to eight down each width, plus before each layout breakpoint), in the color scheme
-the user's browser drew the page in (or light beforehand), with one desktop screenshot in
-the other scheme. Inspect the end of a longer page yourself, checking every capture for
-illegible drawing labels, lone tiles, pins covering headings, and summaries arriving too
-late on a phone. Test recorded actions in a disposable copy
-[served without an agent claim](serving-pages.md#page-lifetime) so test gestures stay out
-of the user's page.
+Try the reader’s task from the first screen. What takes hunting, scrolling
+back, or remembering? Can they tell what an action did and still see what
+they need for their next move? Check the result against the original request
+and evidence, including after changing a default.
 
-Decide whether a fresh reader (such as a subagent given only the user's request, saved
-screens, and served page — without your notes) should review before handoff: use one for
-durable records, shared pages, or decision arguments where a missing link breaks the
-chain, and skip it for a quick page the user is waiting on mid-task. Have the fresh reader
-try the task from the initial view, judge how easy it is to find, compare, and act, and
-report anything unclear or described only in words when a picture belongs — before reading
-source.
+Inspect the captures in `browser.screens` at the sizes and colour schemes the
+check tried. They cover up to eight screens down each width, so check the end
+of a longer page yourself. Follow navigation by pointer and keyboard on
+desktop and check it on a phone. For On Me items, review the first eight
+`m` stops against `authoring-on-me.md`, "On the page".
 
-In your own pass, check that headings state findings, claims carry evidence, decisions
-have controls, and every line of prose is needed. On pages with navigation, jump
-from the top at desktop and phone widths and follow links by pointer and keyboard. On
-pages with On Me items, review the first eight `m` stops saved by the check against
-`authoring-on-me.md`, "On the page" (`conversation-loop.md`, "The On lists"). If you
-cannot view the rendered page or `browser.ran` omits a requested gate in `browser.asked`,
-review the HTML and `leaf page state <page>` and report the omitted check as unfinished.
+Keep test gestures out of the user’s log. For recorded actions, use `leaf
+page init` with the same packages in a fresh directory, copy the authored
+files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
+Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
+
+A fresh reader given just the request, captures and working page can spot
+what your own knowledge fills in. Use one for durable records, shared pages
+and arguments where a missing link could change a decision. Ask them to try
+the task before reading source. Weigh the delay for a quick page someone is
+waiting on mid-task.
+
+If you cannot see the render or `browser.ran` omits a gate in `browser.asked`,
+review the HTML and `leaf page state <page>` and report the gap.
 
 ## Page diagnostics
 

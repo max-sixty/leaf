@@ -81,12 +81,11 @@ def test_page_registry_composes_declarations_and_implementations_independently(
         "id",
         "page-only",
     }
-    assert composed.declaration_sources["lf-local"] == "page"
-    assert composed.widget_sources["lf-local"] == "widgets/lf-local.js"
-    assert composed.declaration_sources["lf-tabs"] == "layer"
-    assert composed.widget_sources["lf-tabs"] == "page/widgets/lf-tabs.js"
-    assert composed.declaration_sources["lf-page-only"] == "page"
-    assert composed.widget_sources["lf-page-only"] == "page/widgets/lf-page-only.js"
+    assert composed.registry["$modules"]["lf-local"] == "widgets/lf-local.js"
+    assert composed.registry["$modules"]["lf-tabs"] == "page/widgets/lf-tabs.js"
+    assert (
+        composed.registry["$modules"]["lf-page-only"] == "page/widgets/lf-page-only.js"
+    )
     assert composed.registry["$languages"]["paths"] == {
         **{
             key: value
@@ -179,7 +178,7 @@ def test_a_module_that_goes_is_refused_by_a_composition_validated_with_it(page_d
     held = registry_page.compose_page_registry(
         layer, declarations, {*layer_paths, "page/widgets/lf-local.js"}
     )
-    assert held.widget_sources["lf-local"] == "page/widgets/lf-local.js"
+    assert held.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
     finding = registry_refusal(
         lambda: registry_page.compose_page_registry(
@@ -520,12 +519,12 @@ def test_page_registry_cache_follows_layer_and_widget_files(page_dir):
     implementation.write_text("export function upgrade() {}\n")
     overlaid = vocabulary_model.read_page_registry(page_dir)
     assert overlaid is not revendored
-    assert overlaid.widget_sources["lf-options"] == "page/widgets/lf-options.js"
+    assert overlaid.registry["$modules"]["lf-options"] == "page/widgets/lf-options.js"
 
     implementation.write_text("export function upgrade() { return true; }\n")
     changed = vocabulary_model.read_page_registry(page_dir)
     assert changed is not overlaid
-    assert changed.widget_sources == overlaid.widget_sources
+    assert changed.registry["$modules"] == overlaid.registry["$modules"]
 
 
 def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):

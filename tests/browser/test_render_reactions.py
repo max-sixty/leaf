@@ -2217,7 +2217,7 @@ def test_a_message_reaction_trigger_meets_its_header_and_covers_no_words(
     def activate(control):
         control.tap() if touch else control.click()
 
-    card = open_panel_thread(page, root)
+    card = open_panel_thread(page, root, touch=touch)
     for message_id in (reply, root):
         message = card.locator(f'.lf-msg[data-lf-message="{message_id}"]')
         if not touch:

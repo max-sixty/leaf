@@ -672,17 +672,23 @@ def panel_tab(page: Page | FrameLocator, name: str):
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
-def unfold(page: Page | FrameLocator, press=None):
+def mouse_press(control: Locator) -> None:
+    """A mouse's press on `control`: how a pointer route presses unless its caller passes
+    another `press`, as a finger's `Locator.tap`."""
+    control.click()
+
+
+def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the leaf, by `.` or where focus landed on a place its
     row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf, which
-    then opens no view. `press` presses a control, a click by default."""
+    then opens no view."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
-        (press or (lambda control: control.click()))(page.locator(LEAF))
+        press(page.locator(LEAF))
         expect(host).to_have_attribute("data-lf-rest", "row")
 
 
-def on_tab(page: Page | FrameLocator, name: str):
+def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
     point at; another view, stance or search is closed first by its exit. `page` may be
@@ -693,24 +699,22 @@ def on_tab(page: Page | FrameLocator, name: str):
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )
     host = page.locator(PANEL)
-    unfold(page)
+    unfold(page, press)
     if host.get_attribute("data-lf-open") not in ("menu", "queue", "threads"):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
-            exit_control.click()
-        page.locator(LEAF).click()
+            press(exit_control)
+        press(page.locator(LEAF))
     return panel_tab(page, name)
 
 
-def open_menu(page: Page | FrameLocator, press=None):
+def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the leaf's menu by pointer, as a user reaches it from whatever the panel
     shows, and return the menu's view. The leaf unfolds a folded panel; a list over the
     menu goes back to it; otherwise the leaf opens the On view on the tab its marks
     point at, unless the view stands already, and the Menu tab turns the view to the
     menu. A press on the leaf that put away a view the On view led to, as a thread
-    opened from Threads, opens the view with the next. `press` presses a control, a
-    click by default."""
-    press = press or (lambda control: control.click())
+    opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
     on_view = re.compile("^(menu|queue|threads)$")
@@ -734,9 +738,9 @@ def open_menu(page: Page | FrameLocator, press=None):
     return menu
 
 
-def threads_tab(page: Page | FrameLocator):
+def threads_tab(page: Page | FrameLocator, press=mouse_press):
     """Stand the On view open and return the Threads tab at its foot (`on_tab`)."""
-    return on_tab(page, "Threads")
+    return on_tab(page, "Threads", press)
 
 
 def open_on_me(page: Page | FrameLocator):
@@ -753,7 +757,7 @@ def open_on_me(page: Page | FrameLocator):
     return view
 
 
-def open_threads(page: Page | FrameLocator) -> None:
+def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
     thread opened over Threads by its way back, else by the Threads tab (`threads_tab`)
     unless the leaf opened Threads itself. The view lists the open threads, then the
@@ -763,22 +767,22 @@ def open_threads(page: Page | FrameLocator) -> None:
         return
     back = page.get_by_role("button", name="Back to Threads")
     if back.count():
-        back.click()
+        press(back)
     else:
-        tab = threads_tab(page)
+        tab = threads_tab(page, press)
         if host.get_attribute("data-lf-open") != "threads":
-            tab.click()
+            press(tab)
     page.locator(panel_view("threads")).wait_for()
 
 
-def show_resolved(page: Page | FrameLocator):
+def show_resolved(page: Page | FrameLocator, press=mouse_press):
     """Unfold the resolved threads in the open Threads, which stand folded under their
     Resolved heading (`.lf-fp-settled`) until the user presses it, and return their
     rows."""
     threads = page.locator(panel_view("threads"))
     heading = threads.locator(".lf-fp-settled")
     if heading.get_attribute("aria-expanded") != "true":
-        heading.click()
+        press(heading)
     return threads.locator(".lf-fp-thread[data-lf-resolved]")
 
 

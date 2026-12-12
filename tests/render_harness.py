@@ -2394,18 +2394,18 @@ def press_visible(page, control, *, touch=False):
         page.mouse.click(x, y)
 
 
-def open_threads(page):
+def open_threads(page, press=dev_browser.mouse_press):
     """Open the panel's Threads view by pointer, as a user reaches it
     (`leaf_dev.browser.open_threads`), and wait for its motion to end."""
-    dev_browser.open_threads(page)
+    dev_browser.open_threads(page, press)
     panel_settled(page, view="threads")
 
 
-def show_resolved(page):
+def show_resolved(page, press=dev_browser.mouse_press):
     """Open Threads and unfold its resolved threads (`leaf_dev.browser.show_resolved`),
     returning their rows once the view's motion ends."""
-    open_threads(page)
-    rows = dev_browser.show_resolved(page)
+    open_threads(page, press)
+    rows = dev_browser.show_resolved(page, press)
     panel_settled(page, view="threads")
     return rows
 

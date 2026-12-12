@@ -87,7 +87,7 @@ import {
 } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
-import type { ObligationContexts } from "../../state/obligations/source.js";
+import { live, type ObligationContexts } from "../../state/obligations/source.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
@@ -198,9 +198,6 @@ export function obligationPlace(
 // names, and nowhere for the page as a whole or a thread.
 export const subjectPlace = (subject: ServedSubject) =>
   subject.kind === "page" || subject.kind === "thread" ? null : elementById(subject.id);
-
-// Whether an obligation still asks anything: a withdrawn one stands in no region.
-const live = (item: ObligationRecord) => item.outcome !== "dropped";
 
 // The obligations each of `regions` holds, in the order `items` lists them, filed in
 // one pass over the list rather than one per region.

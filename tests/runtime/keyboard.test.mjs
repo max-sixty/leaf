@@ -20,7 +20,8 @@ import {
   nativeKeyEvents,
 } from "/runtime/dom/keyboard/key-events.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -104,4 +105,27 @@ test("a command asked for with no key reaches its owner, each time it is asked",
   askKey({ scope: "page", command: "page.fold" });
   await settled();
   assert.equal(ran(), "page.fold page.fold");
+});
+
+test("an announcement names the keys of a command whose place several owners share", async () => {
+  await drawn(() => [row("page.fold", ["."])]);
+  // A second owner at the page's place, reporting from outside the root.
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const stop = declareKeys(
+    Atom.make(() => [
+      {
+        scope: "page",
+        title: null,
+        stands: "page",
+        rows: [{ command: "page.walk", title: "walk", keys: ["t"], does: "runs" }],
+      },
+    ]),
+    () => {},
+  );
+  after(stop);
+  await settled();
+  assert.equal(
+    sayKeys(({ command }) => command === "page.walk" || command === "page.fold"),
+    ". page.fold, t walk",
+  );
 });

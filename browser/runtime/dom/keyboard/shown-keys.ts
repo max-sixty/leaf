@@ -52,10 +52,13 @@ export function sayKeys(said: readonly KeyAddress[] | ((to: KeyAddress) => boole
   const wanted = Array.isArray(said)
     ? (to: KeyAddress) => said.some((at) => sameAddress(at, to))
     : (said as (to: KeyAddress) => boolean);
+  // Owners side by side at one place each report a scope of that name, so the row is
+  // found among all of them.
   const rowOf = (to: KeyAddress) =>
     current.input.scopes
-      .find(({ scope, of }) => scope === to.scope && of === to.of)
-      ?.rows.find(({ command }) => command === to.command);
+      .filter(({ scope, of }) => scope === to.scope && of === to.of)
+      .flatMap(({ rows }) => rows)
+      .find(({ command }) => command === to.command);
   const keys = new Map<string, { to: KeyAddress; keys: string[] }>();
   for (const { binding, to } of current.reading.bindings) {
     if (!wanted(to)) continue;

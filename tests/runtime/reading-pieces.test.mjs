@@ -21,7 +21,6 @@ import {
   pageRuns,
   pageText,
   quoteFrom,
-  quotesChanged,
   readingElements,
   readingParts,
   says,
@@ -29,6 +28,7 @@ import {
   trackQuotes,
 } from "/runtime/readings/passages.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { hearQuotes } from "./heard-quotes.mjs";
 
 let generation = 0;
 // A vocabulary no reading has been read against, which forgets every kept piece. With
@@ -875,9 +875,10 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
     assert.ok(findQuote(pageText(notes), quote, {}).length);
   findQuote(pageText(document.getElementById("m")), "Other notes", {});
   findQuote(pageText(), "prose before", {});
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   notes.children[7].firstChild.data = "Line 7 rewritten";
-  assert.deepEqual(quotesChanged(version).quotes, ["Line 7 of"]);
+  assert.deepEqual(told.take(), ["Line 7 of"]);
+  told.close();
 });
 
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
@@ -902,9 +903,10 @@ for (const [what, markup] of [
     const own = document.getElementById("d");
     trackQuotes(["beta gamma"]);
     assert.ok(findQuote(pageText(own), "beta gamma", {}).length);
-    const { version } = quotesChanged(0);
+    const told = hearQuotes();
     own.firstChild.data = "words first alpha beta gamma";
-    assert.deepEqual(quotesChanged(version).quotes, ["beta gamma"]);
+    assert.deepEqual(told.take(), ["beta gamma"]);
+    told.close();
   });
 
 // A page of `n` datum rows between two paragraphs, every piece read.

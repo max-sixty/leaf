@@ -462,7 +462,7 @@ export function seatsStandBy({ threads, pending }: Placed) {
   if (registrations.size === 0) return false;
   if (pending) return true;
   const owners = new Set([...registrations.keys()].map((owner) => owner.id));
-  return threads.some((id) => {
+  return [...threads.keys()].some((id) => {
     const section = threadNamed(id, readAtom(threadStateAtom))?.anchor?.section;
     return section != null && owners.has(section);
   });

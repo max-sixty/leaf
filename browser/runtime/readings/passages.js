@@ -130,6 +130,7 @@ import {
   closestAcross,
   composedParentNode,
   eachRenderedElement,
+  holdingElement,
   isElement,
   isHTML,
   isNode,
@@ -200,7 +201,7 @@ import {
   spacedFrom,
   spanOf,
 } from "./segment-text.js";
-import { createQuoteIndex, eachPlace } from "./quote-search.js";
+import { createQuoteIndex, eachPlace,              } from "./quote-search.js";
 
 
 
@@ -1721,29 +1722,29 @@ function drawnData(source         )            {
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a
  * record of where things stand in the page's words (`PageWalk`, `changes`), as anchor
  * placement keeps where each anchor stands (records/thread/anchor-placement.js): what
- * no reading shows besides the words themselves. `written` holds the text nodes a change
- * wrote or took out, found in what it took out by the reading's own walk, the declared
- * shadow trees there included, whose passages' live ranges the DOM moved or left in a
- * tree no longer the page's, and which may have moved into or out of a section, even
- * where the page then says just what it said before. `ids` holds the ids the page's
- * elements gained or lost, and `renamed` the elements whose own id changed, since an
- * anchor's section is found by its id; they are read where `elementById` looks for one,
- * the light tree and the declared stages on it, which is not the walk's reach: the walk
+ * no reading shows besides the words themselves. `quotes` holds the quotes the index of
+ * quotes keeps that the batch moved (readings/quote-search.js, `told`): whose copies, or
+ * the words a resolution read beside one, it changed, even where the page then says
+ * just what it said before, as where a text node is replaced by one holding the same
+ * words, whose live ranges the DOM left in a tree no longer the page's; and those with
+ * a copy under an element whose own id changed, which may now stand in another
+ * section. `ids` holds the ids the page's elements gained or lost, since an anchor's
+ * section is found by its id; they are read where `elementById` looks for one, the
+ * light tree and the declared stages on it, which is not the walk's reach: the walk
  * passes over a declared host's light children no slot shows, and an id among them is
  * still found. `data` holds where a widget's data items changed: an item's marks, or an
- * item coming or going. A batch with all four empty says the page's words changed in
- * some other way, as a settlement does. */
+ * item coming or going. A batch with all three empty says the page's words changed in
+ * some other way, as a settlement does, or where no kept quote stands. */
 
 
 
 
 
-
-const NOTHING_CHANGED              = Object.freeze({
+// A change to how the whole page reads, as the vocabulary's, landed everywhere.
+const EVERYWHERE          = Object.freeze({
   written: new Set      (),
-  ids: new Set        (),
+  at: null,
   renamed: new Set         (),
-  data: new Set      (),
 });
 
 // What the walk keeps of the page's reading until it hears the page change (`Walk`):
@@ -1789,7 +1790,7 @@ function forgetPage(walker      ) {
 // the page forgets where it stood. The changes still hear the text such a record took
 // out, which may stand elsewhere in the page now (`written`).
 function hear(walker      , records                           ) {
-  if (!records.length) return false;
+  if (!records.length) return;
   const page = pageDocument();
   let moved = false;
   const written = new Set      ();
@@ -1811,6 +1812,9 @@ function hear(walker      , records                           ) {
   const data = new Set      ();
   const marked = new Set      ();
   const cameOrWent = new Map                 ();
+  // Each place the batch changed what the walk reads, in place (quote-search.js,
+  // `Landing`).
+  const landed = new Set      ();
   for (const record of records) {
     const { target } = record;
     const at = isShadowRoot(target) ? target.host : target;
@@ -1857,6 +1861,7 @@ function hear(walker      , records                           ) {
       continue;
     if (target.isConnected) {
       moved = true;
+      landed.add(target);
       if (
         record.type === "childList" &&
         authorsHere(target) &&
@@ -1899,24 +1904,75 @@ function hear(walker      , records                           ) {
   // a reading that drains the changes itself may make it. Before the page first
   // presents, its first presentation reads it all.
   if (refiled && pagePresented()) void presentDocumentReaders();
-  if (!moved && !ids.size && !data.size) return false;
-  tell(walker, { written, ids, renamed, data });
-  return true;
+  if (!moved && !ids.size && !data.size) return;
+  const covered = overOneOf(landed, readingParent);
+  const at = new Set([...landed].filter((node) => !covered(node)));
+  tell(walker, { ids, data }, { written, at, renamed });
 }
-// Tells whoever keeps a record of the page's words what changed (`changes`), the index
-// of quotes first, which counts the text nodes a change rewrote changed wherever they
-// stand (readings/quote-search.js, `carry`). A subscriber waiting on the Stream hears
-// it before the publication returns, so one that drains the walk in the task that made
-// a change has heard it by the time the drain returns.
-function tell(walker      , change             ) {
-  walker.quotes?.markRewritten(change.written);
-  PubSub.publishUnsafe(walker.changes, change);
+const UNNAMED = Object.freeze({ ids: new Set        (), data: new Set      () });
+// Tells whoever keeps a record of the page's words what changed (`changes`): first the
+// index of quotes, where the change landed, which answers with the kept quotes it moved
+// (readings/quote-search.js, `told`). A subscriber waiting on the Stream hears it
+// before the publication returns, so one that drains the walk in the task that made a
+// change has heard it by the time the drain returns.
+function tell(
+  walker      ,
+  { ids, data }                                   ,
+  landing         ,
+) {
+  const quotes = walker.quotes?.told(landing) ?? new Set        ();
+  PubSub.publishUnsafe(walker.changes, { quotes, ids, data });
+}
+// The pieces of the page's reading `node` stands in, among those `kept` names
+// (quote-search.js, `piecesOver`): each element over it, and the frame where no part
+// stands over it.
+function* piecesOver(node      , kept                           ) {
+  const frame = pageDocument();
+  let inPart = false;
+  for (let at              = node; at; at = readingParent(at)) {
+    if (!isElement(at)) continue;
+    if (at === frame) {
+      if (!inPart && kept(frame)) yield frame;
+      return;
+    }
+    if (isPart(at)) inPart = true;
+    if (kept(at)) yield at;
+  }
+}
+// What stands around `node` inside piece `key`, nearest first, each read as it stands
+// (`textOf`) with where `node` stands in it (`standing`): the block over it, else the
+// element holding it, and each element over that, short of the piece itself, which the
+// index of quotes reads only once it has to (quote-search.js, `lands`).
+function* around(walker      , node      , key         ) {
+  const block = blockAt(node);
+  let at = block && block !== key && under(block, key) ? block : holdingElement(node);
+  for (; at && at !== key && under(at, key); at = upFrom(at)) {
+    const reading = textOf(walker, at);
+    yield { reading, ...standing(reading, node) };
+  }
+}
+const readingTree = alongClimb(readingParent);
+// Where `node` stands in `reading`: the raw span of the words under it, or where it
+// stands between two words where none is under it now.
+function standing({ raw, segments }             , node      ) {
+  const first = firstPassing(
+    segments,
+    (segment) => readingTree.order(segment.node, node) >= 0,
+  );
+  let last = first;
+  for (; last < segments.length; last++) {
+    const segment = segments[last]           ;
+    if (!readingTree.under(segment.node, node)) break;
+  }
+  const from = segments[first]?.rawStart ?? raw.length;
+  const end = segments[last - 1];
+  return { from, to: last > first && end ? end.rawStart + end.end - end.start : from };
 }
 // Takes the changes the browser holds unreported, and forgets the page's reading where
 // the vocabulary or a settlement moved since it was made, for a reading in the task
 // that made a change, before the browser reports it.
 function drain(walker      ) {
-  const heard = hear(walker, walker.observer.takeRecords());
+  hear(walker, walker.observer.takeRecords());
   const vocabulary = registry.$layer?.generation;
   // Read once: the reading depends on the settlements in force as it was made, which a
   // moved settlement forgets, not on every settlement on the page.
@@ -1925,7 +1981,7 @@ function drain(walker      ) {
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
-  if (!heard) tell(walker, NOTHING_CHANGED);
+  tell(walker, UNNAMED, EVERYWHERE);
 }
 // The page's reading as it stands, the changes not yet reported taken first: kept, or
 // made by one walk of the page where a change forgot it.
@@ -2037,7 +2093,9 @@ export class PageWalk extends Context.Service                           ()(
         // read as it is asked.
         current: (text, key) =>
           key === pageDocument() ? walker.page?.reading === text : inPage(key),
-        catchUp: () => void drain(walker),
+        stands: (key) => key === pageDocument() || inPage(key),
+        piecesOver,
+        around: (node, key) => around(walker, node, key),
         holdsSlot,
       });
       walker.quotes = quotes;
@@ -2057,7 +2115,7 @@ export class PageWalk extends Context.Service                           ()(
           walker.watched.add(root);
           walker.observer.observe(root, WATCH_READING);
           forgetPage(walker);
-          tell(walker, NOTHING_CHANGED);
+          tell(walker, UNNAMED, EVERYWHERE);
           return true;
         },
         refuse: (refusal) => {
@@ -2655,7 +2713,6 @@ export function findEach(
 // (readings/quote-search.js, `createQuoteIndex`).
 export const trackQuotes = (quotes                  ) =>
   pageWalk().quotes.trackQuotes(quotes);
-export const quotesChanged = (since        ) => pageWalk().quotes.quotesChanged(since);
 export const quoteCopies = (
   text             ,
   quote        ,

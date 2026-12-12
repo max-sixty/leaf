@@ -610,7 +610,10 @@ def passage_comment(t: int) -> dict:
         "revision": 1,
         "id": f"p{t}",
         "text": f"Why these words in section {t}?",
-        "anchor": {"section": f"s{t}", "quote": f"Some words about section {t},"},
+        "anchor": {
+            "section": f"s{t}",
+            "quote": f"Some words about the {WORD} of section {t},",
+        },
     }
 
 

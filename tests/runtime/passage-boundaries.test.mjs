@@ -34,7 +34,6 @@ import {
   pageRuns,
   pageWords,
   quoteFrom,
-  quotesChanged,
   refuseBareText,
   says,
   segmentsIn,
@@ -42,6 +41,7 @@ import {
   trackQuotes,
 } from "/runtime/readings/passages.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
+import { hearQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
@@ -862,7 +862,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     "Pi rho.",
   ];
   trackQuotes(quotes);
-  let seen = quotesChanged(0).version;
+  const told = hearQuotes();
   // Each answer as the text nodes it stands in, by name, and its offsets in them.
   const names = new Map();
   const answer = (/** @type {string} */ quote) =>
@@ -921,14 +921,14 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
       quotes.map((quote) => answer(` ${quote}`)),
       change,
     );
-    const { version, quotes: changed } = quotesChanged(seen);
-    seen = version;
+    const changed = told.take();
     for (const [at, quote] of quotes.entries())
       if (before[at] !== after[at])
         assert.ok(changed.includes(quote), `${change}: ${quote} changed`);
     for (const quote of changed) assert.ok(near.includes(quote), `${change}: ${quote}`);
   }
   assert.ok(answer("beta gamma") && answer("mu nu xi"));
+  told.close();
   trackQuotes([]);
 });
 
@@ -1014,11 +1014,13 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
     '<main><p id="x">one MARK two</p><p id="y">three MARK four</p></main>';
   const anchor = { prefix: "one", suffix: "two" };
   trackQuotes(["MARK"]);
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   assert.equal(findQuote(pageText(), "MARK", anchor)[0]?.node.parentElement?.id, "x");
+  told.take();
   document.querySelector("#x").firstChild.data = "uno MARK two";
-  assert.ok(quotesChanged(version).quotes.includes("MARK"));
+  assert.ok(told.take().includes("MARK"));
   assert.deepEqual(findQuote(pageText(), "MARK", anchor), []);
+  told.close();
   trackQuotes([]);
 });
 
@@ -1031,9 +1033,10 @@ test("a quote first answered before the index kept it is heard when its words ar
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   trackQuotes(["beta"]);
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   /** @type {Element} */ (document.querySelector("#x")).innerHTML = "alpha beta gamma";
-  assert.deepEqual(quotesChanged(version).quotes, ["beta"]);
+  assert.deepEqual(told.take(), ["beta"]);
+  told.close();
   trackQuotes([]);
 });
 

@@ -15,7 +15,7 @@
    message was said its drawing follows itself (transcript.js, `SaidTime`). A caller that
    must wait for a paint before it places a thread claims it through `present`, and so
    does placement as it places a thread or the comment box again after a script
-   (anchor-placement.js, `hearPlaced`).
+   (anchor-placement.js, `changes`).
    The pass paints no other owner's region: what it decides about a thread reaches the
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
@@ -47,6 +47,7 @@ import { alike, draftAnchor, draftsAtom, replyContext } from "../drafts.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
   anchorPlacement,
+  hearPlacements,
 
 
 } from "./anchor-placement.js";
@@ -180,7 +181,7 @@ export function createThreadPresentation({
   // shows resolved open (`editingAtom`), the comment box's draft, the box where it is open, the
   // bar's target and the saved comment drafts, which placement and the seats read,
   // claim the region as each moves. Of the page's words, placement reads its nodes, a
-  // script's change to which it settles itself (`hearPlaced`, below), and the document
+  // script's change to which it places itself (`changes`, below), and the document
   // presented, which moves only in a pass that presents the whole document and so claims
   // every region already (`presentDocument`).
   const readRegion = (get          ) => ({
@@ -204,10 +205,10 @@ export function createThreadPresentation({
   const present = () => presenter.present();
   // A seat in a widget's outlet asks this presenter to draw it again.
   const seatCommands = { ...surfaceView, repaint: present };
-  // Placement settles a script's change to the page after the script and says which
-  // threads, or the comment box, it placed again; where a seat stands by one of them,
-  // the seats are placed again.
-  anchorPlacement.hearPlaced((placed) => {
+  // Placement places again the threads, or the comment box's anchor, a script's change
+  // to the page moved, and tells which after the script; where a seat stands by one of
+  // them, the seats are placed again.
+  const layer = hearPlacements("thread presentation", (placed) => {
     if (seatsStandBy(placed)) void present();
   });
 
@@ -453,6 +454,7 @@ export function createThreadPresentation({
   };
 
   return {
+    layer,
     present,
     primaryPresentation: () => primary,
     registerThreadPresentation: (owner         , spec                  ) =>

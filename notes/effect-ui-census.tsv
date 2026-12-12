@@ -30,8 +30,6 @@ atom-pump	browser/runtime/records/walk-position.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	watchSemantic	1
 atom-read	browser/leaf.ts	boot	2
-atom-read	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1
-atom-read	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	3
 atom-read	browser/runtime/annotations/annotation-overlay/composing/drawing-paint.ts	postedDrawings	1
 atom-read	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatingEditor	1
@@ -635,7 +633,6 @@ listener-set	browser/runtime/readings/presentation.ts	askingAllNear	1
 listener-set	browser/runtime/readings/presentation.ts	nearing	1
 listener-set	browser/runtime/readings/reading-regions.ts	transitionWatchers	1
 listener-set	browser/runtime/records/draft-editors.ts	draftEditors	1
-listener-set	browser/runtime/records/thread/anchor-placement.ts	createAnchorPlacement	1
 listener-set	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 listener-set	browser/runtime/state/widget-output.ts	outputObservers	1
 module-state	browser/runtime/annotations/annotation-layer.ts	hidden	1
@@ -1463,6 +1460,7 @@ service-bridge	browser/runtime/records/history.ts	reloadAt	1
 service-bridge	browser/runtime/records/pending/dispatch.ts	createCommandDispatch	4
 service-bridge	browser/runtime/records/thread/actions.ts	sendReaction	1
 service-bridge	browser/runtime/records/thread/address.ts	createThreadAddress	2
+service-bridge	browser/runtime/records/thread/anchor-placement.ts	placement	1
 service-bridge	browser/runtime/records/thread/destination.ts	createThreadDestinations	1
 service-bridge	browser/runtime/records/thread/folding.ts	settleThread	1
 service-bridge	browser/runtime/records/thread/landing.ts	declareThreadKeys	1

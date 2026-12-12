@@ -24,7 +24,7 @@ import { readFileSync } from "node:fs";
 import {
   addressableLabelWith,
   addressableName,
-  sectionLabel,
+  sectionLabelWith,
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
@@ -124,10 +124,12 @@ test("a caption or label names its element without a gloss's explanation", () =>
 });
 
 test("a drawing's part is a figure, named by its aria-label", () => {
-  // SVG's element names, such as `g`, mean nothing to the reader.
-  document.body.innerHTML =
-    '<main><figure id="fig"><svg viewBox="0 0 10 10"><g id="it" aria-label="Bar for K"><path d="M0 0L5 0"/></g></svg><figcaption>Sensitivity</figcaption></figure></main>';
-  assert.equal(sectionLabel(document.querySelector("#it")), "figure · Bar for K");
+  // SVG's element names, such as `g`, mean nothing to the reader, drawn or in the Source
+  // a thread's place reads.
+  const labels = both(
+    '<figure id="fig"><svg viewBox="0 0 10 10"><g id="it" aria-label="Bar for K"><path d="M0 0L5 0"/></g></svg><figcaption>Sensitivity</figcaption></figure>',
+  ).map((node) => sectionLabelWith(readAtom, node));
+  assert.deepEqual(labels, ["figure · Bar for K", "figure · Bar for K"]);
 });
 
 test("an element whose words are its own is named by them, cut short", () => {

@@ -72,7 +72,7 @@ import {
 import { disposeKeptScope } from "../../state/tab-store.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
-import { elementById, says } from "../../readings/passages.js";
+import { elementById, followWords, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
   kindWordWith,
@@ -751,16 +751,19 @@ function coordinatePlace(
   const datum = datumLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.section) return "";
-  const addressable = addressableAt(anchor.section);
   // The section's word and name are what its Source says, in the page or the message
-  // that holds it; a section only the page draws is read as it stands.
-  const named =
-    (sourceNodeById(get, anchor.section)                             ) ?? addressable;
+  // that holds it; a section only the page draws is read as the page draws it.
+  const source = sourceNodeById(get, anchor.section)                             ;
   const absent = gone || anchor.section;
   if (anchor.visual) {
+    // A picture's part is named as its drawing registers it.
+    followWords(get);
+    const addressable = addressableAt(anchor.section);
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
+    const named = source ?? addressable;
     return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
+  const named = source ?? addressableAt(anchor.section);
   return `§ ${named ? sectionLabelWith(get, named) : absent}`;
 }
 

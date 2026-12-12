@@ -64,6 +64,7 @@ import {
   elementById,
   excerpt,
   findQuote,
+  followWords,
   quoteCopies,
   holdsEditedValue,
   leafSurface,
@@ -227,8 +228,10 @@ export function datumLabel(get          , anchor                           ) {
     const label = named?.(key) ?? drawnLabel(key, identity);
     return typeof label === "string" ? label.trim() : "";
   };
-  // The label the projection gave the one element drawn for the datum.
+  // The label the projection gave the one element drawn for the datum, which follows
+  // the page as it is presented.
   const drawnLabel = (key        , identity               ) => {
+    followWords(get);
     const datums = currentDatums(
       sectionOf(anchor),
       key,

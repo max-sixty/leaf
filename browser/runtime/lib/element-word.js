@@ -43,12 +43,14 @@ const SVG = "http://www.w3.org/2000/svg";
 
 
 
+
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
  * word for its HTML element, a `<pre>` holding a `<code>` being code, else its tag;
  * "" for no element. Accepts either a live `Element` or an immutable `SourceElement`. */
 export function addressableWord(addressable                                         ) {
   if (!addressable) return "";
   if ("tag" in addressable) {
+    if (addressable.ns === SVG) return "figure";
     const tag = addressable.tag;
     const role = addressable.attrs["aria-roledescription"]?.trim();
     if (role) return role;

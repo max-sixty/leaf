@@ -71,9 +71,6 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
   children.find(
     (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
   ) ?? null;
-// A slot's words as its author wrote them, which name the change whatever was decided:
-// the decision in force retires a slot from what the page says, not from its Source.
-const proposed = (slot: SourceElement, get: AtomRead) => named(get, slot);
 // The word for the change: a rewrite where it takes words out and puts words in, else
 // an insertion or a deletion.
 const changeWord = (children: readonly SourceNode[]) => {
@@ -83,12 +80,14 @@ const changeWord = (children: readonly SourceNode[]) => {
 };
 // What the change says, old words to new, which names the suggestion wherever Leaf
 // names it, its failure receipt and its margin entry included; its id where its slots
-// hold no words.
+// hold no words. A slot's words are those its author wrote, which name the change
+// whatever was decided: the decision in force retires a slot from what the page says,
+// not from its Source.
 const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRead) => {
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
-  const before = cut ? proposed(cut, get) : "";
-  const after = put ? proposed(put, get) : "";
+  const before = cut ? named(get, cut) : "";
+  const after = put ? named(get, put) : "";
   if (before && after) return `${before} → ${after}`;
   return before || after || id;
 };
@@ -286,7 +285,7 @@ const SuggestionMount = Mount.makeStream(
         const label = () => {
           const slot =
             slotIn(current.children, "lf-new") || slotIn(current.children, "lf-old");
-          const text = (slot && proposed(slot, readAtom)) || current.id;
+          const text = (slot && named(readAtom, slot)) || current.id;
           return text.length > 48 ? text.slice(0, 48) + "…" : text;
         };
 

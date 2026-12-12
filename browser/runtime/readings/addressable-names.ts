@@ -77,7 +77,7 @@ export const kindWordWith = (get: AtomRead, node: Nameable | null | undefined) =
   const role = attributeOf(node, "aria-roledescription");
   if (role) return role;
   const options = optionsFor(get, node);
-  return options?.meta?.word?.(options.source, get) || addressableWord(node);
+  return options?.meta?.word?.(options.source) || addressableWord(node);
 };
 export const kindWord = (node: Nameable | null | undefined) =>
   kindWordWith(readAtom, node);
@@ -226,8 +226,8 @@ export const addressableName = (node: Nameable | null | undefined) =>
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
 // else its own caption, the `aria-label` its author gave it, or a control's <label>.
-// An element whose words are its own (a block of prose, anything holding text of its
-// own, or a module that answers `lfSays`) is otherwise named by them, cut short. Any other
+// An element its module names (a module's `says`), or whose words are its own (a block
+// of prose, anything holding text of its own), is otherwise named by them, cut short. Any other
 // element's words are its members' run together, a question's with its options' and
 // their chips', which name nothing, so it takes the name of the nearest element
 // holding it that has one, short of the document it stands in (the page's column, or
@@ -263,11 +263,9 @@ export const ownNamingWith = (get: AtomRead, element: Element) =>
   ownNamingOf(get, element) as Naming | null;
 export const ownNaming = (element: Element) => ownNamingWith(readAtom, element);
 export const ownName = (element: Element) => namingWords(readAtom, ownNaming(element));
-// Bare words a widget's view holds in its outlet (`authored`) are still its own, and so
-// are those its module says name it.
-const saysItself = (get: AtomRead, node: Nameable) =>
+// Bare words a widget's view holds in its outlet (`authored`) are still its own.
+const saysItself = (node: Nameable) =>
   TEXT_BLOCK_TAGS.has(tagOf(node)) ||
-  Boolean(widgetSays(get, node)) ||
   (drawn(node)
     ? [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
     : node.children.some((child) => typeof child === "string" && child.trim()));
@@ -279,12 +277,14 @@ export function addressableLabelWith(get: AtomRead, node: Nameable | null | unde
   if (drawn(node)) followWords(get);
   const own = namingWords(get, ownNamingOf(get, node));
   if (own) return own;
+  const said = widgetSays(get, node);
+  if (said) return excerptWords(said, LABEL_WORDS);
   const excerpt = () =>
     excerptWords(
-      drawn(node) ? saysOf(get, node) : widgetSays(get, node) || named(get, node),
+      drawn(node) ? elementReading(get, node) : named(get, node),
       LABEL_WORDS,
     );
-  if (saysItself(get, node)) return excerpt();
+  if (saysItself(node)) return excerpt();
   const held = namingWords(get, holderNaming(get, node));
   if (held) return held;
   // A registered widget has a word of its own, which says more than its members' words

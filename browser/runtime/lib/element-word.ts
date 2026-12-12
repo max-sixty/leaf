@@ -41,6 +41,7 @@ type SourceLike = Readonly<{
   tag: string;
   attrs: Readonly<Record<string, string>>;
   children: readonly (SourceLike | string)[];
+  ns?: string | undefined;
 }>;
 
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
@@ -49,6 +50,7 @@ type SourceLike = Readonly<{
 export function addressableWord(addressable: Element | SourceLike | null | undefined) {
   if (!addressable) return "";
   if ("tag" in addressable) {
+    if (addressable.ns === SVG) return "figure";
     const tag = addressable.tag;
     const role = addressable.attrs["aria-roledescription"]?.trim();
     if (role) return role;

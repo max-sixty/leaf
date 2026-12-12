@@ -1480,7 +1480,6 @@ const drawPreset = (
     attrs: {
       role: "group",
       "aria-label": preset.label,
-      "aria-roledescription": preset.node.attrs["aria-roledescription"] ?? "preset",
     },
     children: [
       ...(drawSource(h, preset.node.children) as unknown[]),

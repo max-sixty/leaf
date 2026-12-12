@@ -161,13 +161,13 @@ export function readWidgetOutput(
  *  the widget or an item of its data, drawn or not: the word for its kind (`word`), as
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
- *  each read through the caller's `get`; and what it calls the item of its data a key
- *  names (`datumLabel`), or null. */
+ *  read through the caller's `get`; and what it calls the item of its data a key names
+ *  (`datumLabel`), or null. */
 export type WidgetMeta = Readonly<{
   answerWords?: (value: unknown, source: unknown, state: WidgetState) => string;
   answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
-  word?: (source: SourceElement, get: AtomRead) => string;
+  word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;
   datumLabel?: (key: string) => string | null;
   select?: Readonly<

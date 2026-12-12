@@ -222,13 +222,15 @@ change no module in common.
 1. **Composition root.** Done: one root on the parsed `<body>` draws the page and
    Leaf's chrome (`document-root.ts`), on the document's registry, scheduler and logger
    (`base/effect-runtime.ts`). Its remaining bridges leave with the items below.
-2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
-   reference per opening, listing only what works where it was pressed (the maintainer's
-   pick). The rest of the keyboard moves in one cutover of its state and every reader of
-   it, after item 3's previews, whose modules it shares, and the chrome's move into
-   `<body>` (item 1). The form below held on one journey through the real page in
-   Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
-   thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
+2. **The keyboard, whole.** Done but for the layers below: every owner reports its
+   commands to one fold in the form below, every reader of keys reads its reading, and
+   the old register is deleted with its dispatcher, element scopes and painters
+   (`dom/keyboard/AGENTS.md` holds the policy). Left: Leaf's own layers as the kit's
+   `Dialog` and `Popover`, with `dom/layer-stack.ts`' `showNativeLayer` and
+   `closeNativeLayer` (below); a suggestion's digits on its margin controls, which need
+   a margin entry to name the answer it presses; and the `aria-keyshortcuts` of an
+   editor a widget's mount creates, as lf-draft's, which no part of the package
+   interface gives it.
 
    _The form._ A place that offers commands, such as a thread, the panel or the page,
    reports them from its own state through `reads`. Each is data: its keys, its title,
@@ -272,11 +274,8 @@ change no module in common.
    from what draws their buttons, the margin cards' Tab order from their placement, and
    `comment.create` over a chart from the one target its badge, title and action share.
 
-   _The cutover_ moves the state, every reader and every declaration together, in one
-   pull request, the close order included, and deletes `dom/keyboard/register.ts`,
-   `dispatch.ts`, `scopes.ts`, `control-keys.ts` and `close-requests.ts`, with the
-   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own layers
-   become the kit's `Dialog` and `Popover`. One Mount on each root, the document's and
+   _The cutover_ moved the state, every reader and every declaration together, the close
+   order included. Leaf's own layers become the kit's `Dialog` and `Popover`. One Mount on each root, the document's and
    each shadow root Leaf enrolls, hears the page's own layers and reports them to the
    same provider, and `dom/layer-stack.ts`'s `showModal` and `showPopover` wrappers go
    (the maintainer's 12 Dec choice). The old register's

@@ -7,6 +7,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import (
     NESTED_PROPOSAL_PAGE,
+    live_url,
 )
 from render_cases_widgets import (
     BAD_CHARTS,
@@ -17,6 +18,7 @@ from render_harness import (
     leaf_page,
     open_page,
     round_trip,
+    told,
 )
 
 from leaf.log import event_log as events_model
@@ -40,6 +42,56 @@ def test_a_moved_card_keeps_its_title_beside_its_grip(browser, serve):
     round_trip(page)
     expect(card.locator(".lf-quiet")).to_have_text("my change")
     assert card.evaluate(title_top) == before
+
+
+CARD_FACE_PAGE = leaf_page(
+    "card face",
+    """
+<h1 id="h">Sprint</h1>
+<lf-board id="sprint">
+  <lf-column id="col-todo" label="Todo">
+    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong>
+      <small class="lf-tag">M</small> Wiring the south feeder.
+      <strong>Blocked:</strong> the outlet is outdoors.
+      <details id="heater-why"><summary>Why the south feeder</summary>
+        <p>It gets the morning sun.</p></details>
+    </lf-card>
+    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
+  </lf-column>
+  <lf-column id="col-done" label="Done"></lf-column>
+</lf-board>
+""",
+)
+
+
+def test_a_card_keeps_its_detail_open_through_a_revision_and_a_move(browser, serve):
+    """A card's face is its leading title, its tags and a sentence, and its history waits
+    in a closed `<details>` the user opens. A bold word later in its prose stays in its
+    sentence rather than taking the title's line. Once open, the detail stays open while
+    the agent rewrites the card and while the user moves it, as any control the user is
+    working stays as they left it."""
+    page = open_page(browser, live_url(serve(CARD_FACE_PAGE)))
+    card = page.locator("#card-heater")
+    bold = card.locator(":scope > strong").nth(1)
+    assert bold.evaluate("el => getComputedStyle(el).display") == "inline"
+    why = page.locator("#heater-why")
+    why.locator("summary").click()
+    expect(why).to_have_attribute("open", "")
+
+    (serve.page_dir / "index.html").write_text(
+        CARD_FACE_PAGE.replace("Wiring the south feeder.", "Wired the south feeder.")
+    )
+    told(page)
+    expect(card).to_contain_text("Wired the south feeder.")
+    expect(why).to_have_attribute("open", "")
+
+    card.locator(".lf-grip").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")
+    round_trip(page)
+    expect(page.locator("#col-done #card-heater")).to_have_count(1)
+    expect(why).to_have_attribute("open", "")
 
 
 def test_suggestion_emphasis_skips_generated_interface_between_changed_words(

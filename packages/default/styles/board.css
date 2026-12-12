@@ -244,19 +244,28 @@ lf-card {
     clear: right;
   }
 }
-/* A card's title is the <strong> its author writes in it; its `label` is its name, which
-   nothing draws. The prose after the title starts on its next line whether the author
-   wrote it as a sentence or as a paragraph, so neither the title nor that paragraph has a
-   margin between them. */
-lf-card > strong {
+/* A card's title is the <strong> its author writes first in it; its `label` is its name,
+   which nothing draws. Only that leading <strong> is the title: a bold word later in the
+   card's prose stays in its sentence rather than standing on a line of its own in the
+   title's face. The prose after the title starts on its
+   next line whether the author wrote it as a sentence or as a paragraph, so neither the
+   title nor that paragraph has a margin between them. */
+lf-card > strong:nth-child(1 of :not([data-lf-gen])) {
   display: block;
   font: var(--lf-font-title);
   color: var(--lf-ink);
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
 }
-lf-card > strong + p {
+lf-card > strong:nth-child(1 of :not([data-lf-gen])) + p {
   margin-block-start: 0;
+}
+/* A card keeps its history and reasoning in a closed <details> at its foot, so the face
+   is what a scan of the column reads. The summary is the card's apparatus, a quiet line
+   under the face, rather than a second heading in the title's weight on every card. */
+lf-card > details > summary {
+  font: var(--lf-font-compact);
+  color: var(--lf-muted);
 }
 /* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {

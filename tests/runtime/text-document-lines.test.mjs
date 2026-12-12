@@ -40,8 +40,8 @@ test("a run of rows replaced by others is one change, however many it adds", () 
 });
 
 test("a row whose ending changes is a changed row", () => {
-  const before = { text: ["a", "b", ""], endings: ["\n", "\n"] };
-  const after = { text: ["a", "b", ""], endings: ["\r\n", "\n"] };
+  const before = { text: ["a", "b"], endings: ["\n", "\n"] };
+  const after = { text: ["a", "b"], endings: ["\r\n", "\n"] };
   assert.deepEqual(changes(before, after), [{ at: 0, removed: 1, to: 0, added: 1 }]);
 });
 
@@ -57,10 +57,13 @@ test("a rewrite past the walk's cap gives up rather than walk every line", () =>
 });
 
 test("the press under a document counts the rows its listing draws", () => {
-  for (const text of ["", "one", "one\n", "a\r\nb\rc\n\nd", "\r\r\n\n"])
-    assert.equal(
-      lineCount(text),
-      text.split(/\r\n|\r|\n/).length,
-      JSON.stringify(text),
-    );
+  for (const [text, count] of [
+    ["", 1],
+    ["one", 1],
+    ["one\n", 1],
+    ["one\r\n", 1],
+    ["a\r\nb\rc\n\nd", 5],
+    ["\r\r\n\n", 3],
+  ])
+    assert.equal(lineCount(text), count, JSON.stringify(text));
 });

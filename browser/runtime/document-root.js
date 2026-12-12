@@ -36,11 +36,16 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
+import {
+  drawNodes,
+  flushSubscription,
+  seatFocusSubscription,
+} from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
+import { createTypedWordsHook } from "./records/typed-words.js";
 import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
 import { pageSourceAtom } from "./state/page-source.js";
@@ -271,7 +276,14 @@ const LeafDocument = Html.component({
 }).make({
   init: () => null,
   update: {},
-  subscriptions: () => [seatFocusSubscription(pageSourceAtom)],
+  subscriptions: () => [
+    seatFocusSubscription(pageSourceAtom),
+    flushSubscription(
+      "leaf/TypedWords",
+      Effect.sync(createTypedWordsHook),
+      pageSourceAtom,
+    ),
+  ],
   view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 

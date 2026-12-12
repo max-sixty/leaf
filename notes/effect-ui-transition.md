@@ -423,7 +423,8 @@ change no module in common.
     holds the checkpoint's values, since only it works before the root starts. The
     maintainer chose (11 Dec) how far typed words carry. A failed page is readable but
     takes no typing until it recovers by reloading; links, disclosures and the
-    selection still work. After a reload or a revision, typed words go back in place only
+    selection still work. After a reload, or a draw that replaces the field they are in
+    (`records/typed-words.ts`), typed words go back in place only
     into a field with an `id` or into Leaf's own editors, and other words move once to
     the page's draft, recorded with their line breaks as the reader types. A revision
     that would overwrite active writing waits, through `records/leaf-root.ts`'s

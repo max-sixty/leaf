@@ -167,6 +167,12 @@ away or moves them out of reach.
   hands its words and caret to the replacement. Checks: `tests/words_watch.js`,
   `typed_box_findings`. Owner:
   `annotations/annotation-overlay/composing/floating-response.js`.
+- **Words typed in the page's own fields outlast whatever draws over them.** Where a
+  revision, a widget's failure or recovery, or a changed text takes their field away,
+  they go back into the field its `id` names now, and otherwise join the page's draft.
+  Owner: `records/typed-words.js`, which watches every draw of the page, so no view
+  guards against typing in what it replaces, apart from a frame, whose document Leaf
+  can't read.
 - **A discard can be undone.** Escape, a press elsewhere, and a back gesture save or
   keep an editor's words; only an explicit Discard control discards them through
   `discardDraft`, which ⌘Z takes back. Check:

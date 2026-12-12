@@ -101,7 +101,8 @@ invalidation through `get` (`base/state-atom.ts`, "Invalidations"). Code that re
 node carries them to its replacement by the key the replacement uses. A revision draws
 its source in the page's tree, which keeps each node whose key the revision keeps
 (`records/leaf-root.js`), and `records/carry.js` carries what an element with an authored
-id holds where the revision replaces the element. Delay the revision only for a gesture
+id holds where the revision replaces the element. `records/typed-words.js` keeps the
+words typed in any field a draw replaces. Delay the revision only for a gesture
 in progress that has no value to carry, such as an open composer (`features/version.js`).
 
 State kept for one press, open view or connection lives in one record that starts and

@@ -43,12 +43,14 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadAttention,
+  datedWords,
   threadWord,
   workflowSince,
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
 import {
+  ageSince,
   agentSays,
   leafSays,
   runOf,
@@ -303,6 +305,7 @@ function threadStands(
   const agent = get(agentAtom);
   const attention = threadAttention(thread, agent);
   const word = threadWord(thread, agent);
+  const since = thread.resolved ? null : (attention?.since ?? null);
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
@@ -310,12 +313,13 @@ function threadStands(
     turn: attention?.turn === "user" ? "user" : null,
     words: [
       ...(word ? [word] : []),
+      ...(since ? [ageSince(since)] : []),
       ...(detail ? [agentSays(labelWords(detail))] : []),
       ...(unread ? [leafSays(`${unread} unread`)] : []),
       ...(hasDraft ? [leafSays("Draft")] : []),
       leafSays(counted(turns(thread).length, "message")),
     ]
-      .filter((part) => !saidParts.has(wordsText(part)))
+      .filter((part) => "since" in part || !saidParts.has(wordsText(part)))
       .flatMap((part, at) => (at ? [" · ", part] : [part])),
   };
 }
@@ -628,6 +632,7 @@ export function messageReading(
   },
 ) {
   const workflow = strongestWorkflow(workflows);
+  const said = workflowWord(workflow, agent);
   const kind = isReaction(message)
     ? "reaction"
     : deleted(message)
@@ -676,9 +681,9 @@ export function messageReading(
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: workflowWord(workflow, agent),
-    // Since when the agent's On it has stood, which the word's seat gives beside it.
-    workflowSince: workflowSince(workflow),
+    workflowWord: said,
+    // The word as its seat says it, with the age an On it carries (`datedWords`).
+    workflowWords: said ? datedWords(said, workflowSince(workflow)) : null,
     workflowTitle: workflowTitle(workflow, agent),
     // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
     opens: `Open On ${agent}`,

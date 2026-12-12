@@ -19,7 +19,13 @@
    Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
    (`semantic-state.agentAtom`), from its application-facing caller, so this model
    stays free of application state. */
-import { agentSays, leafSays } from "../../base/voice.js";
+import {
+  ageSince,
+  agentSays,
+  leafSays,
+  type Said,
+  type Words,
+} from "../../base/voice.js";
 import type { ServedRecordState } from "../../../types/contract.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -89,16 +95,26 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
 // working line a running workflow's served `ts` dates it by (`activity._stand_workflows`),
 // and a running to-do's start. That word stands until the agent says otherwise
 // (`activity.start_holds`), so every seat that says On it gives this age beside it, and
-// a forgotten item reads as old as it is. Null where the word isn't On it.
+// a forgotten item reads as old as it is: inline, after the word (`datedWords`), and in a
+// list row (On <agent>, Threads), at the row's end, as its other ages stand. Null where
+// the word isn't On it.
 export const workflowSince = (workflow: Workflow | null | undefined) =>
-  workflow && !workflow.local && workflow.state === "running" && workflow.reason === null
+  workflow &&
+  !workflow.local &&
+  workflow.state === "running" &&
+  workflow.reason === null
     ? workflow.ts
     : null;
 export const todoSince = (todo: {
   readonly state: ServedRecordState;
   readonly reason: Workflow["reason"];
   readonly start?: { readonly ts: string } | null;
-}) => (todo.state === "running" && todo.reason === null ? (todo.start?.ts ?? null) : null);
+}) =>
+  todo.state === "running" && todo.reason === null ? (todo.start?.ts ?? null) : null;
+
+// A word, and where it is the agent's On it, the age `since` dates it by.
+export const datedWords = (word: Said, since: string | null): Words =>
+  since ? [word, " · ", ageSince(since)] : word;
 
 export const workflowTitle = (workflow: Workflow | null | undefined, agent: string) =>
   [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
@@ -210,3 +226,10 @@ export function threadAttention(thread: ThreadRecord, agent: string) {
 // attention word (`threadAttention`), or null.
 export const threadWord = (thread: ThreadRecord, agent: string) =>
   thread.resolved ? RESOLVED : (threadAttention(thread, agent)?.word ?? null);
+
+// The thread's word as a line says it, with the age an On it carries (`datedWords`).
+export function threadWords(thread: ThreadRecord, agent: string): Words | null {
+  if (thread.resolved) return RESOLVED;
+  const attention = threadAttention(thread, agent);
+  return attention ? datedWords(attention.word, attention.since) : null;
+}

@@ -5,6 +5,7 @@ import {
   isPageWidgetWorkflow,
   progressFace,
   strongestWorkflow,
+  datedWords,
   threadAttention,
   todoSince,
   workflowSince,
@@ -200,13 +201,20 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
   for (const standing of [TERMINAL, DELIVERED, SENT, stalled("stopped")])
     assert.equal(workflowSince(workflow("other", standing, { ts: at })), null);
-  assert.equal(workflowSince({ ...workflow("local", WORKING, { ts: at }), local: true }), null);
+  assert.equal(
+    workflowSince({ ...workflow("local", WORKING, { ts: at }), local: true }),
+    null,
+  );
   assert.equal(workflowSince(null), null);
   const start = { ts: at };
   assert.equal(todoSince({ state: "running", reason: null, start }), at);
   assert.equal(todoSince({ state: "running", reason: "terminal", start }), null);
   assert.equal(todoSince({ state: "stalled", reason: "quiet", start }), null);
   assert.equal(todoSince({ state: "waiting", reason: null, start: null }), null);
+  // The words a seat says it in: the word, then its age, where it has one.
+  const onIt = { text: "On it", voice: "agent" };
+  assert.deepEqual(datedWords(onIt, at), [onIt, " · ", { since: at }]);
+  assert.deepEqual(datedWords(onIt, null), onIt);
 });
 
 // The fork's line is the agent's step under that word, live as the session's own

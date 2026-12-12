@@ -58,52 +58,47 @@ lf-tabs[data-lf-views] > lf-tab {
 /* A tab never shrinks: doing so would cut its own name beyond the strip's scroll.
  * Padding keeps the name at the aim floor. The name supplies 4px and a horizontal
  * tab's underline another 2px. */
-.lf-tabstrip .lf-tab-btn {
+.lf-tabstrip [role="tab"] {
   min-width: var(--lf-aim-floor);
   flex: none;
   cursor: pointer;
 }
-@container style(--lf-tabstrip-flow: row) {
-  .lf-tabstrip .lf-tab-btn {
-    padding: max(4px, (var(--lf-aim-floor) - 1lh) / 2 - 4px) 7px
-      max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--lf-muted);
-  }
+/* A horizontal tab marks its name. A side tab wears the shared row face. */
+.lf-tabstrip .lf-tab-btn {
+  padding: max(4px, (var(--lf-aim-floor) - 1lh) / 2 - 4px) 7px
+    max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lf-muted);
+}
+.lf-tabstrip .lf-tab-btn:hover {
+  box-shadow: none;
+}
+@media (hover: hover) {
   .lf-tabstrip .lf-tab-btn:hover {
-    box-shadow: none;
+    color: var(--lf-ink-2);
   }
-  @media (hover: hover) {
-    .lf-tabstrip .lf-tab-btn:hover {
-      color: var(--lf-ink-2);
-    }
-    .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
-      box-shadow: var(--lf-offer-hover-shadow);
-    }
-  }
-  .lf-tabstrip .lf-tab-btn[aria-selected="true"] {
-    color: var(--lf-ink);
-  }
-  /* Focus follows the name, as in the ARIA tabs example: selection and keyboard focus
-   * remain separate marks on one compact face. The containing tab keeps its larger aim
-   * floor; neither mark changes layout. */
-  .lf-tabstrip .lf-tab-btn[data-lf-focus-visible] {
-    outline: none;
-  }
-  .lf-tabstrip .lf-tab-btn[data-lf-focus-visible] > .lf-tab-name {
-    outline: var(--lf-focus-ring);
-    --lf-ring-at: var(--lf-focus-ring-gap);
+  .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
+    box-shadow: var(--lf-offer-hover-shadow);
   }
 }
-/* The open tab's mark follows the strip's flow (`--lf-tabstrip-flow`), the one fact
- * that also lays the strip out, so every strip, whichever widget writes it, marks its
- * open name the same way where it runs the same way. Along a row, as page tabs and a
- * box's strip run, the rule travels under the name without moving it or its ring.
- * Down a column, a tab includes its summary, answer and marks. Its rule runs down the
- * start edge of that whole row, in the rail and in the drawer alike. */
-.lf-tabstrip .lf-tab-btn > .lf-tab-name {
+.lf-tabstrip .lf-tab-btn[aria-selected="true"] {
+  color: var(--lf-ink);
+}
+/* Focus follows the name, as in the ARIA tabs example: selection and keyboard focus
+ * remain separate marks on one compact face. The containing tab keeps its larger aim
+ * floor; neither mark changes layout. */
+.lf-tabstrip .lf-tab-btn[data-lf-focus-visible] {
+  outline: none;
+}
+.lf-tabstrip .lf-tab-btn[data-lf-focus-visible] > .lf-tab-name {
+  outline: var(--lf-focus-ring);
+  --lf-ring-at: var(--lf-focus-ring-gap);
+}
+/* A horizontal strip moves the rule under the open name without moving the
+ * name or its focus ring. In a column, the row face marks the whole item. */
+.lf-tabstrip [role="tab"] > .lf-tab-name {
   position: relative;
   display: inline-block;
   padding: 2px 5px;
@@ -141,7 +136,7 @@ lf-tabs[data-lf-views] > lf-tab {
   visibility: visible;
 }
 @container style(--lf-tabstrip-flow: column) {
-  .lf-tabstrip .lf-tab-btn > .lf-tab-name {
+  .lf-tabstrip [role="tab"] > .lf-tab-name {
     border-bottom: 0;
     font: var(--lf-font-title);
   }
@@ -154,7 +149,7 @@ lf-tabs[data-lf-views] > lf-tab {
  * moved into the panel. System colors show a transparent rule, so an unopened name's
  * rule takes the system background. A column's rule stays visible in system colours. */
 @media (forced-colors: active) {
-  .lf-tabstrip .lf-tab-btn > .lf-tab-name {
+  .lf-tabstrip [role="tab"] > .lf-tab-name {
     border-bottom-color: Canvas;
   }
   .lf-tab-selection {
@@ -569,7 +564,7 @@ lf-tabs[data-lf-views] > lf-tab {
      * summary and answer lines under them. The
      * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
      * "Where it stands"): round the name alone, the ring ran over the summary under it. */
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-btn {
+    lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto;
       align-content: start;
@@ -578,11 +573,14 @@ lf-tabs[data-lf-views] > lf-tab {
       /* The row face supplies the first 2px of the inset. */
       padding-inline: 5px 7px;
       padding-block: max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
-      /* Centre the words over the empty answer line. Let the line itself reserve
-       * its height so rounding two half-lines never moves the next row. */
-      &:has(> .lf-tab-answer:not([data-lf-obligations])) > span:not(.lf-tab-answer) {
-        position: relative;
-        inset-block-start: calc(var(--lf-tab-outcome-h) / 2);
+      /* Group each summary with its name. Lists of names alone stay compact. */
+      &:has(> .lf-tab-summary) {
+        padding-block: 10px;
+      }
+      /* The answer line takes some of the space below the summary. Its arrival
+       * on a revision must leave the name and summary where the reader saw them. */
+      &:has(> .lf-tab-answer) {
+        padding-block-end: 4px;
       }
       &:not(:has(> .lf-tab-on-me)) > .lf-tab-matches {
         margin-inline-end: 5px;

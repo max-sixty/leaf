@@ -1,0 +1,345 @@
+"""One keyboard journey from end to end: a reply box in a thread open in the panel, the
+thread itself, and the command reference opened from it."""
+
+import pytest
+from interact_support import append_carried_log_record
+from playwright.sync_api import expect
+from render_harness import (
+    INLINE_PAGE,
+    back_gesture,
+    command_reference_rows,
+    issue,
+    open_page,
+    panel_field,
+    panel_settled,
+    sending,
+    write,
+)
+
+from browser.threads import open_panel_thread
+from leaf.log import event_log as events_model
+
+pytestmark = pytest.mark.shifts_unsurveyed
+
+ENGINES = pytest.mark.parametrize(
+    "engine", ["browser", "firefox_browser", "webkit_browser"]
+)
+REFERENCE = ".lf-command-reference"
+
+
+def journey(request, serve, engine):
+    """A page with two threads on its passages, the first open in the panel with the
+    user on it, and an answer in it."""
+    url = serve(
+        INLINE_PAGE, anchored=[("p", "bold text"), ("p2", "neighbouring block")]
+    )
+    roots = [
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": roots[0],
+            "revision": 1,
+            "text": "The replica is the cost.",
+        },
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    view = open_panel_thread(page, roots[0])
+    view.focus()
+    expect(view).to_be_focused()
+    return page, view, roots
+
+
+def ran(page):
+    """Record each command the page says it ran from here on."""
+    page.evaluate(
+        """() => {
+          window.ran = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.ran.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+
+
+def commands(page):
+    return page.evaluate("() => window.ran.splice(0)")
+
+
+def settlements(serve):
+    return [
+        (event["kind"], event.get("parent") or event.get("thread"))
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] in ("resolve", "reopen")
+    ]
+
+
+@ENGINES
+def test_a_reply_leaves_for_its_thread_whose_keys_then_run(request, serve, engine):
+    """Typing in the reply keeps every letter, Escape keeps the words and puts the user
+    on the thread with the panel still open, and there Enter, the thread's own letters
+    and the page's letters nothing nearer takes each run their command."""
+    page, view, _ = journey(request, serve, engine)
+    field = panel_field(page)
+    ran(page)
+
+    page.keyboard.press("Enter")
+    expect(field).to_be_focused()
+    assert commands(page) == [["thread.primary", "Enter"]]
+    page.keyboard.type("r is for rollback, g?")
+    expect(field).to_have_js_property("value", "r is for rollback, g?")
+    assert commands(page) == []
+    page.keyboard.press("Escape")
+    expect(view).to_be_focused()
+    expect(field).to_have_js_property("value", "r is for rollback, g?")
+    panel_settled(page, view="thread")
+    assert commands(page) == [["text.leave", "Escape"]]
+
+    # The page's, through the thread: `t` walks to the next thread and back.
+    page.keyboard.press("t")
+    expect(view).to_have_count(0)
+    page.keyboard.press("Shift+t")
+    expect(view).to_be_focused()
+    assert commands(page) == [
+        ["thread.next", "t"],
+        ["thread.previous", "Shift+t"],
+    ]
+
+    # The panel's own step, once nothing nearer has one.
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    assert commands(page)[0] == ["thread.resolution.resolve", "r"]
+    assert [kind for kind, _ in settlements(serve)] == ["resolve"]
+
+
+@ENGINES
+def test_the_panel_takes_the_escape_the_thread_leaves(request, serve, engine):
+    """On the thread, Escape is the panel's: it puts the view away and leaves the user on
+    the page."""
+    page, _, _ = journey(request, serve, engine)
+    ran(page)
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+    assert commands(page) == [["navigation.back", "Escape"]]
+
+
+@ENGINES
+def test_the_reference_lists_the_thread_first_and_resolves_it(request, serve, engine):
+    """`?` on a thread lists the thread's commands first, and Resolve chosen there
+    settles that thread."""
+    page, view, roots = journey(request, serve, engine)
+    page.keyboard.press("?")
+    reference = page.locator(REFERENCE)
+    expect(reference).to_be_visible()
+    expect(reference.locator("h3").first).to_have_text("In a thread")
+    thread = command_reference_rows(page, "In a thread")
+    listed = thread.locator("[data-lf-command]").evaluate_all(
+        "rows => rows.map(row => row.dataset.lfCommand)"
+    )
+    assert listed[:2] == ["thread.primary", "thread.resolution.resolve"]
+    assert {"thread.move", "message.copy", "message.link"} <= set(listed)
+    with sending(page, "the resolve"):
+        thread.locator('[data-lf-command="thread.resolution.resolve"]').click()
+    expect(reference).to_have_count(0)
+    assert settlements(serve) == [("resolve", roots[0])]
+
+
+@ENGINES
+def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, engine):
+    """Resolve listed for a thread runs only there and only while it is offered. Settled
+    while the reference stands over it, the thread no longer offers Resolve, so the pick
+    runs nothing and the reference says so. Taken back in another tab, the thread leaves
+    the panel and the reference opened on it ends, so nothing is left to pick."""
+    page, _, roots = journey(request, serve, engine)
+    reference = page.locator(REFERENCE)
+    resolve = reference.locator('[data-lf-command="thread.resolution.resolve"]')
+
+    page.keyboard.press("?")
+    expect(reference).to_be_visible()
+    issue(page, "ThreadAction", {"kind": "resolve", "thread": roots[0]})
+    expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
+    ran(page)
+    resolve.click()
+    expect(reference).to_contain_text("That command is no longer available")
+    expect(resolve).to_have_count(0)
+    assert commands(page) == []
+    page.keyboard.press("Escape")
+    expect(reference).to_have_count(0)
+
+    page.keyboard.press("t")
+    gone = page.locator(f'.lf-fp-view[data-lf-thread="{roots[1]}"]')
+    expect(gone).to_be_focused()
+    page.keyboard.press("?")
+    expect(resolve).to_be_visible()
+    append_carried_log_record(
+        serve.page_dir, {"kind": "undo", "author": "user", "undoes": roots[1]}
+    )
+    expect(gone).to_have_count(0)
+    expect(reference).to_have_count(0)
+    assert settlements(serve) == [("resolve", roots[0])]
+
+
+def where(page):
+    """What stands in front of the user, from the outside in, and where they are."""
+    return page.evaluate(
+        """() => {
+          const field = document.querySelector('.lf-fp-field leaf-text');
+          const on = document.activeElement;
+          return {
+            panel: document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null,
+            reference: Boolean(document.querySelector('.lf-command-reference')?.open),
+            hint: document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0,
+            on: on?.closest('.lf-command-reference') ? 'reference'
+              : on?.closest('.lf-fp-field') ? 'reply'
+              : on?.matches('.lf-fp-view') ? 'thread'
+              : on === document.body ? 'page' : on?.className,
+            words: field?.value ?? null,
+          };
+        }"""
+    )
+
+
+# Chromium is the one engine whose close watchers Playwright's keyboard reaches.
+@pytest.mark.parametrize("by", ["Escape", "a close request"])
+def test_escape_and_a_close_request_take_the_same_steps(browser, request, serve, by):
+    """From a preview standing over the reference, opened from a thread holding a draft,
+    each press takes one step and the platform's close request takes the same one:
+    preview, reference, then the thread's view."""
+    page, view, _ = journey(request, serve, "browser")
+    page.keyboard.press("Enter")
+    write(panel_field(page), "Half a thought")
+
+    def step():
+        if by == "Escape":
+            page.keyboard.press("Escape")
+        else:
+            back_gesture(page)
+
+    step()
+    expect(view).to_be_focused()
+    assert where(page) == {
+        "panel": "thread",
+        "reference": False,
+        "hint": False,
+        "on": "thread",
+        "words": "Half a thought",
+    }
+    page.keyboard.press("?")
+    expect(page.locator(REFERENCE)).to_be_visible()
+    described = page.locator(f'{REFERENCE} [data-lf-command="navigation.go-to.open"]')
+    described.hover()
+    page.wait_for_function(
+        "() => document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length"
+    )
+    seen = [where(page)]
+    for _ in range(3):
+        step()
+        page.wait_for_function(
+            """(was) => {
+              const shown = document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0;
+              const open = Boolean(document.querySelector('.lf-command-reference')?.open);
+              const panel = document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null;
+              return shown !== was.hint || open !== was.reference || panel !== was.panel;
+            }""",
+            arg=seen[-1],
+        )
+        seen.append(where(page))
+    standing = [(each["hint"], each["reference"], each["panel"]) for each in seen]
+    assert standing == [
+        (True, True, "thread"),
+        (False, True, "thread"),
+        (False, False, "thread"),
+        (False, False, None),
+    ]
+    assert seen[2]["on"] == "thread"
+    assert seen[2]["words"] == "Half a thought"
+
+
+@ENGINES
+def test_a_press_draws_its_result_in_its_own_task(request, serve, engine):
+    """What a key does stands in the document before the next task and so before the next
+    frame, for a command of the thread, one of the panel's and one only the page's DOM
+    offers."""
+    page, view, _ = journey(request, serve, engine)
+    page.evaluate(
+        """() => {
+          window.taskEnds = [];
+          const channel = new MessageChannel();
+          let read = () => null;
+          channel.port1.onmessage = () => window.taskEnds.push(read());
+          window.readAtTaskEnd = (reading) => { read = reading; };
+          window.addEventListener('keydown', () => channel.port2.postMessage(null),
+            {capture: true});
+        }"""
+    )
+
+    def after(key, reading):
+        page.evaluate(
+            f"() => {{ window.taskEnds = []; window.readAtTaskEnd({reading}); }}"
+        )
+        page.keyboard.press(key)
+        page.wait_for_function("() => window.taskEnds.length")
+        return page.evaluate("() => window.taskEnds[0]")
+
+    assert after(
+        "Enter", "() => document.activeElement.closest('.lf-fp-field') !== null"
+    )
+    assert after("Escape", "() => document.activeElement.matches('.lf-fp-view')"), (
+        "Escape left the field"
+    )
+    assert after(
+        "?", "() => Boolean(document.querySelector('.lf-command-reference')?.open)"
+    )
+    assert after(
+        "Escape", "() => !document.querySelector('.lf-command-reference')?.open"
+    )
+    expect(view).to_be_focused()
+    assert after(
+        "r",
+        "() => document.querySelector('.lf-fp-view')?.dataset.lfThread !== "
+        f"{view.get_attribute('data-lf-thread')!r}",
+    )
+
+
+@ENGINES
+def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine):
+    """A held key runs a command that runs once no second time and keeps the browser's
+    own answer from its repeats; a key whose command is unavailable is left to the
+    browser and reaches no outer command; and a key a page's listener on the focused
+    element already answered runs nothing of Leaf's."""
+    page, view, _ = journey(request, serve, engine)
+    ran(page)
+    send = """([key, repeat, shiftKey = false]) => !document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown',
+        {key, repeat, shiftKey, bubbles: true, composed: true, cancelable: true}))"""
+
+    # `.` folds the panel once; its repeats are Leaf's and do nothing.
+    assert page.evaluate(send, [".", True]) is True
+    assert commands(page) == []
+    # `t` walks on each repeat.
+    first = view.get_attribute("data-lf-thread")
+    assert page.evaluate(send, ["t", True]) is True
+    expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
+    assert commands(page) == [["thread.next", "t"]]
+    page.keyboard.press("Shift+t")
+    expect(view).to_be_focused()
+    commands(page)
+
+    # Reopen's key on an open thread: no command answers it, and the browser keeps it.
+    assert page.evaluate(send, ["r", False, True]) is False
+    assert commands(page) == []
+
+    # A key the thread's own element heard first and prevented.
+    page.evaluate(
+        """() => document.activeElement.addEventListener('keydown', (event) => {
+          if (event.key === 'r') event.preventDefault();
+        }, {once: true})"""
+    )
+    page.keyboard.press("r")
+    assert commands(page) == []
+    assert settlements(serve) == []

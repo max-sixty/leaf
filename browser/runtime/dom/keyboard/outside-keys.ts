@@ -90,14 +90,24 @@ export const changesUnder = (element: Element): Atom.Atom<number> =>
 // The document's side (keyboard.ts)
 // ---------------------------------------------------------------------------
 
+const relayedScopes = Atom.make((get): readonly KeyScope[] =>
+  [...get(relayed.atom).values()].flat(),
+).pipe(Atom.withEquality(Equal.equals));
 /** Every scope reported through the door. */
 export const OutsideScopes = UiAtom.share(
   Atom.make((get): readonly KeyScope[] => [
     ...get(declared.atom).flatMap((scopes) => get(scopes)),
-    ...[...get(relayed.atom).values()].flat(),
+    ...get(relayedScopes),
   ]).pipe(Atom.withEquality(Equal.equals)),
   { name: "OutsideScopes", schema: Schema.Array(KeyScope) },
 );
+/** The scopes views on a root of the chrome's own report through the door, which say a
+ *  press of theirs ran as the document's own views do (keyboard.ts, `PressedKeys`); an
+ *  owner outside Effect UI says it itself. */
+export const RelayedScopes = UiAtom.share(relayedScopes, {
+  name: "RelayedScopes",
+  schema: Schema.Array(KeyScope),
+});
 /** Tell the owners outside of a press. */
 export const TellOutside = Command.make(
   "Keyboard.tellOutside",

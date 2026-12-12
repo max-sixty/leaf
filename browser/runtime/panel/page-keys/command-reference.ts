@@ -14,12 +14,12 @@
    and, once the reference has read it, what it read. The document's root draws
    `CommandReference` for each opening (document-root.js), and it stands open while it
    is drawn, as the guides' modal for a self-contained task does
-   (`05_state/30_popups-and-modals.ts`). The opening keeps what the keyboard read where
-   `?` was pressed (`standing`), so the catalog is read from it with quick shortcuts on
-   or off, and the preference's box switches between them at once. As it starts, its
-   `CaptureReference` Command sets on the opening where the user stood (`origin`), which
-   a picked command runs from, and whether a passage the user holds keeps the
-   selection. Its Model is what the user does there: the search's words, the command ↑↓
+   (`05_state/30_popups-and-modals.ts`). As it starts, before the dialog takes focus,
+   its `CaptureReference` Command returns the user to a place they held and sets on the
+   opening what the keyboard reads there (`standing`), so the catalog is read from it
+   with quick shortcuts on or off and the preference's box switches between them at
+   once, where the user stood (`origin`), which a picked command runs from, and whether
+   a passage the user holds keeps the selection. Its Model is what the user does there: the search's words, the command ↑↓
    chooses, and the notice. It ranks the frozen catalog as the user types
    (`projectCommandReference`) and keys every row by its command, so filtering reorders
    the rows it drew.
@@ -109,7 +109,7 @@ import {
   sayRan,
 } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
   KeyInput,
@@ -423,8 +423,8 @@ const ReferenceOpeningSchema = Schema.Struct({
   ended: Schema.Boolean,
   caret: Schema.NullOr(CaretSchema),
   notice: Schema.NullOr(Schema.String),
-  // What the keyboard read where `?` was pressed, before the dialog took the user from it,
-  // or null before the document's root stands.
+  // What the keyboard read where `?` was pressed, before the dialog took the user from it
+  // (`CaptureReference`), or null before then or before the document's root stands.
   standing: Schema.NullOr(KeyInput),
   held: Schema.NullOr(HeldSchema),
   returnTo: Schema.NullOr(ElementRefSchema),
@@ -452,7 +452,7 @@ const opening =
     query: fields.query || (current?.ended ? current.query : ""),
     caret: !fields.query && current?.ended ? current.caret : null,
     key: (current?.key ?? 0) + 1,
-    standing: keyReading(readAtom)?.input ?? null,
+    standing: null,
     ended: false,
     captured: null,
   });
@@ -594,8 +594,18 @@ export const commandReferenceLayer = Layer.mergeAll(
           if (current.held) returnPlace(current.held);
           dismissPopovers(focused(get));
           const at = focused(get);
+          // What the keys do from where that leaves the user, read as an announcement
+          // reads them (shown-keys.ts, `sayKeys`): the root's reading of the move may
+          // not have drawn yet. A scope that reports only while the user is in it, as a
+          // widget's own keys do, reports once its owner draws again, so the reference
+          // a menu row opens on a place the user held lists it only where it reported.
+          const mirrored = keyReading(get);
           registry.set(referenceOpening, {
             ...current,
+            standing: mirrored && {
+              location: get(keyLocation),
+              scopes: mirrored.input.scopes,
+            },
             captured: {
               origin: at && at !== document.body ? at : null,
               place: placeHere(),

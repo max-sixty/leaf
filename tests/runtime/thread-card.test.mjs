@@ -424,9 +424,9 @@ test("what the card shows follows it as it opens, hangs from another control and
   assert.deepEqual(controls, [null, first, second, null]);
 });
 
-// The entry's Tab into the card asks the card's own stops (`openerKeys`), so the card
-// publishes what it shows once it is built: a card opened on the entry the user is on,
-// focus staying there, offers the step into it at once.
+// The entry's Tab into the card follows the card shown and the entry it hangs from
+// (`openerRows`): a card opened on the entry the user is on, focus staying there, offers
+// the step into it at once.
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
@@ -465,10 +465,9 @@ test("the entry under an opening card offers the step into it", async (t) => {
   preview.mount(() => {});
   // The margin holds the card beside its entries.
   document.body.append(preview.element);
-  const [enter] = preview.openerKeys;
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => enter.when(get)),
+    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
     (offers) => offered.push(offers),
     { immediate: true },
   );
@@ -489,9 +488,8 @@ test("the entry under an opening card offers the step into it", async (t) => {
   assert.equal(offered.at(-1), false);
 });
 
-// A card opened again while the last one fades out stands inert until it is shown, so
-// the step into it is offered once it is shown and built (`cardDrawn`), not while the
-// fade holds it.
+// A card opened again while the last one fades out stands inert until it is shown, and
+// the step into it is offered from the entry it now hangs from.
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
@@ -530,10 +528,9 @@ test("a card opened again as the last one fades offers the step into it once sho
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   document.body.append(preview.element);
-  const [enter] = preview.openerKeys;
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => enter.when(get)),
+    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
     (offers) => offered.push(offers),
     { immediate: true },
   );

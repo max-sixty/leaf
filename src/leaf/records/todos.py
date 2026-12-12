@@ -239,7 +239,7 @@ class TodoReading:
         return item_starts(self.events)
 
     @cached_property
-    def _reduced(self) -> tuple[list[dict], dict[str, TodoLogState], dict[str, int]]:
+    def _reduced(self) -> tuple[list[dict], dict[str, TodoLogState]]:
         return _reduce_todos(self.events)
 
     @property
@@ -252,11 +252,6 @@ class TodoReading:
         return self._reduced[1]
 
     @property
-    def progress_seqs(self) -> dict[str, int]:
-        """Newest progress seq per to-do (opening, latest `start`, or `task_status`)."""
-        return self._reduced[2]
-
-    @property
     def owed(self) -> list[dict]:
         return [todo for todo in self.todos if is_open(todo)]
 
@@ -265,22 +260,18 @@ def _initial_state(event: dict) -> TodoDurableState:
     return event.get("state", "waiting")
 
 
-def _reduce_todos(
-    events: list,
-) -> tuple[list[dict], dict[str, TodoLogState], dict[str, int]]:
+def _reduce_todos(events: list) -> tuple[list[dict], dict[str, TodoLogState]]:
     """Replay every to-do through `TODO_TRANSITIONS` in one chronological pass.
 
-    Returns `(todos, states, progress_seqs)`:
+    Returns `(todos, states)`:
     - `todos`: the obligation records with durable `state` (`waiting | later | on_hold |
       done`), `waiting_on` set iff `state == "on_hold"`, and `start` set iff
       `states[id] == "started"`.
     - `states`: durable log state per to-do id (`waiting`, `later`, `on_hold`,
       `started`, `closed`).
-    - `progress_seqs`: newest progress seq per to-do (creation, `start`, or `task_status`).
     """
     todos: dict[str, dict] = {}
     states: dict[str, TodoLogState] = {}
-    progress_seqs: dict[str, int] = {}
     threads = thread_names(events)
     for event in events:
         kind = event["kind"]
@@ -309,14 +300,12 @@ def _reduce_todos(
                 "revision": opened.get("revision"),
             }
             states[identity] = durable_state
-            progress_seqs[identity] = opened["seq"]
         elif (start := start_reading(event)) and (identity := start["item"]) in todos:
             if next_state := TODO_TRANSITIONS.get((states[identity], "start")):
                 states[identity] = next_state
                 todos[identity]["state"] = "waiting"
                 todos[identity]["waiting_on"] = None
                 todos[identity]["start"] = running(start)
-                progress_seqs[identity] = max(progress_seqs[identity], start["seq"])
         elif kind == "task_status" and (identity := event["item"]) in todos:
             target = event["state"]
             if target in _TERMINAL_STATES:
@@ -337,13 +326,12 @@ def _reduce_todos(
                 if "gates" in event:
                     todo["gates"] = list(event["gates"])
                 todo["start"] = None
-                progress_seqs[identity] = max(progress_seqs[identity], event["seq"])
         elif kind == "status":
             for identity, state in list(states.items()):
                 if next_state := TODO_TRANSITIONS.get((state, "status")):
                     states[identity] = next_state
                     todos[identity]["start"] = None
-    return list(todos.values()), states, progress_seqs
+    return list(todos.values()), states
 
 
 def _gates_error(gates: list[str] | None, items) -> Finding | None:

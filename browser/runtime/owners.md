@@ -64,6 +64,7 @@ where a package answers with the browser's own call instead.
 | The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus-paint.js` `focusBox`                                                        |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
+| Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |
 | Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
 | Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |

@@ -371,6 +371,41 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   const [nAfter] = revise(nBefore, notes("Revised appendix."), false);
   assert.equal(nAfter.key, nBefore[0].key);
   assert.deepEqual(kept(nAfter.children, nBefore[0].children), [-1, 1]);
+
+  // 9. A page revision leaves a field with no `id`, and so the words typed into it, on
+  // its own node when fields trade places, when a field or heading arrives beside it,
+  // when it is renamed, and when its twin and the words around them are edited.
+  for (const [held, incoming, places] of [
+    [
+      "<label>A<input></label><label>B<input></label>",
+      "<label>B<input></label><label>A<input></label>",
+      [1, 0],
+    ],
+    [
+      '<input name="email">',
+      '<input placeholder="Note"><input name="email" placeholder="Email">',
+      [-1, 0],
+    ],
+    [
+      '<input placeholder="Billing"><input placeholder="Shipping">',
+      '<h2>Notes</h2><input placeholder="Billing note"><input placeholder="Shipping note"><input placeholder="Gift note">',
+      [-1, 0, 1, -1],
+    ],
+    [
+      '<input name="a"><input name="b">',
+      '<input name="b" placeholder="B"><input name="a" placeholder="A">',
+      [1, 0],
+    ],
+    ['<input name="email">', '<input name="address">', [0]],
+    [
+      "<input><input><p>Same.</p><p>One.</p>",
+      '<input class="x"><input><p>Same.</p><p>Two.</p>',
+      [0, 1, 2, 3],
+    ],
+  ]) {
+    const before = parseNodes(held);
+    assert.deepEqual(kept(revise(before, incoming), before), places, incoming);
+  }
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

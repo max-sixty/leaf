@@ -35,7 +35,14 @@ export {
   UiSchema,
 } from "effect/ui";
 export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
-export { RadioGroup, Slider } from "effect/ui/kit";
+export {
+  Positioning,
+  PreviewCard,
+  PreviewCardTrigger,
+  RadioGroup,
+  Slider,
+  Tooltip,
+} from "effect/ui/kit";
 // Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in
 // developer previews receives entries; wire schema, encoder and socket stay out of the
 // shipped bundle.

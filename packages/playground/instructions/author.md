@@ -35,7 +35,8 @@ Keep a setting separate when the reader might want it with any design.
 A preset can name a combination worth trying. For a subtle distinction,
 write the setting's name in its label or legend as an `lf-gloss`. The
 reader points at the name to read the explanation, or presses it to keep
-it open.
+it open. A label names the gloss's button unless the field stands first
+or the label's `for` names it.
 
 ## What reaches the agent
 

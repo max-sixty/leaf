@@ -1255,7 +1255,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     expect(told).to_have_count(1)
     done = card.get_by_role("button", name="Done", exact=True)
     expect(done).to_have_text("Done")
-    assert preview_parts(done) == ["Done", "Finish choosing options"]
+    assert preview_parts(done) == ["Finish choosing options"]
     assert done.bounding_box()["width"] < told.first.bounding_box()["width"] / 3
 
     done.click()

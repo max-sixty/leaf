@@ -140,6 +140,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
+import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 
 import { advancePlayback, mergeIntervals,               } from "./playback.js";
 import {
@@ -150,6 +151,7 @@ import {
   revealed,
   separated,
   Timeline,
+  PointedTip,
   TIMELINE_EVENTS,
   zoomed,
 
@@ -841,6 +843,8 @@ const Model = Schema.Struct({
   // The timeline's measured width and label type.
   width: Schema.Number,
   font: Schema.String,
+  // What the timeline mark under the pointer says, and where (`PointedMark`).
+  pointed: Schema.NullOr(PointedTip),
   playing: Schema.Boolean,
   // A pointer press on Play, and whether it would pause what was playing as it went
   // down, which the click it ends with carries across a clock change.
@@ -2165,15 +2169,13 @@ const symbol = (
   label        ,
   action        ,
   disabled         ,
-  pressed             ,
-) => {
-  const press = actionPress(h, "symbol", className, label, { action }).attr(
-    "disabled",
-    disabled ? "" : undefined,
-  );
-  if (pressed === undefined || disabled) return press;
-  return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
-};
+  pressed            ,
+  key = action,
+) =>
+  actionPress(h, "symbol", className, label, { action, key }, (press) => {
+    if (disabled) return press.attr("disabled", "");
+    return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
+  });
 
 const timelineMarks = new WeakMap
 
@@ -2392,7 +2394,6 @@ function MomentList(
         // The spaces between the row's parts keep its words apart in the text its
         // `aria-label` must contain, as Label in Name asks.
         const drawn = h.button
-          .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
           .attrs({
             hidden: shown.has(one) || !one.scope ? undefined : "",
@@ -2417,7 +2418,11 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Contribute     ({ keys: momentKeys(one) }));
+        return tooltip(
+          h,
+          quoted ? row : row.onMount(Contribute     ({ keys: momentKeys(one) })),
+          { key: `moment:${one.index}`, side: "inline-end" },
+        );
       }),
       h.p
         .class("lf-rows-empty")
@@ -2869,26 +2874,28 @@ function draw(
                         "symbol",
                         "lf-trace-transport-button lf-trace-play",
                         playLabel,
-                        { action: "play" },
-                      )
-                        .attrs({
-                          "data-lf-playing": model.playing ? "" : undefined,
-                          disabled: quoted ? "" : undefined,
-                          "aria-disabled": items.length > 1 ? undefined : "true",
-                        })
-                        .on("pointerdown", ({ pointerId }) =>
-                          Message.PressedPlay({ pointerId }),
-                        )
-                        .on("pointercancel", Message.CancelledPlayPress())
-                        .on("click", ({ pointerId, pointerType }) =>
-                          Message.ClickedPlay({
-                            pointerId,
-                            pointer: pointerType !== "",
-                          }),
-                        )
-                        // Pause stands drawn beside Play, so the clock turning shows
-                        // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
-                        .children(actionSvg(h, "pause", "lf-action-icon")),
+                        { key: "play", action: "play" },
+                        (press) =>
+                          press
+                            .attrs({
+                              "data-lf-playing": model.playing ? "" : undefined,
+                              disabled: quoted ? "" : undefined,
+                              "aria-disabled": items.length > 1 ? undefined : "true",
+                            })
+                            .on("pointerdown", ({ pointerId }) =>
+                              Message.PressedPlay({ pointerId }),
+                            )
+                            .on("pointercancel", Message.CancelledPlayPress())
+                            .on("click", ({ pointerId, pointerType }) =>
+                              Message.ClickedPlay({
+                                pointerId,
+                                pointer: pointerType !== "",
+                              }),
+                            )
+                            // Pause stands drawn beside Play, so the clock turning shows
+                            // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
+                            .children(actionSvg(h, "pause", "lf-action-icon")),
+                      ),
                       symbol(
                         h,
                         "lf-trace-transport-button lf-trace-previous",
@@ -2928,9 +2935,7 @@ function draw(
                       h.span
                         .class("lf-trace-selection")
                         // Cut to its line, it says itself whole when pointed at.
-                        .prop("lfPreview", () =>
-                          selection ? { name: selection } : null,
-                        )
+                        .onMount(TitleWhereCut({}))
                         .children(selection),
                     ),
                     h.div
@@ -3005,6 +3010,12 @@ function draw(
                 "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
               hidden: !trace || !items.length ? "" : undefined,
             }),
+            model.pointed
+              ? placedTip(h, {
+                  ...model.pointed,
+                  dismissed: Message.PointedMark({ tip: null }),
+                })
+              : null,
             h.div
               .class("lf-trace-images")
               .attrs({
@@ -3041,14 +3052,10 @@ function draw(
                       .attrs({
                         hidden: action && imageReady ? undefined : "",
                       })
-                      .prop(
-                        "lfPreview",
+                      .attr(
+                        "title",
                         action && relation
-                          ? () => ({
-                              detail: [
-                                `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`,
-                              ],
-                            })
+                          ? `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`
                           : undefined,
                       )
                       .children(
@@ -3079,11 +3086,9 @@ function draw(
                             ? String(coordinate.y / inputViewport.width)
                             : undefined,
                       })
-                      .prop(
-                        "lfPreview",
-                        pointShown && action
-                          ? () => ({ name: inputLabel(action) })
-                          : undefined,
+                      .attr(
+                        "title",
+                        pointShown && action ? inputLabel(action) : undefined,
                       ),
                   ),
               ),
@@ -3092,32 +3097,49 @@ function draw(
               .class("lf-trace-image-tools")
               .attr("hidden", extent ? undefined : "")
               .children(
-                symbol(h, "", "Zoom image out", "zoom-out", !viewed || quoted).on(
-                  "click",
+                symbol(
+                  h,
+                  "",
+                  "Zoom image out",
+                  "zoom-out",
+                  !viewed || quoted,
                   Message.ZoomedImage({ factor: 1 / 1.25 }),
+                  "image-zoom-out",
                 ),
-                symbol(h, "", "Zoom image in", "zoom-in", !viewed || quoted).on(
-                  "click",
+                symbol(
+                  h,
+                  "",
+                  "Zoom image in",
+                  "zoom-in",
+                  !viewed || quoted,
                   Message.ZoomedImage({ factor: 1.25 }),
+                  "image-zoom-in",
                 ),
-                h.button
-                  .ref(ScaleRef)
-                  .attrs(pressAttributes("word", "lf-trace-image-scale"))
-                  .attrs({
-                    "aria-controls": scaleOptions,
-                    popovertarget: scaleOptions,
-                    "aria-expanded": "false",
-                    // The press is named by what it opens and the scale it shows, so a
-                    // user who speaks what they see reaches it (WCAG 2.5.3, Label in
-                    // Name), and says beside its name the scale it stands at.
-                    "aria-label": scaleLabel,
-                    "aria-description": fitView ? `Fit · ${percent}` : percent,
-                    disabled: !viewed || quoted ? "" : undefined,
-                  })
-                  .children(
-                    h.span.children(scaleWords),
-                    iconSvg(h, "down", "lf-action-icon"),
-                  ),
+                actionPress(
+                  h,
+                  "word",
+                  "lf-trace-image-scale",
+                  undefined,
+                  { key: "lf-trace-image-scale" },
+                  (press) =>
+                    press
+                      .ref(ScaleRef)
+                      .attrs({
+                        "aria-controls": scaleOptions,
+                        popovertarget: scaleOptions,
+                        "aria-expanded": "false",
+                        // The press is named by what it opens and the scale it shows, so a
+                        // user who speaks what they see reaches it (WCAG 2.5.3, Label in
+                        // Name), and says beside its name the scale it stands at.
+                        "aria-label": scaleLabel,
+                        "aria-description": fitView ? `Fit · ${percent}` : percent,
+                        disabled: !viewed || quoted ? "" : undefined,
+                      })
+                      .children(
+                        h.span.children(scaleWords),
+                        iconSvg(h, "down", "lf-action-icon"),
+                      ),
+                ),
                 h.div
                   .class("lf-trace-scale-options lf-popover")
                   .attrs({
@@ -3141,16 +3163,23 @@ function draw(
                         ],
                       ]
                     ).map(([scale, text, label, pressed]) =>
-                      h.button
-                        .ref(ScaleOptionRef.at(scale))
-                        .attrs(pressAttributes("word", ""))
-                        .attrs({
-                          "data-lf-scale": scale,
-                          "aria-label": label,
-                          "aria-pressed": pressed ? "true" : "false",
-                        })
-                        .on("click", Message.PressedScale({ scale }))
-                        .children(text),
+                      actionPress(
+                        h,
+                        "word",
+                        "",
+                        undefined,
+                        { key: `scale:${scale}` },
+                        (press) =>
+                          press
+                            .ref(ScaleOptionRef.at(scale))
+                            .attrs({
+                              "data-lf-scale": scale,
+                              "aria-label": label,
+                              "aria-pressed": pressed ? "true" : "false",
+                            })
+                            .on("click", Message.PressedScale({ scale }))
+                            .children(text),
+                      ),
                     ),
                   ),
                 h.span
@@ -3173,7 +3202,7 @@ function draw(
             h.p
               .class("lf-trace-caption")
               .attr("hidden", extent ? undefined : "")
-              .prop("lfPreview", () => (caption ? { name: caption } : null))
+              .onMount(TitleWhereCut({}))
               .children(caption),
             h.a
               .attrs(offerAttributes("a", "lf-trace-full-image"))
@@ -3288,6 +3317,7 @@ const initialModel = (props       )        => {
     ...kept,
     width: 0,
     font: "",
+    pointed: null,
     playing: false,
     pressedPlay: null,
     scaleOpen: false,
@@ -3379,6 +3409,7 @@ export const Trace = Html.component({
         withFrame(model, measured(duration, frameOf(model), width, font)),
       );
     },
+    PointedMark: ($, { tip }) => $.evolve({ pointed: tip }),
     PannedTimeline: ($, { start }) => {
       const model = settle(contextOf($.props), $.model);
       return commit($, withHere(paused(model), { start }));

@@ -21,7 +21,7 @@
    in the box's column, inside what the page shows of the window
    there: below a sticky strip at the head, and above the panel where it covers the
    column at the foot. It wears a thread entry's face at the aim floor, with an
-   arrowhead toward the box, and previews its word. A press stands for a press in the
+   arrowhead toward the box, and says its word to a resting pointer. A press stands for a press in the
    box (dom/press.js, `standsFor`), so it puts nothing away and leaves the caret where it
    was, and brings the box back as typing would, so the user goes on typing there. It
    holds no keyboard stop, since typing is the keyboard's route to the box and Escape

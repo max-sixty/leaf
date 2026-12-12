@@ -3487,7 +3487,7 @@ test("widgetProps.state schema accepts WidgetState objects and undefined, and re
   assert.equal(isProps({ state: "not-a-state" }), false);
 });
 
-test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
+test("declare() cleanup withdraws only keys it still owns and notifies layout", async () => {
   /** @type {(() => void)[]} */
   const cleanups = [];
   const label = createStateAtom("first");
@@ -3500,7 +3500,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
           Effect.sync(() => {
             cleanups.push(
               declare(node, {
-                lfPreview: () => ({ name: nextLabel }),
+                lfSays: () => nextLabel,
                 lfWord: () => nextLabel,
               }),
             );
@@ -3531,26 +3531,26 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
     await whenApplicationPresented();
     await settled();
     const el =
-      /** @type {HTMLElement & {lfPreview?: () => unknown, lfWord?: () => unknown}} */ (
+      /** @type {HTMLElement & {lfSays?: () => unknown, lfWord?: () => unknown}} */ (
         mountedTree.host.querySelector(tag)
       );
-    assert.deepEqual(el.lfPreview?.(), { name: "first" });
+    assert.equal(el.lfSays?.(), "first");
     assert.equal(el.lfWord?.(), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
     label.set("second");
     await settled();
     assert.equal(cleanups.length, 2);
-    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfSays?.(), "second");
     const layoutsBefore = layouts;
     cleanups[0]();
-    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfSays?.(), "second");
     assert.equal(el.lfWord?.(), "second");
     assert.equal(layouts, layoutsBefore);
 
-    // Running the owning cleanup withdraws both keys and fires lf-layout for lfWord.
+    // Running the owning cleanup withdraws both keys and fires lf-layout.
     cleanups[1]();
-    assert.equal(el.lfPreview, undefined);
+    assert.equal(el.lfSays, undefined);
     assert.equal(el.lfWord, undefined);
     assert.equal(layouts, layoutsBefore + 1);
   } finally {

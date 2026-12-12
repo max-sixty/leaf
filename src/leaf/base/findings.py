@@ -1305,11 +1305,6 @@ _TEXT = {
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
     ),
-    "js-no-title-attr": lambda at, v: (
-        f"{v['file']}:{v['line']}: avoid writing a native `title` attribute outside"
-        " `<iframe>` or `document.title`; customize previews via `lfPreview` (or name"
-        " elements for assistive tech with `aria-label`)"
-    ),
     "js-layout-isolation": lambda at, v: (
         f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
         " theme tokens and CSS `@container` queries instead"
@@ -1666,6 +1661,11 @@ _TEXT = {
         " backticks, ** or brackets of a code span, bold or link in"
         f" {_blocks(v)}; write each as <code>, <strong> or <a href>, or, where the"
         " syntax is itself the text, put it in <code>, <samp> or <pre>"
+    ),
+    "gloss-before-field": lambda at, v: (
+        f"{_line(at, v)} names its lf-gloss's button rather than its field, since a"
+        " label without a for attribute names the first control inside it; put the"
+        " field before the gloss, or set the label's for to the field's id"
     ),
     "measurement-lag": lambda at, v: (
         f"measurement behind its source: {_line(at, v)} pins source {v['source']!r}"

@@ -1080,7 +1080,6 @@ class BoardLight {
   #placement: Placement | null = null;
   #rects = new Map<string, { left: number; top: number }>();
   #revealed = 0;
-  #heldCard: string | null = null;
   #stops: (() => void)[] = [];
   #follow: Follow | null = null;
   #listening: AbortController | null = null;
@@ -1253,17 +1252,6 @@ class BoardLight {
       this.#reveal(reveal);
     }
 
-    if (this.#heldCard !== show.heldCard) {
-      for (const id of [this.#heldCard, show.heldCard]) {
-        if (!id) continue;
-        const card = cardsOf(this.host).find((c) => c.id === id);
-        if (card)
-          gripOf(card)?.dispatchEvent(
-            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-          );
-      }
-      this.#heldCard = show.heldCard;
-    }
     this.#following(show.follow);
   }
 

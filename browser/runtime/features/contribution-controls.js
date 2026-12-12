@@ -2,13 +2,12 @@
    retains their command scopes and presented controls, independently of the renderer
    that seats them. Every projection uses this directory for control, focus and
    containment, so a producer updates one registration whichever surface shows it. */
-import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconElement, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentSays, linesOf, saidBy,            } from "../base/voice.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
@@ -29,9 +28,7 @@ import {
   isContributionEntry,
   contributionEntry as normalizeContributionEntry,
   normalizeContributionReading,
-  visibleContributionEntryLabel,
 } from "../base/contribution-model.js";
-
 
 
 
@@ -47,7 +44,6 @@ import {
 
 /** An entry as a contributor offers it, its command scope by the keyboard's own contract
  * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
-
 
 
 
@@ -254,7 +250,6 @@ function agentWorkflowDescription(control         ) {
   if (!reading) {
     reading = {
       description: control.getAttribute("aria-description"),
-      title: control.getAttribute("title"),
       stage: null,
       word: null,
       detail: null,
@@ -292,62 +287,30 @@ function syncAgentArrival(control         , receipt                             
 
 function paintAgentDescription(control         ) {
   const reading = agentWorkflowDescriptions.get(control);
-  if (!reading) {
-    control.removeAttribute("aria-description");
-    return;
-  }
-  const work = reading.stage
-    ? [reading.word?.text, reading.detail].filter(Boolean).join(" · ")
-    : "";
+  const work = reading?.stage ? [reading.word?.text, reading.detail] : [];
   keeps(
     control,
     "aria-description",
-    [reading.description, work].filter(Boolean).join(" · ") || null,
+    [reading?.description, ...work].filter(Boolean).join(" · ") || null,
+  );
+  // No view draws a margin entry, so the browser's own tooltip says its label, unless its
+  // face is that, as a reaction's emoji is, and what its contributor and its receipt say
+  // beyond it.
+  const record = records.get(control);
+  if (!record || !control.matches(".lf-margin-entry")) return;
+  const label = record.glyph === record.label ? null : record.label;
+  const parts = [...new Set([label, record.title, ...work])];
+  keeps(
+    control,
+    "title",
+    parts
+      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
+      .join(" · ") || null,
   );
 }
 
-// What an entry says when pointed at (annotations/preview.js): its label, `line`, and
-// what its title says beyond the label, such as an agent's work on it, each word said
-// by whoever says it. A finger holding the entry reads the same. It is about the
-// passage it stands beside, which it leaves in view. An entry's line is the context its
-// projection gives it (`entryPreview`); a margin reading whose line says how long ago
-// something was words it as the preview reads it (margin-projection.js).
-export function contributionPreview(control         , line                          ) {
-  const record = records.get(control);
-  if (!record) return null;
-  const label = visibleContributionEntryLabel(record);
-  const reading = agentWorkflowDescriptions.get(control);
-  // A part the label already says, as a Delivered receipt's stage word does, is
-  // said once.
-  const more = [
-    reading?.title !== record.label && reading?.title,
-    reading?.stage && reading.word,
-    reading?.stage && reading.detail && agentSays(reading.detail),
-  ]
-    .flatMap((part) =>
-      part && (typeof part === "string" ? part : part.text) !== label ? [part] : [],
-    )
-    .flatMap((part, index) => (index ? [" · ", part] : [part]));
-  return {
-    name: record.voice ? saidBy(record.voice, label) : label,
-    about: closestAcross(control, "[data-lf-margin-for]")?.lfTarget ?? null,
-    detail: [
-      // A context of several lines says each on its own (base/voice.js, `linesOf`).
-      ...(line ? linesOf(line) : []),
-      more.length ? more : null,
-    ],
-  };
-}
-function entryPreview(             ) {
-  return contributionPreview(this, records.get(this)?.context);
-}
-
-function syncAgentDescriptionBase(
-  control         ,
-  description               ,
-  title               ,
-) {
-  Object.assign(agentWorkflowDescription(control), { description, title });
+function syncAgentDescriptionBase(control         , description               ) {
+  Object.assign(agentWorkflowDescription(control), { description });
   paintAgentDescription(control);
 }
 
@@ -469,7 +432,7 @@ export function presentContributionHost(
     }
   }
   keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
-  syncAgentDescriptionBase(control, record.description || null, record.title || null);
+  syncAgentDescriptionBase(control, record.description || null);
   projectCommandScope(control, CONTRIBUTION_ENTRY, commandScopes.get(record));
   return record;
 }
@@ -574,7 +537,6 @@ function presentFace(
 
 
 
-
     = {},
 ) {
   const record = presentContributionHost(control, offered, options);
@@ -584,11 +546,7 @@ function presentFace(
     syncContributionAgentWorkflow(control, options.receipt);
   if (Object.hasOwn(options, "awaitsUser"))
     keeps(control, "data-lf-turn", options.awaitsUser ? "user" : null);
-  // Its label is its preview, which a resting pointer, the keyboard and a finger
-  // holding it read (`entryPreview`), unless its projection says what it opens more
-  // fully, as a thread's entry previews its threads.
   control.classList.toggle("lf-margin-entry", true);
-  control.lfPreview = options.preview ?? entryPreview;
   paintFace(
     control,
     record,
@@ -607,7 +565,6 @@ export function presentContributionEntry(
 
 
 
-
     = {},
 ) {
   return presentFace(control, offered, options);
@@ -621,7 +578,6 @@ export function presentContributionReading(
   control             ,
   offered                             ,
   options
-
 
 
 

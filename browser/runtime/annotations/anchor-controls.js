@@ -233,7 +233,7 @@ export function createAnchorControls({
   function paintMessageReferences() {
     // Missing targets share the quote's detached meaning, but retain the message
     // link's own contour: muted ink and a dashed underline, its press refused. A live
-    // one previews the place it names (place-preview.js), so it carries no title.
+    // one opens the card of the place it names (previews.js), so it carries no title.
     for (const anchor of chromeRoot.querySelectorAll(MSG_REF)) {
       const href = anchor.getAttribute("href");
       if (href === null) throw new Error("A message fragment reference has no href");

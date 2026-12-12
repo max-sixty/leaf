@@ -22,6 +22,7 @@ from render_harness import (
     nudge,
     open_page,
     post_event,
+    put_preview_away,
     resized,
     rgb_pixels,
     round_trip,
@@ -490,12 +491,13 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     browser, serve
 ):
     """A control's name written as an `lf-gloss`, in a `<legend>` or a `<label>`, explains
-    it. Resting the pointer on the name, or Tab onto it, shows the explanation as the
-    name's preview; pressing the name, or Enter on it, pins the explanation's card below
+    it. Resting the pointer on the name, or Tab onto it, shows the explanation in the
+    name's tooltip; pressing the name, or Enter on it, pins the explanation's card below
     the name, and a second press puts it away. A press on the name or in its card leaves
-    the field its label names as it was, whichever side of the field the name stands, and
-    that label still names the field. A pinned card stays while the pointer reads another
-    name, and an open Instruction stays while Escape puts away the preview over it."""
+    the field its label names as it was, and the label names its field, the name before
+    its field included where the label says `for`. A pinned card stays while the pointer
+    reads another name, and an open Instruction stays while Escape puts away the tooltip
+    over it."""
     source = leaf_page(
         "Option details",
         """<lf-group id="detail-ask" label="How should panel width behave?">
@@ -509,12 +511,11 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
         <label id="persist-thread"><input type="radio" name="persist" value="thread" /> Reset on thread switch</label>
       </fieldset>
       <label id="compact"><input type="checkbox" name="compact" /> <lf-gloss>Compact padding<span popover>Tightens vertical spacing.</span></lf-gloss></label>
-      <label id="theme-field"><lf-gloss>Theme<span popover>Sets the preview colour scheme.</span></lf-gloss>
-        <select name="theme">
-          <option value="light" selected>Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
+      <label id="theme-field" for="theme"><lf-gloss>Theme<span popover>Sets the preview colour scheme.</span></lf-gloss></label>
+      <select id="theme" name="theme">
+        <option value="light" selected>Light</option>
+        <option value="dark">Dark</option>
+      </select>
     </aside>
     <p>Active: <output for="persist"></output></p>
     <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
@@ -524,28 +525,26 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 800)
     playground = page.locator("#detail-playground")
-    preview = page.locator("#lf-preview")
+    preview = page.locator(".lf-preview")
     card = playground.locator(".lf-gloss-popover:popover-open")
 
     def name(words):
         return playground.locator("lf-gloss").filter(has_text=words)
 
-    # Each label names its own field, the one whose name stands before it included.
+    # Each label names its own field, the one whose name stands before it by `for`.
     assert page.evaluate(
         "() => [...document.querySelectorAll('#detail-playground aside label')]"
         ".map(label => label.control?.name)"
     ) == ["persist", "persist", "persist", "compact", "theme"]
 
-    # Resting on a name shows its explanation as the name's preview, and the preview
-    # stays while the pointer moves onto it, though it lets the pointer through to the
-    # preview stage it stands over.
+    # Resting on a name shows its explanation in the name's tooltip, which stays while
+    # the pointer moves onto it.
     name("Reset on panel close").hover()
-    dwelt(page, "DWELL")
+    dwelt(page)
     expect(preview).to_contain_text("Returns to 540px on reopen.")
     expect(card).to_have_count(0)
-    shown = preview.bounding_box()
-    page.mouse.move(shown["x"] + shown["width"] / 2, shown["y"] + shown["height"] / 2)
-    dwelt(page, "LINGER")
+    preview.hover()
+    dwelt(page)
     expect(preview).to_contain_text("Returns to 540px on reopen.")
 
     # Pressing a name pins its card below the name and picks nothing; a press in the card
@@ -553,7 +552,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     sticky = name("Sticky for session")
     sticky.click()
     expect(card).to_have_text("Remembers wide width until you press Fit.")
-    expect(sticky.get_by_role("button")).to_have_attribute("aria-expanded", "true")
+    expect(sticky.locator(".lf-gloss-mark")).to_have_attribute("aria-expanded", "true")
     sticky_box = sticky.bounding_box()
     assert card.bounding_box()["y"] >= sticky_box["y"] + sticky_box["height"]
     card.click()
@@ -563,7 +562,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
 
     # The pinned card stays while the pointer reads another name.
     name("Reset on panel close").hover()
-    dwelt(page, "DWELL")
+    dwelt(page)
     expect(card).to_have_text("Remembers wide width until you press Fit.")
 
     # Pressing another name pins its card in place of the first, leaving its checkbox
@@ -585,10 +584,9 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     playground.get_by_role("button", name="Show instruction").click()
     expect(instruction).to_be_visible()
     name("Reset on panel close").hover()
-    dwelt(page, "DWELL")
+    dwelt(page)
     expect(preview).to_contain_text("Returns to 540px on reopen.")
-    page.keyboard.press("Escape")
-    expect(preview).to_be_hidden()
+    put_preview_away(page)
     expect(instruction).to_be_visible()
     page.keyboard.press("Escape")
     expect(instruction).to_be_hidden()
@@ -596,6 +594,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     # Tab onto a name shows its explanation; Enter pins its card and Enter again puts it
     # away, with focus staying on the name.
     legend = playground.get_by_role("button", name="Explain “When leaving a thread”")
+    page.mouse.move(2, 2)
     tab_onto(legend)
     expect(preview).to_contain_text(
         "Controls whether wide mode persists across navigation."

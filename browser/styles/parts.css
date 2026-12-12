@@ -3,6 +3,7 @@
  * in `lf-base`, above the page's `base` layer and below its other layers (layer.py,
  * `composed_sheets`), so a framework's reset leaves them whole. */
 @import "./components/surfaces.css";
+@import "./components/preview.css";
 @import "./components/rendered.css";
 @import "./components/drawing.css";
 @import "./components/idioms.css";

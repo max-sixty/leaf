@@ -534,12 +534,6 @@ test("a held reply a seat shows says its age as time passes", async () => {
     assert.equal(time(), null);
     await shown;
     assert.equal(time(), "just now");
-    // The keyboard's preview of the message stands at its time, in its head.
-    const message = owner.querySelector('[data-lf-message="m2"]');
-    assert.equal(
-      message?.lfPreview("focus")?.at,
-      message?.querySelector(":scope > .lf-msg-head > .lf-msg-meta > time"),
-    );
     now += 2 * 60_000;
     await getService(Presence).tickClock((message) => {
       throw new Error(message);

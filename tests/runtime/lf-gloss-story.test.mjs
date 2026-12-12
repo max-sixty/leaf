@@ -59,7 +59,7 @@ test("the Model follows native popover changes without requesting a toggle", () 
     s.expectNone();
   }));
 
-test("replacing or removing a gloss popover updates ariaControlsElements and lfPreview together", async () => {
+test("replacing or removing a gloss popover updates what its button names", async () => {
   adoptRegistry({
     "lf-gloss": {},
     $modules: { "lf-gloss": true },
@@ -77,23 +77,17 @@ test("replacing or removing a gloss popover updates ariaControlsElements and lfP
     await new Promise((resolve) => setTimeout(resolve, 0));
     await afterDraw(() => {});
   };
-  const host = () =>
-    /** @type {HTMLElement & {lfPreview?: () => unknown}} */ (
-      container.querySelector("lf-gloss")
-    );
+  const host = () => /** @type {HTMLElement} */ (container.querySelector("lf-gloss"));
   try {
     await flush();
     const mark = /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-      host().querySelector(".lf-gloss-mark")
+      host().querySelector("button.lf-gloss-mark")
     );
     const first = host().querySelector("[popover]");
     assert.ok(mark);
     assert.ok(first);
     assert.deepEqual(mark.ariaControlsElements, [first]);
-    assert.deepEqual(host().lfPreview?.(), {
-      name: "walking skeleton",
-      detail: ["Original definition"],
-    });
+    assert.equal(mark.getAttribute("aria-describedby"), "p1");
 
     // Replace the popover child via a Source revision while lf-gloss stays mounted.
     tree.revise(
@@ -104,22 +98,18 @@ test("replacing or removing a gloss popover updates ariaControlsElements and lfP
     await flush();
     const afterSwap =
       /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-        host().querySelector(".lf-gloss-mark")
+        host().querySelector("button.lf-gloss-mark")
       );
     const second = host().querySelector("[popover]");
     assert.ok(afterSwap);
     assert.ok(second);
     assert.deepEqual(afterSwap.ariaControlsElements, [second]);
-    assert.deepEqual(host().lfPreview?.(), {
-      name: "walking skeleton",
-      detail: ["Updated definition"],
-    });
+    assert.equal(afterSwap.getAttribute("aria-describedby"), "p2");
 
-    // Remove the popover child: button disappears and lfPreview withdraws.
+    // Remove the popover child: button disappears.
     tree.revise(parse('<lf-gloss id="g1">walking skeleton</lf-gloss>'));
     await flush();
-    assert.equal(host().querySelector(".lf-gloss-mark"), null);
-    assert.equal(host().lfPreview, undefined);
+    assert.equal(host().querySelector("button.lf-gloss-mark"), null);
   } finally {
     tree.close();
     container.remove();

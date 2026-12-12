@@ -66,7 +66,7 @@ import {
   readAtom,
   says,
 } from "/runtime/widget-api.js";
-import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -1484,12 +1484,18 @@ const drawPreset = (
     },
     children: [
       ...(drawSource(h, preset.node.children) as unknown[]),
-      h.button
-        .key("press")
-        .attrs(pressAttributes("word", "lf-playground-preset"))
-        .attr("aria-pressed", pressed ? "true" : "false")
-        .on("click", Message.PressedPreset({ index }))
-        .children(preset.label),
+      actionPress(
+        h,
+        "word",
+        "lf-playground-preset",
+        undefined,
+        { key: `preset:${index}` },
+        (press) =>
+          press
+            .attr("aria-pressed", pressed ? "true" : "false")
+            .on("click", Message.PressedPreset({ index }))
+            .children(preset.label),
+      ),
     ],
   });
 
@@ -1862,22 +1868,40 @@ export const Playground = Html.component({
           .class("lf-playground-actions")
           .pipe(asReadingRegion({ name: "instruction" }))
           .children(
-            actionPress(h, "symbol", "lf-playground-reset", undefined, {
-              action: "reset",
-            }).on("click", Message.Reset()),
-            actionPress(h, "symbol", "lf-playground-reveal", "Show instruction", {
-              action: "more",
-            }).attrs({
-              popovertarget: instructionId,
-              "aria-controls": instructionId,
-              "aria-expanded": "false",
-            }),
-            h.button
-              .attrs(pressAttributes("commit", "lf-playground-submit"))
-              .attr("data-lf-room", submitRoom)
-              .attr("aria-disabled", choosable ? undefined : "true")
-              .on("click", () => (choosable ? Message.Chose() : undefined))
-              .children(h.span.children(submitWords)),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reset",
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Reset()),
+            ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reveal",
+              "Show instruction",
+              { key: "reveal", action: "more" },
+              (press) =>
+                press.attrs({
+                  popovertarget: instructionId,
+                  "aria-controls": instructionId,
+                  "aria-expanded": "false",
+                }),
+            ),
+            actionPress(
+              h,
+              "commit",
+              "lf-playground-submit",
+              undefined,
+              { key: "lf-playground-submit" },
+              (press) =>
+                press
+                  .attr("data-lf-room", submitRoom)
+                  .attr("aria-disabled", choosable ? undefined : "true")
+                  .on("click", () => (choosable ? Message.Chose() : undefined))
+                  .children(h.span.children(submitWords)),
+            ),
             h.div
               .class("lf-playground-instruction lf-popover")
               .attrs({
@@ -1893,14 +1917,20 @@ export const Playground = Html.component({
                     .class("lf-playground-instruction-title lf-label")
                     .attr("id", `${instructionId}-title`)
                     .children("Instruction to agent"),
-                  actionPress(h, "symbol", undefined, "Copy instruction", {
-                    action: "copy",
-                  }).onMount(
-                    PresentCopy({
-                      value: text,
-                      success: "Instruction copied",
-                      error: "Unable to copy instruction",
-                    }),
+                  actionPress(
+                    h,
+                    "symbol",
+                    undefined,
+                    "Copy instruction",
+                    { key: "copy", action: "copy" },
+                    (press) =>
+                      press.onMount(
+                        PresentCopy({
+                          value: text,
+                          success: "Instruction copied",
+                          error: "Unable to copy instruction",
+                        }),
+                      ),
                   ),
                 ),
                 output !== null

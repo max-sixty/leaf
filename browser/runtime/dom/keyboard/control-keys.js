@@ -14,7 +14,7 @@
    while the user is on the obligation, and so does the platform's own press of the
    control the user is on, its Enter and Space (text-entry.js, `nativeActivationAt`),
    which every control of its kind takes. `controlKeys` is that reading as key chips, which
-   the preview of a control draws (annotations/preview.js) as it shows, and `paintCoreControls` puts
+   a control's tooltip draws (document-root.js, `tooltipReadingLayer`) as it opens, and `paintCoreControls` puts
    the same presses in the control's `aria-keyshortcuts`, since a screen reader announces
    the attribute with no context to say where a key works. A control's attribute also
    names the keys its own scopes take while it has focus (scopes.js,
@@ -32,7 +32,7 @@
    page selection, moves the reading at the browser's event, a task after the change, so
    the painted keys follow it that late. A press never reads them, but asks each row's
    predicates as they stand (dispatch.js), and so does a read between frames, as a
-   preview's keys and Go-to's about to take the keyboard (`reachingNow`). A reflection
+   tooltip's keys and Go-to's about to take the keyboard (`reachingNow`). A reflection
    between frames reads the frame's keys, never the dispatcher, which may be reading the
    register as it reflects. The pass runs in the fixed chrome's frame, so
    every attribute it writes goes through `keeps` and says nothing where the control
@@ -151,13 +151,13 @@ export function pressThroughDoors(get          , id        )                  {
 const bindingsNow = (get          , id        )                    =>
   (advertisesKeys(get) && pressNow(get, id)) || [];
 /** The bindings that would make a command's press now (`pressNow`), for a surface that
- * hands them on to be spelled, as a preview's `keys` (annotations/preview.js). */
+ * hands them on to be spelled, as a control's tooltip does. */
 export function commandBindingsNow(id        ) {
   settleKeys();
   return bindingsNow(readAtom, id);
 }
 /** Those bindings, each spelled as a key chip spells it, read through `get`: as they
- * stand for a press, a preview or a box's paint, which reads with `readAtom`, and
+ * stand for a press, a tooltip or a box's paint, which reads with `readAtom`, and
  * followed by a view through each atom they read and the painted reading (`painting`),
  * which the frame reads again for what no atom holds and which moves only as some key
  * does, so a frame that finds the keys it found wakes no view. */
@@ -215,7 +215,7 @@ function readReaching(get          ) {
 }
 
 /** That reading as the document now stands, as a press reads it: a surface about to take
- * the keyboard, as Go-to is, or a preview of the keys a control takes. */
+ * the keyboard, as Go-to is, or a tooltip naming the keys a control takes. */
 export function reachingNow() {
   settleKeys();
   return readReaching(readAtom);

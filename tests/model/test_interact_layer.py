@@ -4241,10 +4241,7 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     key; the same listener handles pointer input. base/document-inputs.js records inputs
     from the document's first script. base/field-keys.js stops a field's keys at the field
     once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
-    and as a Tab's step; neither answers a command. Any key but Escape puts away the
-    preview a pointer reads and goes on to its command, and off a served page, where the
-    register holds no page scopes, the listener takes the preview's Escape step
-    (annotations/preview.js). The
+    and as a Tab's step; neither answers a command. The
     interaction log records keys and answers none. A control standing over a page block, such as a code block's Copy, hands Tab back to its block. A span Leaf offers as
     a button takes a button's Enter and Space as their default action
     (lib/controls.js), on any page; the register names that press as native
@@ -4278,7 +4275,6 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         "focus.js": 2,
         "interaction-log.js": 1,
         "block-controls.js": 1,
-        "preview.js": 1,
         "controls.js": 1,
         "field-keys.js": 1,
         "command-reference.js": 2,

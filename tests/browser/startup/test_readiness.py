@@ -1069,30 +1069,34 @@ def test_a_revision_around_where_the_user_writes_keeps_their_words_and_caret(
 def test_a_revision_that_would_rewrite_what_the_user_writes_waits_for_them(
     browser, serve
 ):
-    """A live revision that would rewrite the paragraph the user is writing in waits
-    while they write, and once they leave the box, it shows the author's words and puts
-    theirs in the page's own draft, once: a later revision adds nothing to it."""
+    """A live revision that would rewrite a paragraph of the box the user is writing in,
+    one they wrote in before moving to the next, waits while they write, and once they
+    leave the box, it shows the author's words and puts the box's in the page's own
+    draft, once: a later revision adds nothing to it."""
     source = leaf_page(
         "Restarted",
-        '<h1>Notes</h1><div id="notes" contenteditable="true"><p>Original</p></div>'
-        '<p id="after">After.</p>',
+        '<h1>Notes</h1><div id="notes" contenteditable="true"><p>Original</p>'
+        '<p>Second</p></div><p id="after">After.</p>',
     )
     page = open_page(browser, live_url(serve(source)))
-    page.locator("#notes p").click()
-    page.keyboard.press("End")
-    page.keyboard.type(" plans")
+    for paragraph in page.locator("#notes p").all():
+        paragraph.click()
+        page.keyboard.press("End")
+        page.keyboard.type(" plans")
     revised = source.replace("<p>Original</p>", "<p>Replacement</p>")
     (serve.page_dir / "index.html").write_text(revised)
     told(page)
     page.keyboard.type(" too")
-    expect(page.locator("#notes p")).to_have_text("Original plans too")
+    expect(page.locator("#notes p")).to_have_text(["Original plans", "Second plans too"])
+    expect(panel_field(page)).to_have_js_property("value", "")
     page.evaluate("document.activeElement.blur()")
-    expect(page.locator("#notes p")).to_have_text("Replacement")
-    expect(panel_field(page)).to_have_js_property("value", "Original plans too")
+    expect(page.locator("#notes p").first).to_have_text("Replacement")
+    kept = "Original plans\n\nSecond plans too"
+    expect(panel_field(page)).to_have_js_property("value", kept)
     (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
     told(page)
     expect(page.locator("#after")).to_have_text("Later.")
-    expect(panel_field(page)).to_have_js_property("value", "Original plans too")
+    expect(panel_field(page)).to_have_js_property("value", kept)
 
 
 def test_a_live_revision_that_replaces_a_field_only_a_name_names_keeps_its_words(
@@ -1284,7 +1288,8 @@ def test_a_revision_that_rewrites_a_script_edited_box_moves_its_words_once(
 ):
     """A live revision that rewrites a box whose page script makes each edit itself, and
     leaves the caret on the paragraph rather than in its words, moves the box's words to
-    the page's own draft, once."""
+    the page's own draft, once. The revision draws only what it wrote, so the nodes the
+    script added stand on in the box."""
     source = leaf_page(
         "Restarted",
         '<h1>Form</h1><div id="editor" contenteditable="true"><p>Draft</p></div>'
@@ -1304,7 +1309,7 @@ def test_a_revision_that_rewrites_a_script_edited_box_moves_its_words_once(
     revised = source.replace("<p>Draft</p>", "<p>New</p>")
     (serve.page_dir / "index.html").write_text(revised)
     told(page)
-    expect(page.locator("#editor p")).to_have_text("New")
+    expect(page.locator("#editor p")).to_contain_text("New")
     expect(panel_field(page)).to_have_js_property("value", "DraftABC")
     (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
     told(page)

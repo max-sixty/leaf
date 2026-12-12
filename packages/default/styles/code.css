@@ -206,11 +206,13 @@ lf-code > pre > code {
    indent is the card's inline-start margin rather than part of its box, so a card that
    fits its words keeps the size it had at first paint. The indent stops where a
    wrapped line's hang does, so a deep note in a narrow frame keeps room for its words.
+   A note with no line to stand under, at the block's foot or before the module draws,
+   takes an unindented line's hang, 2, and so stands at the code's first column.
    The card fits its words, up to a measure that keeps a long note readable at its
    size, so a short note is a short card. */
 lf-code > lf-note,
 .lf-code-note {
-  --lf-code-note-indent: calc((var(--lf-code-hang) - 2) * var(--lf-code-ch));
+  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
   display: block;
   position: relative;

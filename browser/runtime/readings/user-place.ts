@@ -99,12 +99,7 @@ import {
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import {
-  declareFocusPlace,
-  focused,
-  onCurrentLocation,
-  recentPlaceInput,
-} from "../dom/focus.js";
+import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { onUserInput, typesText } from "../dom/focus-targets.js";
 import { PRESSES } from "../dom/control-selectors.js";
@@ -181,9 +176,9 @@ export function focusPlace() {
     : null;
 }
 declareFocusPlace(focusPlace);
-// Whether the focused node is where the user is, as `focusPlace` last judged it: as
-// focus moves, and in the frame where a scroll takes it out of sight or brings it back.
-// A reading that follows it through `get` reads the judgement and no geometry.
+// Whether the focused node is where the user is, as `focusPlace` last judged it, in the
+// frame where a scroll takes it out of sight or brings it back. A reading that follows it
+// through `get` reads the judgement and no geometry.
 const judged = createStateAtom<{ node: Element | null; seen: boolean }>({
   node: null,
   seen: true,
@@ -194,22 +189,28 @@ const judge = () => {
   const was = judged.peek();
   if (was.node !== node || was.seen !== seen) judged.set({ node, seen });
 };
-onCurrentLocation(judge);
 /** Whether `node`, focused, is out of the user's sight (`focusPlace`), read through
- *  `get`. A node not judged yet, as one a press on its label holds, counts as in sight. */
+ *  `get`. A node focus reached since the last judgement counts as in sight, as focus
+ *  placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) => {
   const { node: at, seen } = get(judged.atom);
   return at === node && !seen;
 };
 // A scroll can take the control out of sight or bring it back, which changes where `c`
 // goes and whether the comment box waits beside the control (annotations/composing/surface.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the page is
-// painted again in the frame where that changes, while the scroll still moves, as a
-// trackpad's momentum carries the control back in.
-whenChanges(focusPlace, () => {
-  judge();
-  repaint();
-});
+// `focusedPlace`, `restingTarget`), with no focus move to paint it. So in the frame
+// where the judgement no longer holds, while the scroll still moves, as a trackpad's
+// momentum carries the control back in, it is judged again and the page painted.
+whenChanges(
+  () => {
+    const { node, seen } = judged.peek();
+    return node === focused(readAtom) && seen === (focusPlace() !== null);
+  },
+  () => {
+    judge();
+    repaint();
+  },
+);
 // Whether a finite animation moves a box holding `node`, as the slide a moved card makes
 // from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
 // one held paused and one on a box's pseudo-element bring the user nowhere.

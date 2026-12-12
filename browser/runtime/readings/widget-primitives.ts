@@ -141,7 +141,7 @@ const mergeHostReports = (
   const attrPrefix = `data-${tag}-`;
   const stylePrefix = `--${tag}-`;
   const attrs: Record<string, string> = {};
-  const styleEntries: Record<string, string> = {};
+  let style: CSSStyleDeclaration | undefined;
   let failure: FailureBeside | null = null;
   for (const report of collected) {
     if (!report) continue;
@@ -167,15 +167,13 @@ const mergeHostReports = (
           };
           continue;
         }
-        if (!value) delete styleEntries[prop];
-        else styleEntries[prop] = value;
+        // A field value must stay one property even when it contains a semicolon.
+        style ??= document.createElement("span").style;
+        style.setProperty(prop, value || "");
       }
     }
   }
-  const declarations = Object.entries(styleEntries).map(
-    ([prop, value]) => `${prop}:${value}`,
-  );
-  return { attrs, style: declarations.join(";"), failure };
+  return { attrs, style: style?.cssText ?? "", failure };
 };
 
 /** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:

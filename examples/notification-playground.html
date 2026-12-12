@@ -111,19 +111,20 @@
         --lf-block-frame: 1;
         min-width: 0;
         border: 1px solid var(--lf-border);
-        border-radius: calc(var(--playground-radius, 10) * 1px);
+        border-radius: calc(var(--lf-playground-field-radius, 10) * 1px);
         background: var(--lf-card);
       }
 
-      #notification-playground[data-playground-tone="urgent"] .notification-demo-card {
+      #notification-playground[data-lf-playground-field-tone="urgent"]
+        .notification-demo-card {
         background: color-mix(
           in srgb,
-          var(--playground-accent, #2d5a4c) 10%,
+          var(--lf-playground-field-accent, #2d5a4c) 10%,
           var(--lf-card)
         );
       }
 
-      #notification-playground[data-playground-show-owner="false"]
+      #notification-playground[data-lf-playground-field-show-owner="false"]
         :is(.notification-demo-owner, .notification-demo-strip-owner) {
         display: none;
       }
@@ -132,18 +133,19 @@
         padding: var(--lf-sp-3);
       }
 
-      #notification-playground[data-playground-compact="true"]
+      #notification-playground[data-lf-playground-field-compact="true"]
         .notification-demo-card-banner {
         padding: var(--lf-sp-2) var(--lf-sp-3);
       }
 
-      #notification-playground[data-playground-compact="true"]
+      #notification-playground[data-lf-playground-field-compact="true"]
         .notification-demo-card-status-strip {
         gap: 0 var(--lf-sp-2);
         padding: var(--lf-sp-1) var(--lf-sp-2);
       }
 
-      #notification-playground[data-playground-compact="true"] .notification-demo-feed {
+      #notification-playground[data-lf-playground-field-compact="true"]
+        .notification-demo-feed {
         gap: var(--lf-sp-1);
       }
 
@@ -256,9 +258,10 @@
       // Draw one card per event into each format's feed, from that format's template.
       // The stylesheet handles the settings that change only how a card looks.
       function draw() {
-        const { playgroundEvents, playgroundTitle } = playground().dataset;
-        const events = EVENTS.slice(0, Number(playgroundEvents));
-        events[0] = { ...events[0], title: playgroundTitle };
+        const { lfPlaygroundFieldEvents: count, lfPlaygroundFieldTitle: title } =
+          playground().dataset;
+        const events = EVENTS.slice(0, Number(count));
+        events[0] = { ...events[0], title };
         for (const format of document.querySelectorAll(
           ".notification-demo-candidate",
         )) {
@@ -285,7 +288,10 @@
       // Leaf sends this once it has drawn the page, and again after each revision.
       document.addEventListener("lf-page-interface", () => {
         settings.observe(playground(), {
-          attributeFilter: ["data-playground-events", "data-playground-title"],
+          attributeFilter: [
+            "data-lf-playground-field-events",
+            "data-lf-playground-field-title",
+          ],
         });
         draw();
       });

@@ -97,6 +97,10 @@ def test_what_leaf_teaches_reads_only_public_styling():
     assert {"--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"} <= public_props, (
         "this reading has stopped finding $public-styling properties"
     )
+    # MarkHost lets a widget publish --<tag>-* properties whose full names
+    # depend on the page. A name the kernel uses still needs a public declaration.
+    kernel_props, _ = leaf_names()
+    widget_prefixes = []
     taught = {}
     examples = PLUGIN_ROOT / "examples"
     for path in sorted(examples.rglob("*")):
@@ -105,6 +109,10 @@ def test_what_leaf_teaches_reads_only_public_styling():
     for root in (ASSETS, BUNDLED_PACKAGES):
         for path in sorted(root.rglob("registry.json")):
             entries = json.loads(path.read_text())
+            if root == BUNDLED_PACKAGES:
+                widget_prefixes.extend(
+                    f"--{tag}-" for tag in entries if not tag.startswith("$")
+                )
             taught[path.relative_to(PLUGIN_ROOT)] = "\n".join(
                 str(entry.get(key, ""))
                 for name, entry in entries.items()
@@ -113,6 +121,8 @@ def test_what_leaf_teaches_reads_only_public_styling():
             )
         for path in sorted(root.rglob("instructions/*.md")):
             taught[path.relative_to(PLUGIN_ROOT)] = path.read_text()
+
+    package_names = tuple(widget_prefixes)
 
     def own(where: Path, text: str) -> set[str]:
         """What a page declares for itself, and what a package's sheets and modules
@@ -128,6 +138,7 @@ def test_what_leaf_teaches_reads_only_public_styling():
         for where, text in taught.items()
         for name in set(NAME.findall(text)) - public_props - own(where, text)
         if name.startswith("--lf-")
+        and (name in kernel_props or not name.startswith(package_names))
     )
     assert not private, (
         "these teach a `--lf-` property not declared in $public-styling "

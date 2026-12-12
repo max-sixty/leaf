@@ -7,7 +7,15 @@ import type { Box } from "./box.js";
  * port's `image` answers with it. */
 export type PageImage = { blob: Blob; warnings: string[] };
 
-export type SampleSettings = { window: boolean; dress?: LeafDress | undefined };
+/** Root attributes and CSS custom properties supplied by the embedding widget. */
+export type SampleAppearance = {
+  attributes: Readonly<Record<string, string>>;
+  properties: Readonly<Record<string, string>>;
+};
+export type SampleSettings = {
+  window: boolean;
+  appearance?: SampleAppearance | undefined;
+};
 export type SampleOffer = { sample: string; nonce: string; settings: SampleSettings };
 type NoDetail = Record<string, never>;
 /** A block's height, or `null` while its document has no width to lay out at. */
@@ -75,7 +83,7 @@ export type ChildMessage = CompleteUnion<
 export type ParentNotice =
   | { type: "cancel-view" }
   | { type: "visibility"; detail: { visible: boolean } }
-  | { type: "dress"; detail: LeafDress }
+  | { type: "appearance"; detail: SampleAppearance | undefined }
   | {
       type: "visibility-reading";
       detail:
@@ -95,6 +103,7 @@ export type SampleMountOptions = (
 export type SampleHost = {
   ready: Promise<SampleReady>;
   reset: () => Promise<SampleReady>;
+  setAppearance: (appearance: SampleAppearance | undefined) => void;
   setWindow: (value: boolean) => Promise<SampleCommands["window"]["result"]>;
   on: <K extends keyof SampleNotices>(
     type: K,

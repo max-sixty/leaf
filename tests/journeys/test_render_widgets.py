@@ -1343,9 +1343,11 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     playground.get_by_role("button", name="Needs attention").click()
     playground.get_by_role("radio", name="Status strip", exact=True).click()
     page.locator('input[name="title"]').fill("Checkout needs attention")
-    expect(playground).to_have_attribute("data-playground-tone", "urgent")
-    expect(playground).to_have_attribute("data-playground-compact", "true")
-    expect(playground).to_have_attribute("data-playground-format", "status strip")
+    expect(playground).to_have_attribute("data-lf-playground-field-tone", "urgent")
+    expect(playground).to_have_attribute("data-lf-playground-field-compact", "true")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-format", "status strip"
+    )
     expect(
         page.locator(".notification-demo-card-banner").first
     ).to_have_accessible_name("Checkout needs attention")
@@ -1762,7 +1764,7 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     </fieldset></aside>
       <lf-sample id="tone-sample" label="tone sample">
         <template id="tone-page" data-sample>
-          <style>:root[data-playground-tone="loud"] p { color: rgb(200, 0, 0); }</style>
+          <style>:root[data-lf-playground-field-tone="loud"] p { color: rgb(200, 0, 0); }</style>
           <h1 id="child-title">Child page</h1>
           <p id="child-note">The page the candidate restyles.</p>
           <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
@@ -1776,10 +1778,14 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     )
     page = open_page(browser, serve(source))
     child = page.frame_locator("#tone-sample iframe")
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "quiet")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "quiet"
+    )
 
     page.get_by_role("radio", name="Quiet", exact=True).press("ArrowRight")
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "loud")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "loud"
+    )
     expect(child.locator("#child-note")).to_have_css("color", "rgb(200, 0, 0)")
     assert (
         page.locator("#host-note").evaluate("note => getComputedStyle(note).color")
@@ -1842,7 +1848,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     page.wait_for_function("window.lfTonePaints !== null")
     painted = page.evaluate("window.lfTonePaints")
     assert painted and set(painted) == {"rgb(200, 0, 0)"}
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "loud")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "loud"
+    )
 
 
 def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(

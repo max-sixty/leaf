@@ -638,7 +638,7 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	10
 impure-component	packages/diff/widgets/lf-diff.ts	DiffHost	1
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
-impure-component	packages/playground/widgets/lf-playground.ts	Playground	11
+impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
 impure-component	packages/playwright/widgets/lf-trace-compare.ts	TraceComparison	5
 impure-component	packages/playwright/widgets/lf-trace.ts	Trace	75
 impure-component	packages/timeline/widgets/lf-timeline.ts	Timeline	5
@@ -812,7 +812,7 @@ module-state	browser/runtime/base/tab-title.ts	watch	1
 module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
-module-state	browser/runtime/bootstrap.ts	<module>	4
+module-state	browser/runtime/bootstrap.ts	<module>	3
 module-state	browser/runtime/bootstrap.ts	arrived	1
 module-state	browser/runtime/bootstrap.ts	root	1
 module-state	browser/runtime/bootstrap.ts	script	1
@@ -844,8 +844,6 @@ module-state	browser/runtime/dom/css-anchors.ts	viewedNodes	1
 module-state	browser/runtime/dom/css-anchors.ts	views	1
 module-state	browser/runtime/dom/css-anchors.ts	watchedTrees	1
 module-state	browser/runtime/dom/dom-move.ts	selectionOwner	1
-module-state	browser/runtime/dom/dress.ts	children	1
-module-state	browser/runtime/dom/dress.ts	dresses	1
 module-state	browser/runtime/dom/element-frame.ts	nativePositions	1
 module-state	browser/runtime/dom/element-frame.ts	positionProbe	1
 module-state	browser/runtime/dom/focus-holds.ts	carried	1
@@ -1103,7 +1101,6 @@ module-state	browser/runtime/prepaint.ts	root	1
 module-state	browser/runtime/prepaint.ts	runtimeAttributes	1
 module-state	browser/runtime/prepaint.ts	runtimeStyles	1
 module-state	browser/runtime/prepaint.ts	tabStore	1
-module-state	browser/runtime/prepaint.ts	worn	1
 module-state	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
 module-state	browser/runtime/readings/authored-tree.ts	keys	1
 module-state	browser/runtime/readings/bounds.ts	byBox	1

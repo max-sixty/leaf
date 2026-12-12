@@ -740,6 +740,35 @@ def test_a_click_draws_nothing_and_escape_leaves_the_mode(browser, serve):
     assert target.get_attribute("data-activated") is None
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_z_in_draw_mode_takes_back_the_last_stroke_and_nothing_else(
+    request, serve, engine
+):
+    """In Draw mode `z` takes back the stroke drawn last, though its box is put away,
+    and with no stroke left to take back it does nothing, rather than undo a gesture the
+    user made outside the mode; Escape then leaves the mode, and the page's own keys
+    answer again."""
+    page = open_page(request.getfixturevalue(engine), serve(TARGETS_PAGE))
+    mode = page.locator("html")
+    ink = page.locator(".lf-drawing-pending, .lf-drawing-parked")
+    draw_over(page, page.locator("#prose"))
+    expect(ink).to_have_count(1)
+    expect(page.locator(".lf-fab-input")).to_be_focused()
+    # The box closes first, keeping its ink and the mode.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(mode).to_have_attribute("data-lf-draw-mode", "")
+    expect(ink).to_have_count(1)
+    page.keyboard.press("z")
+    expect(ink).to_have_count(0)
+    expect(page.locator(".lf-live")).to_contain_text("Last stroke undone")
+    page.keyboard.press("z")
+    expect(mode).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("Escape")
+    expect(mode).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-live")).to_contain_text("Draw mode off")
+
+
 def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     """Draw mode lasts while the user moves about the page, so on a phone two fingers
     still scroll and zoom it, and one finger draws. A mode that set `touch-action:

@@ -38,7 +38,6 @@
 
 import { exactTarget } from "../../readings/resolved-target.js";
 import { composerCtx, draftsAtom } from "../../records/drafts.js";
-import { documentChangesAtom } from "../../state/semantic-state.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -65,14 +64,11 @@ import { pressHolds, pressRecords } from "../../dom/press.js";
 import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
-import {
-  BACK_OUT,
-  pageCommand,
-  pageRung,
-  pageScope,
-} from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
-import { saying } from "../../dom/keyboard/control-keys.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { sayingKeys } from "../../dom/keyboard/spoken-keys.js";
+
 import {
   DRAWING_COORDINATE_LIMIT,
   MAX_DRAWING_POINTS,
@@ -89,7 +85,7 @@ import { getService } from "../../base/document-context.js";
 
 
 
-
+import { Atom, Equal } from "/vendor/effect-ui.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
@@ -244,12 +240,12 @@ export function createDrawingController({
     if (!on) stroke = null;
     document.documentElement.toggleAttribute("data-lf-draw-mode", on);
     refreshAim();
-    // The words say what the mode does, and the register the keys that leave it (`saying`).
+    // The words say what the mode does, and the reading the keys that leave it.
     if (spoken)
       getService(Notifications).announce(
         on
           ? () =>
-              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${saying([...DRAW_MODE.rows, BACK_OUT])}`
+              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayingKeys(DRAW_SAID)}`
           : "Draw mode off",
       );
     paintDrawings();
@@ -542,15 +538,13 @@ export function createDrawingController({
   }
 
   // The draft Draw mode's undo takes a stroke from: the one the latest stroke went to,
-  // while its ink stands on the page, or else the drawing an open composer carries. A
-  // composer's own undo takes from its own draft.
+  // while it holds a drawing, or else the drawing an open composer carries. A composer's
+  // own undo takes from its own draft. Both are the drafts' to say, so the undo key
+  // follows them.
   function undoTarget(get          ) {
     const last = get(lastDrawn.atom);
     get(draftsAtom);
-    // Whether the ink still stands reads the page's own nodes.
-    get(documentChangesAtom);
-    const held = last && heldDrawing(last.anchor);
-    if (last && held && inkFrame(last.anchor, held)) return last;
+    if (last && heldDrawing(last.anchor)) return last;
     const open = heldDrawings(get).find((held) => held.open);
     return open ? { anchor: open.anchor } : null;
   }
@@ -711,59 +705,63 @@ export function createDrawingController({
 
   // Draw mode claims pointer strokes and hands their marks to an ordinary comment. Its own
   // scope keeps the toggle and Escape as the two ways out while the page underneath
-  // remains the drawing surface rather than receiving the drag.
-  const DRAW_MODE        = {
-    title: "In Draw mode",
-    says: "Draw",
-    at: drawModeActive,
-    // Undo here is the stroke's, so with no stroke to take back the press does nothing
-    // rather than falling through to undo a gesture the user made outside the mode.
-    claims: (binding) => UNDO_STROKE.includes(binding),
-    rows: [
+  // remains the drawing surface rather than receiving the drag. A mode is the stance the
+  // whole page is in, so it stands at its place beside the page (key-reading.ts,
+  // `PLACES`): anything put up while it holds closes before it, and the page's own step
+  // after. Undo here is the stroke's, so with no stroke to take back the press does
+  // nothing rather than falling through to undo a gesture the user made outside the mode:
+  // the mode keeps the keys it declares while it can't run them.
+  const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
+    scope: "draw mode",
+    command,
+  }));
+  const drawKeys = Atom.make((get)                      => {
+    const on = drawModeActive(get);
+    const door           = {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        {
+          command: "draw.mode.enter",
+          title: "draw mode",
+          keys: ["w"],
+          touch: "Draw mode",
+          does: anchoringIsReady(get) && !on ? "runs" : "unavailable",
+        },
+      ],
+    };
+    if (!on) return [door];
+    const rows           = [
       {
-        id: "draw.mode.stroke",
+        command: "draw.mode.stroke",
+        title: "Draw on the page",
         keys: [],
         label: "drag",
-        title: "Draw on the page",
+        does: "browser",
       },
       {
-        id: "draw.mode.undo",
-        keys: UNDO_STROKE,
+        command: "draw.mode.undo",
         title: "undo stroke",
-        // A finger undoes a stroke with the undo button on its drawing's composer.
-        touch: false,
-        when: (get) => Boolean(undoTarget(get)),
-        run: () => undoStroke(),
+        keys: UNDO_STROKE,
+        does: undoTarget(get) ? "runs" : "unavailable",
       },
       {
-        id: "draw.mode.exit",
-        keys: ["w"],
+        command: "draw.mode.exit",
         title: "exit Draw mode",
-        exit: true,
-        run: () => setDrawMode(false),
+        keys: ["w", "Escape"],
+        does: "runs",
       },
-    ],
-  };
-  pageScope("draw mode", DRAW_MODE);
-  // As Design mode's: the drawing surface is state over the page, so it comes off the
-  // ladder after anything standing over it and before the page itself.
-  pageRung("draw mode", (get) =>
-    drawModeActive(get)
-      ? {
-          title: "exit Draw mode",
-
-          out: () => setDrawMode(false),
-        }
-      : null,
-  );
-  pageCommand({
-    id: "draw.mode.enter",
-    keys: ["w"],
-    title: "draw mode",
-    touch: "Draw mode",
-    menu: "annotate",
-    when: (get) => anchoringIsReady(get) && !drawModeActive(get),
-    run: () => setDrawMode(true),
+    ];
+    return [door, { scope: "draw mode", stands: "page", title: "In Draw mode", rows }];
+  }).pipe(Atom.withEquality(Equal.equals));
+  declareKeys(drawKeys, (row, _scope, binding) => {
+    if (row.does !== "runs") return;
+    if (row.command === "draw.mode.enter") setDrawMode(true);
+    else if (row.command === "draw.mode.undo") undoStroke();
+    else if (row.command === "draw.mode.exit") setDrawMode(false);
+    else return;
+    sayRan(row, binding);
   });
 
   return {

@@ -37,7 +37,7 @@ import { el } from "../../lib/elements.js";
 import { chromeForeground } from "../../base/chrome.js";
 import { repaint } from "../../dom/repaint.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { handBack, closeLayer } from "../../dom/focus-layers.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { runtime } from "../../state/context.js";
@@ -277,47 +277,51 @@ export function createRegionSelector({
 
   // A native editor taking focus ends selection without taking that focus back.
   const cancel = ({ restore = true } = {}) => finish(restore ? null : () => {});
-  const rows            = [
-    {
-      id: "capture.region.attach",
-      keys: ["Enter"],
-      title: "Attach capture",
-      // Lifting a pointer's drag attaches the area it drew.
-      touch: false,
-      when: (get) => get(selectorKeys.atom).steers && get(selectorKeys.atom).boxed,
-      run: capture,
-    },
-    // A pointer drags the area it wants instead.
-    {
-      id: "capture.region.move",
-      touch: false,
-      keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
-      title: "move area",
-      repeat: true,
-      when: (get) => get(selectorKeys.atom).steers,
-      runKey: move,
-    },
-    {
-      id: "capture.region.resize",
-      touch: false,
-      keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"],
-      title: "resize area",
-      repeat: true,
-      when: (get) => get(selectorKeys.atom).steers,
-      runKey: move,
-    },
-    {
-      id: "capture.region.cancel",
-      keys: ["Escape"],
-      title: "Cancel capture",
-      exit: true,
-      when: (get) => get(selectorKeys.atom).stands,
-      run: cancel,
-    },
-  ];
+  const MOVES = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+  // The selector's commands as the keyboard reads them, from what they read of it
+  // (`selectorKeys`), and the press of one, by the key that pressed it or else its first.
+  const keys = (get          )           => {
+    const { stands, steers, boxed } = get(selectorKeys.atom);
+    const whileSteering = steers ? "runs" : "unavailable";
+    return [
+      {
+        command: "capture.region.attach",
+        keys: ["Enter"],
+        title: "Attach capture",
+        does: steers && boxed ? "runs" : "unavailable",
+      },
+      // A pointer drags the area it wants instead.
+      {
+        command: "capture.region.move",
+        keys: MOVES,
+        title: "move area",
+        repeat: true,
+        does: whileSteering,
+      },
+      {
+        command: "capture.region.resize",
+        keys: MOVES.map((key) => `Shift+${key}`),
+        title: "resize area",
+        repeat: true,
+        does: whileSteering,
+      },
+      {
+        command: "capture.region.cancel",
+        keys: ["Escape"],
+        title: "Cancel capture",
+        does: stands ? "runs" : "unavailable",
+      },
+    ];
+  };
+  const press = (command        , binding        ) => {
+    if (command === "capture.region.attach") void capture();
+    else if (command === "capture.region.move" || command === "capture.region.resize")
+      move(binding);
+    else if (command === "capture.region.cancel") cancel();
+  };
   chromeForeground.append(overlay);
   focusDestination(overlay, "move");
   window.addEventListener("resize", resize);
   nextRender(fit);
-  return { rows, pointer, cancel, done };
+  return { keys, press, pointer, cancel, done };
 }

@@ -50,7 +50,7 @@ import {
 } from "../dom/focus.js";
 import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { ariaBindings, cycledRow } from "../dom/keyboard/bindings.js";
+import { ariaKeys, cycledRow } from "../dom/keyboard/bindings.js";
 import {
   ScopeBindings,
   ScopeKeys,
@@ -667,9 +667,6 @@ const WALK_ROWS: readonly KeyRow[] = walkKeys({
 const PANEL_SCOPE = "panel";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
-// The keys that run a scope's commands now, as `aria-keyshortcuts` spells them.
-const ariaKeys = (bindings: Readonly<Record<string, readonly string[]>>) =>
-  Object.values(bindings).flat().flatMap(ariaBindings).join(" ") || undefined;
 // Versions' rows the digits show, 1 to 9, in their order.
 const numbered = (versions: VersionsListProps) =>
   versions.rows
@@ -1782,7 +1779,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
         [KEY_SCOPE]: "panel",
-        "aria-keyshortcuts": ariaKeys(h.reads.panelKeys),
+        "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
       })
       .onMount(PanelFocus({}))
       .children(

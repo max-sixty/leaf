@@ -825,10 +825,11 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")
+    # The editor says Save's keys while the user is in it, where they run.
+    editor.focus()
     expect(editor).to_have_attribute("aria-keyshortcuts", "Meta+s Control+s")
     # In the editor `?` is a character, so the menu's Keyboard shortcuts opens the
     # reference from there, where Save works.
-    editor.focus()
     panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
     expect(
         page.locator(".lf-command-reference [role=option]", has_text="Save")

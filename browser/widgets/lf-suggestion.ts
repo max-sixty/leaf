@@ -16,7 +16,8 @@
  * decisions, delivery status, activity, and temporary reaction controls for this same
  * target. Accept, Reject and Undo are its question's answers (`withKeys`, `decision`),
  * whose digits answer it wherever the user is in the question, its margin controls
- * included; a digit presses the answer's margin entry, as a click on it would.
+ * included, and which each entry wears as its widget's answer would (`keys`); a digit
+ * presses the answer's margin entry, as a click on it would.
  *
  * Single-tree Effect UI: `Suggestion` draws the authored `<lf-old>` / `<lf-new>` slots
  * inside `[data-lf-authored]` via `drawSource` with a declarative `data-lf-quiet`
@@ -61,6 +62,8 @@ type Outcome = typeof OutcomeSchema.Type;
 // An answer: a decision, or the Undo that withdraws the one in force.
 const AnswerSchema = Schema.Literals(["accept", "reject", "undo"]);
 type Answer = typeof AnswerSchema.Type;
+// The command an answer is, which its margin entry answers too.
+const commandOf = (answer: Answer) => `suggestion.${answer}`;
 type TextSegment = ReturnType<typeof textNodesUnder>[number];
 
 const WORDS: Record<Answer, string> = {
@@ -249,6 +252,8 @@ const SuggestionMountArgs = Schema.Struct({
   exhibit: Schema.Boolean,
   children: SourceNodes,
   asked: Asked,
+  // The keys that run each answer where the user is now, which its margin entry wears.
+  keys: Schema.Record(AnswerSchema, Schema.Array(Schema.String)),
 });
 type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
@@ -326,6 +331,8 @@ const SuggestionMount = Mount.makeStream(
             accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
             rank: "primary",
             activation: "undo",
+            command: commandOf("undo"),
+            keys: current.keys.undo,
           });
           const decisionEntry = (kind: Outcome): EntryInput => ({
             key: kind,
@@ -334,6 +341,8 @@ const SuggestionMount = Mount.makeStream(
             accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
             disabled: !current.available,
             activation: kind,
+            command: commandOf(kind),
+            keys: current.keys[kind],
           });
           return offered().map((key) =>
             key === "undo" ? undoEntry() : decisionEntry(key),
@@ -571,7 +580,7 @@ export const Suggestion = Html.component({
     const answers = AnswerSchema.literals.map((answer) => {
       const at = offered.indexOf(answer);
       return {
-        id: `suggestion.${answer}`,
+        id: commandOf(answer),
         title: WORDS[answer],
         decision: true,
         contextKeys: at === -1 ? [] : [String(at + 1)],
@@ -579,7 +588,7 @@ export const Suggestion = Html.component({
         message: SuggestionMessage.Asked({ answer }),
       };
     });
-    return withKeys(h, { title: "On a suggested change", rows: answers }, () =>
+    return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
       h.span
         .attr("data-lf-authored", "")
         .style({ display: "contents" })
@@ -592,6 +601,11 @@ export const Suggestion = Html.component({
             exhibit: Boolean(h.props.exhibit),
             children,
             asked: model.asked,
+            keys: {
+              accept: keys.keys(commandOf("accept")),
+              reject: keys.keys(commandOf("reject")),
+              undo: keys.keys(commandOf("undo")),
+            },
           }),
         )
         .children(

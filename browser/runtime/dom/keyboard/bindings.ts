@@ -1,6 +1,6 @@
 /* How a key is spelled and matched, one reading for every surface that names one: the
    canonical form of a binding, its glyphs on a key chip (`spell`), its words for a
-   listener (`spokenBinding`) and for assistive technology (`ariaBindings`), whether a
+   listener (`spokenBinding`) and for assistive technology (`ariaKeys`), whether a
    press answers it (`answers`), the quick keyboard shortcuts preference that turns the
    printed keys off, and the list steps a walk takes (`clampedRow`, `cycledRow`).
 
@@ -174,6 +174,9 @@ export const ariaBindings = (binding: string) => {
       .join("+"),
   );
 };
+/** Bindings as one `aria-keyshortcuts` value, or none where there are none. */
+export const ariaKeys = (bindings: readonly string[]) =>
+  bindings.flatMap(ariaBindings).join(" ") || undefined;
 // Does this press answer this binding? Modifiers are matched exactly, so ⌘D is the
 // browser's bookmark rather than a page command, and ⌥ stays the aim sequence's alone.
 //

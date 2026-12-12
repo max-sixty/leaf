@@ -442,7 +442,8 @@ dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
 dom-write	packages/default/widgets/lf-chart.ts	ChartSurface	3
-dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	8
+dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
+dom-write	packages/default/widgets/lf-draft.ts	markField	1
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	9
 dom-write	packages/default/widgets/lf-sample.ts	Modal	3
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8

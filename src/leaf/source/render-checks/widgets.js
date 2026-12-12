@@ -364,8 +364,9 @@ export function heldScrollers(tags) {
 
 // Each answer of a question one of `tags`' widgets asks whose keys answer it from
 // elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
-// the widget draws no key face for (`withKeys`' `badge`, which names the command it shows
-// a key of, effect-widget.ts). A key the page never shows works only for a user who
+// no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
+// which names the command it shows a key of, effect-widget.ts), or a margin entry
+// answering it (features/contribution-controls.ts, `paintFace`). A key the page never shows works only for a user who
 // already knows it (extending-leaf.md, "Commands and keyboard routes"). The question's
 // scope is reported whatever the user is on, and its name stands on the asking widget
 // (records/obligations/view-elements.ts, `questionScope`), so the reading is the same
@@ -378,14 +379,17 @@ export function unshownContextKeys(tags) {
   const seen = new Set();
   for (const scope of keyReading(readAtom)?.input.scopes ?? []) {
     if (!scope.scope.startsWith("question:")) continue;
-    const owner = document.querySelector(
-      `[data-lf-key-scope~="${CSS.escape(scope.scope)}"]`,
-    );
-    if (!owner || !own.has(owner.localName)) continue;
+    // Each place that names the question: the widget, and controls standing for it
+    // elsewhere, as the margin entries it contributes.
+    const places = [
+      ...document.querySelectorAll(`[data-lf-key-scope~="${CSS.escape(scope.scope)}"]`),
+    ];
+    const owner = places.find((place) => own.has(place.localName));
+    if (!owner) continue;
     for (const row of scope.rows) {
       if (!row.keys.length || row.does === "browser") continue;
-      if (owner.querySelector(`[data-lf-key-for="${CSS.escape(row.command)}"]`))
-        continue;
+      const face = `[data-lf-key-for="${CSS.escape(row.command)}"]`;
+      if (places.some((place) => place.querySelector(face))) continue;
       const key = `${owner.localName}#${owner.id}#${row.command}`;
       if (seen.has(key)) continue;
       seen.add(key);

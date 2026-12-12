@@ -22,6 +22,7 @@ import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/obligations/source.js";
 import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
@@ -307,6 +308,9 @@ export function presentContributionHost(
     }
   }
   keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
+  // The keys that answer its question with it where the user is now, as its face wears
+  // the first (`paintFace`).
+  keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
   syncAgentDescriptionBase(control, record.description || null);
   return record;
 }
@@ -336,6 +340,7 @@ export function presentContributionReceipts(
 
 
 
+
 const faces = new WeakMap               ();
 function paintFace(
   control             ,
@@ -351,6 +356,7 @@ function paintFace(
     face = {
       mark: null,
       badges,
+      key: el("kbd", "lf-key-badge"),
       dot: el("span", "lf-unread-dot"),
       count: el("span", "lf-badge-count"),
     };
@@ -380,20 +386,34 @@ function paintFace(
   }
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
-  const { badges, dot, count } = face;
+  const { badges, key, dot, count } = face;
+  // An entry that answers a question names the command, and wears the key that runs it
+  // where the user is now in Leaf's key face, empty where none does, as a widget's own
+  // answer does (effect-widget.ts, `withKeys`' `badge`).
+  const { command } = record;
+  if (command) {
+    const [binding] = record.keys;
+    keepsText(key, binding === undefined ? "" : spell(binding));
+    keeps(key, "data-lf-key-for", command);
+  }
   // Unread news outranks a put-away draft on the dot, matching the leaf (controls.css).
   const dotted = unread || draft;
   keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
   keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
-  setChildren(badges, [...(dotted ? [dot] : []), ...(counted ? [count] : [])]);
-  if (dotted || counted) move(control, badges, mark.nextSibling);
+  setChildren(badges, [
+    ...(command ? [key] : []),
+    ...(dotted ? [dot] : []),
+    ...(counted ? [count] : []),
+  ]);
+  if (command || dotted || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
-// row on its top edge (`.lf-badges`, controls.css): the dot, for unread agent content
-// (the same Thread `unread` the panel paints) or a draft the user put away when nothing
-// is unread, and its count where it stands for more than one. The face is written by hand in the control
+// row on its top edge (`.lf-badges`, controls.css): the key that answers its question
+// with it where the user is now, the dot, for unread agent content (the same Thread
+// `unread` the panel paints) or a draft the user put away when nothing is unread, and
+// its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a

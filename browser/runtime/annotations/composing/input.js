@@ -86,7 +86,7 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import {
   advertisesKeys,
-  ariaBindings,
+  ariaKeys,
   submitBindings,
   spell,
 } from "../../dom/keyboard/bindings.js";
@@ -890,8 +890,11 @@ export function wireInput(
     ta.readOnly = shut || uploading;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
-    const shortcuts = Object.values(inputs.shortcuts).flat().flatMap(ariaBindings);
-    keeps(ta, "aria-keyshortcuts", shortcuts.join(" ") || null);
+    keeps(
+      ta,
+      "aria-keyshortcuts",
+      ariaKeys(Object.values(inputs.shortcuts).flat()) ?? null,
+    );
     const parts = status ? null : hintParts?.();
     const lead = status ? "" : hintLead();
     const richHint = ((suffix || shown) && !status) || parts != null || lead;
@@ -931,7 +934,7 @@ export function wireInput(
       disabled: !canSend(),
       hidden: micShown || shut || (!corner && !(hasWords && ownWords)),
       empty: !hasWords,
-      keys: sendBindings().flatMap(ariaBindings).join(" "),
+      keys: ariaKeys(sendBindings()) ?? "",
       binding: sendBindings()[0] ?? null,
       line: advertising ? lineKeyOf(sendKey()) : "",
       composing,

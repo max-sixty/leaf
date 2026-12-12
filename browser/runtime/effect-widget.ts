@@ -39,7 +39,8 @@ import {
   SourceNodes,
   sourceText,
 } from "./readings/authored-tree.js";
-import { spell } from "./dom/keyboard/bindings.js";
+import { ariaKeys, spell } from "./dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeHere, KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { questionScope } from "./state/obligations/source.js";
@@ -196,11 +197,10 @@ export type DrawnRow<Msg> = {
   readonly keys?: readonly string[] | undefined;
   /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
   readonly label?: string | undefined;
-  /** What a press sends: the message the command's control sends on a click, or, where
-   *  the key says which, a function of the key (null for a pick from `?` or On Me). A
-   *  row with none names keys the browser or the focused control answers itself, which
-   *  `?` lists for their keys alone. */
-  readonly message?: Msg | ((binding: string | null) => Msg) | undefined;
+  /** What a press sends: the message the command's control sends on a click. A row
+   *  with none names keys the browser or the focused control answers itself, which `?`
+   *  lists for their keys alone. */
+  readonly message?: Msg | undefined;
   /** False while the command can't run, read from the same Model that disables its
    *  control. Its keys stay the widget's, so they never reach a command around it. */
   readonly when?: boolean | undefined;
@@ -238,11 +238,11 @@ export type DrawnKeys<Msg> = {
  *  they work, `control` puts the keys that run its commands on a control as
  *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
  *  runs a command now in Leaf's key face, or nothing where none does, naming the command
- *  (`data-lf-key-for`). `name` is the
- *  scope's own name, for an element the view doesn't draw, such as the content of an
- *  editor its mount creates, to carry as `data-lf-key-scope`. */
+ *  (`data-lf-key-for`). `field` is the attributes a field the view doesn't draw carries,
+ *  such as the content of an editor its mount creates: the scope's name, so the keys
+ *  stand on it, and the keys that run there now. */
 export type WidgetKeys = ScopeKeysParts & {
-  readonly name: string;
+  readonly field: Readonly<Record<string, string>>;
   readonly badge: <E extends Html.Element<any, any, any, any, any>>(
     element: E,
     command: string,
@@ -250,7 +250,9 @@ export type WidgetKeys = ScopeKeysParts & {
 };
 
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<EntryInput, "activation"> & { message?: Msg })[];
+  entries?: readonly (Omit<EntryInput, "activation" | "command" | "keys"> & {
+    message?: Msg;
+  })[];
   readings?: readonly (Omit<
     NonNullable<ReadingOptions["readings"]>[number],
     "activate"
@@ -284,6 +286,16 @@ const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
   ...(row.travels && { travels: true }),
 });
 
+// The attributes of a field a view's mount creates: the scope's name, so the keys stand
+// on the field ahead of the keys typing claims, and the keys that run there now.
+const fieldMarks = (scope: string, bindings: readonly string[]) => {
+  const shortcuts = ariaKeys(bindings);
+  return {
+    [KEY_SCOPE]: scope,
+    ...(shortcuts && { "aria-keyshortcuts": shortcuts }),
+  };
+};
+
 /** What `view` draws, with the keys that work in it (dom/keyboard/key-scopes.ts): `view`
  *  gets the parts that mark the element they stand on and the controls they run
  *  (`WidgetKeys`). The rows are what the view knows now, so a row says `when: false`
@@ -302,14 +314,8 @@ export function withKeys<Msg>(
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = (scoped: readonly DrawnRow<Msg>[]) => ({
-    Pressed: ({ command, binding }: { command: string; binding: string | null }) => {
-      const message = scoped.find(({ id }) => id === command)?.message;
-      return (
-        typeof message === "function"
-          ? (message as (binding: string | null) => Msg)(binding)
-          : message
-      ) as Msg;
-    },
+    Pressed: ({ command }: { command: string }) =>
+      scoped.find(({ id }) => id === command)?.message as Msg,
   });
   // An answer whose keys answer the question wherever the user is in it stands only in
   // the question's scope; any other row stands where the view's scope does.
@@ -359,7 +365,10 @@ export function withKeys<Msg>(
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
         view({
           ...keys,
-          name,
+          field: fieldMarks(
+            name,
+            rows.flatMap(({ id }) => keys.keys(id)),
+          ),
           badge: (element, command) => {
             const [binding] = keys.keys(command);
             return (

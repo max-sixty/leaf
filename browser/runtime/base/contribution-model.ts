@@ -48,6 +48,11 @@ export type EntryInput = {
   relation?: EntryRelationInput | null;
   activation?: string | null;
   title?: string | null;
+  /** The command of its source's question it answers, and the keys that run that
+   *  command where the user is now, which it wears; Leaf's own contributors give them
+   *  from the reading their view draws (`withKeys`' `keys`). */
+  command?: string | null;
+  keys?: readonly string[];
 };
 export type ContributionEntry = ReturnType<typeof contributionEntry>;
 type BrandedEntry = ContributionEntry & { owner?: string };
@@ -100,6 +105,8 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "relation",
   "activation",
   "title",
+  "command",
+  "keys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -275,6 +282,8 @@ export function contributionEntry(offered: EntryInput) {
     relation = null,
     activation = key,
     title = null,
+    command = null,
+    keys = [],
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -318,6 +327,8 @@ export function contributionEntry(offered: EntryInput) {
     workflowReceipt,
     relation: freezeRelation(relation),
     title: text(title) || null,
+    command: text(command) || null,
+    keys: Object.freeze([...keys]),
   };
   const record =
     behavior === "status"

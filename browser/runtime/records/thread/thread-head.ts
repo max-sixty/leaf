@@ -1,7 +1,7 @@
 /* A thread's settlement, held news and next unread reply. The card and floating
    panel place these controls on their own head lines, from the thread actually shown. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { ariaBindings, spell } from "../../dom/keyboard/bindings.js";
+import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { actionPress } from "../../lib/controls.js";
@@ -90,10 +90,7 @@ export const Settlement = Html.component({
           // The command its press runs, so Go-to's chip on it wears that command's key
           // (go-to-sequence.ts, `namedKey`) and a click says it ran (keyboard.ts).
           .attr("data-lf-command", command)
-          .attr(
-            "aria-keyshortcuts",
-            [...PRESS, ...keys].flatMap(ariaBindings).join(" "),
-          )
+          .attr("aria-keyshortcuts", ariaKeys([...PRESS, ...keys]))
           .on("click", SettlementEvents.Pressed()),
     );
   },

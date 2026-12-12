@@ -22,7 +22,7 @@
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, gives its keys from its view
- * (`withKeys`, on the open editor too, whose element carries their name), sends a mark's
+ * (`withKeys`, on the open editor too, which carries their `field`), sends a mark's
  * press, by pointer or key, to the editor as the Model's `asked`, draws the saved Markdown inside
  * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the page draws a
  * Markdown body (`markdownSource`), and owns the live CodeMirror editor (`leaf-text`)
@@ -201,8 +201,19 @@ type EditArgs = {
   failed: boolean;
   typing: boolean;
   asked: typeof Asked.Type;
-  // The name of the draft's keys, which the open editor carries too.
-  keyScope: string;
+  // The attributes of the draft's keys, which the open editor carries (`withKeys`'
+  // `field`).
+  field: Readonly<Record<string, string>>;
+};
+
+// Gives `editor` the attributes `next` names, taking off those only `last` did.
+const markField = (
+  editor: Element,
+  last: Readonly<Record<string, string>>,
+  next: Readonly<Record<string, string>>,
+) => {
+  for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
+    keeps(editor, name, next[name] ?? null);
 };
 
 /* The editor and everything that reaches it synchronously, for one draft element while
@@ -415,6 +426,7 @@ class DraftEditing {
   show(args: EditArgs) {
     const { asked } = args;
     const pressed = asked && asked.count !== this.#args.asked?.count;
+    if (this.#editor) markField(this.#editor, this.#args.field, args.field);
     this.#args = args;
     // A mark's press, which its key makes too: the view drew it live (`Draft`).
     if (pressed && asked.tool === "edit")
@@ -458,7 +470,7 @@ class DraftEditing {
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
     // The draft's keys work in the editor, ahead of the keys its text claims.
-    editor.setAttribute("data-lf-key-scope", this.#args.keyScope);
+    markField(editor, {}, this.#args.field);
     // It stands where the body did, and reads its words as the body does.
     editor.toggleAttribute("file", true);
     const saved = this.#args.saved;
@@ -642,7 +654,7 @@ const EditDraft = Mount.makeStream(
       failed: Schema.Boolean,
       typing: Schema.Boolean,
       asked: Asked,
-      keyScope: Schema.String,
+      field: Schema.Record(Schema.String, Schema.String),
     },
   },
   (room: HTMLElement, args, changes) =>
@@ -833,7 +845,7 @@ export const Draft = Html.component({
               failed,
               typing,
               asked,
-              keyScope: keys.name,
+              field: keys.field,
             }),
           ),
           // A refused save's status stands in the toolbar, before its marks, so saying it

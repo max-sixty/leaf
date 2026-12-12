@@ -917,7 +917,7 @@ module-state	browser/runtime/dom/widget-elements.ts	hands	1
 module-state	browser/runtime/dom/widget-elements.ts	swapped	1
 module-state	browser/runtime/effect-widget.ts	declaredOn	1
 module-state	browser/runtime/effect-widget.ts	margined	1
-module-state	browser/runtime/effect-widget.ts	nextHold	1
+module-state	browser/runtime/effect-widget.ts	nextBusy	1
 module-state	browser/runtime/effect-widget.ts	nextHoldReading	1
 module-state	browser/runtime/effect-widget.ts	unnamed	1
 module-state	browser/runtime/features/anchor-travel.ts	drawnForLanding	1
@@ -1385,7 +1385,6 @@ named	browser/runtime/records/thread/surfaces.ts	claimedThreadsAtom	1
 named	browser/runtime/records/thread/surfaces.ts	registerThreadSeat	1
 named	browser/runtime/records/views.ts	activeViewAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
-named	browser/runtime/records/widget-loader.ts	upgradeWidgets.scope	1
 named	browser/runtime/state/context.ts	DELIVERY	1
 named	browser/runtime/state/context.ts	PAGE_ROOT	1
 named	browser/runtime/state/context.ts	SHARE_ROOT	1

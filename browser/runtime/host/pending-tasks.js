@@ -3,7 +3,7 @@
    `pending-task` that its drawing is under way (lib/pending-task.ts). Such an element has
    no component to hold a claim for it (presentation-claims.ts), so this module hears the
    event at the document and reads what it needs off the element's place in the page. A
-   widget's own work doesn't need it: its view holds the page with `HoldPresentation`.
+   widget's own work doesn't need it: its view holds the page with a `Busy`.
 
    Each task holds a region of its own and the page's rendering until it settles or its
    element leaves the document, whichever comes first. The region is named under the

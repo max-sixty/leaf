@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, HoldPresentation } from "/runtime/effect-widget.js";
+import { Announce, Busy } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -647,9 +647,9 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   );
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
-  assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+  assert.equal(Scene.children(scene.view, Busy).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
-  assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+  assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
 test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {

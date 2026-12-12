@@ -1665,6 +1665,36 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
     ]
 
 
+@pytest.mark.parametrize("draws", [False, True], ids=["still", "drawing"])
+def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
+    """A page script that runs on the browser's own animation frames, which the page's
+    counted rendering doesn't see, can still be drawing once the rendering is quiet,
+    nothing moves and no widget is busy. The reading looks at the page twice, a frame
+    apart: a loop that changes nothing reads clean, and one that rewrites the heading's
+    words each frame is named, since a finding may describe a drawing still under
+    way."""
+    paint = "let n = 0; const paint = () => {"
+    paint += " heading.textContent = `Long ${++n}`;" if draws else ""
+    paint += " requestAnimationFrame(paint); }; requestAnimationFrame(paint);"
+    url = serve(
+        LONG_PAGE.replace(
+            "</head>",
+            '<script>const heading = document.getElementById("t");'
+            f"{paint}</script></head>",
+        )
+    )
+
+    found, _notices, completed = render_gate_model._render_page(
+        browser, url, {"width": 1200, "height": 900}, 30_000, []
+    )
+
+    assert completed is True
+    drawing = [finding for finding in found if finding.code == "still-drawing"]
+    assert [finding.values["changed"] for finding in drawing] == (
+        [["<h1 id=t>"]] if draws else []
+    )
+
+
 def test_a_transition_on_a_hidden_control_leaves_the_page_settled(
     firefox_browser, serve
 ):

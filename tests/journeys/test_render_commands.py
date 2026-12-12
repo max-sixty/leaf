@@ -1049,7 +1049,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
-    # Wait for HoldPresentation and async image decoding after recovery from refusal.
+    # Wait for the shot's Busy and async image decoding after recovery from refusal.
     render_checks_model.rendered(page)
     expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 1200

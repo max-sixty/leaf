@@ -783,8 +783,20 @@ _TEXT = {
     ),
     "not-ready": _fails(_SERVES, lambda at, v: v["error"]),
     "never-settled": lambda at, v: (
-        f"the page never stopped moving ({', '.join(v['moving'])}), so the check"
-        " read it in motion"
+        "the page never came to rest ("
+        + "; ".join(
+            part
+            for part in (
+                v["moving"] and f"moving: {', '.join(v['moving'])}",
+                v.get("busy") and f"still drawing: {', '.join(v['busy'])}",
+            )
+            if part
+        )
+        + "), so the check read it unfinished"
+    ),
+    "still-drawing": lambda at, v: (
+        f"the page changed between two looks a frame apart ({', '.join(v['changed'])}),"
+        " so a finding may describe a drawing still under way"
     ),
     # Widgets and their modules.
     "visual-parts": _fails(

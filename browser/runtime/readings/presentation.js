@@ -42,11 +42,10 @@
    the page that knows a deferred upgrade exists is whoever remembered to name it, which
    is a reader repeating what the page should settle.
 
-   A widget reaches this through three routes, and each declares what it defers, so no
-   widget keeps work off the presentation path without the page counting it.
-   `HoldPresentation(h, { props: { until: "arrived" } })` (`effect-widget.js`) holds the
-   page's `arrived` stage declaratively while it stays mounted, without blocking
-   presentation. `afterPresentation` is the wait and the declaration together,
+   A widget reaches this through two routes, and each declares what it defers, so no
+   widget keeps work off the presentation path without the page counting it. (Work a
+   widget's view places a `Busy` for, `effect-widget.js`, holds presentation itself.)
+   `afterPresentation` is the wait and the declaration together,
    for work the widget earns the right to start only once the user has the page, or work
    already running that presentation need not wait for, which its `work` callback returns:
    the page presents without it, and `arrived` waits for it, counted from the call either

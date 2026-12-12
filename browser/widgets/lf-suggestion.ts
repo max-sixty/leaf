@@ -35,16 +35,17 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  declare,
   defineWidget,
   drawSource,
   RecordAction,
   SourceNodes,
   TakeBack,
   widgetProps,
+  type SourceElement,
+  type SourceNode,
 } from "/runtime/effect-widget.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
-import { readAtom } from "../runtime/base/state-atom.js";
+import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
 import {
   refreshContributedCommands,
@@ -52,7 +53,7 @@ import {
 } from "../runtime/dom/keyboard/scopes.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { elementReading, textNodesUnder } from "../runtime/readings/passages.js";
+import { named, textNodesUnder } from "../runtime/readings/passages.js";
 import type { WidgetState } from "../types/domain.js";
 import type {
   EntryInput,
@@ -65,9 +66,32 @@ type TextSegment = ReturnType<typeof textNodesUnder>[number];
 
 const WORDS: Record<Outcome, string> = { accept: "Accept", reject: "Reject" };
 
+// A suggestion's `<lf-old>` or `<lf-new>` slot in its Source.
+const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
+  children.find(
+    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
+  ) ?? null;
 // A slot's words as its author wrote them, which name the change whatever was decided:
-// the decision in force retires a slot from what the page says (`says`).
-const proposed = (slot: Element) => elementReading(readAtom, slot, "wrote");
+// the decision in force retires a slot from what the page says, not from its Source.
+const proposed = (slot: SourceElement, get: AtomRead) => named(get, slot);
+// The word for the change: a rewrite where it takes words out and puts words in, else
+// an insertion or a deletion.
+const changeWord = (children: readonly SourceNode[]) => {
+  const cut = slotIn(children, "lf-old");
+  const put = slotIn(children, "lf-new");
+  return cut && put ? "rewrite" : put ? "insertion" : "deletion";
+};
+// What the change says, old words to new, which names the suggestion wherever Leaf
+// names it, its failure receipt and its margin entry included; its id where its slots
+// hold no words.
+const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRead) => {
+  const cut = slotIn(children, "lf-old");
+  const put = slotIn(children, "lf-new");
+  const before = cut ? proposed(cut, get) : "";
+  const after = put ? proposed(put, get) : "";
+  if (before && after) return `${before} → ${after}`;
+  return before || after || id;
+};
 
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
@@ -260,25 +284,13 @@ const SuggestionMount = Mount.makeStream(
         // proposal where there is one, since that is what accepting brings about —
         // a deletion has only the markup it would remove.
         const label = () => {
-          const slot = newSlot() || oldSlot();
-          const text = (slot && proposed(slot)) || current.id;
+          const slot =
+            slotIn(current.children, "lf-new") || slotIn(current.children, "lf-old");
+          const text = (slot && proposed(slot, readAtom)) || current.id;
           return text.length > 48 ? text.slice(0, 48) + "…" : text;
         };
 
-        const subject = () => {
-          const cut = oldSlot();
-          const put = newSlot();
-          const before = cut ? proposed(cut) : "";
-          const after = put ? proposed(put) : "";
-          if (before && after) return `${before} → ${after}`;
-          return before || after || current.id;
-        };
-
-        const lfWord = () => {
-          const cut = oldSlot();
-          const put = newSlot();
-          return cut && put ? "rewrite" : put ? "insertion" : "deletion";
-        };
+        const subject = () => changeSubject(current.children, current.id, readAtom);
 
         const offered = (): (Outcome | "undo")[] => {
           if (current.outcome) return current.undoable ? ["undo"] : [];
@@ -454,11 +466,6 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        const undeclare = declare(wrapper, {
-          lfWord,
-          lfSays: subject,
-        });
-
         // Bridge for `obligations/view.ts` (`answerAll` / "Accept all"), which currently
         // reflects `source[decision.verb](outcome)` on the host element.
         Reflect.set(host, "decide", (outcome: Outcome) => triggerDecide(outcome));
@@ -473,7 +480,6 @@ const SuggestionMount = Mount.makeStream(
             stopFocus();
             withdrawOffer();
             clearEmphasis(host);
-            undeclare();
             Reflect.deleteProperty(host, "decide");
           }),
         );
@@ -608,4 +614,8 @@ export const Suggestion = Html.component({
   },
 });
 
-export default defineWidget("lf-suggestion", Suggestion, { answerWords });
+export default defineWidget("lf-suggestion", Suggestion, {
+  answerWords,
+  word: (source) => changeWord(source.children),
+  says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
+});

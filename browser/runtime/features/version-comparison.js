@@ -31,12 +31,12 @@
  * over splicing the old words into the live blocks, which moves the text under
  * a press and cannot show a block the hunk took out, and over two columns.
  */
+import { kindWord } from "../readings/addressable-names.js";
 import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
-import { addressableWord } from "../lib/element-word.js";
 import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { byRenderedOrder, under } from "../lib/shadow-tree.js";
@@ -827,7 +827,7 @@ export function diffWith(
       const record = Object.freeze({
         id: block.id,
         tag: block.localName,
-        word: addressableWord(block),
+        word: kindWord(block),
         words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
       });
       stoodAt.set(record, order.get(block)          );
@@ -909,16 +909,16 @@ export function formatChangeAccount(
     (block) => diffPaired.has(block) && !edited.includes(block),
   );
   const out = removed.map(({ word }) => word);
-  const into = added.map(addressableWord);
+  const into = added.map(kindWord);
   const parts                             = [];
   if (edited.length)
-    parts.push([edited.length, nounOf(edited.map(addressableWord)), "edited"]);
+    parts.push([edited.length, nounOf(edited.map(kindWord)), "edited"]);
   if (out.length && into.length)
     parts.push([out.length, nounOf([...out, ...into]), `replaced by ${into.length}`]);
   else if (out.length) parts.push([out.length, nounOf(out), "removed"]);
   else if (into.length) parts.push([into.length, nounOf(into), "added"]);
   if (changed.length)
-    parts.push([changed.length, nounOf(changed.map(addressableWord)), "changed"]);
+    parts.push([changed.length, nounOf(changed.map(kindWord)), "changed"]);
   return parts
     .map(([n, noun, verb], i) =>
       parts[i - 1]?.[1] === noun ? `${n} ${verb}` : `${counted(n, noun)} ${verb}`,
@@ -953,7 +953,7 @@ function redlineOf(
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
-  const text = words?.is ?? (comparisonWords(block) || addressableWord(block));
+  const text = words?.is ?? (comparisonWords(block) || kindWord(block));
   return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
 }
 

@@ -166,6 +166,7 @@ atom-read	browser/runtime/readings/addressable-names.ts	accessibleName	2
 atom-read	browser/runtime/readings/addressable-names.ts	addressableLabel	1
 atom-read	browser/runtime/readings/addressable-names.ts	addressableName	2
 atom-read	browser/runtime/readings/addressable-names.ts	addressableSays	1
+atom-read	browser/runtime/readings/addressable-names.ts	kindWord	1
 atom-read	browser/runtime/readings/addressable-names.ts	ownName	1
 atom-read	browser/runtime/readings/addressable-names.ts	ownNaming	1
 atom-read	browser/runtime/readings/addressable-names.ts	sectionLabel	1
@@ -269,7 +270,6 @@ atom-read	browser/runtime/state/storage.ts	chromeRest	1
 atom-read	browser/runtime/state/widget-output.ts	dropSourceIndex	1
 atom-read	browser/runtime/state/widget-output.ts	setSourceIndex	1
 atom-read	browser/runtime/transport/copy-control.ts	copyThroughSelection	1
-atom-read	browser/widgets/lf-suggestion.ts	proposed	1
 atom-read	packages/default/widgets/lf-draft.ts	DraftEditing	1
 atom-read	packages/default/widgets/lf-options.ts	allOptions	1
 atom-read	packages/default/widgets/lf-options.ts	asking	1
@@ -565,7 +565,6 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
-element-channel	browser/widgets/lf-suggestion.ts	SuggestionMount	1
 element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
 element-channel	packages/default/widgets/lf-code.ts	Code	1
 element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1

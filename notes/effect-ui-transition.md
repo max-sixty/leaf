@@ -625,8 +625,8 @@ maintainer, 12 Dec).
       page once drew is ruled out, as a second copy of the widget's state that goes
       stale with the next value. Readers still find a widget's datums in
       the page through its walk (`widgetData`), and a widget still says what stands in for a
-      datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
-      until item 4's readings take that index and DOM invalidation. What remains: a
+      datum it hasn't drawn (`lfDataDatum`); what it calls a datum is its `datumLabel`
+      option. What remains: a
       walking widget applies a walk-stop part to its stop, with the place as its prop,
       in place of the `lf-walk` event. The part's Mount reports the place, which stands
       for its step's moment and ends sooner when the Mount's scope closes as the stop

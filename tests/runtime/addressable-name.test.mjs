@@ -315,7 +315,64 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   }
 });
 
-test("tagWord does not throw on a widget class whose lfWord method requires an element", () => {
+// A suggestion's kind and the change it suggests are what its Source settles: its
+// module says them from that Source (`word`, `says`, registered with `defineWidget`), so
+// a revision that rewords the change renames the thread on it and its On Me row as the
+// Source changes, with no reading of the drawn page and no page-wide presentation.
+test("a revision that rewords a suggestion renames its thread and its On Me row from the Source", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  const { queueTitleWith } = await import("/runtime/panel/queue-title.js");
+  const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
+  declare({
+    "lf-suggestion": { inline: true },
+    $modules: { "lf-suggestion": "s.js" },
+    $layer: { generation: "names-follow-the-source" },
+  });
+  // The page's Source as a revision delivers it; the page draws nothing of it.
+  const revise = (/** @type {string} */ proposed) => {
+    const template = document.createElement("template");
+    template.innerHTML =
+      '<main><p id="p">The wall is <lf-suggestion id="swap"><lf-old>red</lf-old>' +
+      `<lf-new>${proposed}</lf-new></lf-suggestion> now.</p></main>`;
+    documentRuntime.registry.set(pageSourceAtom, walkSource(template.content));
+  };
+  revise("blue");
+  const record = {
+    id: "widget:swap",
+    source: { kind: "widget", id: "swap", tag: "lf-suggestion" },
+    thread: null,
+    message: null,
+    prompt: { text: null, target: "swap" },
+  };
+  const names = Atom.make((get) => [
+    anchorLabel(get, { section: "swap" }),
+    queueTitleWith(get, /** @type {any} */ (record)),
+  ]);
+  /** @type {string[] | undefined} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(names, (value) => (latest = value), {
+    immediate: true,
+  });
+  let presented = 0;
+  const unfollow = documentRuntime.registry.subscribe(documentChangesAtom, () => {
+    presented++;
+  });
+  try {
+    assert.deepEqual(latest, ["§ rewrite · red → blue", "red → blue"]);
+    revise("green");
+    assert.deepEqual(latest, ["§ rewrite · red → green", "red → green"]);
+    assert.equal(presented, 0, "no page-wide presentation was needed");
+  } finally {
+    unfollow();
+    stop();
+    declare();
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+  }
+});
+
+test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");
 });

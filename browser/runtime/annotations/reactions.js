@@ -36,6 +36,7 @@
    register their template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
 
+import { kindWord } from "../readings/addressable-names.js";
 import { showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { shownRect, whenNone } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -51,7 +52,6 @@ import { keeps } from "../lib/keeps.js";
 
 import { elementById } from "../readings/passages.js";
 import { spellingOf } from "../readings/quote-search.js";
-import { addressableWord } from "../lib/element-word.js";
 import {
   anchoringIsReady,
   resolveAnchor,
@@ -268,7 +268,7 @@ export function createReactionController({
     const addressable = elementById(anchor.section);
     if (anchor.visual)
       return visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
-    return addressableWord(addressable) || "the element";
+    return kindWord(addressable) || "the element";
   };
 
   async function reactHere(

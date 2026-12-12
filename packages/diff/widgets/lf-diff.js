@@ -645,7 +645,8 @@ const fileLabel = ({ path }                  ) => `${path || UNNAMED} · file`;
 const fileKey = (path        ) => diffDatumKey({ path, file: true });
 
 // A datum's label is its coordinate's, so a thread on a line of a file not yet drawn
-// is named as the drawn line will be.
+// is named as the drawn line will be: what Leaf calls the datum (`datumLabel`, an
+// option of `defineWidget`).
 const datumLabel = (key        ) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
@@ -1900,8 +1901,8 @@ const ConnectFile = Schema.Struct({
 
 
 // What Leaf reads off the element for as long as it stands: what stands for a datum not
-// drawn, and its name, each file's fold and find-in-page reveal heard, and `lf-layout`
-// as the shown files or the folds change.
+// drawn, each file's fold and find-in-page reveal heard, and `lf-layout` as the shown
+// files or the folds change. What a datum is called is the module's (`datumLabel`).
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
@@ -1952,10 +1953,7 @@ const Connect = Mount.makeStream(
           return expansionForLine(entry.parsed, coordinate) ? node : null;
         };
 
-        const undeclare = declare(body, {
-          lfDataDatum: dataDatum,
-          lfDatumLabel: datumLabel,
-        });
+        const undeclare = declare(body, { lfDataDatum: dataDatum });
 
         const toggled = (event       ) => {
           const fold = event.target;
@@ -3613,4 +3611,5 @@ const DiffHost = Html.component({
 
 export default defineWidget("lf-diff", DiffHost, {
   kept: ["filter", "folds", "expanded"],
+  datumLabel,
 });

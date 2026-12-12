@@ -46,7 +46,8 @@ export const ScopeBindings = UiAtom.family(scopeBindings, { name: "ScopeBindings
 
 /** The keys a scope's elements show. `scope` names the scope on the element its commands
  *  work in; `control` says on an element which keys run `commands` there, or any of the
- *  scope's where it names none; `keys` gives a command's keys for a badge or a tooltip.
+ *  scope's where it names none, and which command it is where it names one; `keys` gives
+ *  a command's keys for a badge or a tooltip.
  *  `answers` is the address of the question its owner asks, whose commands' keys these
  *  give too (records/obligations/view-elements.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
@@ -63,12 +64,16 @@ export const ScopeKeys = Html.component({
     return {
       keys,
       scope: p.part((element) => element.attr(KEY_SCOPE, p.props.scope)),
+      // A control one command presses names it (`data-lf-command`), so Go-to's chip on
+      // the control wears that command's key (go-to-sequence.ts, `namedKey`).
       control: p.part((element, ...commands: string[]) => {
         const shown = commands.length ? commands : Object.keys(p.reads.bindings);
-        return element.attr(
-          "aria-keyshortcuts",
-          shown.flatMap(keys).flatMap(ariaBindings).join(" ") || undefined,
-        );
+        return element
+          .attr(
+            "aria-keyshortcuts",
+            shown.flatMap(keys).flatMap(ariaBindings).join(" ") || undefined,
+          )
+          .attr("data-lf-command", commands.length === 1 ? commands[0] : undefined);
       }),
     };
   },

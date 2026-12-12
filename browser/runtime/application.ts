@@ -128,9 +128,6 @@ import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
-import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
-import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
-import { readUnportedKeys } from "./dom/keyboard/unported-keys.js";
 import { LayerClient, type CompletedState } from "./transport/layer-client.js";
 import type { Anchor, ContentVersion } from "../types/domain.js";
 import type { DeliveryHandle } from "./records/pending/state.js";
@@ -910,6 +907,8 @@ function createApplication({
     createChangeWalk();
     const commandHints = createCommandHints({
       presentedControl,
+      commentBadge: (get) =>
+        responseSurface?.commentBadge(get) ?? { box: null, seat: null },
     });
     const currentTarget = createCurrentTarget({
       currentLocationIn: items.currentLocationIn,
@@ -1017,10 +1016,7 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
-      // Head: reflect newly registered scopes before any register reader runs.
-      reflectFirstScopes,
-      readUnportedKeys,
-      // Current location, margin selection, touch stand-ins, close requests and status.
+      // Current location, margin selection, touch stand-ins and status.
       items.markHere,
       () => anchorPaint.paintCurrentLocation(),
       () =>
@@ -1036,26 +1032,13 @@ function createApplication({
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
       responseSurface.restFab,
-      // Key chips and control bindings. The page-wide key reflection runs once every
-      // scope this pass projects stands, so the hints and the controls' shortcuts paint
-      // the buttons it claims and none it releases, from one reading of the keys, and
-      // again at the tail for the buttons the controls' shortcuts name.
+      // Key chips, once the chrome stands where the frame draws it.
       goToSequence.paintGoToHints,
       targets.paintTargetPickerHints,
-      reflectKeys,
-      () => {
-        const reaching = paintedReaching();
-        commandHints.paint(reaching);
-        paintCoreControls(reaching);
-      },
-      reflectKeys,
+      commandHints.paint,
     ];
     const offlineRepaintPainters = [
-      reflectFirstScopes,
       () => publishInputHint(responseSurface.commentHint()),
-      reflectKeys,
-      () => paintCoreControls(paintedReaching()),
-      reflectKeys,
     ];
 
     return {

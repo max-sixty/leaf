@@ -1,42 +1,33 @@
-/* Inline command hints are a projection of the dispatcher's exact reachable bindings,
- * the one reading every control's keys come from (dom/keyboard/control-keys.js, `painting`).
+/* The keys Leaf lends a seat a view drew for them, or hangs as a chip at a control's
+ * corner, from the keyboard's reading (dom/keyboard/shown-keys.ts), so a seat says only a
+ * key that runs its command from where the user is.
  *
- * A row or route opts in through `bindingBadge`: an Element lends a widget-positioned
- * face; null requests a runtime corner chip; undefined (or a cell returning undefined)
- * requests none. A row may name a gating `control` or a non-gating `target` (such as
- * `comment.create`'s active reply box, whose words cover its placeholder). The widget owns
- * placement, while this
- * presenter owns words and visibility; a control's accessible shortcuts are
- * dom/keyboard/control-keys.js's, from the same reading. A widget's CSS may still
- * withhold a face it lent: one it leaves no box (`display: none`, over the inline
- * `block` this presenter writes) hands its route to a chip, while one it turns
- * transparent stays worn, so nothing stands in for it. A lent face keeps its
- * out-of-flow seat even when empty or its command leaves reach. A face labels a key and takes no pointer, as
- * a chip takes none, so a press where one stands lands on what the widget drew it over,
- * whether the face shows, has just arrived or has just gone. Neither Decision metadata
- * nor a second focus predicate is needed. Contextual aliases and intrinsic bindings to
- * one original command share a face, with a reachable contextual alias preferred.
+ * Two seats are lent today, both the corner key of a text box's frame
+ * (annotations/composing/field-frame.ts, `.lf-compose-key`): the key of `c` in the box `c`
+ * enters while that box's words cover its placeholder (the composer's `commentBadge`),
+ * and the key of `text.enter` in the frame the user stands on rather than in its words,
+ * as a walk's stop at a kept comment leaves them. A widget draws its own keys in its
+ * view (effect-widget.ts, `withKeys`' `badge`).
+ *
+ * The seat keeps the face out of flow, so filling it resizes nothing. A seat its view
+ * leaves no box (`display: none`, over the inline `block` this presenter writes) hands
+ * its key to a chip, while one it turns transparent stays worn, so nothing stands in for
+ * it. A face labels a key and takes no pointer, as a chip takes none, so a press where
+ * one stands lands on what the view drew it over.
  *
  * Paint after the chrome's layout, so placement sees current fixed chrome. Each corner
- * chip is drawn synchronously in place inside its seat (chip-seats.js).
- * The lent face is restored when its command leaves reach; stale source references
- * have already been rejected by the dispatcher.
+ * chip is drawn synchronously in place inside its seat (chip-seats.js). The lent face is
+ * restored when its command leaves reach.
  */
-import {
-  advertisesKeys,
-  bindings,
-  commandElement,
-  commandRoutes,
-  routedCommand,
-  spell,
-  word,
-} from "../../dom/keyboard/bindings.js";
-import { type reachingNow } from "../../dom/keyboard/control-keys.js";
+import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import {
   keySequenceModel,
   neutralSteps,
   paintKeySequence,
 } from "../../dom/keyboard/key-sequence.js";
+import { focused } from "../../dom/focus.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -44,9 +35,8 @@ import { elementFromPointAcross } from "../passages.js";
 import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
-import type { Command, CommandRoute } from "../../dom/keyboard/bindings.js";
 import type { Box } from "../../base/box.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
 export const commandHintLayer = Object.assign(document.createElement("div"), {
   className: "lf-ui lf-key-chips lf-command-binding-badges",
@@ -73,102 +63,39 @@ type LentFace = {
   display: [string, string];
   opacity: [string, string];
 };
-const boundRoute = (route: CommandRoute): route is CommandRoute & { binding: string } =>
-  route.binding !== undefined;
+type HintRoute = { control: Element; bindingBadge: BindingBadge; binding: string };
+/** Where `c` goes now and the seat of its key there, while the box's words cover its
+ *  placeholder (annotations/composing/surface.ts, `commentBadge`). */
+type CommentBadge = (get: AtomRead) => { box: Element | null; seat: Element | null };
 
-// Expand the reachable bindings that ask for a face, retaining the original command
-// behind any contextual alias. A control has one face even when local and contextual
-// routes both reach it.
-type Reaching = ReturnType<typeof reachingNow>;
-function hintRoutes(available: Reaching["available"]) {
-  const gathered: {
-    original: Command;
-    id: string;
-    control: Element;
-    bindingBadge: BindingBadge | null;
-    contextual: boolean;
-    binding: string;
-  }[] = [];
-  for (const [row, reachable] of available) {
-    const routes = commandRoutes(readAtom, row);
-    const contributions = routes.length
-      ? routes.filter(boundRoute).filter((route) => reachable.has(route.binding))
-      : bindings(readAtom, row)
-          .filter((binding) => reachable.has(binding))
-          .map((binding) => ({ ...row, binding }));
-    for (const contribution of contributions) {
-      const badge =
-        contribution.bindingBadge !== undefined
-          ? contribution.bindingBadge
-          : row.bindingBadge;
-      // Undefined (or a cell returning undefined) asks for no face; explicit null asks
-      // for a chip.
-      if (badge === undefined) continue;
-      const bindingBadge = word(readAtom, badge);
-      if (bindingBadge === undefined) continue;
-      const control = commandElement(readAtom, row, contribution);
-      if (control == null) continue;
-      const reference = routedCommand(contribution);
-      const original = reference?.row ?? row;
-      const id = reference?.id ?? contribution.id;
-      if (!(control instanceof Element))
-        throw new TypeError(`leaf: ${contribution.id} has no Element hint control`);
-      if (bindingBadge !== null && !(bindingBadge instanceof Element))
-        throw new TypeError(`leaf: ${contribution.id} has no Element binding badge`);
-      // The seat keeps the face out of flow, so filling it never resizes the control
-      // it labels or any control holding it, and wears Leaf's key-badge face by default.
-      if (bindingBadge) {
-        if (!bindingBadge.classList.contains("lf-binding-seat"))
-          bindingBadge.classList.add("lf-binding-seat");
-        if (!bindingBadge.classList.contains("lf-key-badge"))
-          bindingBadge.classList.add("lf-key-badge");
-      }
-      if (!control.isConnected) continue;
-      let record = gathered.find(
-        (prior) =>
-          prior.original === original && prior.id === id && prior.control === control,
-      );
-      if (!record) {
-        record = {
-          original,
-          id,
-          control,
-          bindingBadge,
-          contextual: false,
-          binding: contribution.binding,
-        };
-        gathered.push(record);
-      }
-      if (record.bindingBadge !== bindingBadge)
-        throw new TypeError(`leaf: ${id} has two binding badge faces`);
-      if (reference && !record.contextual) {
-        record.binding = contribution.binding;
-        record.contextual = true;
-      }
-    }
-  }
-  return gathered;
+// The seats lent from where the user is: `c`'s in the box it enters, and `text.enter`'s
+// in the frame the user stands on. Each key is the first that runs its command here.
+function hintRoutes(get: AtomRead, commentBadge: CommentBadge): HintRoute[] {
+  const reading = keyReading(get)?.reading;
+  if (!reading) return [];
+  const routes: HintRoute[] = [];
+  const comment = reading.bindings.find(
+    ({ to }) => to.scope === "page" && to.command === "comment.create",
+  );
+  const { box, seat } = commentBadge(get);
+  if (comment && box && seat)
+    routes.push({ control: box, bindingBadge: seat, binding: comment.binding });
+  // `text.enter` runs only on the frame's own element (`itself`), so its scope names the
+  // frame the user is on.
+  const enter = reading.bindings.find(({ to }) => to.command === "text.enter");
+  const on = focused(get);
+  const key = on?.querySelector(":scope > .lf-compose-key");
+  if (enter && key && on?.getAttribute(KEY_SCOPE)?.split(" ").includes(enter.to.scope))
+    routes.push({ control: on!, bindingBadge: key, binding: enter.binding });
+  return routes;
 }
-
-/** The keys the hints label `control` with from where the user is, each as its chip
- * spells it: a face lent beside or inside it, as an option's digit, or a corner chip. A
- * touch screen gets none (`advertisesKeys`). Read from the dispatcher's reading rather
- * than the paint, which lands a frame after the focus move that reaches them, so a
- * tooltip opened by that move already counts them as its control's chips
- * (document-root.js, `tooltipReadingLayer`).
- * A chip the paint withholds, for want of a free corner or while a scroll settles, is
- * still counted, so a tooltip leaves its key unsaid there too. */
-export const drawnKeys = (reaching: Reaching, control: Element): string[] =>
-  advertisesKeys(readAtom)
-    ? hintRoutes(reaching.available)
-        .filter((route) => route.control === control)
-        .map(({ binding }) => spell(binding))
-    : [];
 
 export function createCommandHints({
   presentedControl,
+  commentBadge,
 }: {
   presentedControl: (control: Element) => Element;
+  commentBadge: CommentBadge;
 }) {
   let mounted = false;
   let hasRoutes = false;
@@ -243,12 +170,12 @@ export function createCommandHints({
   // The page scrolls under these projections on every frame, so a pass writes only what
   // changed (lib/keeps.js): a badge already worn keeps its face, and a chip
   // stands in the document plane, where the scroll carries it.
-  // The frame's reading of the keys, which its accessible shortcuts paint too
-  // (dom/keyboard/control-keys.js, `paintedReaching`).
-  function paint({ available }: Reaching) {
-    // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
+  function paint() {
+    // A touch screen gets the accessible shortcuts and no faces: a key drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
-    const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];
+    const visualRoutes = advertisesKeys(readAtom)
+      ? hintRoutes(readAtom, commentBadge)
+      : [];
     hasRoutes = visualRoutes.length > 0;
     if (!visualRoutes.length) {
       restoreBindingBadges();

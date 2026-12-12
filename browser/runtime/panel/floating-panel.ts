@@ -217,6 +217,7 @@ import {
   ON_VIEW,
   panelRouteKey,
   panelRouteOver,
+  type PanelDoor,
   type PanelRoute,
   type PanelTabId,
   type PanelView,
@@ -1107,7 +1108,10 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
       if (reopen) return;
-      putAway();
+      // A view the menu launches, such as Versions, hands the user back to the leaf,
+      // the menu's door, as the menu's own close does.
+      if (viewOf(route).launcher) putAwayThen(() => {});
+      else putAway();
       return;
     }
     if (!viewOf(route).launcher && !keepMode) leavePageModes();
@@ -1819,17 +1823,19 @@ export function createFloatingPanel({
       putAway();
       return;
     }
-    const opens = leafOpens(
-      fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput()),
-    );
+    openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())));
+  }
+  // A door to one of the panel's views, as the leaf opens the one its marks point at and
+  // Go-to's `g T`, `g M`, `g A`, `g L` and `g V` press theirs: it opens the view with no
+  // search words standing, turns On to the list it names (`openOnList`), or puts the
+  // view away where it already stands, so the press that opened it closes it.
+  function openDoor(door: PanelDoor) {
     Atom.batch(() => {
       store.dispatch({ _tag: "SetQuery", query: "" });
-      if (opens === "you") openOnList("you");
-      else if (opens === "threads") {
-        refit();
-        open({ view: "threads" });
-      } else {
-        open({ view: "menu" });
+      if (door === "you" || door === "agent") openOnList(door);
+      else {
+        if (door === "threads") refit();
+        open({ view: door });
       }
     });
   }
@@ -1927,8 +1933,7 @@ export function createFloatingPanel({
     },
     threadsSearching: (get) => get(store.atom).searching,
     getQueueTab: (get) => get(store.atom).queueTab,
-    open,
-    openOnList,
+    openDoor,
     back,
     close,
     setRest,
@@ -1945,7 +1950,6 @@ export function createFloatingPanel({
         get,
       ),
     pressLeaf,
-    refit,
   });
 
   // A thread's view draws a thread of the reading. One the reading no longer holds,

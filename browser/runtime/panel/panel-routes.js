@@ -62,6 +62,13 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 
 
 
+// What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
+
+
+
+
+
+
 
 
 

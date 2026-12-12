@@ -21,12 +21,8 @@
    they choose an option the user can't see. */
 import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
-import {
-  keyboardAnswers,
-  mountUnportedKeys,
-} from "../../dom/keyboard/unported-keys.js";
+import { mountUnportedKeys } from "../../dom/keyboard/unported-keys.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
@@ -54,12 +50,8 @@ export function mountKeyboard({
 
 
  ) {
-  const run = (event               , waiting = false) => {
-    // One keyboard answers: the new one where the user's scope has moved to it, else the
-    // register's (dom/keyboard/unported-keys.ts).
-    const handled = readAtom(keyboardAnswers)
-      ? !waiting && hearKey(event)
-      : dispatchKey(event, waiting);
+  const run = (event               ) => {
+    const handled = hearKey(event);
     // A Leaf command that ran keeps its key from the listeners after it, the page's
     // on the document and the window. Native activation is left to the focused control.
     if (handled && event.defaultPrevented) event.stopPropagation();
@@ -147,33 +139,11 @@ export function mountKeyboard({
     if (ev.target === document.body || ev.defaultPrevented) return;
     if (!(chrome && ev.composedPath().includes(chrome))) press(ev);
   });
-  // A row that `waits` is what Leaf does with a key only once nothing else has taken
-  // it, as Escape lets go of a control in the page (panel/page-keys/page.js), so it is read
-  // last, after the page's listeners on the document and the window. A popup that hears
-  // Escape there from the moment it opens, as UI SDK's tooltip, Web Awesome's select and
-  // Headless UI's dialog do, puts itself away first and prevents the key, and focus
-  // stays on its trigger.
-  const last = (ev               ) => {
-    if (!ev.defaultPrevented && !ev.isComposing) run(ev, true);
-  };
-  // The window hears a key twice, first in capture and last in bubble, and the browser
-  // copies its list of listeners afresh for each (DOM, "inner invoke"). Adding `last`
-  // again in capture puts it behind every listener a page has added to the window
-  // since, so "last" holds whenever the page's listener was added.
-  window.addEventListener(
-    "keydown",
-    () => {
-      window.removeEventListener("keydown", last);
-      window.addEventListener("keydown", last);
-    },
-    { capture: true },
-  );
   // A key typed in a Leaf field stops at the field (base/field-keys.js), so this pass reads
   // it there, a waiting row included: no listener past the field is left to take the key.
   readLeavingKeys((ev) => {
     if (ev.type !== "keydown") return;
     press(ev);
-    if (ev.key.length !== 1 && !ev.defaultPrevented && !ev.isComposing) run(ev, true);
   });
   documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
     if (!on) disarm();

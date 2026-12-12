@@ -130,7 +130,6 @@ import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readPageSourceIndex,                     } from "./state/widget-output.js";
 import { sourceParentsOf,                    } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
-import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
 import { readUnportedKeys } from "./dom/keyboard/unported-keys.js";
 import { LayerClient,                     } from "./transport/layer-client.js";
@@ -1052,7 +1051,6 @@ function createApplication({
           },
         ]),
       paintTouchControls,
-      paintCloseRequests,
       () => paintStatusContext(goToSequence.goToStatus),
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
@@ -1073,7 +1071,6 @@ function createApplication({
     ];
     const offlineRepaintPainters = [
       reflectFirstScopes,
-      paintCloseRequests,
       () => publishInputHint(responseSurface.commentHint()),
       reflectKeys,
       () => paintCoreControls(paintedReaching()),

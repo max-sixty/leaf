@@ -59,13 +59,6 @@ def journey(request, serve, engine, answer="The replica is the cost."):
     view = open_panel_thread(page, roots[0])
     view.focus()
     expect(view).to_be_focused()
-    # The thread's keys have moved onto Effect UI, so its keyboard answers here.
-    assert page.evaluate(
-        """async () => {
-          const {keyboardAnswers, readAtom} = await window.__lfCheckApi();
-          return readAtom(keyboardAnswers);
-        }"""
-    )
     return page, view, roots
 
 

@@ -139,7 +139,6 @@ import {
 
 } from "../../dom/keyboard/key-reading.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
-import { keyboardAnswers } from "../../dom/keyboard/unported-keys.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { executeCommand, pressReading } from "../../dom/keyboard/dispatch.js";
 import { pressThroughDoors } from "../../dom/keyboard/control-keys.js";
@@ -693,7 +692,7 @@ const opening =
     query: fields.query || (current?.ended ? current.query : ""),
     caret: !fields.query && current?.ended ? current.caret : null,
     key: (current?.key ?? 0) + 1,
-    standing: readAtom(keyboardAnswers) ? (keyReading(readAtom)?.input ?? null) : null,
+    standing: keyReading(readAtom)?.input ?? null,
     ended: false,
     captured: null,
   });

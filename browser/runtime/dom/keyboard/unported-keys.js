@@ -1,12 +1,7 @@
 /* Compiled from unported-keys.ts by build/typescript.mjs; edit that file. */ /* The old register as one owner outside the root, while its declarations move over
-   (notes/effect-ui-transition.md, item 2), and the one place that says which keyboard
-   answers a press.
-
-   The new keyboard answers while the user is in a scope that has moved (`MOVED`), unless
-   a mode of the old one holds the keyboard over it, as Go-to does once `g` arms it. It
-   then answers every key, the page's own commands and the keys of a widget in a message
-   included, so those commands reach it from here as data. Everywhere else the old
-   dispatcher does, and it hears nothing while the new one answers (`keyboardAnswers`).
+   within the keyboard's cutover (notes/effect-ui-transition.md, item 2): the new keyboard
+   answers every key, and the old register's scopes reach it from here as data, its modes
+   at their places in the new order (`MODES`). It goes before the cutover lands.
 
    A row's closures are read here, each in an atom of its own, and never as a key goes
    down. An atom a closure reads through `get` moves its row. Anything else it reads
@@ -58,41 +53,20 @@ import { keyReading } from "./shown-keys.js";
 import { BACK_OUT, pageCommandRows, scopesAtPlace } from "./register.js";
 import { invoke, scopesFor, scopesMoved } from "./scopes.js";
 
-// The scopes whose keys the new keyboard answers.
-const MOVED = ["panel.thread", "panel.reply", "command-reference"];
-// Scopes of the old register that take the keyboard, or letters of it, while they stand.
-const HOLDING = [
-  "page map",
-  "go to",
-  "response options",
-  "reactions",
-  "page search",
-  "target picker",
-  "region capture",
-  "draw mode",
-  "design mode",
-  "comparison mode",
+// The modes of the old register that take the keyboard while they stand, at the place
+// each stands in the new one's order (key-reading.ts, `PLACES`).
+const MODES                                                          = [
+  ["go to", "go to", "over"],
+  ["response options", "response options", "over"],
+  ["reactions", "reactions", "over"],
+  ["page search", "page search", "over"],
+  ["target picker", "target picker", "over"],
+  ["region capture", "region capture", "over"],
+  ["page map", "card", "page"],
+  ["draw mode", "draw mode", "page"],
+  ["design mode", "design mode", "page"],
+  ["comparison mode", "comparison mode", "page"],
 ];
-
-// A bundled widget names its scope as its own (effect-widget.ts, `widgetKeys`).
-const hasMoved = (scope        ) =>
-  MOVED.includes(scope) || scope.startsWith("widget:");
-/** Whether the new keyboard answers a press now, and so the old one doesn't. */
-export const keyboardAnswers                     = Atom.make((get) => {
-  const { on, around } = get(keyLocation);
-  const moved = [
-    ...on,
-    ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
-  ].some(hasMoved);
-  return (
-    moved &&
-    !HOLDING.some((name) =>
-      scopesAtPlace(get, name).some(
-        (scope) => userIn(get, scope) && scopeAvailable(get, scope),
-      ),
-    )
-  );
-});
 
 const framed = invalidation();
 /** A repaint frame: what no atom holds is read again. */
@@ -224,8 +198,15 @@ nameKeyScopes((get, on) => {
 const place = (
   scope        ,
   stands                    ,
-  { title = null, rows }                               ,
-)         => ({ scope, stands, title, sources: rows })          ;
+  { title = null, rows, claims }                                          ,
+)         =>
+  ({
+    scope,
+    stands,
+    title,
+    sources: rows,
+    ...(claims && { claims: "all" }),
+  })          ;
 // Page scopes the register stands at the focused element, after every element's own.
 const AT_FOCUS = [
   "composer",
@@ -248,7 +229,6 @@ const doorOf = (get          , { command, keys }        )                       
   return {};
 };
 const placed = Atom.make((get)                    => {
-  if (!get(keyboardAnswers)) return [];
   const { on, around } = get(keyLocation);
   const inPanel = [
     ...on,
@@ -260,6 +240,9 @@ const placed = Atom.make((get)                    => {
     );
   return [
     ...named("preview").map((scope) => place("preview", "over", scope)),
+    ...MODES.flatMap(([name, at, stands]) =>
+      named(name).map((scope) => place(at, stands, scope)),
+    ),
     ...standing(get, focused(get)).map((scope) =>
       place(scopeName(scope), "around", scope),
     ),
@@ -314,7 +297,6 @@ export const mountUnportedKeys = () =>
 /** What `availableCommandRoutes` (dispatch.ts) says, from the new keyboard's reading, or
  *  null where the old one answers. */
 export function readingRoutes(get          )                {
-  if (!get(keyboardAnswers)) return null;
   const routes         = new Map();
   for (const { binding, to } of keyReading(get)?.reading.bindings ?? []) {
     const source = sourceOf(get, to);
@@ -331,7 +313,6 @@ export function readingBinding(
   get          ,
   ids                  ,
 )                            {
-  if (!get(keyboardAnswers)) return undefined;
   const wanted = new Set(ids);
   return (
     keyReading(get)?.reading.bindings.find(({ to }) => wanted.has(to.command))
@@ -344,7 +325,6 @@ export function readingRuns(
   binding        ,
   row         ,
 )                      {
-  if (!get(keyboardAnswers)) return undefined;
   const to = keyReading(get)?.reading.bindings.find(
     (one) => one.binding === binding,
   )?.to;

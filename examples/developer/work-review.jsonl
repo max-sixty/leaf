@@ -1,0 +1,10 @@
+{"kind":"action","author":"user","revision":1,"widget":"wr-metric","action":"choose","detail":{"value":["wr-p95"]},"answered":true,"id":"wr-chose-metric"}
+{"kind":"task_status","author":"agent","agent":"Codex","id":"wr-set-metric","item":"wr-chose-metric","state":"done","detail":"Set the pilot dashboard to the 95th percentile."}
+{"kind":"todo","author":"agent","agent":"Codex","id":"wr-replay","subject":{"kind":"element","id":"wr-speed"},"title":"Replay last week’s searches"}
+{"kind":"todo","author":"agent","agent":"Codex","id":"wr-access","subject":{"kind":"widget","id":"wr-release"},"title":"Check access after a member leaves","gates":["widget:wr-release"]}
+{"kind":"todo","author":"agent","agent":"Codex","id":"wr-monitor","subject":{"kind":"element","id":"wr-threshold"},"title":"Test the rollback alert","state":"on_hold","waiting_on":"a staging slot"}
+{"kind":"todo","author":"agent","agent":"Codex","id":"wr-note","subject":{"kind":"element","id":"wr-call"},"title":"Draft the release note","state":"later"}
+{"kind":"plan","author":"agent","agent":"Codex","id":"wr-plan","steps":[{"depth":0,"title":"Pilot scope"},{"depth":1,"item":"widget:wr-metric"},{"depth":1,"item":"wr-replay"},{"depth":1,"item":"widget:wr-pilot"},{"depth":0,"title":"Launch checks"},{"depth":1,"item":"wr-access"},{"depth":1,"item":"widget:wr-stop"},{"depth":1,"item":"wr-monitor"},{"depth":0,"title":"Release"},{"depth":1,"item":"widget:wr-release"},{"depth":1,"item":"wr-note"}]}
+{"kind":"task_status","author":"agent","agent":"Codex","id":"wr-replayed","item":"wr-replay","state":"done","detail":"95th percentile fell from 460 ms to 180 ms across 10,000 searches."}
+{"kind":"comment","author":"agent","agent":"Codex","revision":1,"id":"wr-coverage","title":"After-hours coverage","anchor":{"section":"wr-call","quote":"a contact for issues after hours"},"text":"Who should beta teams contact after hours?","obligation":true}
+{"kind":"start","author":"agent","agent":"Codex","session":"work-review","id":"wr-checking","item":"wr-access","text":"Replaying queries from a removed member’s account"}

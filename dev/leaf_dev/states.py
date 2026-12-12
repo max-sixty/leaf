@@ -728,6 +728,9 @@ def on_agent_plan(page: Page) -> None:
     )
     wait_until_ready(page, PageClient(served.address).state())
     on_agent(page)
+    outline = page.locator('[data-lf-walk-key="group:plan"]')
+    if outline.count():
+        outline.click()
     expect(page.locator(".lf-fp-plan")).to_be_visible()
 
 

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Search rollout</title>
+    <meta
+      name="description"
+      content="Choose a pilot for a new search index and follow the checks that determine when it can launch."
+    />
+    <style>
+      #wr-review {
+        max-inline-size: 76rem;
+        margin-inline: auto;
+        padding: clamp(1rem, 4vw, 3rem);
+      }
+
+      #wr-work,
+      #wr-decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+        gap: var(--lf-sp-5);
+        align-items: start;
+      }
+
+      #wr-work {
+        padding-block: var(--lf-sp-4);
+        margin-block: var(--lf-sp-4);
+        border-block: 1px solid var(--lf-rule);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="wr-review">
+      <hgroup id="wr-title">
+        <h1>Search rollout</h1>
+        <p>
+          Open the first question and pick a pilot. Switch to By goal to see where your
+          answer went. Pick the same option again to undo. The leaf at the bottom opens
+          the panel.
+        </p>
+      </hgroup>
+
+      <lf-tabs id="wr-views">
+        <lf-tab id="wr-by-person" label="By person">
+          <div id="wr-work">
+            <lf-my-work id="wr-mine"></lf-my-work>
+            <lf-agent-work id="wr-agent"></lf-agent-work>
+          </div>
+        </lf-tab>
+        <lf-tab id="wr-by-goal" label="By goal">
+          <lf-work-plan id="wr-plan-view"></lf-work-plan>
+        </lf-tab>
+        <lf-tab id="wr-questions" label="Questions">
+          <div id="wr-decisions">
+            <lf-group id="wr-pilot-group" label="Who gets the new index first?">
+              <h2>Who gets the new index first?</h2>
+              <p id="wr-speed">
+                In a replay of 10,000 searches, the slowest 5% took at least 180 ms on
+                the new index, down from 460 ms.
+              </p>
+              <lf-options id="wr-pilot">
+                <lf-option id="wr-staff" label="Staff only" recommended>
+                  <strong>Staff only</strong>
+                  Catch access errors before customers can see them.
+                </lf-option>
+                <lf-option id="wr-beta" label="All beta teams">
+                  <strong>All beta teams</strong>
+                  Test more queries, including those from large workspaces.
+                </lf-option>
+              </lf-options>
+            </lf-group>
+
+            <lf-group id="wr-stop-group" label="When should we roll back?">
+              <h2>When should we roll back?</h2>
+              <p id="wr-threshold">
+                We can switch back to the old index in under a minute. A short spike in
+                latency can also clear on its own.
+              </p>
+              <lf-options id="wr-stop">
+                <lf-option id="wr-one-minute">After 1 minute above 460 ms</lf-option>
+                <lf-option id="wr-five-minutes">After 5 minutes above 460 ms</lf-option>
+              </lf-options>
+            </lf-group>
+          </div>
+
+          <section id="wr-launch">
+            <h2>Launch checks</h2>
+            <p id="wr-call">
+              The search team covers the pilot during business hours. The release note
+              needs a contact for issues after hours.
+            </p>
+            <lf-group id="wr-release-group" label="Start the pilot?">
+              <h3>Start the pilot?</h3>
+              <p id="wr-permissions">
+                Wait for the access check before deciding. A former member of a private
+                workspace must never see its files in search results.
+              </p>
+              <lf-options id="wr-release" across>
+                <lf-option id="wr-ship">Start the pilot</lf-option>
+                <lf-option id="wr-hold">Keep the old index</lf-option>
+              </lf-options>
+            </lf-group>
+            <details id="wr-previous">
+              <summary>Earlier decision</summary>
+              <lf-group
+                id="wr-metric-group"
+                label="Which latency should trigger a rollback?"
+              >
+                <h3>Which latency should trigger a rollback?</h3>
+                <lf-options id="wr-metric" across>
+                  <lf-option id="wr-median">Median</lf-option>
+                  <lf-option id="wr-p95">95th percentile</lf-option>
+                </lf-options>
+              </lf-group>
+            </details>
+          </section>
+        </lf-tab>
+      </lf-tabs>
+    </main>
+  </body>
+</html>

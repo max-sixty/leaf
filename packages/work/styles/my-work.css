@@ -1,0 +1,26 @@
+lf-my-work .lf-my-work-request,
+lf-my-work .lf-my-work-record {
+  padding: var(--lf-sp-2);
+  font: var(--lf-font-widget);
+}
+
+lf-my-work .lf-my-work-request[data-lf-related] .lf-row-main {
+  padding-inline-start: var(--lf-sp-3);
+  border-inline-start: 1px solid var(--lf-rule);
+}
+
+lf-my-work .lf-my-work-action {
+  color: var(--lf-ok-ink);
+  font: var(--lf-font-status);
+}
+
+lf-my-work .lf-my-work-context {
+  display: block;
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+}
+
+lf-my-work .lf-my-work-request .lf-my-work-context {
+  font: var(--lf-font-heading);
+  padding-block-end: var(--lf-sp-2);
+}

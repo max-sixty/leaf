@@ -224,7 +224,7 @@ export const groupingLabel = (grouping: Grouping, agent: string) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
 // and whether a step, or one under it, names something asked of the user.
-export const namedIn = (step: PlanStep): string[] => [
+const namedIn = (step: PlanStep): string[] => [
   ...(step.item ? [step.item.id] : []),
   ...step.steps.flatMap(namedIn),
 ];

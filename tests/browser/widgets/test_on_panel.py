@@ -4,7 +4,8 @@ identity, grouping and order, and what an answered one says."""
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from click.testing import CliRunner
+from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
     ALL_OBLIGATIONS_IN_ORDER,
@@ -36,6 +37,7 @@ from render_harness import (
 )
 
 from browser.navigation import expect_walk_position
+from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
@@ -1195,12 +1197,9 @@ CARD_OPTIONS_PAGE = leaf_page(
 )
 
 
-def test_an_option_s_choice_on_its_card_is_its_name(browser, serve):
-    """An On Me card's choice for an option is its name, a card's `label` or a compact
-    option's words, and wears `recommended` where the page advises it, so the user
-    answers there without Show. The card's own words, tags and picture stay on the
-    page, since Leaf picks no sentence out of the author's markup. A press there picks
-    the option, and Undo puts the choices back."""
+def test_on_me_shows_the_explanation_after_a_choice_label(browser, serve):
+    """Show the prose after a card title without its chips, title or picture.
+    The compact option still stands by its name alone."""
     page = open_page(browser, serve(CARD_OPTIONS_PAGE))
     resized(page, 390, 844)
     open_on_me(page)
@@ -1210,12 +1209,13 @@ def test_an_option_s_choice_on_its_card_is_its_name(browser, serve):
     box, aside, rule, none = (choices.nth(i) for i in range(4))
     expect(box.locator(".lf-fp-choice-name")).to_have_text("Wrap the blocks in one box")
     expect(box.locator(".lf-fp-choice-tag")).to_have_text("recommended")
-    expect(card.locator(".lf-fp-choice-says")).to_have_count(0)
-    expect(box).to_have_accessible_description("")
-    for choice in (aside, rule, none):
-        expect(choice).not_to_have_attribute("data-lf-told", "")
-    expect(aside).to_have_text("Stick the aside itself")
-    expect(rule).to_have_text("Keep the one-block rule")
+    expect(box.locator(".lf-fp-choice-says")).to_have_text(
+        "One mechanism for any number of blocks."
+    )
+    expect(aside.locator(".lf-fp-choice-says")).to_have_text("It covers the footer.")
+    expect(rule.locator(".lf-fp-choice-says")).to_have_text(
+        "Authors keep writing one block."
+    )
     expect(none).to_have_text("Leave it")
 
     aside.click()
@@ -1224,7 +1224,7 @@ def test_an_option_s_choice_on_its_card_is_its_name(browser, serve):
     card.get_by_role("button", name="Undo").click()
     round_trip(page)
     expect(page.locator("#stick-aside")).not_to_have_attribute("selected", "")
-    expect(card.locator(".lf-fp-answer[data-lf-told]")).to_have_count(1)
+    expect(aside.locator(".lf-fp-choice-says")).to_have_text("It covers the footer.")
 
 
 def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
@@ -1252,7 +1252,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     open_on_me(page)
     card = on_card(page, "widget:tags")
     told = card.locator(".lf-fp-answer[data-lf-told]")
-    expect(told).to_have_count(1)
+    expect(told).to_have_count(2)
     done = card.get_by_role("button", name="Done", exact=True)
     expect(done).to_have_text("Done")
     assert preview_parts(done) == ["Done", "Finish choosing options"]
@@ -1709,3 +1709,80 @@ def test_a_carried_answer_the_agent_ends_stays_on_its_card_not_in_done(browser, 
     told(page)
     expect(view.locator(".lf-fp-asked")).to_have_count(1)
     expect(carrier.locator(".lf-fp-asked")).to_contain_text("Previews added")
+
+
+def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
+    """An active task and the update created by a pick are separate work. Undo
+    removes the handoff while the original task remains in progress."""
+    url = serve(
+        leaf_page(
+            "Pilot",
+            """<h1 id="title">Pilot</h1>
+            <lf-my-work id="my-work"></lf-my-work>
+            <lf-agent-work id="agent-work"></lf-agent-work>
+            <lf-work-plan id="shared-work"></lf-work-plan>
+            <lf-group id="who" label="Who goes first?"><h2>Who goes first?</h2>
+            <lf-options id="pilot">
+              <lf-option id="staff">Staff only</lf-option>
+              <lf-option id="everyone">Everyone</lf-option>
+            </lf-options></lf-group>""",
+        ),
+        packages=("work",),
+    )
+    record_claim(serve.page_dir)
+    working(serve.page_dir, "Checking access")
+    page = open_page(browser, url)
+    mine = page.locator("#my-work")
+    agent = page.locator("#agent-work")
+    shared = page.locator("#shared-work")
+    expect(agent).to_contain_text("Checking access")
+    expect(shared).to_contain_text("Checking access")
+    expect(mine.get_by_role("button")).to_contain_text("Who goes first?")
+    card = open_on_me(page).locator('[data-lf-key="widget:pilot"]')
+    card.get_by_role("button", name="Staff only").click()
+    expect(card.locator(".lf-fp-handoff")).to_be_visible()
+    expect(shared.locator(".lf-plan-transfer")).to_contain_text("Staff only")
+    expect(agent).to_contain_text("Staff only")
+    expect(mine.get_by_role("button")).to_have_count(0)
+    card.get_by_role("button", name="Undo").click()
+    expect(mine.get_by_role("button")).to_contain_text("Who goes first?")
+    expect(shared.locator(".lf-plan-transfer")).to_have_count(0)
+    expect(agent).not_to_contain_text("Staff only")
+    expect(agent).to_contain_text("Checking access")
+
+
+def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A dependency can cross goal boundaries."""
+    url = serve(named_source("work-review"))
+    record_claim(serve.page_dir, agent="Codex")
+    page = open_page(browser, url)
+    page.get_by_role("tab", name="By goal").click()
+    plan = page.locator("lf-work-plan")
+    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
+    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
+    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
+        "Who gets the new index"
+    )
+    expect(plan).to_contain_text("2 of 3 done")
+    expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
+    launch = plan.get_by_role("button", name=re.compile("Start the pilot"))
+    expect(launch).to_have_count(0)
+    completed = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(serve.page_dir),
+            "wr-access",
+            "done",
+            "--text",
+            "Access revoked",
+        ],
+    )
+    assert completed.exit_code == 0, completed.output
+    expect(plan).to_contain_text("1 of 3 done")
+    expect(plan).to_contain_text("Access revoked")
+    expect(plan).not_to_contain_text("Blocked by")
+    expect(launch).to_contain_text("Done · Check access after a member leaves")
+    launch.click()
+    expect(page.locator("#wr-ship")).to_be_visible()

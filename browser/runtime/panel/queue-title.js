@@ -22,10 +22,7 @@ function titleOf(get          , record                  ) {
   const title = record.prompt.text;
   if (title) return title;
   const { source } = record;
-  // A reply the agent sent reads as its own words, since one thread holds many.
-  const reply = source.kind === "update" ? record.answer?.event?.id : null;
-  const sent = reply && thread?.msgs.find((message) => message.id === reply);
-  if (sent) return sent.body.text.trim() || topic;
+  if (source.kind === "update" && thread && record.answer) return topic;
   // The widget the record stands on: its own, or the one an update or a to-do concerns.
   const widget =
     source.kind === "widget"

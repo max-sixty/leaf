@@ -192,7 +192,7 @@ export interface BandedGroup<T> {
   readonly key: string;
   readonly title: string;
   readonly items: readonly T[];
-  readonly count?: number;
+  readonly count?: number | string;
   readonly folds?: boolean;
   readonly open?: boolean;
 }

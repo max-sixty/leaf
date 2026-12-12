@@ -18,6 +18,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    put_preview_away,
     resized,
     scroll_settled,
     sending,
@@ -168,10 +169,12 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
     )
 
     # Grab the second card and push it into the next column, the keyboard's path. The
-    # grip's own Enter and Space grab it, which its preview names, and the grab tells a
+    # grip's own Enter and Space grab it, which its tooltip names, and the grab tells a
     # listener where the card starts and which keys act on it now.
     tab_onto(board.get_by_role("button", name="Move: Squirrel baffle — Todo"))
-    expect(page.locator(f"{PREVIEW} .lf-preview-keys")).to_have_text(["⏎", "space"])
+    expect(page.locator(f"{PREVIEW} .lf-preview-detail")).to_have_text(
+        "Drag to move, or press Enter"
+    )
     page.keyboard.press("Enter")
     expect(page.locator(".lf-live")).to_have_text(
         "Squirrel baffle grabbed — Todo, position 2 of 2 — "
@@ -188,6 +191,8 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
         )
     ).to_be_visible()
     expect(page.locator("#card-baffle .lf-quiet")).to_have_text("my change")
+    # Dropped, the grip the keyboard is on says itself again.
+    put_preview_away(page)
 
     assert board.aria_snapshot() == (
         '- list "Todo":\n'

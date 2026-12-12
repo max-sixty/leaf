@@ -23,10 +23,9 @@ motion:
   unrequested toolbar toggles until asked. Reuse Leaf tokens, shared controls, Leaf's
   thread icon (`icon-paths.js`), canonical threads (`ThreadCards`/`ComposeThread`), and
   key badges.
-- **Pointing reads; pressing acts**: pointer, Tab, and long-press show the same preview
-  without moving anything; expose facts on focus and touch as well as hover. Omit
-  `title` (including SVG `<title>`) where Leaf previews apply, since `title` suppresses
-  them; use `aria-label` or `<figcaption>`.
+- **Pointing reads; pressing acts**: a resting pointer and Tab show the same tooltip
+  without moving anything. A finger shows none, so put what a task needs on the page.
+  Give no element a tooltip and a `title` (an SVG `<title>` included) both.
 - **Visual treatment carries meaning**, **motion is brief and orienting**, and **scroll
   regions behave like the document** (pass scroll on at edges and stay keyboard-reachable).
 
@@ -301,11 +300,16 @@ draws a text field, such as an editor, name it with `keys.also` (a selector) so 
 same keys stand on the field, where they come before the keys typing claims. An editor
 that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
 new comment or reply leaves `Mod+s` to the browser. Reuse
-`controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
-customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`), and set
-`.prop("lfDrawsPreview", true)` on a generated container whose controls draw their own
-preview so Leaf waits for the pointer to settle and keeps its tooltip face unseen without
-calling `lfPreview` while crossing.
+`controls.js` (`actionPress`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`.
+
+A button built with `actionPress` shows its tooltip itself: its name where it shows only
+a symbol, the keys that press it, and its `detail` lines. `tooltip.js` draws the same face
+elsewhere. Wrap another button or link in `tooltip`. For a part of a drawing, such as a
+chart's point, keep the part under the pointer in your Model and draw `placedTip` while
+it is set: `at` is a selector or a box in the window, and `dismissed` is the message an
+Escape sends. Name a shortened label's whole words in its `title`. A box round a control
+with a tooltip doesn't hear a click on the control, since Effect UI hands a press to the
+nearest handler and the tooltip's control has one, so give the press to the control.
 
 ### Focus, step landings, and popovers
 

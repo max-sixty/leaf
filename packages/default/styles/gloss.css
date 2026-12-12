@@ -1,7 +1,6 @@
 /* lf-gloss: the prose stays prose, and its underline is the whole visible
  * affordance. The words keep the page's ink while the underline uses the accent —
- * this phrase goes nowhere — and the card a press pins uses the popover face, as the
- * preview pointing shows does (runtime/annotations/preview.js).
+ * this phrase goes nowhere — and the card a press pins uses the popover face.
  * The explanation is words in a card standing over the page, so it takes the face a
  * thread card's words take (`--lf-font-message`, tokens.css), upright and regular even
  * where the phrase is emphasised. Paper puts the explanation after the phrase, where it
@@ -14,7 +13,7 @@ lf-gloss {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
-  lf-gloss:has(> [popover]) {
+  lf-gloss:has(> [popover]:not(.lf-ui)) {
     text-decoration-line: underline;
     text-decoration-color: var(--lf-accent);
     text-decoration-thickness: 1px;
@@ -23,7 +22,7 @@ lf-gloss {
   }
   /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
      scope on every phrase costs each layout of the page. */
-  lf-gloss:has(> [popover]:popover-open) {
+  lf-gloss:has(> [popover]:not(.lf-ui):popover-open) {
     anchor-name: --lf-gloss;
     anchor-scope: --lf-gloss;
   }
@@ -36,13 +35,15 @@ lf-gloss {
   }
 }
 /* The phrase takes the pointer; its proxy (`.lf-gloss-mark`) is the keyboard's route,
-   whose visible focus the phrase wears as its own ring. The proxy's pixel stands at
-   the phrase's first corner, inside it, so every box the gloss has lies on its words:
-   a tool that aims at the gloss's first box, as Playwright's click does, lands on the
-   phrase rather than on the line above it. */
+   whose visible focus the phrase wears as its own ring. The proxy stands a pixel wide
+   down the start of the phrase's first line, inside it, so its tooltip stands under that
+   line, and every box the gloss has lies on its words: a tool that aims at the gloss's
+   first box, as Playwright's click does, lands on the phrase rather than on the line
+   above it. */
 lf-gloss .lf-gloss-mark {
   --lf-focus-box: lf-gloss;
   inset: 0 auto auto 0;
+  block-size: 1lh;
   margin: 0;
 }
 lf-gloss[data-lf-control-focus-visible] {
@@ -73,18 +74,18 @@ lf-gloss[data-lf-control-focus-visible] {
  * before the upgrade either. A runtime missing what it needs to start takes the mark off
  * (runtime/prepaint.js), since no card will come. */
 @media print {
-  lf-gloss > [popover] {
+  lf-gloss > [popover]:not(.lf-ui) {
     all: unset;
     color: var(--lf-muted);
   }
-  lf-gloss > [popover]::before {
+  lf-gloss > [popover]:not(.lf-ui)::before {
     content: " (";
   }
-  lf-gloss > [popover]::after {
+  lf-gloss > [popover]:not(.lf-ui)::after {
     content: ")";
   }
 }
-html:not([data-lf-interactive]) lf-gloss > [popover] {
+html:not([data-lf-interactive]) lf-gloss > [popover]:not(.lf-ui) {
   all: unset;
   color: var(--lf-muted);
   &::before {

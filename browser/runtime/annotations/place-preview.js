@@ -1,15 +1,14 @@
-/* Compiled from place-preview.ts by build/typescript.mjs; edit that file. */ /* What a place on the page shows as a preview (preview.js), so a link into the page
-   says where it points before a press takes the reader there (browser/AGENTS.md,
-   "Pointing reads; pressing acts").
+/* Compiled from place-preview.ts by build/typescript.mjs; edit that file. */ /* What a place on the page shows in the card a link to it opens (previews.js,
+   `LinkPreview`), so the link says where it points before a press takes the reader there
+   (browser/AGENTS.md, "Pointing reads; pressing acts").
 
    A link into the page is one an author wrote, in the page or in a message's markup,
    whose fragment names a place of the page (`fragmentTarget`): an element by its id,
-   or the part of a widget its key names. A link Leaf or a widget draws, such as a
-   contents row or a heading's own link, is its drawer's to preview (`lfPreview`), since
-   only it knows whether its words already say what the place holds; a contents row
-   does. A link to another document keeps only the browser's status bar.
+   or the part of a widget its key names. A link Leaf or a widget draws opens the card
+   where its drawer asks for it (lib/tooltip.js, `placeLink`), since only it knows whether
+   its words already say what the place holds, as a contents row's do. A link to another document keeps only the browser's status bar.
 
-   The preview is a short rendering of the place, in the face's excerpt room:
+   The preview is a short rendering of the place:
 
    - its name, the way the authoring contract names an element (readings/addressable-names.js,
      `ownNaming`): a heading's words, the heading a section opens with, a tab's label, a
@@ -18,7 +17,7 @@
      rule On Me groups its items by (records/thread/placement.js, `partOver`): the heading over
      it, or the nearest element holding it that the contract names;
    - its first few parts, in the page's order, each as the page draws it now and each a
-     line of detail the face fits to its room (preview-placement.js, `fit`): a heading, a
+     line of detail, cut at the card's foot where the window ends: a heading, a
      paragraph's words, a list's first items, a table's first rows, a figure's picture
      and caption, and a code block's first lines. A heading's
      parts are those of the part it heads itself: what follows it in its container, up to
@@ -62,9 +61,12 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
-import { GENERATED, generatedOver } from "../base/ui-marks.js";
+import { GENERATED } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import { fragmentTarget } from "../readings/anchor-resolution.js";
+import { elementNamed } from "../readings/anchor-resolution.js";
+import { tooltipFace } from "../lib/tooltip.js";
+
+
 import { leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
@@ -73,14 +75,11 @@ import { readObligations } from "../records/obligations/place.js";
 import { readAtom } from "../base/state-atom.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import {
-  authoredScope,
   drawsWithin,
   excerpt,
   headed,
   HEADING,
-  inPage,
   LEAF_SURFACE,
-  pageDocument,
   readingChildren,
   readingParent,
   readingUnder,
@@ -94,7 +93,6 @@ import {
 } from "../records/thread/placement.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { capitalized, counted, excerptWords, labelWords } from "../lib/words.js";
-
 
 
 
@@ -157,28 +155,21 @@ const words = (element         , whole          = reading.whole) => {
 // ask, as a list's item counted or a row of a table.
 const draws = (element         ) => reading.whole || drawsWithin(element, false);
 
-/** The place a link into the page names, or null for any other link. */
-export function linkedPlace(link         ) {
-  if (!link.matches('a[href^="#"]')) return null;
-  const scope = authoredScope(link);
-  const authored =
-    (scope !== pageDocument() || inPage(link)) && !generatedOver(link, scope);
-  return authored ? fragmentTarget(link.getAttribute("href")) : null;
-}
+/** The place the fragment of `link` names, from where the link stands: an element by its
+ * id, in the link's own message or on the page, or the part of a widget its key names. */
+export const linkedPlace = (link         ) =>
+  elementNamed(readAtom, link.getAttribute("href"), link);
 
-/** What a link into the page previews: the place it names (`placePreview`). */
-export function linkPreview(link         ) {
-  const place = linkedPlace(link);
-  return place ? placePreview(place) : null;
-}
+/** What a card says of a place: its name, its first parts, and how many conversations
+ * stand about it, with the user's turn where one is theirs. */
 
-/** A place on the page as a preview shows it (preview.js, `Preview`): its name, then
- * each of its parts and the conversations about it as a line of detail, each a view
- * function the face draws with its builder (`Draw`), so a face held to
- * a short room keeps the parts that fit whole and cuts the one the room ends in
- * (preview-placement.js, `fit`), in the face's excerpt room, about the place itself, so where the
- * page shows the place, the card stands clear of it rather than over what it previews. */
-export function placePreview(place         ) {
+
+
+
+
+
+/** A place on the page as its card shows it, or null where it holds nothing to show. */
+export function readPlace(place         )                      {
   const heading = place.matches(HEADING);
   reading = {
     whole: !drawsWithin(place, false),
@@ -193,15 +184,29 @@ export function placePreview(place         ) {
     .map((part) =>
       part.kind === "figure" && part.caption === name ? { ...part, caption: "" } : part,
     );
-  const foot = conversations(place);
+  const about = conversationsAbout(readAtom, place);
+  const foot = about && { threads: about.threads, turn: about.turn?.word ?? null };
   if (!name && !parts.length && !foot) return null;
-  return {
-    name: name ? excerptWords(name, NAME) : null,
-    detail: [...parts.map(partView), foot],
-    about: place,
-    excerpt: true,
-  };
+  return { name: name ? excerptWords(name, NAME) : null, parts, foot };
 }
+
+/** The face a place's card wears (lib/tooltip.js, `tooltipFace`), each part a line. */
+export const placeFace =      (h             , { name, parts, foot }              ) =>
+  tooltipFace(h, {
+    name,
+    detail: [
+      ...parts.map((part) => partView(h, part)),
+      foot &&
+        h.span
+          .class("lf-place-foot")
+          .children(
+            foot.turn
+              ? h.span.class("lf-place-turn").children(voicedNodes(h, foot.turn))
+              : null,
+            h.span.children(counted(foot.threads, "thread")),
+          ),
+    ],
+  });
 
 // A place with no name of its own takes the name of the part it stands in (`partOver`):
 // the heading over it, or the nearest element holding it that the contract names, as
@@ -489,73 +494,54 @@ function question(element         )                                            {
     : null;
 }
 
-// How many conversations stand open about the place or anything in it, a heading's
-// about the part it heads, and the user's turn where one is theirs, as the outline's
-// owner gathered them (`conversationsAbout`).
-function conversations(place         )              {
-  const about = conversationsAbout(readAtom, place);
-  if (!about) return null;
-  return (h) =>
-    h.span
-      .class("lf-place-foot")
-      .children(
-        about.turn
-          ? h.span.class("lf-place-turn").children(voicedNodes(h, about.turn.word))
-          : null,
-        h.span.children(counted(about.threads, "thread")),
-      );
-}
-
 // A part as the preview's face draws it, with the face's builder.
-const partView =
-  (part      )       =>
-  (h) => {
-    const words = (kind        , said        ) =>
-      h.span.class(`lf-place-${kind}`).children(said);
-    const more = (said               ) => (said ? words("more", said) : null);
-    switch (part.kind) {
-      case "heading":
-      case "text":
-        return words(part.kind, part.words);
-      case "state":
-        return h.span.class("lf-place-state").children(voicedNodes(h, part.words));
-      case "code":
-        return words("code", part.lines);
-      case "figure":
-        return h.span
-          .class("lf-place-figure")
-          .children(
-            h.img.attr("src", part.src).attr("alt", ""),
-            part.caption ? words("text", part.caption) : null,
-          );
-      case "list":
-        return h.span.class("lf-place-list").children(
-          part.items.map((item) =>
-            h.span
-              .class("lf-place-item")
-              .attr("data-lf-chosen", item.chosen ? "" : undefined)
-              .children(item.words),
+const partView =      (h             , part      )                  => {
+  const words = (kind        , said        ) =>
+    h.span.class(`lf-place-${kind}`).children(said);
+  const more = (said               ) => (said ? words("more", said) : null);
+  switch (part.kind) {
+    case "heading":
+    case "text":
+      return words(part.kind, part.words);
+    case "state":
+      return h.span.class("lf-place-state").children(voicedNodes(h, part.words));
+    case "code":
+      return words("code", part.lines);
+    case "figure":
+      return h.span
+        .class("lf-place-figure")
+        .children(
+          h.img.attr("src", part.src).attr("alt", ""),
+          part.caption ? words("text", part.caption) : null,
+        );
+    case "list":
+      return h.span.class("lf-place-list").children(
+        part.items.map((item) =>
+          h.span
+            .class("lf-place-item")
+            .attr("data-lf-chosen", item.chosen ? "" : undefined)
+            .children(item.words),
+        ),
+        more(part.more),
+      );
+    case "table":
+      return h.span
+        .class("lf-place-table")
+        .style({
+          "--lf-columns": String(Math.max(...part.rows.map((row) => row.length))),
+        })
+        .children(
+          part.rows.map((row) =>
+            h.span.class("lf-place-row").children(
+              row.map((cell) =>
+                h.span
+                  .class("lf-place-cell")
+                  .attr("data-lf-head", cell.head ? "" : undefined)
+                  .children(cell.words),
+              ),
+            ),
           ),
           more(part.more),
         );
-      case "table":
-        return h.span
-          .class("lf-place-table")
-          .style({
-            "--lf-columns": String(Math.max(...part.rows.map((row) => row.length))),
-          })
-          .children(
-            part.rows.map((row) =>
-              h.span.class("lf-place-row").children(
-                row.map((cell) =>
-                  h.span
-                    .class("lf-place-cell")
-                    .attr("data-lf-head", cell.head ? "" : undefined)
-                    .children(cell.words),
-                ),
-              ),
-            ),
-            more(part.more),
-          );
-    }
-  };
+  }
+};

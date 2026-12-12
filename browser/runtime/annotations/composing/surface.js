@@ -90,6 +90,7 @@ import {
 
 } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
+import { titleWhereCut } from "../../lib/tooltip.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {
   addressedFocus,
@@ -164,7 +165,7 @@ import {
   pointerAt,
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
-import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
+import { anchorLabel, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { seatHold } from "../../records/thread/surfaces.js";
 import { reactionEmoji } from "../../state/registry.js";
@@ -1076,14 +1077,7 @@ export function createResponseSurface({
     fabRest.addEventListener("click", () => {
       if (resting) commentOnTarget(resting);
     });
-    // Kept words the box cuts short read whole under its name.
-    fabRest.lfPreview = () => {
-      const words = fabRest.querySelector(".lf-compose-placeholder-words");
-      const kept = resting && keptDraft(resting.anchor);
-      return kept && words && words.scrollWidth > words.clientWidth
-        ? { detail: [draftLine(kept)] }
-        : null;
-    };
+    titleWhereCut(fabRest);
   }
   // What the page's selection held when the keys were last painted: nothing, only
   // spaces, or words; null once a press begins. Escape owns the selection from its first

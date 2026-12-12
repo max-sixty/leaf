@@ -250,10 +250,13 @@ change no module in common.
    through `reads.onChange`; the owner checks that it still offers the command and runs
    the same message as the control's click. `?`, tooltips, key badges, announcements and
    `aria-keyshortcuts` draw from the same result, so a control shows only a key that
-   runs it. `?` keeps the result as it stood at opening, and the owner checks a command
-   picked there too. The platform's close request asks for the same step as Escape, so
-   the kit's `Dismissal` never picks an order of its own. Go-to keeps a Model of its own
-   and its current rows, since a timed key sequence would change how it works.
+   runs it. A tooltip reads its keys from the old register today (`TooltipReading` in
+   `document-root.ts`, through `controlKeys` and `reachingNow`), and the cutover gives
+   it the folded result instead. `?` keeps the result as it stood at opening, and the
+   owner checks a command picked there too. The platform's close request asks for the
+   same step as Escape, so the kit's `Dismissal` never picks an order of its own. Go-to
+   keeps a Model of its own and its current rows, since a timed key sequence would
+   change how it works.
 
    Leaf supplies Effect UI's `GlobalEvents`, which decides when Leaf hears a key. The
    focused control and the elements around it handle it first, then Leaf, then the
@@ -301,18 +304,14 @@ change no module in common.
    _Guides:_ `05_state/10_who-owns-the-state.ts`, `05_state/30_popups-and-modals.ts`,
    `07_browser/20_document-events.ts`.
 
-3. **Previews.** The Page Map and the media viewer are done: the root draws each, one
-   dialog per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
-   `records/dialog-opening.ts` for what the dialogs share). Previews remain
-   (`annotations/preview.ts`, `annotations/preview-face.ts`). The maintainer chose (10
-   Dec) the kit's previews, keeping those on commented words: each button or link view
-   wraps itself in the kit's `Tooltip` or `PreviewCard`, drawn in today's face, and each
-   widget draws its own tooltip in its view. The comment-highlight owner, which already
-   hit-tests marks, reports the mark a pointer rests on, and the kit's `Positioning`
-   places that thread's preview by its line. The document-wide preview engine goes, and
-   with it widgets' `lfPreview` functions, touch-hold previews,
-   <kbd>Shift</kbd>+<kbd>K</kbd> and previews of an authored `title`, which shows the
-   browser's tooltip instead.
+3. **Previews** are done. The root draws the Page Map and the media viewer, one dialog
+   per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
+   `records/dialog-opening.ts` for what the dialogs share), and the card a link into the
+   page or commented words open (`annotations/previews.ts`, the kit's `PreviewCard`). The
+   view that draws a control draws the kit's `Tooltip` on it, and a widget's view places
+   the same face at a part of its drawing (`lib/tooltip.ts`). A button still built by
+   hand says its words in a `title`; items 5 to 11 replace each with the tooltip as its
+   surface moves into a view.
 4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
@@ -394,8 +393,7 @@ change no module in common.
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`), margin bars,
     floating placement (`annotation-overlay/floating.ts`,
-    `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks,
-    `dom/css-anchors.ts`), and key
+    `panel/page-geometry.ts`'s injected callbacks, `dom/css-anchors.ts`), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report

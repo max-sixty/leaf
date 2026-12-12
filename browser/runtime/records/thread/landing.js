@@ -139,7 +139,7 @@ pageScope("text entry", {
 });
 
 // Coming back out of a thread's box onto the thread, by Escape or by a send, is no
-// arrival but a `return`, which previews nothing (annotations/preview.js). A thread too tall to show
+// arrival but a `return`. A thread too tall to show
 // whole, some of which is in front of the user (dom/geometry.js, `seenRect`), stands around
 // the box, and landing its title would take the user away from the turn they were
 // answering, so it is left where it is. One that fits, or one the user has scrolled out
@@ -330,7 +330,7 @@ export function declareThreadKeys(threadHere                                   )
         },
       },
       // `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a
-      // resolved one, so each button's preview and `aria-keyshortcuts` name its own key
+      // resolved one, so each button's tooltip and `aria-keyshortcuts` name its own key
       // (control-keys.js).
       {
         id: "thread.resolution.resolve",

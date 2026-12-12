@@ -93,7 +93,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { scrollMoves } from "../lib/scroll-range.js";
-import { HOLD, LAYOUT, PREVIEW, WALK } from "../lib/widget-events.js";
+import { HOLD, LAYOUT, WALK } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
 /** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
@@ -442,8 +442,7 @@ export function watchArrivalsIn(stage: ShadowRoot) {
 // and nothing else says so: a hold never begins, and a revision replaces the nodes
 // under the user's hand. Each tree reports such an event as the failure of the element
 // that dispatched it, which the page's errors then name: the document one that does
-// not bubble, and a stage one that would not leave it. `lf-preview` Leaf hears as it
-// starts down from the document, bubbling or not, so only a stage reports it.
+// not bubble, and a stage one that would not leave it.
 //
 // Only these trees are heard. An event that stays inside any other shadow root, one a
 // page's script attached or an element opened without saying `lf-connect`, reaches
@@ -461,8 +460,7 @@ function reportUnheardIn(root: Document | ShadowRoot) {
       ),
     );
   };
-  for (const type of staged ? [...BUBBLED, PREVIEW] : BUBBLED)
-    root.addEventListener(type, report, { capture: true });
+  for (const type of BUBBLED) root.addEventListener(type, report, { capture: true });
 }
 reportUnheardIn(document);
 

@@ -60,7 +60,7 @@ export type Holders = Record<keyof Box, Element | null>;
 // zoom and the on-screen keyboard. Refuse a missing capability at this boundary.
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
-export const visualViewport = nativeViewport;
+const visualViewport = nativeViewport;
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -319,39 +319,13 @@ function windowAxes(local: { x: boolean; y: boolean }, matrix: DOMMatrixReadOnly
   return { x: nearAcross, y: !nearAcross };
 }
 
-// A box of text in `node` stretched across its line's leading, half the gap between
-// the line's height and the box's on each side, so a paragraph's lines meet with no gap
-// between them and whatever stands on a line holds every point of its height.
-export function lined(rect: Box, node: Node): Box {
-  const holder = node instanceof Element ? node : node.parentElement;
-  const pitch = holder ? parseFloat(getComputedStyle(holder).lineHeight) : NaN;
-  const half = Number.isFinite(pitch)
-    ? Math.max(0, (pitch - (rect.bottom - rect.top)) / 2)
-    : 0;
-  return {
-    left: rect.left,
-    right: rect.right,
-    top: rect.top - half,
-    bottom: rect.bottom + half,
-  };
-}
-
-// Whether the point lies over the character at `at` in a text node, or with `whole`
-// over its line (`lined`).
-export function overCharacter(
-  node: Node,
-  at: number,
-  x: number,
-  y: number,
-  whole: boolean = false,
-) {
+// Whether the point lies over the character at `at` in a text node.
+export function overCharacter(node: Node, at: number, x: number, y: number) {
   if (at >= (node.textContent?.length ?? 0)) return false;
   const character = document.createRange();
   character.setStart(node, at);
   character.setEnd(node, at + 1);
-  return [...character.getClientRects()].some((rect) =>
-    holds(whole ? lined(rect, node) : rect, x, y),
-  );
+  return [...character.getClientRects()].some((rect) => holds(rect, x, y));
 }
 
 // The two bands of a scrollport, one reading each, beside the clip they start from.
@@ -1073,7 +1047,7 @@ function markedOf(
 // Where the marks Leaf draws round `target` stand (element-marks.css): round each shown
 // part, the room its band takes outside what the part draws (`inkedBox`), together;
 // or null where no part shows. Every box states its room whether or not a mark shows,
-// so a surface that stands clear of the marks, such as a thread's card or a preview,
+// so a surface that stands clear of the marks, such as a thread's card,
 // clears them before they show.
 export const markedBox = (target: Element): Box | null =>
   union(shownParts(target).map((part) => markedOf(part)));

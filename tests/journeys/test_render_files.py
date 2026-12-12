@@ -8,7 +8,6 @@ from render_cases_interaction import live_url
 from render_harness import (
     clocked,
     consume_browser_errors,
-    expect_preview_words,
     holding,
     http_error_console,
     leaf_page,
@@ -165,7 +164,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     expect(status).to_have_text("Not saved", use_inner_text=True)
-    expect_preview_words(status, "The page's server did not answer.")
+    expect(status).to_have_attribute("title", "The page's server did not answer.")
     expect(retry).to_have_accessible_description("The page's server did not answer.")
     assert editor_room() == resting_room
     expect(editor).to_have_attribute("aria-readonly", "false")
@@ -183,7 +182,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
 
     page.route("**/api/files/notes", bad_gateway)
     retry.click()
-    expect_preview_words(status, "The page's server answered HTTP 502.")
+    expect(status).to_have_attribute("title", "The page's server answered HTTP 502.")
     page.unroute("**/api/files/notes", bad_gateway)
     held.clear()
     page.evaluate("window.heldFileWrites = 0")
@@ -630,10 +629,10 @@ def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
     child = frame.element_handle().content_frame()
     editor = child.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "true")
-    # The status says why it can't save when pointed at (annotations/preview.js). It is chrome,
-    # not a control, so those words are the preview's only line.
-    child.locator(".lf-file-editor-status").hover()
-    expect(child.locator("#lf-preview")).to_have_text("No file is bound as 'notes'.")
+    # The status says why it can't save when pointed at.
+    expect(child.locator(".lf-file-editor-status")).to_have_attribute(
+        "title", "No file is bound as 'notes'."
+    )
     expect(child.locator(".cm-placeholder")).to_have_text(
         "No file is bound as 'notes'."
     )

@@ -1,10 +1,11 @@
 /* `lf-age` (browser/runtime/age.js): the age it shows in place of the words its author
-   wrote, as the clock ticks and its moment changes, and the clock time it previews. */
+   wrote, as the clock ticks and its moment changes. The clock time its tooltip says is
+   the browser test's (tests/browser/controls/test_previews.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { getService } from "/runtime/base/document-context.js";
-import { agoAt, clockTime, Presence } from "/runtime/state/presence.js";
+import { agoAt, Presence } from "/runtime/state/presence.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
 const presence = () => getService(Presence);
@@ -72,14 +73,4 @@ test("an age put back in the page reads the clock again", async (t) => {
   await tick();
   holder.append(age);
   assert.equal(shows(), "5m ago");
-});
-
-test("an age previews the clock time of its moment, as every age does", (t) => {
-  const { holder, age } = drawn('<lf-age datetime="2026-08-15T21:02:00Z"></lf-age>');
-  t.after(() => holder.remove());
-  const said = clockTime("2026-08-15T21:02:00Z");
-  assert.notEqual(said, "");
-  assert.deepEqual(age.lfPreview("pointer"), { name: said });
-  age.removeAttribute("datetime");
-  assert.equal(age.lfPreview("pointer"), null);
 });

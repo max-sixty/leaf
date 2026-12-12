@@ -174,7 +174,7 @@ test("effect-component-hardening enforces tag-map updates and bans throw and cas
     const Good = Html.component({ name: "Good" }).make({
       init: () => ({ mode: "idle" as const }),
       update: { Clicked: ($) => $.evolve({ mode: "done" as const }) },
-      view: (h) => h.div.prop("lfPreview", () => el as Element).children("ok"),
+      view: (h) => h.div.prop("lfCopy", () => el as Element).children("ok"),
       subscriptions: () => [Subscription.make("S", [], () => { throw new Error("deferred"); })],
     });
     const Forward = Html.component({ name: "Forward" }).make({
@@ -217,7 +217,7 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
     const Comp = Html.component({ name: "Clean" }).make({
       init: () => { const window = 1; return { window }; },
       update: { Go: ($) => $.run(Cmd.make({})) },
-      view: (h) => h.div.prop("lfPreview", () => ({ title: document.title })).onMount(Mnt({})),
+      view: (h) => h.div.prop("lfCopy", () => document.title).onMount(Mnt({})),
       subscriptions: () => [Subscription.make("Sub", [], () => Stream.fromEventListener(window, "resize"))],
     });
   `;

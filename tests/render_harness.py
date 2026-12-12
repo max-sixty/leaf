@@ -957,8 +957,7 @@ def back_gesture(page):
 # that dispatches the route here — until the list has it.
 def long_press(page, point):
     """Send what a touch engine sends as a press it holds becomes a long press, a
-    `contextmenu` at the finger, which a held finger reads at (annotations/preview.js) and which
-    Chromium's injected touch never sends. Says whether the page let the platform's menu
+    `contextmenu` at the finger, which Chromium's injected touch never sends. Says whether the page let the platform's menu
     open."""
     return page.evaluate(
         """([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent(
@@ -3062,23 +3061,20 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
-def dwelt(page, *timers):
-    """Wait until the preview timers `timers` (`PREVIEW_TIMERS` in runtime/annotations/preview.js:
-    `DWELL` by default, `SETTLE`, `LINGER`, `HOLD`) have run one after another and what they
-    decided has drawn, whatever the machine's speed: the repaints that set them, then
-    the page's clock run forward by their sum as the page's runtime states them, then
-    the repaints they queued. The page's clock is installed (`clocked`, or on its
-    context)."""
+# The kit's waits before a resting pointer opens a tooltip or a card, and before one
+# that left closes it, which `Tooltip` and `PreviewCard` state as their defaults and
+# Leaf's own (runtime/annotations/previews.js) match.
+REST_MS = 600
+LEAVE_MS = 300
+
+
+def dwelt(page, ms=REST_MS + LEAVE_MS):
+    """Wait until a pointer that came to rest has rested long enough to open what it is
+    on, and what it left has gone, whatever the machine's speed: the repaints before it,
+    then the page's clock run forward, then what they drew. The page's clock is
+    installed (`clocked`, or on its context)."""
     rendered(page)
-    page.clock.run_for(
-        page.evaluate(
-            """async (names) => {
-              const {PREVIEW_TIMERS} = await window.__lfCheckApi();
-              return names.reduce((sum, name) => sum + PREVIEW_TIMERS[name], 0);
-            }""",
-            list(timers or ("DWELL",)),
-        )
-    )
+    page.clock.run_for(ms)
     rendered(page)
 
 
@@ -3752,15 +3748,16 @@ def fills_the_window(page, block, fills):
 LANDING_TOP = "(await window.__lfCheckApi()).landingBand(document.scrollingElement).top"
 
 
-# The one preview standing over the page (runtime/annotations/preview.js).
-PREVIEW = "#lf-preview"
+# What pointing shows over the page: a control's tooltip (runtime/lib/tooltip.js), or the
+# card of a link's place or of commented words (runtime/annotations/previews.js).
+PREVIEW = ".lf-preview"
+PREVIEW_LINES = f"{PREVIEW} :is(.lf-preview-word, .lf-preview-detail)"
 
 
 def tab_onto(target):
     """Step onto `target` with the keyboard, as the user does: Shift+Tab off it and Tab
-    back. Focus moved by Tab shows the target's preview (annotations/preview.js) whatever input came
-    before; a script's focus shows it only where the browser shows that focus
-    (`:focus-visible`).
+    back. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js), and a
+    script's focus, which a command's landing is, opens none.
 
     Shift+Tab steps off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
@@ -3780,65 +3777,61 @@ def tab_onto(target):
 
 
 def put_preview_away(page):
-    """Press Escape as its first step, which puts away the preview standing over the
-    page and does nothing else, so the next Escape takes the step it stood in front of
-    (annotations/preview.js; dom/keyboard/AGENTS.md, "Escape"). Fails unless one stood and it went."""
+    """Press Escape as its first step, which puts away the tooltip or card standing over
+    the page and does nothing else, so the next Escape takes the step it stood in front
+    of (dom/keyboard/AGENTS.md, "Escape"). Fails unless one stood and it went."""
     preview = page.locator(PREVIEW)
     expect(preview).to_be_visible()
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
+    # The frame that reads whose the next Escape is (dom/keyboard/close-requests.js).
+    rendered(page)
 
 
 def expect_preview_words(target, words):
-    """Wait until `target`'s own preview declaration (`lfPreview`, runtime/annotations/preview.js)
-    says `words` as its name or a line of its detail, the whole line for a string or a
-    match for a pattern: the words a pointer, the keyboard or a finger read there, read
-    without showing them."""
-    pattern = words.pattern if isinstance(words, re.Pattern) else None
-    target.page.wait_for_function(
-        """([el, words, pattern]) => {
-          const said = el.lfPreview?.('pointer');
-          const lines = said ? [said.name, ...(said.detail ?? [])] : [];
-          return lines.some((line) => typeof line === 'string'
-            && (pattern === null ? line === words : new RegExp(pattern).test(line)));
-        }""",
-        arg=[target.element_handle(), None if pattern else words, pattern],
-    )
+    """Wait until resting the pointer on `target` says `words`: a line of its tooltip, the
+    whole line for a string or a match for a pattern, or, on an element with a `title`,
+    words in that. The pointer leaves it again after."""
+    page = target.page
+    if target.get_attribute("title") is not None:
+        pattern = words if isinstance(words, re.Pattern) else re.escape(words)
+        return expect(target).to_have_attribute("title", re.compile(pattern))
+    if not isinstance(words, re.Pattern):
+        words = re.compile(f"^{re.escape(words)}$")
+    page.mouse.move(2, 2)
+    target.hover()
+    expect(page.locator(PREVIEW_LINES).filter(has_text=words)).not_to_have_count(0)
+    page.mouse.move(2, 2)
+    # The tooltip of a control the keyboard is on stays until it leaves.
+    if not target.evaluate("node => node.matches(':focus')"):
+        expect(page.locator(PREVIEW)).to_have_count(0)
 
 
 def preview_parts(target, route="pointer"):
-    """What `target`'s preview shows a pointer resting on it (runtime/annotations/preview.js), or
-    with `route="focus"` the keyboard stepping onto it: its name, then each line of
-    detail, as the face draws them, key chips left out: of a list, the items it
-    shows and the words for the rest. The pointer leaves it again after and waits
-    for its preview to go, so the next reading is a new one and the next Escape
-    reaches what the preview stood over rather than putting the preview away."""
+    """What a pointer resting on `target` reads, or with `route="focus"` the keyboard
+    stepping onto it: its tooltip's name, then each line of detail, key chips left out,
+    or its `title` alone. The pointer leaves it again after and waits for the tooltip to
+    go, so the next reading is a new one and the next Escape reaches what it stood over
+    rather than putting it away."""
     page = target.page
-    tip = page.locator("#lf-preview")
+    if route == "pointer" and (title := target.get_attribute("title")) is not None:
+        return [title]
+    tip = page.locator(PREVIEW)
     if route == "focus":
         tab_onto(target)
     else:
-        # From somewhere else: a pointer already resting where the target now stands
-        # reads nothing there until it moves (annotations/preview.js).
         page.mouse.move(2, 2)
         target.hover()
     expect(tip).to_be_visible()
-    expect(tip).to_have_attribute("data-lf-route", route)
-    parts = tip.evaluate(
-        """(tip) => [...tip.querySelectorAll(
-            '.lf-preview-word, .lf-preview-detail, .lf-preview-more')]
-          .filter((part) => part.checkVisibility({visibilityProperty: true}))
-          .map((part) => part.textContent)"""
-    )
+    parts = page.locator(PREVIEW_LINES).all_text_contents()
     if route == "pointer":
-        page.mouse.move(0, 0)
-        expect(tip).to_be_hidden()
-    return parts
+        page.mouse.move(2, 2)
+        expect(tip).to_have_count(0)
+    return [part for part in parts if part]
 
 
 def preview_text(target):
-    """The words `target`'s preview shows a resting pointer, as its face's
-    `textContent` reads them where no key chip stands beside its name."""
+    """The words `target`'s tooltip shows a resting pointer, run together."""
     return "".join(preview_parts(target))
 
 

@@ -65,9 +65,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",
-  // The element a finger holds while the preview the hold opened stands
-  // (annotations/preview.js).
-  touchHeld: "data-lf-touch-held",
   // The anchor name a heading holds while its link shows (records/heading-links.js, marks.css),
   // which the margin likewise does not hear.
   headingLink: "data-lf-heading-link",

@@ -67,7 +67,7 @@ import {
   readAtom,
   says,
 } from "/runtime/widget-api.js";
-import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -1484,7 +1484,6 @@ const Details = Mount.make(
       const host = playgroundOf(node);
       type Item = {
         card: HTMLElement;
-        hoverTarget: HTMLElement;
         trigger: HTMLButtonElement;
       };
       let pinned: Item | null = null;
@@ -1509,10 +1508,6 @@ const Details = Mount.make(
       const pin = (item: Item) => {
         if (pinned && pinned !== item) unpin(pinned);
         pinned = item;
-        for (const target of new Set([item.trigger, item.hoverTarget]))
-          target.dispatchEvent(
-            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-          );
         keeps(item.card, "data-lf-pinned", "true");
         keeps(item.trigger, "aria-expanded", true);
         if (!item.card.matches(":popover-open"))
@@ -1530,15 +1525,7 @@ const Details = Mount.make(
           ":scope > .lf-playground-detail-head > .lf-playground-detail-close",
         );
         if (!trigger) return;
-        const hoverTarget = container;
-        const item: Item = { card, hoverTarget, trigger };
-        const scope =
-          container.closest<HTMLElement>("aside") ??
-          container.closest<HTMLElement>("fieldset") ??
-          host;
-        const preview = () => (pinned ? false : { at: scope, surface: card });
-        Reflect.set(hoverTarget, "lfPreview", preview);
-        Reflect.set(trigger, "lfPreview", preview);
+        const item: Item = { card, trigger };
 
         const controller = new AbortController();
         const { signal } = controller;
@@ -1576,8 +1563,6 @@ const Details = Mount.make(
 
         wired.set(card, () => {
           controller.abort();
-          Reflect.deleteProperty(hoverTarget, "lfPreview");
-          Reflect.deleteProperty(trigger, "lfPreview");
           if (card.matches(":popover-open")) card.hidePopover();
           keeps(card, "data-lf-pinned", null);
         });
@@ -1659,6 +1644,7 @@ const drawDetailCard = (
             .children(title)
         : null,
       actionPress(h, "symbol", "lf-playground-detail-close", undefined, {
+        key: `close:${cardId}`,
         action: "close",
       }),
     );
@@ -1680,20 +1666,33 @@ const drawDetailCard = (
   });
 };
 
-const drawDetailTrigger = (h: Html.H<Msg>, cardId: string, title: string) =>
+// The press that pins a control's card open, whose tooltip says the card's words.
+const drawDetailTrigger = (
+  h: Html.H<Msg>,
+  card: SourceElement,
+  cardId: string,
+  title: string,
+) =>
   actionPress(
     h,
     "symbol",
     "lf-playground-detail-trigger",
     title ? `Details: ${title}` : "Details",
-    { action: "details" },
-  )
-    .key(`trigger:${cardId}`)
-    .attrs({
-      "data-lf-disc": "",
-      "aria-controls": cardId,
-      "aria-expanded": "false",
-    });
+    {
+      action: "details",
+      key: `trigger:${cardId}`,
+      // The control it explains reads it too.
+      forParent: true,
+      name: title || "Details",
+      detail: [sourceText(card).replace(/\s+/g, " ").trim()],
+    },
+    (press) =>
+      press.attrs({
+        "data-lf-disc": "",
+        "aria-controls": cardId,
+        "aria-expanded": "false",
+      }),
+  );
 
 function drawPlaygroundNode(
   h: Html.H<Msg>,
@@ -1714,7 +1713,7 @@ function drawPlaygroundNode(
       const cardId = card.attrs.id || `${ctx.playgroundId}-detail-${index}`;
       ctx.detailIds.push(cardId);
       const title = sourceDetailTitle(node);
-      const trigger = drawDetailTrigger(h, cardId, title);
+      const trigger = drawDetailTrigger(h, card, cardId, title);
       const renderedCard = drawDetailCard(h, card, cardId, title);
       const rest = node.children
         .filter((child) => child !== card)
@@ -1780,12 +1779,18 @@ const drawPreset = (
     },
     children: [
       ...(drawSource(h, preset.node.children) as unknown[]),
-      h.button
-        .key("press")
-        .attrs(pressAttributes("word", "lf-playground-preset"))
-        .attr("aria-pressed", pressed ? "true" : "false")
-        .on("click", Message.PressedPreset({ index }))
-        .children(preset.label),
+      actionPress(
+        h,
+        "word",
+        "lf-playground-preset",
+        undefined,
+        { key: `preset:${index}` },
+        (press) =>
+          press
+            .attr("aria-pressed", pressed ? "true" : "false")
+            .on("click", Message.PressedPreset({ index }))
+            .children(preset.label),
+      ),
     ],
   });
 
@@ -2159,22 +2164,40 @@ export const Playground = Html.component({
           .class("lf-playground-actions")
           .pipe(asReadingRegion({ name: "instruction" }))
           .children(
-            actionPress(h, "symbol", "lf-playground-reset", undefined, {
-              action: "reset",
-            }).on("click", Message.Reset()),
-            actionPress(h, "symbol", "lf-playground-reveal", "Show instruction", {
-              action: "more",
-            }).attrs({
-              popovertarget: instructionId,
-              "aria-controls": instructionId,
-              "aria-expanded": "false",
-            }),
-            h.button
-              .attrs(pressAttributes("commit", "lf-playground-submit"))
-              .attr("data-lf-room", submitRoom)
-              .attr("aria-disabled", choosable ? undefined : "true")
-              .on("click", () => (choosable ? Message.Chose() : undefined))
-              .children(h.span.children(submitWords)),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reset",
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Reset()),
+            ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reveal",
+              "Show instruction",
+              { key: "reveal", action: "more" },
+              (press) =>
+                press.attrs({
+                  popovertarget: instructionId,
+                  "aria-controls": instructionId,
+                  "aria-expanded": "false",
+                }),
+            ),
+            actionPress(
+              h,
+              "commit",
+              "lf-playground-submit",
+              undefined,
+              { key: "lf-playground-submit" },
+              (press) =>
+                press
+                  .attr("data-lf-room", submitRoom)
+                  .attr("aria-disabled", choosable ? undefined : "true")
+                  .on("click", () => (choosable ? Message.Chose() : undefined))
+                  .children(h.span.children(submitWords)),
+            ),
             h.div
               .class("lf-playground-instruction lf-popover")
               .attrs({
@@ -2190,14 +2213,20 @@ export const Playground = Html.component({
                     .class("lf-playground-instruction-title lf-label")
                     .attr("id", `${instructionId}-title`)
                     .children("Instruction to agent"),
-                  actionPress(h, "symbol", undefined, "Copy instruction", {
-                    action: "copy",
-                  }).onMount(
-                    PresentCopy({
-                      value: text,
-                      success: "Instruction copied",
-                      error: "Unable to copy instruction",
-                    }),
+                  actionPress(
+                    h,
+                    "symbol",
+                    undefined,
+                    "Copy instruction",
+                    { key: "copy", action: "copy" },
+                    (press) =>
+                      press.onMount(
+                        PresentCopy({
+                          value: text,
+                          success: "Instruction copied",
+                          error: "Unable to copy instruction",
+                        }),
+                      ),
                   ),
                 ),
                 output !== null

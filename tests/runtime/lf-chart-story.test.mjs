@@ -14,19 +14,15 @@ const setup = Effect.gen(function* () {
   return story;
 });
 
-test("dismissing a chart preview keeps the keyboard's place and quiets the pointer on that datum", () =>
+test("dismissing a chart's tooltip keeps the keyboard's place and quiets the pointer on that datum", () =>
   Effect.gen(function* () {
     const story = yield* setup;
     const before = { series: 0, n: 1 };
     const after = { series: 0, n: 2 };
     story.send({ _tag: "Pointed", point: before });
-    story.send({ _tag: "PreviewEnded" });
-    const dismiss = story.model.dismiss;
-    assert.deepEqual(dismiss, { at: before, presses: 0 });
-    story.send({ _tag: "PreviewEnded" });
-    story.send({ _tag: "Dismissed", dismiss, showing: false, focused: true });
+    story.send({ _tag: "Focused", step: true });
+    story.send({ _tag: "Dismissed" });
     assert.equal(story.model.at, null);
-    assert.equal(story.model.dismiss, null);
     story.send({ _tag: "Pointed", point: before });
     assert.equal(story.model.at, null);
 
@@ -40,19 +36,6 @@ test("dismissing a chart preview keeps the keyboard's place and quiets the point
     const announce = story.pending[0].command;
     assert.deepEqual(announce.args, { words: "24 reviews, Point 3 of 4" });
     story.resolve(announce, Component.noop);
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("a touch that starts a second hold keeps its point when the first preview ends", () =>
-  Effect.gen(function* () {
-    const story = yield* setup;
-    const point = { series: 0, n: 1 };
-    story.send({ _tag: "Pointed", point });
-    story.send({ _tag: "PreviewEnded" });
-    const dismiss = story.model.dismiss;
-    story.send({ _tag: "Touched" });
-    story.send({ _tag: "Dismissed", dismiss, showing: false, focused: false });
-    assert.deepEqual(story.model.at, point);
-    assert.equal(story.model.dismiss, null);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("crossing series uses the surface's landing unless a newer move takes its place", () =>

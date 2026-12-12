@@ -204,13 +204,7 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
 
     candidate = read_page_registry(page_dir)
     reading = SourceReading(SourceDocument(data.decode("utf-8")), candidate.registry)
-    artifact = capture_artifact(
-        page_dir,
-        reading.document,
-        candidate.registry,
-        declaration_sources=candidate.declaration_sources,
-        widget_sources=candidate.widget_sources,
-    )
+    artifact = capture_artifact(page_dir, reading.document, candidate.registry)
     return write_artifact(page_dir, revision, artifact, reading)
 
 

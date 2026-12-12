@@ -951,7 +951,11 @@ export function wireInput(
       alternate: altWord ? { word: altWord, disabled: !canSend(), composing } : null,
       drawing: drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
       media: attachedMedia.map((path) => scopedMediaUrl(path)),
-      keys: { box: boxKeys(inputs.keys), leaves: handsBack },
+      // Whether the box stands in a thread, which Escape leaves it for (records/thread/
+      // landing.js, `leaveBox`), read where the box stands as it paints, since its owner
+      // may place it in a thread after wiring it, as the floating panel's field holds the
+      // reply of the thread its view shows.
+      keys: { box: boxKeys(inputs.keys), leaves: threadIn(seat) !== null },
     };
     // A drawing taken off lets its thumbnail go.
     if (!props.drawing) thumbnail = null;
@@ -975,9 +979,6 @@ export function wireInput(
   // hints or errors change, and `refresh` asks for caller, dictation or draft changes.
   // The box subscribes only while it is in the document, and paints as it comes back.
   let connected = false;
-  // Whether the box stands in a thread, which Escape leaves it for (records/thread/
-  // landing.js, `leaveBox`), as it stands where its owner placed it.
-  let handsBack = false;
   let asked = false;
   let painting = false;
   let following: (() => void) | null = null;
@@ -1338,7 +1339,6 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
-    handsBack = threadIn(seat) !== null;
     repaint();
     // The readings of the box read the field its paint has drawn, and read it gone.
     invalidate(boxMoved);

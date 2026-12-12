@@ -164,14 +164,14 @@ its readers:
   over the backing `window.lfStorage` also reads until the store's last reader moves.
   A preference still follows another tab's writes, which the browser announces with
   `storage`. Prepaint keeps the tab store for the words a failed page passes on.
-- **Root attributes and styles** (`window.lfRootState`, `state/root-state.ts`,
-  `dom/dress.ts`) are drawn through the root's `HtmlHead`, which writes classes and
+- **Root attributes and styles** (`window.lfRootState`, `state/root-state.ts`) are
+  drawn through the root's `HtmlHead`, which writes classes and
   `data-` attributes on `<html>` and `<body>`, and `lang` and `dir` on `<html>`
   (`effect/src/ui/html/HtmlHead.ts:380-396,466-528`), or through a `beforeCommit` Mount
   for any other attribute or style. `readings/effect-root.ts` mounts every root with
   `head: false`, which leaves the document alone, so the first item to move a writer
   mounts the document root with the head on. Each writer moves with its item:
-  `host/sample-child.ts` and `dom/dress.ts` with item 10, `readings/presentation.ts` and
+  `host/sample-child.ts` with item 10, `readings/presentation.ts` and
   `host/data.ts` with item 12, `dom/root-headers.ts` and `readings/content-layout.ts`
   with item 14, and `transport/traffic.ts` with item 18. The registry that revision
   activation (item 13) reads to tell the runtime's attributes from the author's goes
@@ -186,11 +186,11 @@ its readers:
   count at the last step Back or Forward (`entered`). Prepaint keeps a listener of its
   own for whether the user acted on a page that can't start.
 - **A sample's port** (`bootstrap.ts`'s sample bridge): bootstrap keeps connecting the
-  port, applying the dress that arrives with the connection and sending a startup
+  port, applying the appearance that arrives with the connection and sending a startup
   failure, since the page holding the sample needs those before any module runs. With
   item 10, a Layer the root provides takes over what follows startup from
   `host/sample-child.ts` and `base/frame-visibility.ts`: the outgoing queue, the
-  listeners `receive` adds, and later dress.
+  listeners `receive` adds, and later appearances.
 
 The maintainer chose (12 Dec) that Leaf serves what its views draw, and keeps the
 custom-element promise:

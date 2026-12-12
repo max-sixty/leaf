@@ -150,7 +150,6 @@ KEPT = frozenset(
         "browser/runtime/prepaint.ts\ttabStore",
         "browser/runtime/prepaint.ts\truntimeAttributes",
         "browser/runtime/prepaint.ts\truntimeStyles",
-        "browser/runtime/prepaint.ts\tworn",
         # The handoff prepaint writes as the page leaves, which a page that can't start
         # passes on.
         "browser/runtime/prepaint.ts\tgone",

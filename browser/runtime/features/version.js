@@ -70,12 +70,7 @@ import {
 } from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
-import {
-  elementById,
-  LEAF_SURFACE,
-  leafSurface,
-  pageDocument,
-} from "../readings/passages.js";
+import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import {
   captureCarry,
   carriedAcross,
@@ -153,9 +148,12 @@ const versionedHeadNode = (node         ) =>
 
 
 
+// The page as delivery wrote it, read from the template it comes in. The template stands
+// until the root draws the page (document-root.js, `mountDocument`), and a startup
+// fault's copy stands beside it rather than in its place (prepaint.js, `revealSource`).
 function captureInitialDocument() {
   const body = pageDocument();
-  const tpl = body.querySelector                     (":scope > template#lf-source");
+  const tpl = body.querySelector                     (":scope > template#lf-source") ;
   // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
   const source = inert.body;
@@ -168,35 +166,23 @@ function captureInitialDocument() {
     for (const property of runtimeRootState(live).styles)
       copy.style.removeProperty(property);
   }
-  const scripts = tpl
-    ? extractExecutableScripts(tpl.content)
-    : extractExecutableScripts(body);
-  let fragment                  ;
-  if (tpl) {
-    fragment = tpl.content;
-    source.append(inert.importNode(tpl.content, true));
-    // Preserve any declarative shadow roots already attached inside the template.
-    const liveEls = tpl.content.querySelectorAll("*");
-    const copyEls = source.querySelectorAll("*");
-    for (let i = 0; i < liveEls.length; i++) {
-      const root = liveEls[i]?.shadowRoot;
-      const copy = copyEls[i];
-      if (!root || !copy) continue;
-      const declared = inert.createElement("template");
-      declared.setAttribute("shadowrootmode", root.mode);
-      if (root.delegatesFocus) declared.setAttribute("shadowrootdelegatesfocus", "");
-      if (root.clonable) declared.setAttribute("shadowrootclonable", "");
-      if (root.serializable) declared.setAttribute("shadowrootserializable", "");
-      declared.innerHTML = root.innerHTML;
-      copy.prepend(declared);
-    }
-  } else {
-    fragment = document.createDocumentFragment();
-    for (const child of [...body.childNodes]) {
-      if (child instanceof Element && child.matches(LEAF_SURFACE)) continue;
-      fragment.append(child.cloneNode(true));
-    }
-    source.append(inert.importNode(fragment, true));
+  const scripts = extractExecutableScripts(tpl.content);
+  const fragment = tpl.content;
+  source.append(inert.importNode(fragment, true));
+  // Preserve any declarative shadow roots already attached inside the template.
+  const liveEls = fragment.querySelectorAll("*");
+  const copyEls = source.querySelectorAll("*");
+  for (let i = 0; i < liveEls.length; i++) {
+    const root = liveEls[i]?.shadowRoot;
+    const copy = copyEls[i];
+    if (!root || !copy) continue;
+    const declared = inert.createElement("template");
+    declared.setAttribute("shadowrootmode", root.mode);
+    if (root.delegatesFocus) declared.setAttribute("shadowrootdelegatesfocus", "");
+    if (root.clonable) declared.setAttribute("shadowrootclonable", "");
+    if (root.serializable) declared.setAttribute("shadowrootserializable", "");
+    declared.innerHTML = root.innerHTML;
+    copy.prepend(declared);
   }
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),

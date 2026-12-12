@@ -21,15 +21,16 @@ from render_harness import (
     open_threads,
     panel_menu,
     panel_view,
+    said,
     scroll_settled,
     select_words,
     stamp_page,
+    take_browser_errors,
     told,
     wait_for_revision,
     write,
 )
 
-from browser.startup.test_readiness import answer_as_another_runtime
 from browser.test_render_drawing import draw_over
 from browser.threads import open_panel_thread
 from leaf.source.render_checks import wait_until_ready
@@ -460,79 +461,50 @@ def test_a_revision_keeps_a_field_being_typed_in_where_it_stood(request, serve, 
     assert abs(note.evaluate("el => el.getBoundingClientRect().top") - top) <= 2
 
 
-def two_thread_entries(browser, serve):
-    """The page, opened at its second thread's entry with the reply being written there
-    after an entry at its first thread; returns it, the two threads' ids and the
-    margin's card."""
-    url = live_url(serve(LONG_PAGE))
-    first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
-    )
-    second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
-    )
-    page = open_page(browser, url)
-    card = page.locator(".lf-margin-preview .lf-page-thread")
-    page.keyboard.press("t")
-    expect(card).to_have_attribute("data-lf-thread", first)
-    page.keyboard.press("t")
-    expect(card).to_have_attribute("data-lf-thread", second)
-    write(card.locator(".lf-thread-reply leaf-text"), "Hold")
-    page.keyboard.press("Escape")
-    page.wait_for_function("navigation.transition === null")
-    return page, first, second, card
-
-
-def leaf_reloads_with_its_module_held(page, serve, module):
-    """A reload Leaf asks for, as a server restarted under another Leaf causes, whose
-    document's entry module waits in `module`."""
-    page.route("**/leaf.js", lambda route: module.append(route))
-    answer_as_another_runtime(page)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    holding(page, module, 1, "the arriving document's entry module")
-    page.wait_for_function("document.readyState !== 'loading'")
-
-
-def start_leaf(page, module):
-    page.unroute("**/leaf.js")
-    for route in module:
-        try:
-            route.continue_()
-        except Exception:
-            pass
-    module.clear()
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-
-
-def test_a_key_before_back_taken_before_leaf_starts_leaves_the_entry_its_record(
-    browser, serve
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_key_pressed_before_a_reload_draws_leaves_the_reader_their_place(
+    request, serve, engine
 ):
-    """A key the user presses at the entry a reload Leaf asks for brings back, then Back
-    to another entry before Leaf starts: the key acted at the entry the user left, so the
-    entry Back reached gets its record back, the thread open there."""
-    page, first, _, card = two_thread_entries(browser, serve)
+    """A key pressed while a reload's page is still blank, before Leaf draws it, acts
+    on nothing there, so the reload still returns the reader to the line they read and
+    the words they had selected."""
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    page.evaluate("""() => {
+      const words = document.getElementById('p30');
+      words.scrollIntoView({block: 'start'});
+      getSelection().setBaseAndExtent(words.firstChild, 0, words.firstChild, 13);
+    }""")
+    page.wait_for_function("scrollY > 0")
+    scroll_settled(page)
+    there = page.evaluate("scrollY")
+    page.wait_for_function("navigation.transition === null")
     module = []
+    page.route("**/leaf.js", lambda route: module.append(route))
+    born = page.evaluate("performance.timeOrigin")
     try:
-        leaf_reloads_with_its_module_held(page, serve, module)
-        # A key the hold doesn't keep acts at once and counts as input on this entry.
-        page.keyboard.press("ArrowDown")
+        page.reload(wait_until="commit")
+        holding(page, module, 1, "the reloaded document's entry module")
         page.wait_for_function(
-            'Reflect.get(window, Symbol.for("leaf.inputs")).count > 0'
+            "(born) => performance.timeOrigin !== born"
+            " && document.readyState !== 'loading'",
+            arg=born,
         )
-        page.evaluate("history.back()")
-        page.wait_for_function(
-            f"new URL(location.href).searchParams.get('thread') === '{first}'"
-        )
+        page.keyboard.press("Shift")
     finally:
-        start_leaf(page, module)
-    expect(card).to_have_attribute("data-lf-thread", first)
-    expect(card).to_be_focused()
+        page.unroute("**/leaf.js")
+        for route in module:
+            route.continue_()
+    wait_until_ready(page)
+    scroll_settled(page)
+    assert page.evaluate("getSelection().toString()") == "Paragraph 30."
+    assert abs(page.evaluate("scrollY") - there) <= 2
+    # WebKit says each request the reload cut off from the departing document failed
+    # "due to access control checks".
+    cut = re.compile(
+        r"Fetch API cannot load \S+/api/\S+ due to access control checks\."
+    )
+    departure = take_browser_errors(page)
+    assert all(cut.fullmatch(said(error) or "") for error in departure), departure
 
 
 def test_a_step_after_the_user_left_a_pending_return_keeps_their_newer_place(

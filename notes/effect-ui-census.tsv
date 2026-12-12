@@ -709,7 +709,6 @@ module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/document-inputs.ts	changed	1
 module-state	browser/runtime/base/document-inputs.ts	changedGroups	1
-module-state	browser/runtime/base/document-inputs.ts	entered	1
 module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
 module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1

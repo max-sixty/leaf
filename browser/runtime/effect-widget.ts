@@ -239,9 +239,9 @@ export type DrawnKeys<Msg> = {
  *  they work, `control` puts the keys that run its commands on a control as
  *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
  *  runs a command now in Leaf's key face, or nothing where none does, naming the command
- *  (`data-lf-key-for`). `field` is the attributes a field the view doesn't draw carries,
- *  such as the content of an editor its mount creates: the scope's name, so the keys
- *  stand on it, and the keys that run there now. */
+ *  (`data-lf-key-for`). `field` is the attributes of an element the keys work in that the
+ *  view doesn't draw, such as an editor or a library's tree its mount creates: the
+ *  scope's name, so the keys stand on it, and the keys that run there now. */
 export type WidgetKeys = ScopeKeysParts & {
   readonly field: Readonly<Record<string, string>>;
   readonly badge: <E extends Html.Element<any, any, any, any, any>>(

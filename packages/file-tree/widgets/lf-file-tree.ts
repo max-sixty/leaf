@@ -37,9 +37,10 @@
  * keeps the field's text and focus. Each row is a native button, so Enter or Space on
  * a row presses it as a click does: Trees folds a folder or selects a file, and the
  * mount opens the file Trees selected. The widget's keys name those presses and Trees'
- * arrow keys, and run nothing themselves: the browser and Trees answer them, and Leaf's
- * key reference lists them for their keys alone, while the user is on a row. In search,
- * the field keeps every one of those keys for itself. */
+ * arrow keys, and run nothing themselves: the browser and Trees answer them. They stand
+ * on Trees' tree, which the mount gives the widget's `keys.field`, so Leaf's key
+ * reference lists them for their keys alone and the tree says them while the user is on
+ * one of its rows. */
 import {
   Effect,
   Html,
@@ -61,7 +62,7 @@ import {
   shadowStage,
 } from "/runtime/widget-api.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   defineWidget,
   InputReading,
@@ -134,6 +135,8 @@ const DrawTreesArgs = Schema.Struct({
   current: Schema.optional(Schema.String),
   label: Schema.String,
   closed: Folders,
+  // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
+  keys: Schema.Record(Schema.String, Schema.String),
 });
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
@@ -217,11 +220,6 @@ const DrawTrees = Mount.makeStream(
             ),
           );
           if (next.current) selectOnly(tree, next.current);
-          keeps(
-            stage.querySelector('[role="tree"]'),
-            "aria-label",
-            next.label || "Files",
-          );
           const search = stage.querySelector("input");
           keeps(
             search,
@@ -230,14 +228,25 @@ const DrawTrees = Mount.makeStream(
           );
           keeps(search, "name", "files");
         };
+        // Trees' tree takes its name, and the widget's keys stand on it, saying those
+        // that run there now.
+        const show = (
+          last: typeof DrawTreesArgs.Type | undefined,
+          next: typeof DrawTreesArgs.Type,
+        ) => {
+          apply(last, next);
+          const named = stage.querySelector('[role="tree"]');
+          keeps(named, "aria-label", next.label || "Files");
+          keepsAttributes(named, last?.keys ?? {}, next.keys);
+        };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.
-        apply(undefined, args);
+        show(undefined, args);
         yield* changes.pipe(
           Stream.zipWithPrevious,
           Stream.runForEach(([last, next]) =>
             Effect.sync(() =>
-              apply(
+              show(
                 Option.getOrElse(last, () => args),
                 next,
               ),
@@ -411,27 +420,25 @@ export const FileTree = Html.component({
           ? "No matching files."
           : null;
     return withKeys(h, FILE_KEYS, (keys) =>
-      keys
-        .scope(h.div)
-        .class("lf-file-tree lf-ui")
-        .children(
-          h.div
-            .class("lf-file-tree-rows")
-            .attr("hidden", files.length ? undefined : "")
-            .onMount(
-              DrawTrees({
-                files,
-                ...(value?.current ? { current: value.current } : {}),
-                label,
-                closed: model.closed,
-              }),
-            ),
-          // The tree's box is chrome, but its message that it holds no files is the page's
-          // words, so a comment can point at it.
-          empty
-            ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-            : null,
-        ),
+      h.div.class("lf-file-tree lf-ui").children(
+        h.div
+          .class("lf-file-tree-rows")
+          .attr("hidden", files.length ? undefined : "")
+          .onMount(
+            DrawTrees({
+              files,
+              ...(value?.current ? { current: value.current } : {}),
+              label,
+              closed: model.closed,
+              keys: keys.field,
+            }),
+          ),
+        // The tree's box is chrome, but its message that it holds no files is the page's
+        // words, so a comment can point at it.
+        empty
+          ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+          : null,
+      ),
     );
   },
 });

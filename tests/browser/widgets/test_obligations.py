@@ -8,6 +8,7 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CURRENT_OBLIGATION,
+    KEYBOARD_HINT_REGISTRY,
     OBLIGATION_IN_A_CARD_PAGE,
     OBLIGATION_WITH_CONTEXT_PAGE,
     OBLIGATIONS_IN_ORDER,
@@ -39,7 +40,6 @@ from render_harness import (
     write,
 )
 
-from browser.controls.test_command_routes import KEYBOARD_HINT_REGISTRY
 from browser.widgets import (
     expect_accept_all,
     observe_live_region,
@@ -652,7 +652,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
-    assert "m" in available_commands(page).get("queue.walk", [])
+    assert "m" in available_commands(page).get("queue.next", [])
 
     # Leaving the obligation takes the place off the count the way it takes the ring off the
     # page: a click into the prose is the user located nowhere in the list.
@@ -764,18 +764,17 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
 
     # Tab remains the complementary route into the widget's controls. Read after the
     # landing above, because a Tab onto a control below the fold scrolls to it and would
-    # take the arrival's own geometry with it. The obligation action context remains the same;
-    # its key badges may move to the shared chrome when Linux font metrics leave a local
-    # badge clipped, but the controls retain the same semantic routes.
+    # take the arrival's own geometry with it. The question's digits still answer it from
+    # the pick, which says them beside its own keys.
     page.keyboard.press("Tab")
     expect(page.locator("#storage-options .lf-pick").first).to_be_focused()
     picks = page.locator("#storage-options .lf-pick")
     expect(picks.nth(0)).to_have_attribute(
         "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
-    expect(picks.nth(1)).to_have_attribute(
-        "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 2"
-    )
+    # The other pick says only the digit that picks it from here: its own keys work on
+    # it alone.
+    expect(picks.nth(1)).to_have_attribute("aria-keyshortcuts", "2")
 
     # And nothing of the borrowed stop is left behind: PAGE_PAINT_ATTRIBUTES is the whole
     # of what the runtime may leave on an author's element, and `tabindex` is not in it.
@@ -799,7 +798,7 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     expect(page.locator("#live-question-decision")).to_be_focused()
     assert active_digit_bindings(page) == "1–3"
     expect(
-        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge:not(:empty)")
     ).to_have_text(["1", "2"])
 
     page.keyboard.press("2")
@@ -915,11 +914,8 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     resized(page, 900, 900)
 
     page.keyboard.press("m")
-    # Each option's badge in its own view, and the add field's in the group's.
-    selector = (
-        "#live-question :is(lf-option, .lf-another) "
-        "> .lf-key-badge[data-lf-binding-badge]"
-    )
+    # Each option's digit in its own view, and the add field's in the group's.
+    selector = "#live-question :is(lf-option, .lf-another) > .lf-key-badge:not(:empty)"
     item = page.locator(selector)
     expect(item).to_have_count(3)
     # In the order they stand down the group.
@@ -969,7 +965,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     page.keyboard.press("Tab")
     expect(submit).to_be_focused()
     assert page.evaluate("window.__addEmptyBeforeFrame") is False
-    binding_badge = addition.locator("> .lf-key-badge[data-lf-binding-badge]")
+    binding_badge = addition.locator("> .lf-key-badge:not(:empty)")
     expect(binding_badge).to_be_visible()
     expect(submit).to_be_visible()
     badge_box = binding_badge.bounding_box()
@@ -993,13 +989,14 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
 
 
 def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
-    """A binding badge that reaches the floating panel's row yields to it."""
+    """A question's digit that reaches the floating panel's row stands beneath it, so the
+    row's words and controls stay whole over the page."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     # Narrow enough that the panel's row, which stands centred at the window's foot,
-    # spans the leading edge the badges stand at.
+    # spans the leading edge the digits stand at.
     resized(page, 480, 520)
 
-    # The first obligation uses titled cards, whose trailing binding badges cannot meet the
+    # The first obligation uses titled cards, whose trailing digits cannot meet the
     # panel's row. Step to the compact row obligation, where both occupy the leading edge.
     #
     # The walk arrives and then travels, in that order and in one task, so the arrival is
@@ -1007,60 +1004,43 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     # same for a page that has finished travelling and one whose asynchronous reveal has
     # not started it, and the second answer is the one that loses this test: the geometry
     # below is measured where the walk began, the scroll it computes is issued there, and
-    # the travel then lands on top of it with the badge back above the bar.
+    # the travel then lands on top of it with the digit back above the bar.
     page.keyboard.press("m")
     expect(page.locator("#cards-decision")).to_be_focused()
     scroll_settled(page)
     page.keyboard.press("m")
     expect(page.locator("#rows-decision")).to_be_focused()
     scroll_settled(page)
-    expect(
-        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_text(["1", "2"])
-    # Put the second row's badge one pixel into the panel row's band. The first stays a
-    # row above it, so a placement pass that reserves the legend keeps one and removes
-    # the other. Calculate the scroll from their current boxes rather than pinning the
-    # fixture to today's spacing.
+    digits = page.locator("#rows lf-option .lf-key-badge:not(:empty)")
+    expect(digits).to_have_text(["1", "2"])
+    # Put the second row's digit one pixel into the panel row's band. Calculate the
+    # scroll from their current boxes rather than pinning the fixture to today's spacing.
     page.evaluate(
         """() => {
-          const badges = [...document.querySelectorAll('#rows lf-option')]
-            .map((option) => option.querySelector('.lf-key-badge[data-lf-binding-badge]'))
-            .filter(Boolean);
-          const last = badges[badges.length - 1].getBoundingClientRect();
+          const last = [...document.querySelectorAll('#rows lf-option .lf-key-badge')]
+            .filter((digit) => digit.textContent).at(-1).getBoundingClientRect();
           const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
           scrollTo(0, scrollY + last.top - line.top - 1);
         }"""
     )
     scroll_settled(page)
-    expect(
-        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_count(1)
-    geometry = page.evaluate(
-        """() => {
-          const read = node => {
-            const box = node.getBoundingClientRect();
-            return {left: box.left, right: box.right, top: box.top, bottom: box.bottom};
-          };
-          return {
-            line: read(document.querySelector('.lf-fp-row')),
-            // The page's badges, the groups' and options' among them.
-            chips: [...document.querySelectorAll(
-                '.lf-command-binding-badges .lf-command-binding-badge, [data-lf-binding-badge]'
-              )]
-              .filter(node => node.checkVisibility({visibilityProperty: true})).map(read),
-          };
+    # What is drawn at a point the digit and the row share. A digit takes no pointer, so
+    # it is made to take one for the probe, or the hit test would pass through it.
+    reading = digits.last.evaluate(
+        """digit => {
+          const box = digit.getBoundingClientRect();
+          const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const left = Math.max(box.left, line.left), right = Math.min(box.right, line.right);
+          const top = Math.max(box.top, line.top), bottom = Math.min(box.bottom, line.bottom);
+          if (left >= right || top >= bottom) return {shared: false};
+          digit.style.pointerEvents = 'auto';
+          const drawn = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          digit.style.pointerEvents = '';
+          return {shared: true, digit: drawn === digit,
+                  panel: Boolean(drawn?.closest('.lf-floating-panel'))};
         }"""
     )
-    assert geometry["chips"], (
-        "the fixture did not leave an obligation binding badge on screen"
-    )
-    assert all(
-        chip["right"] <= geometry["line"]["left"]
-        or geometry["line"]["right"] <= chip["left"]
-        or chip["bottom"] <= geometry["line"]["top"]
-        or geometry["line"]["bottom"] <= chip["top"]
-        for chip in geometry["chips"]
-    ), geometry
+    assert reading == {"shared": True, "digit": False, "panel": True}, reading
 
 
 def walked_to(page, key, target):

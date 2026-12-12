@@ -305,9 +305,7 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
     marks = page.locator("#live-question .lf-pick")
     # The arrival stands on the obligation, which wears its options' digits; the marks
     # are the next Tab stops.
-    expect(
-        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_text(["1", "2"])
+    expect(nums).to_have_text(["1", "2"])
     page.evaluate(
         """async () => {
           const {notice} = await window.__lfCheckApi();
@@ -318,23 +316,19 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
-    expect(
-        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_text(["1", "2"])
+    expect(nums).to_have_text(["1", "2"])
     page.keyboard.press("Tab")
     expect(marks.first).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
-    expect(
-        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_text(["1", "2"])
+    expect(nums).to_have_text(["1", "2"])
     expect(nums.first).to_be_visible()
     expect(nums.nth(1)).to_have_text("2")
-    assert marks.first.get_attribute("aria-keyshortcuts") == (
-        "ArrowUp ArrowDown Home End Space 1"
+    expect(marks.first).to_have_attribute(
+        "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
-    assert marks.nth(1).get_attribute("aria-keyshortcuts") == (
-        "ArrowUp ArrowDown Home End Space 2"
-    )
+    # The other mark says only the digit that picks it from here: its own keys work on
+    # it alone.
+    expect(marks.nth(1)).to_have_attribute("aria-keyshortcuts", "2")
 
     page.keyboard.press("ArrowUp")
     expect(marks.first).to_be_focused()

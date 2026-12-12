@@ -167,6 +167,9 @@ const OptionMark = Html.component({
     groupId: Schema.String,
     offered: Schema.Boolean,
     face: Face,
+    // The keys that pick its option where the user is now: its answer's digit, as the
+    // group's keys have it (`withKeys`), which the mark says beside its own.
+    picks: Schema.Array(Schema.String),
   }),
   model: Schema.Null,
   message: OptionMessage,
@@ -185,11 +188,18 @@ const OptionMark = Html.component({
     Toggled: ($) => $.emit(OptionEvents.Picked({ id: $.props.option })),
   },
   view: (h) => {
-    const { offered, face } = h.props;
+    const { offered, face, picks } = h.props;
     const replies = !offered && h.reads.thread !== null;
-    return withKeys(h, markKeys(face, replies), (keys) =>
-      keys
-        .control(keys.scope(h.span))
+    const drawn = markKeys(face, replies);
+    return withKeys(h, drawn, (keys) => {
+      // One control, pressed by its own keys and by its option's answer, says both, as
+      // `aria-keyshortcuts` spells them (a blank as Space).
+      const said = [...drawn.rows.flatMap(({ id }) => keys.keys(id)), ...picks].map(
+        (key) => (key === " " ? "Space" : key),
+      );
+      return keys
+        .scope(h.span)
+        .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
         .attr("part", "mark press")
         .attr("data-lf-gen", "1")
@@ -199,8 +209,8 @@ const OptionMark = Html.component({
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
         .attr("tabindex", face.available ? "0" : "-1")
-        .children(face.word),
-    );
+        .children(face.word);
+    });
   },
 });
 
@@ -252,13 +262,14 @@ const optionChrome = <Msg>(
   },
 ) => {
   const pressable = face.mark === "press";
+  const answer = `option.choose-${id}`;
   return [
-    pressable ? keys.badge(KeyBadge(h).key("key"), `option.choose-${id}`) : null,
+    pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
           // Each mark's own key, so each holds a scope of keys of its own.
           key: `mark:${id}`,
-          props: { option: id, groupId, offered, face },
+          props: { option: id, groupId, offered, face, picks: keys.keys(answer) },
           onEmit: { Picked: ({ id: option }) => pick(option) },
         })
       : face.mark === "image"

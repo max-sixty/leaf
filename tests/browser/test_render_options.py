@@ -1874,9 +1874,7 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
 
     page.keyboard.press("m")
     expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
-    expect(
-        page.locator("#routes lf-option .lf-key-badge:not(:empty)")
-    ).to_have_count(9)
+    expect(page.locator("#routes lf-option .lf-key-badge:not(:empty)")).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
         assert page.locator(f"#route-{index} .lf-pick").evaluate(opacity) == "0"
@@ -3114,25 +3112,27 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk hangs an obligation control's digit off the control's upper-left corner. In
-    the notification playground at 1024px its Create button wraps under Reset and Copy,
-    8px below them, and a digit hung on that corner would stand over Reset's, so it
-    takes the first corner that stands over no other control."""
+    """The walk lights the digit a widget draws on its answer's control, on that
+    control's corner and over no other control. In the notification playground at
+    1024px its Create button wraps under Reset and Copy, 8px below them, so a digit
+    standing above the button's corner would cover theirs."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
+    digit = page.locator('[data-lf-key-for="playground.choose"]')
+    expect(digit).to_be_hidden()
     page.keyboard.press("m")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    expect(chip).to_have_count(1)
-    reading = chip.evaluate(
-        """chip => {
-          const box = chip.getBoundingClientRect();
+    expect(digit).to_have_text("1")
+    expect(digit).to_be_visible()
+    reading = digit.evaluate(
+        """digit => {
+          const box = digit.getBoundingClientRect();
           const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.trim() === 'Create notification')
+            .find((b) => b.textContent.includes('Create notification'))
             .getBoundingClientRect();
           const hit = (r) => r.width && box.left < r.right && r.left < box.right
             && box.top < r.bottom && r.top < box.bottom;
           const others = [...document.querySelectorAll('main button')]
-            .filter((b) => b.textContent.trim() !== 'Create notification')
+            .filter((b) => !b.textContent.includes('Create notification'))
             .map((b) => b.getBoundingClientRect())
             .filter(hit);
           return {covers: others.length, touches: hit(create)};

@@ -222,6 +222,8 @@ const lent = new WeakMap                 ();
 const claimedStops = new WeakSet         ();
 const LENT_STOP = PAGE_PAINT_ATTRIBUTE.lentReachStop;
 const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
+// Whether the only stop `el` wears is the `-1` a lend gave it.
+const lentHere = (el         ) => lent.has(el) && el.getAttribute(TAB_INDEX) === "-1";
 
 export function claimReachStop(el         ) {
   if (claimedStops.has(el)) return;
@@ -290,7 +292,7 @@ function lend(destination         ) {
   };
   // A stop an earlier lend still holds passes to this one as it stands, as when a press
   // begins on the box the press before it lent to and focus never reached.
-  const held = lent.has(destination) && destination.getAttribute(TAB_INDEX) === "-1";
+  const held = lentHere(destination);
   lent.set(destination, claim);
   if (!held) destination.setAttribute(TAB_INDEX, "-1");
   destination.addEventListener("focus", landed, { once: true });
@@ -638,7 +640,9 @@ function pressedScroller(event              , path               ) {
     // its host, which may sit in the box the user pressed in.
     if (!isElement(at)) continue;
     if (at === document.body || at === document.documentElement) return null;
-    if (at.matches(PRESS_FOCUSES)) return null;
+    // A stop an earlier lend still holds is no stop of the author's, so a press on a
+    // box wearing one lends it again, taking that stop over.
+    if (at.matches(PRESS_FOCUSES)) return lentHere(at) && userScrolls(at) ? at : null;
     if (hasNativeFocus(at) && userScrolls(at)) return at;
   }
   return null;

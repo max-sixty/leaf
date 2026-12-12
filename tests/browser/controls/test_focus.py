@@ -306,6 +306,8 @@ def test_a_press_after_one_focus_never_reached_keeps_the_box_stop_as_it_stands(
         }
     }""")
     box = page.locator("#box")
+    # The second press, not yet over, still holds the stop it took over.
+    expect(box).to_have_attribute("tabindex", "-1")
     page.locator("h1").click()
     expect(box).not_to_have_attribute("tabindex", re.compile(".*"))
 

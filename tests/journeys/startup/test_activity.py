@@ -446,7 +446,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     expect(inline).to_be_visible()
     expect(inline).not_to_have_attribute("data-lf-agent-workflow", re.compile(".+"))
     assert inline.evaluate("node => getComputedStyle(node).boxShadow") == "none"
-    claim(quiet_ts)
+    claim(quiet_ts, session="other")
     expect(inline.locator(".lf-msg-sending")).to_have_text("Gone quiet")
     expect(inline).not_to_have_attribute("data-lf-agent-workflow", re.compile(".+"))
     assert inline.evaluate("node => getComputedStyle(node).boxShadow") == "none"

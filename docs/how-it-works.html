@@ -860,10 +860,10 @@ leaf task status ./review &lt;todo-id&gt; done --text "The load check is recorde
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise an unanswered update with no start standing, an item marked running that Leaf hasn't yet asked about, or an open page with no watcher, continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, an unanswered update with no start standing or an item marked running that Leaf hasn't yet asked about continues the turn; where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
-  Pending["Update unanswered and unstarted,&lt;br/&gt;or running and not yet asked about&lt;br/&gt;Name it; continue"]
+  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, or running and not yet asked&lt;br/&gt;Name it; continue"]
   Watching["Page open, no watcher&lt;br/&gt;Arrange delivery; continue"]
   End([End turn])
   New --&gt;|otherwise| Extended
@@ -3480,8 +3480,8 @@ flowchart TD
                 <p id="updates-believed">
                   Work reads active while a start stands, the harness reports a busy
                   turn, or the turn has received input requiring an answer. Input is
-                  stalled if queued for two minutes or left unanswered when its turn
-                  ends. Hooks remind the agent to restate a line after two minutes; the
+                  stalled if queued for two minutes, or left unanswered and unstarted
+                  when its turn ends. Hooks remind the agent to restate a line after two minutes; the
                   menu’s full status shows its timestamp.
                 </p>
               </details>
@@ -3522,7 +3522,8 @@ flowchart TD
                   <tr id="updates-reading-ended">
                     <th scope="row">Stopped 3m ago</th>
                     <td>
-                      The turn that wrote a start ended; integration still takes updates
+                      The session that wrote a start ended, or a turn ended over an
+                      update it hadn't started; integration still takes updates
                       <lf-gloss class="note-cue"
                         >Hover<span popover
                           >Pointing at the status shows the start’s line.</span

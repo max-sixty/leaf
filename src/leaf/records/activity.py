@@ -195,12 +195,12 @@ def start_holds(start: dict, present: dict) -> bool:
 
 
 def holding_start(obligation: dict, state: dict) -> dict | None:
-    """The newest start of the claimant's session that holds this update now
-    (`start_holds`, `tasks.take_in_hand`), or None: one naming it
+    """The start of the claimant's session that holds this update now
+    (`start_holds`, `tasks.take_in_hand`), or None: the one in force on it
     (`workflows.handed_over`, `started_by`), written since the update was first
     handed toward the session."""
     delivered = obligation["delivery_seq"] or obligation["seq"]
-    return max(
+    return next(
         (
             start
             for start in obligation["started_by"]
@@ -208,8 +208,7 @@ def holding_start(obligation: dict, state: dict) -> dict | None:
             and start["seq"] >= delivered
             and start_holds(start, state)
         ),
-        key=lambda start: start["seq"],
-        default=None,
+        None,
     )
 
 

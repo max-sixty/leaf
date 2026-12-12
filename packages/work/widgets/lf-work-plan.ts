@@ -26,6 +26,8 @@ const marks: { [state: string]: string } = {
   running: "activity",
 };
 
+const progressText = (step: Step) => `${step.done} of ${step.total} done`;
+
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
@@ -79,7 +81,7 @@ const WorkPlanReading = UiAtom.share(
         owner: task ? agent : "Me",
         status,
         detail: detail === name ? null : detail,
-        progress: step?.total ? `Substeps ${step.done}/${step.total}` : null,
+        progress: step?.total ? progressText(step) : null,
         voice: task?.status?.voice,
         next: next?.status,
       };
@@ -183,7 +185,7 @@ const WorkPlan = Html.component({
                         .children(),
                     ),
                 ),
-              `${step.done} of ${step.total} done`,
+              progressText(step),
             )
           : null,
       );

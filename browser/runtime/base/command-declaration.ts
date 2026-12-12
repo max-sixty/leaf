@@ -14,9 +14,7 @@ import { createStateAtom, type AtomRead } from "./state-atom.js";
 // A field that may follow the page: a value, or a function of the page read through the
 // `get` it is given, so whatever reads the field reads it again as what it read moves.
 export type Cell<T> = T | ((get: AtomRead) => T);
-/** Fields a widget command row may declare (`effect-widget.ts`, `DrawnRow`). Chrome-only
- *  fields stay on `CommandFields` below rather than leaking into the widget contract. */
-export type WidgetCommandFields = {
+type CommandFields = {
   id: string;
   title: Cell<string>;
   keys?: Cell<readonly string[]>;
@@ -35,8 +33,6 @@ export type WidgetCommandFields = {
   native?: boolean;
   repeat?: boolean;
   runFromCommandReference?: boolean;
-};
-type CommandFields = WidgetCommandFields & {
   at?: (get: AtomRead) => boolean;
   touch?: Cell<string> | false;
   touchValue?: Cell<string>;
@@ -343,7 +339,7 @@ const bindRoute = <Msg>(
   };
 };
 
-/** Bind a data-first drawn scope (`Contribute` or `DeclareKeys`) to `node`, translating
+/** Bind a data-first drawn scope (`DeclareKeys`) to `node`, translating
  *  boolean `when`, `message`, CSS selector strings, and `Html.Ref` targets on the scope,
  *  rows, and routes. */
 export function bindDrawnScope<Msg>(

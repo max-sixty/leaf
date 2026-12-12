@@ -407,6 +407,7 @@ export function createEditor(
     readOnly = false,
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    keyScope,
     onChange,
   }: {
     text?: string;
@@ -415,6 +416,9 @@ export function createEditor(
     readOnly?: boolean;
     label?: string;
     description?: string;
+    // The name of the widget's keys, which the text carries so they work while the user
+    // types in it, ahead of the keys the text claims (effect-widget.js, `withKeys`).
+    keyScope?: string;
     onChange?: (text: string) => void;
   } = {},
 ) {
@@ -475,6 +479,7 @@ export function createEditor(
           spellcheck: "false",
           autocapitalize: "off",
           autocomplete: "off",
+          ...(keyScope !== undefined && { "data-lf-key-scope": keyScope }),
         }),
         editable.of(readonlyExtension()),
         EditorView.lineWrapping,

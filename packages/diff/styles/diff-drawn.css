@@ -192,9 +192,17 @@
      The canonical search is the tools row itself. Its count and fold control stay inside
      that same frame, so one single frame holds at desktop and phone widths. */
   .lf-diff-tools {
+    position: relative;
     width: 100%;
     min-width: 0;
     margin: 0 0 var(--lf-diff-gap);
+  }
+  /* The key that opens the filter stands on the field's upper-left corner, while it
+     does, as a label for the field it touches. */
+  .lf-diff-tools > .lf-key-badge {
+    top: 0;
+    left: 0;
+    translate: -50% -50%;
   }
   .lf-diff-progress {
     color: var(--lf-code-muted);

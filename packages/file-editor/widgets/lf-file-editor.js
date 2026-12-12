@@ -103,7 +103,6 @@ import {
   defineWidget,
   HoldPresentation,
   Kept,
-  Contribute,
   Announce,
   ReadFile,
   SaveFile,
@@ -111,6 +110,8 @@ import {
   WidgetReveal,
   asReadingRegion,
   widgetProps,
+  withKeys,
+
 } from "/runtime/effect-widget.js";
 import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -965,6 +966,8 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
+      // The name of the widget's keys, which the editor's text carries too.
+      keyScope: Schema.String,
       binding: Schema.String,
       name: Schema.String,
       readOnly: Schema.Boolean,
@@ -986,6 +989,7 @@ const BindEditor = Mount.makeStream(
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
+          keyScope: args.keyScope,
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
         });
@@ -1106,183 +1110,189 @@ function draw(h             , model       , props       ) {
           : "";
   // The file's name, its lines and the comparison are words a comment can quote
   // (`data-lf-said`); the status and the menu are controls.
-  return h.div
-    .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
-    .attr("data-lf-gen", "1")
-    .attr("data-lf-address", open.binding)
-    .onMount(
-      Contribute     ({
-        keys: {
-          title: "In a file editor",
-          also: ".lf-file-editor-edit .cm-content",
-          rows: [
-            {
-              id: "file.save",
-              keys: ["Mod+s"],
-              title: retryable ? "Retry" : "Save",
-              when: writable,
-              message: Msg.SavePressed(),
-            },
-          ],
-        },
-      }),
-    )
-    .children(
-      model.initialRead === "waiting" && HoldPresentation(h, { key: "presented" }),
-      model.initialRead !== "done" &&
-        HoldPresentation(h, { key: "arrived", props: { until: "arrived" } }),
-      h.div.class("lf-file-editor-head").children(
-        h.span
-          .class("lf-file-editor-name")
-          .pipe(asReadingRegion({ name: "" }))
+  // Save stands on the widget and on the editor's text, where it comes before the keys
+  // the text claims (`BindEditor`).
+  const fileKeys                 = {
+    title: "In a file editor",
+    at: "host",
+    rows: [
+      {
+        id: "file.save",
+        keys: ["Mod+s"],
+        title: retryable ? "Retry" : "Save",
+        when: writable,
+        message: Msg.SavePressed(),
+      },
+    ],
+  };
+  const menuKeys                 = {
+    title: "In the file's conflict menu",
+    rows: [
+      ...ChoiceKey.literals.map((key, index) => ({
+        id: `file.choice.${key.toLowerCase()}`,
+        keys: [key],
+        title: CHOICE_KEYS[key],
+        repeat: index < 2,
+        message: Msg.MoveChoice({ key }),
+      })),
+      {
+        id: "file.choice.close",
+        keys: ["Escape"],
+        title: "close",
+        message: Msg.CloseMenu(),
+      },
+      {
+        id: "file.choice.leave-forward",
+        keys: ["Tab"],
+        title: "leave forward",
+        native: true,
+        message: Msg.LeaveMenu(),
+      },
+      {
+        id: "file.choice.leave-backward",
+        keys: ["Shift+Tab"],
+        title: "leave backward",
+        native: true,
+        message: Msg.LeaveMenu(),
+      },
+    ],
+  };
+  return withKeys(h, fileKeys, (keys) =>
+    h.div
+      .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
+      .attr("data-lf-gen", "1")
+      .attr("data-lf-address", open.binding)
+      .children(
+        model.initialRead === "waiting" && HoldPresentation(h, { key: "presented" }),
+        model.initialRead !== "done" &&
+          HoldPresentation(h, { key: "arrived", props: { until: "arrived" } }),
+        h.div.class("lf-file-editor-head").children(
+          h.span
+            .class("lf-file-editor-name")
+            .pipe(asReadingRegion({ name: "" }))
+            .attr("data-lf-said", "")
+            .children(name),
+          h.span
+            .attrs(offerAttributes("span", "lf-file-editor-status"))
+            .attr("title", failure?.message)
+            .children(
+              status,
+              retryable ? "\u00a0" : "",
+              actionPress(
+                h,
+                "symbol",
+                "lf-file-editor-retry",
+                undefined,
+                { key: "retry", action: "retry", detail: [failure?.message] },
+                (press) =>
+                  press
+                    .attr("hidden", retryable ? undefined : "")
+                    .attr("aria-description", failure?.message)
+                    .attr("aria-disabled", busy ? "true" : undefined)
+                    .on("click", Msg.RetryPressed()),
+              ),
+              actionPress(
+                h,
+                "inline",
+                "lf-file-editor-conflict",
+                undefined,
+                { key: "conflict", detail: [failure?.message] },
+                (press) =>
+                  press
+                    .ref(Conflict)
+                    .attr("data-lf-tone", "warn")
+                    .attr("hidden", latest ? undefined : "")
+                    .attr("aria-description", failure?.message)
+                    .attr("popovertarget", choicesId)
+                    .attr("aria-haspopup", "menu")
+                    // Leaf's native layer stack updates this attribute with the popover.
+                    .attr("aria-expanded", "false")
+                    .attr("tabindex", menuOpen ? "-1" : undefined)
+                    .children(
+                      failure ? "Not saved" : "Changed on disk",
+                      iconSvg(h, "down", "lf-file-editor-icon"),
+                    ),
+              ),
+            ),
+        ),
+        withKeys(h, menuKeys, (menu) =>
+          menu
+            .scope(h.div)
+            .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
+            .ref(MenuRef)
+            .attr("id", choicesId)
+            .attr("popover", "auto")
+            .attr("role", "menu")
+            .attr("aria-label", "The file changed on disk")
+            .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
+            .children(
+              MENU_CHOICES.map(({ label, message }, index) =>
+                actionPress(
+                  h,
+                  "word",
+                  "",
+                  undefined,
+                  { key: `choice:${index}` },
+                  (press) =>
+                    press
+                      .ref(Choice.at(String(index)))
+                      .attr("tabindex", choice === index ? "0" : "-1")
+                      .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
+                      .attr(
+                        "aria-checked",
+                        index === 0 ? (comparing ? "true" : "false") : undefined,
+                      )
+                      .attr("aria-controls", index === 0 ? comparedId : undefined)
+                      .attr("aria-disabled", index && busy ? "true" : undefined)
+                      .on("focus", Msg.ChoiceFocused({ index }))
+                      .on("click", message)
+                      .children(label),
+                ),
+              ),
+            ),
+        ),
+        h.div
+          .class("lf-file-editor-edit")
           .attr("data-lf-said", "")
-          .children(name),
-        h.span
-          .attrs(offerAttributes("span", "lf-file-editor-status"))
-          .attr("title", failure?.message)
+          .onMount(
+            BindEditor({
+              keyScope: keys.name,
+              binding: open.binding,
+              name,
+              adoptions: model.adoptions,
+              readOnly: !base || !writable,
+              placeholder: base
+                ? ""
+                : (failure?.message ?? (open.loading ? "Loading file…" : "")),
+              jump: model.opening ? null : model.jump,
+              ready: base !== null,
+              returned: model.returned,
+            }),
+          ),
+        h.div
+          .class("lf-file-editor-compared")
+          .attr("data-lf-said", "")
+          .attr("id", comparedId)
+          .attr("hidden", comparing ? undefined : "")
           .children(
-            status,
-            retryable ? "\u00a0" : "",
-            actionPress(
-              h,
-              "symbol",
-              "lf-file-editor-retry",
-              undefined,
-              { key: "retry", action: "retry", detail: [failure?.message] },
-              (press) =>
-                press
-                  .attr("hidden", retryable ? undefined : "")
-                  .attr("aria-description", failure?.message)
-                  .attr("aria-disabled", busy ? "true" : undefined)
-                  .on("click", Msg.RetryPressed()),
-            ),
-            actionPress(
-              h,
-              "inline",
-              "lf-file-editor-conflict",
-              undefined,
-              { key: "conflict", detail: [failure?.message] },
-              (press) =>
-                press
-                  .ref(Conflict)
-                  .attr("data-lf-tone", "warn")
-                  .attr("hidden", latest ? undefined : "")
-                  .attr("aria-description", failure?.message)
-                  .attr("popovertarget", choicesId)
-                  .attr("aria-haspopup", "menu")
-                  // Leaf's native layer stack updates this attribute with the popover.
-                  .attr("aria-expanded", "false")
-                  .attr("tabindex", menuOpen ? "-1" : undefined)
-                  .children(
-                    failure ? "Not saved" : "Changed on disk",
-                    iconSvg(h, "down", "lf-file-editor-icon"),
-                  ),
-            ),
+            h.p
+              .class("lf-file-editor-legend")
+              .children("Removed text is on disk. Added text is the draft."),
+            comparing &&
+              latest &&
+              h.div
+                .key(open.binding)
+                .class("lf-file-editor-comparison")
+                .onMount(
+                  CompareVersions({
+                    text: open.text,
+                    original: latest.text,
+                    filename: name,
+                  }),
+                ),
           ),
       ),
-      h.div
-        .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
-        .ref(MenuRef)
-        .attr("id", choicesId)
-        .attr("popover", "auto")
-        .attr("role", "menu")
-        .attr("aria-label", "The file changed on disk")
-        .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
-        .onMount(
-          Contribute     ({
-            keys: {
-              title: "In the file's conflict menu",
-              rows: [
-                ...ChoiceKey.literals.map((key, index) => ({
-                  id: `file.choice.${key.toLowerCase()}`,
-                  keys: [key],
-                  title: CHOICE_KEYS[key],
-                  repeat: index < 2,
-                  message: Msg.MoveChoice({ key }),
-                })),
-                {
-                  id: "file.choice.close",
-                  keys: ["Escape"],
-                  title: "close",
-                  message: Msg.CloseMenu(),
-                },
-                {
-                  id: "file.choice.leave-forward",
-                  keys: ["Tab"],
-                  title: "leave forward",
-                  native: true,
-                  message: Msg.LeaveMenu(),
-                },
-                {
-                  id: "file.choice.leave-backward",
-                  keys: ["Shift+Tab"],
-                  title: "leave backward",
-                  native: true,
-                  message: Msg.LeaveMenu(),
-                },
-              ],
-            },
-          }),
-        )
-        .children(
-          MENU_CHOICES.map(({ label, message }, index) =>
-            actionPress(h, "word", "", undefined, { key: `choice:${index}` }, (press) =>
-              press
-                .ref(Choice.at(String(index)))
-                .attr("tabindex", choice === index ? "0" : "-1")
-                .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
-                .attr(
-                  "aria-checked",
-                  index === 0 ? (comparing ? "true" : "false") : undefined,
-                )
-                .attr("aria-controls", index === 0 ? comparedId : undefined)
-                .attr("aria-disabled", index && busy ? "true" : undefined)
-                .on("focus", Msg.ChoiceFocused({ index }))
-                .on("click", message)
-                .children(label),
-            ),
-          ),
-        ),
-      h.div
-        .class("lf-file-editor-edit")
-        .attr("data-lf-said", "")
-        .onMount(
-          BindEditor({
-            binding: open.binding,
-            name,
-            adoptions: model.adoptions,
-            readOnly: !base || !writable,
-            placeholder: base
-              ? ""
-              : (failure?.message ?? (open.loading ? "Loading file…" : "")),
-            jump: model.opening ? null : model.jump,
-            ready: base !== null,
-            returned: model.returned,
-          }),
-        ),
-      h.div
-        .class("lf-file-editor-compared")
-        .attr("data-lf-said", "")
-        .attr("id", comparedId)
-        .attr("hidden", comparing ? undefined : "")
-        .children(
-          h.p
-            .class("lf-file-editor-legend")
-            .children("Removed text is on disk. Added text is the draft."),
-          comparing &&
-            latest &&
-            h.div
-              .key(open.binding)
-              .class("lf-file-editor-comparison")
-              .onMount(
-                CompareVersions({
-                  text: open.text,
-                  original: latest.text,
-                  filename: name,
-                }),
-              ),
-        ),
-    );
+  );
 }
 
 const FileEditorHostProps = Schema.Struct(widgetProps);

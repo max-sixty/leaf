@@ -35,6 +35,17 @@ lf-event::before {
   margin-block-end: var(--lf-sp-2);
   font: var(--lf-font-compact);
 }
+/* Previous and Next each wear the key that presses them, while it does, on their
+   upper-left corner, as a label for the control it touches. */
+.lf-timeline-previous,
+.lf-timeline-next {
+  position: relative;
+}
+:is(.lf-timeline-previous, .lf-timeline-next) > .lf-key-badge {
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+}
 /* The position follows both buttons, so its changing width never moves them. */
 .lf-timeline-position {
   color: var(--lf-muted);

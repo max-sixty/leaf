@@ -7,6 +7,9 @@
    (tests/browser/widgets/test_diffs.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { View } from "effect/ui";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, HoldPresentation } from "/runtime/effect-widget.js";
@@ -447,13 +450,31 @@ const drawn = (lines, gap) => ({
 const landing = (command) =>
   command.args.gap !== null ? `gap ${command.args.gap}` : `line ${command.args.line}`;
 
+// What a headless component's parts give a view drawn outside a page: each part leaves
+// the element as it is, and no key runs anything (`keys`, a scope's lookup and a
+// tooltip's list alike).
+const none = Object.assign(() => [], { *[Symbol.iterator]() {} });
+const same = (/** @type {any} */ element) => element;
+const PARTS = new Proxy(
+  { keys: none, scope: same, control: same },
+  { get: (parts, name) => (name === "keys" ? none : (parts[name] ?? same)) },
+);
 /** The element keyed `key` in a drawn view, or the child component keyed `key` where
- *  `child` is set. @param {any} node @param {string} key @param {boolean} [child]
- *  @returns {any} */
+ *  `child` is set, through the views headless components draw. @param {any} node
+ *  @param {string} key @param {boolean} [child] @returns {any} */
 const keyed = (node, key, child = false) => {
   if (child ? node?._tag === "Child" && node.key === key : node?.elementKey === key)
     return node;
-  for (const part of node?.children ?? []) {
+  const within =
+    node?._tag === "Element"
+      ? node.children
+      : node?._tag === "Child"
+        ? View.children([
+            ...Object.values(node.slots ?? {}),
+            typeof node.view === "function" ? node.view(PARTS) : null,
+          ])
+        : [];
+  for (const part of within) {
     const found = keyed(part, key, child);
     if (found) return found;
   }
@@ -646,6 +667,8 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   );
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
+  scene.shared(InKeyScope, false);
+  scene.shared(ScopeBindings, {});
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);

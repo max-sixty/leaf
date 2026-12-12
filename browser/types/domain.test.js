@@ -226,13 +226,14 @@ function widgetRequirementsBoundary(
 }
 void widgetRequirementsBoundary;
 
-/** A view's `Contribute` checks the keys it declares, though a Mount can also run it.
- * @param {typeof import("../runtime/effect-widget.js").Contribute} Contribute */
-function contributeBoundary(Contribute) {
+/** A view's `withKeys` checks the keys it declares.
+ * @param {typeof import("../runtime/effect-widget.js").withKeys} withKeys
+ * @param {any} h */
+function withKeysBoundary(withKeys, h) {
   // @ts-expect-error A widget's keys are a scope of rows, not any value.
-  Contribute({ keys: 7 });
+  withKeys(h, 7, () => null);
   // @ts-expect-error A group of shortcuts is titled in words.
-  Contribute({ keys: { title: 7, rows: [] } });
-  return Contribute({ keys: { title: "In files", rows: [] } });
+  withKeys(h, { title: 7, rows: [] }, () => null);
+  return withKeys(h, { title: "In files", rows: [] }, () => null);
 }
-void contributeBoundary;
+void withKeysBoundary;

@@ -123,7 +123,6 @@ import {
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
-  Contribute,
   datumMarks,
   declare,
   defineWidget,
@@ -138,6 +137,8 @@ import {
   asReadingRegion,
   InputReading,
   widgetProps,
+  withKeys,
+
 
 
 
@@ -2006,9 +2007,8 @@ const Connect = Mount.makeStream(
 // Model as the user types, with the height the files keep while a query applies: the
 // height the body reached on screen, down to the window's foot, so what follows the
 // diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. Mounted on the field's container so the `<input>` itself keeps
-// its single Mount for its exact-element keyboard scope (`Contribute`). The box holds
-// its Expand all control, which counts as in the box for Escape.
+// from under the caret. Mounted on the field's container, which holds its Expand all
+// control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
   Stream.callback             ((queue) =>
     Effect.gen(function* () {
@@ -2594,24 +2594,19 @@ function fileEntry(h   , props           ) {
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,
 // which apply only while the user is in it.
-function tools(h   , derived         , query        ) {
+function tools(h   , derived         , query        , review            ) {
   const total = derived.entries.length;
   const all = `${total} file${total === 1 ? "" : "s"}`;
   const shown = derived.shown.length;
   const folds = derived.shown.filter((entry) => entry.textual);
   const expand = folds.some((entry) => !entry.open);
-  const leave = {
-    id: "diff.search.leave",
-    keys: ["Escape"],
-    title: "leave filter",
-    when: query === "",
-    message: DiffMessage.PressedLeaveFilter(),
-  };
-  // Exact-element scope on the filter input so ArrowDown and Enter stand ahead of
-  // text-entry claims: ArrowDown lands on the first matching file header without
-  // toggling it, and Enter reuses the hunk walk (opening a collapsed match and landing
-  // on its first hunk, or landing on the file header when only metadata files match).
-  const searchKeys                         = {
+  // The filter's keys stand on its field, where ArrowDown and Enter come before the keys
+  // the text claims: ArrowDown lands on the first matching file header without toggling
+  // it, and Enter reuses the hunk walk (opening a collapsed match and landing on its
+  // first hunk, or landing on the file header when only metadata files match). They
+  // stand on the filter's box too, whose Expand all control counts as in it, so Escape
+  // there leaves the filter.
+  const filterKeys                         = {
     title: "In a diff review's filter",
     rows: [
       {
@@ -2633,44 +2628,49 @@ function tools(h   , derived         , query        ) {
           back: false,
         }),
       },
+      {
+        id: "diff.search.leave",
+        keys: ["Escape"],
+        title: "leave filter",
+        when: query === "",
+        message: DiffMessage.PressedLeaveFilter(),
+      },
     ],
   };
-  const field = searchFieldView(h, SEARCH, {
-    value: query,
-    input: (input) =>
-      input
-        .ref(SearchRef)
-        .prop("value", query)
-        .onMount(Contribute({ keys: searchKeys })),
-    onClear: DiffMessage.PressedClearFilter(),
-  })
-    .key("search")
-    .onMount(Search())
-    .children(
-      h.span
-        .class("lf-diff-progress")
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-room", `${all}\n${total} of ${total}`)
-        .children(h.span.children(shown === total ? all : `${shown} of ${total}`)),
-      // No number: the count beside it also counts files that have nothing to open.
-      // With nothing to open it keeps its room, so the count beside it stays put.
-      actionPress(
-        h,
-        "symbol",
-        "lf-diff-fold-all",
-        `${expand ? "Expand" : "Collapse"} all files`,
-        { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
-        (press) =>
-          press
-            .attr("inert", folds.length ? undefined : "")
-            .on("click", DiffMessage.PressedFoldAll()),
+  return withKeys(h, filterKeys, (keys) =>
+    keys
+      .scope(
+        searchFieldView(h, SEARCH, {
+          value: query,
+          input: (input) => keys.scope(input).ref(SearchRef).prop("value", query),
+          onClear: DiffMessage.PressedClearFilter(),
+        }),
+      )
+      .key("search")
+      .onMount(Search())
+      .children(
+        h.span
+          .class("lf-diff-progress")
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-room", `${all}\n${total} of ${total}`)
+          .children(h.span.children(shown === total ? all : `${shown} of ${total}`)),
+        // No number: the count beside it also counts files that have nothing to open.
+        // With nothing to open it keeps its room, so the count beside it stays put.
+        actionPress(
+          h,
+          "symbol",
+          "lf-diff-fold-all",
+          `${expand ? "Expand" : "Collapse"} all files`,
+          { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
+          (press) =>
+            press
+              .attr("inert", folds.length ? undefined : "")
+              .on("click", DiffMessage.PressedFoldAll()),
+        ),
+        // The key that opens the filter, on the field's corner (diff-drawn.css).
+        review.badge(h.span, "diff.search"),
       ),
-    );
-  return h.div
-    .key("tools")
-    .style({ display: "contents" })
-    .onMount(Contribute({ keys: { title: "In a diff review", rows: [leave] } }))
-    .children(field);
+  );
 }
 
 // The files the filter shows are drawn as one bordered list, which a file's own
@@ -2795,6 +2795,7 @@ function keysOf(
     DiffMessage.PressedStep({ unit, back });
   return {
     title: "In a diff review",
+    at: "host",
     rows: [
       // The walk leads the scope, so the command reference lists it first: moving is
       // what a user on a diff row does next, where "filter files" is the press for
@@ -2839,8 +2840,6 @@ function keysOf(
         keys: ["/"],
         title: "filter files",
         when: derived.tools,
-        control: SearchRef,
-        bindingBadge: null,
         message: DiffMessage.PressedSearchKey(),
       },
       // The filter is a layer of this widget, so its way out is read off the filter
@@ -3015,54 +3014,57 @@ function view(h   , props           , model           ) {
         })),
       }),
     );
-  const drawn = failed
-    ? body.children(files(h, props, model, derived, places))
-    : !ready
-      ? // Keep the body mounted while `HoldPresentation` waits for the first open files.
-        body
-      : records && derived.entries.length === 0
-        ? // Two compared texts that are the same have no files, and say so where
-          // the files would stand.
-          body.children(
-            h.p
-              .key("empty")
-              .attrs(offerAttributes("p", "lf-rows-empty"))
-              .children("No changes."),
-            files(h, props, model, derived, places),
-          )
-        : body.children(
-            derived.tools ? tools(h, derived, model.query) : null,
-            files(h, props, model, derived, places),
-          );
-  return h.div
-    .attr("data-lf-gen", "1")
-    .style({ display: "contents" })
-    .onMount(Contribute({ keys: keysOf(props, model, derived) }))
-    .children(
-      !failed &&
-        derived.entries.flatMap(({ source, wanted, current }) =>
-          "file" in source && wanted && !current
-            ? [HoldPresentation(h, { key: `hold:${source.path}` })]
-            : [],
-        ),
-      failed &&
-        MarkHost(h, {
-          props: {
-            failure: { reason: failed.message, source: failed.text ?? undefined },
-          },
-        }),
-      drawn,
-      ready || failed
-        ? h.div
-            .key("foot")
-            .onMount(Present({ failures: failed ? [] : failuresOf(props, derived) }))
-            .children(
-              places
-                .filter((place) => place.path === null)
-                .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
+  const drawn = (keys            ) =>
+    failed
+      ? body.children(files(h, props, model, derived, places))
+      : !ready
+        ? // Keep the body mounted while `HoldPresentation` waits for the first open files.
+          body
+        : records && derived.entries.length === 0
+          ? // Two compared texts that are the same have no files, and say so where
+            // the files would stand.
+            body.children(
+              h.p
+                .key("empty")
+                .attrs(offerAttributes("p", "lf-rows-empty"))
+                .children("No changes."),
+              files(h, props, model, derived, places),
             )
-        : null,
-    );
+          : body.children(
+              derived.tools ? tools(h, derived, model.query, keys) : null,
+              files(h, props, model, derived, places),
+            );
+  // The review's keys stand on its own element, so they work wherever in it the user is.
+  return withKeys(h, keysOf(props, model, derived), (keys) =>
+    h.div
+      .attr("data-lf-gen", "1")
+      .style({ display: "contents" })
+      .children(
+        !failed &&
+          derived.entries.flatMap(({ source, wanted, current }) =>
+            "file" in source && wanted && !current
+              ? [HoldPresentation(h, { key: `hold:${source.path}` })]
+              : [],
+          ),
+        failed &&
+          MarkHost(h, {
+            props: {
+              failure: { reason: failed.message, source: failed.text ?? undefined },
+            },
+          }),
+        drawn(keys),
+        ready || failed
+          ? h.div
+              .key("foot")
+              .onMount(Present({ failures: failed ? [] : failuresOf(props, derived) }))
+              .children(
+                places
+                  .filter((place) => place.path === null)
+                  .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
+              )
+          : null,
+      ),
+  );
 }
 
 // ---------------------------------------------------------------------------

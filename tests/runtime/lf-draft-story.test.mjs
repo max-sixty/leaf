@@ -9,7 +9,12 @@ import { RecordAction } from "/runtime/effect-widget.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
-const props = { id: "plan", exhibit: false, named: "the draft" };
+const props = {
+  id: "plan",
+  exhibit: false,
+  named: "the draft",
+  state: { edit: { value: "Old words", available: true } },
+};
 const rest = {
   editing: false,
   held: null,
@@ -18,6 +23,7 @@ const rest = {
   typing: false,
   pointed: false,
   armed: false,
+  asked: null,
 };
 // The save sends the generation of the draft holding its words.
 const saving = RecordAction.make({
@@ -112,4 +118,19 @@ test("closing the editor the user is in puts them on Edit", () =>
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     ]);
+  }));
+
+// A mark's press, by pointer or by its key, is one the editor takes (`asked`), while the
+// view draws the mark live: Edit at rest, Save and Discard in the open editor.
+test("a toolbar press asks the editor once, while its mark is live", () =>
+  story((s) => {
+    s.send({ _tag: "PressedTool", tool: "save" });
+    assert.equal(s.model.asked, null);
+    s.send({ _tag: "PressedTool", tool: "edit" });
+    assert.deepEqual(s.model.asked, { tool: "edit", count: 1 });
+    s.send({ _tag: "OpenedEditor", text: "Old words" });
+    s.send({ _tag: "PressedTool", tool: "edit" });
+    assert.deepEqual(s.model.asked, { tool: "edit", count: 1 });
+    s.send({ _tag: "PressedTool", tool: "cancel" });
+    assert.deepEqual(s.model.asked, { tool: "cancel", count: 2 });
   }));

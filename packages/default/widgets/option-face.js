@@ -3,13 +3,13 @@
  * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
  * and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
   Html,
-  Option,
-  Renderer,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -19,8 +19,9 @@ import {
   rowWalk,
 } from "/runtime/widget-api.js";
 import {
-  Contribute,
   drawSource,
+  withKeys,
+
 
 
 } from "/runtime/effect-widget.js";
@@ -31,7 +32,7 @@ import { placeLink } from "/runtime/lib/tooltip.js";
 // The title of the keys a mark and its group answer.
 export const SECTION = "In the options";
 
-/** A key badge the keyboard presenter paints. */
+/** The face of an option's digit, which the group's keys fill (`withKeys`, `badge`). */
 export const KeyBadge =      (h             ) =>
   h.span
     .attrs(offerAttributes("span", "lf-key-badge"))
@@ -52,12 +53,6 @@ export const Face = Schema.Struct({
 });
 
 
-// What the view of a widget drew that `selector` names — either directly under `at`
-// (`lf-option`) or under its generated host div outside its authored outlet (`lf-options`),
-// never matching a nested options group inside an option's authored children.
-export const drawn = (selector        , at = ":scope") =>
-  `:is(${at} > ${selector}, ${at} > [data-lf-gen] ${selector}:not(${at} [data-lf-authored] *))`;
-
 // The mark's own scope and a pick's, which read the group as it stands when asked.
 export const markOf = (option         )                     =>
   option.querySelector             (":scope > .lf-pick[role=checkbox]");
@@ -77,8 +72,15 @@ export const groupOf = (option         )                     =>
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
-const groupThread = (get                 , groupId        )                =>
-  (groupId && readObligations(get).byId.get(`widget:${groupId}`)?.thread) || null;
+const GroupThread = UiAtom.family(
+  Atom.family((groupId        ) =>
+    Atom.make(
+      (get)                =>
+        (groupId && readObligations(get).byId.get(`widget:${groupId}`)?.thread) || null,
+    ),
+  ),
+  { name: "OptionMark.groupThread" },
+);
 
 const activeGroup = (groupId        )                 =>
   (document.activeElement instanceof Element
@@ -87,88 +89,119 @@ const activeGroup = (groupId        )                 =>
 
 const OptionMessage = UiSchema.TaggedEnum({
   PressedReply: {},
-  OpenedReply: { thread: Schema.String },
+  Walked: { binding: Schema.String },
+  Toggled: {},
 });
 
+const OptionEvents = UiSchema.TaggedEnum({
+  // A press on the mark, which the group takes as a click on its option.
+  Picked: { id: Schema.String },
+});
+
+// The options' marks in the group's order, which the arrows walk.
+const walk = (groupId        ) =>
+  rowWalk({
+    id: "option",
+    noun: "Option",
+    plural: "options",
+    rows: () => {
+      const host = activeGroup(groupId);
+      return host ? optionsOf(host).flatMap((o) => markOf(o) ?? []) : [];
+    },
+  })[0] ;
+const Walk = Command.make(
+  "WalkOptionMarks",
+  { args: { groupId: Schema.String, binding: Schema.String } },
+  ({ groupId, binding }) =>
+    Effect.sync(() => {
+      walk(groupId).runKey(binding);
+      return Component.noop;
+    }),
+);
 
 // From a mark, arrows walk the options and Space presses it. Declared on the mark rather
 // than the group, because the group holds the option's own argument too — a link, a
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
-const markKeys = (groupId        , offered         )                           => ({
+const markKeys = (face      , replies         )                           => ({
   title: SECTION,
   rows: [
     {
       id: "option.reply",
       keys: ["Enter"],
       title: "reply",
-      when: (get) => !offered && groupId !== "" && groupThread(get, groupId) !== null,
+      when: replies,
       message: OptionMessage.PressedReply(),
     },
-    ...rowWalk({
-      id: "option",
-      noun: "Option",
-      plural: "options",
-      rows: () => {
-        const host = activeGroup(groupId);
-        return host ? optionsOf(host).flatMap((o) => markOf(o) ?? []) : [];
-      },
-    }),
+    ...(
+      [
+        ["option.previous", "ArrowUp", "Previous option"],
+        ["option.next", "ArrowDown", "Next option"],
+        ["option.first", "Home", "First option"],
+        ["option.last", "End", "Last option"],
+      ]
+    ).map(([id, binding, title]) => ({
+      id,
+      keys: [binding],
+      title,
+      repeat: binding.startsWith("Arrow"),
+      travels: true,
+      message: OptionMessage.Walked({ binding }),
+    })),
     {
       id: "option.toggle",
       keys: [" "],
       title: "toggle selection",
-      control: ".lf-pick",
+      when: face.available,
+      message: OptionMessage.Toggled(),
     },
     { id: "option.reach", keys: [], label: "⇥", title: "Move to an option" },
   ],
 });
 
-const MarkRef = Html.ref("OptionMark.mark", "span");
-
-const ReadGroupThread = Command.make("ReadOptionGroupThread", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
-    const option = mark?.closest("lf-option");
-    const host = option && groupOf(option);
-    const thread = host?.id ? groupThread(readAtom, host.id) : null;
-    return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
-  }),
-);
-
 /** Pressable checkbox mark for one option, owning its keyboard walk and thread reply. */
 const OptionMark = Html.component({
   name: "OptionMark",
   props: Schema.Struct({
+    option: Schema.String,
     groupId: Schema.String,
     offered: Schema.Boolean,
     face: Face,
   }),
   model: Schema.Null,
   message: OptionMessage,
+  events: OptionEvents,
+  reads: {
+    thread: { provider: GroupThread, select: (_model, { groupId }) => groupId },
+  },
 }).make({
   init: () => null,
   update: {
-    PressedReply: ($) => $.run(ReadGroupThread.make()),
-    OpenedReply: ($, { thread }) => $.run(OpenThread.make({ thread, part: "reply" })),
+    PressedReply: ($) => {
+      const thread = $.reads.thread;
+      return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $.model;
+    },
+    Walked: ($, { binding }) => $.run(Walk.make({ groupId: $.props.groupId, binding })),
+    Toggled: ($) => $.emit(OptionEvents.Picked({ id: $.props.option })),
   },
   view: (h) => {
-    const { groupId, offered, face } = h.props;
-    return h.span
-      .ref(MarkRef)
-      .attr("class", "lf-pick lf-ui")
-      .attr("part", "mark press")
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-offer", "checkbox")
-      .attr("role", "checkbox")
-      .attr("aria-label", face.name)
-      .attr("aria-checked", face.checked ? "true" : "false")
-      .attr("aria-disabled", face.available ? "false" : "true")
-      .attr("tabindex", face.available ? "0" : "-1")
-      .onMount(Contribute({ keys: markKeys(groupId, offered) }))
-      .children(face.word);
+    const { offered, face } = h.props;
+    const replies = !offered && h.reads.thread !== null;
+    return withKeys(h, markKeys(face, replies), (keys) =>
+      keys
+        .control(keys.scope(h.span))
+        .attr("class", "lf-pick lf-ui")
+        .attr("part", "mark press")
+        .attr("data-lf-gen", "1")
+        .attr("data-lf-offer", "checkbox")
+        .attr("role", "checkbox")
+        .attr("aria-label", face.name)
+        .attr("aria-checked", face.checked ? "true" : "false")
+        .attr("aria-disabled", face.available ? "false" : "true")
+        .attr("tabindex", face.available ? "0" : "-1")
+        .children(face.word),
+    );
   },
 });
 
@@ -202,6 +235,8 @@ const Reference =      (
 const optionChrome =      (
   h             ,
   {
+    keys,
+    pick,
     id,
     groupId,
     offered,
@@ -213,15 +248,19 @@ const optionChrome =      (
 
 
 
+
+
    ,
 ) => {
   const pressable = face.mark === "press";
   return [
-    pressable ? KeyBadge(h).key("key") : null,
+    pressable ? keys.badge(KeyBadge(h).key("key"), `option.choose-${id}`) : null,
     pressable
       ? OptionMark(h, {
-          key: "mark",
-          props: { groupId, offered, face },
+          // Each mark's own key, so each holds a scope of keys of its own.
+          key: `mark:${id}`,
+          props: { option: id, groupId, offered, face },
+          onEmit: { Picked: ({ id: option }) => pick(option) },
         })
       : face.mark === "image"
         ? StaticMark(h, face)
@@ -235,12 +274,16 @@ const optionChrome =      (
 export const OptionItem =      (
   h             ,
   {
+    keys,
+    pick,
     node,
     groupId,
     offered,
     face,
     collapsed,
   }
+
+
 
 
 
@@ -256,6 +299,8 @@ export const OptionItem =      (
       "data-lf-settled": face.settled ? "" : null,
     },
     children: optionChrome(h, {
+      keys,
+      pick,
       id: node.attrs.id ?? node.key,
       groupId,
       offered,
@@ -268,6 +313,8 @@ export const OptionItem =      (
 export const AddedOptionItem =      (
   h             ,
   {
+    keys,
+    pick,
     id,
     wordsHtml,
     groupId,
@@ -275,6 +322,8 @@ export const AddedOptionItem =      (
     face,
     collapsed,
   }
+
+
 
 
 
@@ -294,6 +343,8 @@ export const AddedOptionItem =      (
     .attr("hidden", collapsed ? "until-found" : undefined)
     .children(
       optionChrome(h, {
+        keys,
+        pick,
         id,
         groupId,
         offered,

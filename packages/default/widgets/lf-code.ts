@@ -29,10 +29,10 @@ import {
   defineWidget,
   drawSource,
   HoldPresentation,
-  Contribute,
   InputReading,
   Kept,
   ReadingRegions,
+  withKeys,
   type DrawnRow,
   type SourceElement,
   type SourceNode,
@@ -207,17 +207,6 @@ type Msg = typeof Message.Type;
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
 
-const mountedPreByKey = new Map<string, HTMLPreElement>();
-const initialWrapTitleCallbacks = new Map<string, () => string>();
-const initialWrapTitleFor = (key: string): (() => string) => {
-  let fn = initialWrapTitleCallbacks.get(key);
-  if (!fn) {
-    fn = () => (wraps(mountedPreByKey.get(key)) ? "unwrap lines" : "wrap lines");
-    initialWrapTitleCallbacks.set(key, fn);
-  }
-  return fn;
-};
-
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service<ColorCode>()("lf-code/ColorCode", {
   args: { source: Schema.String, language: Schema.String },
@@ -242,8 +231,8 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
 
 const ConnectCode = Mount.makeStream(
   "ConnectCode",
-  { args: { playhead: Playhead, instanceKey: Schema.String } },
-  (pre: HTMLPreElement, { playhead, instanceKey }, changes) =>
+  { args: { playhead: Playhead } },
+  (pre: HTMLPreElement, { playhead }, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const host = pre.closest("lf-code") as HTMLElement;
@@ -252,20 +241,10 @@ const ConnectCode = Mount.makeStream(
         if (!interactive) {
           Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
         }
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            mountedPreByKey.set(instanceKey, pre);
-            const bar = pre.parentElement?.querySelector<HTMLElement>(
-              ":scope > .lf-code-bar",
-            );
-            if (bar) pre.lfBar = bar;
-            return () => {
-              if (mountedPreByKey.get(instanceKey) === pre)
-                mountedPreByKey.delete(instanceKey);
-            };
-          }),
-          (release) => Effect.sync(release),
+        const bar = pre.parentElement?.querySelector<HTMLElement>(
+          ":scope > .lf-code-bar",
         );
+        if (bar) pre.lfBar = bar;
         const refs = yield* Renderer.Refs;
         let arrived = playhead != null;
         let previous = playhead;
@@ -487,95 +466,100 @@ export const Code = Html.component({
     const notesLabel = notesShown
       ? "Hide notes"
       : `Show ${notes.length} note${notes.length === 1 ? "" : "s"}`;
-    const instanceKey = `${props.scope ?? "page"}:${props.id ?? ""}`;
 
-    return h.div
-      .class("lf-code-frame")
-      .attr("data-lf-gen", "1")
-      .children(
-        hold,
-        // The listing scrolls its long lines sideways, from a part's layer beside the
-        // mount that connects it.
-        ReadingRegions(h, {
-          key: "source",
-          view: (regions) =>
-            regions
-              .region(h.pre, { name: "" })
-              .ref(Source)
-              .class("lf-code-source")
-              .attrs({
-                "data-lf-reader-wrap":
-                  wrap === null ? undefined : wrap ? "wrap" : "scroll",
-                "data-lf-code-folded": notesShown ? undefined : "",
-                tabindex: "0",
-                "data-lf-carry": "source",
-                "data-lf-copy": "code",
-                style: `--lf-code-digits: ${String(last).length}`,
-              })
-              .prop("lfCopy", () => source)
-              .onMount(ConnectCode({ playhead, instanceKey }))
-              .children(
-                rows.flatMap((row, index) => {
-                  const to = row.kind === "elided" ? row.to : row.from;
-                  const at = marked(row.from, to);
-                  const mark = at ? (markedAny ? "marked" : "first") : null;
-                  markedAny ||= at;
-                  return drawRow(h, row, index, highlighted(row.from, to), mark, notes);
-                }),
-                foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
-              ),
-        }),
-        interactive
-          ? h.div
-              .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
-              .attr("data-lf-joined", "")
-              .children(
-                hasNotesControl
-                  ? actionPress(
-                      h,
-                      "mark",
-                      "lf-code-notes-toggle",
-                      notesLabel,
-                      {
-                        key: "notes",
-                        action: notesShown ? "collapse-all" : "expand-all",
-                      },
-                      (press) => press.on("click", Message.PressedNotes()),
-                    )
-                  : null,
-              )
-          : null,
-      )
-      .onMount(
-        Contribute<Msg>({
-          keys: {
-            title: "On a code block",
-            rows: [
-              {
-                id: "code.wrap",
-                keys: ["w"],
-                title:
-                  wrap === null
-                    ? initialWrapTitleFor(instanceKey)
-                    : wrap
-                      ? "unwrap lines"
-                      : "wrap lines",
-                message: Message.PressedWrap(),
-              },
-              ...(hasNotesControl
-                ? [
-                    {
-                      id: "code.notes",
-                      keys: ["n"],
-                      title: notesShown ? "hide notes" : "show notes",
-                      control: ".lf-code-notes-toggle",
-                    } satisfies DrawnRow<Msg>,
-                  ]
-                : []),
-            ],
-          },
-        }),
-      );
+    const rowsOfKeys: DrawnRow<Msg>[] = [
+      {
+        id: "code.wrap",
+        keys: ["w"],
+        // Before the reader turns it, the page's styles decide whether the lines wrap.
+        title:
+          wrap === null ? "wrap or unwrap lines" : wrap ? "unwrap lines" : "wrap lines",
+        message: Message.PressedWrap(),
+      },
+      ...(hasNotesControl
+        ? [
+            {
+              id: "code.notes",
+              keys: ["n"],
+              title: notesShown ? "hide notes" : "show notes",
+              message: Message.PressedNotes(),
+            },
+          ]
+        : []),
+    ];
+    // The keys stand on the block's own element, so they work wherever in it the user is.
+    return withKeys(
+      h,
+      { title: "On a code block", rows: rowsOfKeys, at: "host" },
+      (keys) =>
+        h.div
+          .class("lf-code-frame")
+          .attr("data-lf-gen", "1")
+          .children(
+            hold,
+            // The listing scrolls its long lines sideways, from a part's layer beside the
+            // mount that connects it.
+            ReadingRegions(h, {
+              key: "source",
+              view: (regions) =>
+                regions
+                  .region(h.pre, { name: "" })
+                  .ref(Source)
+                  .class("lf-code-source")
+                  .attrs({
+                    "data-lf-reader-wrap":
+                      wrap === null ? undefined : wrap ? "wrap" : "scroll",
+                    "data-lf-code-folded": notesShown ? undefined : "",
+                    tabindex: "0",
+                    "data-lf-carry": "source",
+                    "data-lf-copy": "code",
+                    style: `--lf-code-digits: ${String(last).length}`,
+                  })
+                  .prop("lfCopy", () => source)
+                  .onMount(ConnectCode({ playhead }))
+                  .children(
+                    rows.flatMap((row, index) => {
+                      const to = row.kind === "elided" ? row.to : row.from;
+                      const at = marked(row.from, to);
+                      const mark = at ? (markedAny ? "marked" : "first") : null;
+                      markedAny ||= at;
+                      return drawRow(
+                        h,
+                        row,
+                        index,
+                        highlighted(row.from, to),
+                        mark,
+                        notes,
+                      );
+                    }),
+                    foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
+                  ),
+            }),
+            interactive
+              ? h.div
+                  .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
+                  .attr("data-lf-joined", "")
+                  .children(
+                    hasNotesControl
+                      ? actionPress(
+                          h,
+                          "mark",
+                          "lf-code-notes-toggle",
+                          notesLabel,
+                          {
+                            key: "notes",
+                            action: notesShown ? "collapse-all" : "expand-all",
+                          },
+                          (press) =>
+                            keys
+                              .control(press, "code.notes")
+                              .on("click", Message.PressedNotes()),
+                        )
+                      : null,
+                  )
+              : null,
+          ),
+    );
   },
 });
 

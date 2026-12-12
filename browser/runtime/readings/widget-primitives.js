@@ -2,6 +2,7 @@
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 const OutputReported = UiSchema.TaggedEnum({
@@ -129,6 +130,14 @@ export const HostReport = Schema.Struct({
   failure: Schema.optional(FailureBeside),
 });
 
+/** What `HostMarks` collects: a widget's `MarkHost`, or the name of a key scope Leaf
+ *  puts on the host for the widget's keys (effect-widget.ts, `withKeys`), which no mark
+ *  of the widget's may set. */
+const CollectedHostReport = Schema.Union([
+  Schema.Struct({ keyScope: Schema.String }),
+  HostReport,
+]);
+
 
 const ResolvedHostReport = Schema.Struct({
   attrs: Schema.Record(Schema.String, Schema.String),
@@ -140,15 +149,20 @@ const ResolvedHostReport = Schema.Struct({
 
 const mergeHostReports = (
   tag        ,
-  collected                                ,
+  collected                                         ,
 )                     => {
   const attrPrefix = `data-${tag}-`;
   const stylePrefix = `--${tag}-`;
   const attrs                         = {};
+  const keyScopes           = [];
   let style                                 ;
   let failure                       = null;
   for (const report of collected) {
     if (!report) continue;
+    if ("keyScope" in report) {
+      keyScopes.push(report.keyScope);
+      continue;
+    }
     failure ??= report.failure ?? null;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
@@ -177,12 +191,13 @@ const mergeHostReports = (
       }
     }
   }
+  if (keyScopes.length) attrs[KEY_SCOPE] = keyScopes.join(" ");
   return { attrs, style: style?.cssText ?? "", failure };
 };
 
 /** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
  *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
- *  failure of the widget's drawing. */
+ *  failure of the widget's drawing; and the key scopes Leaf names on `<tag>`. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
   props: Schema.Struct({ tag: Schema.String }),
@@ -191,7 +206,7 @@ export const HostMarks = Html.component({
   shares: {
     schema: ResolvedHostReport,
     value: ({ props, collected }) => mergeHostReports(props.tag, collected),
-    collects: { schema: Schema.NullOr(HostReport) },
+    collects: { schema: Schema.NullOr(CollectedHostReport) },
   },
 }).make({
   init: () => null,

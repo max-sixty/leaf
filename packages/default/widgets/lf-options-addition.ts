@@ -16,6 +16,7 @@ import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
 const ANOTHER = "Another option";
 
 type AdditionArgs = {
+  readonly digit: string | null;
   readonly picked: readonly string[];
   readonly chose: readonly string[] | null;
   readonly added: readonly string[];
@@ -38,6 +39,7 @@ class OptionAddition {
   record: RecordActionFn;
   draft: ReturnType<typeof draft>;
   input: HTMLElementTagNameMap["leaf-text"];
+  digit: HTMLElement;
   sync: ReturnType<typeof wireInput>;
   readonly close: () => void;
 
@@ -58,14 +60,16 @@ class OptionAddition {
     input.setAttribute("data-lf-voice", "leaf");
     // An option's title is one line, so Return adds it from a phone's keyboard too.
     input.toggleAttribute("one-line", true);
-    const bindingBadge = offer("span", "lf-key-badge");
-    bindingBadge.setAttribute("aria-hidden", "true");
+    // The field's digit, which the group's keys fill (`show`).
+    const digit = (this.digit = offer("span", "lf-key-badge lf-binding-seat"));
+    digit.setAttribute("aria-hidden", "true");
+    digit.textContent = args.digit ?? "";
     input.value = this.draft.read()?.text ?? "";
     // Wire `input` while detached so `wireInput` places its seat in `box` and leaves
     // `input` out of the tree until `CompositionFrame` adopts it into `.lf-compose-field`,
     // avoiding a connected move per group on load.
     const box = document.createDocumentFragment();
-    box.append(bindingBadge, input);
+    box.append(digit, input);
     const sync = (this.sync = wireInput(input, {
       hint: "Add another option…",
       sendClass: "lf-option-add",
@@ -89,6 +93,8 @@ class OptionAddition {
     const chose =
       args.chose !== null && args.chose.join(" ") !== this.args.chose?.join(" ");
     this.args = args;
+    if (this.digit.textContent !== (args.digit ?? ""))
+      this.digit.textContent = args.digit ?? "";
     if (chose && args.chose !== null) this.remember(args.chose);
     this.sync();
   }
@@ -165,6 +171,8 @@ export const AddField = Mount.make(
   "AddField",
   {
     args: {
+      // The key that reaches the field, which its digit shows.
+      digit: Schema.NullOr(Schema.String),
       picked: Schema.Array(Schema.String),
       chose: Schema.NullOr(Schema.Array(Schema.String)),
       added: Schema.Array(Schema.String),

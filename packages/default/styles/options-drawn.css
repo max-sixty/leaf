@@ -58,12 +58,12 @@
      * digit, in the space the float reserves even before the user picks. The mark
      * still takes a press on the digit (surfaces.css, `.lf-binding-seat`). */
     :scope[data-lf-form="card"]:not([selected])
-      > .lf-key-badge[data-lf-binding-badge]
+      > .lf-key-badge:not(:empty)
       ~ .lf-pick {
       opacity: 0;
     }
     :scope[data-lf-form="card"][selected]
-      > .lf-key-badge[data-lf-binding-badge]
+      > .lf-key-badge:not(:empty)
       ~ .lf-pick::before {
       position: relative;
       inset-inline-end: calc(var(--lf-key-badge-size) + var(--lf-sp-1));
@@ -99,14 +99,14 @@
    * the field. Only while the digit shows: each reach is a positioned box, which
    * Chromium's hit test visits on every call (surfaces.css), and at rest a drag that
    * starts in the column selects the row's words. */
-  :scope[data-lf-form="row"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick::after {
+  :scope[data-lf-form="row"] > .lf-key-badge:not(:empty) ~ .lf-pick::after {
     content: "";
     position: absolute;
     inset-block: min(0px, (100% - var(--lf-key-badge-size)) / 2);
     inset-inline: calc(-1 * var(--lf-key-badge-col)) 100%;
   }
   :scope[data-lf-form="row"]:not([data-lf-settled])
-    > .lf-key-badge[data-lf-binding-badge]
+    > .lf-key-badge:not(:empty)
     ~ .lf-pick {
     top: 0;
     bottom: 0;
@@ -302,7 +302,7 @@
   }
   :scope
     .lf-another[data-lf-form="row"]
-    > .lf-key-badge[data-lf-binding-badge]
+    > .lf-key-badge:not(:empty)
     ~ *
     > leaf-composition-field
     > .lf-compose-field

@@ -1279,3 +1279,14 @@ lf-playground-output output {
   > .lf-playground-detail-close {
   display: none;
 }
+
+/* Submit wears its digit, while it answers the playground's question, on its upper-left
+   corner, as a label for the control it touches. */
+.lf-playground-submit {
+  position: relative;
+}
+.lf-playground-submit > .lf-key-badge {
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+}

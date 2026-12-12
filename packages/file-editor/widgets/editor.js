@@ -407,8 +407,12 @@ export function createEditor(
     readOnly = false,
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    keyScope,
     onChange,
   }
+
+
+
 
 
 
@@ -475,6 +479,7 @@ export function createEditor(
           spellcheck: "false",
           autocapitalize: "off",
           autocomplete: "off",
+          ...(keyScope !== undefined && { "data-lf-key-scope": keyScope }),
         }),
         editable.of(readonlyExtension()),
         EditorView.lineWrapping,

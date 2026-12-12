@@ -21,9 +21,9 @@
  * no key, and ⌘Z takes a discard back (records/undo.js).
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
- * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
- * `Contribute` (on the open editor too, through `also`, and with `escape: "inner"` while
- * editing — zero `lfCommands` writes), draws the saved Markdown inside
+ * publishes its `text` output via `WidgetOutput`, gives its keys from its view
+ * (`withKeys`, on the open editor too, whose element carries their name), sends a mark's
+ * press, by pointer or key, to the editor as the Model's `asked`, draws the saved Markdown inside
  * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the page draws a
  * Markdown body (`markdownSource`), and owns the live CodeMirror editor (`leaf-text`)
  * inside `EditDraft`. */
@@ -54,7 +54,6 @@ import {
   readAtom,
 } from "/runtime/widget-api.js";
 import {
-  Contribute,
   declare,
   drawSource,
   markdownSource,
@@ -62,6 +61,7 @@ import {
   WidgetOutput,
   defineWidget,
   widgetProps,
+  withKeys,
   type DrawnKeys,
   type WidgetState,
 } from "/runtime/effect-widget.js";
@@ -80,7 +80,11 @@ import {
 
 type Editor = HTMLElementTagNameMap["leaf-text"];
 type Caret = [number, number];
-type Tool = "edit" | "save" | "cancel";
+const Tool = Schema.Literals(["edit", "save", "cancel"]);
+type Tool = typeof Tool.Type;
+// A press of a toolbar mark, by pointer or key, which the editor takes (`DraftEditing`):
+// the mark, and how many presses the draft has had, so each is one.
+const Asked = Schema.NullOr(Schema.Struct({ tool: Tool, count: Schema.Number }));
 
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
@@ -107,6 +111,7 @@ const DraftModel = Schema.Struct({
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
   armed: Schema.Boolean,
+  asked: Asked,
 });
 const DraftMessage = UiSchema.TaggedEnum({
   // The words the editor opened on.
@@ -129,6 +134,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   },
   CompletedSave: {},
   RefusedSave: {},
+  // A press of a toolbar mark, by pointer or key.
+  PressedTool: { tool: Tool },
 });
 type DraftMsg = typeof DraftMessage.Type;
 
@@ -193,6 +200,9 @@ type EditArgs = {
   submitted: string | null;
   failed: boolean;
   typing: boolean;
+  asked: typeof Asked.Type;
+  // The name of the draft's keys, which the open editor carries too.
+  keyScope: string;
 };
 
 /* The editor and everything that reaches it synchronously, for one draft element while
@@ -381,25 +391,6 @@ class DraftEditing {
       },
       { capture: true, signal },
     );
-    // The toolbar's marks are the view's, which draws each one's availability; this
-    // runs a live mark's press, which its key makes too (`Contribute`).
-    host.addEventListener(
-      "click",
-      (event) => {
-        const mark =
-          event.target instanceof Element
-            ? event.target.closest("[data-lf-draft-action]")
-            : null;
-        if (!mark || !this.#tools.contains(mark)) return;
-        if (mark.getAttribute("aria-disabled") === "true") return;
-        const key = mark.getAttribute("data-lf-draft-action");
-        if (key === "edit") {
-          this.#open(undefined, selectionIn(this.#body, this.#args.saved) ?? undefined);
-        } else if (key === "save") this.#save();
-        else if (key === "cancel") this.#close(true);
-      },
-      { signal },
-    );
     // Touch keeps plain tap-to-edit on `click` so touch-drag scrolling never opens
     // a draft; controls, links, and selections keep their own gestures (`aimedAt`).
     host.addEventListener(
@@ -422,7 +413,14 @@ class DraftEditing {
   }
 
   show(args: EditArgs) {
+    const { asked } = args;
+    const pressed = asked && asked.count !== this.#args.asked?.count;
     this.#args = args;
+    // A mark's press, which its key makes too: the view drew it live (`Draft`).
+    if (pressed && asked.tool === "edit")
+      this.#open(undefined, selectionIn(this.#body, args.saved) ?? undefined);
+    else if (pressed && asked.tool === "save") this.#save();
+    else if (pressed && asked.tool === "cancel") this.#close(true);
     this.#syncTypingMove(args.typing);
     if (this.#editor) this.#editor.readOnly = !args.available;
   }
@@ -459,6 +457,8 @@ class DraftEditing {
     if (this.#editor) return;
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
+    // The draft's keys work in the editor, ahead of the keys its text claims.
+    editor.setAttribute("data-lf-key-scope", this.#args.keyScope);
     // It stands where the body did, and reads its words as the body does.
     editor.toggleAttribute("file", true);
     const saved = this.#args.saved;
@@ -641,6 +641,8 @@ const EditDraft = Mount.makeStream(
       submitted: Schema.NullOr(Schema.String),
       failed: Schema.Boolean,
       typing: Schema.Boolean,
+      asked: Asked,
+      keyScope: Schema.String,
     },
   },
   (room: HTMLElement, args, changes) =>
@@ -660,35 +662,46 @@ const EditDraft = Mount.makeStream(
     ),
 );
 
-const draftKeys = (editing: boolean, failed: boolean): DrawnKeys<DraftMsg> => ({
+// The draft's answers, as its marks: each works while the view draws its mark live. The
+// keys stand on the draft and its open editor (`EditDraft`), where they come before the
+// keys the editor's text claims, so they act from inside it rather than reaching the
+// editor or the browser.
+const live = (
+  tool: Tool,
+  { editing, submitted }: { editing: boolean; submitted: string | null },
+  available: boolean,
+) =>
+  tool === "edit"
+    ? !editing && submitted === null && available
+    : editing && (tool === "cancel" || available);
+const draftKeys = (
+  model: { editing: boolean; submitted: string | null; failed: boolean },
+  available: boolean,
+): DrawnKeys<DraftMsg> => ({
   title: "On a draft",
-  // The open editor holds these keys too, so they act from inside it rather than
-  // reaching the editor or the browser.
-  also: ".lf-draft-edit",
-  ...(editing ? { escape: "inner" as const } : {}),
+  at: "host",
   rows: [
     {
       id: "draft.edit",
-      keys: [],
-      control: Mark.at("edit"),
       decision: true,
       title: "Edit",
+      when: live("edit", model, available),
+      message: DraftMessage.PressedTool({ tool: "edit" }),
     },
     {
       id: "draft.save",
-      reach: "in an open draft editor",
       keys: ["Mod+s", "Mod+Enter", "Escape"],
-      control: Mark.at("save"),
       decision: true,
-      title: failed ? "Retry" : "Save",
+      title: model.failed ? "Retry" : "Save",
+      when: live("save", model, available),
+      message: DraftMessage.PressedTool({ tool: "save" }),
     },
     {
       id: "draft.cancel",
-      reach: "in an open draft editor",
-      keys: [],
-      control: Mark.at("cancel"),
       decision: true,
       title: "Discard",
+      when: live("cancel", model, available),
+      message: DraftMessage.PressedTool({ tool: "cancel" }),
     },
   ],
 });
@@ -743,8 +756,13 @@ export const Draft = Html.component({
     typing: false,
     pointed: false,
     armed: false,
+    asked: null,
   }),
   update: {
+    PressedTool: ($, { tool }) =>
+      live(tool, $.model, readingOf($.props.state).available)
+        ? $.evolve({ asked: { tool, count: ($.model.asked?.count ?? 0) + 1 } })
+        : $.model,
     OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
@@ -792,81 +810,86 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return h.div.class("lf-draft-face").children(body);
-    const { editing, submitted, failed, typing, pointed, armed } = model;
+    const { editing, submitted, failed, typing, pointed, armed, asked } = model;
     const id = h.props.id ?? "";
-    return h.div
-      .class("lf-draft-face")
-      .attr("data-lf-gen", "1")
-      .attr("aria-busy", submitted !== null ? "true" : undefined)
-      .attr(
-        "data-lf-armed",
-        armed && !editing && available && submitted === null ? "" : undefined,
-      )
-      .onMount(Contribute({ keys: draftKeys(editing, failed) }))
-      .children(
-        body,
-        h.div.class("lf-draft-room").onMount(
-          EditDraft({
-            saved,
-            available,
-            id,
-            editing,
-            submitted,
-            failed,
-            typing,
-          }),
-        ),
-        // A refused save's status stands in the toolbar, before its marks, so saying it
-        // moves no words either.
-        h.div
-          .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
-          .attr("data-lf-runtime", "")
-          .attr("data-lf-joined", "")
-          .attr("data-lf-typing", typing ? "" : undefined)
-          .attr("data-lf-pointed", pointed ? "" : undefined)
-          .children(
-            h.span
-              .attrs(offerAttributes("span", "lf-draft-status"))
-              .attr("role", "status")
-              .attr("hidden", failed ? undefined : "")
-              .children(failed ? "Save failed. The edit is kept." : ""),
-            TOOLS.map(([key, action]) =>
-              actionPress(
-                h,
-                "mark",
-                "",
-                undefined,
-                {
-                  key,
-                  action: key === "save" && failed ? "retry" : action,
-                  detail: [key === "edit" && available && EDIT_MOD_HINT],
-                },
-                (press) =>
-                  press
-                    .ref(Mark.at(key))
-                    .attr("data-lf-draft-action", key)
-                    .attr(
-                      "hidden",
-                      (key === "edit" ? editing : !editing) ? "" : undefined,
-                    )
-                    .attr(
-                      "aria-disabled",
-                      (
-                        key === "edit"
-                          ? editing || submitted !== null || !available
-                          : !editing || (key === "save" && !available)
+    return withKeys(h, draftKeys(model, available), (keys) =>
+      h.div
+        .class("lf-draft-face")
+        .attr("data-lf-gen", "1")
+        .attr("aria-busy", submitted !== null ? "true" : undefined)
+        .attr(
+          "data-lf-armed",
+          armed && !editing && available && submitted === null ? "" : undefined,
+        )
+        .children(
+          body,
+          h.div.class("lf-draft-room").onMount(
+            EditDraft({
+              saved,
+              available,
+              id,
+              editing,
+              submitted,
+              failed,
+              typing,
+              asked,
+              keyScope: keys.name,
+            }),
+          ),
+          // A refused save's status stands in the toolbar, before its marks, so saying it
+          // moves no words either.
+          h.div
+            .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
+            .attr("data-lf-runtime", "")
+            .attr("data-lf-joined", "")
+            .attr("data-lf-typing", typing ? "" : undefined)
+            .attr("data-lf-pointed", pointed ? "" : undefined)
+            .children(
+              h.span
+                .attrs(offerAttributes("span", "lf-draft-status"))
+                .attr("role", "status")
+                .attr("hidden", failed ? undefined : "")
+                .children(failed ? "Save failed. The edit is kept." : ""),
+              TOOLS.map(([key, action]) =>
+                actionPress(
+                  h,
+                  "mark",
+                  "",
+                  undefined,
+                  {
+                    key,
+                    action: key === "save" && failed ? "retry" : action,
+                    detail: [key === "edit" && available && EDIT_MOD_HINT],
+                  },
+                  (press) =>
+                    keys
+                      .control(press, `draft.${key}`)
+                      .ref(Mark.at(key))
+                      .attr("data-lf-draft-action", key)
+                      .on("click", DraftMessage.PressedTool({ tool: key }))
+                      .attr(
+                        "hidden",
+                        (key === "edit" ? editing : !editing) ? "" : undefined,
                       )
-                        ? "true"
-                        : undefined,
-                    )
-                    .attr(
-                      "aria-expanded",
-                      key === "edit" ? (editing ? "true" : "false") : undefined,
-                    ),
+                      .attr(
+                        "aria-disabled",
+                        (
+                          key === "edit"
+                            ? editing || submitted !== null || !available
+                            : !editing || (key === "save" && !available)
+                        )
+                          ? "true"
+                          : undefined,
+                      )
+                      .attr(
+                        "aria-expanded",
+                        key === "edit" ? (editing ? "true" : "false") : undefined,
+                      ),
+                ),
               ),
             ),
-          ),
-      );
+        ),
+    );
   },
 });
 

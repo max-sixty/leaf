@@ -38,7 +38,7 @@ import type { Component } from "/vendor/effect-ui.js";
 import {
   declare,
   defineWidget,
-  Contribute,
+  withKeys,
   Announce,
   HoldPresentation,
   widgetProps,
@@ -635,13 +635,10 @@ export const Chart = Html.component({
         dismissed: Message.Dismissed(),
         ...said,
       });
-    const commands = rows(info);
-    return commands.length
-      ? h.div
-          .attr("data-lf-gen", "1")
-          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
-          .children(hold, drawing, tip)
-      : h.div.attr("data-lf-gen", "1").children(hold, drawing, tip);
+    // The keys stand on the chart's own element, so they work wherever in it the user is.
+    return withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () =>
+      h.div.attr("data-lf-gen", "1").children(hold, drawing, tip),
+    );
   },
 });
 

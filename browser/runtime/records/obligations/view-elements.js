@@ -14,3 +14,12 @@ export const OBLIGATION_CONTROL =
 // (records/current-target.js, `currentLocationOrigin`), wherever it stands on the page, if
 // anywhere.
 export const ON_CARD = ".lf-fp-on-item[data-lf-obligation-id]";
+
+/** The key scope of the question an obligation asks (`widget:<id>`), whose rows are its
+ *  answers and whose keys, such as an option's digit, answer it wherever the user is in
+ *  the question. The asking widget reports it always (effect-widget.ts, `withKeys`), and
+ *  Leaf puts its name on the widget's host. Each other place that stands for the
+ *  question adds the name to its own `data-lf-key-scope`: the thread view that asks it,
+ *  On Me's card for it, the margin card showing it, and the group its author declares
+ *  round the widget. */
+export const questionScope = (obligation        ) => `question:${obligation}`;

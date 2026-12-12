@@ -116,7 +116,10 @@ form it would have to take apart.
 - **The watch reviews each transition PR** for the entries it retires, ownership moved
   rather than removed (a rename, or a registry relocated where the census can't see
   it), changed tests, and idiom against the guides, and sends findings with file and
-  line and an order: before merge or follow-up. The builder opens a transition PR as
+  line and an order: before merge or follow-up. A finding holds the merge only for
+  what a user meets in ordinary use; a rarer fault gets a line, and a cut no user would
+  notice goes in before landing. A recheck asks only whether each fix does what its
+  finding asked and whether it broke something (the maintainer, 11 Dec). The builder opens a transition PR as
   a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
   has cleared its head. Before pushing to a ready PR it converts it back to draft
   (`gh pr ready --undo`), and marks it ready again once the watch clears the new head;
@@ -130,9 +133,9 @@ form it would have to take apart.
   with what dropping each would cost a user.
 - **This file changes** when an item finishes (its entry shrinks to one line naming
   where its contract now lives, so the numbers other text cites stay put), the order
-  changes or a decision is made. The watch lands each maintainer decision here the day
-  it is made, in a PR of its own ahead of its other work, so every session building
-  from it does. It
+  changes, a decision is made, or the way the work runs changes. The watch lands each
+  such change here the day it is made, in a PR of its own ahead of its other work, so
+  every session building from it does. It
   holds no inventories, since the census does. Before the destination is declared, a fresh
   read-only session audits what ships, following the entry points through
   `browser/runtime/`, `browser/widgets/`, `packages/` and `build/vendor.mjs` and the

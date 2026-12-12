@@ -152,7 +152,7 @@ import {
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
+import { ensureSyntaxLanguage, indentColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -170,7 +170,6 @@ import {
   readDiffCoordinate,
 } from "./diff-coordinates.js";
 
-import { overflowFor } from "./overflow.js";
 import { markSyntax, pierre } from "./pierre.js";
 
 
@@ -887,6 +886,7 @@ export function expansionForLine(
 
 
 
+
 /** A file's drawn rows, and the parse, reading mode and expansions they were drawn from. */
 
 
@@ -1000,8 +1000,9 @@ function extractRendering(
       const line = lineFromNode(node, file.name);
       const head = headSet.has(line.key);
       if (head) matchedHeads += 1;
+      const text = node.textContent ?? "";
       // Pierre represents an empty source row with a newline placeholder.
-      if (node.textContent === "\n") node.replaceChildren();
+      if (text === "\n") node.replaceChildren();
       rows.push({
         kind: "line",
         key: line.key,
@@ -1009,6 +1010,8 @@ function extractRendering(
         oldLine: line.oldLine,
         newLine: line.newLine,
         head,
+        // The diff keeps CSS's default tab stops, every 8 columns.
+        indent: indentColumns(text, 8),
         attrs: attributesOf(node),
         html: node.innerHTML,
       });
@@ -1156,7 +1159,7 @@ const DiffProps = Schema.Struct({
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
   collapsed: Schema.Boolean,
-  overflow: Schema.NullOr(Schema.Literals(["wrap", "scroll"])),
+  overflow: Schema.NullOr(Schema.Literal("scroll")),
   pinned: Schema.Boolean,
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
@@ -1422,7 +1425,7 @@ function derive(props           , model           )          {
     const { path } = source;
     const parsed = "file" in source ? source : null;
     const record              = parsed ? parsed.file.record : { path };
-    const overflow = overflowFor(path, props.overflow);
+    const overflow = props.overflow ?? "wrap";
     const failure = model.refused[path];
     const refused =
       parsed && failure && failure.fileKey === parsed.fileKey ? failure.message : null;
@@ -2283,6 +2286,7 @@ function lineRow(
       h.div
         .attrs({
           ...row.attrs,
+          ...(row.indent && { style: `--lf-code-indent: ${row.indent}` }),
           "data-lf-line": row.key,
           ...datumMarks(row.key, origin, {
             label: lineLabel(coordinate),
@@ -3608,7 +3612,7 @@ const DiffHost = Html.component({
     const props = h.props;
     const attrs = props.attrs ?? {};
     const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
-    const overflow = authored === "wrap" || authored === "scroll" ? authored : null;
+    const overflow = authored === "scroll" ? authored : null;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );

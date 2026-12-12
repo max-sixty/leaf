@@ -1574,7 +1574,7 @@ def test_a_text_document_refresh_keeps_selection_in_unchanged_text(browser, serv
         'label="LIST.md" preview="markdown"></lf-text-document>'
     )
     source = LONG_LINE_DIFF_PAGE.replace(
-        '<lf-diff id="patch" source="review-patch"></lf-diff>', tags
+        '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>', tags
     )
     url = serve(source)
     for name in SELECTED_TEXTS:

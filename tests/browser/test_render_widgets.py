@@ -63,6 +63,7 @@ def test_a_moved_card_keeps_its_title_its_sentence_and_its_open_detail(browser, 
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
     round_trip(page)
+    expect(page.locator("#col-done #card-heater")).to_have_count(1)
     expect(card.locator(".lf-quiet")).to_have_text("my change")
     assert card.evaluate(title_top) == before
     expect(why).to_have_attribute("open", "")

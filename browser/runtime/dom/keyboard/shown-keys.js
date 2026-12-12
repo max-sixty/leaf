@@ -52,10 +52,13 @@ export function sayKeys(said                                                    
   const wanted = Array.isArray(said)
     ? (to            ) => said.some((at) => sameAddress(at, to))
     : (said                               );
+  // Owners side by side at one place each report a scope of that name, so the row is
+  // found among all of them.
   const rowOf = (to            ) =>
     current.input.scopes
-      .find(({ scope, of }) => scope === to.scope && of === to.of)
-      ?.rows.find(({ command }) => command === to.command);
+      .filter(({ scope, of }) => scope === to.scope && of === to.of)
+      .flatMap(({ rows }) => rows)
+      .find(({ command }) => command === to.command);
   const keys = new Map                                            ();
   for (const { binding, to } of current.reading.bindings) {
     if (!wanted(to)) continue;

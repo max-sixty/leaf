@@ -14,8 +14,8 @@
  * Editing controls belong to the box, as marks on a small toolbar seated on its edge
  * at the right — centred on the top border and sticking while tall blocks scroll for a
  * pointer (inside the top-right corner when the draft is a pane body), and on the
- * bottom border under a finger (draft.css): Edit (a pencil, previewing the ⌘-click
- * route on desktop) and Copy at rest, Save, Discard and Copy while editing. Copy copies
+ * bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
+ * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
  * no key, and ⌘Z takes a discard back (records/undo.js).
@@ -94,8 +94,6 @@ const canTouchTap = (event: MouseEvent) =>
   (matchMedia("(hover: none)").matches ||
     (event instanceof PointerEvent && event.pointerType === "touch")) &&
   plainPress(event);
-const editPreview: NonNullable<Element["lfPreview"]> = (route) =>
-  route === "hold" ? null : { detail: [EDIT_MOD_HINT] };
 
 const DraftProps = Schema.Struct(widgetProps);
 const DraftModel = Schema.Struct({
@@ -833,30 +831,39 @@ export const Draft = Html.component({
               .attr("hidden", failed ? undefined : "")
               .children(failed ? "Save failed. The edit is kept." : ""),
             TOOLS.map(([key, action]) =>
-              actionPress(h, "mark", "", undefined, {
-                action: key === "save" && failed ? "retry" : action,
-              })
-                .ref(Mark.at(key))
-                .prop(
-                  "lfPreview",
-                  key === "edit" && available ? editPreview : undefined,
-                )
-                .attr("data-lf-draft-action", key)
-                .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
-                .attr(
-                  "aria-disabled",
-                  (
-                    key === "edit"
-                      ? editing || submitted !== null || !available
-                      : !editing || (key === "save" && !available)
-                  )
-                    ? "true"
-                    : undefined,
-                )
-                .attr(
-                  "aria-expanded",
-                  key === "edit" ? (editing ? "true" : "false") : undefined,
-                ),
+              actionPress(
+                h,
+                "mark",
+                "",
+                undefined,
+                {
+                  key,
+                  action: key === "save" && failed ? "retry" : action,
+                  detail: [key === "edit" && available && EDIT_MOD_HINT],
+                },
+                (press) =>
+                  press
+                    .ref(Mark.at(key))
+                    .attr("data-lf-draft-action", key)
+                    .attr(
+                      "hidden",
+                      (key === "edit" ? editing : !editing) ? "" : undefined,
+                    )
+                    .attr(
+                      "aria-disabled",
+                      (
+                        key === "edit"
+                          ? editing || submitted !== null || !available
+                          : !editing || (key === "save" && !available)
+                      )
+                        ? "true"
+                        : undefined,
+                    )
+                    .attr(
+                      "aria-expanded",
+                      key === "edit" ? (editing ? "true" : "false") : undefined,
+                    ),
+              ),
             ),
           ),
       );

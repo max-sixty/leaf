@@ -85,7 +85,11 @@
             "data-lf-sample-block",
             bridge.settings.window ? null : "",
           );
-          dress(worn);
+          const { attributes, properties } = bridge.settings.appearance ?? {};
+          for (const [name, value] of Object.entries(attributes ?? {}))
+            window.lfRootState.setRuntimeRootAttribute(root, name, value);
+          for (const [name, value] of Object.entries(properties ?? {}))
+            window.lfRootState.setRuntimeRootStyle(root, name, value);
         },
         receive: (callback) => listeners.add(callback),
         present() {
@@ -98,12 +102,6 @@
       };
       root.lfSample = bridge;
       window.lfSampleBridge = bridge;
-      let worn            = { attributes: {}, properties: {} };
-      const dress = (next            = { attributes: {}, properties: {} }) => {
-        const root = document.documentElement;
-        window.lfRootState.wear(root, next);
-        worn = next;
-      };
       const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
       const nonce = randomId();
       const connect = (event                                       ) => {
@@ -121,12 +119,28 @@
         // The bootstrap element owns diagnostic readings before the entry starts.
         script.lfDocumentPort = port;
         port.onmessage = ({ data }                             ) => {
-          if (data.type === "dress") dress(data.detail);
-          else for (const callback of listeners) callback(data);
+          if (data.type === "appearance") {
+            const previous = settings.appearance;
+            const next = data.detail;
+            for (const name of Object.keys(previous?.attributes ?? {}))
+              if (!Object.hasOwn(next?.attributes ?? {}, name))
+                window.lfRootState.setRuntimeRootAttribute(
+                  document.documentElement,
+                  name,
+                  null,
+                );
+            for (const name of Object.keys(previous?.properties ?? {}))
+              if (!Object.hasOwn(next?.properties ?? {}, name))
+                window.lfRootState.removeRuntimeRootStyle(
+                  document.documentElement,
+                  name,
+                );
+            settings.appearance = next;
+            bridge.install();
+          } else for (const callback of listeners) callback(data);
         };
         port.postMessage({ type: "connected", nonce });
         bridge.install();
-        dress(settings.dress);
         window.lfRootState.setRuntimeRootAttribute(
           root,
           "data-lf-sample-connecting",
@@ -135,11 +149,8 @@
         readyResolve();
         for (const value of queued.splice(0)) port.postMessage(value);
       };
-      // What the document wears, its dress and whether it stands as a block, comes in
-      // the containing page's answer, which can land frames after the document could
-      // first paint. Until it does the document paints nothing (base.css), so no frame
-      // shows a playground's candidate undressed. Opened as a window of its own, it
-      // has no containing page to answer and paints at once.
+      // Wait for the containing page's settings before painting the child. A
+      // document opened as a window has no containing page and paints at once.
       if (window.parent !== window)
         window.lfRootState.setRuntimeRootAttribute(
           root,

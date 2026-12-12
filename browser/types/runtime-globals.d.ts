@@ -40,12 +40,6 @@ interface DocumentInputs {
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
 
-/** Attributes and custom properties an element wears as one set (`dom/dress.js`). */
-interface LeafDress {
-  attributes: Record<string, string | null>;
-  properties: Record<string, string>;
-}
-
 /** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
 interface LeafStore {
   read(key: string): { available: boolean; value: string | null };
@@ -87,7 +81,6 @@ interface LeafRootState {
     priority?: string,
   ): void;
   removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  wear(node: HTMLElement, dress: LeafDress): void;
   attributes(node: Element): Set<string>;
   styles(node: ElementCSSInlineStyle): Set<string>;
 }
@@ -142,20 +135,11 @@ interface Element {
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   lfDatumLabel?(key: string): string | null;
-  lfElementsFor?(key: string): Iterable<Element> | null;
-  lfRevealDatum?(key: string): void | null | Promise<unknown>;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
    * the block's Copy as the last mark (`records/code-copy.js`). */
   lfBar?: HTMLElement | undefined;
-  /** What pointing at this element adds, asked once as its preview shows on a route
-   * (`annotations/preview.js`): null adds nothing, false shows nothing here or around it. */
-  lfPreview?: import("../runtime/base/preview-declaration.js").Read;
-  /** True on a rendered container whose controls draw their previews themselves
-   * (`annotations/preview.js`), so Leaf waits for the pointer to settle and keeps its
-   * own preview face unseen without calling `lfPreview` while the pointer crosses. */
-  lfDrawsPreview?: boolean;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;

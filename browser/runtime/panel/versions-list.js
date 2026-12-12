@@ -16,7 +16,8 @@
    and the failed save's block are keyed, so one coming or going leaves the other, and
    the user's place in it, standing. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { pressAttributes } from "../lib/controls.js";
+import { actionPress } from "../lib/controls.js";
+import { tooltip } from "../lib/tooltip.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { menuRow } from "./menu-row.js";
 import { PanelRowRef } from "./panel-helpers.js";
@@ -82,48 +83,47 @@ const VersionView =      (
     .attr("data-lf-current", current ? "" : undefined)
     .attr("data-lf-at", at ? "" : undefined)
     .children(
-      menuRow(
+      tooltip(
         h,
-        note
-          ? [
-              name,
-              " ",
-              h.span
-                .class("lf-fp-note")
-                .prop("lfPreview", () => ({ name: note }))
-                .children(note),
-            ]
-          : name,
-      )
-        .ref(PanelRowRef.at(key))
-        .attr("data-lf-walk-key", key)
-        .attr("data-lf-key", key)
-        .attr("aria-current", current ? "location" : undefined)
-        .on(
-          "click",
-          onEvent(VersionsListEvents.RequestedShow({ version, current, active })),
-        ),
+        menuRow(h, note ? [name, " ", h.span.class("lf-fp-note").children(note)] : name)
+          .ref(PanelRowRef.at(key))
+          .attr("data-lf-walk-key", key)
+          .attr("data-lf-key", key)
+          .attr("aria-current", current ? "location" : undefined)
+          .on(
+            "click",
+            onEvent(VersionsListEvents.RequestedShow({ version, current, active })),
+          ),
+        { key, side: "inline-end" },
+      ),
       current
         ? h.span.class("lf-fp-showing").attr("aria-hidden", "true").children("Showing")
         : null,
       comparable
-        ? h.button
-            .ref(PanelRowRef.at(`compare:${key}`))
-            .attrs(pressAttributes("word", "lf-fp-compare"))
-            .attr("data-lf-walk-key", `compare:${key}`)
-            .attr("data-lf-walk-column", "")
-            .attr("data-lf-key", `compare:${key}`)
-            .attr("aria-pressed", comparing ? "true" : "false")
-            .attr(
-              "aria-label",
-              comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
-            )
-            .on("click", onEvent(VersionsListEvents.RequestedCompare({ version })))
-            .children(
-              h.span
-                .attr("data-lf-room", "Compare")
-                .children(h.span.children(comparing ? "Hide" : "Compare")),
-            )
+        ? actionPress(
+            h,
+            "word",
+            "lf-fp-compare",
+            undefined,
+            { key: `compare:${key}` },
+            (press) =>
+              press
+                .ref(PanelRowRef.at(`compare:${key}`))
+                .attr("data-lf-walk-key", `compare:${key}`)
+                .attr("data-lf-walk-column", "")
+                .attr("data-lf-key", `compare:${key}`)
+                .attr("aria-pressed", comparing ? "true" : "false")
+                .attr(
+                  "aria-label",
+                  comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
+                )
+                .on("click", onEvent(VersionsListEvents.RequestedCompare({ version })))
+                .children(
+                  h.span
+                    .attr("data-lf-room", "Compare")
+                    .children(h.span.children(comparing ? "Hide" : "Compare")),
+                ),
+          )
         : null,
     );
 

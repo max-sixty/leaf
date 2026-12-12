@@ -84,7 +84,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),
@@ -538,8 +538,8 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
 <h1>Contours</h1>
 <p id="said">A paragraph with room around it.</p>
 <lf-group id="pick-q" label="Where do the words go?"><lf-options id="pick">
-  <lf-option id="keep" label="Keep"><strong>Keep</strong> the words alone.</lf-option>
-  <lf-option id="place" label="Place" selected><strong>Place</strong> them in the line.</lf-option>
+  <lf-option id="keep">Keep the words alone</lf-option>
+  <lf-option id="place" selected>Place them in the line</lf-option>
 </lf-options></lf-group>
 """,
         )

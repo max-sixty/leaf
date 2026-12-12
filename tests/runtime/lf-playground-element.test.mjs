@@ -27,7 +27,6 @@ import {
 } from "../../packages/playground/widgets/lf-playground.js";
 
 window.lfRootState ??= {
-  wear() {},
   setRuntimeRootAttribute(root, name, value) {
     root.setAttribute(name, value);
   },
@@ -40,7 +39,7 @@ const probes = new Map();
 const ProbeMsg = UiSchema.TaggedEnum({
   SetValues: { values: Schema.Record(Schema.String, Schema.Json) },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  DeclaredSlices: { slices: Schema.Any },
+  SetSlices: { slices: Schema.Any },
 });
 
 const WireProbe = Mount.makeStream(
@@ -73,22 +72,22 @@ const WireProbe = Mount.makeStream(
 const PlaygroundProbe = Html.component({
   name: "PlaygroundProbe",
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
+  model: Schema.Struct({ slices: Schema.Record(Schema.String, Schema.Any) }),
   message: ProbeMsg,
   reads: {
     playground: {
       provider: PlaygroundShare,
+      report: (model) => ({ slices: model.slices }),
     },
   },
 }).make({
-  init: () => null,
+  init: () => ({ slices: {} }),
   update: {
     SetValues: ($, { values }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetValues({ values })),
     SetInstruction: ($, { text }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
-    DeclaredSlices: ($, { slices }) =>
-      $.send(PlaygroundShare, PlaygroundMessage.DeclaredSlices({ slices })),
+    SetSlices: ($, { slices }) => $.evolve({ slices }),
   },
   view: (h) => {
     const pg = h.reads.playground;
@@ -189,8 +188,8 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
   const pg1 = await playground("carried-edit", markup);
   const pg2 = await playground("carried-edit", markup);
   try {
-    pg1.probe().send(ProbeMsg.DeclaredSlices({ slices }));
-    pg2.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+    pg1.probe().send(ProbeMsg.SetSlices({ slices }));
+    pg2.probe().send(ProbeMsg.SetSlices({ slices }));
     await settled();
     const input1 = /** @type {HTMLInputElement} */ (
       pg1.host.querySelector('input[name="title"]')
@@ -209,7 +208,7 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
     pg2.close();
     const remounted = await playground("carried-edit", markup);
     try {
-      remounted.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+      remounted.probe().send(ProbeMsg.SetSlices({ slices }));
       await settled();
       assert.deepEqual(remounted.probe().values, {
         title: "Draft words",
@@ -237,7 +236,7 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
   );
   try {
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: {
           a: { default: 1, editor: "editor" },
           b: { default: 2, editor: "editor" },
@@ -252,7 +251,7 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
     await settled();
     assert.deepEqual(pg.probe().values, { a: 3, b: 2 });
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: { a: { default: 1, editor: "editor" } },
       }),
     );
@@ -535,7 +534,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
   try {
     // Optional `editor` in `slices`, explicit `editor` preserved when given.
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: {
           filters: { default: { level: "info" } },
           extra: { default: 1, editor: "extra-editor" },

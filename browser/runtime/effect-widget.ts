@@ -1,5 +1,5 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `InputReading`, `datumMarks`, `WidgetReveal`, `Contribute`, `declare`, `HoldReading`,
    `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
@@ -75,6 +75,7 @@ export {
   type LeafServices,
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
+export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
@@ -147,13 +148,10 @@ export type WidgetOptions = WidgetMeta;
 
 const DECLARED = [
   "lfParts",
-  "lfPreview",
   "lfCopy",
   "lfBar",
   "lfWord",
   "lfSays",
-  "lfRevealDatum",
-  "lfElementsFor",
   "lfDataDatum",
   "lfDatumLabel",
 ] as const;
@@ -182,7 +180,7 @@ export function declare(node: Node, declarations: Declarations): () => void {
   const owner = Symbol("declare");
   for (const key of keys) declared.set(key, owner);
   declaredOn.set(element, declared);
-  if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
+  if (keys.length) layoutChanged(element);
   return () => {
     const current = declaredOn.get(element);
     if (!current) return;
@@ -192,7 +190,7 @@ export function declare(node: Node, declarations: Declarations): () => void {
       if (current.get(key) !== owner) continue;
       current.delete(key);
       own[key] = undefined;
-      if (key !== "lfPreview") layout = true;
+      layout = true;
     }
     if (current.size === 0) declaredOn.delete(element);
     if (layout) layoutChanged(element);

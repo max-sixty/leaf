@@ -41,6 +41,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
+import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -658,6 +659,16 @@ const drawPlainElement = (
       : node.markup !== undefined && node.tag !== "template"
         ? CodeBlock({ markup: node.markup })
         : undefined;
+  // A link to a place on the page opens the card that shows it (annotations/previews.js),
+  // whose trigger carries a mount of its own.
+  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
+    return region === undefined
+      ? placeLink(h, drawn as never, node.key)
+      : ReadingRegions(h, {
+          key: node.key,
+          view: (regions) =>
+            placeLink(h, regions.region(drawn, region) as never, node.key) as never,
+        });
   if (!dressing)
     return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {

@@ -33,6 +33,8 @@ export {
   captured,
   visualParts,
 } from "./readings/anchor-resolution.js";
+// What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).
+export { askWidget } from "./readings/widget-reveals.js";
 export {
   shownBand,
   shownBox,
@@ -129,8 +131,6 @@ export {
 export { setChildren } from "./dom/dom-children.js";
 export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
-// A range's owner's word of where the pointer rests, as a passage mark's is.
-export { PREVIEW_TIMERS, pointRange } from "./annotations/preview.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, renderingState } from "./base/rendering.js";
 export { pageScroller } from "./dom/scrolling.js";

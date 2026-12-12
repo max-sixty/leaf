@@ -3,28 +3,23 @@
    tracks standing rows so arriving news holds still behind the notice, and handles
    emitted thread/draft/fold events. */
 import { Atom, Option } from "/vendor/effect-ui.js";
-import type { Route } from "../base/preview-declaration.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { type Words, wordsText } from "../base/voice.js";
 import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
-import { counted, excerptWords } from "../lib/words.js";
+import { counted } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
 import {
   anchorLabelWith,
-  draftPreview,
   draftWords,
   messageText,
-  PREVIEWED_LINE,
   threadHeadingWords,
   threadName,
   threadPassage,
-  threadPreview,
 } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import {
@@ -32,8 +27,8 @@ import {
   draftThread,
   threadStateAtom,
 } from "../records/thread/state.js";
-import { RESOLVED, threadAttention, threadWord } from "../records/thread/workflow.js";
-import { clockTime, shortAgo } from "../state/presence.js";
+import { threadAttention, threadWord } from "../records/thread/workflow.js";
+import { shortAgo } from "../state/presence.js";
 import { agentAtom } from "../state/semantic-state.js";
 import {
   isNews,
@@ -41,22 +36,11 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import { threadByKey } from "./panel-routes.js";
 import type { PanelUiState } from "./panel-state.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
-import type {
-  ThreadsListCallbacks,
-  ThreadsListEvents,
-  ThreadsListProps,
-} from "./threads-list.js";
+import type { ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
-
-// What a row whose face ends in a word and an age adds to its preview: the word and
-// the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
-// the face says only how long ago (browser/AGENTS.md, "A preview says what its target
-// doesn't"). The keyboard reads it at the row, where it can't point at the age.
-const ageLine = (word: Words, ts: string) => [word, ` ${clockTime(ts)}`];
 
 export interface ThreadsControllerOptions {
   stateAtom: Atom.Atom<PanelUiState>;
@@ -186,7 +170,7 @@ export function createThreadsController({
   // passage's comment box, or its thread's reply or rewrite. A row reads the draft's
   // words, then what it is about, dim, as a menu row's note: the passage or element a
   // comment is on, or the thread a reply or rewrite is in. Its end says what Send makes
-  // of it, and its preview reads both whole. The rows read in the page's order, each
+  // of it, and its tooltip reads both whole. The rows read in the page's order, each
   // where the thread it starts or joins stands, and a search reads their subjects and
   // words.
   // The list reads the drafts list (records/drafts.js, `draftsAtom`), which repaints
@@ -358,30 +342,6 @@ export function createThreadsController({
     };
   }
 
-  const threadsCallbacks: ThreadsListCallbacks = {
-    previewDraft: (context: string, about: string) => {
-      const draft = readAtom(draftsAtom).find((entry) => entry.context === context);
-      return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
-    },
-    previewThread: (key: string, route: Route) => {
-      const thread = threadByKey(key, readAtom(threadStateAtom));
-      if (!thread) return null;
-      const attention = threadAttention(thread, readAtom(agentAtom));
-      const resolved = thread.resolved?.ts;
-      const read = threadPreview(
-        [thread],
-        resolved
-          ? RESOLVED
-          : route === "focus" && attention
-            ? wordsText(attention.word)
-            : null,
-      );
-      return read && resolved
-        ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
-        : read;
-    },
-  };
-
   function threadsProps(get: AtomRead = readAtom): ThreadsListProps {
     const { rows, searched } = threadsListing(get);
     const drafts = draftsListing(get).rows.map((draft) => ({
@@ -429,7 +389,6 @@ export function createThreadsController({
       resolvedOpen,
       searched,
       phase: phase === "ready" ? "ready" : phase === "offline" ? "offline" : "loading",
-      callbacks: threadsCallbacks,
     };
   }
 

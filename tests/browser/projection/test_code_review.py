@@ -10,7 +10,7 @@ from click.testing import CliRunner
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_navigation import call_diff, call_node, source_revision
+from render_cases_navigation import call_diff, call_node, patch_value, source_revision
 from render_harness import (
     leaf_page,
     open_page,
@@ -104,12 +104,10 @@ def test_page_state_and_browser_share_the_decision_and_bound_sources(browser, se
         )
         widget = page.locator(f"#{identity}")
         expect(widget.locator("code")).to_have_text(value)
-        rendered = widget.locator("[data-lf-origin]").evaluate(
-            "node => JSON.parse(node.dataset.lfOrigin)"
-        )
-        assert (rendered["source"], rendered["revision"]) == (
-            source,
-            source_revision(serve.page_dir, source),
+        datum = widget.locator("[data-lf-datum]")
+        expect(datum).to_have_attribute("data-lf-source", source)
+        expect(datum).to_have_attribute(
+            "data-lf-source-revision", source_revision(serve.page_dir, source)
         )
     expect(page.locator("#reviewed figcaption")).to_have_text("Reviewed")
     expect(page.locator("#current figcaption")).to_have_text("instructions")
@@ -1340,27 +1338,22 @@ def test_a_large_diff_filters_and_navigates_lazy_files(browser, serve):
         .replace('+return "new"', '+return "new"\n+return "newer"')
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", refreshed)
-    refreshed_revision = source_revision(serve.page_dir, "review-patch")
     told(page)
     summaries.nth(1).click()
     summaries.nth(2).click()
     expect(diff.locator("[data-line]")).to_have_count(4)
-    origins = diff.locator("[data-lf-origin]").evaluate_all(
-        "nodes => nodes.map(node => JSON.parse(node.dataset.lfOrigin))"
+    shown = diff.locator("[data-lf-datum]").evaluate_all(
+        """nodes => nodes.map(({dataset}) =>
+          [JSON.parse(dataset.lfDatum)[0], dataset.lfSource, dataset.lfValue])"""
     )
-    assert {tuple(origin["path"]) for origin in origins} == {
-        ("files", 0, "path"),
-        ("files", 1, "path"),
-        ("files", 1, "patch"),
-        ("files", 2, "path"),
-        ("files", 2, "patch"),
-    }
-    assert all(
-        origin["source"] == "review-patch"
-        and origin["contract"] == "unified-diff"
-        and origin["revision"] == refreshed_revision
-        for origin in origins
-    ), "file and lazy-line datums must retain the revision that built their manifest"
+    assert {tuple(datum) for datum in shown} == {
+        (
+            path,
+            "review-patch",
+            patch_value(serve.page_dir, "review-patch", json.dumps([path, "file"])),
+        )
+        for path in (file["path"] for file in refreshed["files"])
+    }, "a file and its lines must name the patch the file shows"
 
     summaries.nth(0).focus()
     page.keyboard.press("/")
@@ -1505,12 +1498,6 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     page.locator("#patch").evaluate(
         """source => {
           let revealed = false;
-          // This fixture replaces the widget's rows itself, so it also owns
-          // their address lookup rather than leaving lf-diff's retained rows stale.
-          const elementsFor = source.lfElementsFor.bind(source);
-          source.lfElementsFor = key => elementsFor(key).flatMap(original =>
-            [...source.querySelectorAll('[data-lf-datum]')].filter(
-              row => row.dataset.lfDatum === original.dataset.lfDatum));
           source.parentElement.addEventListener('beforematch', () => {
             const row = source.querySelector(
               `[data-lf-datum='["app.py","new",2]']`);

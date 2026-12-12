@@ -39,7 +39,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -3155,7 +3155,9 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )
@@ -4074,8 +4076,8 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
                 """<h1 id="h">Cramped targets</h1>
 <p><label for="name">Name</label> <input id="name" type="text" value="Ada"></p>
 <lf-group id="ship-q" label="When to ship?"><lf-options id="ship">
-  <lf-option id="ship-monday" label="Ship Monday"><strong>Ship Monday</strong> soon</lf-option>
-  <lf-option id="ship-thursday" label="Ship Thursday"><strong>Ship Thursday</strong> later</lf-option>
+  <lf-option id="ship-monday">Ship Monday</lf-option>
+  <lf-option id="ship-thursday">Ship Thursday</lf-option>
 </lf-options></lf-group>""",
             )
         ),

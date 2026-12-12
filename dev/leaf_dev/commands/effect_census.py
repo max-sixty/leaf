@@ -144,23 +144,20 @@ KEPT = frozenset(
         "browser/runtime/bootstrap.ts\tarrived",
         "browser/runtime/bootstrap.ts\tscript",
         "browser/runtime/bootstrap.ts\troot",
-        # The stores and the root elements' dress, which act at first paint, before any
-        # module runs; the root's `head` could own only part of that dress.
+        # The root, the tab store and the root-state registry, which prepaint and a
+        # sample's connection write through before any module runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
         "browser/runtime/prepaint.ts\truntimeAttributes",
         "browser/runtime/prepaint.ts\truntimeStyles",
-        "browser/runtime/prepaint.ts\tworn",
-        # The edit handoff, which keeps a revealed fallback's edits through recovery.
+        # The handoff prepaint writes as the page leaves, which a page that can't start
+        # passes on.
         "browser/runtime/prepaint.ts\tgone",
         "browser/runtime/prepaint.ts\thandingOn",
-        "browser/runtime/base/document-inputs.ts\tchanged",
-        "browser/runtime/base/document-inputs.ts\tchangedGroups",
-        # The earliest input, recorded before the root starts.
+        # The input count, which prepaint reads to tell whether the user acted on the
+        # page.
         "browser/runtime/base/document-inputs.ts\tinputs",
-        "browser/runtime/base/document-inputs.ts\tsecrets",
         "browser/runtime/base/document-inputs.ts\taway",
-        "browser/runtime/base/document-inputs.ts\tentered",
     }
 )
 
@@ -175,8 +172,6 @@ NAMED = (
     ),
     ("state/registry.ts", "adoptRegistry"),
     ("base/page-controls.ts", "revision"),
-    # Code dressing after head scripts.
-    ("readings/code-dressing.ts", "dressCode"),
     # Registrations from Mounts.
     ("dom/arrivals.ts", "watchOwner frameFor whileConnected"),
     ("records/native-content.ts", "watchNativeContent"),
@@ -305,8 +300,9 @@ NAMED = (
     ("records/views.ts", "viewMembers activeViewAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
-    # Document scheduler.
+    # Document scheduler, the code dressing pass after head scripts included.
     ("state/semantic-state.ts", "documentPassAtom"),
+    ("records/widget-loader.ts", "upgradeWidgets.scope"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",

@@ -2,7 +2,7 @@
 
 import pytest
 from playwright.sync_api import expect
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     consume_browser_errors,
     heard_draft,
@@ -467,7 +467,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             "change",
             'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
         )
-        anchor["source_revision"] = source_revision(serve.page_dir, "change")
+        anchor["value"] = patch_value(serve.page_dir, "change")
     parent = events_model.append_event(
         serve.page_dir,
         {

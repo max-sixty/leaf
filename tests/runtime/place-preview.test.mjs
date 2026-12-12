@@ -1,6 +1,6 @@
 /* What a place on the page previews (annotations/place-preview.js): its name over its first parts,
    each read from the place's words rather than copied from its nodes, a heading's
-   section as the page's reading walks it, and which links preview one at all. What the
+   section as the page's reading walks it, and which links name one at all. What the
    platform draws, a code block's lines as its whitespace draws them, the state a
    question's obligation and the conversations about a place add are the browser's to
    show, and the browser test that hovers a link holds them
@@ -12,7 +12,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { linkedPlace, placePreview } from "/runtime/annotations/place-preview.js";
+import {
+  linkedPlace,
+  placeFace,
+  readPlace,
+} from "/runtime/annotations/place-preview.js";
 import {
   conversationsAbout,
   partOver,
@@ -26,27 +30,35 @@ import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
 
-// The lines of detail as the preview's face draws them, each a view function it calls
-// with its builder, in one box.
-const Lines = Html.component({
-  name: "Lines",
-  props: Schema.Struct({ lines: Schema.Unknown }),
+// What a place's card shows: its name, and the reading its lines are drawn from.
+/** @param {Element} place */
+const placePreview = (place) => {
+  const read = readPlace(place);
+  return read && { name: read.name, detail: read };
+};
+// The lines of detail as the card's face draws them, in one box.
+const Face = Html.component({
+  name: "Face",
+  props: Schema.Struct({ place: Schema.Unknown }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.div.children(h.props.lines.flatMap((line) => (line ? line(h) : []))),
+  view: (h) => h.div.children(placeFace(h, h.props.place)),
 });
-/** @param {readonly unknown[]} lines */
-function drawLines(lines) {
+/** @param {import("/runtime/annotations/place-preview.js").PlaceReading} place */
+function drawLines(place) {
   const box = document.createElement("div");
   Effect.runSync(
-    mountRoot(Lines, { lines }, box, { key: "lines" }).pipe(
+    mountRoot(Face, { place }, box, { key: "face" }).pipe(
       Scope.provide(Scope.makeUnsafe()),
     ),
   );
-  return box.firstElementChild;
+  const lines = document.createElement("div");
+  for (const line of box.querySelectorAll(".lf-preview-detail"))
+    lines.append(...line.childNodes);
+  return lines;
 }
 
 // The preview's name and parts, each as [its class without the prefix, its words], of
@@ -68,7 +80,6 @@ function previewed(markup, { message = false } = {}) {
   }
   const preview = placePreview(document.getElementById("it"));
   if (!preview) return null;
-  assert.equal(preview.excerpt, true);
   const tip = drawLines(preview.detail);
   return {
     parts: [
@@ -607,16 +618,14 @@ test("a figure shows its picture under its caption, and a drawing its title", ()
   );
 });
 
-test("only a link an author wrote into the page names a place", () => {
+test("a link whose fragment names something on the page names a place", () => {
   document.body.innerHTML = `<main><p id="target">Here.</p>
     <a id="in" href="#target">in</a><a id="out" href="https://example.com/#target">out</a>
-    <a id="gone" href="#missing">gone</a>
-    <nav class="lf-ui"><a id="drawn" href="#target">drawn</a></nav></main>`;
+    <a id="gone" href="#missing">gone</a></main>`;
   const place = (id) => linkedPlace(document.getElementById(id))?.id ?? null;
   assert.equal(place("in"), "target");
   assert.equal(place("out"), null);
   assert.equal(place("gone"), null);
-  assert.equal(place("drawn"), null);
 });
 
 // A heading a live revision puts in over a passage, patched into the page in place with

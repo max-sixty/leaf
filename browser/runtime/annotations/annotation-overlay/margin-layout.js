@@ -285,8 +285,7 @@ const onSurface = (node      ) => Boolean(closestAcross(node, SURFACES));
 // The id of the thread card a margin row opens (thread-preview.js).
 export const THREAD_CARD = "lf-margin-preview";
 // A row the user holds, which packing seats before every other (`packRow`): one under
-// the pointer, with focus in it, with an entry a finger holds to read (annotations/preview.js),
-// with its options open, or whose entry has the thread
+// the pointer, with focus in it, with its options open, or whose entry has the thread
 // card open, as that entry's disclosure relation says (margin-projection.js,
 // `syncReadingRelation`). Opening options can move focus before the next layout pass;
 // the open face itself keeps its controls reachable. The card stands relative to its
@@ -297,7 +296,7 @@ export const THREAD_CARD = "lf-margin-preview";
 // one query over the layer finds them all without asking `:has()` of every row.
 const ROW = ".lf-margin-cluster";
 const HOLDS_ROW = ":is(:hover, :focus-within, [data-lf-options-expanded])";
-const HOLDS_PART = `:is([data-lf-touch-held], [aria-controls="${THREAD_CARD}"][aria-expanded="true"])`;
+const HOLDS_PART = `[aria-controls="${THREAD_CARD}"][aria-expanded="true"]`;
 const HELD = `${ROW}${HOLDS_ROW}, ${ROW} ${HOLDS_PART}`;
 const heldRows = (layer       ) =>
   new Set(

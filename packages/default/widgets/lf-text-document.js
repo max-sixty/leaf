@@ -81,8 +81,8 @@
  *
  * It also tracks once the first drawing stands (`Seat` owns `data-lf-rendered` on the
  * host), measures each drawing once the view names it (`settle`), waits for the frame
- * to load each text (`followFrame`), and declares the parts a link reaches
- * (`lfElementsFor`). */
+ * to load each text (`followFrame`), and draws the address of each place in the file a
+ * link reaches (`addressPlaces`). */
 import {
   Command,
   Component,
@@ -100,7 +100,6 @@ import {
   asReadingRegion,
   Contribute,
   datumMarks,
-  declare,
   defineWidget,
   drawSource,
   HoldPresentation,
@@ -126,8 +125,8 @@ import {
 } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import {
+  actionPress,
   offerAttributes,
-  pressAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
@@ -160,7 +159,8 @@ const slugWords = (fragment        ) => {
 const drawnMarkup = (node      ) =>
   node instanceof Element ? node.outerHTML : `${node.nodeType}:${node.textContent}`;
 
-// The key a place of the Markdown preview takes before its name (`lfElementsFor`).
+// What a place of the Markdown preview's address takes before its name, so that a
+// heading's address never takes a datum's key.
 const PLACE = "preview:";
 
 // The blocks of the Markdown preview a reader points at, each a comment target of its
@@ -261,17 +261,28 @@ function srcsetCandidates(srcset        ) {
   return candidates;
 }
 
-// The places in a Markdown file a link of the file can name, as GitHub's rendering
-// answers it: each heading by its address (`headingSlugs`), and each element the file
-// names by `id` or `name`, as `<a name="top">`, by that name (`data-lf-place`), which
-// the preview carries rather than give the page the file's ids (`preparePreview`).
-function filePlaces(root            ) {
-  const places = headingSlugs(root.querySelectorAll("h1, h2, h3, h4, h5, h6"));
-  for (const element of root.querySelectorAll("[data-lf-place]")) {
-    const name = element.getAttribute("data-lf-place") ?? "";
+// The address of each name a link in a rendered file can give a place of it, as GitHub's
+// rendering answers it: each heading by its address (`headingSlugs`), and each element
+// the file names by `id` or `name`, as `<a name="top">`, whose name a heading's address
+// takes first. The preview draws each place's first name as its address
+// (`data-lf-address`), so a heading the file also names by an `id` wears its own
+// address, and a link to the `id` names that address (`preparePreview`). The file's own
+// ids go, since the page's ids are the page's.
+function addressPlaces(content            ) {
+  const places = headingSlugs(content.querySelectorAll("h1, h2, h3, h4, h5, h6"));
+  for (const element of content.querySelectorAll("[id], a[name]")) {
+    const name = element.getAttribute("id") ?? element.getAttribute("name") ?? "";
+    element.removeAttribute("id");
+    element.removeAttribute("name");
     if (!places.has(name)) places.set(name, element);
   }
-  return places;
+  const addresses = new Map                 ();
+  for (const [name, element] of places)
+    if (!addresses.has(element)) {
+      addresses.set(element, `${PLACE}${name}`);
+      element.setAttribute("data-lf-address", `${PLACE}${name}`);
+    }
+  return new Map([...places].map(([name, element]) => [name, addresses.get(element)]));
 }
 
 // Rows per run: several times the lines a document's box shows, so the runs in view
@@ -1187,21 +1198,6 @@ class Readings {
         signal,
       });
     }
-    declare(figure, { lfElementsFor: (key) => this.elementsFor(key) });
-  }
-
-  // A key names a reading's datum (`marks`), or, after `preview:`, a heading of the
-  // Markdown preview by its address in the file (`headingSlugs`), so a heading's
-  // address never takes a datum's.
-  elementsFor(key        )            {
-    const preview = this.preview;
-    if (key.startsWith(PLACE)) {
-      if (!(preview instanceof HTMLDivElement)) return [];
-      const place = filePlaces(preview).get(key.slice(PLACE.length));
-      return place ? [place] : [];
-    }
-    const datum = this.host.querySelector(`[data-lf-datum="${CSS.escape(key)}"]`);
-    return datum ? [datum] : [];
   }
 
   close() {
@@ -1346,8 +1342,8 @@ class Readings {
   // file. The dialect's alignment of rendered words to source finds the word in the
   // file (`markdownSourceOffset`), reading the file's HTML as the preview draws it
   // (`markdownFileFragment`), and the widget `for` names reveals `<key>:<line>`,
-  // as the file editor does for a link to that line (lf-file-editor.js,
-  // `lfRevealDatum`), which `update` asks of Leaf. The widget is assumed to answer such
+  // as the file editor does for a link to that line (lf-file-editor.js, `Asked`),
+  // which `update` asks of Leaf. The widget is assumed to answer such
   // a key: the file editor is the one widget whose `text-document` value names a file
   // by `key`. A double-click whose first click followed a link acts no further, though
   // the link scrolled other words under its second press.
@@ -1377,7 +1373,7 @@ class Readings {
   // `show` dresses it in place. The file reads with its HTML (`markdownFileFragment`),
   // and as GitHub's rendering of the file answers them, a
   // link the file makes to one of its own places names that place in the preview
-  // (`filePlaces`), and a picture or a file it names by a path is the one beside the
+  // (`addressPlaces`), and a picture or a file it names by a path is the one beside the
   // file, where the page binds the file (`boundFile`). A link to another file opens
   // it in a new tab, as a link that leaves the page does (`pageLinks`). Any other
   // fragment names the page's own place. A fold the text changed inside stays as the
@@ -1390,21 +1386,17 @@ class Readings {
     rendering        ,
   ) {
     const content = markdownFileFragment(source, pageLinks);
-    for (const element of content.querySelectorAll("[id], a[name]")) {
-      const name = element.getAttribute("id") ?? element.getAttribute("name") ?? "";
-      element.removeAttribute("id");
-      if (element.localName === "a") element.removeAttribute("name");
-      element.setAttribute("data-lf-place", name);
-    }
     for (const block of content.querySelectorAll(BLOCKS))
       block.setAttribute("data-lf-passage", "");
     markPictures(content, file, origin);
-    const places = filePlaces(content);
+    const places = addressPlaces(content);
     const { id } = this.args;
     for (const link of content.querySelectorAll('a[href^="#"]')) {
       const name = (link.getAttribute("href") ?? "").slice(1);
-      if (id && name && places.has(slugWords(name)))
-        link.setAttribute("href", `#${id}:${PLACE}${name}`);
+      const address = name ? places.get(slugWords(name)) : undefined;
+      // Spelled as a widget's fragment is (`fragmentUrl`): each `%` kept.
+      if (id && address)
+        link.setAttribute("href", `#${id}:${address.replaceAll("%", "%25")}`);
     }
     const files = binding ? boundFile(readAtom, binding) : null;
     if (files) {
@@ -1985,10 +1977,17 @@ export const TextDocument = Html.component({
       .attrs(offerAttributes("div", "lf-text-document-foot"))
       .attr("hidden", all || !overflows ? "" : undefined)
       .children(
-        h.button
-          .attrs(pressAttributes("inline", "lf-text-document-more"))
-          .on("click", TextDocumentMessage.PressedMore())
-          .children(`Show all ${count} lines`),
+        actionPress(
+          h,
+          "inline",
+          "lf-text-document-more",
+          undefined,
+          { key: "lf-text-document-more" },
+          (press) =>
+            press
+              .on("click", TextDocumentMessage.PressedMore())
+              .children(`Show all ${count} lines`),
+        ),
       );
     const shown = marks("preview", file, origin);
     const previewId = `${id}--preview`;

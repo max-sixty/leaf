@@ -16,14 +16,14 @@
  *   and `<lf-playground-output>` — authored or synthesized in the instruction popover when
  *   only `instruction` is provided).
  * - Exposes `{ values, instruction }` to descendant widgets through `PlaygroundShare`
- *   (`shares` with `receives: ["SetValues", "SetInstruction", "DeclaredSlices"]` and
+ *   (`shares` with `receives: ["SetValues", "SetInstruction"]` and
  *   `collects` for declarative slice registration, with optional `editor` id per slice).
  *   Child widgets read `h.reads.playground` and send updates via
  *   `$.send(PlaygroundShare, PlaygroundMessage.SetValues(...))`.
  * - Unsent field and slice edits live in `Kept` (`kept: ["unsent"]`), shared across
  *   mounted copies, surviving remounts, and pruned once the log's `tune` holds them.
- * - `Show` Mount syncs uncontrolled native field values, `<output for>` slots, reflected
- *   `--playground-NAME`/`data-playground-NAME`, and page-authored submit/reset buttons. */
+ * - `MarkHost` reflects fields on the playground and the sample share carries them into
+ *   child pages. `Show` syncs native fields, output slots and authored submit/reset buttons. */
 import {
   Command,
   Component,
@@ -66,9 +66,8 @@ import {
   PresentCopy,
   readAtom,
   says,
-  wear,
 } from "/runtime/widget-api.js";
-import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -597,7 +596,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { index: Schema.Number },
   Chose: {},
   Reset: {},
-  DeclaredSlices: { slices: Schema.Record(Schema.String, Slice) },
   CollectedReports: { reports: Schema.Array(PlaygroundReport) },
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
   SetValues: { values: Configuration },
@@ -613,55 +611,36 @@ type Msg = typeof Message.Type;
 const SharedPlaygroundState = Schema.Struct({
   values: Configuration,
   instruction: Schema.NullOr(Schema.String),
-  restoreSampleFocus: Schema.Number,
 });
 
-/** Shared key exposing `{ values, instruction, restoreSampleFocus }` from an enclosing
- *  `<lf-playground>`, accepting `SetValues`, `SetInstruction`, and `DeclaredSlices` via
- *  `$.send`, and collecting declarative `{ slices }` reports from descendant widgets. */
+/** Child editors report their slices and send changes to values and instruction. */
 export const PlaygroundShare = Component.sharedKey({
   name: "Playground",
   schema: SharedPlaygroundState,
   message: PlaygroundMessage,
-  receives: ["SetValues", "SetInstruction", "DeclaredSlices"],
+  receives: ["SetValues", "SetInstruction"],
   reports: PlaygroundReport,
-});
-
-const ScopeMsg = UiSchema.TaggedEnum({
-  SetValues: { values: Configuration },
-  SetInstruction: { text: Schema.NullOr(Schema.String) },
-  DeclaredSlices: { slices: Schema.Record(Schema.String, Slice) },
-  Collected: { reports: Schema.Array(PlaygroundReport) },
 });
 
 const PlaygroundScope = Html.component({
   name: "Playground",
   props: SharedPlaygroundState,
   model: Schema.Null,
-  message: ScopeMsg,
-  events: ScopeMsg,
+  message: Message,
+  events: Message,
   shares: {
     key: PlaygroundShare,
     schema: SharedPlaygroundState,
-    value: ({ props }) => ({
-      values: props.values,
-      instruction: props.instruction,
-      restoreSampleFocus: props.restoreSampleFocus,
-    }),
-    receives: ["SetValues", "SetInstruction", "DeclaredSlices"],
+    value: ({ props }) => props,
+    receives: ["SetValues", "SetInstruction"],
     collects: {
       schema: PlaygroundReport,
-      onChange: (reports) => ScopeMsg.Collected({ reports }),
+      onChange: (reports) => Message.CollectedReports({ reports }),
     },
   },
 }).make({
   init: () => null,
-  update: {
-    SetValues: ($, { values }) => $.emit(ScopeMsg.SetValues({ values })),
-    SetInstruction: ($, { text }) => $.emit(ScopeMsg.SetInstruction({ text })),
-    DeclaredSlices: ($, { slices }) => $.emit(ScopeMsg.DeclaredSlices({ slices })),
-    Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
-  },
+  update: ($, message) => $.emit(message),
   parts: (p) => ({
     region: p.part((box, args: Parameters<typeof asReadingRegion>[0]) =>
       box.pipe(asReadingRegion(args)),
@@ -670,30 +649,24 @@ const PlaygroundScope = Html.component({
 });
 type PlaygroundRegions = Component.Headless.Parts<typeof PlaygroundScope>;
 
-const SampleFocusMsg = UiSchema.TaggedEnum({
-  Collected: { reports: Schema.Array(SampleFocusReport) },
-});
-
 const SampleHostScope = Html.component({
   name: "SampleHost",
   props: SampleHostState,
   model: Schema.Null,
-  message: SampleFocusMsg,
-  events: SampleFocusMsg,
+  message: Message,
+  events: Message,
   shares: {
     key: SampleHostShare,
     schema: SampleHostState,
-    value: ({ props }) => ({ restoreSampleFocus: props.restoreSampleFocus }),
+    value: ({ props }) => props,
     collects: {
       schema: SampleFocusReport,
-      onChange: (reports) => SampleFocusMsg.Collected({ reports }),
+      onChange: (reports) => Message.CollectedSampleFocus({ reports }),
     },
   },
 }).make({
   init: () => null,
-  update: {
-    Collected: ($, { reports }) => $.emit(SampleFocusMsg.Collected({ reports })),
-  },
+  update: ($, message) => $.emit(message),
   parts: () => ({}),
 });
 
@@ -702,8 +675,6 @@ const Model = Schema.Struct({
   defaults: Configuration,
   pending: Configuration,
   editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-  collectedSlices: Schema.Record(Schema.String, Slice),
-  sentSlices: Schema.Record(Schema.String, Slice),
   unsent: Schema.Array(Schema.String),
   drawn: Schema.String,
   keptKey: Schema.String,
@@ -715,7 +686,6 @@ const Model = Schema.Struct({
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   settled: Schema.Boolean,
-  slicesChecked: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -875,12 +845,10 @@ const adding = (names: readonly string[], name: string) =>
 function reconcileSlices(
   model: Model,
   fields: readonly Field[],
-  presets: readonly ParsedPreset[],
-  collectedSlices: Readonly<Record<string, Slice>>,
-  sentSlices: Readonly<Record<string, Slice>>,
-  checkPresets = false,
+  reports: readonly PlaygroundReport[],
 ) {
-  const slices: Record<string, Slice> = { ...collectedSlices, ...sentSlices };
+  const slices: Record<string, Slice> = {};
+  for (const report of reports) Object.assign(slices, report.slices);
   const values = { ...model.values };
   const defaults = { ...model.defaults };
   const pending = { ...model.pending };
@@ -917,27 +885,7 @@ function reconcileSlices(
     editors[name] = editor ?? null;
   }
 
-  const checked = checkPresets || Object.keys(slices).length > 0;
-  if (checked) {
-    for (const preset of presets)
-      for (const name of Object.keys(preset.settings))
-        if (!Object.hasOwn(defaults, name))
-          refused.push(`preset ${preset.label} names no field or slice ${name}`);
-  }
-
-  return {
-    next: {
-      ...model,
-      values,
-      defaults,
-      pending,
-      editors,
-      collectedSlices,
-      sentSlices,
-      slicesChecked: model.slicesChecked || checked,
-    },
-    refused,
-  };
+  return { next: { ...model, values, defaults, pending, editors }, refused };
 }
 
 // ---------- DOM helpers for Mounts ----------
@@ -1406,16 +1354,6 @@ const Show = Mount.makeStream(
                 Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
             }
           }
-          const attributes: Record<string, string> = {};
-          const properties: Record<string, string> = {};
-          for (const field of next.fields) {
-            const text = words(next.values[field.name] ?? null);
-            attributes[`data-playground-${field.name}`] = text;
-            properties[`--playground-${field.name}`] = field.quoted
-              ? JSON.stringify(text)
-              : text;
-          }
-          wear(host, { attributes, properties });
         };
 
         yield* Effect.acquireRelease(
@@ -1546,7 +1484,6 @@ const Details = Mount.make(
       const host = playgroundOf(node);
       type Item = {
         card: HTMLElement;
-        hoverTarget: HTMLElement;
         trigger: HTMLButtonElement;
       };
       let pinned: Item | null = null;
@@ -1571,10 +1508,6 @@ const Details = Mount.make(
       const pin = (item: Item) => {
         if (pinned && pinned !== item) unpin(pinned);
         pinned = item;
-        for (const target of new Set([item.trigger, item.hoverTarget]))
-          target.dispatchEvent(
-            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-          );
         keeps(item.card, "data-lf-pinned", "true");
         keeps(item.trigger, "aria-expanded", true);
         if (!item.card.matches(":popover-open"))
@@ -1592,15 +1525,7 @@ const Details = Mount.make(
           ":scope > .lf-playground-detail-head > .lf-playground-detail-close",
         );
         if (!trigger) return;
-        const hoverTarget = container;
-        const item: Item = { card, hoverTarget, trigger };
-        const scope =
-          container.closest<HTMLElement>("aside") ??
-          container.closest<HTMLElement>("fieldset") ??
-          host;
-        const preview = () => (pinned ? false : { at: scope, surface: card });
-        Reflect.set(hoverTarget, "lfPreview", preview);
-        Reflect.set(trigger, "lfPreview", preview);
+        const item: Item = { card, trigger };
 
         const controller = new AbortController();
         const { signal } = controller;
@@ -1638,8 +1563,6 @@ const Details = Mount.make(
 
         wired.set(card, () => {
           controller.abort();
-          Reflect.deleteProperty(hoverTarget, "lfPreview");
-          Reflect.deleteProperty(trigger, "lfPreview");
           if (card.matches(":popover-open")) card.hidePopover();
           keeps(card, "data-lf-pinned", null);
         });
@@ -1721,6 +1644,7 @@ const drawDetailCard = (
             .children(title)
         : null,
       actionPress(h, "symbol", "lf-playground-detail-close", undefined, {
+        key: `close:${cardId}`,
         action: "close",
       }),
     );
@@ -1742,20 +1666,33 @@ const drawDetailCard = (
   });
 };
 
-const drawDetailTrigger = (h: Html.H<Msg>, cardId: string, title: string) =>
+// The press that pins a control's card open, whose tooltip says the card's words.
+const drawDetailTrigger = (
+  h: Html.H<Msg>,
+  card: SourceElement,
+  cardId: string,
+  title: string,
+) =>
   actionPress(
     h,
     "symbol",
     "lf-playground-detail-trigger",
     title ? `Details: ${title}` : "Details",
-    { action: "details" },
-  )
-    .key(`trigger:${cardId}`)
-    .attrs({
-      "data-lf-disc": "",
-      "aria-controls": cardId,
-      "aria-expanded": "false",
-    });
+    {
+      action: "details",
+      key: `trigger:${cardId}`,
+      // The control it explains reads it too.
+      forParent: true,
+      name: title || "Details",
+      detail: [sourceText(card).replace(/\s+/g, " ").trim()],
+    },
+    (press) =>
+      press.attrs({
+        "data-lf-disc": "",
+        "aria-controls": cardId,
+        "aria-expanded": "false",
+      }),
+  );
 
 function drawPlaygroundNode(
   h: Html.H<Msg>,
@@ -1776,7 +1713,7 @@ function drawPlaygroundNode(
       const cardId = card.attrs.id || `${ctx.playgroundId}-detail-${index}`;
       ctx.detailIds.push(cardId);
       const title = sourceDetailTitle(node);
-      const trigger = drawDetailTrigger(h, cardId, title);
+      const trigger = drawDetailTrigger(h, card, cardId, title);
       const renderedCard = drawDetailCard(h, card, cardId, title);
       const rest = node.children
         .filter((child) => child !== card)
@@ -1842,12 +1779,18 @@ const drawPreset = (
     },
     children: [
       ...(drawSource(h, preset.node.children) as unknown[]),
-      h.button
-        .key("press")
-        .attrs(pressAttributes("word", "lf-playground-preset"))
-        .attr("aria-pressed", pressed ? "true" : "false")
-        .on("click", Message.PressedPreset({ index }))
-        .children(preset.label),
+      actionPress(
+        h,
+        "word",
+        "lf-playground-preset",
+        undefined,
+        { key: `preset:${index}` },
+        (press) =>
+          press
+            .attr("aria-pressed", pressed ? "true" : "false")
+            .on("click", Message.PressedPreset({ index }))
+            .children(preset.label),
+      ),
     ],
   });
 
@@ -1867,24 +1810,16 @@ const wrapPlaygroundScope = <R>(
   h: Html.H<Msg>,
   values: Configuration,
   instruction: string | null,
-  restoreSampleFocus: number,
+  sampleHost: typeof SampleHostState.Type,
   content: (regions: PlaygroundRegions) => View.Content<Msg, R>,
 ) =>
   PlaygroundScope(h, {
-    props: { values, instruction, restoreSampleFocus },
-    onEmit: {
-      SetValues: ({ values: nextValues }) => Message.SetValues({ values: nextValues }),
-      SetInstruction: ({ text: nextText }) =>
-        Message.SetInstruction({ text: nextText }),
-      DeclaredSlices: ({ slices }) => Message.DeclaredSlices({ slices }),
-      Collected: ({ reports }) => Message.CollectedReports({ reports }),
-    },
+    props: { values, instruction },
+    onEmit: (message) => message,
     view: (regions) =>
       SampleHostScope(h, {
-        props: { restoreSampleFocus },
-        onEmit: {
-          Collected: ({ reports }) => Message.CollectedSampleFocus({ reports }),
-        },
+        props: sampleHost,
+        onEmit: (message) => message,
         view: () => content(regions),
       }),
   });
@@ -1908,8 +1843,6 @@ export const Playground = Html.component({
         defaults,
         pending: {},
         editors: {},
-        collectedSlices: {},
-        sentSlices: {},
         unsent: [],
         drawn: "",
         keptKey: "",
@@ -1921,7 +1854,6 @@ export const Playground = Html.component({
         focusedSample: false,
         restoreSampleFocus: 0,
         settled: false,
-        slicesChecked: false,
       },
       parsed.fields,
       props.state,
@@ -2015,31 +1947,9 @@ export const Playground = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    DeclaredSlices: ($, { slices }) => {
-      const parsed = parseFormFromSource($.props);
-      const { next, refused } = reconcileSlices(
-        $.model,
-        parsed.fields,
-        parsed.presets,
-        $.model.collectedSlices,
-        slices,
-        true,
-      );
-      return $.set(next).run(...refused.map((words) => Refuse.make({ words })));
-    },
     CollectedReports: ($, { reports }) => {
-      const parsed = parseFormFromSource($.props);
-      const collectedSlices: Record<string, Slice> = {};
-      for (const report of reports) {
-        if (report.slices) Object.assign(collectedSlices, report.slices);
-      }
-      const { next, refused } = reconcileSlices(
-        $.model,
-        parsed.fields,
-        parsed.presets,
-        collectedSlices,
-        $.model.sentSlices,
-      );
+      const { fields } = parseFormFromSource($.props);
+      const { next, refused } = reconcileSlices($.model, fields, reports);
       return $.set(next).run(...refused.map((words) => Refuse.make({ words })));
     },
     CollectedSampleFocus: ($, { reports }) =>
@@ -2082,11 +1992,11 @@ export const Playground = Html.component({
       if (model.settled) return $;
       const parsed = parseFormFromSource(props);
       const refused: string[] = [];
-      if (!model.slicesChecked)
-        for (const preset of parsed.presets)
-          for (const name of Object.keys(preset.settings))
-            if (!Object.hasOwn(model.defaults, name))
-              refused.push(`preset ${preset.label} names no field or slice ${name}`);
+      // A preset can name a slice reported by the last editor to mount.
+      for (const preset of parsed.presets)
+        for (const name of Object.keys(preset.settings))
+          if (!Object.hasOwn(model.defaults, name))
+            refused.push(`preset ${preset.label} names no field or slice ${name}`);
       if (parsed.output === null && !instructionOf(model))
         refused.push(
           "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
@@ -2134,6 +2044,23 @@ export const Playground = Html.component({
       ? Boolean(choose?.undoable)
       : Boolean(choose?.available && text);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
+    const attributes: Record<string, string> = {};
+    const properties: Record<string, string> = {};
+    for (const field of fields) {
+      const value = words(model.values[field.name] ?? null);
+      attributes[`data-lf-playground-field-${field.name}`] = value;
+      properties[`--lf-playground-field-${field.name}`] = field.quoted
+        ? JSON.stringify(value)
+        : value;
+    }
+    const appearance = { attributes, properties };
+    const sampleHost = { appearance, restoreSampleFocus: model.restoreSampleFocus };
+    const marks = MarkHost(h, {
+      props: {
+        attrs: { ...attributes, "data-lf-playground-chosen": interactive && chosen },
+        style: properties,
+      },
+    });
     const show = Show({
       interactive,
       choosable,
@@ -2149,19 +2076,15 @@ export const Playground = Html.component({
     });
 
     if (!interactive) {
-      return wrapPlaygroundScope(
-        h,
-        model.values,
-        model.instruction,
-        model.restoreSampleFocus,
-        () =>
-          h.div.style({ display: "contents" }).children(
-            h.span.ref(QuotedRef).attr("hidden", "").onMount(show),
-            h.div
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, props.children ?? [])),
-          ),
+      return wrapPlaygroundScope(h, model.values, model.instruction, sampleHost, () =>
+        h.div.style({ display: "contents" }).children(
+          marks,
+          h.span.ref(QuotedRef).attr("hidden", "").onMount(show),
+          h.div
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, props.children ?? [])),
+        ),
       );
     }
 
@@ -2241,22 +2164,40 @@ export const Playground = Html.component({
           .class("lf-playground-actions")
           .pipe(asReadingRegion({ name: "instruction" }))
           .children(
-            actionPress(h, "symbol", "lf-playground-reset", undefined, {
-              action: "reset",
-            }).on("click", Message.Reset()),
-            actionPress(h, "symbol", "lf-playground-reveal", "Show instruction", {
-              action: "more",
-            }).attrs({
-              popovertarget: instructionId,
-              "aria-controls": instructionId,
-              "aria-expanded": "false",
-            }),
-            h.button
-              .attrs(pressAttributes("commit", "lf-playground-submit"))
-              .attr("data-lf-room", submitRoom)
-              .attr("aria-disabled", choosable ? undefined : "true")
-              .on("click", () => (choosable ? Message.Chose() : undefined))
-              .children(h.span.children(submitWords)),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reset",
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Reset()),
+            ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-playground-reveal",
+              "Show instruction",
+              { key: "reveal", action: "more" },
+              (press) =>
+                press.attrs({
+                  popovertarget: instructionId,
+                  "aria-controls": instructionId,
+                  "aria-expanded": "false",
+                }),
+            ),
+            actionPress(
+              h,
+              "commit",
+              "lf-playground-submit",
+              undefined,
+              { key: "lf-playground-submit" },
+              (press) =>
+                press
+                  .attr("data-lf-room", submitRoom)
+                  .attr("aria-disabled", choosable ? undefined : "true")
+                  .on("click", () => (choosable ? Message.Chose() : undefined))
+                  .children(h.span.children(submitWords)),
+            ),
             h.div
               .class("lf-playground-instruction lf-popover")
               .attrs({
@@ -2272,14 +2213,20 @@ export const Playground = Html.component({
                     .class("lf-playground-instruction-title lf-label")
                     .attr("id", `${instructionId}-title`)
                     .children("Instruction to agent"),
-                  actionPress(h, "symbol", undefined, "Copy instruction", {
-                    action: "copy",
-                  }).onMount(
-                    PresentCopy({
-                      value: text,
-                      success: "Instruction copied",
-                      error: "Unable to copy instruction",
-                    }),
+                  actionPress(
+                    h,
+                    "symbol",
+                    undefined,
+                    "Copy instruction",
+                    { key: "copy", action: "copy" },
+                    (press) =>
+                      press.onMount(
+                        PresentCopy({
+                          value: text,
+                          success: "Instruction copied",
+                          error: "Unable to copy instruction",
+                        }),
+                      ),
                   ),
                 ),
                 output !== null
@@ -2412,7 +2359,7 @@ export const Playground = Html.component({
       h,
       model.values,
       model.instruction,
-      model.restoreSampleFocus,
+      sampleHost,
       (regions) =>
         h.div
           .ref(SplitRef)
@@ -2426,9 +2373,7 @@ export const Playground = Html.component({
           )
           .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
           .children(
-            MarkHost(h, {
-              props: { attrs: { "data-lf-playground-chosen": chosen } },
-            }),
+            marks,
             // Empty hidden sibling form scopes owned radios across playgrounds and keeps
             // Enter's implicit submission inside the playground without nesting authored
             // `<form method="dialog">` lenses inside an outer `<form>`.

@@ -46,8 +46,8 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
 import { reveal } from "../dom/widget-elements.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
-import { indentColumns } from "../readings/code-lines.js";
+import { actionPress } from "../lib/controls.js";
+import { indentColumns } from "../lib/syntax-tokens.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -379,12 +379,20 @@ const CopyableText = (
     .children(
       h.div.class("lf-copyable-head").children(
         h.span.children(label),
-        actionPress(h, "symbol", "", `Copy ${label}`, { action: "copy" }).onMount(
-          PresentCopy({
-            value,
-            success: `${capitalized(label)} copied`,
-            error: `${capitalized(label)} not copied · select the text to copy`,
-          }),
+        actionPress(
+          h,
+          "symbol",
+          "",
+          `Copy ${label}`,
+          { key: `copy:${label}`, action: "copy" },
+          (press) =>
+            press.onMount(
+              PresentCopy({
+                value,
+                success: `${capitalized(label)} copied`,
+                error: `${capitalized(label)} not copied · select the text to copy`,
+              }),
+            ),
         ),
       ),
       (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
@@ -412,14 +420,22 @@ const Observations = <T extends Observation>(
   h.dd.children(
     rows.length
       ? h.ul.children(
-          rows.map((row) =>
+          rows.map((row, index) =>
             h.li.children(
               h.code.children(row.at),
               `: ${describe(row)} `,
               located.has(row)
-                ? actionPress(h, "symbol", "", "Show on page", { action: "show" }).on(
-                    "click",
-                    PageInspectionMessage.PressedShow({ observation: row }),
+                ? actionPress(
+                    h,
+                    "symbol",
+                    "",
+                    "Show on page",
+                    { key: `show:${label}:${index}`, action: "show" },
+                    (press) =>
+                      press.on(
+                        "click",
+                        PageInspectionMessage.PressedShow({ observation: row }),
+                      ),
                   )
                 : null,
             ),
@@ -511,9 +527,14 @@ const SourceSections = (
     h.h2.class("lf-label").children("Authored CSS"),
     failure ? h.p.attr("role", "status").children(failure) : null,
     failure && retries
-      ? actionPress(h, "symbol", "", "Retry source inspection", {
-          action: "retry",
-        }).on("click", PageInspectionMessage.PressedRetry())
+      ? actionPress(
+          h,
+          "symbol",
+          "",
+          "Retry source inspection",
+          { key: "retry", action: "retry" },
+          (press) => press.on("click", PageInspectionMessage.PressedRetry()),
+        )
       : null,
     // What the counts cover stands over them, and the page's sources under them
     // where it has any; its counts already say where it has none.
@@ -720,28 +741,33 @@ export const PageInspectionNoDeps = Html.component({
           h.div.class("lf-dialog-head").children(
             h.strong.class("lf-dialog-title").children("About this page"),
             // It copies the report the dialog draws, which stands once the source is read.
-            h.button
-              .attrs(pressAttributes("word"))
-              .prop("disabled", loading)
-              .onMount(
-                WatchCopy({
-                  from: REPORT,
-                  success: COPIED,
-                  error: NOT_COPIED,
-                }).pipe(
-                  Mount.map((outcome) =>
-                    outcome === "copied"
-                      ? PageInspectionMessage.CopiedReport()
-                      : PageInspectionMessage.FailedCopyingReport(),
+            actionPress(h, "word", "", undefined, { key: "copy-all" }, (press) =>
+              press
+                .prop("disabled", loading)
+                .onMount(
+                  WatchCopy({
+                    from: REPORT,
+                    success: COPIED,
+                    error: NOT_COPIED,
+                  }).pipe(
+                    Mount.map((outcome) =>
+                      outcome === "copied"
+                        ? PageInspectionMessage.CopiedReport()
+                        : PageInspectionMessage.FailedCopyingReport(),
+                    ),
                   ),
-                ),
-              )
-              .children("Copy diagnostics"),
-            actionPress(h, "symbol", "", "Close About this page", {
-              action: "close",
-            })
-              .ref(CloseRef)
-              .on("click", PageInspectionMessage.Dismissed()),
+                )
+                .children("Copy diagnostics"),
+            ),
+            actionPress(
+              h,
+              "symbol",
+              "",
+              "Close About this page",
+              { key: "close", action: "close" },
+              (press) =>
+                press.ref(CloseRef).on("click", PageInspectionMessage.Dismissed()),
+            ),
           ),
           // The page's status line is behind this modal, so a copy's outcome stands
           // beside its press; Leaf's copy control still owns the clipboard and announcement.
@@ -750,10 +776,11 @@ export const PageInspectionNoDeps = Html.component({
                 h.span.children(model.copied === "success" ? COPIED : NOT_COPIED),
                 " ",
                 model.copied === "error"
-                  ? h.button
-                      .attrs(pressAttributes("word"))
-                      .on("click", PageInspectionMessage.PressedSelectReport())
-                      .children("Select report text")
+                  ? actionPress(h, "word", "", undefined, { key: "select" }, (press) =>
+                      press
+                        .on("click", PageInspectionMessage.PressedSelectReport())
+                        .children("Select report text"),
+                    )
                   : null,
               )
             : null,

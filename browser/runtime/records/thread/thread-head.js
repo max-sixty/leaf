@@ -2,7 +2,7 @@
    panel place these controls on their own head lines, from the thread actually shown. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { DeclareKeys,                   } from "../../dom/keyboard/scopes.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { PRESS } from "../../lib/keys.js";
 import { newsNoticeView,                 } from "./held-news.js";
@@ -66,39 +66,53 @@ export const DrawnThreadHead = Schema.Struct({
 });
 
 
-export const headNewsView =    (h           , news            ) =>
-  newsNoticeView(h, { news, primary: false, reflows: false }).key("news");
+export const headNewsView =    (h           , news            , key = "news") =>
+  newsNoticeView(h, { news, primary: false, reflows: false, key });
 
 export const settlementView =    (
   h           ,
   { reopen, label, press }                 ,
+  key = "settlement",
 ) =>
-  actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
-    action: reopen ? "reopen" : "resolve",
-  })
-    .key("settlement")
-    .attr("data-lf-carry", "settlement")
-    .attr("data-lf-disc", "")
-    .attr("data-lf-tone", reopen ? "positive" : "ink")
-    .on("click", () => {
-      press();
-      return undefined;
-    })
-    .onMount(
-      DeclareKeys({
-        declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
-      }),
-    );
+  actionPress(
+    h,
+    "symbol",
+    reopen ? "lf-reopen" : "lf-resolve",
+    label,
+    {
+      action: reopen ? "reopen" : "resolve",
+      key,
+    },
+    (button) =>
+      button
+        .attr("data-lf-carry", "settlement")
+        .attr("data-lf-disc", "")
+        .attr("data-lf-tone", reopen ? "positive" : "ink")
+        .on("click", () => {
+          press();
+          return undefined;
+        })
+        .onMount(
+          DeclareKeys({
+            declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
+          }),
+        ),
+  );
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
 // unoffered once no reply is left unread, so reading moves nothing beside it.
-export const nextUnreadView =    (h           , left                , press   ) =>
+export const nextUnreadView =    (
+  h           ,
+  left                ,
+  pressed   ,
+  key = "unread",
+) =>
   left === null
     ? null
-    : h.button
-        .key("unread")
-        .attrs(pressAttributes("inline", "lf-next-unread"))
-        .attr("disabled", left ? undefined : "")
-        .attr("data-lf-unoffered", left ? undefined : "")
-        .on("click", press)
-        .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
+    : actionPress(h, "inline", "lf-next-unread", undefined, { key }, (press) =>
+        press
+          .attr("disabled", left ? undefined : "")
+          .attr("data-lf-unoffered", left ? undefined : "")
+          .on("click", pressed)
+          .children(iconSvg(h, "down", "lf-action-icon"), "Next unread"),
+      );

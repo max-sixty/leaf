@@ -89,14 +89,15 @@ import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.j
 import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { Said, agePreview, clockTime, namesMoment } from "../../state/presence.js";
+import { clockWords } from "../../state/clock-words.js";
+import { Said, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
 import {
@@ -124,7 +125,6 @@ import {
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
 import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-card.js";
 import type { MessageCommands, MessageReading } from "./messages.js";
-import type { Preview } from "../../base/preview-declaration.js";
 
 // A summary's words, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
@@ -341,7 +341,7 @@ export const transcriptRowKey = (row: TranscriptRow) =>
 // ---------------------------------------------------------------------------
 
 // When a message or a step's face was said, at `ts` (state/presence.js, `Said`): its
-// day, then its time, which previews its clock time (`agePreview`). Each reads the words
+// day, then its time, whose tooltip is its clock time (state/clock-words.js). Each reads the words
 // of its own moment, so a tick redraws the time of each message whose words it changes,
 // and nothing else of its thread.
 const SaidTime = Html.component({
@@ -357,10 +357,10 @@ const SaidTime = Html.component({
   update: {},
   view: (h) => {
     const { day, time } = h.reads.said;
-    return h.time
-      .attr("datetime", h.props.ts)
-      .prop("lfPreview", agePreview)
-      .children(day ? [h.span.children(day), " "] : [], h.span.children(time));
+    return clockWords(h, {
+      datetime: h.props.ts,
+      words: [...(day ? [h.span.children(day), " "] : []), h.span.children(time)],
+    });
   },
 });
 
@@ -721,15 +721,20 @@ function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
   const { word, todo } = leaves;
   if (!todo)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
-  return h.button
-    .key("leaves")
-    .attrs(pressAttributes("inline", "lf-msg-leaves"))
-    .attr("data-lf-hint", "")
-    .attr("data-lf-link", "")
-    .attr("aria-label", `${word.text}, ${opens}`)
-    .prop("lfPreview", () => ({ name: opens }))
-    .on("click", ThreadMessageMessage.ClickedTodo({ todo }))
-    .children(voicedNodes(h, word));
+  return actionPress(
+    h,
+    "inline",
+    "lf-msg-leaves",
+    undefined,
+    { key: "leaves", name: opens },
+    (press) =>
+      press
+        .attr("data-lf-hint", "")
+        .attr("data-lf-link", "")
+        .attr("aria-label", `${word.text}, ${opens}`)
+        .on("click", ThreadMessageMessage.ClickedTodo({ todo }))
+        .children(voicedNodes(h, word)),
+  );
 }
 
 function controlsView(
@@ -738,6 +743,7 @@ function controlsView(
   editing: boolean,
   palette: string,
 ) {
+  const { markdown } = message;
   if (editing)
     return h.span
       .key("editing")
@@ -753,13 +759,21 @@ function controlsView(
     .class("lf-msg-controls")
     .children(
       message.editable
-        ? actionPress(h, "symbol", "lf-msg-control lf-msg-edit", "Edit message", {
-            action: "edit",
-          })
-            .key("edit")
-            .ref(EditButtonRef)
-            .attr("tabindex", "-1")
-            .on("click", ThreadMessageMessage.RequestedEdit({ walked: false }))
+        ? actionPress(
+            h,
+            "symbol",
+            "lf-msg-control lf-msg-edit",
+            "Edit message",
+            {
+              action: "edit",
+              key: "edit",
+            },
+            (press) =>
+              press
+                .ref(EditButtonRef)
+                .attr("tabindex", "-1")
+                .on("click", ThreadMessageMessage.RequestedEdit({ walked: false })),
+          )
         : null,
       message.reactions ? reactionTrigger(h, palette) : null,
       message.linkable
@@ -770,32 +784,38 @@ function controlsView(
             "Copy link to message",
             {
               action: "copy-link",
+              key: "link",
             },
+            (press) =>
+              press.attr("tabindex", "-1").onMount(
+                PresentCopy({
+                  action: "copy-link",
+                  success: "Link copied",
+                  error: "Unable to copy link",
+                  beforeCopy: () => messageLink(message.id),
+                }),
+              ),
           )
-            .key("link")
-            .attr("tabindex", "-1")
-            .onMount(
-              PresentCopy({
-                action: "copy-link",
-                success: "Link copied",
-                error: "Unable to copy link",
-                beforeCopy: () => messageLink(message.id),
-              }),
-            )
         : null,
-      message.markdown
-        ? actionPress(h, "symbol", "lf-msg-control lf-msg-copy", "Copy as Markdown", {
-            action: "copy",
-          })
-            .key("copy")
-            .attr("tabindex", "-1")
-            .onMount(
-              PresentCopy({
-                value: message.markdown,
-                success: "Message copied as Markdown",
-                error: "Message not copied · select its words to copy",
-              }),
-            )
+      markdown
+        ? actionPress(
+            h,
+            "symbol",
+            "lf-msg-control lf-msg-copy",
+            "Copy as Markdown",
+            {
+              action: "copy",
+              key: "copy",
+            },
+            (press) =>
+              press.attr("tabindex", "-1").onMount(
+                PresentCopy({
+                  value: markdown,
+                  success: "Message copied as Markdown",
+                  error: "Message not copied · select its words to copy",
+                }),
+              ),
+          )
         : null,
     );
 }
@@ -807,7 +827,7 @@ function wordsView(h: MessageH, message: MessageReading) {
       h.div
         .key("deleted")
         .class("lf-msg-text lf-msg-deleted")
-        .prop("lfPreview", () => (edited ? { name: editedWords(edited) } : null))
+        .attr("title", edited ? editedWords(edited) : undefined)
         .children(voicedNodes(h, DELETED)),
     ];
   if (body.kind === "reaction")
@@ -829,31 +849,6 @@ function wordsView(h: MessageH, message: MessageReading) {
       : null,
   ];
 }
-
-// A message the keyboard stands on previews when it was said, as its time does to a
-// pointer or a finger (`agePreview`), beside that time in its head. Its words preview
-// nothing to a pointer or a finger, since they are what the user reads.
-const messagePreview = (timestamp: string | null) =>
-  function (this: Element, route: string): Preview | null {
-    const at = route === "focus" ? clockTime(timestamp) : "";
-    return at
-      ? {
-          name: at,
-          at: this.querySelector(":scope > .lf-msg-head > .lf-msg-meta > time"),
-        }
-      : null;
-  };
-// What the message said before its last rewrite, about the message it marks.
-const editedPreview = (edited: NonNullable<MessageReading["edited"]>) =>
-  function (this: Element): Preview {
-    return { name: editedWords(edited), about: this.closest(".lf-msg") };
-  };
-const keptEditPreview = function (this: Element): Preview {
-  return {
-    name: "The edit is kept; open it to save or discard",
-    about: this.closest(".lf-msg"),
-  };
-};
 
 const editSelectKey = (
   _model: { surface: string; entering: { walked: boolean } | null },
@@ -956,9 +951,7 @@ export const ThreadMessage = Html.component({
           ? h.span
               .key("receipt")
               .class("lf-msg-sending")
-              .prop("lfPreview", () =>
-                message.workflowTitle ? { name: message.workflowTitle } : null,
-              )
+              .attr("title", message.workflowTitle || undefined)
               .children(voicedNodes(h, message.workflowWord))
           : null,
         leavesView(h, message),
@@ -975,14 +968,14 @@ export const ThreadMessage = Html.component({
           ? h.span
               .key("edited")
               .class("lf-edited")
-              .prop("lfPreview", editedPreview(message.edited))
+              .attr("title", editedWords(message.edited))
               .children("edited")
           : null,
         kept
           ? h.span
               .key("kept")
               .class("lf-msg-kept")
-              .prop("lfPreview", keptEditPreview)
+              .attr("title", "The edit is kept; open it to save or discard")
               .children("unsaved edit")
           : null,
       ]),
@@ -994,9 +987,7 @@ export const ThreadMessage = Html.component({
         h.b.children(message.by),
         meta,
         " ",
-        news
-          ? newsNoticeView(h, { news, primary: true, reflows: false }).key("news")
-          : null,
+        news ? newsNoticeView(h, { news, primary: true, reflows: false }) : null,
         h.span
           .class("lf-msg-control-room")
           .children(controlsView(h, message, editing, palette)),
@@ -1041,9 +1032,9 @@ export const ThreadMessage = Html.component({
                 ? [
                     DrawingScope(h, {
                       key: "authored",
-                      view: () =>
-                        h.div
-                          .class("lf-msg-text")
+                      view: (drawing) =>
+                        drawing
+                          .body(h.div.class("lf-msg-text"))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                   ]
@@ -1075,7 +1066,6 @@ export const ThreadMessage = Html.component({
       .attr("id", place.id ?? undefined)
       .attr("style", place.foot ? `--lf-fold-foot: ${place.foot}` : undefined)
       .attr("hidden", folded ? "until-found" : undefined)
-      .prop("lfPreview", messagePreview(message.timestamp))
       .onMount(
         MessageNode({
           id: message.id,
@@ -1234,30 +1224,32 @@ function summaryView(
         : checkpoint
       ).children(
         h.div.class("lf-summary-header").children(
-          h.button
-            .ref(ToggleRef.at(row.id))
-            .attrs(
-              pressAttributes(
-                "inline",
-                "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
-              ),
-            )
-            .attr("data-lf-hint", "")
-            .attr("data-lf-summary-toggle", row.id)
-            .attr("aria-expanded", `${expanded}`)
-            .attr("aria-controls", covered.join(" "))
-            .on(
-              "click",
-              ThreadMessagesMessage.ClickedFoldToggle({
-                id: row.id,
-                open: !expanded,
-              }),
-            )
-            .children(
-              h.span
-                .attr("data-lf-room", row.subject)
-                .children(h.span.children(row.subject)),
-            ),
+          actionPress(
+            h,
+            "inline",
+            "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
+            undefined,
+            { key: `summary:${row.id}` },
+            (press) =>
+              press
+                .ref(ToggleRef.at(row.id))
+                .attr("data-lf-hint", "")
+                .attr("data-lf-summary-toggle", row.id)
+                .attr("aria-expanded", `${expanded}`)
+                .attr("aria-controls", covered.join(" "))
+                .on(
+                  "click",
+                  ThreadMessagesMessage.ClickedFoldToggle({
+                    id: row.id,
+                    open: !expanded,
+                  }),
+                )
+                .children(
+                  h.span
+                    .attr("data-lf-room", row.subject)
+                    .children(h.span.children(row.subject)),
+                ),
+          ),
         ),
         html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
       ),
@@ -1361,11 +1353,18 @@ export const ThreadMessages = Html.component({
             .key("awaited")
             .class("lf-awaited")
             .children(
-              h.button
-                .attrs(pressAttributes("inline", "lf-new-reply"))
-                .attr("data-lf-news", "")
-                .on("click", ThreadMessagesMessage.ClickedNewReply())
-                .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+              actionPress(
+                h,
+                "inline",
+                "lf-new-reply",
+                undefined,
+                { key: "new-reply" },
+                (press) =>
+                  press
+                    .attr("data-lf-news", "")
+                    .on("click", ThreadMessagesMessage.ClickedNewReply())
+                    .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+              ),
             )
         : null,
     );

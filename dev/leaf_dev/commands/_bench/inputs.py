@@ -520,21 +520,6 @@ def hover_step(tab: Tab) -> None:
     tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
 
 
-def focus_entry(tab: Tab) -> Goals:
-    """Focus section 1's margin entry, whose preview lists the threads it holds, with
-    no preview standing, so `K` draws it afresh."""
-    tab.page.locator(ENTRY).first.focus()
-    if tab.page.evaluate("() => !!document.querySelector('#lf-preview:popover-open')"):
-        tab.page.keyboard.press("Escape")
-    tab.quiet(600)
-    return {}
-
-
-def preview_key(tab: Tab) -> None:
-    """Read the focused entry's preview (annotations/preview.js, `preview.show`)."""
-    tab.page.keyboard.press("Shift+K")
-
-
 def focus_tree_row(tab: Tab) -> Goals:
     """Focus the first row of the middle file tree, which the arrow keys walk from."""
     trees = tab.page.locator("lf-file-tree")
@@ -1501,7 +1486,6 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),
-    "preview": Input(preview_key, 8, focus_entry, after=100, needs=ENTRY),
 }
 
 

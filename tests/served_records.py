@@ -272,8 +272,9 @@ def build() -> dict:
                 BOTH_SIDES,
                 presence=HELD,
             ),
-            # Two to-dos the agent holds on a page it is working on: a start running
-            # on one went quiet past the working grace, and the other's is current.
+            # Two to-dos on a page the agent is working on: a start another session
+            # left on one went quiet past the working grace, and the agent's own on
+            # the other is current.
             "quiet start": served_reading(
                 OBLIGATION_PAGE,
                 (
@@ -293,15 +294,15 @@ def build() -> dict:
                             "kind": "start",
                             "author": "agent",
                             "agent": "Agent",
-                            "session": "served-records",
+                            "session": session,
                             "turn": "turn-1",
                             "item": item,
                             "text": text,
                             "ts": ts,
                         }
-                        for item, text, ts in (
-                            ("e1", "Redrawing the chart", QUIET),
-                            ("e2", "Comparing the palette", NOW),
+                        for item, text, ts, session in (
+                            ("e1", "Redrawing the chart", QUIET, "another-session"),
+                            ("e2", "Comparing the palette", NOW, "served-records"),
                         )
                     ),
                 ),

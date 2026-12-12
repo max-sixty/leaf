@@ -537,7 +537,6 @@ draw-wait	browser/runtime/features/anchor-travel.ts	scrollToRange	1
 draw-wait	browser/runtime/features/inline-contributions.ts	createInlineContributions	1
 draw-wait	browser/runtime/features/version.ts	comparisonLoad	1
 draw-wait	browser/runtime/features/version.ts	createVersionController	1
-draw-wait	browser/runtime/host/pending-tasks.ts	hearTasks	1
 draw-wait	browser/runtime/host/presentation-claims.ts	presentationClaims	1
 draw-wait	browser/runtime/host/since-seen.ts	sinceSeenLayer	1
 draw-wait	browser/runtime/host/state-application.ts	buildStateApplication	2

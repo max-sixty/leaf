@@ -15,7 +15,6 @@ import {
 import "./boot.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { drawSource, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
@@ -157,7 +156,6 @@ test("a custom element's drawing begun as it first connects, nested in widgets w
   try {
     assert.equal(drawings.length, 1);
     assert.equal(applicationPresented(), false);
-    assert.equal(renderingState().preparationsSettled, false);
     // The loading view's drawing gives way to the one the widget places.
     await settled();
     assert.equal(host.querySelectorAll("x-slow").length, 1);
@@ -384,26 +382,20 @@ test("a custom element's drawing that fails after a newer one began leaves the n
 
 test("a custom element that leaves the page gives its drawing up, and one it begins on its return holds the page again", async () => {
   drawings.length = 0;
-  /** @type {string[]} */
-  const phases = [];
-  const stop = observePreparations((phase) => phases.push(phase));
   const { host, close } = mount(`<x-slow id="leaves"></x-slow>`);
   try {
     await settled();
     const element = /** @type {Element} */ (host.querySelector("x-slow"));
     const parent = /** @type {Element} */ (element.parentElement);
-    // Landing in the turn the element leaves gives nothing to the page.
-    drawings[0]?.resolve();
+    assert.equal(applicationPresented(), false);
     element.remove();
-    await settled();
-    assert.deepEqual(phases, ["begin", "cancel"]);
+    await whenApplicationPresented();
     parent.append(element);
     assert.equal(applicationPresented(), false);
     drawings[1]?.resolve();
     await whenApplicationPresented();
-    assert.deepEqual(phases, ["begin", "cancel", "begin", "settle"]);
   } finally {
-    stop();
+    drawings[0]?.resolve();
     close();
   }
 });

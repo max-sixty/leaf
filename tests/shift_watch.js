@@ -96,8 +96,8 @@
 // first frame that reads the loop settled (`lfInputRenderingOpen`). Playwright's
 // clicks, keys, viewport resizes, and Back and Forward are trusted gestures; a
 // script's `click()`, a value set by script and server news are not. A widget
-// preparation it began (`observePreparations`) works on in a promise the loop
-// cannot see; the gesture owns that preparation's landing, as a rendering from the
+// preparation it began (`observePreparations`, or drawing an element announces with
+// `pending-task`) works on in a promise the loop cannot see; the gesture owns that preparation's landing, as a rendering from the
 // task that settles it until the loop settles again, and nothing while it waits. It
 // began one when its declaration carries that input's exact callback source, and when
 // the runtime declares one in any IntersectionObserver delivery while the input's
@@ -2279,6 +2279,26 @@
   // settle. A test that moves the page itself, and expects the move reported, waits
   // until this reads false.
   window.lfInputRenderingOpen = () => open !== null || landing.size > 0;
+  // Drawing an element announces with `pending-task` (lib/pending-task.js) is a
+  // preparation too, begun in the stack that announces it and landing as its promise
+  // settles, or given up where its element has left the page by then. The watch hears
+  // the announcement itself, in the capture phase, before any of the page's listeners.
+  listen(
+    window,
+    "pending-task",
+    (event) => {
+      const task = Object.freeze({});
+      const element = event.composedPath()[0];
+      prepared("begin", task);
+      const end = () =>
+        prepared(
+          element instanceof Node && element.isConnected ? "settle" : "cancel",
+          task,
+        );
+      Promise.resolve(event.complete).then(end, end);
+    },
+    { capture: true },
+  );
   // The runtime publishes its observer on its entry script after this script runs.
   Object.defineProperty(HTMLScriptElement.prototype, "lfObserveWidgetPreparations", {
     configurable: true,

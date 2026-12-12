@@ -531,7 +531,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
   }
 });
 
-test("a pending task dispatched twice holds the page once, runs once and leaks no rendering hold", async () => {
+test("a pending task dispatched twice holds the page once and runs once", async () => {
   const unseated = document.createElement("div");
   document.body.append(unseated);
   // A thenable that starts its work each time it is asked, as a lazy one does.
@@ -550,10 +550,9 @@ test("a pending task dispatched twice holds the page once, runs once and leaks n
     const event = new PendingTaskEvent(lazy);
     unseated.dispatchEvent(event);
     unseated.dispatchEvent(event);
-    assert.equal(renderingState().preparationsSettled, false);
+    assert.equal(applicationPresented(), false);
     resolve();
     await whenApplicationPresented();
-    assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readApplicationPresentation().pending, []);
     assert.equal(runs, 1);
   } finally {

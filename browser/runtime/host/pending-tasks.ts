@@ -5,8 +5,8 @@
    event at the document and reads what it needs off the element's place in the page. A
    widget's own work doesn't need it: its view holds the page with a `Busy`.
 
-   Each task holds a region of its own and the page's rendering until it settles or its
-   element leaves the document, whichever comes first. The region is named under the
+   Each task holds a region of its own until it settles or its element leaves the
+   document, whichever comes first. The region is named under the
    widget the element stands in, where that widget has an id, so a wait on the widget's
    drawing includes it. It also holds the data version (host/data.ts) while any element
    around it declares inputs, since what it draws may come from them. Neither asks which
@@ -20,7 +20,6 @@
    neither does one an element that is no custom element announced, whose children are
    its drawer's. The agent hears of each failure of an element still in the page. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { failureBox, failureMessage, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
@@ -62,7 +61,6 @@ const hearTasks = () => {
     // A region stands unfinished from its start, and this one never presents: it goes
     // with the task.
     const region = attachApplicationPresentation(name);
-    const rendered = holdRendering();
     const data = path.some((around) => declarationFor(around)?.inputs)
       ? joinDataDelivery()
       : null;
@@ -72,11 +70,9 @@ const hearTasks = () => {
       if (!standing) return false;
       standing = false;
       stopWatch();
-      const landed = element.isConnected;
-      rendered(landed ? "settle" : "cancel");
       data?.leave();
       region.disconnect();
-      return landed;
+      return element.isConnected;
     };
     const stopWatch = watchOwner(element, { disconnect: end });
     complete.then(end, (reason: unknown) => {

@@ -11,6 +11,7 @@ from render_harness import (
     INLINE_PAGE,
     back_gesture,
     command_reference_rows,
+    consume_browser_errors,
     issue,
     leaf_page,
     open_page,
@@ -429,7 +430,7 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).not_to_be_focused()
     # A close request names no key: it may come from Escape or the back gesture.
-    assert commands(page) == [["navigation.back", None]]
+    assert commands(page) == [["navigation.page", None]]
 
 
 @ENGINES
@@ -613,3 +614,145 @@ def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener_on_body(
     expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
     assert commands(page) == [["thread.next", "t"]]
     assert page.evaluate("() => window.bodyHeard") == []
+
+
+ESCAPE_PAGE = leaf_page(
+    "Escape's order",
+    """<h1 id="top">Escape's order</h1>
+<p id="p">A paragraph to select, with <strong>a few words</strong> in it.</p>
+<p><button id="control" type="button">A control of the page's</button>
+<input id="find" type="search" aria-label="Find on this page"></p>""",
+)
+
+# What stands, from the outside in, and where the user is.
+STANDING = """() => ({
+  panel: document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null,
+  draw: document.documentElement.hasAttribute('data-lf-draw-mode'),
+  selected: !getSelection().isCollapsed,
+  on: document.activeElement === document.body
+    ? 'page' : document.activeElement?.id || document.activeElement?.className,
+  words: document.getElementById('find').value,
+})"""
+
+
+def escape_page(request, serve, engine):
+    page = open_page(request.getfixturevalue(engine), serve(ESCAPE_PAGE))
+    ran(page)
+    return page
+
+
+def threads_open(page):
+    """Open Threads through its door, as `g T` does, and wait for it to stand."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+t")
+    panel_settled(page, view="threads")
+
+
+def escape(page, was):
+    """Press Escape and return what stands once it has changed from `was`."""
+    page.keyboard.press("Escape")
+    page.wait_for_function(
+        f"(was) => JSON.stringify(({STANDING})()) !== JSON.stringify(was)", arg=was
+    )
+    return page.evaluate(STANDING)
+
+
+@ENGINES
+def test_escape_closes_the_panel_before_letting_go_of_a_page_control(
+    request, serve, engine
+):
+    """A page control held with the panel open: Escape puts the panel's view away and
+    leaves the user on the control, and the next Escape lets go of it."""
+    page = escape_page(request, serve, engine)
+    threads_open(page)
+    page.locator("#control").focus()
+    was = page.evaluate(STANDING)
+    assert (was["panel"], was["on"]) == ("threads", "control")
+    was = escape(page, was)
+    assert (was["panel"], was["on"]) == (None, "control")
+    was = escape(page, was)
+    assert (was["panel"], was["on"]) == (None, "page")
+    assert [command for command, _ in commands(page)] == [
+        "navigation.go-to.open",
+        "navigation.panel.threads",
+        "panel.view.close",
+        "navigation.release",
+    ]
+
+
+@ENGINES
+def test_escape_in_a_page_search_box_takes_one_step_a_press(request, serve, engine):
+    """A page search box holding words: the first Escape is the browser's, which clears
+    the box and leaves the user in it, and the next lets go of the box."""
+    page = escape_page(request, serve, engine)
+    box = page.locator("#find")
+    box.focus()
+    page.keyboard.type("words")
+    was = page.evaluate(STANDING)
+    assert (was["on"], was["words"]) == ("find", "words")
+    was = escape(page, was)
+    assert (was["on"], was["words"]) == ("find", "")
+    # The browser cleared the box on the user's Escape, which the words watch reads as
+    # words gone under a key that typed.
+    consume_browser_errors(page, "typed words left the screen")
+    was = escape(page, was)
+    assert (was["on"], was["words"]) == ("page", "")
+    assert commands(page) == [["navigation.release", None]]
+
+
+@ENGINES
+def test_escape_clears_a_selection_before_the_panel_beside_it(request, serve, engine):
+    """A selection standing with the panel open, the user on the page: Escape takes the
+    selection off first, as the nearer of the two, then puts the panel's view away."""
+    page = escape_page(request, serve, engine)
+    threads_open(page)
+    # Words selected on the page as a keyboard user's caret selects them, with the user
+    # on the page and Threads still open, which a press on the page would put away.
+    page.evaluate(
+        """() => {
+          document.activeElement?.blur();
+          getSelection().selectAllChildren(document.getElementById('p'));
+        }"""
+    )
+    was = page.evaluate(STANDING)
+    assert (was["panel"], was["selected"]) == ("threads", True)
+    was = escape(page, was)
+    assert (was["panel"], was["selected"]) == ("threads", False)
+    was = escape(page, was)
+    assert (was["panel"], was["selected"]) == (None, False)
+
+
+@ENGINES
+def test_escape_closes_the_panel_before_draw_mode(request, serve, engine):
+    """Draw mode with the panel open: Escape puts the panel's view away first, then
+    leaves Draw mode."""
+    page = escape_page(request, serve, engine)
+    page.keyboard.press("w")
+    page.wait_for_function(
+        "() => document.documentElement.hasAttribute('data-lf-draw-mode')"
+    )
+    page.locator(".lf-fp-leaf").click()
+    panel_settled(page, view="menu")
+    was = page.evaluate(STANDING)
+    assert was["draw"] and was["panel"] == "menu"
+    was = escape(page, was)
+    assert was["draw"] and was["panel"] is None
+    was = escape(page, was)
+    assert not was["draw"] and was["panel"] is None
+
+
+@ENGINES
+def test_a_page_popup_closes_before_leaf_lets_go_of_its_control(request, serve, engine):
+    """A popup of the page's on a control, which hears Escape on the window and keeps
+    focus on the control: the first Escape closes the popup alone, and the next lets go
+    of the control."""
+    page = escape_page(request, serve, engine)
+    page.locator("#control").focus()
+    page.evaluate(POPUP)
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => window.popup === false")
+    assert page.evaluate(STANDING)["on"] == "control"
+    assert commands(page) == []
+    was = escape(page, page.evaluate(STANDING))
+    assert was["on"] == "page"
+    assert commands(page) == [["navigation.release", None]]

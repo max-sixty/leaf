@@ -52,11 +52,10 @@ resolves the thread (`obligations`).
 A start lasts until its item ends (`task_status`), changes state (`task_status`), or a
 `status` declaration puts down every active start (`item_starts`). For an update, the
 reply or `task_status` `done` that answers it ends the start (`workflows.handed_over`). A
-start is a lease on the item, held by the turn that wrote it:
-the item reads `running` while that turn runs, and once the turn ends with the item still
-in hand, `stalled` (`activity`). Work that outlives the turn is whatever else holds the
-lease, another session's start or the claimant's background work (`standing`). A later
-start on the same item replaces it, which is how the next turn takes the item up again.
+start is the agent's word that it has the item in hand: the item reads `running` until
+then, across turns, or until the session's generation that wrote it ends
+(`activity.start_holds`). A later start on the same item replaces it, renewing its line
+and age.
 
 Any agent session can change the status of any open to-do, whoever opened or last started
 it: a start shows who is at work, and gives no right over the to-do's lifecycle. The

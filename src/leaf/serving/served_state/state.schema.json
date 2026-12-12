@@ -148,10 +148,9 @@
               "type": "object",
               "properties": {
                 "state": { "enum": ["busy", "waiting", "idle"] },
-                "since": { "type": "string" },
-                "command": { "type": ["boolean", "null"] }
+                "since": { "type": "string" }
               },
-              "required": ["state", "since", "command"],
+              "required": ["state", "since"],
               "additionalProperties": false
             },
             { "type": "null" }
@@ -189,8 +188,8 @@
           "description": "When that turn opened or was last renewed, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
-        "working_since": {
-          "description": "When the claimant's session's current run of work began (`sessions.SESSION`), or null while it has none or where nothing claims the page.",
+        "session_began": {
+          "description": "When the claimant's session's current generation began (`sessions.SESSION`), from which on a start of its holds, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
         "turn_takes_input": {
@@ -292,7 +291,7 @@
         "turn",
         "turn_closed",
         "turn_opened",
-        "working_since",
+        "session_began",
         "turn_takes_input",
         "input_wakes",
         "session_cwd",
@@ -547,7 +546,7 @@
           ]
         },
         "started_by": {
-          "description": "The starts that take the update in hand, from which the hooks read whether one holds it now (`activity.in_hand`).",
+          "description": "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now (`activity.in_hand`) and what the agent has marked running (`activity.marked_running`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -556,9 +555,10 @@
               "session": { "type": ["string", "null"] },
               "turn": { "type": ["string", "null"] },
               "seq": { "type": "integer" },
-              "ts": { "type": "string" }
+              "ts": { "type": "string" },
+              "text": { "type": "string" }
             },
-            "required": ["item", "session", "turn", "seq", "ts"],
+            "required": ["item", "session", "turn", "seq", "ts", "text"],
             "additionalProperties": false
           }
         },

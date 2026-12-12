@@ -61,6 +61,8 @@ def _plan(
     activity: dict | None = None,
     owed: list[dict] | None = None,
     due_todos: list[dict] | None = None,
+    running: list[dict] | None = None,
+    unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
     watched: bool = False,
     listening: bool = False,
@@ -81,7 +83,8 @@ def _plan(
         batch=None,
         owed=owed or [],
         due_todos=due_todos or [],
-        acknowledged=[],
+        running=running or [],
+        unchecked=unchecked or [],
         watched=watched,
         preview=False,
         unwritable=None,
@@ -561,6 +564,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     """Unified catalogue of code-injected agent context, registry clause sizes,
     and real delivery envelope budgets in one reviewable diff."""
     monkeypatch.setattr(hook_transport, "datetime", _FixedDatetime)
+    monkeypatch.setattr(wake_model, "datetime", _FixedDatetime)
     page = claimed.resolve()
     registry = shipped_core_registry()
 
@@ -705,17 +709,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "status_reminder_without_line": hook_transport.status_reminders(
             [plan_without_line]
         )[0],
-        "restart_lapsed": hook_transport.restart(
-            [
-                {
-                    "started_by": [
-                        {"item": "u1", "session": "s1", "turn": "turn-1"},
-                        {"item": "u2", "session": "s1", "turn": "turn-1"},
-                    ]
-                }
-            ],
-            {"claim_session": "s1", "turn": "turn-2"},
-        ),
     }
 
     # 4. Stop / prompt remedies across harnesses.
@@ -742,11 +735,26 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         due_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
+    forty_minutes_ago = (_FixedDatetime.now(UTC) - timedelta(minutes=40)).isoformat()
+    running = [
+        {
+            "id": "u1",
+            "ids": {"u1"},
+            "text": "A worker is checking the diff",
+            "ts": forty_minutes_ago,
+        }
+    ]
     remedies = {
         "attention_opening": hook_transport.ATTENTION_OPENING,
         "answer_instruction": schema_model.ANSWER_INSTRUCTION,
         "owed_update": hook_transport.remedies([owed_plan])[0][0],
         "due_todo": hook_transport.remedies([due_plan])[0][0],
+        "running_list": hook_transport.remedies(
+            [_plan(page, claude, running=running, watched=True)]
+        )[0][0],
+        "running_check": hook_transport.remedies(
+            [_plan(page, claude, unchecked=running, watched=True)]
+        )[0][0],
         "unpicked_claude": hook_transport.remedies(
             [_plan(page, claude, pending=[{"id": "c1"}])]
         )[0][0],
@@ -783,10 +791,13 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         wakes = {
             "wake_input": wake_model.input_line(txn, [asked]),
             "wake_owed_update": wake_model.left_line(
-                txn, wake_model.Left([owed_update], [])
+                txn, wake_model.Left([owed_update], [], [])
             ),
             "wake_due_todo": wake_model.left_line(
-                txn, wake_model.Left([], [active_todo])
+                txn, wake_model.Left([], [active_todo], [])
+            ),
+            "wake_running_check": wake_model.left_line(
+                txn, wake_model.Left([], [], running)
             ),
         }
 

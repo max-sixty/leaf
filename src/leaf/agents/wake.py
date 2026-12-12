@@ -1,13 +1,15 @@
 """What wakes a session for a page, and what the wake says.
 
-A session is woken for new input, or for what its closed turn left owed (`left_owed`).
-The second is a reminder, which nothing but the agent settles, so the watch that gives
-one records it on the page as it does (`record_reminder`): left to the turn the wake
-opened, it would come again after each turn that recorded none. The words a wake
-carries name what it is for (`input_line`, `left_line`), so the agent can act on it
-whatever its prompt hook reads a moment later. A nudge's sending can fail after the
-fact, so there the prompt hook that names the item records it
-(`hook_transport.pick_up_acknowledged`).
+A session is woken for new input, or for what its closed turn left owed (`left_owed`):
+owed updates no start holds, due to-dos, and the running check of the items it left
+marked running. The second is a reminder, which nothing but the agent settles, so the
+watch that gives one records it on the page as it does (`record_reminder`): left to
+the turn the wake opened, it would come again after each turn that recorded none. The
+words a wake carries name what it is for (`input_line`, `left_line`), so the agent can
+act on it whatever its prompt hook reads a moment later. A nudge's sending can fail
+after the fact, so there the prompt hook that names an owed update or to-do records it
+(`hook_transport.pick_up_acknowledged`). That prompt names no running check, only
+lists what runs, so a nudge records its check as it sends it.
 
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
 owns every nudge sent when no live wait lease covers the turn's ending, and shares the
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -38,12 +41,14 @@ from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, claim_records, page_claim
-from leaf.base.sessions import end_run, turn_closed
+from leaf.base.sessions import turn_closed
 from leaf.log.interaction_log import note as record_observation
 from leaf.records.activity import (
     due_todos,
     item_ids,
+    marked_running,
     nudge_due,
+    running_check,
     todo_choices,
     unanswered,
 )
@@ -141,11 +146,13 @@ def wake_retry_at(claim: dict | None) -> float | None:
 
 class Left(NamedTuple):
     """What a closed turn left owed on a page and the agent has not been reminded of
-    since it last moved: the updates no start holds (`activity.left_owed`) and the
-    active to-dos nothing has in hand (`activity.due_todos`)."""
+    since it last moved: the updates no start holds (`activity.left_owed`), the
+    active to-dos nothing has in hand (`activity.due_todos`), and the items it marked
+    running that the running check hasn't asked about (`activity.marked_running`)."""
 
     updates: list[dict]
     todos: list[dict]
+    running: list[dict]
 
 
 def left_owed(page: PageTransaction, work=None) -> Left | None:
@@ -154,7 +161,8 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
     and unwatched turn-close wakes (`wake_pending_page`) read this one decision.
 
     Each item is named once since it last moved (`delivery.reminded`), so an agent
-    that leaves it is reminded once rather than after every turn. None on a page whose
+    that leaves it is reminded once rather than after every turn, and one it keeps
+    running is asked about once however often it restates it. None on a page whose
     log this Leaf may not write (`event_contracts.write_refusal`), where nothing can
     record the reminder."""
     claim = page.active_claim
@@ -162,16 +170,14 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
         return None
     work = work or read_work(page.page_dir, page.events)
     state = work.activity_state()
-    # Work the close said runs on carried the turn's starts past it, so one that has
-    # lapsed since is news. Any other start of the turn's lapsed with it.
-    ended = claim["turn"] if claim["working_since"] is None else None
 
-    def fresh(item: dict) -> bool:
-        return not reminded(page.events, item_ids(item), claim["id"], ended=ended)
+    def fresh(ids: set[str]) -> bool:
+        return not reminded(page.events, ids, claim["id"])
 
     left = Left(
-        [item for item in owed_updates(state) if fresh(item)],
-        [item for item in due_todos(state) if fresh(item)],
+        [item for item in owed_updates(state) if fresh(item_ids(item))],
+        [item for item in due_todos(state) if fresh(item_ids(item))],
+        [item for item in marked_running(state) if fresh(item["ids"])],
     )
     return left if any(left) else None
 
@@ -179,9 +185,11 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
 def record_reminder(page: PageTransaction, left: Left) -> None:
     """Record that the session was reminded of what `left` names, as the wake that
     names it is given (`delivery.reminded`)."""
-    named = {item["input"] for item in left.updates} | {
-        item["id"] for item in left.todos
-    }
+    named = (
+        {item["input"] for item in left.updates}
+        | {item["id"] for item in left.todos}
+        | {item["id"] for item in left.running}
+    )
     record_pickup(
         page, [event for event in page.events if event["id"] in named], reminder=True
     )
@@ -207,6 +215,9 @@ def left_line(page: PageTransaction, left: Left) -> str:
         )
     if left.todos:
         said.append(f"{todo_choices(left.todos, page.page_dir)}.")
+    if left.running:
+        now = datetime.now().astimezone()
+        said.append(f"{running_check(left.running, page.page_dir, now)}.")
     return f"{page.page_dir}: {' '.join(filter(None, said))}"
 
 
@@ -315,17 +326,22 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
             )
         return False
     page.update_wake(lambda current: mark_nudged(current, mark))
+    # The running check is the one item a nudge records as it sends it: the prompt
+    # of the turn it opens only lists what runs, which records nothing, so the check
+    # would otherwise be asked again at that turn's close.
+    if left and left.running:
+        record_reminder(page, Left([], [], left.running))
     return True
 
 
 def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool:
     """Nudge `page_dir`'s claimant when deliverable input or left-owed work
-    (owed updates or stalled to-dos) can wake it.
+    (`left_owed`) can wake it.
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
-    for harnesses that run a between-turn watch (Claude Code, Pi). Unwatched
-    harnesses (Antigravity) rely on server presence polling to notice when
-    post-Stop background work turns idle, so they still wake for left-owed work.
+    for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
+    for what it left. An unwatched harness (Antigravity) is nudged for it here too,
+    as after its Stop (`hooks.py`); what Stop already named it was reminded of.
     A due backoff whose pending work has since settled clears itself so server
     refresh scheduling never retains a stale retry deadline."""
     with PageTransaction(page_dir) as page:
@@ -367,16 +383,11 @@ def wake_interrupted(page_dir: Path, live: dict) -> None:
     harness publishes no `live_turn` (`server_rows.RowPublisher.refresh`).
 
     No hook runs on an interrupt, so the page's server calls this whenever its
-    live presence facts move or a backoff retry deadline arrives. Nor does one run as
-    the last background work of a session ends with no turn to report it, so a record
-    that proves nothing runs ends the session's run of work here (`sessions.end_run`),
-    before the turn a wake opens could carry it on."""
+    live presence facts move or a backoff retry deadline arrives."""
     if live["listening"]:
         return
     claim, turn = page_claim(page_dir), live["live_turn"] or {}
     if turn.get("state") == "idle":
-        if claim and turn.get("command") is False:
-            end_run(claim["id"])
         wake_pending_page(page_dir, only_interrupted=True)
         return
     retry_at = wake_retry_at(claim)

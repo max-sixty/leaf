@@ -76,56 +76,40 @@ def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_di
     assert ended is not None and ended["turn_closed"] == first_close
 
 
-def test_a_run_of_work_ends_only_at_a_close_with_nothing_running_on():
-    """A session's run of work (`working_since`), within which a start from an earlier
-    turn holds (`activity.start_holds`), begins as a turn opens and ends at the first
-    close at which the harness doesn't say background work runs on. A turn opened over
-    one no close ended, as Escape or a failed request ends one, carries its run on,
-    since nothing said the work ended. The end of the harness instance the work ran in
-    ends it, though the session lives on."""
-    sid = "sess-run"
-    sessions_model.write_session(sessions_model.new_session(sid, {"pid": os.getpid()}))
-
-    def opened(turn: str, minute: int) -> str | None:
-        at = f"2026-12-07T18:{minute:02}:00.000-08:00"
-        with sessions_model.flocked(sessions_model.session_lock_path(sid)):
-            record = sessions_model.advance_turn(
-                sid, turn, running=True, observed_at=at
-            )
-        assert record is not None and record["turn_opened"] == at
-        return record["working_since"]
-
-    def closed(background: bool) -> str | None:
-        assert sessions_model.close_session_turn(sid, background=background)
-        record = sessions_model.session_record(sid)
-        assert record is not None
-        return record["working_since"]
-
-    began = "2026-12-07T18:01:00.000-08:00"
-    assert opened("t1", 1) == began
-    assert closed(background=True) == began
-    assert opened("t2", 2) == began
-
-    assert closed(background=False) is None
-    assert opened("t3", 3) == "2026-12-07T18:03:00.000-08:00"
-    assert opened("t4", 4) == "2026-12-07T18:03:00.000-08:00"
-
-    # A background job outlives the worker its turns ran in, and the background
-    # work ran there too: the worker's end ends the run its last close carried.
+def test_a_generation_dates_its_beginning_and_turns_leave_it():
+    """A session's lifecycle dates when its generation began (`began`), which no turn
+    opening or closing moves, nor the end of the harness instance a living session
+    outlives. A generation that takes up an ended session's id begins anew."""
+    sid = "sess-began"
+    first = sessions_model.write_session(
+        sessions_model.new_session(sid, {"pid": os.getpid()})
+    )
+    began = first["began"]
+    with sessions_model.flocked(sessions_model.session_lock_path(sid)):
+        opened = sessions_model.advance_turn(sid, "t1", running=True)
+    assert opened is not None and opened["began"] == began
+    assert sessions_model.close_session_turn(sid)
     record = sessions_model.session_record(sid)
-    assert record is not None
+    assert record is not None and record["began"] == began
+
     sessions_model.write_session({**record, "lifetime": {"job": "/jobs/run"}})
-    assert closed(background=True) == "2026-12-07T18:03:00.000-08:00"
     sessions_model.end_harness_instance(sid)
-    ended = sessions_model.session_record(sid)
-    assert ended is not None and sessions_model.session_live(ended)
-    assert ended["working_since"] is None
+    suspended = sessions_model.session_record(sid)
+    assert suspended is not None and sessions_model.session_live(suspended)
+    assert suspended["began"] == began
+
+    sessions_model.end_session(sid)
+    taken_up = sessions_model.ensure_session(sid, {"pid": os.getpid()})
+    assert taken_up["generation"] != first["generation"]
+    assert taken_up["began"] > began
 
 
-def test_claimant_turn_and_escape_interrupt_releases_in_hand():
-    """`in_hand` uses `WorkState.turn.ended` (`turn_ended`) so Escape interrupts
-    release starts consistently with `_start_age` while unstarted sessions,
-    quiet open turns, and multi-start renewals stay aligned."""
+def test_a_start_holds_until_its_generation_ends():
+    """A start of the claimant's session holds through every close and interrupt of
+    the generation that wrote it (`activity.start_holds`): the agent's word stands
+    until it says otherwise. One a generation before the session's id was taken up
+    again wrote holds nothing, and neither does any once the session ends. The
+    harness's record still reads an interrupt as the turn's end (`claimant_turn`)."""
     base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
     def iso(mins: int) -> str:
@@ -135,76 +119,54 @@ def test_claimant_turn_and_escape_interrupt_releases_in_hand():
         return {
             "session_alive": True,
             "claim_session": "s1",
-            "turn": "t1",
-            "turn_opened": iso(0),
+            "turn": "t2",
+            "turn_opened": iso(5),
             "turn_closed": None,
-            "working_since": iso(0),
+            "session_began": iso(4),
             "live_turn": None,
             "status": {"ts": iso(0)},
             **overrides,
         }
 
-    unstarted_turn = activity_model.claimant_turn(
-        present(
-            turn=None, turn_opened=None, live_turn={"state": "idle", "since": iso(2)}
-        ),
-        None,
-        base + timedelta(minutes=3),
-    )
-    assert not unstarted_turn.running and unstarted_turn.ended is None
+    def holds(start_turn: str, minute: int, **overrides) -> bool:
+        return activity_model.start_holds(
+            {"turn": start_turn, "ts": iso(minute)}, present(**overrides)
+        )
 
-    quiet_turn = activity_model.claimant_turn(
-        present(), None, base + timedelta(minutes=20)
-    )
-    assert not quiet_turn.running and quiet_turn.ended is None
+    assert holds("t1", 4)
+    assert holds("t1", 4, turn_closed=iso(6))
+    assert holds("t1", 4, live_turn={"state": "idle", "since": iso(6)})
+    assert holds("t1", 4, turn="t3", turn_opened=iso(7))
+    # Written before this generation began, as by the one an ended session's id had.
+    assert not holds("t0", 3)
+    # A start naming the current turn is this generation's whatever its stamp.
+    assert holds("t2", 3)
+    assert not holds("t1", 4, session_alive=False)
 
     interrupted = activity_model.claimant_turn(
-        present(live_turn={"state": "idle", "since": iso(2)}),
-        iso(1),
-        base + timedelta(minutes=3),
+        present(live_turn={"state": "idle", "since": iso(7)}),
+        iso(6),
+        base + timedelta(minutes=8),
     )
-    assert not interrupted.running and interrupted.ended == base + timedelta(minutes=2)
-
+    assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
     obligation = {
         "seq": 1,
         "delivery_seq": 2,
-        "started_by": [{"session": "s1", "turn": "t1", "seq": 3, "ts": iso(1)}],
+        "started_by": [{"session": "s1", "turn": "t2", "seq": 3, "ts": iso(6)}],
     }
-    # Escape interrupt -> `interrupted.ended` releases start.
-    assert (
-        activity_model.in_hand(
-            obligation,
-            present(
-                live_turn={"state": "idle", "since": iso(2)},
-                turn_ended=interrupted.ended,
-            ),
-        )
-        is False
-    )
-    # Multi-start renewal (`declared=iso(3) > idle.since=iso(2)`) -> `turn.ended is None` -> stays in hand.
-    renewed_turn = activity_model.claimant_turn(
-        present(live_turn={"state": "idle", "since": iso(2)}),
-        iso(3),
-        base + timedelta(minutes=4),
-    )
-    assert renewed_turn.ended is None
-    assert (
-        activity_model.in_hand(
-            obligation,
-            present(
-                live_turn={"state": "idle", "since": iso(2)},
-                turn_ended=renewed_turn.ended,
-            ),
-        )
-        is True
+    assert activity_model.in_hand(
+        obligation, present(live_turn={"state": "idle", "since": iso(7)})
     )
 
 
-def test_only_what_moves_an_item_makes_it_news_again():
-    """A session is reminded of an item once since it last moved. Its own words in the
-    turn that has just closed over it, with no work running on, are its answer rather
-    than a move. Any other start is one, as is a status change, and so is a reminder
-    another session was given no reminder to this one."""
+def test_a_running_item_is_reminded_of_once_until_it_stops_running():
+    """A session is reminded of an item once since it last moved
+    (`delivery.reminded`). The start that sets an item running moves it; one that
+    restates an item already running doesn't, so the running check asks once however
+    often the agent restates it. A status change ends the running and moves the item,
+    a `status` declaration ends every running item, and a new delivery of an update
+    moves it, each so that the next start moves it again. Another session's reminder
+    is no reminder to this one."""
 
     def reminder(seq: int, session: str = "s1") -> dict:
         return {
@@ -215,23 +177,33 @@ def test_only_what_moves_an_item_makes_it_news_again():
             "session": session,
         }
 
-    def start(seq: int, **turn: str) -> dict:
-        return {"kind": "start", "seq": seq, "item": "t", **turn}
+    def start(seq: int) -> dict:
+        return {"kind": "start", "seq": seq, "item": "t"}
 
-    def reminded(*events: dict, ended: str | None = None) -> bool:
-        return delivery_model.reminded(list(events), {"t"}, "s1", ended=ended)
+    def reminded(*events: dict) -> bool:
+        return delivery_model.reminded(list(events), {"t"}, "s1")
 
+    moved = {"kind": "task_status", "seq": 4, "item": "t", "state": "later"}
+    declared = {"kind": "status", "seq": 4}
+    delivered = {
+        "kind": "pickup",
+        "phase": "opened",
+        "seq": 4,
+        "events": ["t"],
+        "session": "s1",
+        "refs": {"t": {"claim": "s1", "ref": "d:0:t"}},
+    }
     assert not reminded()
     assert reminded(reminder(1))
     assert not reminded(reminder(1, session="s2"))
-    assert reminded(reminder(1), start(2, turn="t2"), ended="t2")
-    assert not reminded(reminder(1), start(2, turn="t2"))
-    assert not reminded(reminder(1), start(2, turn="t1"), ended="t2")
-    # A worker outside any turn of the session's names none.
     assert not reminded(reminder(1), start(2))
-    assert not reminded(reminder(1), start(2), ended="t2")
-    moved = {"kind": "task_status", "seq": 2, "item": "t", "state": "waiting"}
-    assert not reminded(reminder(1), moved, ended="t2")
+    assert reminded(start(1), reminder(2))
+    assert reminded(start(1), reminder(2), start(3), start(5))
+    assert not reminded(start(1), reminder(2), moved)
+    assert not reminded(start(1), reminder(2), delivered)
+    assert reminded(start(1), reminder(2), declared)
+    assert not reminded(start(1), reminder(2), declared, start(5))
+    assert not reminded(start(1), reminder(2), moved, reminder(5), start(6))
 
 
 def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
@@ -280,19 +252,6 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
             )
             == 2
         )
-        rec = sessions_model.session_record(sid)
-        assert rec is not None
-        assert (
-            delivery_model.record_pickup(
-                page,
-                [comment],
-                phase="opened",
-                session=sid,
-                turn=rec["turn"],
-                reminder=True,
-            )
-            is None
-        )
 
     sessions_model.close_session_turn(sid)
     with PageTransaction(page_dir) as page:
@@ -307,7 +266,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     must never record a false `opened` reminder."""
     from leaf.agents import codex as codex_model
 
-    # 1. Queued update is excluded from `plan.acknowledged` and `pick_up_acknowledged`.
+    # 1. Queued update is excluded from `plan.owed` and `pick_up_acknowledged`.
     sid = "codex-queued-1"
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     record_claim(page_dir, id=sid, harness="codex", agent="Codex")
@@ -325,7 +284,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
 
     plans = hook_transport.read_plans(sid)[0]
     assert len(plans) == 1
-    assert plans[0].acknowledged == []
+    assert plans[0].owed == []
     hook_transport.pick_up_acknowledged(sid, plans)
     with PageTransaction(page_dir) as page:
         assert (
@@ -336,7 +295,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
         )
 
     # 2. Transferred `redelivered` (`unreferenced`) update from a previous owner
-    # is excluded from `plan.acknowledged` so Codex UserPromptSubmit does not
+    # is excluded from `plan.owed` so Codex UserPromptSubmit does not
     # stamp an `opened` reminder before the batch is actually delivered.
     prior_sid = "prior-owner"
     record_claim(page_dir, id=prior_sid, harness="claude-code", agent="Claude Code")
@@ -355,7 +314,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     sessions_model.prompt_turn(sid, "t-codex-2")
     plans2 = hook_transport.read_plans(sid)[0]
     assert len(plans2) == 1
-    assert all(item["input"] != transferred["id"] for item in plans2[0].acknowledged)
+    assert all(item["input"] != transferred["id"] for item in plans2[0].owed)
     hook_transport.pick_up_acknowledged(sid, plans2)
     with PageTransaction(page_dir) as page:
         opened_by_codex = [

@@ -327,6 +327,11 @@ def handed_over(
     each of them names.
     """
     deliveries: dict[str, dict[str, dict]] = {}
+    # The first pickup that handed each input toward a session, queued or opened, which
+    # a start covering it must come after (`activity.in_hand`). The newest of each phase
+    # says which turn took it in; a later reminder of it (`record_pickup`) moves that,
+    # and leaves a start on it standing.
+    first: dict[str, dict] = {}
     # The newest `answer.ref` receipts recorded for each input (`record_pickup`)
     # under each claim its deliveries were captured under.
     refs: dict[str, dict[str | None, str]] = {}
@@ -335,6 +340,8 @@ def handed_over(
             continue
         for event_id in event["events"]:
             deliveries.setdefault(event_id, {})[event["phase"]] = event
+            if event["phase"] != "failed":
+                first.setdefault(event_id, event)
         for event_id, ref in event.get("refs", {}).items():
             refs.setdefault(event_id, {})[ref["claim"]] = ref["ref"]
 
@@ -387,11 +394,10 @@ def handed_over(
         queued = delivery.get("queued")
         pickup = opened or queued
         start = todo_reading.starts.get(source["id"])
+        handed = first.get(source["id"])
         if start is None and target["kind"] == "widget":
             held = widget_starts.get(target["id"])
-            delivered = max(
-                (p["seq"] for p in (opened, queued) if p), default=source["seq"]
-            )
+            delivered = handed["seq"] if handed else source["seq"]
             if held and held["seq"] >= delivered:
                 start = held
         if failure:
@@ -410,7 +416,7 @@ def handed_over(
             "obligation": obligation,
             "pickup": "opened" if opened else "queued" if queued else None,
             "ts": (failure or pickup or source).get("ts"),
-            "delivery_seq": pickup["seq"] if pickup else None,
+            "delivery_seq": handed["seq"] if handed else None,
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "receipt_refs": refs.get(source["id"], {}),
@@ -426,7 +432,7 @@ def handed_over(
             "started_by": [
                 {
                     key: start.get(key)
-                    for key in ("item", "session", "turn", "seq", "ts")
+                    for key in ("item", "session", "turn", "seq", "ts", "text")
                 }
             ]
             if start

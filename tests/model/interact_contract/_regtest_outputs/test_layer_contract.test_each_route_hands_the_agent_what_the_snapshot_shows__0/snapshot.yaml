@@ -238,12 +238,8 @@ Claude Code hook:
     attention: ""
 
 Codex queue:
-  codex queue --message: |-
-    Leaf has 1 update from the user on /path/to/page for your turn. Read them with `leaf delivery read 22222222` and follow any `next` command before answering.
-
-    ```xml
-    <leaf-delivery id="22222222" operation="delivery read" />
-    ```
+  codex queue --message: >-
+    leaf delivery read 22222222
   leaf delivery read 22222222:
     format: leaf-delivery/76
     id: '22222222'

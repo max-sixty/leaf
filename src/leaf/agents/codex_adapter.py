@@ -9,14 +9,13 @@ delivery itself only once that turn ends, or at once where nothing would show it
 turn's end (`offer_queued_delivery`), and an unread hook pointer then falls back to
 the same durable delivery.
 
-A desktop chat a window of the Codex desktop app has opened takes the adapter's
-offer as a turn the app starts, with the complete delivery as a tool output and no
-message in the user's name (`codex_desktop.py`). Only a start the app refused before
-running it falls back to the queue; one it may have run waits for the chat's
-transcript to settle it. Every other offer goes through the `codex queue` command,
-which leaves a pointer as the task's next message, in the user's name. The task reads
-that immutable input through `leaf delivery read`. Either way it answers with explicit
-commands, the reply included. On the macOS desktop, the adapter wakes a queued chat
+Where the desktop app exposes its router, the adapter asks the app to start a turn
+with the complete delivery as a tool output (`codex_desktop.py`). A start the app
+may have run waits for the chat's transcript to settle it. If the router is absent
+or refuses the start, the adapter uses `codex queue` as it does in a terminal.
+Codex shows that message in the user's name, so it carries only the read command.
+
+On the macOS desktop, the adapter wakes a queued chat
 through the app's background deep link: an external queue write alone waits for
 Codex's ten-second check. Queue acceptance precedes the wake, so a failed wake cannot
 resend accepted input.
@@ -50,7 +49,7 @@ from leaf.agents.codex_state import (
     delivery_turn,
     hook_turn,
 )
-from leaf.agents.delivery import pointer_context
+from leaf.agents.delivery import delivery_read_command
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harnesses.base import Harness
@@ -225,7 +224,9 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
         prepared = offer_delivery(*unoffered)
     if _start_in_desktop_chat(session_id, prepared.payload):
         return True
-    queue_delivery(codex_path, session_id, pointer_context(prepared.payload))
+    queue_delivery(
+        codex_path, session_id, delivery_read_command(prepared.payload["id"])
+    )
     # `codex queue` takes no message id and lists nothing queued, so a failure
     # before this acceptance is recorded leaves the offer to be queued again rather
     # than risk losing it. A turn that acknowledges the first pointer before then

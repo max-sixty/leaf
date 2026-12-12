@@ -21,9 +21,9 @@ parts remain (`pending_parts`, on paged CLI output), or the reader must run
 Server `leaf_delivery`, and the single or final part of `leaf delivery read` (for
 pointer deliveries without `--no-ack`) present `confirmed` with `acknowledge: null`,
 while `leaf wait`, Codex inline hooks, and `leaf delivery read --no-ack` present
-`required` with `acknowledge` naming `leaf delivery ack`. Every route hands a delivery
-over in one of two texts: inline, as `inline_context` writes it, or by pointer, as
-`pointer_context` writes it. `inline_delivery` reads an inline delivery back from a
+`required` with `acknowledge` naming `leaf delivery ack`. Hooks hand over an inline delivery
+(`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
+pointer's read command. `inline_delivery` reads an inline delivery back from a
 harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
@@ -466,6 +466,10 @@ def delivery_pointer_xml(delivery_id: str) -> str:
     return f"```xml\n{pointer}\n```"
 
 
+def delivery_read_command(delivery_id: str) -> str:
+    return f"leaf delivery read {delivery_id}"
+
+
 def pointer_context(delivery: dict) -> str:
     """The context that hands `delivery` over by pointer: an opening line saying
     how many updates the pointer holds and from which pages (since a pointer shows
@@ -476,7 +480,7 @@ def pointer_context(delivery: dict) -> str:
     updates = "1 update" if count == 1 else f"{count} updates"
     opening = (
         f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
-        f"`leaf delivery read {delivery['id']}` and follow any `next` command before "
+        f"`{delivery_read_command(delivery['id'])}` and follow any `next` command before "
         "answering."
     )
     return "\n\n".join([opening, delivery_pointer_xml(delivery["id"])])
@@ -978,7 +982,7 @@ def delivery_reading(
         "parts": count,
         "text": serialized[(part - 1) * READ_CHARS : part * READ_CHARS],
         "next": (
-            f"leaf delivery read {payload['id']} --part {part + 1}{suffix}"
+            f"{delivery_read_command(payload['id'])} --part {part + 1}{suffix}"
             if not final
             else None
         ),

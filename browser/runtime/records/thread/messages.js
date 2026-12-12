@@ -78,7 +78,7 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
+import { warmWidgetModules } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
@@ -478,22 +478,22 @@ const authoredMessages = new Map                                              ()
 /** Each message → the wording adopted in the current semantic reading. */
 const adoptedMessages = new Map                                 ();
 
+
+
+
+
+
 /** What adopting a reading changes about its authored messages against the reading
  * adopted before it: `retired`, the widget ids a prior wording held that the new reading
  * drops, and `commit`, which activates each message's `Source` index and inert metadata. */
-export function authoredChange(
-  entries
-
-
-     ,
-) {
+export function authoredChange(entries                               ) {
   const changed
 
 
 
       = [];
   const retired           = [];
-  for (const { message, prepared = null } of entries) {
+  for (const { message, prepared } of entries) {
     const key = messageKey(message);
     const prior = adoptedMessages.get(key) ?? null;
     if (prior === prepared) continue;
@@ -528,10 +528,10 @@ export function authoredChange(
   };
 }
 
-export async function prepareAuthoredMessage(
+export function prepareAuthoredMessage(
   message                                                 ,
   thread        ,
-)                                   {
+)                          {
   const key = messageKey(message);
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
@@ -552,7 +552,6 @@ export async function prepareAuthoredMessage(
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    await loadWidgetDependencies(sourceBox);
     warmWidgetModules(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",

@@ -59,11 +59,11 @@ async function preloadDocuments(pageRoot, layers) {
       const sourceTemplate = markup.body.querySelector(":scope > template#lf-source");
       const required = widgetImports(
         sourceTemplate ? sourceTemplate.content : markup.body,
-        layer.registry,
+        layer.registry.$modules,
       );
       const pending = [
         "leaf.js",
-        ...required.modules.map((tag) => `widgets/${tag}.js`),
+        ...required.map((tag) => `widgets/${tag}.js`),
       ].toReversed();
       const modules = new Set();
       while (pending.length) {

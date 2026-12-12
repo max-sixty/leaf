@@ -22,12 +22,13 @@
   vertical-align: middle;
   align-self: center;
 }
-.lf-chip[data-lf-tone="ok"],
-:where(lf-option[recommended])::before {
+.lf-chip[data-lf-tone="ok"] {
   background: var(--lf-ok-tint);
   color: var(--lf-ok-ink);
 }
-.lf-chip[data-lf-tone="accent"] {
+/* The agent recommends in blue. Only the user picks in green. */
+.lf-chip[data-lf-tone="accent"],
+:where(lf-option[recommended])::before {
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
 }

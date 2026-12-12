@@ -21,9 +21,11 @@ from render_harness import (
     open_threads,
     panel_menu,
     panel_view,
+    said,
     scroll_settled,
     select_words,
     stamp_page,
+    take_browser_errors,
     told,
     wait_for_revision,
     write,
@@ -568,6 +570,13 @@ def test_a_key_pressed_before_a_reload_draws_leaves_the_reader_their_place(
     scroll_settled(page)
     assert page.evaluate("getSelection().toString()") == "Paragraph 30."
     assert abs(page.evaluate("scrollY") - there) <= 2
+    # WebKit says each request the reload cut off from the departing document failed
+    # "due to access control checks".
+    cut = re.compile(
+        r"Fetch API cannot load \S+/api/\S+ due to access control checks\."
+    )
+    departure = take_browser_errors(page)
+    assert all(cut.fullmatch(said(error) or "") for error in departure), departure
 
 
 def test_a_step_after_the_user_left_a_pending_return_keeps_their_newer_place(

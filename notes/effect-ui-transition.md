@@ -193,12 +193,10 @@ exempts a boundary only where the census would otherwise count it.
   _Ends:_ the producer keeping the token, or the browser attaching across shadow trees.
 - **Matching authored elements across a revision** (`matchSourceElements`): authored
   HTML carries no keys, so each element of a revision takes the key of the element it
-  matches in the version before, by `id` and by identical markup. A page revision also
-  matches a form control by its `name` and the rest by place, which keeps the words
-  typed into a field it rewords. The Markdown the prose diff shows matches by `id` and
-  identical markup only, so a button that changes is drawn anew rather than kept as a
-  different button. An element without an `id` whose content changes is drawn anew
-  there too, with any words typed into a field inside it, as a whole redraw did.
+  matches in the version before: by `id`, by identical markup, and then by its place
+  among siblings of its kind. A link, a button or a field with no `id`
+  that changes is drawn anew rather than kept as a different one, and the words typed
+  into the field move to the page's draft. The Markdown the prose diff shows matches the same way.
   _Ends:_ authored elements that carry their own keys.
 
 ## Order

@@ -6,10 +6,9 @@
    (`Roots`), so untouched images never reload. The page's own revisions
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
-import { freshKey } from "../readings/authored-tree.js";
 import { Equal } from "/vendor/effect-ui.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { matchSiblings, type Sibling } from "../lib/sibling-match.js";
+import { readAtom } from "../base/state-atom.js";
+import { elementKind, matchSiblings, type Sibling } from "../lib/sibling-match.js";
 import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import {
@@ -163,13 +162,8 @@ export function sameSource(
 }
 
 /** Whether `after` is drawn as a fresh element rather than as `before` revised, reading
- *  the widget's module (`select`), which says the place each delivered input reads,
- *  through `get`. */
-export const drawnAnew = (
-  before: SourceElement,
-  after: SourceElement,
-  get: AtomRead = readAtom,
-): boolean => {
+ *  the widget's module (`select`), which says the place each delivered input reads. */
+export const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
@@ -180,7 +174,7 @@ export const drawnAnew = (
   // An input bound to other data (`inputBinding`) gives the widget another value, whose
   // provenance a fresh element reports. An unbound input reads nothing, so the place
   // it would select changes no binding.
-  const meta = get(widgetMetaAtom(after.tag));
+  const meta = readAtom(widgetMetaAtom(after.tag));
   return Object.entries<InputDeclaration>(registry[after.tag]?.inputs ?? {}).some(
     ([input, declaration]) =>
       !Equal.equals(
@@ -208,27 +202,15 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
-// What an edit leaves equal in an element it rewrites: its tag, and first its `name`
-// where it has one. An `id` tells its element from every other, so one pairs by nothing
-// else.
-const byTag = ({ tag, attrs }: SourceElement) => (attrs.id ? null : tag);
-const byName = ({ tag, attrs }: SourceElement) =>
-  attrs.id || !attrs.name ? null : `${tag}\0${attrs.name}`;
-
 /** Each incoming sibling element (`after`) with the held one (`before`) it stands for
  *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by identical markup read past the
- *  delivery roots, and then, among siblings of its kind, by `name` and by place.
- *
- *  The last two are guesses, which a page's own revision makes to keep the words a user
- *  typed into the fields it rewrites. With `guess` false only an element's identity keeps
- *  its node, and a changed element is drawn anew rather than kept while it turns into
- *  another, such as a focused link or button that now leads elsewhere
- *  (records/page-markdown.js, `markdownSource`). */
+ *  delivery roots, and then by its place among siblings of its kind. A changed link,
+ *  button or field with no `id` has no kind, so it is drawn anew, and a page revision
+ *  moves the words typed into it to the page's draft (records/carry.js). */
 export function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],
   roots: Roots,
-  guess = true,
 ): Map<SourceElement, SourceElement> {
   const siblings = (
     nodes: readonly SourceNode[],
@@ -241,38 +223,35 @@ export function matchSourceElements(
         key: node.attrs.id
           ? `${node.tag}#${node.attrs.id}`
           : signatureOf(node, assetRoots, roots.pageRoot),
+        kind: elementKind(node.tag, (name) => node.attrs[name]),
       }));
   return matchSiblings(
     siblings(before, heldRoots(roots)),
     siblings(after, roots.arriving),
-    guess ? [byName, byTag] : [],
   );
 }
 
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
- *  unchanged subtrees, guessing which sibling is which unless `guess` is false
- *  (`matchSourceElements`). An element rebound to other data is drawn anew
- *  (`drawnAnew`, reading the modules' selections through `get` once per revision). */
+ *  unchanged subtrees (`matchSourceElements`). An element rebound to other data is drawn
+ *  anew (`drawnAnew`). */
 export function reviseSource(
   held: readonly SourceNode[],
   incoming: readonly SourceNode[],
   roots: Roots,
-  guess = true,
-  get: AtomRead = readAtom,
 ): readonly SourceNode[] {
   const revise = (
     held: readonly SourceNode[],
     incoming: readonly SourceNode[],
   ): readonly SourceNode[] => {
-    const matches = matchSourceElements(held, incoming, roots, guess);
+    const matches = matchSourceElements(held, incoming, roots);
     return sealed(
       incoming.map((node) => {
         if (typeof node === "string") return node;
         const prior = matches.get(node);
         if (!prior) return node;
         if (sameSource(prior, node, roots)) return prior;
-        if (drawnAnew(prior, node, get)) return sealed({ ...node, key: freshKey() });
+        if (drawnAnew(prior, node)) return node;
         // Keep prior attribute spelling when only the revision's delivery root changed
         // so untouched images/media never reload.
         const attrs: Record<string, string> = {};

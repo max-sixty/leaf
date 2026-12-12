@@ -547,11 +547,10 @@ ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
 def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     browser, serve, subtests
 ):
-    """A revision draws each element it knows by identity in the node it had, so the
-    link the reader is on keeps its words, its focus and its place among the links when
-    a paragraph or a copy of its own arrives before it. Where its block changed, the
-    diff can't tell which new element it is, so the focus falls back: a focused link or
-    button never stays focused while it turns into another."""
+    """The link the reader is on keeps its words, its focus and its place among the
+    links when a paragraph or a copy of its own arrives before it, and when the words
+    around it change. Where another link or button stands in its place, the focus falls
+    back to the diff: a focused one never stays focused while it turns into another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -607,16 +606,12 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 2]
 
     with subtests.test("its own paragraph gains words"):
-        # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
-        # place, so the focus falls back to the diff rather than guess which paragraph
-        # it was.
-        focus_through(
+        assert focus_through(
             [ALPHA, BRAVO, CHARLIE],
             "Alpha",
             [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
             lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
-        )
-        expect(diff).to_be_focused()
+        ) == [True, *bravo, 1]
 
     with subtests.test("a copy of its paragraph arrives before it"):
         assert focus_through(
@@ -627,9 +622,8 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 4]
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
-        # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
-        # would be a guess: both draw anew, and the focus falls back rather than
-        # following a link to Charlie.
+        # Charlie's paragraph takes the place Bravo's had, and its link is a new one, so
+        # the focus falls back rather than following a link to Charlie.
         focus_through(
             [ALPHA, BRAVO],
             "Alpha",

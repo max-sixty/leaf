@@ -28,7 +28,7 @@ import { RadioGroup,           } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
-import { tooltip,                           } from "./tooltip.js";
+import { tooltip,                     } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
 // focus behavior, and platform accessibility contract without Leaf recreating any of it:
@@ -310,8 +310,8 @@ export function radioGroup                   (
 // The tooltip (lib/tooltip.js) says what the face doesn't: a symbol's or a mark's
 // accessible name, the keys that press it now and that its face doesn't show, and any
 // `detail`. So a press that says its label draws one only for a key or a detail. `name`
-// says more than the button can, as a shorter name than a listener hears. `key`, `side`
-// and `forParent` are `tooltip`'s.
+// says more than the button can, as a shorter name than a listener hears. The other
+// options are `tooltip`'s.
 
 
 
@@ -319,8 +319,7 @@ export function radioGroup                   (
 
 
 
-// What a press's tooltip says: `tooltip`'s options, which a package passes
-// (`TooltipOptions`), and those of the runtime's own presses (`ChromeTooltipOptions`).
+// What a press's tooltip says: `tooltip`'s options, and the action it shows.
 
 
 

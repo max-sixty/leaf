@@ -50,6 +50,7 @@ from render_harness import (
     panel_view,
     preview_parts,
     preview_text,
+    put_preview_away,
     resized,
     round_trip,
     scroll_settled,
@@ -4197,6 +4198,9 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
         if leaf.evaluate("node => node === document.activeElement"):
             break
     expect(leaf).to_be_focused()
+    # The Tab opened the leaf's tooltip, which would follow the leaf through the fold;
+    # what this reads is the leaf.
+    put_preview_away(page)
     settled(page)
 
     def shape():

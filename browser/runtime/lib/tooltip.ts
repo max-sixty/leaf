@@ -277,10 +277,7 @@ const ControlTooltip = Html.component({
         describesTrigger: shown !== null && p.props.describes,
         disabled: p.props.disabled,
       },
-      onEmit: {
-        RequestedOpen: () => ControlTooltipMessage.RequestedOpen(),
-        RequestedClose: () => ControlTooltipMessage.RequestedClose(),
-      },
+      onEmit: (event) => event,
       parts: (tooltip) => ({
         ...tooltip,
         keys: shown?.keys ?? [],
@@ -297,18 +294,14 @@ type Described = { readonly elementAttrs: Readonly<Record<string, string>> };
  *  as any child's, and the `side` it stands on first, where the kit's own would cover
  *  what the user reaches for next, as a row's next row in a column. `forParent` opens it
  *  as the pointer rests anywhere on the control's parent, which the control stands for,
- *  as a phrase stands for its explanation. */
+ *  as a phrase stands for its explanation. `keys` are ones a control's own field
+ *  answers, which the page's reading can't find; `face` is a component that draws the
+ *  whole face with `tooltipFace`, reading what it says only while the tooltip stands; and
+ *  `disabled`, as the kit's, holds it closed while what it says stands beside it already. */
 export type TooltipOptions<Msg, R = never> = TooltipWords<Msg, R> & {
   key?: string | undefined;
   side?: Positioning.Side | undefined;
   forParent?: boolean | undefined;
-};
-/** What the runtime's own controls say besides: `keys` a control's own field answers,
- *  which the page's reading can't find; `face`, a component that draws the whole face
- *  with `tooltipFace`, reading what it says only while the tooltip stands; and
- *  `disabled`, as the kit's, while what the tooltip says stands beside it already. A
- *  package's tooltip states none of these. */
-export type ChromeTooltipOptions<Msg, R = never> = TooltipOptions<Msg, R> & {
   keys?: TooltipKeys | undefined;
   face?: View.Input<Msg, R> | undefined;
   disabled?: boolean | undefined;
@@ -327,7 +320,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
     keys = [],
     disabled = false,
     ...words
-  }: ChromeTooltipOptions<Msg, R>,
+  }: TooltipOptions<Msg, R>,
 ): View.Child<Msg, R> =>
   ControlTooltip(h, {
     key,

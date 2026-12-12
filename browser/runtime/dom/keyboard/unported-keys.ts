@@ -124,7 +124,7 @@ const readRow = (get: AtomRead, row: Command): KeyRow[] => {
       keys,
       ...(label != null && { label }),
       does: !commandReady(get, row, route)
-        ? "waits"
+        ? "pending"
         : !commandAvailable(get, row, route)
           ? "unavailable"
           : runs({ row, route })
@@ -132,6 +132,7 @@ const readRow = (get: AtomRead, row: Command): KeyRow[] => {
             : "browser",
       ...(row.repeat && { repeat: true }),
       ...(row.native && { native: true }),
+      ...(word(get, row.waits) && { waits: true }),
       ...(row.travels && { travels: true }),
       ...(row.id === "command.reference.open" && { everywhere: true }),
       ...(row.runFromCommandReference === false && { listed: "keys" as const }),

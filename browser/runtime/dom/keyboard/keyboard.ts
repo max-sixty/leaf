@@ -24,15 +24,15 @@ import {
 import { contents } from "../../lib/effect-helpers.js";
 import { nextFrame } from "../../lib/frame-pass.js";
 import { QuickShortcuts, parsed } from "./bindings.js";
-import { keyEvents } from "./key-events.js";
+import { keyEvents, lateKeyEvents } from "./key-events.js";
 import { KeyLocationShare } from "./key-location.js";
 import {
   KeyAddress,
   KeyInput,
   KeyReading,
   KeyScope,
+  KeyBinding,
   readKeys,
-  type KeyBinding,
 } from "./key-reading.js";
 import { KeyPress, KeyPresses, KeyPressesMessage, KeyReports } from "./key-scopes.js";
 import {
@@ -183,40 +183,45 @@ const closeRequests = (layers: number) =>
 const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
-    reading: KeyReading,
-    layers: Schema.Number,
-    // Whether it hears the keys the browser answers too, and leaves it their defaults.
+    bindings: Schema.Array(KeyBinding),
+    // Whether the browser keeps its own answer to these keys too.
     native: Schema.Boolean,
+    closes: Schema.NullOr(KeyAddress),
+    layers: Schema.Number,
   }),
   model: Schema.Null,
   message: ListenerMessage,
-})
-  .make({
-    init: () => null,
-    update: {
-      PressedKey: ($, { binding, to }) =>
-        $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
-      HeldKey: ($) => $.model,
-      RequestedClose: ($) => {
-        const { closes } = $.props.reading;
-        return closes
-          ? $.send(KeyPresses, KeyPressesMessage.Pressed({ binding: null, to: closes }))
-          : $.model;
-      },
+}).make({
+  init: () => null,
+  update: {
+    PressedKey: ($, { binding, to }) =>
+      $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
+    HeldKey: ($) => $.model,
+    RequestedClose: ($) => {
+      const { closes } = $.props;
+      return closes
+        ? $.send(KeyPresses, KeyPressesMessage.Pressed({ binding: null, to: closes }))
+        : $.model;
     },
-    subscriptions: ({ props: { reading, layers, native } }) => [
-      HtmlSubscription.onDocument(
-        "keydown",
-        HtmlKeyboard.shortcuts(
-          shortcuts(reading.bindings.filter((binding) => binding.native === native)),
-        ),
-        { preventDefault: !native },
-      ),
-      !native && reading.closes && closeRequests(layers),
-    ],
-    view: (h) => contents(h, []),
-  })
-  .pipe(Component.provide(Layer.succeed(HtmlSubscription.GlobalEvents, keyEvents)));
+  },
+  subscriptions: ({ props: { bindings, native, closes, layers } }) => [
+    HtmlSubscription.onDocument(
+      "keydown",
+      HtmlKeyboard.shortcuts(shortcuts(bindings)),
+      {
+        preventDefault: !native,
+      },
+    ),
+    closes && closeRequests(layers),
+  ],
+  view: (h) => contents(h, []),
+});
+const hearing = (events: HtmlSubscription.GlobalEvents) =>
+  KeyListener.pipe(
+    Component.provide(Layer.succeed(HtmlSubscription.GlobalEvents, events)),
+  );
+const FirstListener = hearing(keyEvents);
+const LateListener = hearing(lateKeyEvents);
 
 const KeysMessage = UiSchema.TaggedEnum({
   ReadKeys: { input: KeyInput, reading: KeyReading },
@@ -239,11 +244,22 @@ export const Keys = Html.component({
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
     const layers = input.location.around.filter((at) => "layer" in at).length;
-    return contents(
-      h,
-      [false, true].map((native) =>
-        KeyListener(h, { key: String(native), props: { reading, layers, native } }),
-      ),
-    );
+    const listens = (of: (binding: KeyBinding) => boolean, native = false) => ({
+      bindings: reading.bindings.filter(of),
+      native,
+      closes: null,
+      layers,
+    });
+    return contents(h, [
+      FirstListener(h, {
+        key: "first",
+        props: {
+          ...listens(({ native, waits }) => !native && !waits),
+          closes: reading.closes,
+        },
+      }),
+      FirstListener(h, { key: "native", props: listens(({ native }) => native, true) }),
+      LateListener(h, { key: "late", props: listens(({ waits }) => waits) }),
+    ]);
   },
 });

@@ -37,9 +37,12 @@ export const KeyRow = Schema.Struct({
   // What `?` writes for the keys where their own spelling says less, as `1–3` does.
   label: Schema.optional(Schema.String),
   // `browser` names a press the browser answers itself, such as Back.
-  does: Schema.Literals(["runs", "unavailable", "waits", "browser"]),
+  does: Schema.Literals(["runs", "unavailable", "pending", "browser"]),
   // A held key runs it again.
   repeat: Schema.optional(Schema.Boolean),
+  // It leaves the key to every listener of the page's first, as letting go of a control
+  // does, since a popup may hear Escape on the window and keep focus on its trigger.
+  waits: Schema.optional(Schema.Boolean),
   // The browser answers the same press too, as Tab goes on from a list the command closes.
   native: Schema.optional(Schema.Boolean),
   // It takes the user somewhere (bindings.ts, `travels`).
@@ -115,10 +118,11 @@ export type KeyAddress = typeof KeyAddress.Type;
 export const sameAddress = (a: KeyAddress, b: KeyAddress) =>
   a.scope === b.scope && a.of === b.of && a.command === b.command;
 
-const KeyBinding = Schema.Struct({
+export const KeyBinding = Schema.Struct({
   binding: Schema.String,
   repeat: Schema.Boolean,
   native: Schema.Boolean,
+  waits: Schema.Boolean,
   to: KeyAddress,
 });
 export type KeyBinding = typeof KeyBinding.Type;
@@ -242,7 +246,7 @@ function closing(input: KeyInput, steps: readonly Step[]): Offer | null {
     if ("control" in step) continue;
     const next = step.offers.find(
       (offer) =>
-        escapes(offer) && (offer.row.does === "runs" || offer.row.does === "waits"),
+        escapes(offer) && (offer.row.does === "runs" || offer.row.does === "pending"),
     );
     if (next) return next.row.does === "runs" ? next : null;
     if (step.claims) return null;
@@ -297,7 +301,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
         }
         if (
           row.does === "runs" ||
-          row.does === "waits" ||
+          row.does === "pending" ||
           (!step.side && row.does !== "browser")
         )
           keeps.push(binding);
@@ -319,17 +323,14 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     const before = key !== undefined ? [key] : opener ? through(opener.offer.row) : [];
     return before.length ? [...before, door.binding] : [];
   };
+  const bound = (binding: string, offer: Offer): KeyBinding => {
+    const { repeat = false, native = false, waits = false } = offer.row;
+    return { binding, repeat, native, waits, to: addressOf(offer) };
+  };
   return {
     bindings: [
-      ...[...runs].map(([binding, offer]) => ({
-        binding,
-        repeat: offer.row.repeat ?? false,
-        native: offer.row.native ?? false,
-        to: addressOf(offer),
-      })),
-      ...(closes
-        ? [{ binding: "Escape", repeat: false, native: false, to: addressOf(closes) }]
-        : []),
+      ...[...runs].map(([binding, offer]) => bound(binding, offer)),
+      ...(closes ? [bound("Escape", closes)] : []),
     ],
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it.

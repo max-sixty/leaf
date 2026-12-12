@@ -6,7 +6,9 @@
    hears a key on the root element, after the listeners on the focused control and
    everything around it and before the page's on the document and the window; in capture
    where nothing is focused; and at the edge of a field Leaf built, where every key typed
-   into one stops (base/field-keys.ts). At each it hands the key here.
+   into one stops (base/field-keys.ts). Last of all, after the page's listeners on the
+   window, it hears a key again for a command that leaves it to them first. At each it
+   hands the key here.
 
    The reading has already weighed the field the user types in and the modal around them
    (key-reading.ts), so the payload leaves both out, and a row needs no flag to say it
@@ -16,17 +18,26 @@ import { type Html, type HtmlSubscription } from "/vendor/effect-ui.js";
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
 type Listener = (payload: unknown, preventDefault: () => void) => void;
 
-const listeners = new Set<Listener>();
-
-export const keyEvents: HtmlSubscription.GlobalEvents = {
-  listen: (_target, _event, _options, listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
+const source = () => {
+  const listeners = new Set<Listener>();
+  const events: HtmlSubscription.GlobalEvents = {
+    listen: (_target, _event, _options, listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return { listeners, events };
 };
+const first = source();
+const last = source();
+/** The keys Leaf hears before the page's listeners on the document and the window, and
+ *  those it hears after them. */
+export const keyEvents = first.events;
+export const lateKeyEvents = last.events;
 
-/** Hand `event` to the keyboard's listener. Returns whether Leaf took it. */
-export function hearKey(event: KeyboardEvent): boolean {
+/** Hand `event` to the keyboard's listeners of the moment it is heard at. Returns whether
+ *  Leaf took it. */
+export function hearKey(event: KeyboardEvent, late: boolean): boolean {
   const payload: Press = {
     key: event.key,
     code: event.code,
@@ -44,7 +55,7 @@ export function hearKey(event: KeyboardEvent): boolean {
     modal: false,
   };
   let taken = false;
-  for (const listener of listeners)
+  for (const listener of (late ? last : first).listeners)
     listener(payload, () => {
       taken = true;
       event.preventDefault();

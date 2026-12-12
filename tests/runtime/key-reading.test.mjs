@@ -75,6 +75,7 @@ test("a nearer scope's key is its own, even while its command is unavailable", (
         binding: "t",
         repeat: true,
         native: false,
+        waits: false,
         to: { scope: "page", command: "walk" },
       },
     ],
@@ -133,7 +134,7 @@ test("Escape takes what stands over the user, then their own scopes, then what i
   /** @param {string} does */
   const unready = (does) => around("reply", [row("leave", ["Escape"], { does })]);
   assert.equal(closes(inReply, [panel, unready("unavailable")]), "close");
-  assert.equal(closes(inReply, [panel, unready("waits")]), null);
+  assert.equal(closes(inReply, [panel, unready("pending")]), null);
   // From the page, the panel standing open.
   assert.equal(closes(at([null]), [panel, shared]), "close");
   assert.equal(closes(at([null]), [{ ...panel, open: false }, shared]), null);

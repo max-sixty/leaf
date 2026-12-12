@@ -1294,7 +1294,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "queued": False,
         "input": "e1",
         "answer": {"kind": "reply", "ref": "t1"},
-        "delivery_seq": 1,
+        "handed_seq": 1,
         "delivery_session": "s1",
         "delivery_turn": None,
         "started_by": [],

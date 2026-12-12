@@ -328,9 +328,9 @@ def handed_over(
     """
     deliveries: dict[str, dict[str, dict]] = {}
     # The first pickup that handed each input toward a session, queued or opened, which
-    # a start covering it must come after (`activity.in_hand`). The newest of each phase
-    # says which turn took it in; a later reminder of it (`record_pickup`) moves that,
-    # and leaves a start on it standing.
+    # a start on it must come after (`activity.holding_start`, `handed_seq`). The newest
+    # of each phase says which turn took it in (`delivery_*`); a later reminder of it
+    # (`record_pickup`) moves that, and leaves a start on it standing.
     first: dict[str, dict] = {}
     # The newest `answer.ref` receipts recorded for each input (`record_pickup`)
     # under each claim its deliveries were captured under.
@@ -416,9 +416,10 @@ def handed_over(
             "obligation": obligation,
             "pickup": "opened" if opened else "queued" if queued else None,
             "ts": (failure or pickup or source).get("ts"),
-            "delivery_seq": handed["seq"] if handed else None,
+            "delivery_seq": pickup["seq"] if pickup else None,
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
+            "handed_seq": handed["seq"] if handed else None,
             "receipt_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,

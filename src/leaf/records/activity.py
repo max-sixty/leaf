@@ -199,7 +199,7 @@ def holding_start(obligation: dict, state: dict) -> dict | None:
     (`start_holds`, `tasks.take_in_hand`), or None: the one in force on it
     (`workflows.handed_over`, `started_by`), written since the update was first
     handed toward the session."""
-    delivered = obligation["delivery_seq"] or obligation["seq"]
+    delivered = obligation["handed_seq"] or obligation["seq"]
     return next(
         (
             start

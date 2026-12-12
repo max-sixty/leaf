@@ -523,6 +523,10 @@
         "delivery_seq": { "type": ["integer", "null"] },
         "delivery_session": { "type": ["string", "null"] },
         "delivery_turn": { "type": ["string", "null"] },
+        "handed_seq": {
+          "description": "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holding_start`), or null before any.",
+          "type": ["integer", "null"]
+        },
         "detail": { "type": ["string", "null"] },
         "detail_seq": {
           "description": "The log position of the start whose line `detail` is, which places the thread's working message among its messages.",
@@ -583,6 +587,7 @@
         "delivery_seq",
         "delivery_session",
         "delivery_turn",
+        "handed_seq",
         "detail",
         "detail_seq",
         "agent",

@@ -184,7 +184,7 @@ def capture_page_snapshot(
     data_resources = {
         url: capture_local_resource(page_dir, url) for url in sorted(data_urls)
     }
-    layer = served_layer(registry["$layer"], page_dir)
+    layer = selected.layer.served(registry["$layer"])
     # The candidate is its stored revision's held reading where that holds it, and
     # otherwise the checked document under its capture's vocabulary.
     stored = read_revision(page_dir, revision) if revision in names else None

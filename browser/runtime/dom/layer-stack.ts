@@ -11,11 +11,11 @@
    the page's markup or a script. An opening is reported as it is announced
    (`beforetoggle`), so the command that caused it reads it at once, and read again once
    the task that opened it has run, when its kind shows; a closing lets go of the layer
-   as the browser says it closed. A read lists the reported layers the browser holds now,
-   as it holds them (`nativeLayers`), so a dialog closed by script beneath another layer,
-   or a layer taken out of the page, which the browser closes with no event, stands
-   nowhere; a reading through `get` reads such a removal at the next layer's opening or
-   closing, or at the focus move a removal of the layer the user is in makes.
+   as the browser says it closed, and of a layer taken out of the page, which the browser
+   closes with no event, as it leaves (dom/arrivals.js, `watchOwner`), as a kit's
+   tooltip leaves with its view. A read lists the reported layers the browser holds now,
+   as it holds them (`nativeLayers`), so a dialog closed by script beneath another layer
+   stands nowhere.
 
    A layer that opens in a shadow root no one enrolled, as a web component's own does, is
    heard by nobody. A user inside one still has it around them, since the keyboard reads
@@ -72,9 +72,12 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { keeps } from "../lib/keeps.js";
+import { watchOwner } from "./arrivals.js";
 
 type Reported = {
   readonly root: HTMLElement;
+  // Stops the watch that lets go of the layer as it leaves the page.
+  readonly unwatch: () => void;
   // Where the user stood as it opened, which a sample's own close hands them back to
   // (`closeNativeLayer`), or null where they stood nowhere.
   readonly opener: Element | null;
@@ -90,7 +93,10 @@ export type NativeLayer = Reported & {
 // is announced and as it completes, and as a closing is announced and completes.
 const reported = createStateAtom<readonly Reported[]>([]);
 const settle = () => {
-  const open = reported.peek().filter(({ root }) => isNativeLayer(root));
+  const open: Reported[] = [];
+  for (const entry of reported.peek())
+    if (isNativeLayer(entry.root)) open.push(entry);
+    else entry.unwatch();
   reported.set(open);
 };
 // The readers a layer's opening or closing tells once the browser has made it
@@ -128,10 +134,17 @@ function opened(event: ToggleEvent) {
   keepExpanded(source, true);
   const holding = deepFocus();
   const opener = holding && holding !== document.body ? holding : null;
-  reported.set([
-    ...reported.peek().filter(({ root }) => root !== target && isNativeLayer(root)),
-    { root: target, opener, source },
-  ]);
+  const unwatch = watchOwner(target, {
+    disconnect: () => {
+      if (!target.isConnected) queueMicrotask(settle);
+    },
+  });
+  const standing = reported.peek().filter((entry) => {
+    const stays = entry.root !== target && isNativeLayer(entry.root);
+    if (!stays) entry.unwatch();
+    return stays;
+  });
+  reported.set([...standing, { root: target, unwatch, opener, source }]);
   queueMicrotask(settle);
 }
 

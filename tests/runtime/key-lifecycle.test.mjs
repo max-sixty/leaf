@@ -460,7 +460,7 @@ test("a reading of the layers through get reads a modal once the task that opene
 
 // A layer stays in the tree it opens in, so a shadow root Leaf stages hears its own, and
 // one no one stages, as a web component's own, is heard by nobody. A layer taken out of
-// the page, which closes with no event, is no layer the browser holds.
+// the page, which closes with no event, is let go of as it leaves.
 test("a reading of the layers hears a modal in a staged root, and none in a root no one stages", async (t) => {
   const stopHearing = hearLayers(document);
   const outer = document.createElement("div");
@@ -495,8 +495,17 @@ test("a reading of the layers hears a modal in a staged root, and none in a root
   staged.showModal();
   await Promise.resolve();
   assert.equal(registry.get(reading), true);
+  // An observer made after the report's watch hears the removal after it.
+  const removed = new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(outerRoot, { childList: true, subtree: true });
+  });
   staged.remove();
-  assert.deepEqual(nativeLayers(), []);
+  await removed;
+  assert.equal(registry.get(reading), false);
 });
 
 test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {

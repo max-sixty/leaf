@@ -24,7 +24,7 @@ import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
-
+import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
@@ -40,7 +40,6 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   FOLD,
-  GO_TO_OPEN,
   LEAF,
   LEAF_PRESSES,
   ON_VIEW,
@@ -438,6 +437,5 @@ export function createPanelKeyboardController({
   return {
     clearFor,
     doors,
-    doorRows,
   };
 }

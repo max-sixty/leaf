@@ -103,7 +103,6 @@ import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
 import { createAnchorPaint } from "./annotations/anchor-paint.js";
 import { createDesignMode } from "./annotations/design.js";
-import { ANNOTATIONS_TOGGLE } from "./annotations/annotation-layer.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
@@ -1002,14 +1001,6 @@ function createApplication({
       arriveEditor: anchorTravel.arriveEditor,
     });
     goToSequence = createGoToSequence({
-      destinations: (get) => [navigation.alignTopRow, ...get(floatingPanel.doorRows)],
-      unportedDestinations: () => [
-        writingResume.command,
-        passageSelection.command,
-        read.firstUnreadCommand,
-        ANNOTATIONS_TOGGLE,
-        responseSurface.pageCommentCommand,
-      ],
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,

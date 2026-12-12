@@ -4,8 +4,9 @@
  * a completed pointer selection after snapping. One semantic anchor and direction survive same-page revisions;
  * neither editor selections nor programmatic restoration choose that passage.
  * History separately keeps the selection on each entry the user leaves (records/history.js).
- * Restore selection resolves current words through shared travel, refusing a missing
- * or ambiguous passage rather than choosing another occurrence. */
+ * Restore selection, a row of the page's reached through Go-to (`g v`) and by a finger
+ * from the menu, resolves current words through shared travel, refusing a missing or
+ * ambiguous passage rather than choosing another occurrence. */
 import {
   pageRange,
   selectEnds,
@@ -31,7 +32,10 @@ import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import type { UserIntent } from "../../dom/user-intent.js";
-import type { Command } from "../../dom/keyboard/bindings.js";
+import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import type { PageReading } from "../../readings/passages.js";
 
 // Selection and control-context capture use the same durable passage producer.
@@ -70,12 +74,49 @@ export function createPassageSelection({
     options: { backward: boolean; intent: UserIntent },
   ) => Promise<boolean>;
 }) {
-  // The passage last selected, which Restore selection's `when` reads through `get`, so
-  // its key follows the first passage remembered.
+  // The passage last selected, which Restore selection's row reads through `get`, so it
+  // runs once a passage is remembered.
   const previous = createStateAtom<{
     anchor: NonNullable<ReturnType<typeof selectionAnchor>>;
     backward: boolean;
   } | null>(null);
+  async function restoreSelection() {
+    const saved = previous.peek();
+    if (!saved) return;
+    const intent = retainUserIntent();
+    const restored = await restore(saved.anchor, {
+      backward: saved.backward,
+      intent,
+    });
+    if (!restored && intent())
+      getService(Errors).raiseError(
+        "That selected passage is unavailable on this version",
+      );
+  }
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "selection.restore",
+            title: "Restore selection",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "v" },
+            does: get(previous.atom) !== null ? "runs" : "unavailable",
+            touch: { words: "Restore selection", group: "keys" },
+          },
+        ],
+      },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      sayRan(row, binding);
+      void restoreSelection();
+    },
+  );
   return {
     remember(selection = pageSelection()) {
       if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
@@ -83,27 +124,6 @@ export function createPassageSelection({
       if (anchor?.quote)
         previous.set({ anchor, backward: selectionBackward(selection) });
     },
-    command: {
-      id: "selection.restore",
-      keys: ["v"],
-      title: "Restore selection",
-      touch: "Restore selection",
-      menu: "keys",
-      when: (get) => get(previous.atom) !== null,
-      run: async () => {
-        const saved = previous.peek();
-        if (!saved) return;
-        const intent = retainUserIntent();
-        const restored = await restore(saved.anchor, {
-          backward: saved.backward,
-          intent,
-        });
-        if (!restored && intent())
-          getService(Errors).raiseError(
-            "That selected passage is unavailable on this version",
-          );
-      },
-    } as Command,
   };
 }
 // Where a selection ends, as against where it began: the near end is what `pageSelection`

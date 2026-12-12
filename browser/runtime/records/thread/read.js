@@ -31,10 +31,12 @@
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 
-   The first unread destination belongs to this reading too. Its Go-to route (`g u`)
-   and a thread's Next unread (thread-card.js), which goes to that thread's first, share
-   the same exact-message arrival. Ordinary `u` remains
-   paired with `d` in whichever reading region the user is in. */
+   The first unread destination belongs to this reading too: a row of the page's that
+   Go-to reaches (`g u`, `through`), waiting for the saved reading and running while a
+   message the page has shown is still unread. It and a thread's Next unread
+   (thread-card.js), which goes to that thread's first, share the same exact-message
+   arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
+   in. */
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
@@ -59,7 +61,10 @@ import {
 
 
 
-
+import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 
 
 
@@ -211,19 +216,35 @@ export function createReadTracking({
       : Promise.resolve();
   }
 
-  const firstUnreadCommand = {
-    id: "thread.unread.first",
-    ready: savedReadingSettled,
-    keys: ["u"],
-    title: "first unread",
-    touch: false,
-    travels: true,
-    when: (get) => actionableUnread(get).length > 0,
-    run: () => {
+  declareKeys(
+    Atom.make((get)                      => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "thread.unread.first",
+            title: "first unread",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "u" },
+            does: !savedReadingSettled(get)
+              ? "pending"
+              : actionableUnread(get).length > 0
+                ? "runs"
+                : "unavailable",
+            travels: true,
+          },
+        ],
+      },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      sayRan(row, binding);
       leavePageModes();
       void firstUnread();
     },
-  }                  ;
+  );
 
   function scan(sampleBand                          ) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
@@ -500,6 +521,5 @@ export function createReadTracking({
     observeSummary,
     firstUnread,
     afterPass,
-    firstUnreadCommand,
   };
 }

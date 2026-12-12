@@ -1908,7 +1908,7 @@ export function createFloatingPanel({
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
-  const { clearFor, doors, doorRows } = createPanelKeyboardController({
+  const { clearFor, doors } = createPanelKeyboardController({
     host,
     opened,
     leaf,
@@ -2036,7 +2036,6 @@ export function createFloatingPanel({
       },
     },
     doors,
-    doorRows,
     showForSample,
     openThread,
     showTodo,

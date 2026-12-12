@@ -1,6 +1,7 @@
 import {
   USER_VIEW_RESTORE_CASES,
   ThreadActions,
+  declarationFor,
   getService,
   readAtom,
   scrolling,
@@ -79,10 +80,19 @@ export const restingIn = (/** @type {string[]} */ ...selectors) => {
   });
 };
 
-// The page is settled once nothing is moving: no finite animation, and no scroll in
-// flight, such as a landing's glide, which is no animation and moves every box it
-// scrolls.
-export const pageSettled = () => moving().length === 0 && !scrolling();
+// The widgets that say they are still drawing: `aria-busy` on `<tag>`, which Leaf sets
+// while the widget loads or its view places a `Busy`.
+export const busyWidgets = () =>
+  openRoots(document)
+    .flatMap((root) => [...root.querySelectorAll('[aria-busy="true"]')])
+    .filter((element) => declarationFor(element))
+    .map(at);
+
+// The page is settled once nothing is moving and no widget is still drawing: no finite
+// animation, no scroll in flight, such as a landing's glide, which is no animation and
+// moves every box it scrolls, and no widget `aria-busy`.
+export const pageSettled = () =>
+  moving().length === 0 && !scrolling() && busyWidgets().length === 0;
 export const userViewRestoreCases = () => USER_VIEW_RESTORE_CASES;
 
 const formControl = (/** @type {Element} */ node) =>

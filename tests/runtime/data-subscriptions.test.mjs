@@ -13,7 +13,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-dressing.js";
-import { HoldPresentation, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { Busy, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
@@ -320,7 +320,7 @@ test("a delivery that leaves a source as its widget shows it still presents the 
 
 // A widget bound by `input` that draws the first row's value it has finished drawing,
 // which trails the value it is given while its drawing is under way, as a diff's rows
-// trail the patch it is given, with a `HoldPresentation` while the two differ.
+// trail the patch it is given, with a `Busy` while the two differ.
 function drawingWidget(input) {
   const drawn = createStateAtom("Running");
   const Drawn = UiAtom.share(drawn.atom, { name: `Drawn-${++seq}` });
@@ -343,7 +343,7 @@ function drawingWidget(input) {
         const given = h.props.value?.value?.[0]?.value ?? null;
         return h.span.children(
           h.reads.drawn,
-          given === h.reads.drawn ? null : HoldPresentation(h, {}),
+          given === h.reads.drawn ? null : Busy(h, {}),
         );
       },
     }),
@@ -403,7 +403,7 @@ async function deliverRow(value) {
   };
 }
 
-test("the data version waits for a widget that starts drawing its new data", async () => {
+test("the data version waits for a widget that starts drawing its new data, which is aria-busy meanwhile", async () => {
   await scene();
   const drawing = drawingWidget({ source: "source" });
   defineWidgets(drawing);
@@ -417,11 +417,14 @@ test("the data version waits for a widget that starts drawing its new data", asy
   try {
     await settle();
     const delivery = await deliverRow("Updated");
-    assert.equal(host.querySelector(tag)?.textContent, "Running");
+    const widget = host.querySelector(tag);
+    assert.equal(widget?.textContent, "Running");
     assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    assert.equal(widget?.getAttribute("aria-busy"), "true");
     drawn.set("Updated");
     await delivery.delivered;
     assert.equal(document.body.dataset.lfDataVersion, delivery.version);
+    assert.equal(widget?.hasAttribute("aria-busy"), false);
   } finally {
     tree.close();
     host.remove();

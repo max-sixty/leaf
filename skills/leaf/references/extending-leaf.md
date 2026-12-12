@@ -175,8 +175,8 @@ Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs.
 
-While work a view started is still drawing, place `HoldPresentation(h, {})` in the view,
-and the page waits for it. Where the widget can't draw what it was given, place
+While work a view started is still drawing, place `Busy(h, {})` in the view: Leaf marks
+`<tag>` `aria-busy`, and the page and its bound data wait for it. Where the widget can't draw what it was given, place
 `MarkHost(h, { props: { failure: { reason, source } } })` for as long as that is so, in
 the widget's one `MarkHost` where it sets marks too: Leaf shows `reason`, the error or
 words, in an error box beside what the view draws, with `source`, the text it failed on,

@@ -6,7 +6,7 @@ import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.j
 import {
   drawAuthored,
   drawSource,
-  HoldPresentation,
+  Busy,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -472,7 +472,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     },
     view: (h, model) =>
       h.div.children(
-        model.waiting ? HoldPresentation(h, { key: "anon-hold" }) : null,
+        model.waiting ? Busy(h, { key: "anon-hold" }) : null,
         h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
         h.button.class("settle").on("click", Msg.Settle()).children("Done"),
       ),
@@ -493,7 +493,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
     assert.ok(first && second);
-    // Second instance settled immediately; first holds presentation via HoldPresentation.
+    // Second instance settled immediately; first holds presentation via Busy.
     assert.equal(second.hasAttribute("data-lf-rendered"), true);
     assert.equal(first.hasAttribute("data-lf-rendered"), false);
     assert.ok(
@@ -506,7 +506,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     assert.equal(first.querySelector(".bump").textContent, "1");
     assert.equal(second.querySelector(".bump").textContent, "0");
-    // Releasing first's HoldPresentation settles its Seat and clears pending presentation.
+    // Releasing first's Busy settles its Seat and clears pending presentation.
     first.querySelector(".settle").click();
     await whenApplicationPresented();
     await settled();

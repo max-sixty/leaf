@@ -116,6 +116,7 @@ const PAGE_COMMANDS = [
   "scroll.move",
   "reading.align.top",
   "thread.unread.first",
+  "thread.return",
   "navigation.panel.threads",
   "navigation.panel.queue",
   "navigation.panel.agent",

@@ -299,9 +299,8 @@ NAMED = (
     ("records/views.ts", "viewMembers activeViewAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
-    # Document scheduler, the code dressing pass after head scripts included.
+    # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),
-    ("records/widget-loader.ts", "upgradeWidgets.scope"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",

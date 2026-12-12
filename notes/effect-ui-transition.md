@@ -453,21 +453,25 @@ maintainer, 12 Dec).
     where the widget draws `aria-busy` and nothing reads it
     (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
     draw, and reading the attribute back off the page would feed a drawn record into the
-    next reading. The frame and resize counting and `holdRendering` go. A whole-page wait
-    whose removal would change what the user sees, such as startup's hold on presenting
-    the page until its widgets have drawn (`upgraded` and `presented`), goes to the
+    next reading. The frame and resize counting and `holdRendering` go. Startup's hold on
+    presenting the page until its widgets have drawn (`upgraded` and `presented`) goes
+    with the widget-region claims, once thread and projection presentation stop waiting
+    on a widget's region (items 4, 5 and 8). Dropped alone, it would show a reader
+    nothing (a file-editor page counts as shown about 100 ms sooner, its text landing at
+    the same moment) and delete about 20 lines, but thread placement would stop waiting
+    for a widget's late drawing, or the seat would need a second kind of region. Any
+    other whole-page wait whose removal would change what the user sees goes to the
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. The live sample's step waits on the
-    maintainer's pick on startup's wait. Today `mountSample` (`widget-api.ts`) dispatches
+    stages and `holdRendering` this item retires. Today `mountSample` (`widget-api.ts`) dispatches
     `pending-task` as a sample's frame comes near, which holds the page's presentation for
     a frame in view and credits the frame's fit to the jump that brought it near; a busy
-    report from lf-sample's Mount starts a flush too late for that credit. Either way,
+    report from lf-sample's Mount starts a flush too late for that credit. So
     lf-sample's Mount mounts the sample through an Effect form of `mountSample` in place
-    of the Effect `widget-api.ts` runs by hand, and page scripts keep the Promise form. If
-    startup keeps its wait, the Mount also dispatches the frame's `pending-task` in the
-    stack that brings the frame near; if the wait goes, that `pending-task` goes with it.
+    of the Effect `widget-api.ts` runs by hand, and dispatches the frame's `pending-task`
+    in the stack that brings the frame near; page scripts keep the Promise form. That
+    `pending-task` goes with startup's wait.
     The dressing pass after head scripts goes
     (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
     itself. Leaf publishes new bound data at once and sets the page's data-version mark

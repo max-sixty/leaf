@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
+import { Busy, Kept } from "/runtime/effect-widget.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -147,19 +147,19 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     story.send({ _tag: "ViewChosen", view: "slider" });
     settleKept(story, {});
 
-    // In Scene, HoldPresentation stays in view while capture or active mask is waiting.
+    // In Scene, Busy stays in view while capture or active mask is waiting.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(attrs()));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("reading", reading).loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+    assert.deepEqual(Scene.children(scene.view, Busy), []);
     scene.props(props(undefined, "pixels", revised));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(revised));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("reading", reading).loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+    assert.deepEqual(Scene.children(scene.view, Busy), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

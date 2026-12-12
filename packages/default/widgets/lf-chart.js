@@ -40,7 +40,7 @@ import {
   defineWidget,
   Contribute,
   Announce,
-  HoldPresentation,
+  Busy,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
@@ -626,7 +626,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
-    const hold = waiting && HoldPresentation(h, {});
+    const hold = waiting && Busy(h, {});
     const tip =
       said &&
       by !== "placed" &&

@@ -15,11 +15,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
   drawSource,
   RecordAction,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import { rankAt } from "/runtime/lib/rank.js";
@@ -208,30 +208,26 @@ const TestList = Html.component({
   },
   view: (h, model) => {
     const ordered = orderedEntries(h.props, model.dragging);
-    return h.div
-      .style({ display: "contents" })
-      .onMount(
-        Contribute({
-          keys: {
-            title: "In a list",
-            rows: [
-              {
-                id: "list.up",
-                keys: ["Alt+ArrowUp"],
-                title: "move entry up",
-                message: Message.Stepped({ delta: -1 }),
-              },
-              {
-                id: "list.down",
-                keys: ["Alt+ArrowDown"],
-                title: "move entry down",
-                message: Message.Stepped({ delta: 1 }),
-              },
-            ],
-          },
-        }),
-      )
-      .children([
+    const keys = {
+      title: "In a list",
+      at: "host",
+      rows: [
+        {
+          id: "list.up",
+          keys: ["Alt+ArrowUp"],
+          title: "move entry up",
+          message: Message.Stepped({ delta: -1 }),
+        },
+        {
+          id: "list.down",
+          keys: ["Alt+ArrowDown"],
+          title: "move entry down",
+          message: Message.Stepped({ delta: 1 }),
+        },
+      ],
+    };
+    return withKeys(h, keys, () =>
+      h.div.style({ display: "contents" }).children([
         h.div
           .ref(ListRef)
           .attr("data-lf-authored", "")
@@ -240,7 +236,8 @@ const TestList = Html.component({
           .children(
             ordered.map((entry) => drawSource(h, entry, { attrs: { tabindex: "0" } })),
           ),
-      ]);
+      ]),
+    );
   },
 });
 

@@ -18,12 +18,12 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   declare,
   defineWidget,
   WidgetOutput,
   widgetProps,
   WidgetReveal,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -364,44 +364,36 @@ export const SortFilm = Html.component({
       : time >= film.total - 0.01
         ? "Replay"
         : "Play";
-    return h.div
-      .style({ display: "contents" })
-      .onMount(
-        Contribute({
-          keys: {
-            title: "In the sort film",
-            rows: [
-              {
-                id: "sort.play",
-                title,
-                keys: ["k"],
-                control: ".sort-play",
-              },
-              {
-                id: "sort.previous",
-                title: "Previous step",
-                keys: [",", "ArrowLeft"],
-                repeat: true,
-                control: ".sort-previous",
-              },
-              {
-                id: "sort.next",
-                title: "Next step",
-                keys: [".", "ArrowRight"],
-                repeat: true,
-                control: ".sort-next",
-              },
-              {
-                id: "sort.restart",
-                title: "Restart",
-                keys: ["Home"],
-                message: SortMessage.Restarted(),
-              },
-            ],
-          },
-        }),
-      )
-      .children(
+    // The film's keys, on its own element, each sending what its button's click does.
+    const keys = {
+      title: "In the sort film",
+      at: "host",
+      rows: [
+        { id: "sort.play", title, keys: ["k"], message: SortMessage.ToggledPlay() },
+        {
+          id: "sort.previous",
+          title: "Previous step",
+          keys: [",", "ArrowLeft"],
+          repeat: true,
+          message: SortMessage.Stepped({ by: -1 }),
+        },
+        {
+          id: "sort.next",
+          title: "Next step",
+          keys: [".", "ArrowRight"],
+          repeat: true,
+          message: SortMessage.Stepped({ by: 1 }),
+        },
+        {
+          id: "sort.restart",
+          title: "Restart",
+          keys: ["Home"],
+          message: SortMessage.Restarted(),
+        },
+      ],
+    };
+    return withKeys(h, keys, () =>
+      h.div.style({ display: "contents" }).children(
         h.div
           .attrs({ class: "sort-stage", "data-lf-said": "" })
           .onMount(WatchStage({ autoplay: model.autoplay }))
@@ -553,7 +545,8 @@ export const SortFilm = Html.component({
                   : `, of ${film.comparisons} in all.`),
             ),
         ),
-      );
+      ),
+    );
   },
 });
 

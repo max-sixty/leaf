@@ -269,10 +269,13 @@ change no module in common.
    through `reads.onChange`; the owner checks that it still offers the command and runs
    the same message as the control's click. `?`, tooltips, key badges, announcements and
    `aria-keyshortcuts` draw from the same result, so a control shows only a key that
-   runs it. `?` keeps the result as it stood at opening, and the owner checks a command
-   picked there too. The platform's close request asks for the same step as Escape, so
-   the kit's `Dismissal` never picks an order of its own. Go-to keeps a Model of its own
-   and its current rows, since a timed key sequence would change how it works.
+   runs it. A tooltip reads its keys from the old register today (`TooltipReading` in
+   `document-root.ts`, through `controlKeys` and `reachingNow`), and the cutover gives
+   it the folded result instead. `?` keeps the result as it stood at opening, and the
+   owner checks a command picked there too. The platform's close request asks for the
+   same step as Escape, so the kit's `Dismissal` never picks an order of its own. Go-to
+   keeps a Model of its own and its current rows, since a timed key sequence would
+   change how it works.
 
    Leaf supplies Effect UI's `GlobalEvents`, which decides when Leaf hears a key. The
    focused control and the elements around it handle it first, then Leaf, then the

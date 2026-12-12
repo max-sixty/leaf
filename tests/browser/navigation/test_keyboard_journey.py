@@ -6,6 +6,7 @@ import re
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     INLINE_PAGE,
     back_gesture,
@@ -16,11 +17,13 @@ from render_harness import (
     panel_field,
     panel_settled,
     sending,
+    wait_for_check_api,
     write,
 )
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
+from leaf.source.file_bindings import bind_file
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -545,3 +548,41 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     assert moved["key-scopes.js:view"] <= 4
     assert moved["lf-tabs.js:strip"] <= 4
     assert "document-root.js:view" not in moved
+
+
+def lists(page, prefix):
+    """Whether `?` would list a command whose id starts with `prefix` from where the user
+    is now."""
+    return wait_for_check_api(
+        page,
+        """(api, prefix) => api.keyReading(api.readAtom).reading.commands
+          .some(({at}) => at.command.startsWith(prefix))""",
+        prefix,
+    )
+
+
+def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):
+    """On a row of a file tree, `?` lists the press a row answers and the tree's arrows;
+    in its search, where a letter typed on a row takes the user, it lists neither."""
+    (tmp_path / "values.yaml").write_text("replicas: 3\n")
+    url = serve(
+        leaf_page(
+            "Files",
+            '<h1>Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
+            '<lf-file-editor id="config" binding="values"></lf-file-editor>',
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    bind_file(serve.page_dir, "values", tmp_path / "values.yaml")
+    page = open_page(browser, live_url(url))
+    tree = page.locator("lf-file-tree")
+    tree.get_by_role("treeitem", name="values.yaml").focus()
+    lists(page, "files.open")
+    lists(page, "files.walk")
+    page.keyboard.press("v")
+    expect(tree.locator("input")).to_be_focused()
+    wait_for_check_api(
+        page,
+        """(api) => !api.keyReading(api.readAtom).reading.commands
+          .some(({at}) => at.command.startsWith('files.'))""",
+    )

@@ -28,8 +28,9 @@ gap, or order. Use a Layout where one fits; otherwise leave `main` without one a
 your own grid, flex, sticky or scrolling rules, as on any page: a checklist that stays
 beside a log is a grid with a sticky `aside`. Without a Layout, Leaf sets no page
 geometry: the body keeps the browser's margin and its own background, and nothing caps
-the prose or hands blocks room past `main`. Under a page tab strip, add `--lf-top`, the
-height of the headers stuck at the window's top, to a sticky box's `top`.
+the prose or hands blocks room past `main`. Under a page tab strip, `--lf-top` is the
+height of the headers stuck at the window's top: add it to a sticky box's `top` and take
+it off the box's height.
 
 ## Page views
 

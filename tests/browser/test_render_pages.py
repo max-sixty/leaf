@@ -3213,10 +3213,11 @@ def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
 ):
     """An aside that page CSS alone sticks beside the body and scrolls behaves as the
     page around it does. A revision that adds checks above the line the reader is on
-    keeps that line where it was, and after a press in the aside `j` and `d` scroll the
-    aside, as Page Down does, rather than the page."""
+    keeps that line where it was, and after a press on a control in the aside `k` and
+    `u` scroll the aside, as Page Up does, rather than the page, the presses after the
+    control has left its view included."""
     checks = "".join(
-        f"<li id='c{n}'>Check {n} before the cutover.</li>" for n in range(60)
+        f"<li id='c{n}'>Check {n} <button>Done</button></li>" for n in range(60)
     )
     body = "<article id='body'>" + "<p>Body paragraph. " * 600 + "</p></article>"
 
@@ -3243,13 +3244,38 @@ def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
     window = page.evaluate("scrollY")
-    page.locator("#c40").click()
-    for key in ("j", "d"):
+    page.locator("#c40 button").click()
+    for key in ("k", "u", "u"):
         stood = aside.evaluate("node => node.scrollTop")
         page.keyboard.press(key)
         scroll_settled(page)
-        assert aside.evaluate("node => node.scrollTop") > stood, key
+        assert aside.evaluate("node => node.scrollTop") < stood, key
     assert page.evaluate("scrollY") == window
+
+
+def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve):
+    """Where page CSS makes a checklist scroll inside a reading region, `j` and `d`
+    pressed in the checklist move it and leave the region around it still."""
+    checks = "".join(f"<li>Check {n}.</li>" for n in range(60))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a checklist inside a bounded log",
+                '<h1>Cutover</h1><div id="log" data-bound="start">'
+                f'<ul id="checks" style="height: 200px; overflow: auto">{checks}</ul>'
+                + "<p>The log goes on.</p>" * 60
+                + "</div>",
+            )
+        ),
+    )
+    page.locator("#checks li").first.click()
+    for key in ("j", "d"):
+        stood = page.locator("#checks").evaluate("node => node.scrollTop")
+        page.keyboard.press(key)
+        scroll_settled(page)
+        assert page.locator("#checks").evaluate("node => node.scrollTop") > stood, key
+    assert page.locator("#log").evaluate("node => node.scrollTop") == 0
 
 
 def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):

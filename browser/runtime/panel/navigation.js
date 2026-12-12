@@ -34,6 +34,7 @@ import {
   chooseReadingRegion,
   chosenReadingRegion,
   effectiveScroller,
+  readingNode,
   regionScrollBehavior,
   shownRegionBounds,
   unconcealedReadingRegions,
@@ -281,9 +282,10 @@ export function placeThreadEdge(thread                , edge                    
 //
 // Reading-page keys follow the region the user is working in (`userReadingRegion`), so
 // `d` after a click in a pane scrolls that pane as PageDown does. Focus can put them in
-// a panel or anchored thread beside the page. Focus on a region's
-// apparatus follows its actual containing scrollport within the region while that
-// box overflows; otherwise the region's reading body takes the step. The step then
+// a panel or anchored thread beside the page. Focus in a box that page or region CSS
+// makes scroll, such as a checklist inside a pane or a region's own apparatus, moves that
+// box, and so do the presses after its scroll carries the focused control out of view
+// (`readingNode`); otherwise the region's reading body takes the step. The step then
 // walks that box's scroll chain (`stepAlong`), where a box outside the visible band
 // passes it on as a spent one does, so a floating thread scrolled off screen still
 // pages its document. Neither changes which region the user is reading.
@@ -325,13 +327,12 @@ const readingStep = (box         , clips           ) => {
   return bottom > top ? { box, shown, height: bottom - top } : null;
 };
 const stepStart = (region                                      ) => {
-  const at = focused(readAtom);
-  if (region && under(at, region.host) && !under(at, region.body)) {
+  const at = readingNode();
+  if (region && under(at, region.host)) {
     const containing = scrollChainOf(at).next().value;
     if (
       containing &&
       under(containing, region.host) &&
-      containing.scrollHeight > containing.clientHeight &&
       readingStep(containing, new Map())
     )
       return containing;
@@ -393,7 +394,7 @@ const stepOrigin = (amount        ) => {
   const named = userReadingRegion();
   const chosen = chosenReadingRegion();
   if (named && named.id !== chosen?.id) return { from: stepStart(named), choose: null };
-  const at = focused(readAtom);
+  const at = readingNode();
   const from = focusInPage(at) ? scrollChainOf(at).next().value : pageScroller;
   if (from !== pageScroller || takesStep(from, amount)) return { from, choose: null };
   const choosing = !chosen && (amount > 0 || mainFits());

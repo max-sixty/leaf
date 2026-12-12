@@ -14,9 +14,11 @@
    which `bounds.js` holds. A box that page CSS makes scroll is not a region, and
    neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
-   scroll anchoring keeps the user's line in it through a revision, the reading keys and
-   the wheel find it through CSS (`scrollChainOf`, scroll-containers.js), and a landing
-   in it brings its target into view.
+   scroll anchoring keeps the user's line in it through a revision that updates the page
+   in place; one that reloads it keeps the box's offset (records/carry.js), so rows added
+   above move that line. The reading keys and the wheel find the box through CSS
+   (`scrollChainOf`, scroll-containers.js), and a landing in it brings its target into
+   view.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
@@ -94,7 +96,7 @@ import { marks } from "../state/kernel-facts.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { onLanding } from "../dom/focus-layers.js";
+import { onLanding, onLetGo } from "../dom/focus-layers.js";
 import { pressing } from "../dom/press.js";
 
 export type ReadingRegion = {
@@ -301,8 +303,15 @@ const readingInput = (node: Node) => {
 // The region the reading keys chose, until the user next acts anywhere
 // (`chooseReadingRegion`).
 let chosenRegionId: string | null = null;
+// The node a key let go of, as a control its own step carried out of view, until the
+// user next acts anywhere: no region names a box page CSS makes scroll, so this is what
+// says they still read there.
+let leftAt: WeakRef<Element> | null = null;
+onLetGo((from) => {
+  leftAt = new WeakRef(from);
+});
 const actedAt = (at: Node, arriving: boolean) => {
-  chosenRegionId = null;
+  chosenRegionId = leftAt = null;
   const region = readingRegionFor(at);
   if (region) {
     recentRegionId = region.id;
@@ -359,6 +368,13 @@ export const userReadingRegion = () => {
   const region = readingRegionFor(at);
   if (region || focusInPage(at)) return region;
   return shown(recentReadingRegion()) ?? pageReadingRegion();
+};
+
+// The node the reading keys start from: the one holding focus, or while the user is at
+// nothing the one a key let go of.
+export const readingNode = () => {
+  const at = deepFocus();
+  return at && at !== document.body ? at : (leftAt?.deref() ?? null);
 };
 
 // The deepest region whose body actually contains this node. A region's host includes

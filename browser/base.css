@@ -290,6 +290,13 @@
   inherits: false;
   initial-value: 0px;
 }
+/* A page Layout's body is a size container (layouts.css), which keeps its background off
+ * the canvas, so there the root paints the page's ground itself. The rule stands here, in
+ * the themes' layer and at zero specificity, so a theme's or page's `html` background
+ * outranks it. */
+:where(html[data-lf-layout]) {
+  background: var(--lf-paper);
+}
 /* The body's position and box are important against the page's own rules: Leaf's
  * document-anchored paint takes the initial containing block as its origin, so it may
  * not become a containing block, and block samples pad the body's foot, which its height
@@ -520,7 +527,7 @@ body {
  * (dom/reach.js, `paintSlot`). The mark restarts the slot ([data-lf-scrolls],
  * state.css). Each value it changes is one everything in the box inherits, so a box
  * that holds thousands of elements states the whole restart beside its overflow and
- * the mark changes nothing there (a text document's listing). The runtime reads no
+ * the mark changes nothing there (a text document's listing). The marking pass reads no
  * other box's overflow, so a box CSS makes scroll without stating a restart or
  * carrying either keeps the slot it met, and a header
  * inside it sticks that far below the box's top. The mark sits above packages and

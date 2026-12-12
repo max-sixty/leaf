@@ -1235,7 +1235,7 @@ Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole r
 with no Leaf sheets. Page search's first read inside a fold pays it for the
 whole fold (`readings/passage-search.ts`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
-the two `lf-shell` size queries would cost less than giving up the container and may
+its `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
 `cqi` lengths read the same container. Recheck on a plain page of 20,000 `div` rows
 under `body { container-type: inline-size }`, timing `getComputedStyle(lastRow).color`

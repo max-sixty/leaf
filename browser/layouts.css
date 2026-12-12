@@ -28,21 +28,12 @@
    * it to rise to the window's head, as an editor's does, which held those blocks
    * still but left most of a window blank below every page.
    */
-  html:is([data-lf-layout~="column"], [data-lf-layout~="workspace"]) body {
+  html[data-lf-layout] body {
     margin: 0;
     container: lf-shell / inline-size;
   }
-  /* Containment keeps the body's background off the canvas, so under a Layout the root
-   * paints the page's ground itself. Zero specificity keeps a theme's `html` background
-   * above it. */
-  :where(html:is([data-lf-layout~="column"], [data-lf-layout~="workspace"])) {
-    background: var(--lf-paper);
-  }
   @media screen {
-    html[data-lf-live]:is(
-      [data-lf-layout~="column"],
-      [data-lf-layout~="workspace"]
-    ) {
+    html[data-lf-live][data-lf-layout] {
       height: 100%;
       &:not([data-lf-sample-block]) body {
         min-height: 100%;

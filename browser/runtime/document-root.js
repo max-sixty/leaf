@@ -52,6 +52,7 @@ import {
   seatFocusSubscription,
 } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { PageWalk } from "./readings/passages.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
@@ -343,11 +344,14 @@ const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer)
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
- *  services other Layers build on, the presentation of code drawn outside every seat, and
- *  the page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+ *  services other Layers build on, the walk of the page's words (`PageWalk`), the
+ *  presentation of code drawn outside every seat, and the page's wait for drawing Leaf's
+ *  tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
  *  compose above this core at the document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Drafts.layer.pipe(Layer.provideMerge(coreClientLayer)),
+  Layer.mergeAll(Drafts.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(coreClientLayer),
+  ),
   pageDressingLayer,
   pendingTasksLayer,
 );

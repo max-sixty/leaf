@@ -158,9 +158,9 @@ function* findText(text: PageReading, query: string): Generator<Segment[] | null
 // seconds, and so can checking each match of a query that matches a great many times
 // is one the page shows (`searchableWords`). A step that
 // finds nothing, the step before a part is read or a match the page hides, is null, so a
-// reader can stop before each part too. The matches are of the page as it read when the
-// search began, and its reader asks again once the page has changed
-// (`pageReadingVersion`).
+// reader can stop before each part too. The matches are of the page's reading as it
+// stood when the search began, and its reader asks again once the page's words have
+// changed, which a new reading says (`pageText`).
 export function* pageMatches(query: string): Generator<Segment[] | null> {
   const framed = pageText();
   const marks = framePartMarks();

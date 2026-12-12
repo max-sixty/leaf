@@ -8,8 +8,9 @@
    the span the two differ in (`carry`), so a change to the page is searched only around
    it. An anchor asked of a reading again has the answer it had (`findQuote`).
 
-   `passages.ts` owns the live document reading and piece cache and instantiates this
-   engine via `createQuoteIndex` so quote search stays decoupled from DOM watching. */
+   The page's walk (`PageWalk`, passages.ts) owns the live document reading and
+   instantiates this engine via `createQuoteIndex` so quote search stays decoupled from
+   DOM watching. */
 
 import { isText, under } from "../lib/shadow-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
@@ -500,10 +501,11 @@ function changedSpan                      (
 
 
 
+
 // The quotes anchor placement keeps (`trackQuotes`), each with every copy it has in each
-// kept reading a search asks for it: the frame's, where a quote in prose stands, and a
-// datum's own, where a quote in that datum stands (`pageText`), whether the datum is a
-// part or stands in one or in the frame. A reading's copies are found by one pass over it
+// current reading a search asks for it (`current`): the frame's, where a quote in prose
+// stands, and a datum's own, where a quote in that datum stands (`pageText`), whether
+// the datum is a part or stands in one or in the frame. A reading's copies are found by one pass over it
 // for every quote it lacks, when a search first asks it for one, and are carried from one
 // reading of the same words to the next through what changed between the two (`carry`),
 // counting each carry that changed a quote (`version`), and which carry each quote's
@@ -513,13 +515,13 @@ function changedSpan                      (
 export function createQuoteIndex                      (host                   ) {
   const index = {
     quotes: new Set        (),
-    // By the element each reading is of (`readingPieces`).
+    // By the element each reading is of (`pieceKey`).
     pieces: new Map                        (),
     version: 0,
   };
-  // A quote the index keeps, asked of a kept reading, is found in that reading's index,
+  // A quote the index keeps, asked of a current reading, is found in that reading's index,
   // with every other quote it keeps that the reading lacks. Any other quote, as a draft's
-  // before anchor placement keeps it, or one asked of a reading since read again, is
+  // before anchor placement keeps it, or one asked of a reading the page has moved on from, is
   // found by a pass of its own, kept with the reading, since a capture asks it at each
   // width of context; the index takes it from there when it comes to keep the quote.
   const askedOf = new WeakMap                                                      ();
@@ -662,7 +664,7 @@ export function createQuoteIndex                      (host                   ) 
 
   function copiesOf(text                      , quote        ) {
     const key = host.pieceKey(text);
-    if (key && index.quotes.has(quote) && host.pieceReading(key) === text) {
+    if (key && index.quotes.has(quote) && host.current(text, key)) {
       let piece = index.pieces.get(key);
       if (!piece)
         index.pieces.set(
@@ -794,7 +796,6 @@ export function createQuoteIndex                      (host                   ) 
   }
 
   return {
-    hasPieces: () => index.pieces.size > 0,
     markRewritten: (nodes                   ) => {
       for (const piece of index.pieces.values())
         for (const node of nodes) piece.rewritten.add(node);

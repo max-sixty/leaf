@@ -17,8 +17,9 @@
    margin entry it stands in moves when a thread's would.
 
    Placement is the one record of where each passage stands, and no read of it is older
-   than the page: every read settles first (`settle`), taking the changes the page's
-   watcher holds undelivered, so a read in the task that made a change reads after it.
+   than the page: every read settles first (`settle`), draining the changes the page's
+   walk holds unreported (readings/passages.js, `drainReading`), so a read in the task
+   that made a change reads after it.
    What a quote's resolution reads, and how a change to each reaches settle:
    - the page's reading, its words, the edges and fences between them, the order its
      trees are read in, and each word's block: the page's index of quotes (readings/passages.js,
@@ -33,7 +34,7 @@
      which may have moved into or out of a section at the same place in the reading:
      the index counts them changed wherever they stand;
    - the section an anchor names, found by its id among the page's elements and declared
-     shadow trees, and which section holds each copy: the watcher reports the ids that
+     shadow trees, and which section holds each copy: the walk reports the ids that
      came or went and the elements whose own id changed, and placement places again the
      threads naming those ids and those standing under those elements;
    - the thread's messages and the drafts' anchors: application state, which a
@@ -63,11 +64,13 @@ import {
   sameSegments,
   targetElement,
 } from "../../readings/resolved-target.js";
+import { Effect, Layer, Scheduler, Stream } from "/vendor/effect-ui.js";
 import {
   drainReading,
-  hearPageWords,
+  PageWalk,
   quotesChanged,
   trackQuotes,
+  type WordsChange,
 } from "../../readings/passages.js";
 import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
 import { under } from "../../lib/shadow-tree.js";
@@ -82,6 +85,7 @@ import {
   type Invalidation,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { syncScheduler } from "../../base/effect-runtime.js";
 
 import type { threadList } from "./state.js";
 import type { CompleteUnion } from "../../../types/contract.js";
@@ -237,8 +241,11 @@ export function createAnchorPlacement() {
   // it does first (`placedAt`, `pendingAt`, the hit test, a presentation). Changes then
   // cost one comparison of the readings however many come first, as a counter redrawn
   // each frame does. A change to what a placed thread's marks stand on is settled after
-  // its script too (above).
-  hearPageWords(({ written, ids, renamed }) => {
+  // its script too (above). Placement hears each change the walk tells (`layer`), and a
+  // change its own settle drains in the task that made it at once (`settle`), which the
+  // walk tells again after; hearing one twice places again only the threads in its
+  // renamed sections.
+  function hear({ written, ids, renamed }: WordsChange) {
     if (bySection.size) for (const id of ids) renamedIds.add(id);
     if (inNode.size) for (const element of renamed) renamedElements.add(element);
     stale ||= byQuote.size > 0 || bySection.size > 0;
@@ -247,7 +254,7 @@ export function createAnchorPlacement() {
       [...ids].some((id) => bySection.has(id))
     )
       afterScript(settle);
-  });
+  }
 
   // A thread's or a saved draft's placement, as its anchor resolves now: in the message
   // holding the element it names where the page doesn't hold it, and over its passage
@@ -377,7 +384,7 @@ export function createAnchorPlacement() {
     if (pendingChanged) invalidate(pendingMoved);
     return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
   }
-  // Bring placement to the page as it is now, the changes the watcher hasn't delivered
+  // Bring placement to the page as it is now, the changes the walk hasn't reported
   // yet included (readings/passages.js, `drainReading`), placing again the threads they touched:
   // those whose quote's copies, or the words beside them its resolution read, changed
   // (readings/passages.js, `quotesChanged`), placed or not, and those whose section's id came or
@@ -388,7 +395,8 @@ export function createAnchorPlacement() {
   // is a view reading placement as it draws (`placedAt`), so a draw changes nothing
   // another draw has read.
   function settle(heardNow: boolean = true) {
-    drainReading();
+    const heard = drainReading();
+    if (heard) hear(heard);
     if (stale && anchoringIsReady()) {
       stale = false;
       const ids = new Set<string>();
@@ -461,9 +469,25 @@ export function createAnchorPlacement() {
     settledFor(get, pendingMoved);
     return pendingPlaced;
   }
+  // Placement's hearing of the page's words, through the document's walk
+  // (readings/passages.js, `PageWalk`): each change the walk tells reaches placement in
+  // the microtask after the walk hears it, on the scheduler Leaf's roots draw with, so
+  // no frame paints placement older than a change the browser has reported.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const walk = yield* PageWalk;
+      yield* Stream.runForEach(walk.changes, (change) =>
+        Effect.sync(() => hear(change)),
+      ).pipe(
+        Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+    }),
+  );
   return Object.freeze({
     read,
     settle,
+    layer,
     hearPlaced: (hear: (placed: Placed) => void) => {
       hearers.add(hear);
       return () => void hearers.delete(hear);

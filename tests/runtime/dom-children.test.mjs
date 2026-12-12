@@ -1,6 +1,7 @@
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import {
   leadChildren,
   setChildLists,

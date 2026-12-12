@@ -35,7 +35,6 @@ import {
   readingElements,
 } from "../readings/passages.js";
 import { pageUpgraded } from "../base/page-paint.js";
-import { kept } from "../state/kept.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import {
   targetElement,
@@ -206,26 +205,16 @@ export function createAnchorControls({
   }
 
   // The plan is a reading of the page's own pictures, their labels and the parts their
-  // widgets register, none of which a thread changes, kept until something it read
-  // changes (state/kept.js, `kept`): the page's reading, a visual's parts (state/visual-parts.js), or
-  // the document presented or a widget's layout changing, which is what tells of a new
-  // press around a picture (readings/anchor-resolution.js, `unclaimedVisualGesture`). A thread
-  // pass over an unchanged page keeps the responses it published. The pictures are
-  // found in each piece of the page's reading, kept until that piece changes
-  // (readings/passages.js, `readingElements`), so planning again after one part of the page
-  // changed searches that part alone.
-  const plan = kept(visualActionPlan);
-  let planned                                      = null;
+  // widgets register, none of which a thread changes, read as each thread pass draws.
+  // Publishing it again keeps each proxy whose target stands (`reconcileVisualActions`).
+  // The pictures are found among the elements the page's reading keeps until the page
+  // changes (readings/passages.js, `readingElements`).
   function prepareVisualActions() {
-    const next = plan();
-    if (next === planned && !pendingVisualActions.size) return;
-    planned = next;
-    pendingVisualActions = next;
+    pendingVisualActions = visualActionPlan();
     if (pageUpgraded()) publishVisualActions();
   }
 
   function withholdVisualActions() {
-    planned = null;
     pendingVisualActions = new Map();
     reconcileVisualActions(pendingVisualActions);
   }

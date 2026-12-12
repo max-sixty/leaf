@@ -3,7 +3,7 @@
    made or taken away, ids swapped and renamed, text wrapped in a section of its own,
    moved to another or replaced by the same words, and a declared shadow stage replaced
    by another holding the same ids, filled in place or before it is put there. After
-   each change, in the task that made it as well as after the watcher delivers it, on
+   each change, in the task that made it as well as after the walk tells it, on
    pages with threads and on pages holding only a draft, every thread's placement, the
    draft's and a saved draft's, stands
    where a resolution of its anchor read afresh puts it: no reader reads placement older
@@ -12,11 +12,13 @@
    A fresh resolution names the quote
    with a space before it, which the page's index of quotes doesn't keep, so it reads
    the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
-// Stages watched as the page's are, which the reading watcher hears inside.
+// Stages watched as the page's are, which the page's walk hears inside.
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
 import { createAnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -110,6 +112,8 @@ test("placement stands where a fresh resolution does, after every change", async
       root: {},
     }));
     const placement = createAnchorPlacement();
+    // It hears the walk as the page's placement does (`layer`).
+    const unheard = provideDocumentLayer(document, placement.layer);
     placement.read({
       threads,
       draft: { open: true, anchor: drafted, about: null, drawing: null },
@@ -208,7 +212,7 @@ test("placement stands where a fresh resolution does, after every change", async
     for (let step = 0; step < 400; step++) {
       const kind = /** @type {keyof typeof changes} */ (pick(kinds));
       changes[kind]();
-      // Read in the task that made the change, or after the watcher delivered it.
+      // Read in the task that made the change, or after the walk told it.
       if (next() < 0.5) await new Promise((done) => setTimeout(done, 0));
       for (const [at, thread] of threads.entries())
         assert.deepEqual(
@@ -234,6 +238,7 @@ test("placement stands where a fresh resolution does, after every change", async
       );
     }
     unfollow();
+    unheard();
   }
   document.body.replaceChildren();
 });

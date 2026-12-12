@@ -36,8 +36,6 @@ import { targetElement } from "/runtime/readings/resolved-target.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { registry } from "/runtime/state/registry.js";
 import { visualPartProblems } from "/runtime/state/visual-parts.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { kept } from "/runtime/state/kept.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { handBack } from "/runtime/dom/focus-layers.js";
 
@@ -369,14 +367,7 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
     { kind: "unadmitted-parts", parts: ["frme:three"] },
   ]);
   mistyped.remove();
-  // The marks are read as they stand. A reading kept from them is made again once the
-  // widget's layout is said to have changed, as Leaf says after it sets the element's
-  // properties.
-  const ids = kept(() => inventory().map(([id]) => id));
-  assert.deepEqual(ids(), ["frame:one", "frame:two"]);
+  // The marks are read as they stand.
   one.remove();
   assert.deepEqual(inventory(), [["frame:two", two, "The second frame"]]);
-  assert.deepEqual(ids(), ["frame:one", "frame:two"]);
-  layoutChanged(source);
-  assert.deepEqual(ids(), ["frame:two"]);
 });

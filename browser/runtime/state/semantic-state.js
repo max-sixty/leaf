@@ -12,7 +12,6 @@ import {
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
-import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 
 const presentation = createPresentationCoordinator({
@@ -173,15 +172,10 @@ export const documentStage =                   ({
 // Moved by each pass that presents a change to the document (`presentDocument` or
 // `presentDocumentReaders`) so readers of page DOM nodes recompute once per pass.
 export const documentChangesAtom = invalidation();
-const presented = version();
-export const documentPresented = () => presented.read();
 const documentReaders = documentPass.stage({
   stage: "document:readers",
   attach: () => presentation.attach("document:readers"),
-  paint: () => {
-    presented.move();
-    invalidate(documentChangesAtom);
-  },
+  paint: () => invalidate(documentChangesAtom),
 });
 
 /** Claim the document's readers alone so each reads the page once in the pass. */

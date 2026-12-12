@@ -1,11 +1,9 @@
 import "/runtime/stage-integration.js";
-/* The page's reading kept in pieces (readings/passages.js, `Piece`): the frame, which is the
-   page's words outside its parts with a fence where each part stands, each datum that is
-   a part, read alone, and each stretch, a widget's element read by a walk of its own whose
-   words the frame's reading puts back. Each kept piece must say what a fresh walk of the
-   page says of its words, so each kind of change drops every piece whose words or context
-   it moved, and only those: a change inside one part or stretch leaves every other piece
-   unread. */
+/* The page's reading the walk keeps (readings/passages.js, `PageWalk`): the frame, which is
+   the page's words outside its parts with a fence where each part stands, and what
+   readings make of it, while each datum that is a part is read alone as it is asked. What
+   the walk keeps must say what a fresh walk of the page says of its words, so each kind
+   of change, inside a part or a widget a module draws included, forgets the reading. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -20,7 +18,6 @@ import {
   documentOutline,
   elementReading,
   findQuote,
-  pageReadingVersion,
   pageRuns,
   pageText,
   quoteFrom,
@@ -381,7 +378,7 @@ test("a part's headings join the outline where no heading comes before them", ()
 
 for (const drawn of [false, true]) {
   const where = drawn ? ", the host a stretch" : "";
-  test(`each change drops the pieces whose words or context it moved${where}`, () => {
+  test(`each change forgets the reading whose words or context it moved${where}`, () => {
     for (const [what, change] of changes(page(drawn))) {
       readEverything();
       change();
@@ -389,7 +386,7 @@ for (const drawn of [false, true]) {
     }
   });
 
-  test(`each change drops the pieces whose outline it moved${where}`, () => {
+  test(`each change forgets the outline it moved${where}`, () => {
     for (const [what, change] of changes(page(drawn))) {
       readEverything();
       change();
@@ -801,66 +798,14 @@ const asks = (counts, run) => {
   return asked;
 };
 
-// A widget's draw re-reads that widget: nothing is asked of an element outside it but
-// those over it, which say what the draw's place reads through.
-test("a change inside one stretch leaves the frame and the other pieces unread", () => {
-  drawnPage();
-  readEverything();
-  const drawn = by("w2");
-  const asked = asks(
-    (element) => !drawn.contains(element) && !element.contains(drawn),
-    () => {
-      by("w2a").firstChild.data = "Nested edited";
-      assert.match(pageText().raw, /Nested edited/);
-      documentOutline(document.body);
-      readingElements(TAGS);
-      readingParts();
-      pageRuns(() => true);
-    },
-  );
-  assert.equal(asked, 0, `${asked} questions asked outside the widget drawn`);
-});
-
-// A draw in one widget walks that widget, so it asks as many questions beside a
-// thousand widgets as beside a hundred.
-test("a draw in one widget walks it alone however many widgets the page holds", () => {
-  /** @param {number} n */
-  const asked = (n) => {
-    freshVocabulary(true);
-    const widgets = Array.from(
-      { length: n },
-      (_, i) => `<lf-w id="w${i}"><p>Widget ${i} words</p></lf-w>`,
-    );
-    document.body.innerHTML = `<main><p>Intro</p>${widgets.join("")}<p>Outro</p></main>`;
-    readingElements(TAGS);
-    documentOutline(document.body);
-    return asks(
-      () => true,
-      () => {
-        by(`w${n / 2}`).querySelector("p").firstChild.data = "Drawn again";
-        readingElements(TAGS);
-        readingParts();
-        documentOutline(document.body);
-      },
-    );
-  };
-  const [small, large] = [asked(100), asked(1000)];
-  assert.equal(
-    large,
-    small,
-    `${small} questions beside 100 widgets, ${large} beside 1000`,
-  );
-});
-
-// Each stretch's walk starts in the context the walk holding it reached it in, so
-// widgets nested twice as deep cost twice as many questions to read and to place, not
-// four times as many.
+// The walk carries each element's context down, so widgets nested twice as deep cost
+// twice as many questions to read and to place, not four times as many.
 test("widgets nested twice as deep cost a reading twice as much", () => {
   /** @param {number} depth */
   const asked = (depth) => {
     freshVocabulary(true);
     document.body.innerHTML = `<main>${"<lf-w>".repeat(depth)}<p>Words</p>${"</lf-w>".repeat(depth)}</main>`;
-    pageReadingVersion();
+    drainReading();
     const words = document.querySelector("p");
     return asks(
       () => true,
@@ -908,31 +853,8 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
   }
 });
 
-// Reading a part means asking each of its elements where it stands; a part kept from
-// before is asked nothing.
-test("a change inside one part leaves the other parts unread", () => {
-  page();
-  readEverything();
-  const other = document.getElementById("b");
-  const { matches } = Element.prototype;
-  let asked = 0;
-  Element.prototype.matches = function (selector) {
-    if (other.contains(this)) asked += 1;
-    return matches.call(this, selector);
-  };
-  try {
-    document.getElementById("a2").firstChild.data = "Alpha edited";
-    assert.match(pageText(document.getElementById("a")).raw, /Alpha edited/);
-    pageText();
-    documentOutline(document.body);
-    readingElements(TAGS);
-  } finally {
-    Element.prototype.matches = matches;
-  }
-  assert.equal(asked, 0, `${asked} questions asked of the other part's elements`);
-});
-
-// Each piece keeps the copies of every quote the threads name, so a line rewritten in a
+// The index keeps the copies of every quote the threads name in each reading asked for
+// them, the frame's and each part's, so a line rewritten in a
 // document changes the quotes on that line alone, and none in prose or in another part.
 test("a line rewritten in a part changes only the quotes standing on it", () => {
   freshVocabulary();
@@ -1081,7 +1003,7 @@ test("hearing a paragraph put in the frame costs the same however many parts are
     return stepsUp(() => {
       const added = Object.assign(document.createElement("p"), { textContent: "More" });
       document.getElementById("outro").before(added);
-      pageReadingVersion();
+      drainReading();
     });
   };
   const [small, large] = [steps(100), steps(1000)];
@@ -1168,7 +1090,7 @@ test("hearing a batch of nodes nested in a datum costs what the batch holds", ()
     try {
       let at = by("r1");
       for (let k = 0; k < n; k++) at = at.appendChild(document.createElement("span"));
-      pageReadingVersion();
+      drainReading();
     } finally {
       Element.prototype.querySelectorAll = querySelectorAll;
     }
@@ -1299,12 +1221,12 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   document.body.innerHTML =
     '<main><p>Option <span id="badge" class="lf-ui">1</span></p>' +
     '<p class="lf-ui">Chrome <span id="label" data-lf-said>Label</span></p></main>';
-  const before = pageReadingVersion();
+  const before = pageText();
   by("badge").textContent = "2";
   by("badge").firstChild.data = "3";
-  assert.equal(pageReadingVersion(), before, "a badge's digit rewritten");
+  assert.equal(pageText(), before, "a badge's digit rewritten");
   by("label").textContent = "Renamed";
-  assert.notEqual(pageReadingVersion(), before, "a declared label rewritten");
+  assert.notEqual(pageText(), before, "a declared label rewritten");
   assert.match(pageText().raw, /Renamed/);
 });
 
@@ -1314,10 +1236,8 @@ test("a write to the document's head leaves the page's reading standing", () => 
   freshVocabulary();
   document.body.innerHTML = "<main><p>Words</p></main>";
   const reading = pageText();
-  const before = pageReadingVersion();
   document.title = "A new title";
   document.head.append(document.createElement("meta"));
-  assert.equal(pageReadingVersion(), before);
   assert.equal(pageText(), reading);
   document.head.querySelector("meta:last-of-type")?.remove();
 });

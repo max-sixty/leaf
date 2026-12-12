@@ -85,7 +85,6 @@ import {
 import { userScrollsDown } from "../lib/scroll-range.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
-import { layoutsChanged } from "../state/visual-parts.js";
 import {
   composedParentNode,
   drawn,
@@ -105,7 +104,7 @@ import {
   inPage,
   layoutBox,
   pageDocument,
-  readsDocument,
+  keptWithReading,
   pageRuns,
   readingFrom,
   readingParts,
@@ -151,7 +150,6 @@ import {
 } from "./scroll-containers.js";
 import { shifted, union } from "../lib/rect.js";
 import { pointerAt } from "../base/pointer.js";
-import { keptEach } from "../state/kept.js";
 import { objectIds } from "../base/ids.js";
 import type { BlockRun, Segment } from "./passages.js";
 import type { ReadingRegion } from "./reading-regions.js";
@@ -281,7 +279,7 @@ const textEnvelope = (
 //
 // A frame's layout stands while the page's words, the parts drawn, the window, and the
 // frame's size, scroll axes and skipping are as they were, until a widget says its
-// layout changed (state/visual-parts.js, `layoutsChanged`), and while every entry a reading
+// layout changed (`kept`), and while every entry a reading
 // finds in its band, and the first past it, stands where the layout has it: a change in
 // flow at or above the band's foot moves one of those. A box moved by none of these, such
 // as a paragraph a script transforms or one an anchor places, stays where the layout has
@@ -306,13 +304,16 @@ type Kept = {
   index: BlockIndex | null;
 };
 // The layout, the runs shown and their blocks hold the page's nodes, so they are kept with
-// the page's reading (passages.js, `readsDocument`) and go with it: a revision that
-// removes a block leaves none of them holding it.
-const keptWithPage = keptEach((page: Element) => {
-  readsDocument(page);
-  return { frames: new WeakMap(), shown: null, index: null } as Kept;
-});
-const kept = () => keptWithPage(pageDocument());
+// the page's reading (passages.js, `keptWithReading`) and go with it: a revision that
+// removes a block leaves none of them holding it. A widget's notice that its layout
+// changed forgets them too, so every frame is laid out again.
+const KEPT = Object.freeze({});
+const kept = () =>
+  keptWithReading(KEPT, (): Kept => ({
+    frames: new WeakMap(),
+    shown: null,
+    index: null,
+  }));
 const idOf = objectIds();
 // How a box frames what it holds wherever it is placed (`frameOf` adds a box placed from
 // outside): `sticky` in the block it moves within, `flow` where it scrolls what it holds
@@ -497,7 +498,7 @@ function runsIn(
     kept().frames.set(box, (frame = { source: key, members, layout: null }));
   }
   const found: Member[] = [];
-  const page = [key, layoutsChanged(), innerWidth, innerHeight].join(" ");
+  const page = [key, innerWidth, innerHeight].join(" ");
   const across = {
     top: band.top,
     bottom: band.bottom,

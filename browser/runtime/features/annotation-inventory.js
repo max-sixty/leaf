@@ -16,8 +16,8 @@
    collects; a caller that changes the page presents it (`presentDocument`), and a
    contribution's change claims the margin itself (features/contributions.js).
 
-   Each collection reads the whole page's records, and the words of a target only where
-   they changed (`passageRows`). An entry stays the same object from one collection to
+   Each collection reads the whole page's records, and the words of each target its
+   threads quote a passage of (`passageRows`). An entry stays the same object from one collection to
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
 import { Equal } from "/vendor/effect-ui.js";
@@ -36,11 +36,9 @@ import {
   elementById,
   findEach,
   quoteFrom,
-  readsElement,
   textNodesUnder,
 } from "../readings/passages.js";
 import { dataOwner } from "../readings/anchor-resolution.js";
-import { keptEach } from "../state/kept.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
@@ -425,49 +423,11 @@ export function createAnnotationInventory({
   // passage starts among the target's words, heard as they are read, and every place each
   // passage's words stand in them, found by one pass for all of them. So a paragraph
   // holding many quoted passages costs its words and its passages, not their product.
-  //
-  // The target's words, and each passage's key under where it starts and what it says,
-  // kept for as long as those words are unchanged (readings/passages.js, `readsElement`).
-  // So a collection reads a target again only where its words changed, and keys a
-  // passage only where it is new. Every change to the page starts a collection, a closed
-  // tab's document drawing included, and a change to one part of the page leaves a datum
-  // in another unchanged. Keyed afresh on every collection, one comment on a large text
-  // document would read that document again each time another document drew.
-  const targetWords = keptEach((target         ) => {
-    readsElement(target);
-    return {
-      segments: textNodesUnder(target),
-      keys: new Map                           (),
-    };
-  });
   function passageRows(
     target         ,
     quoted                                               ,
   )           {
-    // Each key by the passage's first text node, then by where it starts there and what
-    // it says.
-    const { segments, keys: kept } = targetWords(target);
-    const asked = quoted.map((passage) => ({
-      passage,
-      node: passage[0].node,
-      key: `${passage[0].start} ${quoteFrom(passage)}`,
-    }));
-    const unkeyed = asked.filter(({ node, key }) => !kept.get(node)?.has(key));
-    if (unkeyed.length) {
-      const read = readPassageRows(
-        segments,
-        unkeyed.map(({ passage }) => passage),
-      );
-      unkeyed.forEach(({ node, key }, at) =>
-        kept.set(node, (kept.get(node) ?? new Map()).set(key, read[at]          )),
-      );
-    }
-    return asked.map(({ node, key }) => kept.get(node)?.get(key)          );
-  }
-  function readPassageRows(
-    segments                    ,
-    quoted                                               ,
-  )           {
+    const segments = textNodesUnder(target);
     // How many of the target's words stand before each passage's first character, as
     // reading the target only up to there would say: all of them where the passage
     // starts in none of its text nodes.
@@ -659,7 +619,7 @@ export function createAnnotationInventory({
   // them all, though a gesture changes few of them, a cost that grows with the page
   // (`leaf-dev bench` measures it), and sending a comment runs two. Not
   // yet built: keep each group between collections while its records are the same
-  // objects and the page's reading stands (state/kept.js, `kept`), build
+  // objects and the page's reading stands (readings/passages.js, `PageWalk`), build
   // again only the groups that changed, and sort again only when that reading moves,
   // placing a new group into the kept order. A collection would then cost what the
   // gesture changed.

@@ -73,14 +73,13 @@
    preserves the same readable words. Neither medium claims that the snapshot remains
    live.
 
-   Until the readings of item 4 index a widget's data, readers find it in the page
-   (readings/anchor-resolution.js, `drawnData`), and read it again once the page's
-   reader hears an item change (readings/passages.js, `readsData`): one of its marks,
-   or an item coming or going, in the light tree or a declared shadow stage. A reader
-   takes the changes the reader holds first, so one in the task that drew the data
-   finds it as it now stands, as travel to a datum a widget has just revealed does.
-   Each such change asks for the page to be presented again once it has presented,
-   batched until the next microtask. A draw whose items can't each anchor a comment to
+   Until the readings of item 4 index a widget's data, readers find it in the page as
+   they ask (readings/anchor-resolution.js, `drawnData`), so one in the task that drew
+   the data finds it as it now stands, as travel to a datum a widget has just revealed
+   does. The page's walk tells where an item changed (readings/passages.js,
+   `PageWalk`, `changes`): one of its marks, or an item coming or going, in the light
+   tree or a declared shadow stage. Each such change asks for the page to be presented
+   again once it has presented, batched until the next microtask. A draw whose items can't each anchor a comment to
    one datum, as placement groups them (`dataRefusal`), fails its widget softly for as
    long as its data stands that way: the seat that drew it is told why, or that each item
    can be named, as each change is read (`refuse`), and it shows the failure and tells
@@ -103,7 +102,9 @@ import type { DataOrigin } from "../../../types/domain.js";
 import { closedOver } from "../../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
 import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
-import { hearPageWords } from "../../readings/passages.js";
+import { Effect, Layer, Scheduler, Stream } from "/vendor/effect-ui.js";
+import { syncScheduler } from "../../base/effect-runtime.js";
+import { PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
 import { registry } from "../../state/registry.js";
 
@@ -148,6 +149,9 @@ const ownerAt = (node: Node) =>
       ? node
       : dataOwner(node);
 
+/** The data projection's hearing of the page's walk (readings/passages.js,
+ *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed, in the
+ *  microtask after the walk hears it, on the scheduler Leaf's roots draw with. */
 export function createDataProjection({
   invalidateDom,
   refuse,
@@ -183,10 +187,20 @@ export function createDataProjection({
       }
     });
   }
-  hearPageWords(({ data }) => {
-    for (const node of data) {
-      const owner = ownerAt(node);
-      if (owner) present(owner);
-    }
-  });
+  return Layer.effectDiscard(
+    Effect.gen(function* () {
+      const walk = yield* PageWalk;
+      yield* Stream.runForEach(walk.changes, ({ data }) =>
+        Effect.sync(() => {
+          for (const node of data) {
+            const owner = ownerAt(node);
+            if (owner) present(owner);
+          }
+        }),
+      ).pipe(
+        Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+    }),
+  );
 }

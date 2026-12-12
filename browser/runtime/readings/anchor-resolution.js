@@ -12,9 +12,8 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { keptEach } from "../state/kept.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   resolvedElement,
@@ -48,7 +47,6 @@ import {
   visualPartFocus,
   visualPartAdmission,
   declaredVisuals,
-  layoutsChanged,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -67,7 +65,6 @@ import {
   excerpt,
   findQuote,
   quoteCopies,
-  readsData,
   holdsEditedValue,
   leafSurface,
   pageDocument,
@@ -136,15 +133,9 @@ export const dataOwner = (node         ) => {
   return null;
 };
 
-// The data a widget drew, by key and by identity. The index is kept until an item of
-// any widget's data changes (passages.js, `readsData`), which a reader in the task that
-// changed it reads after too, or the document does (`documentPresented`), and so is
-// whatever a reader reads of them after. Each presentation places every thread on a
-// widget's data and names it in several views, and those reads share one search of the
-// widget.
-const drawnData = keptEach((source         ) => {
-  readsData();
-  documentPresented();
+// The data a widget drew, by key and by identity, read from the widget as it stands, so
+// a reader in the task that drew it reads what it drew.
+const drawnData = (source         ) => {
   const byKey = new Map                   ();
   const byIdentity = new Map                   ();
   const file = (
@@ -163,7 +154,7 @@ const drawnData = keptEach((source         ) => {
       file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
     }
   return { byKey, byIdentity };
-});
+};
 
 /** What is wrong with the data `source` draws, as placement groups it: data drawn by a
  *  widget with no id, which a comment names a datum by, a key or an identity it draws
@@ -195,7 +186,6 @@ function currentDatums(
   identity                = null,
   dataSource                = null,
 ) {
-  documentPresented();
   if (!source?.id) return [];
   const { byKey, byIdentity } = drawnData(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
@@ -422,14 +412,10 @@ const outermostAcross = (element         , selector        ) => {
 // A picture inside a press is that control's rendering, so the control keeps the
 // gesture and no visual reading is offered for it. A region that holds content — a tab
 // panel, a scroll region, a stage that takes keys, a grid — leaves its pictures
-// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is not
-// what the page's reading hears, so it follows the document changing
-// (`documentPresented`) and a widget's layout (state/visual-parts.js, `layoutsChanged`).
-const claimsVisualGesture = (element         ) => {
-  documentPresented();
-  layoutsChanged();
-  return element.matches(`${PRESSES},${PRESSABLE}`);
-};
+// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is
+// read as it stands.
+const claimsVisualGesture = (element         ) =>
+  element.matches(`${PRESSES},${PRESSABLE}`);
 
 export const unclaimedVisualGesture = (target             ) => {
   if (inChrome(target) || inUi(target)) return false;
@@ -1130,11 +1116,10 @@ function inSecondaryGeneratedView(part         , section         )          {
 // copy the page shows open is the one the quote names, and a hidden copy only where none
 // is open. Two copies either way are words the page shows more than once, so the quote
 // stands on its section. Which datum that is gets asked of every datum in the section,
-// as many as a long diff's lines, so the answer is kept with the anchor until the page's
-// words move (`keptEach`), though each presentation's placement asks again. Opening or
-// closing a box moves no words, so the thread keeps the copy it found until the page's
-// words next change, and travel to it opens the box again.
-const quotedDatum = keptEach((_anchor        , quote        , section         ) => {
+// as many as a long diff's lines, each time placement places the thread, so opening or
+// closing a box moves the thread to the copy now open, and travel to it opens the box
+// again.
+const quotedDatum = (quote        , section         ) => {
   // The datum of each copy, by whether a closed box hides it.
   const open            = [];
   const closed            = [];
@@ -1145,7 +1130,7 @@ const quotedDatum = keptEach((_anchor        , quote        , section         ) 
   }
   const [datum, ...more] = open.length ? open : closed;
   return datum && !more.length ? datum : null;
-});
+};
 
 function quoteInData(
   quote        ,
@@ -1154,7 +1139,7 @@ function quoteInData(
 )                       {
   if (anchor.prefix !== undefined || anchor.suffix !== undefined) return null;
   if (quoteCopies(pageText(), quote, section)) return null;
-  const datum = quotedDatum(anchor, quote, section);
+  const datum = quotedDatum(quote, section);
   if (!datum) return null;
   const segments = findQuote(pageText(datum), quote, anchor, datum);
   const [first] = segments;

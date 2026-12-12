@@ -7,9 +7,10 @@
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
-   `retains` locate live elements via `.lfSourceNode`. */
+   `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
 import { walkSource, type ExtractedScript } from "../readings/authored-tree.js";
 import { readAtom } from "../base/state-atom.js";
+import { drawnFrom } from "../base/ui-marks.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -82,7 +83,7 @@ export function retains(
   let at: Node | null = node;
   let drawn: SourceElement | undefined;
   while (at) {
-    const src = (at as Element).lfSourceNode as SourceElement | undefined;
+    const src = drawnFrom(at);
     if (src) {
       drawn = src;
       break;
@@ -135,7 +136,7 @@ export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
       at;
       at = at instanceof ShadowRoot ? at.host : at.parentNode
     ) {
-      const src = (at as Element).lfSourceNode as SourceElement | undefined;
+      const src = drawnFrom(at);
       if (src) return at === element ? keys.has(src.key) : kept.has(src);
     }
     return false;

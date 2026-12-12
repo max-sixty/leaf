@@ -25,6 +25,9 @@
    unavailable. After the user's own scopes it takes the surfaces standing `open` beside
    them and the page's, in the order of `PLACES`.
 
+   A mode standing at a place may say it is one (`stance`), with the words the panel names
+   it by and the row its ✕ runs. The reading names the innermost, in the same order.
+
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
    commands, or misspells one, fails its own report and leaves every other standing. */
 import { Schema } from "/vendor/effect-ui.js";
@@ -119,6 +122,12 @@ export const KeyScope = Schema.Union([
     ...scopeFields,
     stands: Schema.Literals(["over", "open", "page"]),
     scope: Place,
+    // A mode the user stands in, such as Draw mode: the words the panel names it by
+    // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
+    // it where Escape would close that step first.
+    stance: Schema.optional(
+      Schema.Struct({ says: Schema.String, exit: Schema.String }),
+    ),
   }),
 ]);
 export type KeyScope = typeof KeyScope.Type;
@@ -128,6 +137,11 @@ export function checkedScope(scope: KeyScope): KeyScope {
   const where = scope.title ?? scope.scope;
   const commands = new Set<string>();
   const takes = new Map<string, KeyRow>();
+  const exit = scope.stands === "around" ? undefined : scope.stance?.exit;
+  if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
+    throw new Error(
+      `leaf: ${where} names ${exit} its way out, which it has no row for`,
+    );
   for (const row of scope.rows) {
     if (!COMMAND_ID.test(row.command))
       throw new Error(`leaf: ${where} names ${row.command}, which is not a command id`);
@@ -234,6 +248,11 @@ export const KeyReading = Schema.Struct({
   closes: Schema.NullOr(KeyAddress),
   // What a printed key no binding runs asks for, where a scope claims every key.
   misses: Schema.NullOr(KeyAddress),
+  // The innermost mode standing, in the order of `PLACES`: its words, its way out and
+  // whether that runs now.
+  stance: Schema.NullOr(
+    Schema.Struct({ says: Schema.String, exit: KeyAddress, runs: Schema.Boolean }),
+  ),
 });
 export type KeyReading = typeof KeyReading.Type;
 
@@ -391,6 +410,11 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     }
   }
   const closes = closing(input, steps);
+  const held = placed(input.scopes, "over", "open", "page").find(
+    (scope) => scope.stance,
+  );
+  const exit =
+    held?.stance && held.rows.find(({ command }) => command === held.stance?.exit);
   const keyOf = (command: string) =>
     [...runs].find(([, { row }]) => row.command === command)?.[0];
   const through = (row: KeyRow): string[] => {
@@ -440,5 +464,13 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
+    stance:
+      held?.stance && exit
+        ? {
+            says: held.stance.says,
+            exit: addressOf({ from: held, row: exit }),
+            runs: exit.does === "runs",
+          }
+        : null,
   };
 }

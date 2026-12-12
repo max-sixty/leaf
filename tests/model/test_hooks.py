@@ -92,9 +92,14 @@ def handed(page_dir, input_id: str) -> bool:
 
 def left_owed_ids(page_dir: Path) -> list[str]:
     """The ids of what the watch would wake the session for on `page_dir`, as the
-    turn the claimant closed left it owed (`session.left_owed`)."""
+    turn the claimant closed left it owed (`wake.left_owed`)."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return [event["id"] for event in session_model.left_owed(page)]
+        left = wake_model.left_owed(page)
+    if left is None:
+        return []
+    return [item["input"] for item in left.updates] + [
+        todo["id"] for todo in left.todos
+    ]
 
 
 def test_pages_follower_without_owned_pages_does_not_open_a_watcher(
@@ -1100,7 +1105,7 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
@@ -1121,7 +1126,10 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     leases_model.release_lease(lease)
     server.live_until = 0
     server.refresh()
-    assert nudged == [claimed]
+    assert nudged == [
+        f"leaf wake: {claimed} has new input, which arrives with this message. "
+        "The user wrote “which ships first?”"
+    ]
 
 
 def test_claude_codes_transcript_says_which_handovers_reached_the_model(tmp_path):
@@ -1562,7 +1570,8 @@ def test_a_turn_ends_on_its_answer_and_a_turn_of_its_own_names_what_it_owes(
 
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
-    assert woke.startswith(f"{claimed} has an update still owed an answer")
+    assert woke.startswith(f"{claimed}: your turn left 1 user update with no answer")
+    assert asked["id"] in woke
     hooks_model.cmd_hook("claude-code", prompt)
     reminder = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert asked["id"] in reminder["additionalContext"]
@@ -1659,7 +1668,8 @@ def test_a_start_holds_its_message_while_background_work_runs(
     assert standing() == ("stalled", "stopped")
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
-    assert woke.startswith(f"{claimed} has an update still owed an answer")
+    assert woke.startswith(f"{claimed}: your turn left 1 user update with no answer")
+    assert asked["id"] in woke
     hooks_model.cmd_hook("claude-code", prompt)
     reminder = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert asked["id"] in reminder["additionalContext"]
@@ -1732,81 +1742,214 @@ def test_a_compaction_between_turns_keeps_a_start_in_hand(
     assert (workflow["state"], workflow["reason"]) == ("running", None)
 
 
-@pytest.mark.parametrize("worked_through", [True, False])
-def test_a_turn_escape_ends_keeps_a_start_while_its_record_stays_busy(
-    claimed, interactive, capsys, worked_through
+@pytest.mark.parametrize("running", ["busy", "shell", "idle"])
+def test_a_turn_that_ends_with_no_stop_hands_its_start_to_the_next(
+    claimed, interactive, capsys, running
 ):
-    """Escape ends a turn with no Stop, so the next prompt opens its turn after one
-    that ended unseen. Where Claude Code's record has said `busy` since before the
-    start, as it does while a background agent works through the Escape, the new
-    turn still reads the start in hand and its prompt names nothing of it. Where the
-    record changed since the start, as it does when the session went idle, the
-    start has lapsed and the prompt names it."""
+    """Escape or a failed request ends a turn with no Stop, so no close says whether
+    its background work runs on. Until the next prompt, Claude Code's record does:
+    `busy` while an agent works, `shell` while a command runs, and `idle` where the
+    session stopped, which the page reads Stopped. The next turn takes the start up
+    whatever the record read, since it may go on with the work, so its prompt names
+    nothing, and its own close says what still runs: with nothing running and the
+    message still owed, the watch wakes a turn that names it."""
     serving(claimed, 1)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
-    def harness_says(status: str, at_ms: int) -> None:
+    def harness_says(status: str) -> None:
+        # Dated past every stamp so far, as a move of the record is.
         cleanup_model.write_json(
             registry / f"{os.getpid()}.json",
             {
                 "pid": os.getpid(),
                 "sessionId": "s1",
                 "status": status,
-                "statusUpdatedAt": at_ms,
+                "statusUpdatedAt": int(time.time() * 1000) + 1,
             },
         )
 
-    began_ms = int(time.time() * 1000)
-    harness_says("busy", began_ms)
+    def standing() -> tuple[str, str | None]:
+        [workflow] = [
+            item
+            for item in activity_reading(claimed)["workflows"]
+            if item["input"] == asked["id"]
+        ]
+        return workflow["state"], workflow["reason"]
+
+    def prompted(prompt_id: str) -> str:
+        hooks_model.cmd_hook(
+            "claude-code",
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1",
+                "prompt_id": prompt_id,
+            },
+        )
+        return capsys.readouterr().out
+
+    harness_says("busy")
     asked = append_carried_log_record(
         claimed,
         {"kind": "comment", "author": "user", "text": "Which tests cover the lease?"},
     )
-    hooks_model.cmd_hook(
-        "claude-code",
-        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p1"},
-    )
-    capsys.readouterr()
+    prompted("p1")
     started = CliRunner().invoke(
         cli_model.cli,
         [
-            "task",
-            "status",
-            str(claimed),
-            asked["id"],
-            "running",
-            "--text",
-            "A fork looks",
+            *("task", "status", str(claimed), asked["id"]),
+            *("running", "--text", "A fork looks"),
         ],
     )
     assert started.exit_code == 0, started.output
-    [start] = [
-        event for event in events_model.read_events(claimed) if event["kind"] == "start"
-    ]
-    if not worked_through:
-        # Idle at the Escape, then `busy` for the next turn: the date moves past the
-        # start.
-        written_ms = int(datetime.fromisoformat(start["ts"]).timestamp() * 1000)
-        harness_says("busy", written_ms + 1)
 
-    # Escape ends the turn; the user's next prompt opens another.
+    # The turn ends with no Stop, and the user's next prompt opens another.
+    harness_says(running)
+    assert standing() == (
+        ("stalled", "stopped") if running == "idle" else ("running", None)
+    )
+    assert left_owed_ids(claimed) == []
+    harness_says("busy")
+    assert asked["id"] not in prompted("p2")
+    assert standing() == ("running", None)
+
     hooks_model.cmd_hook(
         "claude-code",
-        {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p2"},
+        {
+            "hook_event_name": "Stop",
+            "session_id": "s1",
+            "prompt_id": "p2",
+            "background_tasks": [],
+        },
     )
-    named = asked["id"] in capsys.readouterr().out
-    [workflow] = [
-        item
-        for item in activity_reading(claimed)["workflows"]
-        if item["input"] == asked["id"]
-    ]
-    if worked_through:
-        assert not named
-        assert (workflow["state"], workflow["reason"]) == ("running", None)
+    harness_says("idle")
+    assert standing() == ("stalled", "stopped")
+    assert left_owed_ids(claimed) == [asked["id"]]
+
+
+@pytest.mark.parametrize("kind", ["update", "to-do"])
+def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
+    claimed, interactive, monkeypatch, capsys, kind
+):
+    """The wake names what the closed turn left owed, with what the agent can do about
+    it, and records the reminder itself. So the turn it opens brings no second wake for
+    the item when it ends: not where its prompt hook recorded nothing, and not where
+    the agent answered by saying the work still runs, as it may of a wait Leaf can't
+    see. A later turn that leaves the item as that answer did is reminded once more."""
+    serving(claimed, 1)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": []}
+    owed = (
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Did CI pass?"}
+        )
+        if kind == "update"
+        else append_carried_log_record(
+            claimed,
+            {
+                "kind": "todo",
+                "author": "agent",
+                "subject": {"kind": "page"},
+                "title": "Land the fix",
+            },
+        )
+    )["id"]
+
+    def turn(*, starts: bool = False) -> None:
+        hooks_model.cmd_hook("claude-code", prompt)
+        if starts:
+            said_so = CliRunner().invoke(
+                cli_model.cli,
+                [
+                    *("task", "status", str(claimed), owed),
+                    *("running", "--text", "Waiting on CI"),
+                ],
+            )
+            assert said_so.exit_code == 0, said_so.output
+        hooks_model.cmd_hook("claude-code", stop)
+        capsys.readouterr()
+
+    if kind == "update":
+        # Its delivery, before any hook records nothing.
+        turn()
+    monkeypatch.setattr(
+        hook_transport_model, "pick_up_acknowledged", lambda *_args, **_kw: None
+    )
+    if kind == "to-do":
+        turn()
+    woke = hooks_model.cmd_watch("claude-code", stop)
+    assert woke is not None and owed in woke
+    if kind == "update":
+        assert "The user wrote “Did CI pass?”" in woke
     else:
-        assert named
-        assert (workflow["state"], workflow["reason"]) == ("stalled", "stopped")
+        assert "`on-hold --text" in woke
+
+    turn()
+    assert left_owed_ids(claimed) == []
+    turn(starts=True)
+    assert left_owed_ids(claimed) == []
+    turn()
+    assert left_owed_ids(claimed) == [owed]
+
+
+def test_a_reminder_a_superseded_watch_recorded_is_still_said(
+    claimed, interactive, monkeypatch
+):
+    """A wake records its reminder as it gives it, so a watch that another supersedes
+    in that moment still says it: its successor, reading the reminder given, would
+    say nothing."""
+    serving(claimed, 1)
+    todo = append_carried_log_record(
+        claimed,
+        {
+            "kind": "todo",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Land the fix",
+        },
+    )["id"]
+    sessions_model.close_session_turn("s1")
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+
+    def superseded(page, left):
+        wake_model.record_reminder(page, left)
+        monkeypatch.setattr(session_model.Watch, "holds", lambda _watch: False)
+
+    monkeypatch.setattr(session_model, "record_reminder", superseded)
+    woke = hooks_model.cmd_watch("claude-code", stop)
+    assert woke is not None and todo in woke
+    assert left_owed_ids(claimed) == []
+
+
+def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
+    claimed, interactive, monkeypatch, capsys
+):
+    """A reminder is the session's that was given it. A session that takes the page
+    over is told at its first prompt of an active to-do nothing has in hand, though
+    the page's last owner was reminded of it and left it."""
+    serving(claimed, 1)
+    todo = append_carried_log_record(
+        claimed,
+        {
+            "kind": "todo",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Land the fix",
+        },
+    )["id"]
+    sessions_model.close_session_turn("s1")
+    woke = hooks_model.cmd_watch(
+        "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
+    )
+    assert woke is not None and todo in woke
+
+    drop_claim(claimed)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+    claim_page(claimed)
+    hooks_model.cmd_hook(
+        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s2"}
+    )
+    assert todo in capsys.readouterr().out
 
 
 def test_a_start_holds_its_message_while_a_background_command_runs(
@@ -1893,7 +2036,8 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     assert standing() == ("stalled", "stopped")
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
-    assert woke.startswith(f"{claimed} has an update still owed an answer")
+    assert woke.startswith(f"{claimed}: your turn left 1 user update with no answer")
+    assert asked["id"] in woke
     harness_says("busy")
     hooks_model.cmd_hook("claude-code", prompt)
     reminder = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
@@ -1915,8 +2059,8 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     its own, runs commands, stops while they run and resumes as each reports, each
     report opening a turn of the session's. However long that runs, and through each
     turn a report opens, the to-dos read running, and neither a turn's prompt nor the
-    watch names them. Once a turn closes with nothing left running, the watch wakes a turn
-    that names it, once. Claude Code's record re-dates its status at each of those
+    watch names them. Once a turn closes with nothing left running, the watch wakes the
+    session naming them. Claude Code's record re-dates its status at each of those
     moves, and its Stop hook lists what runs on (measured at 2.1.339). Where the
     record reads `idle` while the Stop's work runs on, the to-dos still read running,
     since a watch that read them lapsed would wake turn after turn whose prompt,
@@ -2006,9 +2150,9 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     assert standing() == {"stalled"}
     woke = hooks_model.cmd_watch("claude-code", stop())
     assert woke is not None
-    assert woke.startswith(f"{claimed} has an active to-do")
-    harness_says("busy")
-    assert turn_names_it()
+    assert woke.startswith(
+        f"{claimed}: Leaf sees no work of yours going on for 2 active to-dos: {todo} "
+    )
 
 
 def test_a_start_written_before_the_page_was_held_is_named_once_it_lapses(
@@ -2050,9 +2194,9 @@ def test_a_start_written_before_the_page_was_held_is_named_once_it_lapses(
 def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     claimed, interactive, monkeypatch, capsys
 ):
-    """Progress (`task status ... running`) resets `reminded()` so a second stall after
-    new work wakes once again, and an active to-do that isn't running wakes once via
-    `left_owed` until resumed, deferred (`later`), held (`on-hold`), or ended."""
+    """Work that went on past its own turn and then stalled wakes once again, however
+    often the item was named before, and an active to-do that isn't running wakes once
+    via `left_owed` until resumed, deferred (`later`), held (`on-hold`), or ended."""
     serving(claimed, 1)
     live = {
         "state": "busy",
@@ -2065,7 +2209,8 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    # 1. An owed update reminded once, then started again, wakes again if it stalls later.
+    # 1. An owed update reminded once, then started again, wakes again once that work
+    # has gone on past its turn and stalled.
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}
     )
@@ -2090,11 +2235,13 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
         ],
     )
     assert started.exit_code == 0, started.output
-    live.update(state="busy", since=datetime.now().astimezone().isoformat())
-    hooks_model.cmd_hook("claude-code", stop)
+    audit = {"id": "audit", "type": "subagent", "status": "running"}
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [audit]})
+    assert left_owed_ids(claimed) == []
+    hooks_model.cmd_hook("claude-code", prompt)
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": []})
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    # Progress from `task status ... running` reset `reminded()`, so the new stall wakes again.
     assert left_owed_ids(claimed) == [asked["id"]]
 
     # 2. A started active to-do whose background work dies wakes once with an active-to-do
@@ -2126,23 +2273,25 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
         .exit_code
         == 0
     )
-    hooks_model.cmd_hook("claude-code", stop)
-    capsys.readouterr()
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [audit]})
     assert left_owed_ids(claimed) == []
 
-    # Worker dies -> to-do stalls -> watch wakes once with active-to-do notice.
+    # Worker dies -> to-do stalls -> watch wakes once, naming it and what to do.
+    hooks_model.cmd_hook("claude-code", prompt)
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": []})
+    capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == [tid]
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
-    assert woke.startswith(f"{claimed} has an active to-do")
+    assert woke.startswith(
+        f"{claimed}: Leaf sees no work of yours going on for 1 active to-do: "
+        f"{tid} (Run full replay suite)."
+    )
+    assert "leaf task status" in woke
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    assert tid in context
-    assert "leaf task status" in context
+    assert tid not in capsys.readouterr().out
 
     # If the reminded turn ignores it and ends, it does not wake a second time.
     hooks_model.cmd_hook("claude-code", stop)
@@ -2179,7 +2328,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     assert left_owed_ids(claimed) == []
 
     # 3. Unstarted active to-dos wake once; `later` to-dos never wake; promoting
-    # `later` -> `active` advances `progress_seq` and wakes once.
+    # `later` -> `active` wakes once.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
@@ -2942,7 +3091,8 @@ def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
     sessions_model.record_hook_seen("s1")
     logged_under_an_older_protocol(claimed)
     vendoring_model.renew_layer(claimed, harness_model.session_harness())
-    agent_queue_model.queue("s1", [f"{claimed}: Leaf can't read the page"], wake=True)
+    told = f"{claimed}: Leaf can't read the page"
+    agent_queue_model.queue("s1", [told], wake=True)
     await_news = session_model.Watch.await_news
     waits = []
 
@@ -2961,8 +3111,9 @@ def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
     )
 
     # One wait: the first pass, with the turn still open, did not wake.
-    assert (woke, len(waits)) == (session_model.TOLD_LINE if wakes else None, 1)
-    assert agent_queue_model.waking("s1"), "a hook, not the watch, hears the line"
+    assert (woke, len(waits)) == (told if wakes else None, 1)
+    # The wake said the line, so no later turn's end wakes for it again.
+    assert agent_queue_model.waking("s1") == ([] if wakes else [told])
 
 
 def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monkeypatch):
@@ -2974,7 +3125,7 @@ def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monke
     sibling, _waiting = holding_a_readable_sibling(tmp_path)
     nudged = []
     monkeypatch.setattr(
-        wake_model, "wake_page", lambda page, kind: nudged.append(page.page_dir)
+        wake_model, "wake_page", lambda page: nudged.append(page.page_dir)
     )
 
     wake_model.wake_session("s1")

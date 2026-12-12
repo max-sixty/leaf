@@ -171,7 +171,7 @@ exempts a boundary only where the census would otherwise count it.
   Finding foreign layers from the key event's path instead fails in three engines:
   once focus moves into a foreign layer, Leaf's own close watcher takes
   Escape, and a viewer Leaf seats in a component's popover leaves the page inert after
-  the popover closes. A version that passes adds a second route from focus to key
+  the popover closes (until item 3 drops that seating). A version that passes adds a second route from focus to key
   dispatch, and more code than the wrappers. _Ends:_ the browser reporting foreign
   top-layer state and order, or producers that cooperate. Withdrawing the behavior for foreign layers is the
   maintainer's call.
@@ -267,7 +267,12 @@ change no module in common.
    pointer rests on, and the kit's `Positioning` places that thread's preview by its line.
    The document-wide preview engine goes, and with it widgets' `lfPreview` functions,
    touch-hold previews, <kbd>Shift</kbd>+<kbd>K</kbd> and previews of an authored `title`,
-   which shows the browser's tooltip instead.
+   which shows the browser's tooltip instead. The maintainer chose (11 Dec) that the media
+   viewer stands in the root like the reference: an image opened from inside an author's
+   popover, or a pinned `lf-playground` detail card, closes that popover as the viewer
+   opens, as the browser does for any modal outside it, and closing the viewer returns
+   focus to the popover's invoker or the reading place. `layer-stack.ts`'s `seatModal`,
+   which moved the viewer into the popover it was opened from, goes.
 4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what

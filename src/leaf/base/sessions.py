@@ -97,9 +97,10 @@ SESSION = Record(
                     "When the turn closed, or null while it is open.", _TIME_OR_NONE
                 ),
                 "working_since": described(
-                    "When the session's current run of work began: the opening of "
-                    "a turn its background work didn't carry it into (`advance_turn`), "
-                    "or null once a turn closed with none running on.",
+                    "When the session's current run of work began: the first turn "
+                    "opened since a turn closed with no background work running on "
+                    "(`advance_turn`), or when the harness's record last proved that "
+                    "nothing ran (`end_run`); null once a turn has so closed.",
                     _TIME_OR_NONE,
                 ),
                 "revision": described(
@@ -484,11 +485,13 @@ def advance_turn(
     introduce a known replacement. A provider transcript observation supplies
     its own timestamp so reading old evidence does not renew its lifetime.
 
-    `working_since` dates the session's run of work. A close ends the run unless the
-    harness said, as the turn ended, that a background agent or command of the
-    session's runs on past it (`background`, `Harness.background_runs`), and an
-    opening carries it on only past such a close: a turn that ended unseen, as
-    Escape ends one, or a new generation, starts a run of its own."""
+    `working_since` dates the session's run of work, which a start holds within
+    (`activity.start_holds`). Only a close ends the run, and one at which the harness
+    says a background agent or command of the session's runs on past the turn
+    (`background`, `Harness.background_runs`) ends none. An opening carries on the run
+    it finds, or begins one. So a turn that ended unseen, as Escape or a failed
+    request ends one with no Stop, hands its run to the turn that follows, whose close
+    says what still runs, unless the harness's record proves nothing does (`end_run`)."""
     at = observed_at or now_iso()
     record = session_record(session_id)
     if record is None:
@@ -503,13 +506,12 @@ def advance_turn(
             turn_id = record["turn"] if turn_open(record) else secrets.token_hex(8)
         if turn_id == record["turn"]:
             return record
-        carried = record["working_since"] if turn_closed(record) else None
         record = {
             **record,
             "turn": turn_id,
             "turn_opened": at,
             "turn_closed": None,
-            "working_since": carried or at,
+            "working_since": record["working_since"] or at,
             "provider": provider,
         }
     else:
@@ -603,6 +605,23 @@ def close_session_turn(
             advance_turn(session_id, turn_id, running=False, background=background)
             is not None
         )
+
+
+def end_run(session_id: str) -> None:
+    """End the session's run of work where its harness's record proves nothing of it
+    runs (`wake.wake_interrupted`): the next turn carries on no start written before
+    now (`activity.start_holds`). The run is dated anew rather than cleared, which only
+    a close does, so the last turn still reads as one its work ran on past, and what it
+    started as having lapsed since (`wake.left_owed`)."""
+    with flocked(session_lock_path(session_id)):
+        record = session_record(session_id)
+        if (
+            session_live(record)
+            and (began := record["working_since"]) is not None
+            and datetime.fromisoformat(began)
+            <= datetime.fromisoformat(record["turn_closed"] or record["turn_opened"])
+        ):
+            write_session({**record, "working_since": now_iso()})
 
 
 def acting_turn(session: str | None) -> str | None:

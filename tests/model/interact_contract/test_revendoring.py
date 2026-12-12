@@ -4,7 +4,6 @@ with previews, browser actions and worker reports."""
 import json
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     FLOW_PAGE,
     PAGE,
@@ -15,13 +14,13 @@ from interact_support import (
     comment,
     element_declaration,
     fetch,
+    leaf,
     page_packages,
     publish,
 )
 
 from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page_snapshot import capture_page_snapshot
@@ -68,14 +67,11 @@ def test_init_allows_a_log_the_incoming_layer_no_longer_speaks(page_dir):
     overlay = page_dir.parent / ".leaf"
     overlay.mkdir(parents=True)
     (overlay / "registry.json").write_text("{}")
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
     assert result.exit_code == 0, result.output
 
@@ -101,12 +97,10 @@ def test_init_revendors_over_a_record_the_running_contract_would_not_admit(
         },
     )
 
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    result = leaf("page", "init", page_dir)
 
     assert result.exit_code == 0, result.output
-    after = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), comment["id"]]
-    )
+    after = leaf("page", "state", page_dir, comment["id"])
     assert after.exit_code == 0, after.output
     assert "Does this still mean anything?" in after.output
 
@@ -135,7 +129,7 @@ def test_init_allows_a_destination_schema_that_rejects_recorded_values(page_dir)
     declaration["attributes"]["properties"]["value"]["maxLength"] = 1
     authored.write_text(json.dumps({"lf-local": declaration}))
 
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    result = leaf("page", "init", page_dir)
 
     assert result.exit_code == 0, result.output
 
@@ -153,15 +147,7 @@ def test_init_allows_a_logged_report_the_incoming_layer_no_longer_speaks(page_di
         )
     )
     publish(page_dir)
-    assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            ["page", "report", str(page_dir), "t1", "status", "value=done"],
-        )
-        .exit_code
-        == 0
-    )
+    assert leaf("page", "report", page_dir, "t1", "status", "value=done").exit_code == 0
 
     registry = vocabulary(page_dir)
     task = registry["lf-test-task"]
@@ -171,14 +157,11 @@ def test_init_allows_a_logged_report_the_incoming_layer_no_longer_speaks(page_di
     retired = {"lf-test-task": task}
     (overlay / "registry.json").write_text(json.dumps(retired))
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
 
     assert result.exit_code == 0, result.output
@@ -208,14 +191,11 @@ def test_init_allows_to_orphan_a_logged_visual_anchor(page_dir):
     overlay.mkdir(parents=True)
     (overlay / "registry.json").write_text(json.dumps({"lf-diagram": diagram}))
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
 
     assert result.exit_code == 0, result.output
@@ -330,14 +310,11 @@ def test_revendoring_can_change_thread_widget_vocabulary(
         json.dumps({"lf-options": options, "lf-option": option})
     )
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
 
     assert result.exit_code == 0, result.output
@@ -369,6 +346,6 @@ def test_revendoring_checks_the_effective_page_owned_vocabulary(page_dir):
         },
     )
 
-    revendored = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    revendored = leaf("page", "init", page_dir)
 
     assert revendored.exit_code == 0, revendored.output

@@ -823,7 +823,7 @@ export function createVersionController({
     const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
-    const typed = captureTyped(live, outgoing);
+    const typed = captureTyped(live);
     const restoreSelection = keepSelectionAcross();
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
@@ -906,11 +906,18 @@ export function createVersionController({
           carry.held,
           currentIntent.handoff,
         );
-        // Words the user typed that the revision leaves nowhere they typed them join the
-        // page's own draft, once (records/carry.js, `captureTyped`).
-        const displaced = typed.filter(([node]) => !inputs.stays(node));
-        for (const [node] of displaced) inputs.letGo(node);
-        keepOnPage(inputs.wordsOf(displaced.map(([, words]) => words)));
+        // Words the user typed that the revision leaves in no control, where they typed
+        // them or where their field's id names now, join the page's own draft, once
+        // (records/carry.js, the header).
+        const displaced = typed.flatMap(([node, words]) => {
+          const now = node.isConnected
+            ? node
+            : words.id === undefined
+              ? null
+              : elementById(words.id, pageDocument());
+          return inputs.keep(words.words, now, node) ? [] : [words];
+        });
+        keepOnPage(inputs.wordsOf(displaced));
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;
@@ -1080,7 +1087,7 @@ export function createVersionController({
     installArrival: continuity.installArrival,
     captureControls: () => [
       ...documentState(captureCarry(pageDocument(), authoredSource).records),
-      ...captureTyped(pageDocument(), authoredSource).map(([, words]) => words),
+      ...captureTyped(pageDocument()).map(([, words]) => words),
     ],
     mount,
   };

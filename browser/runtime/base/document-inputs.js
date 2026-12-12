@@ -43,11 +43,11 @@
   // disclosure, and its group, though nothing toggled, which needs such a control and a
   // press during a start; and a form's native Reset is no change, so the arrival puts
   // back words in the fields the user didn't touch, where they see them come back.
-  // Each holds the words the user left in it (`typed`), read in the task after their
-  // edit, once the page's own handlers have answered it: a field's value, and an editable
+  // Each holds the words the user left in it (`typed`), read as their edit reaches the
+  // window, once the page's own handlers have answered it: a field's value, and an editable
   // box's text as it reads, line by line, with the text each of its text nodes held then
   // (`nodes`), so a change to those nodes that no edit of theirs made tells their words
-  // have gone from where they put them (`stays`).
+  // have gone from where they put them (`keep`).
   const changed                                                               =
     new WeakMap();
   const changedGroups                             = new WeakMap();
@@ -72,7 +72,6 @@
       const node = path[0];
       if (!(node instanceof Element)) return;
       noteChange(node);
-      setTimeout(() => noteWords(node));
       return;
     }
     const summary = path.find(
@@ -135,25 +134,33 @@
       return entered;
     },
     typed: (node) => changed.get(node)?.said || null,
-    stays(node) {
-      const words = changed.get(node);
-      if (!words?.said || !node.isConnected) return false;
-      return holdsValue(node)
-        ? node.value === words.said
-        : [...words.nodes].every(
-            ([text, data]) => text.isConnected && text.data === data,
-          );
+    // Keeps words the user typed (`said`) as theirs in the control now standing where
+    // they typed them (`now`), where it holds them, answering whether it does: a field
+    // whose value they are, or the box they typed them in, whose text nodes hold what
+    // the user left there. The control they typed them in (`from`), where known, gives
+    // them up, to `now` or, where it doesn't hold them, altogether.
+    keep(said, now, from) {
+      const words = from && changed.get(from);
+      const holds =
+        now !== null &&
+        now.isConnected &&
+        (holdsValue(now)
+          ? now.value === said
+          : now === from &&
+            Boolean(words) &&
+            [...words .nodes].every(
+              ([text, data]) => text.isConnected && text.data === data,
+            ));
+      if (from && (from !== now || !holds)) changed.delete(from);
+      if (holds && now !== from) changed.set(now, { said, nodes: new Map() });
+      return holds;
     },
-    letGo: (node) => changed.delete(node),
-    // The words records carry, each after the label of the control they were typed in:
-    // what the user typed where no carry puts it back in place (`words`), else a field's
-    // value.
+    // The words records carry, each after the label of the control they were typed in.
     wordsOf: (records) =>
       records
-        .flatMap(({ state, words, label }) => {
-          const said = words ?? (state && "value" in state ? state.value : "");
-          return said.trim() ? [label ? `${label}: ${said}` : said] : [];
-        })
+        .flatMap(({ words, label }) =>
+          words?.trim() ? [label ? `${label}: ${words}` : words] : [],
+        )
         .join("\n\n"),
     edited(node) {
       if (changed.has(node)) return true;
@@ -182,6 +189,11 @@
     window.addEventListener(type, input, { capture: true, passive: true });
   for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
+  for (const type of ["beforeinput", "input"])
+    window.addEventListener(type, (event) => {
+      const node = event.composedPath()[0];
+      if (event.isTrusted && node instanceof Element) noteWords(node);
+    });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has

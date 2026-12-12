@@ -11,11 +11,11 @@
  * widget's own tree does. Only focus and caret cross: their widget owns their values
  * and drawing. Other unnamed elements and changed tags carry nothing.
  *
- * Words the user typed in an editor no carry here puts back in place, a box the page
- * made editable or a field without an id the author wrote, cross as words alone
- * (`captureTyped`): a reload's arrival moves them to the page's own draft, as does a
- * live revision that leaves them nowhere they were typed (base/document-inputs.js,
- * `stays`), once, after which the editor's words are no longer the user's to keep.
+ * Words the user typed in an editor cross as words beside its state (`captureTyped`).
+ * Where the replacement leaves no control holding them, neither the one they typed
+ * them in nor, for a field with an id, the one the id names now, they join the page's
+ * own draft, once (base/document-inputs.js, `keep`): an id names where words go back,
+ * and gives no reason to lose them where that place goes.
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -259,8 +259,8 @@ function keyedFocus(
   );
 }
 
-// Words the user typed where no carry puts them back in place, after the label of the
-// control they typed them in (`captureTyped`).
+// Words the user typed, after the label of the control they typed them in, and its id
+// where it has one (`captureTyped`).
 
 
 
@@ -317,13 +317,13 @@ export const documentState = (
   records                                                          ,
 )                               =>
   (records ?? []).map((record) =>
-    "id" in record
-      ? {
+    "words" in record
+      ? record
+      : {
           id: record.id,
           name: record.name,
           ...(record.state && { state: record.state }),
-        }
-      : record,
+        },
   );
 
 // What names a control to the reader, so words it held read as the answer to its
@@ -338,23 +338,16 @@ const labelOf = (node         ) =>
     ?.replace(/\s+/g, " ")
     .trim() || undefined;
 
-// The editors of the page under `root` the user typed words in that no carry here puts
-// back in place (the header): a box the page made editable, and a field without an id
-// the author wrote (`authored`), as one only a name names or one a script made.
-export const captureTyped = (
-  root         ,
-  authored            ,
-)                          =>
+// The editors of the page under `root` the user typed words in, with the words.
+export const captureTyped = (root         )                          =>
   [root, ...root.querySelectorAll("input, textarea, [contenteditable]")].flatMap(
     (node) => {
       const words = inputs.typed(node);
       if (!words || !inPage(node) || !authorWrote(node)) return [];
-      const inPlace =
-        node.id &&
-        !(node               ).isContentEditable &&
-        authored.querySelector(`#${CSS.escape(node.id)}`)?.localName === node.localName;
       const label = labelOf(node);
-      return inPlace ? [] : [[node, { words, ...(label && { label }) }]];
+      return [
+        [node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }],
+      ];
     },
   );
 
@@ -377,7 +370,7 @@ export function restoreCarry(
   };
   const positions                = [];
   for (const record of records ?? []) {
-    if (!("id" in record)) continue;
+    if ("words" in record) continue;
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

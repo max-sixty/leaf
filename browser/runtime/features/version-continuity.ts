@@ -269,7 +269,7 @@ export function createVersionContinuity({
     if (revision === null) return null;
     const records = [
       ...captureCarry(pageDocument(), getAuthoredSource()).records,
-      ...captureTyped(pageDocument(), getAuthoredSource()).map(([, typed]) => typed),
+      ...captureTyped(pageDocument()).map(([, typed]) => typed),
     ];
     const content = {
       obligationCurrentLocation: null,
@@ -1271,10 +1271,22 @@ export function createVersionContinuity({
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
           showComparison(handoff.comparison);
-        // Words the user typed where nothing puts them back in place join the page's own
-        // draft (records/carry.js, `captureTyped`).
+        // Words the user typed that no control holds now, as where their field's id names
+        // none that can hold them, join the page's own draft, unless the user has typed
+        // there since (records/carry.js, the header).
         keepOnPage(
-          inputs.wordsOf((initialCarry ?? []).filter((record) => "words" in record)),
+          inputs.wordsOf(
+            unchanged(initialCarry ?? []).filter(
+              (record): record is TypedWords =>
+                "words" in record &&
+                !inputs.keep(
+                  record.words,
+                  record.id === undefined
+                    ? null
+                    : elementById(record.id, pageDocument()),
+                ),
+            ),
+          ),
         );
       });
     return {

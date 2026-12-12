@@ -35,6 +35,7 @@ from render_harness import (
     panel_view,
     refuse,
     reported_browser_errors,
+    said,
     selection_field,
     sending,
     take_browser_errors,
@@ -701,11 +702,13 @@ SHOW_AS = """(state) => {
 
 
 def carried_values(page):
-    """The values the tab's stored handoff carries, by control id."""
+    """The values the tab's stored handoff carries, by control id, apart from the words
+    typed there it carries beside them."""
     stored = page.evaluate(STORED_HANDOFF) or {}
     return {
         record["id"]: record.get("state", {}).get("value")
         for record in stored.get("carry", [])
+        if "words" not in record
     }
 
 
@@ -903,7 +906,7 @@ def test_words_a_reload_carries_into_a_page_that_can_t_start_stay_copyable(
     page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
     type_everywhere(page)
     kept = page.locator("label[data-lf-runtime] textarea")
-    shown = f"Paris\n\n{TYPED_KEPT}"
+    shown = f"Town: Paris\n\n{TYPED_KEPT}"
     recover_from_a_failed_entry(
         page, replacement, lambda: expect(kept).to_have_value(shown)
     )
@@ -1114,6 +1117,49 @@ def test_a_live_revision_that_replaces_a_field_only_a_name_names_keeps_its_words
     # The draft holds the words after the field's label, where the words watch doesn't
     # follow them.
     consume_browser_errors(page, {"code": "words-left-screen", "words": "Paris trip"})
+
+
+# A field the page names by its id, which the next revision takes away or makes a date
+# input, which can't hold the words typed into it.
+PLAN = '<p><label>Plan <input id="plan" autocomplete="off"></label></p>'
+REVISIONS = {
+    "takes the field away": lambda source: source.replace(PLAN, ""),
+    "makes it a date input": lambda source: source.replace(
+        'id="plan"', 'id="plan" type="date"'
+    ),
+}
+
+
+@pytest.mark.parametrize("revision", REVISIONS)
+@pytest.mark.parametrize("arrives", ["live", "by the user's reload"])
+def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
+    browser, serve, revision, arrives
+):
+    """Words typed into a field the page names by its id join the page's own draft
+    where a revision, live or met by the user's reload, takes the field away or makes it
+    one that can't hold them: an id names where words go back, not a reason to lose
+    them where that place goes."""
+    source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("Paris trip")
+    page.evaluate("document.activeElement.blur()")
+    revised = REVISIONS[revision](source)
+    if arrives == "live":
+        (serve.page_dir / "index.html").write_text(revised)
+        told(page)
+    else:
+        held_back(page, serve, revised)
+        page.reload()
+        wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+    # Chromium says so as a date input refuses the words, and the words watch doesn't
+    # follow words the draft holds after their field's label.
+    errors = take_browser_errors(page)
+    assert all(
+        "does not conform to the required format" in (said(error) or "")
+        or error.values.get("words") == "Paris trip"
+        for error in errors
+    ), errors
 
 
 def test_a_reload_into_a_revision_takes_its_defaults_where_the_body_is_named(

@@ -15,14 +15,11 @@ interface DocumentInputs {
   controlState(node: Element): ControlState | null;
   /** The words the user left in a field or editable box they typed in, or null. */
   typed(node: Element): string | null;
-  /** Whether the words the user typed in `node` still stand where they typed them. */
-  stays(node: Element): boolean;
-  /** Forgets the words the user typed in `node`, once they have gone elsewhere. */
-  letGo(node: Element): boolean;
+  /** Keeps words the user typed with the control now standing where they typed them,
+   * where it holds them, answering whether it does (base/document-inputs.js). */
+  keep(said: string, now: Element | null, from?: Element): boolean;
   /** The words `records` carry, each after its control's label. */
-  wordsOf(
-    records: readonly { state?: ControlState; words?: string; label?: string }[],
-  ): string;
+  wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;
   readonly away: number;
   readonly entered: number;

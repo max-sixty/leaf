@@ -1493,6 +1493,7 @@ named	browser/runtime/records/thread/surfaces.ts	claimedThreadsAtom	1
 named	browser/runtime/records/thread/surfaces.ts	registerThreadSeat	1
 named	browser/runtime/records/views.ts	activeViewAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
+named	browser/runtime/records/widget-loader.ts	upgradeWidgets.scope	1
 named	browser/runtime/state/context.ts	DELIVERY	1
 named	browser/runtime/state/context.ts	PAGE_ROOT	1
 named	browser/runtime/state/context.ts	SHARE_ROOT	1

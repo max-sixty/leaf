@@ -152,7 +152,7 @@ KEPT = frozenset(
         "browser/runtime/prepaint.ts\truntimeStyles",
         "browser/runtime/prepaint.ts\tworn",
         # The handoff prepaint writes as the page leaves, which a page that can't start
-        # passes on as it came.
+        # passes on.
         "browser/runtime/prepaint.ts\tgone",
         "browser/runtime/prepaint.ts\thandingOn",
         # The input count, which prepaint reads to tell whether the user acted on the
@@ -301,8 +301,9 @@ NAMED = (
     ("records/views.ts", "viewMembers activeViewAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
-    # Document scheduler.
+    # Document scheduler, the code dressing pass after head scripts included.
     ("state/semantic-state.ts", "documentPassAtom"),
+    ("records/widget-loader.ts", "upgradeWidgets.scope"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",

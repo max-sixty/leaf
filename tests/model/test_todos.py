@@ -2344,8 +2344,7 @@ def test_obligations_are_not_progress_or_user_authored(page_dir):
 
 
 def test_todo_state_machine_transitions_and_task_status(page_dir):
-    """A to-do moves through `active · later · on_hold · started → closed`
-    (`todos.TODO_TRANSITIONS`) via `leaf task status`:
+    """An open to-do can start, change state or end via `leaf task status`.
     - `running --text`: starts an active/later/on_hold to-do (promoting it to `active`)
     - `active` / `later`: moves commitment lane (clearing any start or hold)
     - `on-hold --text`: parks in `on_hold` (clearing any active start)
@@ -2364,7 +2363,6 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         return todos_model.TodoReading(events_model.read_events(page_dir))
 
     # Created with default `--status active` -> `waiting`.
-    assert reading().states[tid] == "waiting"
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("waiting", None)
 
@@ -2394,7 +2392,6 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     written(
         leaf("task", "status", page_dir, tid, "running", "--text", "Editing wake.py")
     )
-    assert reading().states[tid] == "started"
     assert open_todos(state_json(page_dir))[0]["start"]["text"] == "Editing wake.py"
 
     # started -> on_hold (clears active start lease and sets waiting_on)
@@ -2407,7 +2404,6 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         "on_hold",
         "PR review",
     )
-    assert reading().states[tid] == "on_hold"
     assert tid not in reading().starts
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"], served["start"]) == (
@@ -2419,7 +2415,6 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     # on_hold -> on_hold updates the reason; a `status` declaration leaves it on_hold
     written(leaf("task", "status", page_dir, tid, "on-hold", "--text", "CI green"))
     declare_open(page_dir)
-    assert reading().states[tid] == "on_hold"
     assert open_todos(state_json(page_dir))[0]["waiting_on"] == "CI green"
 
     # on_hold -> later clears waiting_on; a `status` declaration leaves it in later
@@ -2431,18 +2426,16 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     )
     assert "waiting_on" not in deferred
     declare_open(page_dir)
-    assert reading().states[tid] == "later"
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("later", None)
 
     # later -> waiting
     written(leaf("task", "status", page_dir, tid, "active"))
-    assert reading().states[tid] == "waiting"
+    assert open_todos(state_json(page_dir))[0]["state"] == "waiting"
 
     # waiting -> later -> started promotes back to waiting and acquires a start lease
     written(leaf("task", "status", page_dir, tid, "later"))
     written(leaf("task", "status", page_dir, tid, "running", "--text", "Merging now"))
-    assert reading().states[tid] == "started"
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"], served["start"]["text"]) == (
         "running",
@@ -2452,12 +2445,12 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
 
     # started -> waiting on a `status` declaration (puts down start lease)
     declare_open(page_dir)
-    assert reading().states[tid] == "waiting"
-    assert open_todos(state_json(page_dir))[0]["start"] is None
+    [served] = open_todos(state_json(page_dir))
+    assert (served["state"], served["start"]) == ("waiting", None)
 
     # waiting -> closed (terminal): further `task status` calls are refused
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Merged"))
-    assert reading().states[tid] == "closed"
+    assert not reading().owed
     assert (
         leaf("task", "status", page_dir, tid, "on-hold", "--text", "X").exit_code != 0
     )
@@ -2560,7 +2553,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         )
     )
     rtid = reply_todo["id"]
-    assert reading().states[rtid] == "later"
+    assert reply_todo["todo"]["state"] == "later"
     written(
         leaf("task", "status", page_dir, rtid, "on-hold", "--text", "Upstream merge")
     )
@@ -2580,7 +2573,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     with transaction_model.PageTransaction(page_dir) as txn:
         assert "on_hold" not in delivery_model.batch_data(page_dir, txn, [follow])
     written(leaf("task", "status", page_dir, rtid, "done", "--text", "Landed"))
-    assert reading().states[rtid] == "closed"
+    assert not reading().owed
     assert rtid not in reading().starts
 
 

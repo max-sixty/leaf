@@ -2214,7 +2214,9 @@ def retained_quote(page: Page) -> None:
     sample.scroll_into_view_if_needed()
     # Its page's body is inert until the page starts, and each attempt Playwright's
     # click retries on it scrolls with another alignment, so the press waits for it.
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.frame_locator("iframe")
     go_to_threads(page, child)
     child.locator('.lf-fp-thread[data-lf-key="bg-retained-quote-thread"]').click()
@@ -3784,7 +3786,9 @@ def live_sample_embedded(page: Page) -> None:
     sample.evaluate(
         "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)"
     )
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     sample.scroll_into_view_if_needed()
     expect(
         sample.frame_locator("iframe").locator("#bg-live-sample-copy")

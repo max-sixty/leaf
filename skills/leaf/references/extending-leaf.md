@@ -344,9 +344,10 @@ shadow trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`
 
 Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-paper`, `--lf-ink`, and `--lf-accent` (Leaf derives `--lf-card`, `--lf-muted`, and
-`--lf-border`), keep `--lf-ground` on solid surfaces, use `--lf-font-ui`,
-`--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
-contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+`--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
+`--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
+`--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
 `--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
 a `drawAuthored(h, ...)` outlet there; a block beside a part the widget draws in the same
 box keeps its margin on that side.

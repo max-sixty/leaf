@@ -411,6 +411,28 @@ const widestOf = (entries: Iterable<QuoteEntry>) => {
   return widest;
 };
 
+// Quotes searched for together (`scan`): each spelling with its entry, the widest of
+// them, and the automaton over them, made where first needed unless one is handed in.
+type Searched = {
+  readonly entries: readonly QuoteEntry[];
+  readonly spellings: readonly (readonly [string, QuoteEntry])[];
+  readonly widest: number;
+  readonly automaton: () => Automaton<QuoteEntry>;
+};
+function searched(
+  entries: readonly QuoteEntry[],
+  automaton?: () => Automaton<QuoteEntry>,
+): Searched {
+  const spellings = spellingsOf(entries);
+  let made: Automaton<QuoteEntry> | null = null;
+  return {
+    entries,
+    spellings,
+    widest: widestOf(entries),
+    automaton: automaton ?? (() => (made ??= automatonOf(spellings))),
+  };
+}
+
 // Every copy of `entries`' quotes that starts in raw[lo..hi): each place the page spells
 // a quote and parts its letters as the quote does, and whether a fence parts it. The
 // whole reading is searched in its kept letters, a span of it in letters spelled from
@@ -418,20 +440,19 @@ const widestOf = (entries: Iterable<QuoteEntry>) => {
 /** @param automaton the automaton over `entries` */
 function scan(
   reading: SearchableReading,
-  entries: readonly QuoteEntry[],
+  { spellings, widest, automaton }: Searched,
   lo: number,
   hi: number,
   take: (entry: QuoteEntry, copy: Copy) => void,
-  automaton?: () => Automaton<QuoteEntry>,
 ) {
   const { raw } = reading;
   const spelled =
     lo === 0 && hi >= raw.length
       ? spelledReading(reading)
-      : spell(raw, lo, lettersFrom(raw, hi, widestOf(entries)));
+      : spell(raw, lo, lettersFrom(raw, hi, widest));
   eachPlace(
     spelled.spelling,
-    spellingsOf(entries),
+    spellings,
     (entry, s) => {
       const copy = copyAt(reading, spelled, entry, s);
       if (copy && copy.from < hi) take(entry, copy);
@@ -597,13 +618,12 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
   // to the page builds none of them.
   const spelledQuotes = (quotes: Iterable<string>) => {
     const entries = [...quotes].flatMap((quote) => quoteEntry(quote) ?? []);
+    const forwards = quotesAutomaton(entries);
     const backwards = entries.map(
       (entry) => [entry.spelling.split("").reverse().join(""), entry] as const,
     );
     return {
-      entries,
-      widest: widestOf(entries),
-      automaton: quotesAutomaton(entries),
+      ...searched(entries, () => forwards),
       backwards: automatonOf(backwards),
     };
   };
@@ -670,7 +690,7 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     piece.automaton = null;
     held = null;
     if (fresh.length)
-      scan(reading, fresh, 0, reading.raw.length, (entry, copy) =>
+      scan(reading, searched(fresh), 0, reading.raw.length, (entry, copy) =>
         entry.copies.push(copy),
       );
   }
@@ -727,19 +747,20 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
       if (changed) moved.add(entry);
     }
     const entries = [...piece.entries.values()];
-    const lo = lettersBefore(now.raw, from, widestOf(entries));
-    const automaton = () => (piece.automaton ??= quotesAutomaton(entries));
+    const quotes = searched(
+      entries,
+      () => (piece.automaton ??= quotesAutomaton(entries)),
+    );
     scan(
       now,
-      entries,
-      lo,
+      quotes,
+      lettersBefore(now.raw, from, quotes.widest),
       span.now,
       (entry, copy) => {
         if (copy.to <= from) return; // standing before the change, as it stood
         entry.copies.push(copy);
         moved.add(entry);
       },
-      automaton,
     );
     for (const entry of moved)
       entry.copies = entry.copies
@@ -792,16 +813,9 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
           return true;
       }
       let over = false;
-      scan(
-        reading,
-        quotes.entries,
-        lettersBefore(raw, from, quotes.widest),
-        to,
-        (_, copy) => {
-          over ||= copy.to > from;
-        },
-        () => quotes.automaton,
-      );
+      scan(reading, quotes, lettersBefore(raw, from, quotes.widest), to, (_, copy) => {
+        over ||= copy.to > from;
+      });
       if (over) return true;
       if (!crosses(raw, from, to)) return false;
     }
@@ -816,7 +830,7 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     const { spelling } = spell(raw, 0, raw.length);
     const length = spelling.length;
     const reach = Math.min(length, quotes.widest);
-    const ending = endDepth(quotes.automaton, reach, (t) =>
+    const ending = endDepth(quotes.automaton(), reach, (t) =>
       spelling.charCodeAt(length - reach + t),
     );
     if (ending > 0 && length - ending <= lettersTo(raw, to)) return true;
@@ -893,7 +907,9 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     if (asked.has(quote)) return asked.get(quote) ?? null;
     const entry = quoteEntry(quote);
     if (entry)
-      scan(text, [entry], 0, text.raw.length, (_, copy) => entry.copies.push(copy));
+      scan(text, searched([entry]), 0, text.raw.length, (_, copy) =>
+        entry.copies.push(copy),
+      );
     asked.set(quote, entry);
     return entry;
   }

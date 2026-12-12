@@ -38,17 +38,6 @@ SHOWN = THREAD_KINDS | {
 }
 
 
-def _report(event: dict, words: GestureWords) -> dict:
-    spec = words.declaration(event).get("verbs", {}).get(event["action"], {})
-    record = spec.get("record") or {}
-    value = event["detail"].get("value") if record else None
-    return {
-        "widget": event["widget"],
-        "value": value if value is not None else event["action"],
-        "excerpt": event["detail"]["text"] if spec.get("text") else None,
-    }
-
-
 def history(
     events: list, threads: dict, words: GestureWords, names: dict, widgets: dict
 ) -> list[dict]:
@@ -99,7 +88,13 @@ def history(
             row["widget"] = event["widget"]
             row["gesture"] = words.gesture(event)
         elif kind == "report":
-            row.update(_report(event, words))
+            detail = event["detail"]
+            value = detail["value"]
+            row.update(
+                widget=event["widget"],
+                value=value if value is not None else event["action"],
+                excerpt=detail.get("text"),
+            )
         elif kind == "note":
             row["version"] = event["version"]
             row["excerpt"] = event["text"]

@@ -68,7 +68,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -607,6 +607,14 @@ export function createReactionController({
           ? ("runs"         )
           : ("unavailable"         );
     const choices = Math.min(reactionEmoji().length, 9);
+    // Whether focus is on one of the list's choices, whose Enter and Space are the list's;
+    // on anything else they are that control's own.
+    const surface = get(reactSurface.atom);
+    const at = focused(get);
+    const onChoice =
+      surface === marginSurface
+        ? Boolean(marginOffer?.contains(at))
+        : currentLocationIn(get, pickerFor(surface)?.palette ?? null);
     const rows           = [
       {
         command: "reaction.choose",
@@ -637,7 +645,7 @@ export function createReactionController({
         listed: "keys",
         keys: PRESS,
         title: "choose",
-        does: live(true),
+        does: live(onChoice),
       },
       {
         command: "reaction.cancel",

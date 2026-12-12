@@ -499,10 +499,15 @@ html[data-lf-draw-mode] {
     box-sizing: border-box;
     background: transparent;
   }
-  /* Match PhotoSwipe's default backdrop while its module loads and the image decodes.
-     Once it takes over, its backdrop alone dims the page. */
-  .lf-media-viewer-stage:has(> .lf-media-viewer-probe) {
+  /* Match PhotoSwipe's default backdrop while its module loads and the first image
+     decodes. Once it takes over, its backdrop alone dims the page. */
+  .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
+  }
+  /* PhotoSwipe's node and the probe stand over the viewer's own box, which the
+     image's padding reads (records/media.js, `Inspect`). */
+  .lf-media-viewer-inspect {
+    display: contents;
   }
   /* Reads the image's size and whether its file states one (records/media.js). */
   .lf-media-viewer-probe {

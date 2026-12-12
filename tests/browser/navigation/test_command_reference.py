@@ -26,7 +26,6 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
@@ -1597,37 +1596,6 @@ def test_going_back_leaves_about_standing(request, serve, engine):
     page.wait_for_url(re.compile(r"#first$"))
     page.wait_for_function("() => window.stepped")
     expect(shown).to_be_visible()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_going_back_with_the_image_viewer_open_goes_through(request, serve, engine):
-    """A step back with the image viewer open goes through, as it does with no viewer
-    open."""
-    url = serve(
-        leaf_page(
-            "Image",
-            f"""<h1>Image</h1>
-      <figure id="diagram"><a href="/media/{DIAGRAM}">
-        <img src="/media/{DIAGRAM}" alt="Release flow"></a></figure>""",
-        ),
-        media={f"media/{DIAGRAM}": DIAGRAM_SVG},
-    )
-    page = open_page(request.getfixturevalue(engine), url)
-    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
-    page.wait_for_url(re.compile(r"#second$"))
-    page.locator("#diagram a").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
-    expect(viewer).to_be_visible()
-    page.evaluate(
-        """() => {
-          window.stepped = false;
-          navigation.addEventListener('navigatesuccess', () => (window.stepped = true),
-            { once: true });
-        }"""
-    )
-    page.go_back()
-    page.wait_for_url(re.compile(r"#first$"))
-    page.wait_for_function("() => window.stepped")
 
 
 # A command that records the address it runs at, on a control the user stands on.

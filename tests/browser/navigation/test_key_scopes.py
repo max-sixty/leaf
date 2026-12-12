@@ -1144,100 +1144,27 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
         expect(host).not_to_have_attribute("data-fired")
 
 
-def test_shared_image_viewer_survives_its_source_popover_removal(browser, serve):
-    """A shared chrome dialog keeps its style and returns home when its seat leaves, here
-    from a popover in a shadow tree, whose seat also has to adopt the viewer's sheet."""
-    page = open_page(
-        browser,
-        serve(NOTED_PAGE, media={SHOT_SRC[key]: data for key, data in SHOTS.items()}),
-    )
-    # Native layer lifetime must not depend on the optional image renderer's cleanup.
-    held = []
-    page.route("**/vendor/photoswipe.esm.js", lambda route: held.append(route))
-    page.evaluate(
-        """async ({before, after}) => {
-          const {shadowStage} = await window.__lfWidgetApi();
-          const host = document.createElement('section');
-          host.id = 'image-options-owner';
-          const opener = document.createElement('button');
-          opener.textContent = 'Image options';
-          const popover = document.createElement('div');
-          popover.id = 'image-options';
-          popover.popover = 'auto';
-          const original = document.createElement('a');
-          original.className = 'lf-media-open';
-          original.href = before;
-          original.dataset.lfMediaUrl = before;
-          original.textContent = 'Open original';
-          const another = original.cloneNode(true);
-          another.textContent = 'Open another image';
-          another.href = after;
-          another.dataset.lfMediaUrl = after;
-          popover.append(original);
-          opener.popoverTargetElement = popover;
-          document.querySelector('main').append(host, another);
-          shadowStage(host, [opener, popover]);
-        }""",
-        SHOT_SRC,
-    )
-    page.get_by_role("button", name="Image options", exact=True).click()
-    original = page.get_by_role("link", name="Open original", exact=True)
-    original.click()
-    viewer = page.get_by_role("dialog", name="Image preview", exact=True)
-    dialog = page.locator("#lf-media-viewer")
-    probe = dialog.locator(".lf-media-viewer-probe")
-    preparations_settled = (
-        "document.querySelector('script[data-lf-entry]')"
-        ".lfRenderingState().preparationsSettled"
-    )
-    expect(viewer).to_be_visible()
-    expect(page.locator("#image-options")).to_be_visible()
-    assert viewer.evaluate("node => getComputedStyle(node).display") == "grid"
-    assert viewer.bounding_box()["width"] == page.viewport_size["width"]
-    holding(page, held, 1, "PhotoSwipe")
-    expect(probe).to_have_count(1)
-    assert not page.evaluate(preparations_settled)
-    page.keyboard.press("Escape")
-    expect(viewer).to_be_hidden()
-    expect(original).to_be_focused()
-    expect(probe).to_have_count(0)
-    assert page.evaluate(preparations_settled), (
-        "the closed preview still holds rendering"
-    )
-    original.click()
-    expect(viewer).to_be_visible()
-    retained = viewer.element_handle()
-    page.locator("#image-options-owner").evaluate("node => node.remove()")
-    page.wait_for_function("node => node.isConnected && !node.open", arg=retained)
-    another = page.get_by_role("link", name="Open another image", exact=True)
-    another.click()
-    expect(viewer).to_be_visible()
-    assert viewer.evaluate("(node, previous) => node === previous", retained)
-    assert not page.evaluate(preparations_settled)
-    expect(viewer.locator("img:visible")).to_have_count(0)
-    held.pop().continue_()
-    image = viewer.locator("img.pswp__img")
-    expect(image).to_have_attribute("src", SHOT_SRC["after"])
-    expect(image).to_be_visible()
-    rendered(page)
-    page.keyboard.press("Escape")
-    expect(another).to_be_focused()
-    page.unroute("**/vendor/photoswipe.esm.js")
-
-
-def test_a_viewer_seated_in_a_component_s_own_popover_stands_and_closes_with_it(
+def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     browser, serve
 ):
-    """A chrome dialog opened from a popover in a web component's own shadow root, which
-    no stage holds, stands in the popover while it is open and closes with it."""
+    """The image viewer stands in Leaf's chrome, so an image opened from inside a popover
+    a component opened in its own shadow tree closes that popover, as any modal
+    dialog's opening does. Closing the viewer while its image tools are still loading
+    lets go of rendering and lands the user where they read, since the link they
+    pressed stands in the closed popover."""
     page = open_page(
         browser,
         serve(NOTED_PAGE, media={SHOT_SRC[key]: data for key, data in SHOTS.items()}),
     )
+    held = []
+    page.route("**/vendor/photoswipe.esm.js", lambda route: held.append(route))
     page.evaluate(
         """({before}) => {
           const host = document.createElement('section');
           host.id = 'component-owner';
+          const opener = document.createElement('button');
+          opener.id = 'component-opener';
+          opener.textContent = 'Image options';
           const popover = document.createElement('div');
           popover.id = 'component-options';
           popover.popover = 'auto';
@@ -1247,21 +1174,33 @@ def test_a_viewer_seated_in_a_component_s_own_popover_stands_and_closes_with_it(
           original.dataset.lfMediaUrl = before;
           original.textContent = 'Open original';
           popover.append(original);
-          host.attachShadow({mode: 'open'}).append(popover);
+          opener.popoverTargetElement = popover;
+          host.attachShadow({mode: 'open'}).append(opener, popover);
           document.querySelector('main').append(host);
-          popover.showPopover();
         }""",
         SHOT_SRC,
     )
-    page.get_by_role("link", name="Open original", exact=True).click()
+    page.get_by_role("button", name="Image options", exact=True).click()
+    original = page.get_by_role("link", name="Open original", exact=True)
+    original.click()
     viewer = page.get_by_role("dialog", name="Image preview", exact=True)
     expect(viewer).to_be_visible()
-    rendered(page)
-    expect(viewer).to_be_visible()
-    seated = viewer.element_handle()
-    page.locator("#component-options").evaluate("node => node.hidePopover()")
-    page.wait_for_function("node => !node.open", arg=seated)
+    expect(page.locator("#component-options")).to_be_hidden()
+    preparations_settled = (
+        "document.querySelector('script[data-lf-entry]')"
+        ".lfRenderingState().preparationsSettled"
+    )
+    holding(page, held, 1, "PhotoSwipe")
+    assert not page.evaluate(preparations_settled)
+    page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
+    expect(page.locator("#component-options")).to_be_hidden()
+    assert page.evaluate(preparations_settled), (
+        "the closed preview still holds rendering"
+    )
+    rendered(page)
+    assert page.evaluate("() => document.activeElement === document.body")
+    page.unroute("**/vendor/photoswipe.esm.js")
 
 
 def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
@@ -1272,7 +1211,6 @@ def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
-          const { showNativeLayer } = await window.__lfCheckApi();
           const host = document.createElement('section');
           host.id = 'around-native-layer';
           const dialog = document.createElement('dialog');
@@ -1284,14 +1222,6 @@ def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
           popover.id = 'shadow-popover';
           popover.popover = 'auto';
           popover.textContent = 'Nested popover';
-          const shared = document.createElement('dialog');
-          shared.id = 'shared-modal';
-          shared.textContent = 'A shared inspection surface';
-          document.body.append(shared);
-          const inspect = document.createElement('button');
-          inspect.textContent = 'Inspect from popover';
-          inspect.onclick = () => showNativeLayer(shared, {source: inspect});
-          popover.append(inspect);
           trigger.popoverTargetElement = popover;
           shadowStage(shadowHost, [trigger, popover]);
           dialog.append(shadowHost);
@@ -1320,24 +1250,8 @@ def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
     expect(modal).to_be_visible()
     expect(popover).to_be_visible()
 
-    # A shared modal joins its source popover across the shadow boundary for one
-    # opening, so closing it leaves the source controls and outer modal in hand.
-    inspect = popover.get_by_role("button", name="Inspect from popover")
-    inspect.click()
-    shared = page.locator("#shared-modal")
-    expect(shared).to_be_visible()
-    expect(popover).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(shared).to_be_hidden()
-    expect(popover).to_be_visible()
-    expect(modal).to_be_visible()
-    expect(inspect).to_be_focused()
-    page.wait_for_function(
-        "node => node.parentElement === document.body", arg=shared.element_handle()
-    )
-
-    # The global reference applies the same native modal rule across a shadow boundary:
-    # the contextual auto popover closes and is not reconstructed afterwards.
+    # The global reference applies the native modal rule across a shadow boundary: the
+    # contextual auto popover closes and is not reconstructed afterwards.
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()

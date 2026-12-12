@@ -21,7 +21,6 @@ atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
 atom-pump	browser/runtime/readings/key-badges/hints.ts	createHintSession	1
-atom-pump	browser/runtime/records/media.ts	<module>	1
 atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	2
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
 atom-pump	browser/runtime/records/thread/address.ts	createThreadAddress	1
@@ -208,8 +207,6 @@ atom-read	browser/runtime/records/heading-links.ts	watchHeadingLinks	2
 atom-read	browser/runtime/records/history.ts	prepareNavigationStep	2
 atom-read	browser/runtime/records/history.ts	readPlace	1
 atom-read	browser/runtime/records/leaf-root.ts	planRevision	1
-atom-read	browser/runtime/records/media.ts	paintPlace	1
-atom-read	browser/runtime/records/media.ts	step	1
 atom-read	browser/runtime/records/media.ts	watchMediaImages	1
 atom-read	browser/runtime/records/native-content.ts	hidesFocus	1
 atom-read	browser/runtime/records/obligations/answer.ts	obligationEnding	1
@@ -314,6 +311,7 @@ atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandRefer
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
+atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
@@ -635,7 +633,6 @@ hand-runtime	browser/runtime/document-root.ts	mountDocument	3
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
-hand-runtime	browser/runtime/records/media.ts	open	1
 hand-runtime	browser/runtime/widget-api.ts	mountSample	1
 hand-runtime	packages/default/widgets/lf-options-addition.ts	OptionAddition	2
 impure-component	packages/deck/widgets/lf-deck.ts	Deck	1
@@ -944,7 +941,6 @@ module-state	browser/runtime/dom/keyboard/scopes.ts	viewedClick	1
 module-state	browser/runtime/dom/layer-stack.ts	changeListeners	1
 module-state	browser/runtime/dom/layer-stack.ts	entries	1
 module-state	browser/runtime/dom/layer-stack.ts	heard	1
-module-state	browser/runtime/dom/layer-stack.ts	modalHomes	1
 module-state	browser/runtime/dom/layer-stack.ts	scripted	1
 module-state	browser/runtime/dom/layer-stack.ts	styleChrome	1
 module-state	browser/runtime/dom/layer-stack.ts	watchedRoots	1
@@ -1237,23 +1233,6 @@ module-state	browser/runtime/records/history.ts	threadClaim	1
 module-state	browser/runtime/records/history.ts	threadParts	1
 module-state	browser/runtime/records/history.ts	writing	1
 module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
-module-state	browser/runtime/records/media.ts	caption	1
-module-state	browser/runtime/records/media.ts	inspector	1
-module-state	browser/runtime/records/media.ts	loading	1
-module-state	browser/runtime/records/media.ts	mediaViewer	1
-module-state	browser/runtime/records/media.ts	pannable	1
-module-state	browser/runtime/records/media.ts	preparing	1
-module-state	browser/runtime/records/media.ts	requested	1
-module-state	browser/runtime/records/media.ts	showing	1
-module-state	browser/runtime/records/media.ts	shown	1
-module-state	browser/runtime/records/media.ts	stage	1
-module-state	browser/runtime/records/media.ts	viewerActions	1
-module-state	browser/runtime/records/media.ts	viewerHead	1
-module-state	browser/runtime/records/media.ts	viewerOriginal	1
-module-state	browser/runtime/records/media.ts	viewerPlace	1
-module-state	browser/runtime/records/media.ts	viewerSaid	1
-module-state	browser/runtime/records/media.ts	viewerSteps	1
-module-state	browser/runtime/records/media.ts	zoomable	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
 module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1

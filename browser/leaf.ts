@@ -118,7 +118,6 @@ import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
 import { liveEl, Notifications } from "./runtime/transport/notifications.js";
-import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
@@ -329,7 +328,7 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, mediaViewer, inspectEl);
+      chromeForeground.append(aimLayer, liveEl, inspectEl);
       chromeRoot.append(
         legendRoot,
         marginBarLayer,
@@ -386,7 +385,6 @@ async function boot() {
       mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      chromeRoot.append(mediaViewer);
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
       // Exports retain image inspection, but no page controls. Their other current location is

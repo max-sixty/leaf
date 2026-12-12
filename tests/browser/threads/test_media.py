@@ -979,3 +979,44 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
 
     violations, summary = serious_axe_violations(page)
     assert violations == [], summary
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_under_the_viewer_lands_where_going_back_does(
+    request, serve, engine
+):
+    """The viewer belongs to the place it opened on, as the command reference does:
+    going back while it stands closes it as the step commits, and the step leaves the
+    user where it does with no viewer open."""
+    url = serve(
+        leaf_page(
+            "Image",
+            f"""<h1>Image</h1>
+      <figure id="diagram"><a href="/media/{DIAGRAM}">
+        <img src="/media/{DIAGRAM}" alt="Release flow"></a></figure>""",
+        ),
+        media={f"media/{DIAGRAM}": DIAGRAM_SVG},
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    viewer = page.get_by_role("dialog", name="Image preview")
+    link = page.locator("#diagram a")
+
+    def back(viewing):
+        page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+        page.wait_for_url(re.compile(r"#second$"))
+        # From the link, since a click focuses no link in WebKit.
+        link.focus()
+        if viewing:
+            page.keyboard.press("Enter")
+            expect(viewer.locator("img.pswp__img")).to_be_visible()
+        page.go_back()
+        page.wait_for_url(re.compile(r"#first$"))
+        expect(viewer).to_be_hidden()
+        rendered(page)
+        return page.evaluate(
+            """() => [location.hash, scrollY, document.activeElement?.tagName ?? null,
+                      document.activeElement?.className ?? null]"""
+        )
+
+    plain = back(False)
+    assert back(True) == plain

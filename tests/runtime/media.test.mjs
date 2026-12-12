@@ -1,14 +1,19 @@
 /* A composer's media projection removes only the suffix its writer appended, and an
-   image link pressed before startup seats the viewer keeps its own destination. */
+   image link pressed before the document's root draws Leaf's chrome keeps its own
+   destination. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { chromeRoot } from "/runtime/base/chrome.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   isZoomableImage,
-  mediaViewer,
   readAttachedMedia,
+  viewerOpening,
   writeAttachedMedia,
 } from "/runtime/records/media.js";
+
+const opened = () => documentRuntime.registry.get(viewerOpening);
 
 test("a stored draft preserves its exact text through the attached-media projection", () => {
   const images = ["/media/051bee487bfb5d13.png", "/media/aaaaaaaaaaaaaaaa.png"];
@@ -32,9 +37,10 @@ test("a stored draft preserves its exact text through the attached-media project
 });
 
 test("an image link pressed before the viewer has a home keeps its own destination", () => {
-  // Startup attaches the viewer to the chrome after the module registers its press
-  // handler; a press between the two follows the link rather than opening nothing.
-  assert.equal(mediaViewer.isConnected, false);
+  // The document's root draws the chrome, where the viewer stands, after the module
+  // registers its press handler; a press between the two follows the link rather than
+  // opening nothing.
+  assert.equal(chromeRoot.isConnected, false);
   const link = document.createElement("a");
   link.href = "/media/051bee487bfb5d13.png";
   const image = document.createElement("img");
@@ -54,7 +60,7 @@ test("an image link pressed before the viewer has a home keeps its own destinati
   }
   assert.deepEqual(errors, []);
   assert.equal(press.defaultPrevented, false);
-  assert.equal(mediaViewer.open, false);
+  assert.equal(opened(), null);
 });
 
 test("standalone authored /media/ images are zoomable and non-standalone or decorative ones are not", () => {
@@ -77,7 +83,7 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     <img id="page-asset" src="/page/logo.png" alt="Page asset">
     <img id="external" src="https://example.com/media/051bee487bfb5d13.png" alt="External">
   `;
-  document.body.append(host, mediaViewer);
+  document.body.append(host, chromeRoot);
   try {
     assert.equal(isZoomableImage(host.querySelector("#standalone")), true);
     assert.equal(isZoomableImage(host.querySelector("#in-outlet")), true);
@@ -99,7 +105,8 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     ])
       assert.equal(isZoomableImage(host.querySelector(`#${id}`)), false, id);
 
-    // Clicking the standalone /media/ image opens mediaViewer; clicking decorative does not.
+    // Clicking the standalone /media/ image opens the viewer on it; clicking decorative
+    // does not.
     const decorativeClick = new MouseEvent("click", {
       bubbles: true,
       cancelable: true,
@@ -107,7 +114,7 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     });
     host.querySelector("#decorative").dispatchEvent(decorativeClick);
     assert.equal(decorativeClick.defaultPrevented, false);
-    assert.equal(mediaViewer.open, false);
+    assert.equal(opened(), null);
 
     const standaloneClick = new MouseEvent("click", {
       bubbles: true,
@@ -116,11 +123,10 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     });
     host.querySelector("#standalone").dispatchEvent(standaloneClick);
     assert.equal(standaloneClick.defaultPrevented, true);
-    assert.equal(mediaViewer.open, true);
-    mediaViewer.close();
+    assert.equal(opened()?.image.from, host.querySelector("#standalone"));
   } finally {
-    if (mediaViewer.open) mediaViewer.close();
-    mediaViewer.remove();
+    documentRuntime.registry.set(viewerOpening, null);
+    chromeRoot.remove();
     host.remove();
   }
 });

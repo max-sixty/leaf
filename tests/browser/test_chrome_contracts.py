@@ -1443,7 +1443,8 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
         """async () => {
           const { stackLevel } = await window.__lfCheckApi();
           const main = document.querySelector('main');
-          const overlay = document.body.appendChild(document.createElement('header'));
+          const overlay = document.createElement('header');
+          main.after(overlay);
           overlay.id = 'page-overlay';
           overlay.style.cssText = `position: fixed; inset: 0; z-index: 2147483647;
             background: rgb(255 0 0 / 0.3);`;
@@ -1488,32 +1489,38 @@ def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
     that positions and moves its body, sets its type there and dresses the body's last
     child leaves a comment's marker where it stood beside its paragraph, and the panel's
     words at their place and in their face."""
-    url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Beside its paragraph.", {"section": "p2"})
-    page = open_page(request.getfixturevalue(engine), url)
-    expect(page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')).to_be_visible()
-    read = """() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
-      const paragraph = box('#p2');
-      const words = document.querySelector('.lf-floating-panel .lf-compose-placeholder-words');
-      const { x, y, width } = words.getBoundingClientRect();
-      const { textAlign, textIndent, textShadow, letterSpacing } = getComputedStyle(words);
-      return {
-        marker: [marker.left - paragraph.left, marker.top - paragraph.top].map(Math.round),
-        words: [x, y, width].map(Math.round),
-        face: [textAlign, textIndent, textShadow, letterSpacing],
-      };
-    }"""
-    before = page.evaluate(read)
-    page.add_style_tag(
-        content="body { position: relative; top: 24px; left: 16px; text-align: center;"
+    styled = LONG_PAGE.replace(
+        "</head>",
+        "<style>body { position: relative; top: 24px; left: 16px; text-align: center;"
         " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }"
-        " body > :last-child { border: 6px solid red; margin: 3rem; }"
+        " body > :last-child { border: 6px solid red; margin: 3rem; }</style></head>",
     )
-    resized(page, 1180, 880)
-    resized(page, 1200, 900)
-    assert page.evaluate(read) == before
+
+    def chrome(source):
+        url = serve(source)
+        panel_comment(serve.page_dir, "Beside its paragraph.", {"section": "p2"})
+        page = open_page(request.getfixturevalue(engine), url)
+        marker = page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')
+        expect(marker).to_be_visible()
+        return page.evaluate(
+            """() => {
+              const box = (at) => document.querySelector(at).getBoundingClientRect();
+              const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
+              const paragraph = box('#p2');
+              const placeholder = '.lf-floating-panel .lf-compose-placeholder-words';
+              const { x, y, width } = box(placeholder);
+              const { textAlign, textIndent, textShadow, letterSpacing } =
+                getComputedStyle(document.querySelector(placeholder));
+              return {
+                marker: [marker.left - paragraph.left, marker.top - paragraph.top]
+                  .map(Math.round),
+                words: [x, y, width].map(Math.round),
+                face: [textAlign, textIndent, textShadow, letterSpacing],
+              };
+            }"""
+        )
+
+    assert chrome(styled) == chrome(LONG_PAGE)
 
 
 def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):

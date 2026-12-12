@@ -256,8 +256,8 @@ export function anchorElement(target: Element) {
 // fixed box at `box`: the browser lays it out before that box. An anchor in the document
 // reaches into the top layer, laid out after it; within one native layer, or the
 // document, the anchor comes earlier in the tree, as `body`, which holds the chrome,
-// does; an anchor in another native layer is
-// read as out of reach, since which layer opened first is the browser's.
+// does; an anchor in another native layer is read as out of reach, since which layer
+// opened first is the browser's.
 export function anchorReaches(anchor: Anchor, box: Element) {
   const holder = anchorHolder(anchor);
   const host = hostIn(holder, document);

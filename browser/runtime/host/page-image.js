@@ -16,9 +16,10 @@
  * its box and stays empty. A child's warnings join its parent's.
  *
  * What it leaves out, Leaf's chrome where the caller names nothing, is hidden, not
- * removed, so the rest of the page keeps the geometry it is painted with. SnapDOM's `reconcile` stays off: it measures a copy of
- * the reconstruction inside this document, where every widget in the copy connects and
- * runs its setup, reporting page errors and registering regions that never present.
+ * removed, so the rest of the page keeps the geometry it is painted with. SnapDOM's
+ * `reconcile` stays off: it measures a copy of the reconstruction inside this document,
+ * where every widget in the copy connects and runs its setup, reporting page errors and
+ * registering regions that never present.
  * Without it, text in inline and table-cell boxes may wrap differently in the image.
  *
  * SnapDOM visits every sibling of every ancestor of the element it draws, measuring

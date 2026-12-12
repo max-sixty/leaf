@@ -60,7 +60,7 @@ budget_summary:
     owed_update: 88
     due_todo: 324
     running_list: 126
-    running_check: 516
+    running_check: 388
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -72,7 +72,7 @@ budget_summary:
     wake_input: 93
     wake_owed_update: 177
     wake_due_todo: 324
-    wake_running_check: 516
+    wake_running_check: 388
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
@@ -377,10 +377,8 @@ remedies:
     <page>: your turn left 1 item marked running: u1 (“A worker is checking the
     diff”, for 40 min). If work of yours carries one past this turn, such as a background
     agent, a command or a wait on CI, say what with `leaf task status <page> <id>
-    running --text "<what carries it>"`. Otherwise answer the update, or keep its
-    rest as a to-do (`leaf thread reply ... --todo "<title>" --on-hold "<what>"`),
-    or set the to-do `later`, `on-hold --text "<what>"`, `done` or `dropped`. Leaf
-    asks this once while each stays running.
+    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
+    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -423,10 +421,8 @@ wakes:
     <page>: your turn left 1 item marked running: u1 (“A worker is checking the
     diff”, for 40 min). If work of yours carries one past this turn, such as a background
     agent, a command or a wait on CI, say what with `leaf task status <page> <id>
-    running --text "<what carries it>"`. Otherwise answer the update, or keep its
-    rest as a to-do (`leaf thread reply ... --todo "<title>" --on-hold "<what>"`),
-    or set the to-do `later`, `on-hold --text "<what>"`, `done` or `dropped`. Leaf
-    asks this once while each stays running.
+    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
+    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-

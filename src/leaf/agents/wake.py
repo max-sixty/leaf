@@ -7,9 +7,10 @@ watch that gives one records it on the page as it does (`record_reminder`): left
 the turn the wake opened, it would come again after each turn that recorded none. The
 words a wake carries name what it is for (`input_line`, `left_line`), so the agent can
 act on it whatever its prompt hook reads a moment later. A nudge's sending can fail
-after the fact, so there the prompt hook that names an owed update or to-do records it
-(`hook_transport.pick_up_acknowledged`). That prompt names no running check, only
-lists what runs, so a nudge records its check as it sends it.
+after the fact, so there the prompt hook that names the item records it
+(`hook_transport.pick_up_acknowledged`). A nudge gives no running check: on the
+harness it wakes, Stop gives it, and a turn the user cancelled starts no other for
+it.
 
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
 owns every nudge sent when no live wait lease covers the turn's ending, and shares the
@@ -326,11 +327,6 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
             )
         return False
     page.update_wake(lambda current: mark_nudged(current, mark))
-    # The running check is the one item a nudge records as it sends it: the prompt
-    # of the turn it opens only lists what runs, which records nothing, so the check
-    # would otherwise be asked again at that turn's close.
-    if left and left.running:
-        record_reminder(page, Left([], [], left.running))
     return True
 
 
@@ -340,8 +336,10 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
-    for what it left. An unwatched harness (Antigravity) is nudged for it here too,
-    as after its Stop (`hooks.py`); what Stop already named it was reminded of.
+    for what it left. An unwatched harness (Antigravity) is nudged for owed updates
+    and due to-dos here too, as after its Stop (`hooks.py`), but not for the running
+    check, which its Stop gives: a turn closed with none, as a cancel closes one,
+    leaves the next prompt to list the item rather than starting a turn for it.
     A due backoff whose pending work has since settled clears itself so server
     refresh scheduling never retains a stale retry deadline."""
     with PageTransaction(page_dir) as page:
@@ -363,8 +361,9 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
-        if left := left_owed(page, work):
-            return wake_page(page, left)
+        left = left_owed(page, work)
+        if left and (left.updates or left.todos):
+            return wake_page(page, Left(left.updates, left.todos, []))
         return settle_backoff()
 
 

@@ -137,7 +137,7 @@ interrupted just after they start leave their updates Delivered.
 
 import json
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -262,16 +262,21 @@ def new_input(session_id: str) -> bool:
 
 
 def read_plans(
-    session_id: str, deadline: float | None = None, stop: dict | None = None
+    session_id: str,
+    deadline: float | None = None,
+    *,
+    lists: bool = False,
+    checks: bool = False,
 ) -> tuple[list[PagePlan], list[str]]:
     """Each page the session holds, read once (`PagePlan`), and a line for each it
     holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
     hook names to the agent in its place: the page's protocol refusal where it has
     one, which names the repair, and otherwise the error the reading met. A page's
     renewal waits for another change to its server only until a hook's `deadline`
-    (`vendoring.renew_held`). For a Stop hook's `stop` payload, each plan carries the
-    items the running check asks about (`PagePlan.unchecked`); for any other hook,
-    the items the agent has marked running, which a prompt lists."""
+    (`vendoring.renew_held`). Each plan carries the items the agent has marked
+    running where the hook `lists` them, as a prompt does, and those the running
+    check asks about where it `checks`, as a Stop no watch follows does
+    (`PagePlan`)."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
@@ -353,13 +358,13 @@ def read_plans(
                             for todo in due_todos(state)
                             if not reminded(page.events, item_ids(todo), session_id)
                         ],
-                        running if stop is None else [],
+                        running if lists else [],
                         [
                             item
                             for item in running
                             if not reminded(page.events, item["ids"], session_id)
                         ]
-                        if stop is not None
+                        if checks
                         else [],
                         watched,
                         is_preview(page_dir),
@@ -440,9 +445,7 @@ def remedies(
                 (f"{plan.page}: {running_check(plan.unchecked, plan.page, now)}.", None)
             )
         if plan.running:
-            reasons.append(
-                (f"{plan.page}: {running_list(plan.running, plan.page, now)}.", None)
-            )
+            reasons.append((f"{plan.page}: {running_list(plan.running, now)}.", None))
         if not plan.watched:
             pending = sum(
                 (str(plan.page), event["id"]) not in handed for event in plan.pending
@@ -703,7 +706,16 @@ def carry_turn(
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    plans, unreadable = read_plans(sid, deadline, payload if event == "Stop" else None)
+    # A watch between turns wakes a fresh turn for pending input and reminders, the
+    # running check among them, so Stop lets the turn end on its answer; every other
+    # wake mode carries pending input into the continuing turn.
+    watches = event == "Stop" and harness.watches_between_turns()
+    plans, unreadable = read_plans(
+        sid,
+        deadline,
+        lists=event == "UserPromptSubmit",
+        checks=event == "Stop" and not watches,
+    )
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):
@@ -711,10 +723,6 @@ def carry_turn(
     turn_id = payload.get("turn_id")
     if turn_id and any(plan.claim["turn"] != turn_id for plan in plans):
         return False, expected
-    watches = event == "Stop" and harness.watches_between_turns()
-    # A watch between turns wakes a fresh turn for pending input and reminders,
-    # so Stop lets the turn end on its answer; every other wake mode carries
-    # pending input into the continuing turn.
     through = (
         pointed_pages(sid, expected["turn"], expected["turn_opened"])
         if event == "PostToolBatch" and expected
@@ -772,15 +780,8 @@ def carry_turn(
         pick_up_acknowledged(sid, plans, handed=handed, lifecycle=expected)
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
-    # neither reopens nor ends a turn. Where a watch follows the turn, it gives the
-    # running check (`wake.left_owed`).
-    reminding = (
-        []
-        if event == "PostToolBatch"
-        else [replace(plan, unchecked=[]) for plan in plans]
-        if watches
-        else plans
-    )
+    # neither reopens nor ends a turn.
+    reminding = [] if event == "PostToolBatch" else plans
     reasons = [
         *((str(found), None) for found in unserved),
         *((line, None) for line in unreadable if event != "PostToolBatch"),

@@ -437,10 +437,11 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
         ended["observed"],
     ) == ("away", "running", "Workers are comparing layouts", "")
 
-    # A later turn's prompt lists the message among the items still marked running.
+    # A later turn's prompt names the follow-up as owed: the start on the first
+    # message doesn't hold the newer one the thread's answer is addressed to.
     hooks_model.cmd_hook("claude-code", prompt)
     said = capsys.readouterr().out
-    assert "marked running" in said and comment["id"] in said
+    assert "user update with no answer" in said and follow_up["id"] in said
     harness_says("busy")
     [owed] = _activity_at(claimed, 10)["obligations"]
     assert (owed["state"], owed["reason"]) == ("waiting", None)

@@ -67,7 +67,8 @@ reads it as taking input too. Fresh declared or observed
 work makes the page `running`, however far newer input has progressed, and so does a
 delivery opened into the running turn before its first start. The status line is the
 newest start's among the items still in hand, and the page is `stalled` once those
-starts have gone quiet or their turn ended. An owed update is stranded when it stalled
+starts no longer hold: the claimant's when its generation ends, another session's
+once it goes quiet. An owed update is stranded when it stalled
 with the agent to act: `undelivered` past the pickup grace, or `stopped` by a turn
 that ended before answering. Where nobody is `here`, a stranded
 update makes the page `stalled` with the user as its next actor, and the status asks
@@ -206,8 +207,9 @@ tool-boundary and Stop hooks hand into a turn:
   running is no move. The wake's own words name the item and what the agent can do
   about it, and whatever gives the reminder records it, so no disagreement between the
   watch and the turn it opens can wake the session again. Stop, the watch and a nudge
-  read that one decision (`delivery.reminded`); a prompt only lists what runs, which
-  records nothing, so a nudge records the check as it sends it.
+  read that one decision (`delivery.reminded`). A prompt only lists what runs, which
+  records nothing, and a nudge gives no running check: the Stop of a harness that
+  sends nudges gives it, and a turn the user cancelled starts no other for it.
 - A page carrying `preview.json` owes no watcher for its status, since only a page
   handed to a user does.
 - A hook hands a delivery over inline only where the harness will show the model all

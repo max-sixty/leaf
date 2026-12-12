@@ -1456,8 +1456,8 @@ def test_a_tool_boundary_with_nothing_new_answers_from_the_log(
     monkeypatch.setattr(
         hook_transport_model,
         "read_plans",
-        lambda session, deadline, stop=None: (
-            folded.append(session) or read_plans(session, deadline, stop)
+        lambda session, deadline, **kw: (
+            folded.append(session) or read_plans(session, deadline, **kw)
         ),
     )
 

@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.base.sessions import turn_closed, turn_open
+from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
 from leaf.log.obligations import response_address
 from leaf.records.todos import TodoReading, last_start
@@ -194,41 +194,48 @@ def start_holds(start: dict, present: dict) -> bool:
     )
 
 
+def holding_start(obligation: dict, state: dict) -> dict | None:
+    """The newest start of the claimant's session that holds this update now
+    (`start_holds`, `tasks.take_in_hand`), or None: one naming it
+    (`workflows.handed_over`, `started_by`), written since the update was first
+    handed toward the session."""
+    delivered = obligation["delivery_seq"] or obligation["seq"]
+    return max(
+        (
+            start
+            for start in obligation["started_by"]
+            if start["session"] == state["claim_session"]
+            and start["seq"] >= delivered
+            and start_holds(start, state)
+        ),
+        key=lambda start: start["seq"],
+        default=None,
+    )
+
+
 def in_hand(obligation: dict, state: dict) -> bool:
     """Whether a start of the claimant's session holds this update now
-    (`start_holds`, `tasks.take_in_hand`): one covering it (`workflows.handed_over`,
-    `started_by`), written since the update was first handed toward the session.
-
-    Read from the covering starts rather than the update's own standing, which follows
-    the one input a start names: a thread's one reply answers every input it holds,
-    so a start on an earlier input there covers the newest that carries the answer."""
-    delivered = obligation["delivery_seq"] or obligation["seq"]
-    return any(
-        start["session"] == state["claim_session"]
-        and start["seq"] >= delivered
-        and start_holds(start, state)
-        for start in obligation["started_by"]
-    )
+    (`holding_start`)."""
+    return holding_start(obligation, state) is not None
 
 
 def item_ids(item: dict) -> set[str]:
     """The ids the agent's work on an owed update or a to-do is written under: its own,
-    and for an update each input a start covering it names (`in_hand`)."""
+    and for an update each item a start on it names, as a to-do over a widget does
+    for the widget's actions (`workflows.handed_over`)."""
     if "input" in item:
         return {item["input"], *(start["item"] for start in item["started_by"])}
     return {item["id"]}
 
 
 def left_owed(state: dict) -> list[dict]:
-    """The owed answers the claimant's turn left as it closed: the blocking ones no
-    start holds (`in_hand`), with a ref the owner can use. An update with no usable
-    ref is input again, which wakes a turn as input does (`delivery.deliverable`)."""
-    if not turn_closed(state):
-        return []
+    """The owed answers the claimant's closed turn left (`turn_obligations`) with a
+    ref the owner can use. An update with no usable ref is input again, which wakes a
+    turn as input does (`delivery.deliverable`)."""
     return [
         obligation
-        for obligation in blocking_obligations(state)
-        if "ref" in obligation["answer"] and not in_hand(obligation, state)
+        for obligation in turn_obligations(state)
+        if "ref" in obligation["answer"]
     ]
 
 
@@ -245,34 +252,27 @@ def due_todos(state: dict) -> list[dict]:
 
 def marked_running(state: dict) -> list[dict]:
     """The items the claimant's session has marked running and still holds
-    (`start_holds`): each owed update a start of its covers (`in_hand`), and each open
-    to-do one runs on. Each as `{"id", "ids", "text", "ts"}`: the id the agent names
-    it by, which its newest start names; the ids its work is written under
-    (`item_ids`); and that start's line and moment.
+    (`start_holds`): each owed update a start of its holds (`holding_start`), and each
+    open to-do one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
+    the agent names it by, which that start names; the ids its work is written under
+    (`item_ids`); the start's line and moment; and, for an update, the operation that
+    answers it (`answer_command`).
 
     Each prompt lists them with their ages, and the running check asks once what
     carries each the first time a turn closes on it (`delivery.reminded`): Stop's
-    hold where no watch follows the turn, else the wake between turns
+    hold where no watch follows the turn, else the watch between turns
     (`wake.left_owed`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
     for obligation in state["activity"]["obligations"]:
-        if not in_hand(obligation, state):
-            continue
-        start = max(
-            (
-                start
-                for start in obligation["started_by"]
-                if start["session"] == session
-            ),
-            key=lambda start: start["seq"],
-        )
-        items[start["item"]] = {
-            "id": start["item"],
-            "ids": item_ids(obligation),
-            "text": start["text"],
-            "ts": start["ts"],
-        }
+        if start := holding_start(obligation, state):
+            items[start["item"]] = {
+                "id": start["item"],
+                "ids": item_ids(obligation),
+                "text": start["text"],
+                "ts": start["ts"],
+                "answer": obligation["answer"],
+            }
     for todo in state["activity"]["todos"]:
         start = todo["start"]
         if todo["state"] == "running" and start and start["session"] == session:
@@ -283,6 +283,7 @@ def marked_running(state: dict) -> list[dict]:
                     "ids": {todo["id"]},
                     "text": start["text"],
                     "ts": start["ts"],
+                    "answer": None,
                 },
             )
     return list(items.values())
@@ -299,10 +300,10 @@ def _running_named(items: list[dict], now: datetime) -> str:
     )
 
 
-def running_list(items: list[dict], page_dir: Path, now: datetime) -> str:
-    """What each prompt says of the items the agent has marked running on the page at
-    `page_dir` (`marked_running`): each with its line and how long it has stood. They
-    read On it, with that age, until the agent answers or settles them."""
+def running_list(items: list[dict], now: datetime) -> str:
+    """What each prompt says of the items the agent has marked running
+    (`marked_running`): each with its line and how long it has stood. They read On
+    it, with that age, until the agent answers or settles them."""
     one = len(items) == 1
     return (
         f"{len(items)} item{'' if one else 's'} you marked running "
@@ -314,16 +315,21 @@ def running_list(items: list[dict], page_dir: Path, now: datetime) -> str:
 def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
     """What the running check asks of the items the agent left marked running on the
     page at `page_dir` as its turn closed (`marked_running`): what carries each past
-    the turn, or to settle it. Leaf asks once while each stays running."""
+    the turn, or to settle it, with the operation that settles each. Leaf asks once
+    while each stays running."""
+    settles = "; ".join(
+        f"{item['id']} with {answer_command(item['answer'], page_dir)}"
+        if item["answer"]
+        else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
+        'later|on-hold --text "<what>"|done|dropped`'
+        for item in items
+    )
     return (
         f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
         f"running: {_running_named(items, now)}. If work of yours carries one past "
         "this turn, such as a background agent, a command or a wait on CI, say what "
         f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
-        "Otherwise answer the update, or keep its rest as a to-do (`leaf thread reply "
-        '... --todo "<title>" --on-hold "<what>"`), or set the to-do `later`, '
-        '`on-hold --text "<what>"`, `done` or `dropped`. Leaf asks this once while '
-        "each stays running"
+        f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
     )
 
 

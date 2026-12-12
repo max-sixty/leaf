@@ -742,6 +742,12 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ids": {"u1"},
             "text": "A worker is checking the diff",
             "ts": forty_minutes_ago,
+            "answer": {
+                "kind": "reply",
+                "parent": "u1",
+                "responds": "u1",
+                "ref": "<delivery>:0:u1",
+            },
         }
     ]
     remedies = {

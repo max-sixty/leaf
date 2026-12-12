@@ -471,8 +471,8 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     runs. `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with
     an active child conversation to `busy` (subagent) and anything else to `idle`,
     so a bare background command doesn't read as `Turn.busy`. None of it moves the
-    closed turn's start: the server's poll of an `idle` record nudges once, with the
-    running check the turn's close didn't give, and records it. It never overrides
+    closed turn's start, and the server's poll of an `idle` record nudges for no
+    running check, which only the harness's Stop gives. It never overrides
     cancellation and also supplies `live_turn()` and `session_name()` for `agy` CLI
     when `GetConversation` returns 404."""
     import sqlite3
@@ -599,7 +599,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
 
     # 2. Subagent finishes (`child.not_fully_idle=0`), but a non-daemon background
     #    command or timer still runs (`parent.not_fully_idle=1`, no active child):
-    #    maps to `idle`, and the poll nudges once with the running check.
+    #    maps to `idle`, and the poll nudges for nothing.
     clock[0] += antigravity_model.REGISTRY_READ_S
     write_row(
         "child-subagent-1",
@@ -611,10 +611,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     live_cmd = harness.live_turn()
     assert live_cmd == {"state": "idle", "since": "2026-12-03T23:24:40.430884Z"}
     wake_model.wake_interrupted(page_dir, {"live_turn": live_cmd, "listening": False})
-    [nudge] = nudges
-    assert nudge.startswith(
-        f"leaf wake: {page_dir}: your turn left 1 item marked running: {todo['id']}"
-    )
+    assert nudges == []
 
     # 3. User cancellation (`RUN_STATE_CANCELLING`) is never overridden by `not_fully_idle=1`.
     clock[0] += antigravity_model.REGISTRY_READ_S
@@ -625,7 +622,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     assert harness.live_turn() == {"state": "idle", "since": "2026-12-03T23:24:45Z"}
 
     # 4. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`): the to-do
-    #    still reads running, and the check the nudge recorded isn't asked again.
+    #    still reads running, and nothing is nudged.
     clock[0] += antigravity_model.REGISTRY_READ_S
     rpc_response["state"] = {
         "runState": "RUN_STATE_IDLE",
@@ -641,7 +638,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     live_done = harness.live_turn()
     assert live_done == {"state": "idle", "since": "2026-12-03T23:25:08.340641Z"}
     wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
-    assert len(nudges) == 1
+    assert nudges == []
     [standing] = activity_reading(page_dir)["todos"]
     assert standing["state"] == "running"
 
@@ -1097,8 +1094,9 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     send once the turn closes (`hooks.py`, `wake.wake_session`) nor a later turn's
     close asks again, while each prompt lists the to-do. Its `fullyIdle`, and a record
     that later says nothing runs, move nothing: the to-do reads running until the
-    agent says otherwise. A to-do whose turn closed with no Stop to ask is asked
-    about by the nudge, which records it too."""
+    agent says otherwise. A turn that closes with no Stop to ask, as a cancel closes
+    one, starts no other for the check: the next prompt lists the to-do, and that
+    turn's Stop asks."""
     from datetime import datetime
 
     from leaf.commands import tasks as tasks_model
@@ -1149,19 +1147,20 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     hooks_model.cmd_hook("antigravity", stop)
     assert "your turn left" not in capsys.readouterr().out
 
-    # A turn that closes with no Stop to ask: the nudge asks, and records it.
+    # The user cancels a turn that restarted the to-do: nothing wakes for it, and the
+    # next turn's Stop asks.
     tasks_model.cmd_status(page_dir, todo, "later")
     hooks_model.cmd_hook("antigravity", prompt)
     capsys.readouterr()
     tasks_model.cmd_status(page_dir, todo, "running", "Rechecking the PR")
-    sessions_model.close_session_turn(sid)
-    assert wake_model.wake_pending_page(page_dir) is True
-    [nudge] = nudges
-    assert f"your turn left 1 item marked running: {todo}" in nudge
+    hooks_model.cmd_hook("antigravity", {**stop, "terminationReason": "USER_CANCELED"})
+    capsys.readouterr()
+    wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
+    assert nudges == []
     hooks_model.cmd_hook("antigravity", prompt)
     capsys.readouterr()
     hooks_model.cmd_hook("antigravity", stop)
-    assert "your turn left" not in capsys.readouterr().out
+    assert f"your turn left 1 item marked running: {todo}" in capsys.readouterr().out
     assert standing(todo) == "running"
 
 

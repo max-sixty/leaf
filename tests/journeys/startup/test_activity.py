@@ -337,10 +337,11 @@ def test_the_leaf_and_all_pages_say_the_served_activity(browser, serve, other_le
 def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     browser, serve, tmp_path
 ):
-    """A stale exact-input workflow says so beside its message even while a fresh
-    start on the page's own task keeps the leaf working. Starting the move again
-    restores On it; a closed turn matters only when it belongs to the session that
-    started it."""
+    """A stale exact-input workflow, another session's start gone quiet, says so beside
+    its message even while a fresh start on the page's own task keeps the leaf
+    working. Starting the move again restores On it. The claimant's own start stands
+    however old, and through the close of its turn: the agent's word stands until it
+    says otherwise."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p1", "Paragraph 1.")]))
     d = serve.page_dir
     held = next(e for e in events_model.read_events(d) if e["kind"] == "comment")["id"]
@@ -374,7 +375,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     quiet_ts = (datetime.now().astimezone() - timedelta(minutes=40)).isoformat(
         timespec="seconds"
     )
-    claim(quiet_ts)
+    claim(quiet_ts, session="other")
     expect(work_line).to_have_text("Gone quiet")
     expect_preview_words(work_line, "Gone quiet · reading the reconnect traces")
     expect(work_line.locator("time")).to_have_count(0)
@@ -387,8 +388,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     expect_status_says(page, page_work)
     expect(thread_row_says(page, held)).to_contain_text("Gone quiet")
 
-    # The exact claim stopped when its own turn was seen to end, even while the newer
-    # page declaration remains active, and says so rather than that it went quiet.
+    # The claimant's own start, written before its turn was seen to end, stands.
     work_line = workflow_of(open_panel_thread(page, held), held)
     record_claim(
         d,
@@ -402,12 +402,8 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
             timespec="seconds"
         )
     )
-    expect(work_line).to_have_text("Stopped")
-    expect(work_line.locator("time")).to_have_count(0)
-    assert work_line.evaluate("node => getComputedStyle(node).color") == token_colour(
-        page, "--lf-muted"
-    )
-    expect_status_says(page, page_work)
+    expect(work_line).to_have_text("On it")
+    expect(work_button).to_have_attribute("data-lf-agent-workflow", "working")
     work_line = workflow_of(open_panel_thread(page, held), held)
 
     # Turn closure belongs to one exact session. When a Codex watcher task holds the

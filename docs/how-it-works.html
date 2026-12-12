@@ -860,10 +860,10 @@ leaf task status ./review &lt;todo-id&gt; done --text "The load check is recorde
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise an unanswered update with no start standing, or an open page with no watcher, continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise an unanswered update with no start standing, an item marked running that Leaf hasn't yet asked about, or an open page with no watcher, continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
-  Pending["Delivered update unanswered&lt;br/&gt;No start standing&lt;br/&gt;Name update; continue"]
+  Pending["Update unanswered and unstarted,&lt;br/&gt;or running and not yet asked about&lt;br/&gt;Name it; continue"]
   Watching["Page open, no watcher&lt;br/&gt;Arrange delivery; continue"]
   End([End turn])
   New --&gt;|otherwise| Extended
@@ -884,12 +884,10 @@ flowchart TD
                       <strong>An update started in this turn lets the turn end.</strong>
                       Long work runs in background workers whose results start a later
                       turn, so the Stop hook doesn't hold a turn open for an update the
-                      agent started in it. The update reads On it, with the agent's line
-                      beside it, and no later turn is reminded of it, while the harness
-                      reports the session's background work running, as Claude Code
-                      does. Once nothing does, it reads
-                      <a href="#stages-stale">Gone quiet</a>, and the next turn answers
-                      it or starts it again.
+                      agent started in it, beyond asking once, the first time a turn
+                      closes on it, what carries it past the turn. The update reads On
+                      it, with the agent's line beside it, until the agent answers it or
+                      says otherwise, and each later prompt lists it with its age.
                     </li>
                     <li id="turn-end-watch">
                       <strong>Between turns, a page needs a watcher:</strong>
@@ -3383,14 +3381,14 @@ flowchart TD
                   <tr id="stages-ended">
                     <th scope="row"><em>Stopped</em></th>
                     <td>
-                      The turn that received or started the update ended before
-                      answering (with no background work running).
+                      The turn that received the update ended before answering, or the
+                      session that started it ended.
                     </td>
                   </tr>
                   <tr id="stages-stale">
                     <th scope="row"><em>Gone quiet</em></th>
                     <td>
-                      The start is 15 minutes old without renewal, or a
+                      Another session's start is 15 minutes old without renewal, or a
                       <em>Delivered</em>
                       turn went quiet
                       <lf-gloss class="note-cue"
@@ -3474,13 +3472,13 @@ flowchart TD
                     <code>crossSessionInbound</code> set to <code>accept</code>.
                   </li>
                   <li id="updates-fact-status">
-                    <strong>The start.</strong> Expires after 15 minutes or when its
-                    turn ends (unless Claude Code reports background subagents still
-                    running).
+                    <strong>The start.</strong> Stands until the agent answers or
+                    settles the item, or its session ends; another session's expires
+                    after 15 minutes.
                   </li>
                 </ul>
                 <p id="updates-believed">
-                  Work reads active while a start is fresh, the harness reports a busy
+                  Work reads active while a start stands, the harness reports a busy
                   turn, or the turn has received input requiring an answer. Input is
                   stalled if queued for two minutes or left unanswered when its turn
                   ends. Hooks remind the agent to restate a line after two minutes; the
@@ -3535,7 +3533,8 @@ flowchart TD
                   <tr id="updates-reading-quiet">
                     <th scope="row">Last checked in 20m ago</th>
                     <td>
-                      No start renewal for 15 minutes; integration still takes updates.
+                      Nothing renewed for 15 minutes, as another session's start or a
+                      turn with none; integration still takes updates.
                     </td>
                   </tr>
                   <tr id="updates-reading-away">

@@ -929,11 +929,12 @@ def test_a_reminder_leaves_the_start_it_names_standing():
     assert delivery_model.reminded(reminded, item["ids"], "s")
 
 
-def test_a_correction_is_asked_about_even_after_the_agent_restates_its_start():
-    """A correction that reaches the agent while it works is a new input in the thread,
-    so it ends the running the start on the first message began: until the agent
-    restates, it waits to be answered, and once it does, the running check asks about
-    it once at the turn's close."""
+def test_a_correction_stays_owed_however_the_agent_restates_its_start():
+    """A correction that reaches the agent while it works is the newest input in its
+    thread, which the thread's answer is addressed to. A start on the first message,
+    restated or not, doesn't hold it (`workflows.handed_over`), so the correction stays
+    owed until the agent answers or starts it, rather than reading On it under the old
+    line."""
     event, pickup, start, fold, at = _fold_case()
     events = [
         event("comment", 1, author="user", text="why?"),
@@ -942,11 +943,15 @@ def test_a_correction_is_asked_about_even_after_the_agent_restates_its_start():
         event("reply", 6, author="user", parent="e1", text="Actually cancel it."),
         pickup(7, "e6"),
     ]
-    state = fold(events).activity_state()
-    assert [item["input"] for item in activity_model.turn_obligations(state)] == ["e6"]
     restated = [*events, start(8, "e1", "still checking")]
-    state = fold(restated, turn_closed=at(9)).activity_state()
+    for log in (events, restated):
+        state = fold(log, turn_closed=at(9)).activity_state()
+        assert [item["input"] for item in activity_model.turn_obligations(state)] == [
+            "e6"
+        ]
+        assert activity_model.marked_running(state) == []
+    started = [*restated, start(10, "e6", "cancelling")]
+    state = fold(started, turn_closed=at(11)).activity_state()
     assert activity_model.turn_obligations(state) == []
     [item] = activity_model.marked_running(state)
-    assert "e6" in item["ids"]
-    assert not delivery_model.reminded(restated, item["ids"], "s")
+    assert (item["id"], item["text"]) == ("e6", "cancelling")

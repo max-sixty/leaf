@@ -440,20 +440,19 @@ def handed_over(
         }
 
     def batch(sources: list[dict], thread=None, failure=None) -> None:
-        """One answer covers the batch. Its address carries all starts that hold
-        any of the inputs, and each other input retains its own."""
+        """One answer covers the batch, and each input retains its own starts. So a
+        start on an earlier input doesn't hold the newer one the answer is addressed
+        to: a correction the user sends while the agent works stays owed until the
+        agent starts or answers it (`activity.in_hand`)."""
         address = (
             by_id[failure["responds"]]
             if failure and thread is not None
             else sources[-1]
         )
         obligation = publish(address, thread, "user" if failure else "agent")
-        rows = [workflow(source, thread, obligation, failure) for source in sources]
-        if not failure:
-            rows[-1]["started_by"] = [
-                start for row in rows for start in row["started_by"]
-            ]
-        workflows.extend(rows)
+        workflows.extend(
+            workflow(source, thread, obligation, failure) for source in sources
+        )
 
     # One receipt per widget and unit. A tick and the Done press that follows
     # name different verbs on one unit. Only the later one can carry a receipt,

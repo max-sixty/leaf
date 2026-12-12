@@ -139,11 +139,7 @@ question holds").
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer
 or settle the item, across turns, so start an update before ending a turn if a
-background worker is answering it. The first time a turn closes on an item you marked
-running, Leaf asks once what carries it: say what, with
-`leaf task status <page> <id> running --text "<what carries it>"`, or settle it. Each
-prompt lists the items you still have running; settle each when the work behind it
-ends.
+background worker is answering it, and settle each item when the work behind it ends.
 
 For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
 `--running` where work of yours carries it, such as a background agent, a build or a

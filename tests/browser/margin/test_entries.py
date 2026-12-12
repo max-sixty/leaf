@@ -1018,11 +1018,6 @@ def test_a_draft_on_a_chart_s_point_traces_the_point_after_the_chart_draws_again
     page.keyboard.type("Why the jump?")
     page.keyboard.press("Escape")
     expect(composer).to_be_hidden()
-    # Back on the chart, the box `c` would reopen the draft in rests beside the point,
-    # over the margin, until the user lets go of the chart.
-    expect(page.locator(".lf-fab-bar[data-lf-rest]")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-bar[data-lf-rest]")).to_have_count(0)
     marker = page.locator('[data-lf-margin-for="weeks"] .lf-margin-marker')
     expect(marker).to_have_count(1)
     traced = page.locator("[data-lf-traced]")

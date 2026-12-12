@@ -19,10 +19,11 @@
    widgets the group holds, since it is a fact about the markup, not about which
    obligation is open.
 
-   The target is the one a comment takes (`captured`), as a press's is. It is one reading
-   for every reader, `c` and `e` and the badge and title each shows, which follows focus
-   and, on a visual, each draw it says (`LAYOUT`), as a chart's point moves under its
-   keys. */
+   The target is the one a comment takes (`captured`), as a press's is. The badge and
+   title `c` and `e` show read one reading of it, which follows focus and, on a visual,
+   each draw it says (`LAYOUT`). No event says which part a visual holds focus on, and a
+   chart's keys move its point with no draw (state/visual-parts.ts reads parts at each
+   reading), so a press or a paint as it runs (`now`) asks the page for the target then. */
 import { focused } from "../../dom/focus.js";
 import {
   aimTargetAt,
@@ -90,5 +91,6 @@ export function createCurrentTarget({
     return group ? aimTargetAt(group) : aim;
   }
   const target = Atom.make((get) => captured(heldTarget(get)));
-  return (get          ) => get(target);
+  return (get          , now = false) =>
+    now ? captured(heldTarget(get)) : get(target);
 }

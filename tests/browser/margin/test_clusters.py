@@ -560,7 +560,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
     back = reference.locator(
-        '.lf-command-reference-command[data-lf-command="navigation.back"]'
+        '.lf-command-reference-command[data-lf-command="margin.options.close"]'
     )
     expect(back.locator(".lf-command-reference-title-words")).to_have_text(
         "Close options"

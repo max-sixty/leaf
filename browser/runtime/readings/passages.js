@@ -163,7 +163,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import { registry, upgrades } from "../state/registry.js";
+import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -293,21 +293,14 @@ let settled                     = null;
 let settledKey = "[]";
 export function settlementsWith(get          ) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
-    const decisions = (settledDecisions = registry.$decisions);
+    settledDecisions = registry.$decisions;
     settledSelection = applicationState.select((root) => {
       const holders                                                           =
         new Map();
       for (const [id, { state }] of root.effective.widgets) {
         const tag = root.document.authored.get(id)?.tag;
-        const decision = tag === undefined ? undefined : decisions?.[tag];
-        // A decision verb's state is an action value, which carries the detail.
-        const outcome =
-          decision &&
-          (state[decision.verb]                                                 )
-            ?.detail?.outcome;
-        const retires = outcome ? decision.retires[outcome] : null;
-        if (tag !== undefined && retires?.length)
-          holders.set(id, { tag, retires: [...retires] });
+        const retires = tag === undefined ? null : settlementIn(tag, state)?.retires;
+        if (tag !== undefined && retires?.length) holders.set(id, { tag, retires });
       }
       return holders;
     });
@@ -377,15 +370,11 @@ export function settledAway(get          , el                            ) {
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
   if (holders.get(el.id)?.tag !== el.localName) return false;
-  const nodes = [...authoredHolder(el).childNodes];
-  return (
-    nodes.some((n) => isElement(n) && retiredSlot(n, holders)) &&
-    nodes.every((n) =>
-      isElement(n)
-        ? retiredSlot(n, holders) || uiInside(n, el)
-        : !isText(n) || !n.data.trim(),
-    )
-  );
+  return emptied(authoredHolder(el).childNodes, (n) => {
+    if (isElement(n))
+      return retiredSlot(n, holders) ? "retired" : uiInside(n, el) ? "blank" : "stands";
+    return isText(n) && n.data.trim() ? "stands" : "blank";
+  });
 }
 // Every heading, which names the part of the page under it, and a heading's rank, 1 for
 // an `h1`.

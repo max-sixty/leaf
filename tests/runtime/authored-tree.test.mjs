@@ -2,7 +2,7 @@
    and scoped `Kept`/`Output` invariants (Phase 2 regression coverage). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
   drawAuthored,
   drawSource,
@@ -13,9 +13,12 @@ import {
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import {
+  applicationPresented,
+  applicationRegionsPresented,
   applicationState,
   readApplicationPresentation,
   whenApplicationPresented,
+  whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { renderingState } from "/runtime/base/rendering.js";
@@ -27,7 +30,7 @@ import { indexSourceById, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.j
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
-  mountOutputProducer,
+  outputProducer,
   readWidgetOutput,
   setSourceIndex,
   dropSourceIndex,
@@ -286,7 +289,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and matching by identity alone", () => {
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and what a changed element keeps", () => {
   const declarations = {
     "lf-sample": { exhibit: true },
     "lf-options": {},
@@ -358,102 +361,52 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     [...keptAt].sort((x, y) => x - y),
   );
 
-  // 7. Editing the first of several identical unnamed controls leaves each later one on
-  // its own node, and so on the words typed into it.
+  // 7. An element that changed, with no `id`, keeps the node of one of its kind in its
+  // place. A changed link, button or field is drawn anew there, whatever its `name`, so
+  // the user's press or the words they typed never end up on another.
   const keysOf = (nodes) =>
     nodes.filter((n) => typeof n !== "string").map((n) => n.key);
-  const eBefore = parseNodes("<input><input><input>");
-  const eRev = reviseSource(
-    eBefore,
-    parseNodes('<input placeholder="x"><input><input>'),
-    {
-      held: "/r1",
-      arriving: "/r2",
-    },
-  );
-  assert.deepEqual(keysOf(eRev), keysOf(eBefore));
-
-  // 8. Without a guess, only identity keeps a node: an edited paragraph, whether or not
-  // another arrives beside it, is drawn anew, and so is an edited button, whether its
-  // name is its own or one its group shares, while an unchanged input keeps its node,
-  // and the words typed into it, beside an edited sibling. A page revision still pairs
-  // the edited paragraph by place and the edited button by its name.
-  const revise = (before, after, guess) =>
-    reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" }, guess);
   const kept = (nodes, before) =>
     keysOf(nodes).map((key) => keysOf(before).indexOf(key));
-  const link = (name, words = "") =>
-    `<p>See <a href="https://example.com/${name}">${name}</a>.${words}</p>`;
-  const lBefore = parseNodes(`<h2>Links</h2>${link("Bravo")}<p>End.</p>`);
-  const crowded = `<h2>Links</h2>${link("Charlie")}${link("Bravo", " Revised.")}<p>End.</p>`;
-  assert.deepEqual(kept(revise(lBefore, crowded, false), lBefore), [0, -1, -1, 2]);
-  const edited = `<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`;
-  assert.deepEqual(kept(revise(lBefore, edited, false), lBefore), [0, -1, 2]);
-  assert.deepEqual(kept(revise(lBefore, edited), lBefore), [0, 1, 2]);
-  const book = (value) =>
-    `<button form="f" name="book" value="${value}">Show ${value}</button>`;
-  const sole = parseNodes(`<h2>A</h2>${book("bravo")}<p>End</p>`);
-  const soleRevised = `<h2>A</h2>${book("charlie")}<p>End</p>`;
-  assert.deepEqual(kept(revise(sole, soleRevised, false), sole), [0, -1, 2]);
-  assert.deepEqual(kept(revise(sole, soleRevised), sole), [0, 1, 2]);
-  const group = parseNodes(`<h2>A</h2>${book("bravo")}${book("delta")}<p>End</p>`);
-  const groupRevised = `<h2>A</h2>${book("charlie")}${book("delta")}<p>End</p>`;
-  assert.deepEqual(kept(revise(group, groupRevised, false), group), [0, -1, 2, 3]);
-  assert.deepEqual(kept(revise(group, groupRevised), group), [0, 1, 2, 3]);
-  const notes = (words) =>
-    `<div id="notes"><p>${words}</p><label>Note <input name="note"></label></div>`;
-  const nBefore = parseNodes(notes("Appendix."));
-  const [nAfter] = revise(nBefore, notes("Revised appendix."), false);
-  assert.equal(nAfter.key, nBefore[0].key);
-  assert.deepEqual(kept(nAfter.children, nBefore[0].children), [-1, 1]);
-
-  // 9. A page revision leaves a field with no `id`, and so the words typed into it, on
-  // its own node when fields trade places, when a field or heading arrives beside it,
-  // when it is renamed, when its twin and the words around them are edited, and when the
-  // field before it goes while most of a long list is rewritten.
   const rows = (words) =>
     Array.from({ length: 300 }, (_, i) => `<p>Row ${i}.</p><p>${words} ${i}.</p>`).join(
       "",
     );
   for (const [held, incoming, places] of [
+    // Fields that trade places take their nodes along.
     [
       "<label>A<input></label><label>B<input></label>",
       "<label>B<input></label><label>A<input></label>",
       [1, 0],
     ],
+    // Editing the first of several identical fields leaves each later one alone.
+    ["<input><input><input>", '<input placeholder="x"><input><input>', [-1, 1, 2]],
     [
       '<input name="email">',
       '<input placeholder="Note"><input name="email" placeholder="Email">',
-      [-1, 0],
+      [-1, -1],
     ],
     [
-      '<input placeholder="Billing"><input placeholder="Shipping">',
-      '<h2>Notes</h2><input placeholder="Billing note"><input placeholder="Shipping note"><input placeholder="Gift note">',
-      [-1, 0, 1, -1],
+      '<button name="book" value="bravo">Bravo</button><button name="book" value="delta">Delta</button>',
+      '<button name="book" value="charlie">Charlie</button><button name="book" value="delta">Delta</button>',
+      [-1, 1],
     ],
+    ["<div contenteditable>One</div>", "<div contenteditable>Two</div>", [-1]],
+    ['<a href="/b">Guide</a>', '<a href="/c">Guide</a>', [-1]],
+    ["<h2>A</h2><p>One.</p>", "<h2>A</h2><h3>B</h3><p>Two.</p>", [0, -1, 1]],
+    // An unchanged sibling still bounds the guess where most of a long list is rewritten.
     [
-      '<input name="a"><input name="b">',
-      '<input name="b" placeholder="B"><input name="a" placeholder="A">',
-      [1, 0],
-    ],
-    ['<input name="email">', '<input name="address">', [0]],
-    [
-      "<input><input><p>Same.</p><p>One.</p>",
-      '<input class="x"><input><p>Same.</p><p>Two.</p>',
-      [0, 1, 2, 3],
-    ],
-    [
-      `<input class="a"><h2>Rows</h2><input class="b">${rows("Old")}`,
-      `<h2>Rows</h2><input class="c">${rows("New")}`,
+      `<div class="a"></div><h2>Rows</h2><div class="b"></div>${rows("Old")}`,
+      `<h2>Rows</h2><div class="c"></div>${rows("New")}`,
       Array.from({ length: 602 }, (_, i) => i + 1),
     ],
   ]) {
     const before = parseNodes(held);
-    assert.deepEqual(
-      kept(revise(before, incoming), before),
-      places,
-      incoming.slice(0, 99),
-    );
+    const after = reviseSource(before, parseNodes(incoming), {
+      held: "/r1",
+      arriving: "/r2",
+    });
+    assert.deepEqual(kept(after, before), places, incoming.slice(0, 99));
   }
 });
 
@@ -477,25 +430,23 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
   );
 
   // Page producer published under #ed; message also authors #ed which has not published yet.
-  const pageProd = mountOutputProducer(PAGE_OUTPUT_SCOPE, "ed", "lf-editor");
-  pageProd.publish({ text: "page text" });
+  const standing = Scope.makeUnsafe();
+  const publish = (/** @type {any} */ scope, /** @type {string} */ text) =>
+    Effect.runSync(
+      outputProducer({ id: "ed", tag: "lf-editor", scope }).pipe(
+        Scope.provide(standing),
+      ),
+    )({ text });
+  publish(PAGE_OUTPUT_SCOPE, "page text");
   const msgNodes = parseNodes('<lf-editor id="ed"></lf-editor>', { scope: msgScope });
   const token = setSourceIndex(msgScope, indexSourceById(msgNodes));
   try {
     assert.equal(readWidgetOutput(readAtom, msgScope, "ed"), null);
-    const msgProd = mountOutputProducer(msgScope, "ed", "lf-editor");
-    try {
-      msgProd.publish({ text: "msg text" });
-      assert.equal(
-        readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text,
-        "msg text",
-      );
-    } finally {
-      msgProd.release();
-    }
+    publish(msgScope, "msg text");
+    assert.equal(readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text, "msg text");
   } finally {
     dropSourceIndex(msgScope, token);
-    pageProd.release();
+    Effect.runSync(Scope.close(standing, Exit.void));
   }
 });
 
@@ -620,7 +571,7 @@ test("widget A statically importing B that calls defineWidget and throws fails B
   });
   registerTestWidgetSource(
     "lf-dep-b",
-    `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+    `import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
      import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
      const DepB = Html.component({
        name: "DepB",
@@ -671,7 +622,7 @@ test("widget A statically importing B that calls defineWidget and throws fails B
   }
 });
 
-test("PendingTaskEvent from a child of a non-module declared widget holds its named widget region", async () => {
+test("a task begun inside a declared widget with no module holds the waits on that widget", async () => {
   adoptRegistry({
     "lf-script-only": {},
     $modules: {},
@@ -691,17 +642,11 @@ test("PendingTaskEvent from a child of a non-module declared widget holds its na
   const { promise, resolve } = Promise.withResolvers();
   try {
     button.dispatchEvent(new PendingTaskEvent(promise));
-    assert.ok(
-      readApplicationPresentation().pending.includes("widget:script-w:render"),
-      `expected widget:script-w:render in ${JSON.stringify(readApplicationPresentation().pending)}`,
-    );
+    assert.equal(applicationRegionsPresented(["widget:script-w:render"]), false);
     resolve();
     await whenApplicationPresented();
     await settled();
-    assert.equal(
-      readApplicationPresentation().pending.includes("widget:script-w:render"),
-      false,
-    );
+    assert.equal(applicationRegionsPresented(["widget:script-w:render"]), true);
   } finally {
     host.remove();
   }
@@ -710,11 +655,6 @@ test("PendingTaskEvent from a child of a non-module declared widget holds its na
 test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup changes while preserving unchanged blocks", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const pendingTargets = [];
-  const onPending = (event) => {
-    if (event.target instanceof Element) pendingTargets.push(event.target.id);
-  };
-  host.addEventListener("pending-task", onPending);
   const initial = parseNodes(
     '<pre id="kept" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>' +
       '<pre id="rewritten" style="--lf-code-block: 1"><code>alpha\n  beta\n</code></pre>',
@@ -723,15 +663,12 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
   try {
     await settled();
     await whenApplicationPresented();
-    assert.deepEqual(pendingTargets, ["kept", "rewritten"]);
     const keptLine = host.querySelector("#kept [data-lf-pre-line]");
     assert.ok(keptLine, "initial mount boxes lines without a global callback");
     assert.equal(host.querySelectorAll("#rewritten [data-lf-pre-line]").length, 2);
 
     // Revising #rewritten, adding #added, and changing only an attribute on #kept
-    // keeps #kept's boxed nodes intact while boxing #rewritten and #added and
-    // reporting only changed blocks via pending-task.
-    pendingTargets.length = 0;
+    // keeps #kept's boxed nodes intact while boxing #rewritten and #added.
     const revised = reviseSource(
       initial,
       parseNodes(
@@ -744,7 +681,6 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
     tree.revise(revised);
     await settled();
     await whenApplicationPresented();
-    assert.deepEqual(pendingTargets, ["rewritten", "added"]);
     assert.equal(
       host.querySelector("#kept [data-lf-pre-line]"),
       keptLine,
@@ -758,7 +694,6 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
     );
     assert.equal(host.querySelectorAll("#added [data-lf-pre-line]").length, 2);
   } finally {
-    host.removeEventListener("pending-task", onPending);
     tree.close();
     host.remove();
   }
@@ -779,31 +714,65 @@ const tokenRangesIn = (root) => {
   return found;
 };
 
-test("OpaqueMount dresses code blocks inside undeclared custom elements and reports completion via pending-task", async () => {
+test("the page presents once code drawn outside every widget, a custom element's included, is dressed", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const pendingTargets = [];
-  const onPending = (event) => {
-    if (event.target instanceof Element) pendingTargets.push(event.target.localName);
-  };
-  host.addEventListener("pending-task", onPending);
+  const block =
+    '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre>';
+  const tree = mountTree(host, parseNodes(`${block}<x-callout>${block}</x-callout>`));
+  try {
+    assert.equal(renderingState().preparationsSettled, false);
+    assert.equal(applicationPresented(), false);
+    await whenApplicationPresented();
+    const codes = [...host.querySelectorAll("code")];
+    assert.equal(codes.length, 2);
+    for (const code of codes) {
+      assert.equal(code.getAttribute("data-lf-syntax"), "json");
+      assert.equal(code.querySelectorAll("[data-lf-pre-line]").length, 1);
+      assert.ok(tokenRangesIn(code).length > 0);
+    }
+    await settled();
+    assert.equal(renderingState().preparationsSettled, true);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("code a widget draws holds that widget's drawing until it is dressed", async () => {
+  adoptRegistry({
+    "lf-holds-code": {},
+    $modules: { "lf-holds-code": "widgets/lf-holds-code.js" },
+  });
+  defineTestWidget(
+    "lf-holds-code",
+    Html.component({
+      name: "HoldsCode",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+    }),
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
   const tree = mountTree(
     host,
     parseNodes(
-      '<x-callout><pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre></x-callout>',
+      '<lf-holds-code id="holds"><pre style="--lf-code-block: 1">' +
+        '<code class="language-json">{"a": 1}\n</code></pre></lf-holds-code>',
     ),
   );
   try {
-    await settled();
-    assert.deepEqual(pendingTargets, ["x-callout"]);
-    await whenApplicationPresented();
-    const code = host.querySelector("x-callout code");
-    assert.ok(code);
-    assert.equal(host.querySelectorAll("x-callout [data-lf-pre-line]").length, 1);
-    assert.equal(code.getAttribute("data-lf-syntax"), "json");
-    assert.ok(tokenRangesIn(code).length > 0);
+    await whenApplicationRegionsPresented(["widget:holds:render"]);
+    const widget = host.querySelector("lf-holds-code");
+    assert.equal(widget?.hasAttribute("data-lf-rendered"), true);
+    const code = widget.querySelector("div code");
+    assert.equal(code?.getAttribute("data-lf-syntax"), "json");
   } finally {
-    host.removeEventListener("pending-task", onPending);
     tree.close();
     host.remove();
   }

@@ -4,19 +4,34 @@
    such as its node, its focus and the words typed into it, is the caller's. */
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 
-/** A node, and a `key` equal for two that are the same: an element's `id`, or else all
- *  it holds. */
-export type Sibling<T> = Readonly<{ node: T; key: string }>;
+/** A node; a `key` equal for two that are the same, an element's `id` or else all it
+ *  holds; and its `kind`, which it shares with a rewrite of it, or null where only an
+ *  equal key makes two the same (`elementKind`). */
+export type Sibling<T> = Readonly<{ node: T; key: string; kind: string | null }>;
+
+const PRESSED_OR_FILLED = new Set(["a", "button", "input", "select", "textarea"]);
+
+/** An element's kind: its tag, read with its attributes through `attribute`. One with an
+ *  `id` has none, since its `id` tells it from every other. Nor has a link, a button or
+ *  a field: kept as a changed one in its place, it would send the user's press somewhere
+ *  else, or hold the words they typed for another. */
+export const elementKind = (
+  tag: string,
+  attribute: (name: string) => string | null | undefined,
+): string | null =>
+  attribute("id") ||
+  PRESSED_OR_FILLED.has(tag) ||
+  (attribute("contenteditable") ?? "false") !== "false"
+    ? null
+    : tag;
 
 /** Each node of `wanted` with the node of `held` it stands for. A key that each list
  *  holds once pairs wherever it moved. Between those pairs, equal keys pair in order. In
- *  each gap still left, siblings of one kind pair first with first, by the first of
- *  `kinds` and then the next, so a rewrite never takes the node of a sibling beyond one
- *  that didn't change. With no kinds, a changed sibling pairs with nothing. */
+ *  each gap still left, siblings of one kind pair first with first, so a rewrite never
+ *  takes the node of a sibling beyond one that didn't change. */
 export function matchSiblings<T>(
   held: readonly Sibling<T>[],
   wanted: readonly Sibling<T>[],
-  kinds: readonly ((node: T) => string | null)[],
 ): Map<T, T> {
   const matches = new Map<T, T>();
   const taken = new Set<T>();
@@ -26,16 +41,11 @@ export function matchSiblings<T>(
   };
   type Siblings = readonly Sibling<T>[];
   const guess = (before: Siblings, after: Siblings) => {
-    for (const kindOf of kinds) {
-      const waiting = Map.groupBy(before, ({ node }) =>
-        taken.has(node) ? null : kindOf(node),
-      );
-      waiting.delete(null);
-      for (const to of after) {
-        if (matches.has(to.node)) continue;
-        const from = waiting.get(kindOf(to.node))?.shift();
-        if (from) pair(from, to);
-      }
+    const waiting = Map.groupBy(before, ({ kind }) => kind);
+    waiting.delete(null);
+    for (const to of after) {
+      const from = waiting.get(to.kind)?.shift();
+      if (from) pair(from, to);
     }
   };
   const align = (

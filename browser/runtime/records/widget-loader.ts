@@ -130,10 +130,10 @@ export async function upgradeWidgets({
   watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
-  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
-  // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
-  // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
-  // outside `LeafDocument`.
+  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements are
+  // dressed by the Mounts that draw them, which hold the presentation awaited above
+  // (readings/code-dressing.js, `FinishDrawing`); only authored `<script>`s can insert
+  // undressed blocks outside `LeafDocument`.
   if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
   return true;

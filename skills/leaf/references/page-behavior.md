@@ -34,7 +34,8 @@ Two other forms suit a larger part:
 - **A custom element** (`customElements.define`, with any hyphenated tag that doesn't start
   with `lf-`) keeps the part's code together, and Leaf leaves what is inside it alone. When
   it draws asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and
-  static export wait for it.
+  static export wait for it. Where its promise rejects, Leaf shows why in the element
+  until it announces its next drawing.
 - **A page widget** (`page/widgets/<tag>.js`) is a component in Leaf's framework, for a part
   that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
   components and lifecycle").

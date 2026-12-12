@@ -64,10 +64,12 @@ December, one from the guides down and one from the code up.
 - **Threads**: one owner binds every thread with `Component.childMany` and places each in
   the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
   Model.
-- **Keys, focus and layers**: each scope's `keySequences` lists only the keys it wins,
-  gated on its Model; components take `focusin` and `focusout` payloads and move focus
-  with `HtmlCommand.focus`; the kit's `Dialog`, `Tooltip`, `PreviewCard` and `Dismissal`
-  run layers.
+- **Keys, focus and layers**: each place reports the commands it offers to a provider on
+  the root, one fold of the reports picks the command each key runs, and a child of the
+  provider subscribes to those keys with `keySequences`. Components take `focusin` and
+  `focusout` payloads and move focus with `HtmlCommand.focus`; the kit's `Dialog`,
+  `Tooltip` and `PreviewCard` run layers, and Escape and a platform close request ask
+  for the same next step.
 - **Browser APIs** run in Mounts on the component's own nodes, and history uses the
   Router's `restore`.
 - **Props, Models and messages are Schema data**, never callbacks or elements, so the
@@ -191,14 +193,17 @@ exempts a boundary only where the census would otherwise count it.
   observes that one element and restores the name before paint; today it hears every
   `part` write in each enrolled shadow tree. Replacing the element ends the binding.
   _Ends:_ the producer keeping the token, or the browser attaching across shadow trees.
+- **Drawing Leaf's tree doesn't do** (`host/pending-tasks.ts`): a custom element or a
+  live sample's iframe says with `pending-task` that its drawing is under way. No
+  component holds it, so the page hears the event, waits for it, and shows a custom
+  element's failure in the element, beside any children a view drew there.
+  _Ends:_ the maintainer withdrawing the wait.
 - **Matching authored elements across a revision** (`matchSourceElements`): authored
   HTML carries no keys, so each element of a revision takes the key of the element it
-  matches in the version before, by `id` and by identical markup. A page revision also
-  matches a form control by its `name` and the rest by place, which keeps the words
-  typed into a field it rewords. The Markdown the prose diff shows matches by `id` and
-  identical markup only, so a button that changes is drawn anew rather than kept as a
-  different button. An element without an `id` whose content changes is drawn anew
-  there too, with any words typed into a field inside it, as a whole redraw did.
+  matches in the version before: by `id`, by identical markup, and then by its place
+  among siblings of its kind. A link, a button or a field with no `id`
+  that changes is drawn anew rather than kept as a different one, and the words typed
+  into the field move to the page's draft. The Markdown the prose diff shows matches the same way.
   _Ends:_ authored elements that carry their own keys.
 
 ## Order
@@ -236,26 +241,55 @@ change no module in common.
    `document.body.innerHTML` deletes Leaf's chrome until a reload.
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
-2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
-   and focus returns to where it was opened. `?` lists only what works where it was
-   pressed (the maintainer's pick): each key shown is one whose press there runs its
-   row. The document root draws one keyed reference per opening. Item 2 remains open
-   until a provider collects the reference and preview's active rows, the catalog and
-   input handling agree on the winning bindings at the opening location, and keyboard
-   and platform dismissal use the same layer state. Move the remaining declarations
-   through their shared entry points (`pageScope`, `keys`, `setContributedCommands`)
-   and retire `dom/keyboard/dispatch.ts` and the old focus and layer paths
-   (`dom/layer-stack.ts`, `dom/focus-layers.ts`, `dom/keyboard/scopes.ts`,
-   `register.ts`, `control-keys.ts`) with their last consumers. Fall-through lives in
-   which keys each scope's `keySequences` lists, gated on its Model: an element's
-   `keydown` handler takes a key even when it declines it
-   (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
-   state would keep the old register. Chrome, widgets and the shared controls of the UI
-   kit that follows this item declare their keys through the same scopes. Each dialog the
-   root draws belongs to the place it opened on: a committed move elsewhere ends the
-   opening and the destination owns focus. Until the opening place's commands are state,
-   each dialog hears that move itself (`records/dialog-opening.ts`).
-   _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
+2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
+   reference per opening, listing only what works where it was pressed (the maintainer's
+   pick). The rest of the keyboard moves in one cutover of its state and every reader of
+   it, after item 3's previews, whose modules it shares. A proof comes first, on one
+   journey through the real page in three engines: a reply box, its thread, `?`, and
+   Escape or a platform close, plus one command from an owner outside Effect UI.
+
+   _The form._ A place that offers commands, such as a thread, the panel or the page,
+   reports them from its own state through `reads`. Each is data: its keys, its title,
+   whether it can run now, and the address of the owner that runs it, never a callback
+   or an element. A provider on the root folds the reports, from the place the reader is
+   in outward, into the one command each key runs and the one step Escape takes next. A
+   command that can't run now still keeps its key from the places around it. The
+   provider passes the result to a child that subscribes with `keySequences`, since
+   `subscriptions` receives no `reads`. A press returns to the owner through
+   `reads.onChange` and runs the same message as the control's click. `?`, tooltips, key
+   badges, announcements and `aria-keyshortcuts` all draw from the same result. `?`
+   keeps the result as it stood at opening, and the owner checks that it still offers a
+   command picked there. The platform's close request asks for the same step as Escape,
+   so the kit's `Dismissal` never picks an order of its own.
+
+   Only the places the reader is in report, so moving focus doesn't redraw every thread.
+   A field keeps its keys from the document so that a page's own shortcuts don't take
+   them (`base/field-keys.ts`), so the field itself answers the keys it owns, such as
+   Escape in a reply. Go-to keeps a Model of its own and its current rows, since a timed
+   key sequence would change how it works.
+
+   _The cutover_ moves the state, every reader and every declaration together, the close
+   order included, and deletes `dom/keyboard/register.ts`, `dispatch.ts`, `scopes.ts`,
+   `control-keys.ts` and `close-requests.ts`, with the keyboard's part of
+   `dom/layer-stack.ts` and `dom/focus-layers.ts`. An owner still outside Effect UI, a
+   widget's imperative code included, declares through one scoped adapter that carries
+   its commands in and a press back out, and decides nothing. Each such owner drops the
+   adapter with the item that moves it. `page-keys/page.ts`, `panel/navigation.ts`,
+   `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
+   they move here, after the cutover.
+
+   _Stop and return to the maintainer_ if the proof or the cutover needs a second place
+   that decides which command wins, a table of callbacks read at a press, every thread
+   reporting on each focus move, or a second order for what closes next. Each would
+   rebuild the register this item removes. What observes popups and dialogs a page's own
+   script opens stays (`dom/layer-stack.ts`).
+
+   Each dialog the root draws belongs to the place it opened on: a committed move
+   elsewhere ends the opening and the destination owns focus. Until the opening place's
+   commands are state, each dialog hears that move itself (`records/dialog-opening.ts`).
+   _Guides:_ `05_state/10_who-owns-the-state.ts`, `05_state/30_popups-and-modals.ts`,
+   `07_browser/20_document-events.ts`.
+
 3. **Previews.** The Page Map and the media viewer are done: the root draws each, one
    dialog per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
    `records/dialog-opening.ts` for what the dialogs share). Previews remain
@@ -331,7 +365,8 @@ change no module in common.
     continues a run presses no control the panel drew since the run began.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
-    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), margin bars,
+    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
+    (`annotations/reactions.ts`), margin bars,
     the version picker, floating placement (`annotation-overlay/floating.ts`,
     `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
@@ -342,7 +377,7 @@ change no module in common.
     `base/presentation.ts`, `state/semantic-state.ts`'s stages and whole-page waits,
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
     `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
-    for a paint), and `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
+    for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
@@ -356,7 +391,8 @@ change no module in common.
     outstanding work, tasks included. Withdrawing either wait is the maintainer's call.
     _Test first:_ startup's landing waits for late geometry.
 13. **History, views and the thread address** (`records/history.ts`,
-    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`). The
+    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`) and the
+    version comparison's walk through changes (`panel/change-walk.ts`). The
     maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
@@ -411,7 +447,7 @@ change no module in common.
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase
     cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
-    included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
+    included, and nothing in the widget takes focus or typing. `MarkHost`'s marks
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
@@ -439,26 +475,28 @@ change no module in common.
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. A and B can start at once,
-    C waits on item 7, and D waits on A to C, though not on the retirement of the
+    names and deletes the code whose last consumer it moves. B can start at once,
+    C waits on item 7, and D waits on B and C, though not on the retirement of the
     datum index read from the page (`drawnData`), which follows item 4.
 
-    - **A. Delivery and output.** Leaf's services that need only the widget's identity
-      come from above the lazy child, and a soft failure (`failSoft`) reaches the seat
-      through one of them rather than through a placer on the element. The output
-      producer's lifetime moves into the seat's scope together with the rule that a
-      retired producer publishes nothing usable: consumers stop seeing a producer's
-      output when a slot around it retires or its own decision empties it, which they
-      read today through `PublishedOutput.host`. A widget's own async work holds a claim
-      in the seat's scope, and the `pending-task` adapter stays for foreign custom
-      elements, nested ones included; item 12 says which waits the claims hold. A
-      seat's claims last as long as its scope, with no pause while a page script holds
-      its element out of the page, which Leaf no longer supports. Cases: a foreign task
-      nested in a widget, a stale task's rejection, one message drawn twice, and
-      deliveries to unrelated widgets. Retires `lfReading`, `earlyPendingTasks`, output
-      publication bound to the element, the render check's lookup of a seat by element,
-      the seat's `watchOwner` of its element, and a claim's read of
-      `bound.host.isConnected` as it settles.
+    - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
+      contract. What a widget tells Leaf lives in its seat's scope and depends on no
+      element, so step D can move the tags under it. A failure the widget's drawing
+      stands beside is a `failure` its view states (`MarkHost`), not a service: only the
+      view knows which value failed, so a late failure can't land on a newer one. Rows no
+      comment can name one of fail the widget from its seat's Model, which the reader of
+      the drawn rows still reaches by the widget's element (`refuseData`) until item 4's
+      readings name the drawing. The seat's output producer ends with its
+      Layer, and a producer a decision took off the page reads as publishing nothing,
+      from the settlements its holder's seat draws retired slots from (`settlementOf`,
+      `state/widget-reading.ts`); a producer a widget generates, which the page's Source
+      doesn't hold, isn't retired by a slot around it. The seat's claims on the page's
+      presentation (`host/presentation-claims.ts`) last as long as the seat, whatever a
+      page script does with its element, and code dressing claims through a service the
+      nearest seat provides, or the page outside every seat (`FinishDrawing`). The
+      `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
+      holds a region of its own, named under the declared widget around it, and the data
+      version while an element around it declares inputs.
     - **B. Drawn data and physical targets.** Each declared input reaches its widget
       as one reading, its value and origin together (`host/data.ts`, `InputReading`),
       and the component that decides what is visible keeps the reading whole. A widget
@@ -525,8 +563,9 @@ change no module in common.
       Compare's marks into their views; the package stylesheets and the passage reader
       that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
-      starter widget, examples and fixtures. It deletes `SeatHostMount`, `MarkHost` and
-      `makeSeatLayer`'s `let bound`. Cases: CSS precedence, direct-child selectors, an
+      starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
+      `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
+      widget's `failure` alone, under a name that says so. Cases: CSS precedence, direct-child selectors, an
       event's target, and which widget a nested widget's event belongs to.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a

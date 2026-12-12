@@ -449,7 +449,8 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     page.goto(url)
     page.wait_for_function("() => typeof window.releaseDrawing === 'function'")
     pending = """async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending.includes('widget:proof:render')"""
+        .readApplicationPresentation().pending
+        .some((region) => region.startsWith('widget:proof:render'))"""
     assert page.evaluate(pending), "the page must hold the widget's drawing"
     page.evaluate("releaseDrawing()")
     wait_until_ready(page)

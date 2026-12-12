@@ -51,6 +51,8 @@ import { Presence } from "./state/presence.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
+import { pendingTasksLayer } from "./host/pending-tasks.js";
+import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import {
   CommandReference,
@@ -304,10 +306,15 @@ const coreTelemetryLayer = Layer.mergeAll(
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
-/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
- *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
+ *  services other Layers build on, the presentation of code drawn outside every seat, and
+ *  the page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
  *  compose above this core at the document root or test boot layer. */
-export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
+export const coreServicesLayer = Layer.mergeAll(
+  Drafts.layer.pipe(Layer.provideMerge(coreClientLayer)),
+  pageDressingLayer,
+  pendingTasksLayer,
+);
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
  *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and

@@ -27,7 +27,13 @@ import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { drawThreadHead } from "./thread-head.js";
-import { messageKeysIn, nameDrawing, threadScopes } from "./thread-keys.js";
+import {
+  askedQuestion,
+  drawingScopes,
+  messageKeysIn,
+  nameDrawing,
+  threadScopes,
+} from "./thread-keys.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { landInThread } from "./landing.js";
 import { HeldNews, newsNotice } from "./held-news.js";
@@ -70,6 +76,7 @@ import { turns } from "../../state/thread/model.js";
    thread part as a card's does, or where its nomination stands it; among message parts
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
+
 
 
 
@@ -503,7 +510,6 @@ export function createPrimaryReader(
             let mounted                    = null;
             let propsAtom                                           = null;
             const scopes = threadScopes();
-            keeps(node, KEY_SCOPE, `${scopes.thread} ${scopes.messages}`);
             nameDrawing(node, scopes.thread);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
@@ -517,8 +523,13 @@ export function createPrimaryReader(
               node,
               messageKey: item.message,
               reading: null,
-              present(reading, news, thread) {
+              present(reading, news, thread, question) {
                 this.reading = reading;
+                keeps(
+                  node,
+                  KEY_SCOPE,
+                  drawingScopes(`${scopes.thread} ${scopes.messages}`, question),
+                );
                 const next                     = {
                   message: reading,
                   place: ALONE,
@@ -661,6 +672,7 @@ export function createPrimaryReader(
               messageModel(item.thread, view.messageKey, agent),
               notice,
               item.thread.id,
+              askedQuestion(item.thread),
             ),
           );
           rewrites.get(item.key)?.drawn();

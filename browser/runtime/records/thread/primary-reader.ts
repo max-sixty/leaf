@@ -27,7 +27,13 @@ import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { drawThreadHead } from "./thread-head.js";
-import { messageKeysIn, nameDrawing, threadScopes } from "./thread-keys.js";
+import {
+  askedQuestion,
+  drawingScopes,
+  messageKeysIn,
+  nameDrawing,
+  threadScopes,
+} from "./thread-keys.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { landInThread } from "./landing.js";
 import { HeldNews, newsNotice } from "./held-news.js";
@@ -96,6 +102,7 @@ type MessagePart = PartBase & {
     reading: MessageReading,
     news: HeldThread["news"] | null,
     thread: string,
+    question: string | null,
   ) => Promise<void>;
 };
 type ReplyPart = PartBase & {
@@ -503,7 +510,6 @@ export function createPrimaryReader(
             let mounted: ChromeView | null = null;
             let propsAtom: Atom.Writable<ThreadMessageProps> | null = null;
             const scopes = threadScopes();
-            keeps(node, KEY_SCOPE, `${scopes.thread} ${scopes.messages}`);
             nameDrawing(node, scopes.thread);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
@@ -517,8 +523,13 @@ export function createPrimaryReader(
               node,
               messageKey: item.message,
               reading: null,
-              present(reading, news, thread) {
+              present(reading, news, thread, question) {
                 this.reading = reading;
+                keeps(
+                  node,
+                  KEY_SCOPE,
+                  drawingScopes(`${scopes.thread} ${scopes.messages}`, question),
+                );
                 const next: ThreadMessageProps = {
                   message: reading,
                   place: ALONE,
@@ -661,6 +672,7 @@ export function createPrimaryReader(
               messageModel(item.thread, view.messageKey, agent),
               notice,
               item.thread.id,
+              askedQuestion(item.thread),
             ),
           );
           rewrites.get(item.key)?.drawn();

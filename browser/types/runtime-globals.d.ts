@@ -204,7 +204,7 @@ interface WindowEventMap {
 }
 
 interface DocumentEventMap {
-  /** A command ran, with the words it was invoked under (`dom/keyboard/dispatch.js`). */
+  /** A command ran, with the words it was invoked under (`dom/keyboard/key-scopes.ts`, `sayRan`). */
   "lf-command-invoked": CustomEvent<{
     id: string;
     binding: unknown;
@@ -229,7 +229,8 @@ interface DocumentEventMap {
 }
 
 // TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
-// and close watchers"), which `dom/keyboard/close-requests.js` holds; only what it uses.
+// and close watchers"), which `dom/keyboard/keyboard.ts` holds (`CloseRequests`); only
+// what it uses.
 interface CloseWatcher extends EventTarget {
   destroy(): void;
 }

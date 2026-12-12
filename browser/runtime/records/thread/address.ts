@@ -9,7 +9,7 @@
    written, keeping every other parameter, the page key above all, and the fragment. As a
    view opens, closes or turns to another thread where the user stands, the entry the
    user is on is renamed (`followOpenThread`), never added. Escape and the back
-   gesture put a view away by its close request (dom/keyboard/close-requests.js), so they
+   gesture put a view away by its close request (dom/keyboard/keyboard.ts), so they
    rename the entry and never traverse. A route that travels to a thread names the entry
    it adds the same way: the step is written once the view stands open, and the entry
    left keeps the name it had (records/history.js, `prepareEntry`). A seat's thread stands in

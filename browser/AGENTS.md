@@ -635,10 +635,11 @@ reactive query, a Subscription and a Mount. In Leaf:
   (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
   does.
 - The view's handler (`on`), where it has the payload and timing the event needs, or a
-  declared key row sends a message and decides nothing else, apart from filtering the
-  event and cancelling its default. A widget declares key rows and margin entries with
-  `Contribute` (`runtime/effect-widget.js`), and a chrome view declares key rows with
-  `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`);
-  `runtime/dom/keyboard/AGENTS.md`, "Scope resolution", says which keys a focused text
-  field or option keeps, and `extending-leaf.md`, "Commands and keyboard routes", which
-  of a button and its key row runs the press.
+  reported key row sends a message and decides nothing else, apart from filtering the
+  event and cancelling its default. A widget reports its key rows with `withKeys` and
+  its margin entries with `Contribute` (`runtime/effect-widget.js`), and a chrome view
+  reports its key rows with `KeyScopeRows` or `KeyScopeHere`
+  (`runtime/dom/keyboard/key-scopes.js`); `runtime/dom/keyboard/AGENTS.md`, "Scopes and
+  places", says which keys a focused text field or option keeps, and
+  `extending-leaf.md`, "Commands and keyboard routes", which of a button and its key row
+  runs the press.

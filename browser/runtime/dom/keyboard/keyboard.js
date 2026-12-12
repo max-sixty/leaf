@@ -35,8 +35,20 @@ import {
   KeyBinding,
   readKeys,
 } from "./key-reading.js";
-import { KeyPress, KeyPresses, KeyPressesMessage, KeyReports } from "./key-scopes.js";
-import { AskedOutside, OutsideScopes, TellOutside } from "./outside-keys.js";
+import {
+  KeyPress,
+  KeyPresses,
+  KeyPressesMessage,
+  KeyReports,
+  SayRan,
+  pressedRow,
+} from "./key-scopes.js";
+import {
+  AskedOutside,
+  OutsideScopes,
+  RelayedScopes,
+  TellOutside,
+} from "./outside-keys.js";
 import { KeyboardMirror } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */
@@ -51,35 +63,6 @@ const ReportedKeys = Component.define({
     collects: { schema: KeyScope },
   },
 }).make({ init: () => null, update: {} });
-
-/** The last command asked for. */
-const PressedKeys = Component.define({
-  name: "KeyPresses",
-  model: Schema.NullOr(KeyPress),
-  message: KeyPressesMessage,
-  reads: {
-    asked: {
-      provider: AskedOutside,
-      onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
-    },
-  },
-  shares: {
-    key: KeyPresses,
-    schema: Schema.NullOr(KeyPress),
-    value: ({ model }) => model,
-    receives: ["Pressed"],
-  },
-  // A press belongs to the visit it happened in.
-  restore: false,
-}).make({
-  init: () => null,
-  update: {
-    Pressed: ($, { to, binding }) => {
-      const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      return $.set(press).run(TellOutside.make({ press }));
-    },
-  },
-});
 
 /** What each key does now, with what it was read from. It keeps no state. */
 export const Keyboard = Component.define({
@@ -108,8 +91,44 @@ export const Keyboard = Component.define({
   },
 }).make({ init: () => null, update: {} });
 
+/** The last command asked for. */
+const PressedKeys = Component.define({
+  name: "KeyPresses",
+  model: Schema.NullOr(KeyPress),
+  message: KeyPressesMessage,
+  reads: {
+    asked: {
+      provider: AskedOutside,
+      onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
+    },
+    reported: KeyReports,
+    relayed: RelayedScopes,
+  },
+  shares: {
+    key: KeyPresses,
+    schema: Schema.NullOr(KeyPress),
+    value: ({ model }) => model,
+    receives: ["Pressed"],
+  },
+  // A press belongs to the visit it happened in.
+  restore: false,
+}).make({
+  init: () => null,
+  update: {
+    // A view's command says it ran here, from its row as the view reported it.
+    Pressed: ($, { to, binding }) => {
+      const press = { count: ($.model?.count ?? 0) + 1, to, binding };
+      const row = [...$.reads.reported, ...$.reads.relayed]
+        .map((scope) => pressedRow(press, scope))
+        .find((found) => found !== undefined);
+      const told = $.set(press).run(TellOutside.make({ press }));
+      return row ? told.run(SayRan.make({ row, binding })) : told;
+    },
+  },
+});
+
 /** The keyboard's state, for the document's root to host (document-root.ts). */
-export const keyboardProviders = [ReportedKeys, PressedKeys, Keyboard]         ;
+export const keyboardProviders = [ReportedKeys, Keyboard, PressedKeys]         ;
 
 // ---------------------------------------------------------------------------
 // Hearing a key

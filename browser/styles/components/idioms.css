@@ -76,7 +76,7 @@
   .lf-callout {
     --lf-ground: var(--lf-field);
     background: var(--lf-ground);
-    padding: 12px 16px;
+    padding: var(--lf-sp-3);
     margin: var(--lf-callout-margin-block) 0;
     --lf-block-frame: 1;
   }
@@ -111,7 +111,8 @@
     color: var(--lf-tone-ink);
   }
   .lf-callout:is(.ok, .warn, .danger) {
-    --lf-ground: var(--lf-tone-tint);
+    /* A full paragraph needs less colour than a tag. */
+    --lf-ground: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
   }
 
   /* A list of facts, each label beside its value. The labels take a column as wide as
@@ -168,7 +169,7 @@
   }
   dl.lf-metric dt {
     color: var(--lf-muted);
-    font: 600 var(--lf-t-6) / 1.3 var(--lf-sans);
+    font: var(--lf-font-compact);
   }
   dl.lf-metric dd {
     margin: var(--lf-sp-1) 0 0;
@@ -179,8 +180,12 @@
   dl.lf-metric dd > :is(strong, small) {
     display: inline-block;
   }
+  dl.lf-metric dd > strong {
+    font-weight: inherit;
+  }
   dl.lf-metric dd small {
-    font: 500 var(--lf-t-6) / 1.3 var(--lf-sans);
+    color: var(--lf-muted);
+    font: var(--lf-font-status);
   }
 
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`

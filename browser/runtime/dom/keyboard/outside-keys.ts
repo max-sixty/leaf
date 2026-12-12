@@ -90,14 +90,24 @@ export const changesUnder = (element: Element): Atom.Atom<number> =>
 // The document's side (keyboard.ts)
 // ---------------------------------------------------------------------------
 
+const relayedScopes = Atom.make((get): readonly KeyScope[] =>
+  [...get(relayed.atom).values()].flat(),
+).pipe(Atom.withEquality(Equal.equals));
 /** Every scope reported through the door. */
 export const OutsideScopes = UiAtom.share(
   Atom.make((get): readonly KeyScope[] => [
     ...get(declared.atom).flatMap((scopes) => get(scopes)),
-    ...[...get(relayed.atom).values()].flat(),
+    ...get(relayedScopes),
   ]).pipe(Atom.withEquality(Equal.equals)),
   { name: "OutsideScopes", schema: Schema.Array(KeyScope) },
 );
+/** The scopes views on a root of the chrome's own report through the door, which say a
+ *  press of theirs ran as the document's own views do (keyboard.ts, `PressedKeys`); an
+ *  owner outside Effect UI says it itself. */
+export const RelayedScopes = UiAtom.share(relayedScopes, {
+  name: "RelayedScopes",
+  schema: Schema.Array(KeyScope),
+});
 /** Tell the owners outside of a press. */
 export const TellOutside = Command.make(
   "Keyboard.tellOutside",
@@ -108,9 +118,13 @@ export const TellOutside = Command.make(
       return Component.noop;
     }),
 );
-const asked = createStateAtom<Pick<KeyPress, "to" | "binding"> | null>(null);
+const asked = createStateAtom<KeyPress | null>(null);
 /** A command a view outside asked for. */
 export const AskedOutside = UiAtom.share(asked.atom, { name: "AskedOutside" });
+/** Ask for the command at `to` with no key, as a finger does from the page's controls
+ *  (reading `touch`, key-reading.ts): its owner hears it as any other press. */
+export const askKey = (to: KeyAddress, binding: string | null = null) =>
+  void asked.set({ count: (asked.peek()?.count ?? 0) + 1, to, binding });
 
 // ---------------------------------------------------------------------------
 // A root of the chrome's own
@@ -162,7 +176,7 @@ const Ask = Command.make(
   { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
   (press) =>
     Effect.sync(() => {
-      asked.set(press);
+      askKey(press.to, press.binding);
       return Component.noop;
     }),
 );

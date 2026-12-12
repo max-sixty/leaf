@@ -153,7 +153,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { ensureSyntaxLanguage, indentColumns } from "/runtime/lib/syntax-tokens.js";
+import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -891,7 +891,7 @@ type LineRow = {
   readonly oldLine: number | null;
   readonly newLine: number | null;
   readonly head: boolean;
-  readonly indent: number;
+  readonly hang: number;
   readonly attrs: Attributes;
   readonly html: string;
 };
@@ -1031,7 +1031,7 @@ function extractRendering(
         newLine: line.newLine,
         head,
         // The diff keeps CSS's default tab stops, every 8 columns.
-        indent: indentColumns(text, 8),
+        hang: hangColumns(text, 8),
         attrs: attributesOf(node),
         html: node.innerHTML,
       });
@@ -2232,7 +2232,7 @@ function lineRow(
       h.div
         .attrs({
           ...row.attrs,
-          ...(row.indent && { style: `--lf-code-indent: ${row.indent}` }),
+          style: `--lf-code-hang: ${row.hang}`,
           "data-lf-line": row.key,
           ...datumMarks(row.key, source === null ? null : { source, value }, {
             label: lineLabel(coordinate),

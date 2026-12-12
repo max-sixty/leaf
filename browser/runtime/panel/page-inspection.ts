@@ -47,7 +47,7 @@ import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
-import { indentColumns } from "../lib/syntax-tokens.js";
+import { hangColumns } from "../lib/syntax-tokens.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -399,13 +399,12 @@ const CopyableText = (
         .attr("tabindex", "0")
         .attr("aria-label", label)
         .children(
-          value.split(/(?<=\n)/).map((line) => {
-            const indent = indentColumns(line, 8);
-            return h.span
+          value.split(/(?<=\n)/).map((line) =>
+            h.span
               .attr("data-lf-pre-line", "")
-              .attr("style", indent ? `--lf-code-indent: ${indent}` : undefined)
-              .children(line);
-          }),
+              .attr("style", `--lf-code-hang: ${hangColumns(line, 8)}`)
+              .children(line),
+          ),
         ),
     );
 

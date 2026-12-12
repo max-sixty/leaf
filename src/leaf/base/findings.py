@@ -422,7 +422,7 @@ def _clipped_content(at: str, v: dict) -> str:
     if v["down"]:
         cuts.append(
             f"{v['down']}px of it below its height — let it grow to fit, move the rest"
-            " into a <details>, or give it data-bound so it scrolls"
+            " into a <details>, or give it overflow: auto so it scrolls"
         )
     if v["across"]:
         cuts.append(
@@ -826,11 +826,6 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
-    ),
-    "authored-dom-mutation": lambda at, v: (
-        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
-        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
-        " or an undeclared custom element (`customElements.define`)"
     ),
     "settlement-mark": _fails(
         _STATE,

@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from interact_support import (
+    activity_reading,
     append_carried_log_record,
     record_claim,
     serving,
@@ -236,7 +237,9 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
         return SimpleNamespace(pid=12345, returncode=0, communicate=lambda: (b"", b""))
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
-    assert harness.nudge(tmp_path, lambda: "“Please review”") is True
+    assert harness.nudge(
+        lambda: "/page has new input. “Please review”", title="Leaf: new input"
+    )
     assert len(calls) == 1
     cmd, kwargs = calls[0]
     assert cmd[:6] == [
@@ -247,7 +250,7 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
         "Leaf: new input",
         sid,
     ]
-    assert "“Please review”" in cmd[6]
+    assert cmd[6] == "/page has new input. “Please review”"
     assert kwargs["start_new_session"] is True
     assert kwargs["env"]["ANTIGRAVITY_LS_ADDRESS"] == "127.0.0.1:58802"
     assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
@@ -358,7 +361,7 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert turn2 == {
         "state": "idle",
         "since": "2026-11-28T10:05:00Z",
-        "command": False,
+        "command": None,
     }
     assert harness.session_name() == "Fallback summary title"
 
@@ -390,10 +393,9 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     """`state.updateTime` advances on every Antigravity step while `runState` stays
     `RUN_STATE_RUNNING`. `live_turn()` dates `busy` from `turn_opened`, so it holds
-    still across a subagent wait, keeping a closed turn's start, and keeps `idle`
-    dated from `updateTime`. The start lapses once `RUN_STATE_IDLE` appears, or once
-    a later turn opens, since Antigravity's close says nothing of background work
-    and so ends the session's run of it (`working_since`)."""
+    still across a subagent wait, and keeps `idle` dated from `updateTime`. A start
+    in the run of work its turn's close left going holds through that wait, and one
+    from a run that has ended holds in no later turn."""
     from datetime import datetime
 
     from leaf.records import activity as activity_model
@@ -433,7 +435,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
             "turn": "t1",
             "turn_opened": t1_open,
             "turn_closed": t1_end,
-            "working_since": None,
+            "working_since": t1_open,
             "revision": 1,
             "provider": False,
             "lifetime": {"pid": os.getpid()},
@@ -443,7 +445,13 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     # First poll lands after turn_closed; `since` is T1's turn_opened (10:00:00).
     live1 = poll("RUN_STATE_RUNNING", "2026-11-29T10:00:12Z")
     assert live1 == {"state": "busy", "since": t1_open, "command": False}
-    present_t1 = {"turn": "t1", "live_turn": live1}
+    present_t1 = {
+        "turn": "t1",
+        "turn_closed": t1_end,
+        "working_since": t1_open,
+        "session_alive": True,
+        "live_turn": live1,
+    }
     assert activity_model.start_holds(
         t1_start, present_t1, ended=datetime.fromisoformat(t1_end)
     )
@@ -453,8 +461,8 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     assert live2 == live1
 
     # Turn T2 opens without any reader having polled an idle gap in between:
-    # `since` moves to T2's turn_opened, and T1's old start lapses, since T1's close
-    # ended the session's run of work.
+    # `since` moves to T2's turn_opened, and T1's old start lapses, T2 having begun a
+    # run of its own.
     t2_open = "2026-11-29T10:10:00+00:00"
     sessions_model.write_session(
         {
@@ -477,12 +485,13 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
         t1_start, {**present_t2, "live_turn": live3}, ended=None
     )
 
-    # Antigravity goes IDLE: `since` is updateTime and starts lapse.
+    # Antigravity goes IDLE: `since` is updateTime and starts lapse. With no summary
+    # index to read, that says nothing of background work.
     live_idle = poll("RUN_STATE_IDLE", "2026-11-29T10:12:00Z")
     assert live_idle == {
         "state": "idle",
         "since": "2026-11-29T10:12:00Z",
-        "command": False,
+        "command": None,
     }
     assert not activity_model.start_holds(
         t1_start, {**present_t2, "live_turn": live_idle}, ended=None
@@ -568,7 +577,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     )
     todo = tasks_model.cmd_create(page_dir, "page", "Audit in subagent")
     tasks_model.cmd_status(page_dir, todo["id"], "running", "Subagent auditing code")
-    sessions_model.close_session_turn(sid)
+    sessions_model.close_session_turn(sid, background=True)
     rec = _session_record(sid)
     t1_open = rec["turn_opened"]
     t1_end = rec["turn_closed"]
@@ -595,11 +604,11 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         lambda _sid, _ep: dict(rpc_response),
     )
 
-    nudges: list[tuple] = []
+    nudges: list[str] = []
     monkeypatch.setattr(
         antigravity_model.AntigravityHarness,
         "nudge",
-        lambda self, p, q, **kw: nudges.append((p, kw.get("kind"))) or True,
+        lambda self, line, **kw: nudges.append(line()) or True,
     )
 
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
@@ -625,7 +634,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     assert live_sub == {"state": "busy", "since": t1_open, "command": False}
     assert activity_model.start_holds(
         {"turn": rec["turn"], "ts": t1_open},
-        {"turn": rec["turn"], "live_turn": live_sub},
+        {**rec, "session_alive": True, "live_turn": live_sub},
         ended=datetime.fromisoformat(t1_end),
     )
     wake_model.wake_interrupted(page_dir, {"live_turn": live_sub, "listening": False})
@@ -651,7 +660,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
     assert activity_model.start_holds(
         {"turn": rec["turn"], "ts": t1_open},
-        {"turn": rec["turn"], "live_turn": live_cmd},
+        {**rec, "session_alive": True, "live_turn": live_cmd},
         ended=datetime.fromisoformat(t1_end),
     )
     wake_model.wake_interrupted(page_dir, {"live_turn": live_cmd, "listening": False})
@@ -692,11 +701,14 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
     assert not activity_model.start_holds(
         {"turn": rec["turn"], "ts": t1_open},
-        {"turn": rec["turn"], "live_turn": live_done},
+        {**rec, "session_alive": True, "live_turn": live_done},
         ended=datetime.fromisoformat(t1_end),
     )
     wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
-    assert nudges == [(page_dir, "due")]
+    [nudge] = nudges
+    assert nudge.startswith(
+        f"leaf wake: {page_dir}: Leaf sees no work of yours going on for 1 active to-do: "
+    )
 
     # 5. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
     #    supplies `live_turn()` and `session_name()`, ignoring Go's zero timestamp.
@@ -1138,9 +1150,11 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     now[0] = wake["retry_at"]
     assert wake_model.wake_pending_page(page_dir) is True
     assert len(retried) == 1
-    assert retried[0][3:5] == ["--title", "Leaf: active to-do"]
-    assert "active to-do" in retried[0][6]
-    assert "has new input" not in retried[0][6]
+    assert retried[0][4] == "Leaf: reminder"
+    assert retried[0][6].startswith(
+        f"leaf wake: {page_dir}: Leaf sees no work of yours going on for "
+        f"1 active to-do: {todo['id']} "
+    )
     claim = service_model.page_claim(page_dir)
     assert claim is not None
     assert claim["wake"]["state"] == "nudged"
@@ -1148,65 +1162,83 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert claim["wake"]["retry_at"] is None
 
 
-def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(
-    agy_claimed, monkeypatch, tmp_path
+def test_antigravity_background_work_holds_a_start_until_it_ends(
+    agy_claimed, monkeypatch, capsys
 ):
-    """On Antigravity Desktop App, `GetConversation` still reports `RUN_STATE_RUNNING`
-    while `Stop` runs (or while a subagent continues after `Stop`), so `wake_session`
-    at `Stop` sees `start_holds() == True` and does nothing. Once `GetConversation`
-    flips to `RUN_STATE_IDLE`, server presence polling (`wake_interrupted`) must wake
-    the closed unwatched turn for the stalled to-do."""
+    """Antigravity's Stop says in `fullyIdle` whether background work runs on past
+    the turn, and each command or subagent opens a turn as it ends (measured at
+    1.5.11). So a to-do its turn left to that work reads running between turns and
+    through each turn a report opens, whose prompt doesn't name it. The last subagent
+    can end after the turn its report opened has closed, with no turn to follow: the
+    page's server polls the conversation's record (`wake_interrupted`), and once that
+    says nothing runs the session is woken, once, with what it left."""
     from datetime import datetime
 
     from leaf.commands import tasks as tasks_model
 
     page_dir, sid = agy_claimed
-    fake_exe = tmp_path / "language_server"
-    fake_exe.write_text("#!/bin/sh\nexit 0\n")
-    fake_exe.chmod(0o755)
-    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
-        state_model.session_file(sid, "antigravity"),
-        {
-            "address": "127.0.0.1:58802",
-            "token": "live-tok",
-            "pid": os.getpid(),
-            "exe": str(fake_exe),
-        },
-    )
-    hooks_model.cmd_hook(
-        "antigravity",
-        {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
-    )
-    todo = tasks_model.cmd_create(page_dir, "page", "Background check")
-    tasks_model.cmd_status(page_dir, todo["id"], "running", "Subagent checking PR")
+    prompt = {
+        "hookEventName": "PreInvocation",
+        "conversationId": sid,
+        "invocationNum": 0,
+    }
+    stop = {
+        "hookEventName": "Stop",
+        "conversationId": sid,
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": False,
+    }
 
-    record = sessions_model.session_record(sid)
-    assert record is not None
-    live_state = {"state": "busy", "since": record["turn_opened"], "command": False}
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "live_turn",
-        lambda self: dict(live_state),
-    )
+    live = "busy"
+
+    def live_turn(_harness=None) -> dict:
+        # `busy` is dated by the latest turn's opening.
+        since = (
+            _session_record(sid)["turn_opened"]
+            if live == "busy"
+            else datetime.now().astimezone().isoformat()
+        )
+        return {"state": live, "since": since, "command": False}
 
     nudges = []
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "nudge",
-        lambda self, p, q, **kw: nudges.append((p, kw.get("kind"))) or True,
-    )
+    for name, stub in (
+        ("live_turn", live_turn),
+        ("input_wakes", lambda self: True),
+        ("nudge", lambda self, line, **kw: nudges.append(line()) or True),
+    ):
+        monkeypatch.setattr(antigravity_model.AntigravityHarness, name, stub)
 
-    # Turn closes while Desktop App still reports busy -> no wake yet.
-    sessions_model.close_session_turn(sid)
-    wake_model.wake_session(sid)
+    hooks_model.cmd_hook("antigravity", prompt)
+    todo = tasks_model.cmd_create(page_dir, "page", "Background check")["id"]
+    tasks_model.cmd_status(page_dir, todo, "running", "Two subagents checking the PR")
+    hooks_model.cmd_hook("antigravity", stop)
+    capsys.readouterr()
+
+    # The first subagent's report opens a turn, which ends while the second runs and
+    # says what it is doing.
+    hooks_model.cmd_hook("antigravity", prompt)
+    assert todo not in capsys.readouterr().out
+    hooks_model.cmd_hook("antigravity", stop)
+    tasks_model.cmd_status(page_dir, todo, "running", "Reading the diff")
     assert nudges == []
 
-    # Subagent finishes -> GetConversation turns idle -> server polling calls wake_interrupted.
-    live_state.update(state="idle", since=datetime.now().astimezone().isoformat())
-    wake_model.wake_interrupted(
-        page_dir, {"live_turn": dict(live_state), "listening": False}
+    live = "idle"
+    for _poll in range(2):
+        wake_model.wake_interrupted(
+            page_dir, {"live_turn": live_turn(), "listening": False}
+        )
+    [nudge] = nudges
+    assert nudge.startswith(
+        f"leaf wake: {page_dir}: Leaf sees no work of yours going on for 1 active "
+        f"to-do: {todo} "
     )
-    assert nudges == [(page_dir, "due")]
+
+    # The turn that wake opens reads the work as ended, until the agent starts it again.
+    live = "busy"
+    hooks_model.cmd_hook("antigravity", prompt)
+    assert todo in capsys.readouterr().out
+    [standing] = activity_reading(page_dir)["todos"]
+    assert (standing["state"], standing["reason"]) == ("stalled", "stopped")
 
 
 def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(

@@ -114,10 +114,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         Locator.attr("aria-label", tab),
         ReadingRegion({ name: "", bound: "start" }),
       );
-    s.expectMount(
-      Locator.className("lf-text-document-listing"),
-      ReadingRegion({ name: "" }),
-    );
+    s.expectMount(Locator.tag("pre"), ReadingRegion({ name: "" }));
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))

@@ -24,7 +24,7 @@ from leaf.agents.delivery import (
     pointer_context,
 )
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.interaction_log import read_interactions
 from leaf.records.reply_phases import (
@@ -899,7 +899,7 @@ def test_a_pickup_wait_names_what_ended_it():
             native(30, "human", "check the leaf"),
             ended(32),
             # A background job Leaf resumed, its nudge as the prompt.
-            native(40, "human", f"leaf: /page {NUDGE_WORDS}"),
+            native(40, "human", f"{NUDGE_OPENING}page has new input"),
         ]
     )
     working = pickup_wait(records, at(2), at(9.2))

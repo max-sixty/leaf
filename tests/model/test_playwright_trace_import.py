@@ -124,6 +124,14 @@ def test_native_call_identity_connects_input_and_phase_captures(
         },
         {"type": "input", "callId": "step@click", "point": {"x": 20, "y": 30}},
         {
+            "type": "screenshot",
+            "callId": "step@click",
+            "phase": "action",
+            "pageId": "page@one",
+            "timestamp": 2.5,
+            "file": "shots/click.png",
+        },
+        {
             "type": "frame-snapshot",
             "snapshot": {
                 "callId": "step@click",
@@ -133,14 +141,6 @@ def test_native_call_identity_connects_input_and_phase_captures(
                 "timestamp": 3,
                 "viewport": {"width": 640, "height": 480},
             },
-        },
-        {
-            "type": "screenshot",
-            "callId": "step@click",
-            "phase": "action",
-            "pageId": "page@one",
-            "timestamp": 3,
-            "file": "shots/click.png",
         },
         {
             "type": "aria-snapshot",
@@ -188,6 +188,7 @@ def test_native_call_identity_connects_input_and_phase_captures(
     assert phase["tree"]["timestamp"] == 4
     assert phase["tree"]["nodes"][0]["name"] == "Approve"
     [image] = value["images"]
+    assert image["timestamp"] == 2.5
     assert phase["imageId"] == image["id"]
     assert (media_page / image["url"].lstrip("/")).read_bytes() == screenshot.getvalue()
 

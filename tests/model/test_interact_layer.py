@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 import tinycss2
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND, PagePool, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
@@ -33,6 +32,7 @@ from interact_support import (
     fixture_service,
     install_payload,
     js_facts,
+    leaf,
     lock_contention,
     package_findings,
     publish,
@@ -61,7 +61,6 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
-from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
@@ -140,12 +139,7 @@ def test_cli_help_groups_commands_with_complete_summaries(regtest):
     outputs = []
 
     for name, args in cases.items():
-        result = CliRunner().invoke(
-            cli_model.cli,
-            args,
-            prog_name="leaf",
-            terminal_width=80,
-        )
+        result = leaf(*args, prog_name="leaf", terminal_width=80)
 
         assert result.exit_code == 0
         # pytest-regtest treats code points above Latin-1 as binary.
@@ -156,11 +150,7 @@ def test_cli_help_groups_commands_with_complete_summaries(regtest):
 
 
 def test_wait_help_says_where_a_delivery_says_how_to_confirm_it():
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["wait", "--help"],
-        terminal_width=200,
-    )
+    result = leaf("wait", "--help", terminal_width=200)
 
     assert result.exit_code == 0
     assert "--forward" not in result.output
@@ -196,12 +186,7 @@ def test_agent_interaction_command_help(regtest):
         "page check",
         "page stamp",
     ):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [*command.split(), "--help"],
-            prog_name="leaf",
-            terminal_width=80,
-        )
+        result = leaf(*command.split(), "--help", prog_name="leaf", terminal_width=80)
         assert result.exit_code == 0, result.output
         outputs.append(f"## leaf {command} --help\n{result.output}")
     regtest.write("\n".join(outputs).encode("ascii", "backslashreplace").decode())
@@ -211,13 +196,12 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     """Actual CLI recovery after two user messages arrive in one delivery."""
     page = claimed
     publish(page)
-    runner = CliRunner()
     ids = []
     outputs = []
     references = []
 
     def record(args, code):
-        result = runner.invoke(cli_model.cli, args, prog_name="leaf")
+        result = leaf(*args, prog_name="leaf")
         assert result.exit_code == code, result.output
         output = result.output
         if code == 0:
@@ -260,7 +244,7 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
         ],
         0,
     )
-    woke = runner.invoke(cli_model.cli, ["wait", str(page)])
+    woke = leaf("wait", page)
     assert woke.exit_code == 0, woke.output
     envelope = json.loads(woke.output)
     assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
@@ -331,7 +315,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
             page_dir / "service.json",
             {**service, "enabled": enabled, "runtime": runtime},
         )
-        checked = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
+        checked = leaf("page", "check", page_dir)
         assert checked.exit_code == 0, checked.output
         return [
             finding
@@ -375,7 +359,7 @@ def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claime
     refusal = write_refusal(claimed)
     assert refusal is not None
     assert (refusal.code, refusal.values["recorded"]) == ("foreign-layer", 36)
-    renewed = CliRunner().invoke(cli_model.cli, ["page", "init", str(claimed)])
+    renewed = leaf("page", "init", claimed)
     assert renewed.exit_code == 0, renewed.output
     assert write_refusal(claimed) is None
     layer = registry_storage.layer_record(claimed)
@@ -410,7 +394,7 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
     refusal = write_refusal(claimed)
     assert refusal is not None and refusal.code == "newer-layer"
     for command in ("check", "init", "state", "vocabulary"):
-        refused = CliRunner().invoke(cli_model.cli, ["page", command, str(claimed)])
+        refused = leaf("page", command, claimed)
         assert refused.exit_code != 0, command
         assert "Use a newer Leaf" in refused.output, command
         assert "leaf page init" not in refused.output, command
@@ -527,20 +511,17 @@ def test_workflow_shell_continuations_use_literal_blocks():
     ],
 )
 def test_harness_commands_report_click_usage_errors(argv):
-    result = CliRunner().invoke(cli_model.cli, argv, input="{}")
+    result = leaf(*argv, input="{}")
     assert result.exit_code == 2
     assert result.stdout == ""
     assert json.loads(result.stderr)["error"]
 
 
 def test_hook_options_use_click_order_and_help():
-    runner = CliRunner()
-    result = runner.invoke(
-        cli_model.cli, ["hook", "--watch", "--harness=codex"], input="{}"
-    )
+    result = leaf("hook", "--watch", "--harness=codex", input="{}")
     assert result.exit_code == 0, result.output
     assert result.output == ""
-    help_result = runner.invoke(cli_model.cli, ["hook", "--help"])
+    help_result = leaf("hook", "--help")
     assert help_result.exit_code == 0
     assert "--harness" in help_result.output
 
@@ -551,7 +532,7 @@ def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
     source = tmp_path / "page.html"
     source.write_text(PAGE)
     for path in (source, tmp_path / "missing"):
-        result = CliRunner().invoke(cli_model.cli, ["page", "state", str(path)])
+        result = leaf("page", "state", path)
         assert result.exit_code == 1
         print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
 
@@ -570,11 +551,10 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     built here rather than taken from the packaged fixture.
     """
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     page_dir = tmp_path / "page"
 
     def written(args) -> dict:
-        result = runner.invoke(cli_model.cli, args)
+        result = leaf(*args)
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
@@ -591,7 +571,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     }
     (page_dir / "index.html").write_text(PAGE)
 
-    audiences = runner.invoke(cli_model.cli, ["page", "instructions", str(page_dir)])
+    audiences = leaf("page", "instructions", page_dir)
     assert audiences.exit_code == 0, audiences.output
     assert json.loads(audiences.output) == {}
 
@@ -599,9 +579,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert stamped == logged(stamped)
     assert (stamped["kind"], stamped["version"], stamped["seq"]) == ("note", 1, 1)
 
-    again = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "again"]
-    )
+    again = leaf("page", "stamp", page_dir, "--text", "again")
     assert again.exit_code != 0  # nothing changed, so there is no second version
     assert "already stamped as v1" in again.output
 
@@ -613,13 +591,8 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         None,
     )
     # Retired `page open` and `page claim --manual-delivery` are no longer accepted.
-    assert runner.invoke(cli_model.cli, ["page", "open", str(page_dir)]).exit_code == 2
-    assert (
-        runner.invoke(
-            cli_model.cli, ["page", "claim", str(page_dir), "--manual-delivery"]
-        ).exit_code
-        == 2
-    )
+    assert leaf("page", "open", page_dir).exit_code == 2
+    assert leaf("page", "claim", page_dir, "--manual-delivery").exit_code == 2
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(
@@ -654,17 +627,8 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     # A title too long or broken over lines breaks nothing, so it is fitted rather
     # than refused, and the command says what the thread is named.
     words = "Which store the cache should use,\nweighed by its write amplification and its recovery time"
-    posted = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            "and recovery?",
-            "--title",
-            words,
-        ],
+    posted = leaf(
+        "thread", "create", page_dir, "--text", "and recovery?", "--title", words
     )
     assert posted.exit_code == 0, posted.output
     fitted = json.loads(posted.output)
@@ -674,17 +638,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (cut["code"], cut["severity"]) == ("title-fitted", "advice")
     assert repr(fitted["title"]) in cut["text"]
 
-    followed = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root,
-            "--text",
-            "and wal mode",
-        ],
-    )
+    followed = leaf("thread", "reply", page_dir, root, "--text", "and wal mode")
     assert followed.exit_code == 0, followed.output
     [followed] = [json.loads(line) for line in followed.stdout.splitlines()]
     assert "findings" not in followed
@@ -706,13 +660,10 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         "records"
     ]
     assert (edited["kind"], edited["message"]) == ("edit", later)
-    read = runner.invoke(cli_model.cli, ["page", "state", str(page_dir), later])
+    read = leaf("page", "state", page_dir, later)
     assert read.exit_code == 0, read.output
     assert json.loads(read.output)["thread"]["id"] == root
-    both = runner.invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), root, "--for", root, "--text", "x"],
-    )
+    both = leaf("thread", "reply", page_dir, root, "--for", root, "--text", "x")
     assert both.exit_code == 2
     assert "No such option '--for'" in both.output
 
@@ -726,12 +677,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
 
 def test_init_help_names_the_source_revision_and_version_layout():
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--help"],
-        prog_name="leaf",
-        terminal_width=80,
-    )
+    result = leaf("page", "init", "--help", prog_name="leaf", terminal_width=80)
 
     assert result.exit_code == 0
     help_text = " ".join(result.output.split())
@@ -1301,12 +1247,11 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
     }
     for name, content in files.items():
         (authored / name).write_text(content)
-    runner = CliRunner()
 
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     generation = registry_storage.layer_metadata(page)["generation"]
-    revendored = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    revendored = leaf("page", "init", page)
 
     assert revendored.exit_code == 0, revendored.output
     assert registry_storage.layer_metadata(page)["generation"] == generation
@@ -1328,7 +1273,7 @@ def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypa
     pool = PagePool(tmp_path / "shapes")
 
     def initialize(target):
-        made = CliRunner().invoke(cli_model.cli, ["page", "init", str(target)])
+        made = leaf("page", "init", target)
         assert made.exit_code == 0, made.output
 
     first = pool.lend("plain", tmp_path / "first", initialize)
@@ -2188,13 +2133,12 @@ def test_prepaint_marks_the_state_the_stylesheet_reads():
 
 def test_identical_init_preserves_the_installed_layer(tmp_path):
     """No contract transition means no writes or invalidation of an open tab."""
-    runner = CliRunner()
     page = tmp_path / "page"
-    first_init = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    first_init = leaf("page", "init", page)
     assert first_init.exit_code == 0, first_init.output
 
     def served_layer():
-        state = runner.invoke(cli_model.cli, ["page", "state", str(page)])
+        state = leaf("page", "state", page)
         assert state.exit_code == 0, state.output
         return json.loads(state.output)["layer"]
 
@@ -2205,10 +2149,10 @@ def test_identical_init_preserves_the_installed_layer(tmp_path):
         for path in page.rglob("*")
         if path.is_file()
     }
-    planned = runner.invoke(cli_model.cli, ["page", "init", "--dry-run", str(page)])
+    planned = leaf("page", "init", "--dry-run", page)
     assert planned.exit_code == 0, planned.output
     assert json.loads(planned.output) == {"page": str(page), "changed": False}
-    second_init = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    second_init = leaf("page", "init", page)
     assert second_init.exit_code == 0, second_init.output
     assert {
         path.relative_to(page): (path.read_bytes(), path.stat().st_mtime_ns)
@@ -2225,9 +2169,7 @@ def test_site_page_accepts_events_across_build_and_container_python_versions(
     page = claimed
     publish(page)
     monkeypatch.setattr(sys, "version", "container Python version")
-    planned = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--dry-run", str(page)]
-    )
+    planned = leaf("page", "init", "--dry-run", page)
     assert planned.exit_code == 0, planned.output
     assert not json.loads(planned.output)["changed"]
     code, response = fetch(
@@ -2253,16 +2195,13 @@ def test_the_browser_gate_opens_away_from_the_project_a_page_selected(
     refuse this page everywhere else. The gate takes an explicit page path.
     """
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     package = tmp_path / ".leaf"
     package.mkdir()
     (package / "overrides.css").write_text(
         ":root { --test-accent: red }\n", encoding="utf-8"
     )
     page = tmp_path / "page"
-    initialized = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    initialized = leaf("page", "init", "--package", "./.leaf", page)
     assert initialized.exit_code == 0, initialized.output
     (page / "index.html").write_text(PLAIN_PAGE, encoding="utf-8")
 
@@ -2405,10 +2344,10 @@ def test_payload_provenance_reads_claude_codes_git_versioned_plugin_cache(
 def test_fresh_page_state_points_only_to_readable_authorities(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page"
-    initialized = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
 
-    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(page)])
+    result = leaf("page", "state", page)
     assert result.exit_code == 0, result.output
     state = json.loads(result.output)
     assert state["active"] is None
@@ -2430,11 +2369,8 @@ def test_init_composes_nested_browser_modules(tmp_path, monkeypatch):
     module.parent.mkdir(parents=True)
     module.write_text("export const model = 'package';\n")
     page = tmp_path / "page"
-    runner = CliRunner()
 
-    initialized = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./package", str(page)]
-    )
+    initialized = leaf("page", "init", "--package", "./package", page)
 
     assert initialized.exit_code == 0, initialized.output
     assert layer_files(page)["/widgets/nested-package/fold/model.js"] == (
@@ -2480,12 +2416,12 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     )
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}
     hooks_model.cmd_hook("claude-code", prompt)
-    state = CliRunner().invoke(cli_model.cli, ["page", "state", str(claimed)])
+    state = leaf("page", "state", claimed)
     assert state.exit_code == 0, state.output
     assert json.loads(state.output)["active"]["revision"] == 1
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     for command in ("vocabulary", "instructions"):
-        read = CliRunner().invoke(cli_model.cli, ["page", command, str(claimed)])
+        read = leaf("page", command, claimed)
         assert read.exit_code == 0, read.output
 
     assert composed == []
@@ -2584,13 +2520,10 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     (package / "defaults.css").write_text(".note { color: teal; }\n")
     (package / "widgets" / "helper.js").write_text("export const x = 1;\n")
     page = tmp_path / "page"
-    runner = CliRunner()
-    made = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./notes", str(page)]
-    )
+    made = leaf("page", "init", "--package", "./notes", page)
     assert made.exit_code == 0, made.output
     (page / "index.html").write_text(leaf_page("Notes", '<p id="n">Ship Tuesday.</p>'))
-    stamped = runner.invoke(cli_model.cli, ["page", "stamp", str(page), "--text", "v1"])
+    stamped = leaf("page", "stamp", page, "--text", "v1")
     assert stamped.exit_code == 0, stamped.output
     (page / schema_model.PACKAGES_DIR / "notes" / path).write_text(contents)
 
@@ -2599,7 +2532,7 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
         [*LEAF_COMMAND, "page", "state", str(page)], capture_output=True, text=True
     )
     assert state.returncode == 0, state.stderr
-    checked = runner.invoke(cli_model.cli, ["page", "check", str(page)])
+    checked = leaf("page", "check", page)
     assert checked.exit_code == 1
     [finding] = json.loads(checked.output)["findings"]
     assert finding["code"] == "layer-unavailable"
@@ -2964,9 +2897,7 @@ def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkey
     staged.mkdir()
     packages_model.copy_package_contract(package, staged)
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./split", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./split", page)
     assert result.exit_code == 0, result.output
     for copy in (staged, page / "packages" / "split"):
         assert layer_model.composed_sheets([schema_model.ASSETS, copy]) == source
@@ -3006,17 +2937,8 @@ def test_init_merges_registry_layers_by_complete_entry(tmp_path, monkeypatch):
     monkeypatch.chdir(project)
 
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "../config/leaf",
-            "--package",
-            "./.leaf",
-            str(page),
-        ],
+    result = leaf(
+        "page", "init", "--package", "../config/leaf", "--package", "./.leaf", page
     )
 
     assert result.exit_code == 0, result.output
@@ -3045,9 +2967,7 @@ def test_init_merges_facts_by_member(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(project)
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
     shipped = json.loads((schema_model.ASSETS / "registry.json").read_text())
@@ -3093,7 +3013,7 @@ def test_an_initialized_page_owns_what_the_storage_contract_names(
 
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page"
-    initialized = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     owner = packages_model.initialized_page_owning
     for name in STORAGE_FILES:
@@ -3120,9 +3040,8 @@ def test_replace_files_rejects_case_aliased_future_targets(tmp_path, monkeypatch
 
 def test_init_reads_the_complete_layer_before_revendoring(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     page = tmp_path / "page"
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     before = {
         path.relative_to(page): path.read_bytes()
@@ -3137,9 +3056,7 @@ def test_init_reads_the_complete_layer_before_revendoring(tmp_path, monkeypatch)
     )
     (layer / "overrides.css").write_bytes(b"\xff")
 
-    result = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert "overrides.css must be UTF-8" in result.output
@@ -3160,9 +3077,7 @@ def test_a_rejected_init_leaves_a_precreated_directory_empty(tmp_path, monkeypat
     layer.mkdir()
     (layer / "overrides.css").write_text(".bad { color red; }\n")
 
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert "overrides.css syntax error" in result.output
@@ -3174,7 +3089,7 @@ def test_page_commands_do_not_mint_the_successful_init_marker(tmp_path):
     page = tmp_path / "prepared page"
     page.mkdir()
 
-    result = CliRunner().invoke(cli_model.cli, ["server", "stop", str(page)])
+    result = leaf("server", "stop", page)
 
     assert result.exit_code != 0
     assert f"{page} is not an initialized page" in json.loads(result.stdout)["error"]
@@ -3284,9 +3199,8 @@ def test_a_failed_fresh_commit_does_not_mark_the_page_initialized(
 
 def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     page = tmp_path / "page"
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     before = {
         path.relative_to(page): path.read_bytes()
@@ -3297,9 +3211,7 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     theme.parent.mkdir(parents=True)
     theme.write_text(".bad { color red; }\n")
 
-    result = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert f"{theme} syntax error" in result.output
@@ -3319,9 +3231,8 @@ def test_init_refuses_a_layer_source_aliased_to_a_page_destination(
     tmp_path, monkeypatch, source_relative, destination_relative
 ):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     page = tmp_path / "page"
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     destination = page / destination_relative
     if destination_relative == "index.html":
@@ -3342,9 +3253,7 @@ def test_init_refuses_a_layer_source_aliased_to_a_page_destination(
         if path.is_file()
     }
 
-    result = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert "overlaps page destination" in result.output
@@ -3368,9 +3277,7 @@ def test_init_refuses_a_package_nested_in_a_page_owned_directory(
     theme.write_text(":root { --lf-accent: teal; }\n")
     monkeypatch.chdir(package_parent)
 
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert "overlaps page destination" in result.output
@@ -3400,8 +3307,7 @@ def test_init_advises_on_invalid_ids_in_a_registry_example(
     not a vocabulary that breaks, so `page init` composes the layer and names the
     example and the refusal a page holding it would meet."""
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    created = leaf("package", "init", ".leaf")
     assert created.exit_code == 0, created.output
     add_test_widget(tmp_path / ".leaf", "lf-toned-note")
     registry_path = tmp_path / ".leaf" / "registry.json"
@@ -3431,18 +3337,7 @@ def test_explicit_package_order_is_registry_file_and_theme_precedence(
         (package / "widgets" / "shared.js").write_text(f"// {name}\n")
 
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "./first",
-            "--package",
-            "./second",
-            str(page),
-        ],
-    )
+    result = leaf("page", "init", "--package", "./first", "--package", "./second", page)
 
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
@@ -3469,9 +3364,7 @@ def test_a_page_wears_the_themes_it_lists_in_that_order(tmp_path, monkeypatch):
     def worn(name: str, *packages: str) -> tuple[list[str], str]:
         page = tmp_path / name
         selection = [arg for package in packages for arg in ("--package", package)]
-        made = CliRunner().invoke(
-            cli_model.cli, ["page", "init", *selection, str(page)]
-        )
+        made = leaf("page", "init", *selection, page)
         assert made.exit_code == 0, made.output
         return (
             json.loads(made.output)["packages"],
@@ -3519,9 +3412,7 @@ def test_a_reinit_names_what_its_own_write_dropped(tmp_path, monkeypatch):
     printed = []
 
     def initialize():
-        result = CliRunner().invoke(
-            cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
-        )
+        result = leaf("page", "init", "--package", "diagram", page)
         printed.append(result)
 
     init = threading.Thread(target=initialize, name="init")
@@ -3559,9 +3450,7 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
         raise StartRefused("bind failed")
 
     monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
-    )
+    result = leaf("page", "init", "--package", "diagram", page)
     assert result.exit_code != 0
     record = json.loads(result.stdout)
     assert "did not start again" in record["error"], record
@@ -3577,24 +3466,19 @@ def test_init_refuses_non_utf8_package_instructions_before_revendoring(
     tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     package = tmp_path / ".leaf" / "instructions"
     package.mkdir(parents=True)
     source = package / "author.md"
     source.write_text("# Project author\n")
     page = tmp_path / "page"
-    initialized = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    initialized = leaf("page", "init", "--package", "./.leaf", page)
     assert initialized.exit_code == 0, initialized.output
     before = (page / schema_model.LAYER_FILE).read_bytes()
 
     source.write_bytes(b"\xff")
     # The next command is a fresh process, which reads the package again.
 
-    result = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert "instructions/author.md must be UTF-8" in result.output
@@ -3609,9 +3493,7 @@ def test_init_refuses_a_noncanonical_instructions_audience(tmp_path, monkeypatch
     malformed.write_text("Use the project package.\n")
     page = tmp_path / "page"
 
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code != 0
     assert f"{malformed} must be named <audience>.md" in result.output
@@ -3635,17 +3517,8 @@ def test_init_refuses_overlapping_package_scopes(tmp_path, monkeypatch):
     }
     page = tmp_path / "page"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "../config/leaf",
-            "--package",
-            "./.leaf",
-            str(page),
-        ],
+    result = leaf(
+        "page", "init", "--package", "../config/leaf", "--package", "./.leaf", page
     )
 
     assert result.exit_code != 0
@@ -3663,9 +3536,8 @@ def test_init_refuses_to_overwrite_a_package(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.chdir(project)
-    runner = CliRunner()
     package = project / ".leaf"
-    created = runner.invoke(cli_model.cli, ["package", "init", str(package)])
+    created = leaf("package", "init", package)
     assert created.exit_code == 0, created.output
 
     layer = package
@@ -3676,16 +3548,7 @@ def test_init_refuses_to_overwrite_a_package(tmp_path, monkeypatch):
     }
     assert before
 
-    result = runner.invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "./.leaf",
-            str(layer),
-        ],
-    )
+    result = leaf("page", "init", "--package", "./.leaf", layer)
 
     assert result.exit_code != 0
     assert "inside package" in result.output
@@ -3699,8 +3562,7 @@ def test_init_refuses_to_overwrite_a_package(tmp_path, monkeypatch):
 
 def test_init_refuses_to_write_inside_a_package(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    created = leaf("package", "init", ".leaf")
     assert created.exit_code == 0, created.output
     layer = tmp_path / ".leaf"
     before = {
@@ -3709,9 +3571,7 @@ def test_init_refuses_to_write_inside_a_package(tmp_path, monkeypatch):
         if path.is_file()
     }
 
-    result = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(layer / "widgets")]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", layer / "widgets")
 
     assert result.exit_code != 0
     assert "inside package" in result.output
@@ -3745,9 +3605,7 @@ def test_init_refuses_wrong_kind_package_paths(
     else:
         path.write_text("not a directory")
 
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(tmp_path / "page")]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", tmp_path / "page")
 
     assert result.exit_code != 0
     assert str(path) in result.output
@@ -3768,8 +3626,7 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     (layer / "registry.json").symlink_to(registry)
     (layer / "widgets").symlink_to(widgets, target_is_directory=True)
 
-    runner = CliRunner()
-    result = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    result = leaf("package", "init", ".leaf")
 
     assert result.exit_code == 0, result.output
     assert (layer / "overrides.css").is_symlink()
@@ -3777,7 +3634,7 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     assert (layer / "widgets").is_symlink()
     assert theme.read_text() == ":root { --lf-accent: teal; }\n"
     assert json.loads(registry.read_text()) == {}
-    checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+    checked = leaf("package", "check", ".leaf")
     assert checked.exit_code == 0, checked.output
 
 
@@ -3785,8 +3642,7 @@ def test_package_check_advises_on_a_registry_example_that_violates_its_schema(
     tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    created = leaf("package", "init", ".leaf")
     assert created.exit_code == 0, created.output
     add_test_widget(tmp_path / ".leaf", "lf-toned-note")
 
@@ -3814,7 +3670,7 @@ def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypat
     theme.write_text(".bad { color red; }\n")
 
     before = theme.read_bytes()
-    result = CliRunner().invoke(cli_model.cli, ["package", "check", ".leaf"])
+    result = leaf("package", "check", ".leaf")
 
     assert result.exit_code != 0
     assert f"{theme} syntax error" in result.output
@@ -3826,7 +3682,7 @@ def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypat
 def test_package_check_requires_an_existing_package(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    result = CliRunner().invoke(cli_model.cli, ["package", "check", "packages/missing"])
+    result = leaf("package", "check", "packages/missing")
 
     assert result.exit_code != 0
     assert "is not a package directory" in result.output
@@ -3842,16 +3698,15 @@ def test_package_install_refuses_a_source_it_cannot_check_or_name(
     `--package` accepts, are both refused before the store exists.
     """
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     broken = tmp_path / "src" / "broken"
     unnamable = tmp_path / "src" / "Callout Package"
     for source in (broken, unnamable):
-        created = runner.invoke(cli_model.cli, ["package", "init", str(source)])
+        created = leaf("package", "init", source)
         assert created.exit_code == 0, created.output
     (broken / "overrides.css").write_text(".bad { color red; }\n")
 
-    failed = runner.invoke(cli_model.cli, ["package", "install", str(broken)])
-    misnamed = runner.invoke(cli_model.cli, ["package", "install", str(unnamable)])
+    failed = leaf("package", "install", broken)
+    misnamed = leaf("package", "install", unnamable)
 
     assert failed.exit_code != 0
     assert f"{broken / 'overrides.css'} syntax error" in failed.output
@@ -3868,7 +3723,7 @@ def test_package_init_ignores_unselected_packages(tmp_path, monkeypatch):
     (tmp_path / ".leaf").write_text("not a directory")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
     package = tmp_path / "callout"
-    result = CliRunner().invoke(cli_model.cli, ["package", "init", str(package)])
+    result = leaf("package", "init", package)
     assert result.exit_code == 0, result.output
     assert (package / "registry.json").is_file()
     assert (config / "leaf").read_text() == "not a directory"
@@ -3877,13 +3732,12 @@ def test_package_init_ignores_unselected_packages(tmp_path, monkeypatch):
 
 def test_package_init_never_overwrites_existing_contents(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     layer = tmp_path / ".leaf"
     layer.mkdir(parents=True)
     theme = layer / "defaults.css"
     theme.write_text(":root { --lf-accent: rebeccapurple; }\n")
 
-    result = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    result = leaf("package", "init", ".leaf")
     assert result.exit_code == 0, result.output
     assert theme.read_text() == ":root { --lf-accent: rebeccapurple; }\n"
     (layer / "registry.json").write_text('{"$local": {"value": 1}}\n')
@@ -3895,7 +3749,7 @@ def test_package_init_never_overwrites_existing_contents(tmp_path, monkeypatch):
         if path.is_file()
     }
 
-    repeated = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    repeated = leaf("package", "init", ".leaf")
     assert repeated.exit_code == 0, repeated.output
     assert {
         path.relative_to(layer): path.read_bytes()
@@ -3917,7 +3771,7 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
         copy_contract(package, staged)
 
     monkeypatch.setattr(packages_model, "copy_package_contract", changed_during_copy)
-    result = CliRunner().invoke(cli_model.cli, ["package", "install", str(source)])
+    result = leaf("package", "install", source)
     assert result.exit_code != 0
     assert "syntax error" in result.output
     assert layer_model.named_package(source.name) is None
@@ -3929,10 +3783,7 @@ def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypa
     unrelated.mkdir()
     (unrelated / "missing").symlink_to(unrelated / "not-there")
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", ".", "--widget", "lf-risk-note"],
-    )
+    result = leaf("package", "init", ".", "--widget", "lf-risk-note")
 
     assert result.exit_code == 0, result.output
     assert (tmp_path / "widgets" / "lf-risk-note.js").is_file()
@@ -3946,10 +3797,16 @@ def test_package_init_writes_a_starter_for_each_widget_named(tmp_path, monkeypat
     monkeypatch.chdir(tmp_path)
     package = tmp_path / "package"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
-        + ["--widget", "lf-first", "--widget", "lf-second", "--widget", "lf-first"],
+    result = leaf(
+        "package",
+        "init",
+        package,
+        "--widget",
+        "lf-first",
+        "--widget",
+        "lf-second",
+        "--widget",
+        "lf-first",
     )
 
     assert result.exit_code == 0, result.output
@@ -3977,10 +3834,8 @@ def test_package_init_widget_validates_each_tag_without_writing(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     package = tmp_path / "package"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
-        + ["--widget", "lf-risk-note", "--widget", "risk-note"],
+    result = leaf(
+        "package", "init", package, "--widget", "lf-risk-note", "--widget", "risk-note"
     )
 
     assert result.exit_code != 0
@@ -3996,9 +3851,8 @@ def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
     fails without publishing the generated element declaration around them.
     """
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
     package = tmp_path / ".leaf"
-    initialized = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    initialized = leaf("package", "init", ".leaf")
     assert initialized.exit_code == 0, initialized.output
     before_registry = (package / "registry.json").read_bytes()
     real_create = packages_model.create_package_files
@@ -4009,10 +3863,7 @@ def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
         return real_create(root, files)
 
     monkeypatch.setattr(packages_model, "create_package_files", concurrent_create)
-    result = runner.invoke(
-        cli_model.cli,
-        ["package", "init", ".leaf", "--widget", "lf-race-note"],
-    )
+    result = leaf("package", "init", ".leaf", "--widget", "lf-race-note")
 
     assert result.exit_code != 0
     assert "was created while package init was running" in result.output
@@ -4059,7 +3910,7 @@ def test_package_init_validates_the_complete_package(
     else:
         malformed.write_text("not a directory")
 
-    result = CliRunner().invoke(cli_model.cli, ["package", "init", ".leaf"])
+    result = leaf("package", "init", ".leaf")
 
     assert result.exit_code != 0
     assert str(malformed) in result.output
@@ -4071,9 +3922,8 @@ def test_package_refuses_an_initialized_page_as_a_layer(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.chdir(project)
-    runner = CliRunner()
     page = tmp_path / "page"
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     before = {
         path.relative_to(page): path.read_bytes()
@@ -4083,7 +3933,7 @@ def test_package_refuses_an_initialized_page_as_a_layer(tmp_path, monkeypatch):
 
     layer = project / ".leaf"
     layer.symlink_to(page, target_is_directory=True)
-    result = runner.invoke(cli_model.cli, ["package", "init", str(layer)])
+    result = leaf("package", "init", layer)
 
     assert result.exit_code != 0
     assert "owned by initialized page" in result.output
@@ -4109,9 +3959,8 @@ def test_package_refuses_sources_aliased_to_page_owned_state(
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.chdir(project)
-    runner = CliRunner()
     page = tmp_path / "page"
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     target = page / page_name
     if source_name in schema_model.LAYER_DIRS:
@@ -4126,7 +3975,7 @@ def test_package_refuses_sources_aliased_to_page_owned_state(
     layer.mkdir(parents=True)
     (layer / source_name).symlink_to(target, target_is_directory=target.is_dir())
 
-    result = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    result = leaf("package", "init", ".leaf")
 
     assert result.exit_code != 0
     assert "owned by initialized page" in result.output
@@ -4144,17 +3993,14 @@ def test_page_init_selects_a_package_named_twice_once(tmp_path, monkeypatch):
     package = tmp_path / "solo"
     package.mkdir()
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "./solo",
-            "--package",
-            "./solo",
-            str(tmp_path / "page"),
-        ],
+    result = leaf(
+        "page",
+        "init",
+        "--package",
+        "./solo",
+        "--package",
+        "./solo",
+        tmp_path / "page",
     )
 
     assert result.exit_code == 0, result.output
@@ -4168,10 +4014,7 @@ def test_page_init_refuses_an_empty_package_selection_before_writing(
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", "", str(page)],
-    )
+    result = leaf("page", "init", "--package", "", page)
 
     assert result.exit_code == 2
     assert "--package selections cannot be empty" in result.output
@@ -4183,10 +4026,7 @@ def test_page_init_does_not_treat_an_unknown_bare_name_as_a_path(tmp_path, monke
     (tmp_path / "solo").mkdir()
     page = tmp_path / "page"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", "solo", str(page)],
-    )
+    result = leaf("page", "init", "--package", "solo", page)
 
     assert result.exit_code == 1
     assert "unknown package 'solo'" in result.output
@@ -4197,9 +4037,7 @@ def test_page_init_does_not_treat_an_unknown_bare_name_as_a_path(tmp_path, monke
 
 def test_selecting_the_bundled_default_package_is_redundant(tmp_path):
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "default", str(page)]
-    )
+    result = leaf("page", "init", "--package", "default", page)
     assert result.exit_code == 0, result.output
     assert "lf-options" in vocabulary_model.load_registry(page)
 
@@ -4210,10 +4048,7 @@ def test_page_init_refuses_to_publish_an_absolute_package_path(tmp_path, monkeyp
     source.mkdir()
     page = tmp_path / "page"
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", str(source), str(page)],
-    )
+    result = leaf("page", "init", "--package", source, page)
 
     assert result.exit_code == 1
     assert (
@@ -4263,17 +4098,8 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     (theme_package / "instructions" / "reviewer.md").write_text("Check the contrast.\n")
 
     page = tmp_path / "page"
-    initialized = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            "--package",
-            "./solo",
-            "--package",
-            "./night",
-            str(page),
-        ],
+    initialized = leaf(
+        "page", "init", "--package", "./solo", "--package", "./night", page
     )
 
     assert initialized.exit_code == 0, initialized.output
@@ -4295,7 +4121,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert "Report the result." in layer_instructions(page)["worker.md"].decode()
     assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
 
-    reading = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(page)])
+    reading = leaf("page", "vocabulary", page)
     assert reading.exit_code == 0, reading.output
     assert json.loads(reading.output)["$instructions"] == {
         "author": instructions,
@@ -4303,7 +4129,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
         "worker": "# Package `solo`\n\nReport the result.\n",
     }
 
-    revendored = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
+    revendored = leaf("page", "init", page)
     assert revendored.exit_code == 0, revendored.output
     assert vocabulary_model.load_registry(page)["$layer"]["packages"] == [
         "./packages/solo",
@@ -4317,11 +4143,8 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
     selection = "./" + os.path.relpath(package, tmp_path)
     page = tmp_path / "review"
 
-    checked = CliRunner().invoke(cli_model.cli, ["package", "check", str(package)])
-    initialized = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", selection, str(page)],
-    )
+    checked = leaf("package", "check", package)
+    initialized = leaf("page", "init", "--package", selection, page)
 
     assert checked.exit_code == 0, checked.output
     assert initialized.exit_code == 0, initialized.output
@@ -4369,23 +4192,15 @@ def test_review_evidence_packages_export_independently(
         else package
     )
     page = tmp_path / "review"
-    runner = CliRunner()
-    initialized = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", selection, str(page)]
-    )
+    initialized = leaf("page", "init", "--package", selection, page)
     assert initialized.exit_code == 0, initialized.output
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>Review evidence</title></head><body>"
         f'<main><h1 id="title">Review evidence</h1>{markup}</main></body></html>'
     )
-    stamped = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page), "--text", "Review evidence"]
-    )
+    stamped = leaf("page", "stamp", page, "--text", "Review evidence")
     assert stamped.exit_code == 0, stamped.output
-    exported = runner.invoke(
-        cli_model.cli,
-        ["page", "export", str(page), "-o", str(tmp_path / "export.html"), "--runtime"],
-    )
+    exported = leaf("page", "export", page, "-o", tmp_path / "export.html", "--runtime")
     assert exported.exit_code == 0, exported.output
 
 
@@ -4420,19 +4235,12 @@ def test_data_set_refuses_a_value_its_widget_cannot_show(
     cannot show."""
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page"
-    runner = CliRunner()
-    initialized = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", package, str(page)]
-    )
+    initialized = leaf("page", "init", "--package", package, page)
     assert initialized.exit_code == 0, initialized.output
     (page / "index.html").write_text(leaf_page("Values", widget))
 
     def data_set(value):
-        return runner.invoke(
-            cli_model.cli,
-            ["data", "set", str(page), "value"],
-            input=json.dumps(value),
-        )
+        return leaf("data", "set", page, "value", input=json.dumps(value))
 
     accepted = data_set(value())
     refused = data_set(change(value()))
@@ -4452,14 +4260,8 @@ def test_a_bundled_name_wins_over_a_same_named_project_path(tmp_path, monkeypatc
 
     bundled = tmp_path / "bundled"
     local_page = tmp_path / "local"
-    bundled_result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", "diagram", str(bundled)],
-    )
-    local_result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", "--package", "./diagram", str(local_page)],
-    )
+    bundled_result = leaf("page", "init", "--package", "diagram", bundled)
+    local_result = leaf("page", "init", "--package", "./diagram", local_page)
 
     assert bundled_result.exit_code == 0, bundled_result.output
     assert local_result.exit_code == 0, local_result.output
@@ -4493,9 +4295,7 @@ def test_a_package_restates_the_reactions_it_offers(tmp_path, monkeypatch):
     monkeypatch.chdir(project)
 
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./.leaf", page)
 
     assert result.exit_code == 0, result.output
     assert vocabulary_model.load_registry(page)["$reactions"]["emoji"] == ["🙂", "👍"]
@@ -4515,8 +4315,7 @@ def test_package_check_refuses_a_malformed_reaction(tmp_path, monkeypatch, emoji
     map in the list's place must fail at the package boundary instead of
     disappearing."""
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    assert runner.invoke(cli_model.cli, ["package", "init", ".leaf"]).exit_code == 0
+    assert leaf("package", "init", ".leaf").exit_code == 0
     registry_path = tmp_path / ".leaf" / "registry.json"
     registry = json.loads(registry_path.read_text())
     registry["$reactions"] = {"emoji": emoji}
@@ -4720,14 +4519,9 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
     package and a script, and `package run` finds that script by the same lookup
     `--package` resolves through, with no path on this machine in the text."""
     page = tmp_path / "patch-page"
-    initialized = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "diff", str(page)]
-    )
+    initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    producer = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "instructions", str(page), "--contract", "unified-diff"],
-    )
+    producer = leaf("page", "instructions", page, "--contract", "unified-diff")
     assert producer.exit_code == 0, producer.output
     [(package, script)] = re.findall(
         r"\| leaf package run (\S+) (\S+) \| leaf data set ",
@@ -4745,7 +4539,7 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     script's name (options included), stdout, and its exit status."""
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "src" / "tally"
-    created = CliRunner().invoke(cli_model.cli, ["package", "init", str(source)])
+    created = leaf("package", "init", source)
     assert created.exit_code == 0, created.output
     (source / "scripts").mkdir()
     (source / "scripts" / "count.py").write_text(
@@ -4757,7 +4551,7 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
         "json.dump({'args': sys.argv[1:], 'lines': len(lines), 'leaf_bin': os.environ.get('LEAF_BIN')}, sys.stdout)\n"
         "sys.exit(3 if '--fail' in sys.argv else 0)\n"
     )
-    installed = CliRunner().invoke(cli_model.cli, ["package", "install", str(source)])
+    installed = leaf("package", "install", source)
     assert installed.exit_code == 0, installed.output
     shutil.rmtree(source)
 
@@ -4802,7 +4596,7 @@ def test_every_bundled_package_says_when_to_select_it():
     `reading` theme among them, so each selectable bundled package's `author.md`
     opens with that paragraph. `default` is always composed (`always: true`) and
     lists its entries and contracts."""
-    listed = CliRunner().invoke(cli_model.cli, ["package", "list"])
+    listed = leaf("package", "list")
 
     assert listed.exit_code == 0, listed.output
     packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
@@ -4825,9 +4619,7 @@ def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path
     under `$instructions` (by audience) alongside widget declarations, without
     adding `$instructions` to the underlying served registry or duplicating them
     in `leaf page instructions`."""
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "vocabulary", str(instruction_page)]
-    )
+    result = leaf("page", "vocabulary", instruction_page)
     assert result.exit_code == 0, result.output
     vocab = json.loads(result.output)
     assert set(vocab["$instructions"]) == {"author", "coordinator"}
@@ -4840,13 +4632,8 @@ def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path
     )
 
     bare = tmp_path / "bare"
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["page", "init", "--no-packages", str(bare)])
-        .exit_code
-        == 0
-    )
-    bare_vocab = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(bare)])
+    assert leaf("page", "init", "--no-packages", bare).exit_code == 0
+    bare_vocab = leaf("page", "vocabulary", bare)
     assert bare_vocab.exit_code == 0, bare_vocab.output
     assert json.loads(bare_vocab.output)["$instructions"] == {}
 
@@ -4858,14 +4645,14 @@ def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
     project the caller's directory reaches, so check and install refuse one."""
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "src" / "tally"
-    created = CliRunner().invoke(cli_model.cli, ["package", "init", str(source)])
+    created = leaf("package", "init", source)
     assert created.exit_code == 0, created.output
     (source / "scripts").mkdir()
     script = source / "scripts" / "count.py"
     script.write_text("print('counted')\n")
 
-    checked = CliRunner().invoke(cli_model.cli, ["package", "check", str(source)])
-    installed = CliRunner().invoke(cli_model.cli, ["package", "install", str(source)])
+    checked = leaf("package", "check", source)
+    installed = leaf("package", "install", source)
 
     assert checked.exit_code == 1
     [refused] = json.loads(checked.stdout)["findings"]
@@ -4919,7 +4706,7 @@ def test_the_suite_pins_every_bundled_script_dependency():
     # Bundled packages never pass through `package install`, so hold their scripts
     # to the same check here.
     for package in {script.parent.parent for script in scripts}:
-        checked = CliRunner().invoke(cli_model.cli, ["package", "check", str(package)])
+        checked = leaf("package", "check", package)
         assert checked.exit_code == 0, checked.output
     assert [
         requirement
@@ -5007,9 +4794,7 @@ def instruction_page(tmp_path: Path, monkeypatch):
     (directory / "author.md").write_text("Shared composition instructions.\n")
     (directory / "coordinator.md").write_text("Assign the selected work.\n")
     page = tmp_path / "page"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./instructed", str(page)]
-    )
+    result = leaf("page", "init", "--package", "./instructed", page)
     assert result.exit_code == 0, result.output
     assert not (page / "index.html").exists()
     return page
@@ -5065,18 +4850,14 @@ def test_a_declared_attribute_lists_its_words_in_the_composed_schema(page_dir):
 
 
 def test_cli_selection_returns_the_composed_audience_map(instruction_page):
-    runner = CliRunner()
-    reading = runner.invoke(
-        cli_model.cli,
-        [
-            "page",
-            "instructions",
-            str(instruction_page),
-            "--use",
-            "lf-instruction-owner",
-            "--contract",
-            "instruction-records",
-        ],
+    reading = leaf(
+        "page",
+        "instructions",
+        instruction_page,
+        "--use",
+        "lf-instruction-owner",
+        "--contract",
+        "instruction-records",
     )
     assert reading.exit_code == 0, reading.output
     assert json.loads(reading.output) == page_instructions(
@@ -5084,15 +4865,8 @@ def test_cli_selection_returns_the_composed_audience_map(instruction_page):
         entries=("lf-instruction-owner",),
         contracts=("instruction-records",),
     )
-    producer = runner.invoke(
-        cli_model.cli,
-        [
-            "page",
-            "instructions",
-            str(instruction_page),
-            "--contract",
-            "instruction-records",
-        ],
+    producer = leaf(
+        "page", "instructions", instruction_page, "--contract", "instruction-records"
     )
     assert producer.exit_code == 0, producer.output
     assert json.loads(producer.output)["producer"] == (
@@ -5105,10 +4879,7 @@ def test_cli_selection_returns_the_composed_audience_map(instruction_page):
         ("--use", "layout-column", "page-layout.md describes them"),
         ("--contract", "absent", "unknown instructions data contract"),
     ):
-        result = runner.invoke(
-            cli_model.cli,
-            ["page", "instructions", str(instruction_page), option, value],
-        )
+        result = leaf("page", "instructions", instruction_page, option, value)
         assert result.exit_code != 0
         assert message in result.output
 

@@ -131,11 +131,18 @@ const isFirstNonBlankChild = (
   return false;
 };
 
+// The containers a heading that opens them titles: those `titledElement`
+// (`addressable-names.ts`) takes on the drawn page, a named group such as a question's
+// among them.
+const takesTitle = (node               )          =>
+  node.tag === "section" ||
+  node.tag === "article" ||
+  node.marks?.["data-lf-reading-role"] === "group";
+
 // A section's destination over `Source`: the hgroup that owns its heading, so every
 // title in the group shares one address, else the heading; then the outermost
-// authored-id element above it up to the `section`/`article` its leading title opens
-// (`addressable-names.ts`, `titledElement`), strictly inside `scope`. Never invents or
-// mutates an `id`.
+// authored-id element above it, through each container (`takesTitle`) that opens with
+// it, strictly inside `scope`. Never invents or mutates an `id`.
 function sourceDestinationFor(
   scope               ,
   path                          ,
@@ -156,7 +163,7 @@ function sourceDestinationFor(
     const container = path[titledIndex - 1] ;
     if (
       container === scope ||
-      (container.tag !== "section" && container.tag !== "article") ||
+      !takesTitle(container) ||
       !isFirstNonBlankChild(container, path[titledIndex] )
     )
       break;

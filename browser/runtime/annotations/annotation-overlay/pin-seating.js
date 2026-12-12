@@ -133,9 +133,6 @@ function partsOf(target         ) {
 // in the gap between board columns reads as the next column's card (`seatsBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
-// Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
-// frame wears the child's focus ring (surfaces.css); they are regions, not presses.
-const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role], [data-lf-views]";
 
 // Whether a box draws something of its own: a fill, a border, a shadow or a native
 // widget's look, or a `::before` or `::after` that draws one.
@@ -388,19 +385,17 @@ function coverIn(
         if (shown) cover.push(shown);
         if (shown && control) {
           controls.push(shown);
-          // A direct press whose face is an ancestor box (`--lf-focus-box`, such as an
-          // `lf-option` tile around its checkbox mark) keeps pins off that whole face,
-          // not just its inner tab stop. Narrowing to `DIRECT_PRESSES`
-          // (control-selectors.js) leaves disclosures (`summary` -> `<details>`) and
-          // focusable regions out, and skipping `REGION_FRAME` keeps pane/ring-frame
-          // containers out even when their direct body child is a press. Reading
-          // `getClientRects()` keeps inline faces such as wrapped `lf-gloss` tight to
-          // their lines.
+          // A direct press whose focus a box around it shows (`--lf-focus-box`,
+          // base.css), as an `lf-option` tile shows its checkbox mark's, keeps pins off
+          // that whole box, its face: the ring tells the user that box is the control.
+          // A ring frame (surfaces.css) is the face of any press it rings. Narrowing to
+          // `DIRECT_PRESSES` (control-selectors.js) leaves disclosures (`summary` ->
+          // `<details>`) and focusable regions out. Reading `getClientRects()` keeps
+          // inline faces such as wrapped `lf-gloss` tight to their lines.
           const face = node.matches(DIRECT_PRESSES) ? focusBox(node) : null;
           if (
             face &&
             face !== target &&
-            !face.matches(REGION_FRAME) &&
             !renderedUnder(target, face) &&
             face.checkVisibility()
           ) {

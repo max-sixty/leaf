@@ -8,7 +8,6 @@ import sys
 from typing import TypedDict
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     PAGE,
@@ -22,6 +21,7 @@ from interact_support import (
     delivered_ref,
     delivery_through,
     last_deliverable_seq,
+    leaf,
     owed_answers,
     page_state,
     publish,
@@ -42,7 +42,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.refusals import Refused
-from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
@@ -81,30 +80,17 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
         },
     )
 
-    stale = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "Used A.",
-        ],
-    )
+    stale = leaf("thread", "reply", "--done", reference, "--text", "Used A.")
     assert stale.exit_code != 0
     assert refused_on(stale.stdout).code == "superseded-reply"
 
-    current = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, second["id"]),
-            "--text",
-            "Used B.",
-        ],
+    current = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, second["id"]),
+        "--text",
+        "Used B.",
     )
     assert current.exit_code == 0, current.output
     assert events_model.read_events(page_dir)[-1]["responds"] == second["id"]
@@ -127,18 +113,8 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Which store?"}
     )
     reference = response_reference(page_dir, asked)
-    rejected = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            reference,
-            "--done",
-            "--text",
-            "SQLite",
-            "--title",
-            "Store",
-        ],
+    rejected = leaf(
+        "thread", "reply", reference, "--done", "--text", "SQLite", "--title", "Store"
     )
     assert rejected.exit_code == 2
     assert "No such option '--title'" in rejected.output
@@ -320,7 +296,7 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     reply = ["thread", "reply", str(claimed), asked["id"], "--text", "B"]
 
     def owed_note() -> str:
-        posted = CliRunner().invoke(cli_model.cli, reply)
+        posted = leaf(*reply)
         assert posted.exit_code == 0, posted.output
         [owed] = json.loads(posted.stdout)["findings"]
         assert (owed["code"], owed["severity"]) == ("owed-response", "advice")
@@ -365,16 +341,13 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
             page_dir,
             {"kind": "comment", "id": comment, "author": "user", "text": "Tidy it"},
         )
-        posted = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                response_reference(page_dir, asked),
-                "--done",
-                "--text",
-                "Tidied.",
-            ],
+        posted = leaf(
+            "thread",
+            "reply",
+            response_reference(page_dir, asked),
+            "--done",
+            "--text",
+            "Tidied.",
         )
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout).get("findings", [])
@@ -385,7 +358,7 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
         encoding="utf-8",
     )
     revisioning_model.activate_source(page_dir)
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
+    checked = leaf("page", "check", page_dir)
     report = json.loads(checked.stdout)
     assert {finding["code"] for finding in report["findings"]} == {"unpointable"}
     if earlier:
@@ -432,16 +405,14 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
         answer = ["thread", "reply", "--done", reference, "--text", str(page)]
-        posted = CliRunner().invoke(cli_model.cli, answer)
+        posted = leaf(*answer)
         assert posted.exit_code == 0, posted.output
-        retry = CliRunner().invoke(cli_model.cli, answer)
+        retry = leaf(*answer)
         assert retry.exit_code == 0, retry.output
         assert json.loads(posted.output) == json.loads(retry.output)
         # Reworded, it is another reply at the thread's newest input, which goes in
         # and answers nothing new.
-        reworded = CliRunner().invoke(
-            cli_model.cli, ["thread", "reply", "--done", reference, "--text", "Again"]
-        )
+        reworded = leaf("thread", "reply", "--done", reference, "--text", "Again")
         assert reworded.exit_code == 0, reworded.output
         replies = [
             event
@@ -464,10 +435,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     reference = response_reference(page_dir, asked)
 
     def reply(*flags):
-        posted = CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", reference, *flags],
-        )
+        posted = leaf("thread", "reply", reference, *flags)
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout)
 
@@ -504,16 +472,8 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         {"kind": "comment", "author": "user", "revision": 1, "text": "Which option?"},
     )
     reference = response_reference(page_dir, asked)
-    progress = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            reference,
-            "--ephemeral",
-            "--text",
-            "Checking the options.",
-        ],
+    progress = leaf(
+        "thread", "reply", reference, "--ephemeral", "--text", "Checking the options."
     )
     assert progress.exit_code == 0, progress.output
     assert (
@@ -522,34 +482,28 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         ]["kind"]
         == "reply"
     )
-    invalid = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            'Choose\n\n<lf-unknown id="bad"></lf-unknown>',
-        ],
+    invalid = leaf(
+        "thread",
+        "reply",
+        "--done",
+        reference,
+        "--text",
+        'Choose\n\n<lf-unknown id="bad"></lf-unknown>',
     )
     assert invalid.exit_code != 0
     assert not any(
         event["kind"] == "thread_title" for event in events_model.read_events(page_dir)
     )
     markup = '<lf-options id="response-options"><lf-option id="response-yes" label="Yes"><strong>Yes</strong></lf-option></lf-options>'
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            f"Choose here.\n\n{markup}",
-            "--section",
-            "plan",
-        ],
+    posted = leaf(
+        "thread",
+        "reply",
+        "--done",
+        reference,
+        "--text",
+        f"Choose here.\n\n{markup}",
+        "--section",
+        "plan",
     )
     assert posted.exit_code == 0, posted.output
     records = [json.loads(line) for line in posted.output.splitlines()]
@@ -576,16 +530,13 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     selected_ref = response_reference(page_dir, selected)
     destination = delivery_model.response_address(selected_ref)
     assert destination["parent"] == asked["id"]
-    questioned = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            selected_ref,
-            "--text",
-            f"Which store owns it?\n\n{QUESTION}",
-            "--detach",
-        ],
+    questioned = leaf(
+        "thread",
+        "reply",
+        selected_ref,
+        "--text",
+        f"Which store owns it?\n\n{QUESTION}",
+        "--detach",
     )
     assert questioned.exit_code == 0, questioned.output
     record = json.loads(questioned.output)
@@ -598,7 +549,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
 def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatch):
     def cli_refuses(reference, text, reason):
         args = ["thread", "reply", "--done", reference, "--text", text]
-        refused = CliRunner().invoke(cli_model.cli, args)
+        refused = leaf(*args)
         assert refused.exit_code == 1
         assert reason in json.loads(refused.stdout)["error"]
         assert isinstance(refused.exception, SystemExit)
@@ -618,9 +569,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         {"kind": "reply", "author": "user", "parent": original["id"], "text": "Use B."},
     )
     before = events_model.read_events(page_dir)
-    refused = CliRunner().invoke(
-        cli_model.cli, ["thread", "reply", "--done", stale, "--text", "Used A."]
-    )
+    refused = leaf("thread", "reply", "--done", stale, "--text", "Used A.")
     assert refused.exit_code != 0
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
@@ -666,10 +615,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
 
         with monkeypatch.context() as patched:
             patched.setattr(thread_model, "post_response", fail)
-            result = CliRunner().invoke(
-                cli_model.cli,
-                ["thread", "reply", "--done", reference, "--text", "Control"],
-            )
+            result = leaf("thread", "reply", "--done", reference, "--text", "Control")
         assert result.exception is failure
         assert result.exit_code == (7 if isinstance(failure, SystemExit) else 1)
         assert result.output == ""
@@ -717,16 +663,13 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
     sessions_model.end_session("coordinator")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     monkeypatch.setenv("LEAF_AGENT", "Indexer")
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "The queue survives reconnect.",
-        ],
+    result = leaf(
+        "thread",
+        "reply",
+        "--done",
+        reference,
+        "--text",
+        "The queue survives reconnect.",
     )
     assert result.exit_code == 0, result.output
     reply = json.loads(result.output)
@@ -756,10 +699,7 @@ def test_superseded_response_stays_refused_after_successor_ends(claimed):
         )
     sessions_model.end_session("successor")
     before = events_model.read_events(claimed)
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", "--done", reference, "--text", "Old worker"],
-    )
+    result = leaf("thread", "reply", "--done", reference, "--text", "Old worker")
     assert result.exit_code == 1
     assert "claim no longer matches its delivery" in result.stdout
     assert events_model.read_events(claimed) == before
@@ -811,16 +751,8 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer."}
     )
     reference = response_reference(page_dir, asked)
-    progress = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            reference,
-            "--ephemeral",
-            "--text",
-            "Looking into it.",
-        ],
+    progress = leaf(
+        "thread", "reply", reference, "--ephemeral", "--text", "Looking into it."
     )
     assert progress.exit_code == 0, progress.output
     saved = source.read_text()
@@ -841,16 +773,12 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     # A turn that recovers answers at the same reference, the thread's newest input,
     # and the failure no longer waits on the user.
     source.write_text(saved)
-    answered = CliRunner().invoke(
-        cli_model.cli, ["thread", "reply", reference, "--done", "--text", "Here it is."]
-    )
+    answered = leaf("thread", "reply", reference, "--done", "--text", "Here it is.")
     assert answered.exit_code == 0, answered.output
     assert events_model.read_events(page_dir)[-1]["responds"] == asked["id"]
     assert state_json(page_dir)["queues"]["on_user"] == []
     # That answer is the input's, so a second reply there answers nothing new.
-    again = CliRunner().invoke(
-        cli_model.cli, ["thread", "reply", reference, "--done", "--text", "Also this."]
-    )
+    again = leaf("thread", "reply", reference, "--done", "--text", "Also this.")
     assert again.exit_code == 0, again.output
     assert "responds" not in events_model.read_events(page_dir)[-1]
 
@@ -1111,7 +1039,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
         "--text",
         "Fixed.",
     ]
-    posted = CliRunner().invoke(cli_model.cli, done_cmd)
+    posted = leaf(*done_cmd)
     assert posted.exit_code == 0, posted.output
     reply_record = json.loads(posted.output)
     assert "findings" not in reply_record
@@ -1122,7 +1050,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
         t for t in state_json(page_dir, "--all")["threads"] if t["id"] == first["id"]
     ]
     assert thread["resolved"] == "agent"
-    retry = CliRunner().invoke(cli_model.cli, done_cmd)
+    retry = leaf(*done_cmd)
     assert retry.exit_code == 0, retry.output
     assert events_model.read_events(page_dir) == after_done
 
@@ -1132,10 +1060,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
         {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
     )
     second_ref = response_reference(page_dir, second)
-    quiet = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", second_ref, "--no-reply", "--resolve"],
-    )
+    quiet = leaf("thread", "reply", second_ref, "--no-reply", "--resolve")
     assert quiet.exit_code == 0, quiet.output
     after_quiet = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_quiet[-2:]] == ["reply", "resolve"]
@@ -1153,17 +1078,14 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
             "text": "Watching.",
         },
     )
-    proactive = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            third["id"],
-            "--resolve",
-            "--text",
-            "All clear.",
-        ],
+    proactive = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        third["id"],
+        "--resolve",
+        "--text",
+        "All clear.",
     )
     assert proactive.exit_code == 0, proactive.output
     after_proactive = events_model.read_events(page_dir)
@@ -1184,6 +1106,6 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
         [fourth_ref, "--resolve", "--text", "Missing declaration."],
         [fourth_ref, "--done", "--resolve", "--text", f"Pick:\n\n{QUESTION}"],
     ):
-        refused = CliRunner().invoke(cli_model.cli, ["thread", "reply", *bad_args])
+        refused = leaf("thread", "reply", *bad_args)
         assert refused.exit_code != 0, bad_args
     assert events_model.read_events(page_dir) == before_refusals

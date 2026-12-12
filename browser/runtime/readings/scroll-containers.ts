@@ -20,6 +20,7 @@
 import { inputs } from "../base/inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
+import { userScrollsDown } from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import {
@@ -39,6 +40,7 @@ import {
   fixedInWindow,
   inFront,
   placeBox,
+  placedBy,
   placeHolder,
   seenRect,
   shownBox,
@@ -123,13 +125,18 @@ function* carrying(node: Element | null, own = false): Generator<Carrying> {
 
 // The boxes a scroll passes to once each inner one is spent, as native input chains it
 // at a box whose overscroll-behavior lets it go: the node itself when it scrolls, then
-// each enclosing scroller out to the page. A fixed box ends the enclosing walk, but its
-// scroll still chains to the page, the box its containing block, the viewport, scrolls,
-// wherever its anchor stands.
+// each box around it that does, the page's own boxes included, out to the page. CSS
+// answers here as it does for the browser: a box out of flow passes its scroll to what
+// places it (dom/geometry.js, `placedBy`), so a fixed one passes it to the page, wherever
+// its anchor stands.
 export function* scrollChainOf(node: Element | null): Generator<Element> {
-  let last = null;
-  for (last of scrollersFrom(node, true)) yield last;
-  if (last !== pageScroller) yield pageScroller;
+  for (let at = node; at && at !== pageScroller;) {
+    const style = getComputedStyle(at);
+    if (userScrollsDown(at, style)) yield at;
+    const placer = placedBy(at, style);
+    at = placer === undefined ? renderedParent(at) : placer;
+  }
+  yield pageScroller;
 }
 
 // The box an input at `element` scrolls: along the chain native scrolling follows from
@@ -140,24 +147,21 @@ export function* scrollChainOf(node: Element | null): Generator<Element> {
 // follow, and every other input, aims at the innermost box.
 export const inputScroller = (element: Element | null | undefined, event: Event) => {
   if (!element) return pageScroller;
-  const chain = [];
+  const wheel = event instanceof WheelEvent ? event.deltaY : 0;
+  let innermost: Element | null = null;
   for (const box of scrollChainOf(element)) {
-    chain.push(box);
+    innermost ??= box;
+    if (!wheel) break;
+    const room =
+      wheel > 0
+        ? box.scrollTop < scrollLimit(box) - SCROLL_SLACK
+        : box.scrollTop > SCROLL_SLACK;
+    if (room || carriedToward(box, wheel > 0)) return box;
     // The browser's own chaining rule: a box that contains its overscroll passes
     // nothing on.
     if (getComputedStyle(box).overscrollBehaviorY !== "auto") break;
   }
-  const innermost = chain[0] ?? pageScroller;
-  if (!(event instanceof WheelEvent) || !event.deltaY) return innermost;
-  const down = event.deltaY > 0;
-  return (
-    chain.find(
-      (box) =>
-        (down
-          ? box.scrollTop < scrollLimit(box) - SCROLL_SLACK
-          : box.scrollTop > SCROLL_SLACK) || carriedToward(box, down),
-    ) ?? innermost
-  );
+  return innermost ?? pageScroller;
 };
 // An input the browser scrolls for starts the scroll of the box it moves (dom/scrolling.js,
 // `scrollsFor`, `aimScroll`), a frame or more before that box's first scroll event. The

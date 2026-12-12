@@ -1,0 +1,128 @@
+/* What the dialogs the document's root draws for an opening share: the command reference
+   (panel/page-keys/command-reference.ts), the Page Map (panel/page-map-dialog.ts) and the
+   image viewer (records/media.ts).
+
+   A dialog closes by its view: an update marks it closing, and the draw that update
+   causes shows it no longer modal. A Command the update issues hands the user on once
+   that draw has committed (`handOn`), so a landing finds the page no longer inert.
+
+   Each belongs to the place it opened on, and its opening records the history entry and
+   address the user stood on (`placeHere`). A navigation that commits a move to another
+   entry or address, as the browser's Back or a page's push of a fragment, ends the
+   opening in its own task, and so does one made before the dialog's `keepPlace` Mount
+   starts, as its search takes focus. The dialog closes, the platform returning the user
+   to where they stood as it opened, and the opening ends, so nothing it offered runs on
+   the place they left, and the navigation places them. The words in the dialog's
+   search and their selection, read from the field as it closes, go to the ended
+   opening, since the user didn't put them away, and the next opening starts with them.
+   A write to the entry's state alone (`updateCurrentEntry`), or a navigation the page
+   cancels, leaves the opening standing. */
+import {
+  type Atom,
+  AtomRegistry,
+  Component,
+  Effect,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { closeNativeLayer } from "../dom/layer-stack.js";
+import { blurFocused, readCaret } from "../dom/focus-targets.js";
+import { closeLayer } from "../dom/focus-layers.js";
+import { currentLocationIn } from "../dom/focus.js";
+import { repaint } from "../dom/repaint.js";
+import type { AtomRead } from "../base/state-atom.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import type { Caret } from "../base/held-place.js";
+
+/** The history entry and address the user stands on. */
+export const EntryPlaceSchema = Schema.Struct({
+  key: Schema.NullOr(Schema.String),
+  url: Schema.NullOr(Schema.String),
+});
+type EntryPlace = typeof EntryPlaceSchema.Type;
+
+export const placeHere = (): EntryPlace => {
+  const entry = window.navigation.currentEntry;
+  return { key: entry?.key ?? null, url: entry?.url ?? null };
+};
+
+const standsOn = (place: EntryPlace) => {
+  const here = placeHere();
+  return here.key === place.key && here.url === place.url;
+};
+
+/** Hand the user on from `dialog`, which the update that issued this drew closed, read
+ *  through `get`: once that draw has committed, let go of a field in it that still
+ *  holds focus, since the browser's focus fixup comes later and the repaint would read
+ *  the user as still typing there, and `land` them once the repaint has run
+ *  (dom/focus-layers.js, `closeLayer`). */
+export const handOn = (
+  get: AtomRead,
+  dialog: Renderer.Ref<HTMLDialogElement>,
+  land: (() => unknown) | null,
+) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const shown = Option.getOrNull(yield* refs.lookup(dialog));
+    closeLayer(() => {
+      if (currentLocationIn(get, shown)) blurFocused();
+      repaint();
+    }, land);
+  });
+
+/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
+export const CaretSchema = strictRef<Caret>((value): value is Caret =>
+  Array.isArray(value),
+);
+
+/** The words a dialog's search held as a move ended its opening, with their selection. */
+type HeldWords = { readonly query: string; readonly caret: Caret | null };
+
+/** A Mount, named `name`, that ends the opening keyed `key` of `opening` once a
+ *  committed move takes the user off the place it opened on (`place`): it closes the
+ *  `dialog` its view draws and sets the opening to what `end` makes of it and the words
+ *  in its `search`, where it has one. Stand it on any node the dialog's view draws. */
+export const keepPlace = <O extends { readonly key: number }>(
+  name: string,
+  opening: Atom.Writable<O | null>,
+  {
+    dialog,
+    search,
+    place,
+    end,
+  }: {
+    dialog: Renderer.Ref<HTMLDialogElement>;
+    search?: Renderer.Ref<HTMLInputElement>;
+    place: (current: O) => EntryPlace | null | undefined;
+    end: (current: O, words: HeldWords) => O | null;
+  },
+) =>
+  Mount.make(
+    name,
+    { args: { key: Schema.Number } },
+    (_node: HTMLElement, { key }: { key: number }) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const refs = yield* Renderer.Refs;
+        const shown = Option.getOrNull(yield* refs.lookup(dialog));
+        const field = search ? Option.getOrNull(yield* refs.lookup(search)) : null;
+        const current = registry.get(opening);
+        const at = current?.key === key ? place(current) : null;
+        const { navigation } = window;
+        const left = () => {
+          if (!at || standsOn(at)) return;
+          navigation.removeEventListener("currententrychange", left);
+          const words = { query: field?.value ?? "", caret: readCaret(field) };
+          if (shown) closeNativeLayer(shown);
+          registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
+        };
+        navigation.addEventListener("currententrychange", left);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => navigation.removeEventListener("currententrychange", left)),
+        );
+        left();
+        return Component.noop;
+      }),
+  );

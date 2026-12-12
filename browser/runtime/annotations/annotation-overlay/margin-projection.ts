@@ -2137,8 +2137,6 @@ export function createMarginProjection({
     move(chromeRoot, nav, chromeForeground);
   }
   return {
-    pageMapActive: () =>
-      roving.availableRows().some((row) => row === focused(readAtom)),
     releaseForMap: (entry: Entry) => {
       if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
       closePreview();

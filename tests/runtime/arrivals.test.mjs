@@ -226,8 +226,8 @@ test("an owner two open roots deep that no stage holds leaves with either host",
   }
 });
 
-// A modal seated in a web component's popover moves there in one batch (layer-stack.js,
-// `seatModal`), and keeps its connection.
+// An owner a script moves into a web component's closed root in one batch keeps its
+// connection.
 test("an owner moved into a closed root no stage holds stays, and leaves with its host", async () => {
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "closed" });

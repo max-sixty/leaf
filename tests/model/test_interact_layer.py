@@ -1792,10 +1792,10 @@ def test_a_press_wears_its_role_s_face_alone():
     such as a tone (`data-lf-tone`) or news (`data-lf-news`); `js_facts.mjs dressings`
     reads the classes builders write beside a role, which place a press and never
     restyle it. The reading sees the classes a builder's call spells. A class a wrapper
-    hands on from its own caller, as `closeControl` does, an imported constant, and a
-    class a module's own `classList` call adds are out of its reach, as an inline style
-    is; so is a press a selector names by a tag other than `button` or a custom
-    element, such as the margin's `span.lf-margin-marker`.
+    hands on from its own caller, an imported constant, and a class a module's own
+    `classList` call adds are out of its reach, as an inline style is; so is a press a
+    selector names by a tag other than `button` or a custom element, such as the
+    margin's `span.lf-margin-marker`.
 
     Without this check a sheet can restyle a press it placed, as by drawing Send and
     Dictate a disc of their own or inking a row or a word its own way. A runtime

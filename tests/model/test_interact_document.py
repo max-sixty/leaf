@@ -1882,32 +1882,6 @@ def test_check_advises_on_markdown_the_page_shows_as_typed(page_dir):
     assert [e["tag"] for e in finding.values["elements"]] == ["h3", "p", "strong"]
 
 
-def test_check_advises_on_a_label_whose_gloss_takes_its_fields_name(page_dir):
-    """A label with no `for` names the first control inside it, and a gloss with an
-    explanation draws a button, so a gloss written before its field gives the field's
-    name to that button. The check names each such label and refuses nothing. A gloss
-    after its field, a label with `for` and a gloss with no explanation pass."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            "<h2>Plan</h2>\n"
-            '<p><label id="accent"><strong><lf-gloss>Accent<span popover>Tints each'
-            ' card.</span></lf-gloss></strong> <input type="color"></label></p>\n'
-            '<p><label id="compact"><input type="checkbox"> <lf-gloss>Compact<span'
-            " popover>Less room.</span></lf-gloss></label></p>\n"
-            '<p><label id="theme" for="theme-field"><lf-gloss>Theme<span popover>'
-            "Colours.</span></lf-gloss></label>"
-            ' <select id="theme-field"><option>Light</option></select></p>\n'
-            '<p><label id="plain"><lf-gloss>Plain</lf-gloss> <input></label></p>',
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [finding] = found(findings, "gloss-before-field")
-    assert finding.severity == "advice"
-    assert finding.at == "<label id=accent>"
-
-
 def test_every_declared_attribute_and_enum_stands_in_an_example():
     """The corpus floor one level down from tags (examples/AGENTS.md): where an
     attribute or an enum value changes what a user sees, a page shows it. The

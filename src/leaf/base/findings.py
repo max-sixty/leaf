@@ -1662,11 +1662,6 @@ _TEXT = {
         f" {_blocks(v)}; write each as <code>, <strong> or <a href>, or, where the"
         " syntax is itself the text, put it in <code>, <samp> or <pre>"
     ),
-    "gloss-before-field": lambda at, v: (
-        f"{_line(at, v)} names its lf-gloss's button rather than its field, since a"
-        " label without a for attribute names the first control inside it; put the"
-        " field before the gloss, or set the label's for to the field's id"
-    ),
     "measurement-lag": lambda at, v: (
         f"measurement behind its source: {_line(at, v)} pins source {v['source']!r}"
         f" run {v['run']}, but that source now holds run {v['current_run']}"

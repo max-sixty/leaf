@@ -11,7 +11,10 @@
  * the explanation in the tooltip of the proxy button that stands for the phrase
  * (`.lf-gloss-mark`, `forParent`), which gives Tab, Enter and Space their native route. A
  * press pins the explanation's own card open, and a second press puts it away. The
- * phrase is the visible affordance, and the proxy's description is the card.
+ * phrase is the visible affordance, and the proxy's description is the card. A press on
+ * the phrase or the card is the gloss's alone, inside a `<label>` too, so it ticks no
+ * field. In a label with no `for`, a gloss stands after its field, since the label names
+ * the first control inside it; one written before reports so as the page's error.
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
  * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
@@ -39,6 +42,7 @@ import {
 import { aimedAt } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -104,6 +108,16 @@ const Card = Mount.makeStream(
       Effect.gen(function* () {
         const host = mark.closest             ("lf-gloss") ;
         let controller                         = null;
+        // A gloss before its field in a label with no `for` (the header).
+        if (mark.closest("label")?.control === mark)
+          reportFailure(
+            host,
+            new TypeError(
+              "it stands before its field in a <label> without a for attribute, so the" +
+                " label names the gloss's button rather than the field; put the field" +
+                " first, or set the label's for to the field's id",
+            ),
+          );
         const release = () => {
           controller?.abort();
           controller = null;

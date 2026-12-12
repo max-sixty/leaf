@@ -774,7 +774,8 @@ export function createThreadPreview({
   };
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
-  // inert to fade out, so a reading of its tab stops asks them again.
+  // inert to fade out, so a reading of its tab stops or of the thread it draws asks
+  // them again.
   const cardDrawn = invalidation();
   const cardStops = (get: AtomRead, root: Element) => {
     get(cardDrawn);
@@ -1845,10 +1846,11 @@ export function createThreadPreview({
     selection,
     opener: openerControl,
     // The card's visible thread while open and in view, which commands read through `get`
-    // (`threadAt`).
+    // (`threadAt`), as the card draws it.
     accompanied: (get: AtomRead) => {
       const shown = get(shownCardAtom);
       if (!shown || !previewList || get(cardAway.atom)) return null;
+      get(cardDrawn);
       return (
         [...drawnThreadsWithId(previewList, shown.threadId)].find(
           (thread) => thread.getBoundingClientRect().height > 0,

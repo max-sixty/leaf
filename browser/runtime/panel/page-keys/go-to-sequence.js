@@ -1168,7 +1168,9 @@ export function createGoToSequence({
         does === "pending" && binding !== null && keys.includes(binding),
     );
     if (row.misses && waiting) return;
-    sayRan(row, binding);
+    // A destination is its owner's to say it ran, as the press passes on to it.
+    if (!destinationRows(readAtom).some(({ command }) => command === row.command))
+      sayRan(row, binding);
     pressArmed(row, binding);
   });
   // What a listener hears of the sequence's keys: each key that runs one of its rows now,

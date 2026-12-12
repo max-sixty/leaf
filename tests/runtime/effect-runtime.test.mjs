@@ -1,10 +1,11 @@
-/* Document-scoped Effect runtime: active fiber cancellation, central defect reporting,
-   and shared `AtomRegistry` wiring into `mountChrome` (`UiAtom.share`). */
+/* Document-scoped Effect runtime: fault reporting through the window, and the shared
+   `AtomRegistry` wired into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Context,
@@ -20,15 +21,10 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  createDocumentRuntime,
-  documentRuntime,
-  documentRuntimeFor,
-} from "/runtime/base/effect-runtime.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   completeReadingReturn,
   readingReturn,
-  watchReadingContinuity,
 } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -64,195 +60,18 @@ import {
   presentDocument,
 } from "/runtime/state/semantic-state.js";
 
-test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
-  const defects = [];
-  const runtime = createDocumentRuntime();
-  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
-
-  const order = [];
-  let aborted = false;
-  const stop = runtime.fork(
-    Effect.gen(function* () {
-      order.push("started");
-      yield* Effect.tryPromise(
-        (signal) =>
-          new Promise((_, reject) => {
-            signal.addEventListener("abort", () => {
-              aborted = true;
-              reject(signal.reason);
-            });
-          }),
-      );
-    }),
-    "watcher",
-  );
-  order.push("after-fork");
-
-  assert.deepEqual(order, ["started", "after-fork"]);
-  assert.equal(aborted, false);
-
-  // Interrupting via the returned cancel handle aborts synchronously and reports no defect.
-  stop();
-  assert.equal(aborted, true);
-  assert.deepEqual(defects, []);
-
-  // A fiber that dies with a defect routes to the central reporter with its label.
-  const boom = new Error("unexpected boom");
-  runtime.fork(Effect.die(boom), "broken loop");
-  assert.equal(defects.length, 1);
-  assert.equal(defects[0].error, boom);
-  assert.equal(defects[0].label, "broken loop");
-
-  // close() synchronously cancels every remaining active fiber without reporting defects.
-  let closedCount = 0;
-  for (let i = 0; i < 2; i++) {
-    runtime.fork(
-      Effect.tryPromise(
-        (signal) =>
-          new Promise((_, reject) => {
-            signal.addEventListener("abort", () => {
-              closedCount += 1;
-              reject(signal.reason);
-            });
-          }),
-      ),
-      `worker-${i}`,
-    );
-  }
-  runtime.close();
-  assert.equal(closedCount, 2);
-  assert.equal(defects.length, 1);
-
-  // close() resets AtomRegistry resources and aborts fibers that call close() synchronously during startup.
-  let resourceFinalized = false;
-  const resource = Atom.make(
-    Effect.acquireRelease(
-      Effect.sync(() => "acquired"),
-      () =>
-        Effect.sync(() => {
-          resourceFinalized = true;
-        }),
-    ),
-  ).pipe(Atom.keepAlive);
-  runtime.registry.get(resource);
-  let reentrantAborted = false;
-  runtime.fork(
-    Effect.gen(function* () {
-      runtime.close();
-      yield* Effect.tryPromise(
-        (signal) =>
-          new Promise((_, reject) => {
-            signal.addEventListener("abort", () => {
-              reentrantAborted = true;
-              reject(signal.reason);
-            });
-          }),
-      );
-    }),
-    "reentrant",
-  );
-  assert.equal(resourceFinalized, true);
-  assert.equal(reentrantAborted, true);
-});
-
-test("createDocumentRuntime.makeHandle starts synchronously, uses async scheduler, routes defects, and interrupts on close", async () => {
-  const defects = [];
-  const runtime = createDocumentRuntime();
-  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
-
-  const handle = runtime.makeHandle("slot");
-  const order = [];
-  let aborted = false;
-  const afterYield = Promise.withResolvers();
-  handle.run(
-    Effect.gen(function* () {
-      order.push("started");
-      yield* Effect.yieldNow;
-      order.push("after-yield");
-      afterYield.resolve();
-      yield* Effect.tryPromise(
-        (signal) =>
-          new Promise((_, reject) => {
-            signal.addEventListener("abort", () => {
-              aborted = true;
-              reject(signal.reason);
-            });
-          }),
-      );
-    }),
-  );
-  order.push("after-run");
-  queueMicrotask(() => order.push("microtask"));
-  await afterYield.promise;
-  assert.deepEqual(order, ["started", "after-run", "microtask", "after-yield"]);
-
-  // A fiber that dies with a defect routes to the central reporter with its label,
-  // and the handle remains usable until the runtime closes.
-  const boom = new Error("slot defect");
-  handle.run(Effect.die(boom));
-  assert.equal(aborted, true);
-  assert.equal(defects.length, 1);
-  assert.equal(defects[0].error, boom);
-  assert.equal(defects[0].label, "slot");
-
-  // close() interrupts an active handle fiber synchronously without reporting a defect.
-  let closedAborted = false;
-  handle.run(
-    Effect.tryPromise(
-      (signal) =>
-        new Promise((_, reject) => {
-          signal.addEventListener("abort", () => {
-            closedAborted = true;
-            reject(signal.reason);
-          });
-        }),
-    ),
-  );
-  runtime.close();
-  assert.equal(closedAborted, true);
-  assert.equal(defects.length, 1);
-});
-
-test("documentRuntime.reportDefect routes errors cleanly and continuity subscribers stay isolated from sibling listeners", (t) => {
-  const defects = [];
-  t.after(
-    documentRuntime.setDefectReporter((error, label) => defects.push({ error, label })),
-  );
-  const direct = new Error("direct defect");
-  documentRuntime.reportDefect(direct, "Presentation failed");
-  const seen = [];
-  const boom = new Error("listener threw");
-  const stopBad = watchReadingContinuity(() => {
-    throw boom;
-  });
-  const stopGood = watchReadingContinuity((value) => seen.push(value));
-  t.after(() => {
-    stopBad();
-    stopGood();
-  });
-  Object.defineProperty(document, "visibilityState", {
-    value: "hidden",
-    configurable: true,
-  });
-  document.dispatchEvent(new Event("visibilitychange"));
-  Object.defineProperty(document, "visibilityState", {
-    value: "visible",
-    configurable: true,
-  });
-  document.dispatchEvent(new Event("visibilitychange"));
-  assert.deepEqual(seen, [false]);
-  assert.deepEqual(defects, [
-    { error: direct, label: "Presentation failed" },
-    { error: boom, label: "Reading continuity listener failed" },
-  ]);
-});
-
-test("an Effect UI instance that fails reaches the document's defect reporter, which a blank child would otherwise hide", async (t) => {
+test("an Effect UI instance that fails is reported to the window, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
   const defects = [];
-  documentRuntimeFor(doc).setDefectReporter((error, label) =>
-    defects.push({ error, label }),
-  );
+  const hear = (event) => {
+    defects.push({
+      error: event.error.cause ?? event.error,
+      label: event.error.message,
+    });
+    event.preventDefault();
+  };
+  window.addEventListener("error", hear);
+  t.after(() => window.removeEventListener("error", hear));
   const thrown = new Error("the subscription called what isn't there");
   const Broken = Html.component({
     name: "Broken",
@@ -401,21 +220,21 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
 });
 
 test("createStateAtom exposes a read-only Effect Atom that an unchanged write leaves still", (t) => {
-  const runtime = createDocumentRuntime();
-  t.after(() => runtime.close());
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
 
   const state = createStateAtom(
     { label: "idle", count: 0 },
     {
       equals: (a, b) => a.label === b.label && a.count === b.count,
-      registry: runtime.registry,
+      registry: registry,
     },
   );
   assert.equal(Atom.isWritable(state.atom), false);
 
   const seen = [];
   let shouldThrow = false;
-  const stop = runtime.registry.subscribe(state.atom, (next) => {
+  const stop = registry.subscribe(state.atom, (next) => {
     seen.push(next.label);
     if (shouldThrow) throw new Error("subscriber failed");
   });
@@ -434,29 +253,29 @@ test("createStateAtom exposes a read-only Effect Atom that an unchanged write le
   assert.deepEqual(state.peek(), { label: "recovered", count: 2 });
   shouldThrow = false;
 
-  // Closing the DocumentRuntime resets the backing atom to its initial value.
-  runtime.close();
+  // Resetting the registry resets the backing atom to its initial value.
+  registry.reset();
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
 test("createStateAtom.dispose releases its nodes", async (t) => {
-  const runtime = createDocumentRuntime();
-  t.after(() => runtime.close());
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
 
-  const before = runtime.registry.getNodes().size;
-  const state = createStateAtom("open", { registry: runtime.registry });
+  const before = registry.getNodes().size;
+  const state = createStateAtom("open", { registry: registry });
   assert.equal(state.peek(), "open");
   // The read-only atom stays mounted, and the value it reads with it.
-  assert.equal(runtime.registry.getNodes().size, before + 2);
+  assert.equal(registry.getNodes().size, before + 2);
 
   state.set("updated");
   assert.equal(state.peek(), "updated");
 
   const removed = Promise.withResolvers();
-  runtime.registry.onNodeRemoved = () => removed.resolve();
+  registry.onNodeRemoved = () => removed.resolve();
   state.dispose();
   await removed.promise;
-  assert.equal(runtime.registry.getNodes().size, before);
+  assert.equal(registry.getNodes().size, before);
 });
 
 // A script that presents the document several times, as the mounts of a page of widgets

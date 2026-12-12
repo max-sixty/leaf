@@ -56,7 +56,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, unhandledRunner } from "../base/effect-runtime.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
@@ -797,10 +797,19 @@ export class LayerClient extends Context.Service                                
         // render gate and test navigation take one complete confirming reading and
         // report a notice that recurs there.
         if (e.message?.startsWith("ResizeObserver loop")) return;
+        // An error that carries its fault as its `cause` names what failed, as Leaf's
+        // logger and presentation report one (base/effect-runtime.ts,
+        // state/semantic-state.ts): the agent reads the fault under that name, once,
+        // however many carriers it reached.
+        const reason = e.error ?? e.message;
+        if (reason instanceof Error && reason.cause !== undefined) {
+          service.reportCarried(reason.cause, reason.message);
+          return;
+        }
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.
-        service.reportPageError(
-          e.error ?? e.message,
+        service.reportCarried(
+          reason,
           e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : "",
         );
       };
@@ -809,13 +818,9 @@ export class LayerClient extends Context.Service                                
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
-      const stopDefectReporter = documentRuntime.setDefectReporter((error, label) =>
-        service.reportCarried(error, label || "runtime fiber failed"),
-      );
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          stopDefectReporter();
           window.removeEventListener("error", onError);
           window.removeEventListener("unhandledrejection", onRejection);
           channel?.removeEventListener("message", onMessage);

@@ -2,7 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { Context, Layer } from "/vendor/effect-ui.js";
+import { Context, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
@@ -26,7 +26,7 @@ export type DocumentConfigShape = Readonly<{
   runtimeModule: (path: string) => string;
   runtimeResource: (path: string) => string;
   isOfflineMediaUrl: (url: string) => boolean;
-  offlineState: () => Promise<any>;
+  offlineState: Effect.Effect<any, unknown, HttpClient.HttpClient>;
 }>;
 
 // Where a delivered document's captured layer is addressed. The entry names an
@@ -94,19 +94,24 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     const hash = url.indexOf("#");
     return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
   };
-  const offlineState = async () => {
+  // An interactive export's reading: the state it was exported with, each bound source
+  // taking its value from the gzipped data the export carries.
+  const offlineState = Effect.gen(function* () {
     if (!offlineInteractive) return null;
+    const answer = yield* HttpClient.get(offlinePayload.data);
+    const bytes = yield* answer.arrayBuffer;
+    const values = yield* Effect.tryPromise(() =>
+      new Response(
+        new Blob([bytes])
+          .stream()
+          .pipeThrough(new globalThis.DecompressionStream("gzip")),
+      ).json(),
+    );
     const state = structuredClone(offlinePayload.state);
-    const { body } = await fetch(offlinePayload.data);
-    const values = await new Response(
-      (body as ReadableStream<BufferSource>).pipeThrough(
-        new globalThis.DecompressionStream("gzip"),
-      ),
-    ).json();
     for (const [source, value] of Object.entries(values))
       state.data.sources[source].value = value;
     return state;
-  };
+  });
   const runtimeModule = (path: string) =>
     offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
   const runtimeResource = (path: string) => {

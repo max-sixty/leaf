@@ -23,7 +23,7 @@ import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
-const { failSoft } = await import("/runtime/lib/failure.js");
+const { failSoft, reportFault } = await import("/runtime/lib/failure.js");
 
 let flushReports;
 let layerClient;
@@ -37,7 +37,11 @@ test.beforeEach((t) => {
 const reported = (run) => {
   const lines = [];
   const original = console.error;
-  console.error = (line) => lines.push(line.split("\n")[0]);
+  // What Leaf reports; the browser's own line for an error no listener cancelled is not.
+  console.error = (line) => {
+    const first = String(line).split("\n")[0];
+    if (first.startsWith("leaf:")) lines.push(first);
+  };
   try {
     run();
     flushReports();
@@ -67,19 +71,21 @@ test("a carried fault no producer saw is reported by its consumer", () => {
   );
 });
 
-test("documentRuntime defect labels reach LayerClient without double reporting", () => {
-  const presentation = new Error("paint failed");
-  const versioned = new Error("bad baseline");
-  const unnamed = new Error("fiber crashed");
+test("a fault Leaf names reaches LayerClient once, under that name", () => {
+  const painted = new Error("paint failed");
+  const crashed = new Error("fiber crashed");
   assert.deepEqual(
     reported(() => {
-      documentRuntime.reportDefect(presentation, "Presentation failed");
-      documentRuntime.fork(Effect.die(versioned), "version comparison");
-      documentRuntime.reportDefect(unnamed);
+      reportFault("Presentation failed", painted);
+      reportFault("Presentation failed", painted);
+      Effect.runSync(
+        Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }).pipe(
+          Effect.provide(documentRuntime.layer),
+        ),
+      );
     }),
     [
       "leaf: Presentation failed: paint failed",
-      "leaf: version comparison: bad baseline",
       "leaf: runtime fiber failed: fiber crashed",
     ],
   );
@@ -285,7 +291,7 @@ test("a throwing session-activation listener is reported without discarding admi
   ]);
 });
 
-test("a dying background service fiber (`Notifications.announce`) reaches reportDefect and LayerClient", async (t) => {
+test("a dying background service fiber (`Notifications.announce`) reaches LayerClient", async (t) => {
   const fault = new Error("announce boom");
   const lines = [];
   const originalError = console.error;

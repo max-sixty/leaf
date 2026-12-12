@@ -10,7 +10,6 @@
  * failures.
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime,                      } from "./effect-runtime.js";
 
 
 
@@ -245,9 +244,7 @@ export function createPresentationCoordinator({
 export function createDocumentPass({
   stages = [],
   bindJob = (callback) => callback,
-  runtime = documentRuntime,
 }
-
 
 
   = {}) {
@@ -371,17 +368,23 @@ export function createDocumentPass({
         let cancel                      = null;
         const settled = Promise.withResolvers         ();
         void settled.promise.catch(() => undefined);
-        cancel = runtime.fork(painted                                   , {
-          label: name ? `presentation:${name}` : "presentation",
-          onExit: (exit) => {
-            done = true;
-            if (cancel && activeCancel === cancel) activeCancel = null;
-            if (Exit.isSuccess(exit)) settled.resolve(exit.value);
-            else if (Cause.hasInterruptsOnly(exit.cause) && claimed !== generation)
-              settled.resolve(undefined);
-            else settled.reject(Cause.squash(exit.cause));
-          },
-        });
+        // A stage that paints with an Effect runs it as a fiber of its own, which the
+        // stage's next claim interrupts.
+        const fiber = Effect.runFork(
+          (painted                                   ).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                done = true;
+                if (cancel && activeCancel === cancel) activeCancel = null;
+                if (Exit.isSuccess(exit)) settled.resolve(exit.value);
+                else if (Cause.hasInterruptsOnly(exit.cause) && claimed !== generation)
+                  settled.resolve(undefined);
+                else settled.reject(Cause.squash(exit.cause));
+              }),
+            ),
+          ),
+        );
+        cancel = () => fiber.interruptUnsafe();
         commit.resolve();
         if (!done) {
           if (claimed === generation) activeCancel = cancel;

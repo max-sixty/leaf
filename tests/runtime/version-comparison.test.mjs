@@ -151,13 +151,16 @@ test("failed showComparison aborts the sibling fetch, clears selection, releases
   }
 });
 
-test("defect in showComparison clears selection, releases hold, and reports to the document defect reporter", async () => {
+test("defect in showComparison clears selection, releases hold, and reports to the window", async (t) => {
   clearErrors();
-  /** @type {{ error: unknown; label: string | undefined }[]} */
+  /** @type {unknown[]} */
   const reported = [];
-  const restoreDefects = documentRuntime.setDefectReporter((error, label) => {
-    reported.push({ error, label });
-  });
+  const hear = (/** @type {ErrorEvent} */ event) => {
+    reported.push(event.error);
+    event.preventDefault();
+  };
+  window.addEventListener("error", hear);
+  t.after(() => window.removeEventListener("error", hear));
   const restore = mockComparisonFetch((url) => {
     if (url.includes("api/view"))
       return Promise.resolve(
@@ -181,10 +184,12 @@ test("defect in showComparison clears selection, releases hold, and reports to t
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readAtom(errorsAtom), []);
     assert.equal(reported.length, 1);
-    assert.equal(reported[0].label, "version comparison");
+    assert.equal(
+      /** @type {Error} */ (reported[0]).message,
+      "Version comparison failed",
+    );
   } finally {
     restore();
-    restoreDefects();
   }
 });
 
@@ -197,13 +202,12 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
     return hangUntilAborted(signal);
   });
   try {
-    const stop = documentRuntime.fork(
+    const fiber = Effect.runFork(
       changesSince({
         revision: 1,
         url: "https://leaf.test/page/v1.html",
         name: "v1",
       }).pipe(Effect.ignore),
-      "test changesSince",
     );
     await setImmediate();
     assert.equal(signals.length, 2);
@@ -212,7 +216,7 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
       true,
     );
 
-    stop();
+    fiber.interruptUnsafe();
     await setImmediate();
     assert.equal(
       signals.every((s) => s?.aborted === true),
@@ -225,5 +229,5 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
 
 after(() => {
   restoreServices();
-  documentRuntime.close();
+  documentRuntime.registry.reset();
 });

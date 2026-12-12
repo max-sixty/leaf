@@ -95,7 +95,10 @@ December, one from the guides down and one from the code up.
 - **A transition PR moves one interaction whole**: the user's act, the state it changes
   and what it draws, all in Effect UI, retiring the census entries that decided it
   before. A view moved while its owner still decides what it draws retires nothing and
-  doesn't land.
+  doesn't land. The owners it moves read their services with `yield*` rather than
+  `getService`, and their configuration from `DocumentConfig` rather than
+  `state/context.ts`'s module constants; those bridges, and `state/registry.ts`'s module
+  copy of the registry, go with their last caller.
 - **Tests are the behavior contract.** A port keeps the tests of the area it touches
   passing. Where a test asserts a mechanism the port removes rather than what the user
   gets, the PR rewrites it to the outcome and names the behavior in its commit
@@ -148,10 +151,14 @@ exempts a boundary only where the census would otherwise count it.
   no typing until the page starts, since recovery reloads it: WebKit keeps an entry
   whose dependency failed to load failed for the document's life. Recovery's reload hands
   on what an earlier reload carried, which the failed page shows where the reader can
-  copy it. Before the root starts, it records the user's input. The running app's code
-  in these scripts (the storage bus, root styling, focus predicates, the sample message
-  queue, input fan-out) moves with the composition root. _Ends:_ delivering readable
-  HTML directly retires the reveal.
+  copy it. Before the root starts, it records the user's input. Prepaint's storage bus,
+  which `state/tab-store.ts` and `state/storage.ts` read, and its ownership of the root
+  elements' attributes and styles stay with it, since they act at first paint. The
+  root's `head` could own only part of those attributes: `HtmlHead` writes a class,
+  `data-` attributes, `lang` and `dir` on `<html>` and `<body>`
+  (`effect/src/ui/html/HtmlHead.ts:466-522`), and no authored `style` or other
+  attribute. The sample bridge's message queue moves with `host/sample-child.ts` (item
+  10). _Ends:_ delivering readable HTML directly retires the reveal.
 - **Facts that expire during dispatch** (`dom/press.ts`, `dom/scrolling.ts`,
   `dom/motion.ts`, `dom/geometry.ts`): a scoped native handler captures an event's
   composed path, which is empty once dispatch ends, or suppresses a claimed release
@@ -217,24 +224,9 @@ _parallel_ depend on nothing before them, and an item marked _after_ waits for t
 it names; the others run in order, since each sets patterns the next copies. Two items run at once only if they
 change no module in common.
 
-1. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
-   three buses. Every owner the runtime still builds at import or runs by hand becomes
-   a Layer the one root provides (`Component.provide`), and background work runs in
-   Effect scopes; what remains is moving `StateFeed` reading and admission under a
-   root-owned stream (`receiveState`), retiring the remaining `documentEntries` /
-   `getService` callers, `base/effect-runtime.ts`, `state/context.ts`,
-   `state/registry.ts`, remaining module configuration and state (`anchoringReady`,
-   `host/sample-child.ts` `commands`, `base/reading-continuity.ts`,
-   `dom/page-modes.ts`, `base/page-controls.ts`, `panel/page-keys/touch-controls.ts`,
-   `state/tab-store.ts`, `state/widget-reading.ts`), remaining raw `fetch` callers,
-   and the running app's code in the boot scripts (see "Kept outside Effect UI").
-   `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
-   `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
-   `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces. The root
-   mounts on the parsed `<body>` (`document-root.ts`).
-   _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
-   `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
+1. **Composition root.** Done: one root on the parsed `<body>` draws the page and
+   Leaf's chrome (`document-root.ts`), on the document's registry, scheduler and logger
+   (`base/effect-runtime.ts`). Its remaining bridges leave with the items below.
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
@@ -292,7 +284,10 @@ change no module in common.
    that carries its commands in and a press back out, and decides nothing. Each such
    owner drops the adapter with the item that moves it. A part of the chrome on a root
    of its own passes its reports and presses through one relay on that root, until the
-   document root draws the part (item 1). `page-keys/page.ts`, `panel/navigation.ts`,
+   item that moves the part has the document root draw it (items 5, 6, 8, 9 and 10).
+   The cutover also takes `panel/page-keys/touch-controls.ts`, which reads the register
+   it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
+   `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
    they move here, after the cutover.
 
@@ -379,8 +374,11 @@ change no module in common.
    `aria-controls` names a labelled group; marks on shadow hosts; a contribution control
    inside a message.
 10. **Floating panel and status** (`panel/floating-panel.ts`, `panel/*-controller.ts`,
-    `panel-state.ts`, `page-status.ts`, `transport/notifications.ts`). A click that
-    continues a run presses no control the panel drew since the run began.
+    `panel-state.ts`, `page-status.ts`, `transport/notifications.ts`), with the menu's
+    rows (`base/page-controls.ts`) as reports to a provider on the root, and
+    `host/sample-child.ts`'s `commands` as a root Subscription on the sample port's
+    messages (`07_browser/20_document-events.ts`) once item 8 opens a thread from state.
+    A click that continues a run presses no control the panel drew since the run began.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
@@ -389,10 +387,14 @@ change no module in common.
     `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
     `annotations/composing/target-picker.ts`), with search highlights painted from a
-    Mount. _Test first:_ a window resize places chrome in the same frame;
+    Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
+    to, since Draw, Design, target picking, page search and area capture are this item's
+    surfaces. _Test first:_ a window resize places chrome in the same frame;
     badge and legend work stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer:
-    `base/presentation.ts`, `state/semantic-state.ts`'s stages and whole-page waits,
+    `base/presentation.ts` (with the `Effect.runFork` at its edge that runs a stage's
+    Effect), `state/semantic-state.ts`'s stages and whole-page waits,
+    `readings/anchor-resolution.ts`'s `anchoringReady`,
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
     `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
     for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
@@ -410,7 +412,10 @@ change no module in common.
     _Test first:_ startup's landing waits for late geometry.
 13. **History, views and the thread address** (`records/history.ts`,
     `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`) and the
-    version comparison's walk through changes (`panel/change-walk.ts`). The
+    version comparison's walk through changes (`panel/change-walk.ts`), whose two reads
+    (`features/version-comparison.ts`'s `baseReading`, `features/version.ts`'s
+    `authoredDocument`) become Effects over the entry's `HttpClient` when this owner
+    moves. The
     maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
@@ -605,12 +610,20 @@ change no module in common.
     `state/semantic-application.ts` (`LIFECYCLE`, `settled`, `markDrawn`,
     `accept`/`refuse` and the refusal cascade), `records/pending/`, `host/delivery.ts`,
     `base/snapshot.ts`, `host/state-application.ts`'s `accountPending`, `inHand` and its
-    `afterOwedFrame` wait, and `host/state-feed.ts`'s read slot. The folds, tail
+    `afterOwedFrame` wait, `host/state-feed.ts`'s read slot and admission,
+    `state/widget-reading.ts`, and `state/context.ts`'s `runtime` and `runtimeAtoms`,
+    which are folds of the server's reading. The feed's source stream waits for this
+    item: its re-read rule compares against readings from every source, POST answers
+    included, so it needs the gesture Commands' order. Revision documents' fetch
+    (`features/version.ts`'s `revisionDocument`) and the shadow rules' (`dom/shadow.ts`,
+    which thread messages also load, item 8) become Effects over the entry's
+    `HttpClient` when their owners move. The folds, tail
     completion, revision install, the drafts store and ⌘Z history stay. Root `AGENTS.md`
     ("The document starts state; the log changes it") and `browser/runtime/AGENTS.md`
     ("One writer for each fact") change with it. Branch `agent-a7d882d5fd25a19c4`
     (`browser/runtime/host/gesture-reading.ts`) moves `lf-options`' picks onto this form
-    and probes eleven cases in Chromium and Firefox. _Test first:_ an appended reply
+    and probes eleven cases in Chromium and Firefox. _Test first:_ a gesture's Commands
+    run in the task that handles it; an appended reply
     draws once when a reading holding it arrives before the POST's answer; words typed
     into an option's "Another option" field come back after a refusal, and a `pagehide`
     still delivers them.

@@ -28,8 +28,7 @@ document runtime's atom registry, and Leaf's event names:
   (`afterDraw`, `.committed()`, `when*Presented`) or a hold around a draw (`holdFocus`,
   `keepAcross`, `holdRendering`).
 - `hand-runtime`: an Effect run by hand (`Effect.run*`, `Scope.makeUnsafe`,
-  `ManagedRuntime`, `documentRuntime`'s `fork` and `makeHandle`) rather than launched
-  from a Layer.
+  `ManagedRuntime`) rather than launched from a Layer.
 - `stage`: a registration with or claim on the document pass (`documentStage`,
   `documentPass.stage`, `presentDocument`, `attach*Presentation`).
 - `bus`: an `Event` or `CustomEvent` under an `lf-` name only Leaf's runtime and its
@@ -156,8 +155,7 @@ KEPT = frozenset(
 # the names it declares them by; `outer.inner` is an `inner` declared inside the
 # top-level `outer`. Each group is the roadmap item that retires them.
 NAMED = (
-    # Composition root, services and configuration.
-    ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
+    # Services and configuration, which leave with their owners' items.
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",

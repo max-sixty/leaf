@@ -14,10 +14,10 @@ import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
 import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
+import { reportFault } from "../lib/failure.js";
 
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) =>
-    documentRuntime.reportDefect(reason, "Presentation failed"),
+  reportFailure: (cause) => reportFault("Presentation failed", cause),
 });
 presentation.seal(presentation.begin());
 

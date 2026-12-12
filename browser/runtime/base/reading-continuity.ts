@@ -4,52 +4,68 @@
    still see a page beside another window. Returning reveals the current reading and
    the first refreshed reading, even though both are geometrically on screen. The
    state feed closes that return after presentation (or an unchanged freshness answer).
-   A generation prevents an older request from closing a later absence. This is
-   disposable browser view state, never an application fact or a logged gesture. */
+   Each absence has a number, so an older request can't close a later absence. This is
+   disposable browser view state, never an application fact or a logged gesture.
+
+   One atom in the document's registry holds it, fed by `visibilitychange` as Effect's
+   own `windowFocusSignal` is; the functions below read and write it for code outside
+   Effect UI's tree. */
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
 
-let generation = 0;
-let interrupted = document.visibilityState === "hidden";
+type ReadingContinuity = {
+  // The absence a return is closing, or null while the reader has seen every reading.
+  readonly absence: number | null;
+  readonly absences: number;
+  readonly hidden: boolean;
+};
 
-export const readingIsContinuous = () =>
-  document.visibilityState !== "hidden" && !interrupted;
-const readingContinuousAtom = Atom.make(readingIsContinuous()).pipe(Atom.keepAlive);
-export const readingReturn = () => (interrupted ? generation : null);
+const hidden = () => document.visibilityState === "hidden";
+const continuous = ({ absence, hidden }: ReadingContinuity) =>
+  !hidden && absence === null;
 
-// Presentation observers use the same boundary rather than a grace period after
-// visibilitychange: the first refreshed reading can take arbitrarily long to arrive.
-const sync = () =>
-  documentRuntime.registry.set(readingContinuousAtom, readingIsContinuous());
+const continuityAtom = Atom.writable(
+  (get): ReadingContinuity => {
+    const onVisibility = () => {
+      const now = get.self<ReadingContinuity>();
+      if (now._tag === "None") return;
+      const absences = now.value.absences + (hidden() ? 1 : 0);
+      get.setSelf<ReadingContinuity>({
+        absence: hidden() ? absences : now.value.absence,
+        absences,
+        hidden: hidden(),
+      });
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    get.addFinalizer(() =>
+      document.removeEventListener("visibilitychange", onVisibility),
+    );
+    return { absence: hidden() ? 0 : null, absences: 0, hidden: hidden() };
+  },
+  (ctx, value: ReadingContinuity) => ctx.setSelf(value),
+).pipe(Atom.keepAlive);
+const continuousAtom = Atom.make((get) => continuous(get(continuityAtom)));
+
+// Mounted with the module, so an absence before anything reads it still counts.
+documentRuntime.registry.mount(continuityAtom);
+const continuity = () => documentRuntime.registry.get(continuityAtom);
+
+export const readingIsContinuous = () => continuous(continuity());
 
 /** Subscribe to changes in whether the reader has continuously seen the current layout. */
-export function watchReadingContinuity(listener: (continuous: boolean) => void) {
-  return documentRuntime.registry.subscribe(readingContinuousAtom, (continuous) => {
-    try {
-      listener(continuous);
-    } catch (error) {
-      documentRuntime.reportDefect(error, "Reading continuity listener failed");
-    }
-  });
-}
+export const watchReadingContinuity = (listener: (continuous: boolean) => void) =>
+  documentRuntime.registry.subscribe(continuousAtom, listener);
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") {
-    generation += 1;
-    interrupted = true;
-  }
-  sync();
-});
+/** The absence a return from it closes, or null where the reading is continuous. */
+export const readingReturn = () => continuity().absence;
 
+/** Close the return `returned` names, unless the page is hidden or a later absence has
+ *  begun since. */
 export function completeReadingReturn(returned: number | null) {
-  if (
-    returned === null ||
-    returned !== generation ||
-    document.visibilityState === "hidden" ||
-    !interrupted
-  )
-    return;
-  interrupted = false;
-  sync();
+  documentRuntime.registry.update(continuityAtom, (now) =>
+    returned === null || returned !== now.absence || now.hidden
+      ? now
+      : { ...now, absence: null },
+  );
 }

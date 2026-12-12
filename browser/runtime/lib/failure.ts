@@ -59,6 +59,16 @@ export function reportFailure(el: Element, err: unknown) {
   (el.isConnected ? el : window).dispatchEvent(event);
 }
 
+/** Dispatch a fault Leaf's own code met as the window's `error` event: an Error named
+ *  `label` that carries the fault as its `cause`, which a Leaf page reports to the agent
+ *  under that name (transport/layer-client.js). Dispatched rather than thrown, as a
+ *  widget's failure is, so the browser reports no uncaught exception beside it. */
+export function reportFault(label: string, cause: unknown) {
+  window.dispatchEvent(
+    new ErrorEvent("error", { error: new Error(label, { cause }), message: label }),
+  );
+}
+
 // The element and reason a failure event of `reportFailure`'s carries, the reason as
 // thrown.
 const FAILURE = Symbol("failure");

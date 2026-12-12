@@ -127,10 +127,11 @@ test("a toolbar press asks the editor once, while its mark is live", () =>
     s.send({ _tag: "PressedTool", tool: "save" });
     assert.equal(s.model.asked, null);
     s.send({ _tag: "PressedTool", tool: "edit" });
-    assert.deepEqual(s.model.asked, { tool: "edit", count: 1 });
+    assert.deepEqual(s.model.asked, { tool: "edit", count: 1, pointer: false });
     s.send({ _tag: "OpenedEditor", text: "Old words" });
     s.send({ _tag: "PressedTool", tool: "edit" });
-    assert.deepEqual(s.model.asked, { tool: "edit", count: 1 });
-    s.send({ _tag: "PressedTool", tool: "cancel" });
-    assert.deepEqual(s.model.asked, { tool: "cancel", count: 2 });
+    assert.deepEqual(s.model.asked, { tool: "edit", count: 1, pointer: false });
+    // Discard by pointer says so, for the fold back from the editor's room.
+    s.send({ _tag: "PressedTool", tool: "cancel", pointer: true });
+    assert.deepEqual(s.model.asked, { tool: "cancel", count: 2, pointer: true });
   }));

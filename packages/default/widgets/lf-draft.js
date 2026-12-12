@@ -84,7 +84,11 @@ const Tool = Schema.Literals(["edit", "save", "cancel"]);
 
 // A press of a toolbar mark, by pointer or key, which the editor takes (`DraftEditing`):
 // the mark, and how many presses the draft has had, so each is one.
-const Asked = Schema.NullOr(Schema.Struct({ tool: Tool, count: Schema.Number }));
+// A mark's press, and whether a pointer made it, since Discard by pointer keeps the room
+// the editor took while the draft folds back (`#close`).
+const Asked = Schema.NullOr(
+  Schema.Struct({ tool: Tool, count: Schema.Number, pointer: Schema.Boolean }),
+);
 
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
@@ -135,7 +139,7 @@ const DraftMessage = UiSchema.TaggedEnum({
   CompletedSave: {},
   RefusedSave: {},
   // A press of a toolbar mark, by pointer or key.
-  PressedTool: { tool: Tool },
+  PressedTool: { tool: Tool, pointer: Schema.optional(Schema.Boolean) },
 });
 
 
@@ -218,7 +222,6 @@ class DraftEditing {
            #send                             ;
   #args          ;
   #editor                = null;
-  #cancelSize                = null;
   #armed = false;
   #hover                      = null;
   #stopArmKeys                      = null;
@@ -372,26 +375,6 @@ class DraftEditing {
       },
       { signal },
     );
-    // Capture only the pointer Discard's old allocation. The command still owns
-    // closing, discarding and focus; its new reading is true before this effect.
-    host.addEventListener(
-      "click",
-      (event) => {
-        this.#cancelSize = null;
-        if (
-          event.button !== 0 ||
-          event.detail === 0 ||
-          !(
-            event.target instanceof Element &&
-            event.target.closest('[data-lf-draft-action="cancel"]')
-          ) ||
-          !this.#editor
-        )
-          return;
-        this.#cancelSize = host.getBoundingClientRect().height;
-      },
-      { capture: true, signal },
-    );
     // Touch keeps plain tap-to-edit on `click` so touch-drag scrolling never opens
     // a draft; controls, links, and selections keep their own gestures (`aimedAt`).
     host.addEventListener(
@@ -422,7 +405,12 @@ class DraftEditing {
     if (pressed && asked.tool === "edit")
       this.#open(undefined, selectionIn(this.#body, args.saved) ?? undefined);
     else if (pressed && asked.tool === "save") this.#save();
-    else if (pressed && asked.tool === "cancel") this.#close(true);
+    // Discard by pointer folds the draft back from the room the editor took.
+    else if (pressed && asked.tool === "cancel")
+      this.#close(
+        true,
+        asked.pointer ? this.#host.getBoundingClientRect().height : null,
+      );
     this.#syncTypingMove(args.typing);
     if (this.#editor) this.#editor.readOnly = !args.available;
   }
@@ -537,11 +525,11 @@ class DraftEditing {
     );
   }
 
-  #close(discard         ) {
+  // `before` is the draft's height to fold back from, where the close keeps the room the
+  // editor took.
+  #close(discard         , before                = null) {
     const editor = this.#editor;
     if (!editor) return;
-    const before = this.#cancelSize;
-    this.#cancelSize = null;
     const native = CSS.supports("block-size", "calc-size(auto, size)");
     // The fold clips only its block end: `.lf-draft-tools` straddles the top border, and
     // `overflow: clip` would cut it at the padding edge, hiding the pill's upper half
@@ -761,9 +749,11 @@ export const Draft = Html.component({
     asked: null,
   }),
   update: {
-    PressedTool: ($, { tool }) =>
+    PressedTool: ($, { tool, pointer = false }) =>
       live(tool, $.model, readingOf($.props.state).available)
-        ? $.evolve({ asked: { tool, count: ($.model.asked?.count ?? 0) + 1 } })
+        ? $.evolve({
+            asked: { tool, count: ($.model.asked?.count ?? 0) + 1, pointer },
+          })
         : $.model,
     OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     ClosedEditor: ($, { focused }) => {
@@ -868,7 +858,13 @@ export const Draft = Html.component({
                       .control(press, `draft.${key}`)
                       .ref(Mark.at(key))
                       .attr("data-lf-draft-action", key)
-                      .on("click", DraftMessage.PressedTool({ tool: key }))
+                      // A click from the keyboard carries no pointer (`pointerId` -1).
+                      .on("click", ({ pointerId }) =>
+                        DraftMessage.PressedTool({
+                          tool: key,
+                          pointer: pointerId !== -1,
+                        }),
+                      )
                       .attr(
                         "hidden",
                         (key === "edit" ? editing : !editing) ? "" : undefined,

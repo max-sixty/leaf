@@ -399,7 +399,7 @@ def test_a_failed_obligation_reveal_does_not_register_an_arrival(browser, serve)
     rendered(page)
     assert walk_position(page)["text"] == "1 of 4 waiting on me"
     expect(page.locator("#live-question-decision")).to_be_focused()
-    reported_browser_errors(page, "leaf: Presentation failed: obligation reveal probe")
+    reported_browser_errors(page, "obligation reveal probe")
     round_trip(page)
 
 

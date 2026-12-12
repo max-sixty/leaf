@@ -3,9 +3,11 @@ import test from "node:test";
 import {
   Component,
   Effect,
+  Exit,
   Html,
   Mount,
   Schema,
+  Scope,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -14,9 +16,11 @@ import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { elementReading, hearPageWords } from "/runtime/readings/passages.js";
-import { walkSource } from "/runtime/readings/authored-tree.js";
+import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
+import { DrawingScope } from "/runtime/readings/widget-primitives.js";
+import { seatLayer } from "/runtime/host/widget-seat.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
 const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
@@ -512,6 +516,17 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
   document.body.replaceChildren();
 });
 
+// Why each widget's drawn data was last refused, as its seat is told.
+const hearRefusals = () => {
+  /** @type {Map<Element, string | null>} */
+  const refused = new Map();
+  createDataProjection({
+    invalidateDom: () => {},
+    refuse: (widget, reason) => refused.set(widget, reason),
+  });
+  return refused;
+};
+
 // A widget that arrives and draws its rows in one task, as a widget mounting with its
 // data does, has its rows heard as its own, so a key it draws twice fails it, though the
 // change the page hears first is the widget's arrival.
@@ -519,11 +534,10 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
+  const refused = hearRefusals();
   document.body.innerHTML = "<main></main>";
   const widget = document.createElement("lf-marked");
   widget.id = "arriving";
-  const told = [];
-  widget.addEventListener("error", (event) => told.push(event.message));
   document.querySelector("main").append(widget);
   for (const words of ["One", "Two"]) {
     const row = document.createElement("p");
@@ -532,7 +546,7 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
     widget.append(row);
   }
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(told.join("\n"), /duplicate key same/);
+  assert.match(refused.get(widget) ?? "", /duplicate key same/);
   document.body.replaceChildren();
 });
 
@@ -542,17 +556,18 @@ test("a widget with no id that draws data fails", async () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
-  createDataProjection({ invalidateDom() {} });
+  const refused = hearRefusals();
   document.body.innerHTML = "<main><lf-marked></lf-marked></main>";
   const widget = document.querySelector("lf-marked");
-  const told = [];
-  widget.addEventListener("error", (event) => told.push(event.message));
   const row = document.createElement("p");
   row.textContent = "Row a";
   mark(row, datumMarks("a", null));
   widget.append(row);
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(told.join("\n"), /<lf-marked> needs an id to name its drawn data/);
+  assert.match(
+    refused.get(widget) ?? "",
+    /<lf-marked> needs an id to name its drawn data/,
+  );
   document.body.replaceChildren();
 });
 
@@ -608,6 +623,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
     invalidateDom() {
       presented += 1;
     },
+    refuse: () => {},
   });
   document.body.innerHTML =
     '<main><lf-marked id="left"></lf-marked><div id="plain"></div></main>';
@@ -689,6 +705,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     invalidateDom() {
       presented += 1;
     },
+    refuse: () => {},
   });
   const tick = () => new Promise((resolve) => setTimeout(resolve));
   for (const into of ["standing", "made"]) {
@@ -783,6 +800,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
       presented.push(presented.length);
       return new Promise((resolve) => (finishPresenting = resolve));
     },
+    refuse: () => {},
   });
   const row = '<p data-lf-projection data-lf-datum="a">A</p>';
   document.body.innerHTML = `<main>
@@ -1230,6 +1248,141 @@ test("a datum drawn from data names the snapshot it shows across a keyed revisio
     assert.deepEqual(shown(), ["From b", "feed-b", "b1"]);
   } finally {
     tree.close();
+    main.remove();
+  }
+});
+
+test("rows no comment can tell apart fail their widget until they recover, through a revision of the widget, and the page hears of it once each time", async () => {
+  adoptRows();
+  const deliver = (taken, ...ids) =>
+    deliverRows(
+      {
+        "feed-d": rowsSource(
+          `d${taken}`,
+          ids.map((id, at) => ({ id, text: `Row ${at}` })),
+        ),
+      },
+      taken,
+    );
+  await deliver(151, "x", "x");
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  /** @type {string[]} */
+  const told = [];
+  main.addEventListener("error", (/** @type {any} */ event) => {
+    event.stopPropagation();
+    told.push(event.message);
+  });
+  const markup = (/** @type {string} */ label) =>
+    `<lf-rows id="twice" source="feed-d" label="${label}"></lf-rows>`;
+  const before = parse(markup("one"));
+  const tree = mountTree(main, before);
+  const failed = () => {
+    const widget = main.querySelector("#twice");
+    return [
+      widget?.querySelectorAll(".lf-error").length,
+      widget?.hasAttribute("data-lf-failed"),
+      widget?.hasAttribute("data-lf-rendered"),
+    ];
+  };
+  try {
+    await settle();
+    assert.deepEqual(failed(), [1, true, false]);
+    tree.revise(reviseSource(before, parse(markup("two")), ROOTS));
+    await settle();
+    assert.equal(main.querySelector("#twice")?.getAttribute("label"), "two");
+    assert.equal(main.querySelectorAll("#twice p").length, 2);
+    assert.deepEqual(failed(), [1, true, false]);
+    assert.equal(told.length, 1);
+
+    await deliver(152, "x", "y");
+    assert.deepEqual(failed(), [0, false, true]);
+    await deliver(153, "x", "x");
+    assert.deepEqual(failed(), [1, true, false]);
+    assert.equal(told.length, 2);
+  } finally {
+    tree.close();
+    main.remove();
+  }
+});
+
+test("each drawing of a message answers for the rows it draws", async () => {
+  // A widget whose second row takes the first's key once it is pressed.
+  const Pressed = UiSchema.TaggedEnum({ Pressed: {} });
+  adoptRegistry({
+    $layer: { generation: "project-data-drawings" },
+    $modules: { "lf-own-rows": true },
+    "lf-own-rows": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  defineTestWidget(
+    "lf-own-rows",
+    Html.component({
+      name: "OwnRows",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Boolean,
+      message: Pressed,
+    }).make({
+      init: () => false,
+      update: { Pressed: ($) => !$.model },
+      view: (h, alike) =>
+        h.div.children(
+          h.button.on("click", Pressed.Pressed()).children("Alike"),
+          h.p.attrs(datumMarks("a", null)).children("One"),
+          h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+        ),
+    }),
+  );
+  const template = document.createElement("template");
+  template.innerHTML = '<lf-own-rows id="own"></lf-own-rows>';
+  const nodes = walkSource(template.content, {
+    scope: { kind: "message", thread: "t1", message: "m1" },
+  });
+  const Copies = Html.component({
+    name: "Copies",
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      h.div.children(
+        ["panel", "margin"].map((key) =>
+          DrawingScope(h, {
+            key,
+            view: () => h.section.children(drawNodes(h, nodes)),
+          }),
+        ),
+      ),
+  });
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  main.addEventListener("error", (event) => event.stopPropagation());
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(
+    mountRoot(Component.provide(Copies, seatLayer), {}, main, { key: "copies" }).pipe(
+      Scope.provide(scope),
+    ),
+  );
+  const failed = () =>
+    [...main.querySelectorAll("lf-own-rows")].map((widget) =>
+      widget.hasAttribute("data-lf-failed"),
+    );
+  const press = async (/** @type {number} */ copy) => {
+    main.querySelectorAll("button")[copy]?.click();
+    await settle();
+  };
+  try {
+    await settle();
+    assert.deepEqual(failed(), [false, false]);
+    await press(0);
+    assert.deepEqual(failed(), [true, false]);
+    await press(1);
+    await press(1);
+    assert.deepEqual(failed(), [true, false]);
+    await press(0);
+    assert.deepEqual(failed(), [false, false]);
+  } finally {
+    void Effect.runFork(Scope.close(scope, Exit.void));
     main.remove();
   }
 });

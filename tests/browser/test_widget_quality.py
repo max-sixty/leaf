@@ -25,20 +25,14 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     (package / "widgets/lf-async-panel.js").write_text("""\
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const AsyncPaint = Mount.make("test/AsyncPaint", { args: {} }, (node) =>
   Effect.sync(() => {
-    const host = node.closest("lf-async-panel");
     const work = Promise.resolve().then(() => {
       throw new Error("The instrument paint failed");
     });
-    node.dispatchEvent(
-      new PendingTaskEvent(
-        work.then(() => undefined, (error) => failSoft(host ?? node, error)),
-      ),
-    );
+    node.dispatchEvent(new PendingTaskEvent(work));
     return Component.noop;
   }),
 );

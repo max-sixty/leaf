@@ -2,7 +2,8 @@
 
    Leaf reads each event from outside. The user's hold on
    something in an element is `lf-hold` (`HOLD`). A failure is an `error` event
-   (failure.js), and drawing still under way a `pending-task` event (pending-task.js). A
+   (failure.js), and drawing an element that draws itself has still under way a
+   `pending-task` event (pending-task.js). A
    rearrangement inside an unchanged box is `lf-layout` (`LAYOUT`), which the readers that
    measure what a widget holds hear. Words for a listener are `lf-announce` on the window,
    which Leaf says in the page's live region (transport/notifications.js). Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),

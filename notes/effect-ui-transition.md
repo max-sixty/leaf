@@ -193,6 +193,11 @@ exempts a boundary only where the census would otherwise count it.
   observes that one element and restores the name before paint; today it hears every
   `part` write in each enrolled shadow tree. Replacing the element ends the binding.
   _Ends:_ the producer keeping the token, or the browser attaching across shadow trees.
+- **Drawing Leaf's tree doesn't do** (`host/pending-tasks.ts`): a custom element or a
+  live sample's iframe says with `pending-task` that its drawing is under way. No
+  component holds it, so the page hears the event, waits for it, and shows a custom
+  element's failure in the element, beside any children a view drew there.
+  _Ends:_ the maintainer withdrawing the wait.
 - **Matching authored elements across a revision** (`matchSourceElements`): authored
   HTML carries no keys, so each element of a revision takes the key of the element it
   matches in the version before: by `id`, by identical markup, and then by its place
@@ -372,7 +377,7 @@ change no module in common.
     `base/presentation.ts`, `state/semantic-state.ts`'s stages and whole-page waits,
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
     `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
-    for a paint), and `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
+    for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
@@ -442,7 +447,7 @@ change no module in common.
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase
     cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
-    included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
+    included, and nothing in the widget takes focus or typing. `MarkHost`'s marks
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
@@ -470,26 +475,28 @@ change no module in common.
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. A and B can start at once,
-    C waits on item 7, and D waits on A to C, though not on the retirement of the
+    names and deletes the code whose last consumer it moves. B can start at once,
+    C waits on item 7, and D waits on B and C, though not on the retirement of the
     datum index read from the page (`drawnData`), which follows item 4.
 
-    - **A. Delivery and output.** Leaf's services that need only the widget's identity
-      come from above the lazy child, and a soft failure (`failSoft`) reaches the seat
-      through one of them rather than through a placer on the element. The output
-      producer's lifetime moves into the seat's scope together with the rule that a
-      retired producer publishes nothing usable: consumers stop seeing a producer's
-      output when a slot around it retires or its own decision empties it, which they
-      read today through `PublishedOutput.host`. A widget's own async work holds a claim
-      in the seat's scope, and the `pending-task` adapter stays for foreign custom
-      elements, nested ones included; item 12 says which waits the claims hold. A
-      seat's claims last as long as its scope, with no pause while a page script holds
-      its element out of the page, which Leaf no longer supports. Cases: a foreign task
-      nested in a widget, a stale task's rejection, one message drawn twice, and
-      deliveries to unrelated widgets. Retires `lfReading`, `earlyPendingTasks`, output
-      publication bound to the element, the render check's lookup of a seat by element,
-      the seat's `watchOwner` of its element, and a claim's read of
-      `bound.host.isConnected` as it settles.
+    - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
+      contract. What a widget tells Leaf lives in its seat's scope and depends on no
+      element, so step D can move the tags under it. A failure the widget's drawing
+      stands beside is a `failure` its view states (`MarkHost`), not a service: only the
+      view knows which value failed, so a late failure can't land on a newer one. Rows no
+      comment can name one of fail the widget from its seat's Model, which the reader of
+      the drawn rows still reaches by the widget's element (`refuseData`) until item 4's
+      readings name the drawing. The seat's output producer ends with its
+      Layer, and a producer a decision took off the page reads as publishing nothing,
+      from the settlements its holder's seat draws retired slots from (`settlementOf`,
+      `state/widget-reading.ts`); a producer a widget generates, which the page's Source
+      doesn't hold, isn't retired by a slot around it. The seat's claims on the page's
+      presentation (`host/presentation-claims.ts`) last as long as the seat, whatever a
+      page script does with its element, and code dressing claims through a service the
+      nearest seat provides, or the page outside every seat (`FinishDrawing`). The
+      `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
+      holds a region of its own, named under the declared widget around it, and the data
+      version while an element around it declares inputs.
     - **B. Drawn data and physical targets.** Each declared input reaches its widget
       as one reading, its value and origin together (`host/data.ts`, `InputReading`),
       and the component that decides what is visible keeps the reading whole. A widget
@@ -556,8 +563,9 @@ change no module in common.
       Compare's marks into their views; the package stylesheets and the passage reader
       that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
-      starter widget, examples and fixtures. It deletes `SeatHostMount`, `MarkHost` and
-      `makeSeatLayer`'s `let bound`. Cases: CSS precedence, direct-child selectors, an
+      starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
+      `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
+      widget's `failure` alone, under a name that says so. Cases: CSS precedence, direct-child selectors, an
       event's target, and which widget a nested widget's event belongs to.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a

@@ -7,8 +7,6 @@ import {
   createDocumentPass,
 } from "../../browser/runtime/base/presentation.js";
 
-import { describeFailure } from "../../browser/runtime/lib/exception.js";
-
 // Complete a region immediately.
 const presented = (handle) => {
   const presentation = handle.present();
@@ -240,56 +238,6 @@ test("only the current publication seal can present work completed before sealin
   assert.equal(coordinator.currentPresented(), false);
   assert.equal(coordinator.seal(current), true);
   assert.equal(coordinator.currentPresented(), true);
-});
-
-test("a failed presentation reports once, installs its fallback, and settles", async () => {
-  const { coordinator, failures } = setup();
-  const publication = coordinator.begin();
-  const handle = coordinator.attach("widget");
-  const fallback = [];
-  const presentation = handle.present((reason) => {
-    fallback.push(reason);
-    return "fallback completion";
-  });
-  coordinator.seal(publication);
-  const error = new Error("renderer failed");
-  presentation.reject(error);
-  await presentation.ready;
-
-  assert.deepEqual(fallback, [error]);
-  assert.deepEqual(failures, [error]);
-  assert.equal(coordinator.currentPresented(), true);
-});
-
-test("a failed presentation and fail-soft report both failures", async () => {
-  const { coordinator, failures } = setup();
-  const publication = coordinator.begin();
-  const handle = coordinator.attach("widget");
-  const rendering = new AggregateError(
-    [new Error("widget named its failure")],
-    "widget presentation failed",
-  );
-  const retaining = new Error("committed view could not be restored");
-  const presentation = handle.present(() => {
-    throw retaining;
-  });
-  presentation.reject(rendering);
-  coordinator.seal(publication);
-  await assert.rejects(presentation.ready, (error) => {
-    assert.equal(error, failures[0]);
-    return true;
-  });
-
-  assert.equal(failures.length, 1);
-  assert(failures[0] instanceof AggregateError);
-  assert.deepEqual(failures[0].errors, [rendering, retaining]);
-  assert.equal(failures[0].message, "presentation and fail-soft failed");
-  assert.equal(
-    describeFailure(failures[0]),
-    "presentation and fail-soft failed: widget presentation failed: " +
-      "widget named its failure; committed view could not be restored",
-  );
-  assert.deepEqual(coordinator.read().pending, ["widget"]);
 });
 
 test("an unhandled presentation failure keeps its region pending", async () => {

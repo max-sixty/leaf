@@ -1,5 +1,4 @@
-preference:
-  "A lasting preference for all my pages from now on: I use them in these windows:
+preference: "I use these windows:
   {windows}. Make evidence, decisions and
   navigation comfortable to work through at those sizes, using the available space
   where it helps the task."
@@ -19,7 +18,7 @@ prompts:
       Use headless browser tooling for your own inspection. Installed headless Chrome executable: {browser}
 
       {request}
-  preference: "{preference} Please revise the page to follow it."
+  preference: "A lasting preference for all my pages from now on: {preference} Please revise the page to follow it."
   comment: "On {target}: {text}"
   apply:
     page:

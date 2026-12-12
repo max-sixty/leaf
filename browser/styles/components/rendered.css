@@ -227,8 +227,10 @@ leaf-text.lf-fab-input,
 }
 /* The trim of block-flow frames (`base.css`). A block beside a part Leaf draws in the
  * same box keeps its margin there, since that part may stand in the flow, as a line a
- * page's widget draws above its code does. The word a screen reader hears at the start of
- * a suggestion's slot (`.lf-quiet`) takes no room, so the block after it is trimmed.
+ * page's widget draws above its code does; the widget knows, and trims beside its own part
+ * in its own sheet where the block should stand at the edge. The word a screen reader
+ * hears at the start of a suggestion's slot (`.lf-quiet`) takes no room, so the block
+ * after it is trimmed here.
  *
  * A part Leaf draws keeps its own margins at an edge, and so does a popover, whose margin
  * centres it in the window once it opens.

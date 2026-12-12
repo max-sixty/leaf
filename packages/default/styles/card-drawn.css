@@ -23,8 +23,8 @@ lf-card > .lf-grip {
   scroll-margin-inline-start: calc(100cqi + 2 * var(--lf-card-inset));
 }
 /* A frame's trim reaches its first and last child alone (rendered.css), and the grip and
-   the Move to buttons stand there, so the block beside each is trimmed here, and a card
-   is as tall with them as without. */
+   the Move to buttons stand there, so the block beside each is trimmed here, and drawing
+   them leaves the author's words where they were. */
 lf-card > .lf-grip + * {
   margin-block-start: 0;
 }

@@ -979,15 +979,13 @@ export function mountHistory({
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header).
   // Capture edited authored controls only on departure (never during ordinary same-
-  // document navigation, where live controls stay mounted), and before the page can be
-  // read for a place, beside the record the entry already holds.
+  // document navigation, where live controls stay mounted).
   const keep = () => {
-    const record = anchoringIsReady()
-      ? readRecord()
-      : window.navigation.currentEntry?.getState();
+    if (!anchoringIsReady()) return;
+    const record = readRecord();
     const controls = readControls?.();
     window.navigation.updateCurrentEntry({
-      state: controls?.length ? { ...(record as object), controls } : record,
+      state: controls?.length ? { ...record, controls } : record,
     });
   };
   addEventListener("beforeunload", keep);

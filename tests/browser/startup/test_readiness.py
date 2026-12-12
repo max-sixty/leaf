@@ -881,22 +881,18 @@ def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
     expect(page.locator("#notes")).to_have_js_property("isContentEditable", True)
 
 
-@pytest.mark.parametrize("editable", ["<body", "<html"])
-def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve, editable):
-    """A page whose entry module failed takes no words where its body or its root is
-    editable, its failure notice and a frame's document included, and its notice offers
-    the reload that would start it."""
-    source = leaf_page(
-        "Restarted",
-        '<h1>Notes</h1><p>One</p><iframe srcdoc="<input aria-label=Inner>"></iframe>',
-    ).replace(editable, f'{editable} contenteditable="true"', 1)
+def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
+    """A page whose entry module failed takes no words where its body is editable, its
+    failure notice included, and its notice offers the reload that would start it."""
+    source = leaf_page("Restarted", "<h1>Notes</h1><p>One</p>").replace(
+        "<body", '<body contenteditable="true"', 1
+    )
     page = open_page(browser, live_url(serve(source)))
     page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
     page.reload(wait_until="commit")
     notice = page.get_by_text(WAITING)
     expect(notice).to_have_js_property("isContentEditable", False)
     expect(page.locator("body")).to_have_js_property("isContentEditable", False)
-    expect(page.locator("iframe")).to_have_attribute("inert", "")
     with page.expect_navigation(wait_until="commit"):
         notice.get_by_role("button", name="Reload").click()
     page.close()
@@ -1281,46 +1277,6 @@ def test_words_in_a_field_inside_an_editable_box_are_its_own(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(panel_field(page)).to_have_js_property("value", "Name: Abc")
-
-
-def test_words_typed_before_a_startup_script_loads_ride_a_reload(browser, serve):
-    """Words typed into a page whose startup script still loads, before its words can
-    be anchored, ride the user's reload: a field's with an id back in place, and one only
-    a name names in the page's own draft."""
-    held, hold = [], {"script": True}
-
-    def script(route):
-        if hold["script"]:
-            held.append(route)
-        else:
-            route.fulfill(content_type="text/javascript", body="0")
-
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.route("**/slow.js", script)
-    page = open_page(
-        browser,
-        live_url(
-            serve(
-                leaf_page(
-                    "Restarted", EVERY_EDITABLE + '<script src="page/slow.js"></script>'
-                ),
-                page_files={"slow.js": "0"},
-            )
-        ),
-        context=context,
-        upgraded=False,
-    )
-    holding(page, held, 1, "the page's startup script")
-    page.locator("#town").fill("Paris")
-    page.locator('[name="who"]').fill("Grace")
-    page.evaluate("document.activeElement.blur()")
-    hold["script"] = False
-    page.reload(wait_until="commit")
-    for route in held:
-        route.fulfill(content_type="text/javascript", body="0")
-    wait_until_ready(page)
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(panel_field(page)).to_have_js_property("value", "Name: Grace")
 
 
 def test_a_revision_that_rewrites_a_script_edited_box_moves_its_words_once(

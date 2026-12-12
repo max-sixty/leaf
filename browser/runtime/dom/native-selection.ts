@@ -5,6 +5,7 @@
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
 import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
 import {
   composedParentNode,
   holdingElement,
@@ -179,9 +180,15 @@ function letterAt(node: Node, offset: number) {
 
 // The page's selection is the browser's, so a reading asks the browser each time, and a
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
-// The browser fires it a task after the change, so a reactive reading, such as the
-// painted keys, follows a change a task late; a press reads the selection as it stands.
-export const selectionAtom = eventInvalidation(document, "selectionchange");
+// The browser fires it a task after the change, so a reactive reading follows a change a
+// task late. A focus move into a box takes the selection there as focus lands, and the
+// keys read where the user is at once, so the atom moves at each focus move too: a key
+// pressed before `selectionchange` arrives would run what the old selection offered.
+const selectionChanges = eventInvalidation(document, "selectionchange");
+const focusMoves = eventInvalidation(document, "focusin");
+export const selectionAtom = Atom.make(
+  (get) => get(selectionChanges) + get(focusMoves),
+);
 // Whether the page holds a selection that selects nothing, a caret.
 export const selectionCollapsed = (get: AtomRead) => {
   get(selectionAtom);

@@ -30,11 +30,13 @@
    and keys every row by its command, so filtering reorders the rows it drew.
 
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
-   presses the chosen one: each is the focused element's own `keydown`, gated on the
+   presses the chosen one. In the search each is the field's own `keydown`, gated on the
    commands the words show, and the search keeps a key its view prevented
-   (dom/control-labels.js, `asSearchField`). `?` and Escape are rows of the register on
-   the dialog (`REFERENCE_KEYS`), since `?` stands against the page's own `?` and
-   Escape behind a tooltip over the reference: `?` puts the user back in the search, as
+   (dom/control-labels.js, `asSearchField`). On a command, ↑ and ↓ are rows of the
+   register on the dialog (`REFERENCE_KEYS`), which say that each step travels, since it
+   scrolls the list to the command it lands on. `?` and Escape are rows there too, since
+   `?` stands against the page's own `?` and Escape behind a tooltip over the reference:
+   `?` puts the user back in the search, as
    the quick shortcuts preference allows and wherever it isn't typing, and Escape and a
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
@@ -71,8 +73,10 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
 import {
@@ -661,11 +665,8 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   Searched: { query: Schema.String },
   ClearedSearch: {},
   FocusedSearch: {},
-  // ↑ or ↓, from the command focus stands on, else from the search.
-  Stepped: {
-    step: Schema.Literals([-1, 1]),
-    from: Schema.NullOr(Schema.String),
-  },
+  // ↑ or ↓, from the command focus stands on (`FocusedCommand`), else from the search.
+  Stepped: { step: Schema.Literals([-1, 1]) },
   // A command's press: a click on its row, or Enter in the search (null).
   PressedCommand: { id: Schema.NullOr(Schema.String) },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
@@ -889,15 +890,51 @@ export const PlaceWalk = Mount.make(
     }),
 );
 
-// The reference's keys that stand against the page's. `?` puts the user back in the
-// search, in place of the page's `?`, and Escape closes the reference, as Close does,
-// which names it, behind a tooltip standing over the reference. Both are rows of the
-// register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts preference
-// and leaves it to the search while the user types there, and orders Escape's one step.
+// The command focus stands on, by its id, or null in the search or anywhere else.
+const focusedCommandAtom = Atom.make((get) => {
+  const at = focused(get);
+  return isHTML(at) && at.matches(".lf-command-reference-command")
+    ? (at.dataset.lfCommand ?? null)
+    : null;
+});
+export const FocusedCommand = UiAtom.share(focusedCommandAtom, {
+  name: "FocusedCommand",
+});
+const onCommand = (get          ) => get(focusedCommandAtom) !== null;
+
+// The reference's keys that stand against the page's. ↑ and ↓ on a command step to the
+// next one, scrolling the list to it, a step the rows say travels. `?` puts the user
+// back in the search, in place of the page's `?`, and Escape closes the reference, as
+// Close does, which names it, behind a tooltip standing over the reference. All are rows
+// of the register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts
+// preference and leaves it to the search while the user types there, and orders
+// Escape's one step.
 const REFERENCE_KEYS                  = {
   title: "In the command reference",
   escape: "inner",
   rows: [
+    {
+      id: "command.reference.command.next",
+      touch: false,
+      keys: ["ArrowDown"],
+      title: "choose next",
+      repeat: true,
+      travels: true,
+      runFromCommandReference: false,
+      when: onCommand,
+      message: CommandReferenceMessage.Stepped({ step: 1 }),
+    },
+    {
+      id: "command.reference.command.previous",
+      touch: false,
+      keys: ["ArrowUp"],
+      title: "choose previous",
+      repeat: true,
+      travels: true,
+      runFromCommandReference: false,
+      when: onCommand,
+      message: CommandReferenceMessage.Stepped({ step: -1 }),
+    },
     {
       id: "command.reference.search",
       keys: ["?"],
@@ -973,16 +1010,6 @@ const EntryView = (
           .attr("aria-selected", selected ? "true" : "false")
           .attr("tabindex", stop ? "0" : "-1")
           .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-          .on(
-            "keydown",
-            (key) => {
-              const step = stepOf(key);
-              return step
-                ? CommandReferenceMessage.Stepped({ step, from: entry.id })
-                : undefined;
-            },
-            { preventDefault: true },
-          )
           .children(cells),
         { key: entry.id, side: "inline-end" },
       )
@@ -1027,7 +1054,7 @@ export const CommandReference = Html.component({
   model: CommandReferenceModel,
   message: CommandReferenceMessage,
   events: CommandReferenceEvents,
-  reads: { quick: QuickShortcuts },
+  reads: { quick: QuickShortcuts, row: FocusedCommand },
 }).make({
   // An opening starts on its words, saying its notice, and reads where the user stands
   // before drawing.
@@ -1068,7 +1095,8 @@ export const CommandReference = Html.component({
       );
     },
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
-    Stepped: ($, { step, from }) => {
+    Stepped: ($, { step }) => {
+      const from = $.reads.row;
       const { catalog } = shownOf($.props.opening, $.reads.quick);
       const shown = projectCommandReference(catalog, $.model);
       const records = shown.visibleCommands;
@@ -1213,8 +1241,7 @@ export const CommandReference = Html.component({
                     (key) => {
                       if (!anyShown) return undefined;
                       const step = stepOf(key);
-                      if (step)
-                        return CommandReferenceMessage.Stepped({ step, from: null });
+                      if (step) return CommandReferenceMessage.Stepped({ step });
                       return key.key === "Enter" && unmodified(key) && !key.repeat
                         ? CommandReferenceMessage.PressedCommand({ id: null })
                         : undefined;

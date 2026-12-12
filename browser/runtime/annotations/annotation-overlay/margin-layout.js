@@ -234,6 +234,8 @@ import {
 
 
 
+
+
 const shownRead = (read      )                    => read.shown;
 
 const rows = new Map                         ();
@@ -978,6 +980,7 @@ function layoutMovedPage() {
 // Reads the page-wide geometry and held-row set shared across one layout pass.
 function createPassContext(layer       )              {
   const { scrollX: windowX, scrollY: windowY } = window;
+  const lane = layer.root.getBoundingClientRect();
   const height = innerHeight;
   const checked = { top: -Infinity, bottom: Infinity };
   // Leave a screenful of room either side of the viewport. The nearest stale
@@ -1007,6 +1010,7 @@ function createPassContext(layer       )              {
   return {
     windowX,
     windowY,
+    lane,
     checked,
     outsideWindow,
     holding,
@@ -1348,7 +1352,7 @@ function writeLayout(
   taken                          ,
   context             ,
 ) {
-  const { windowX, windowY, checked, outsideWindow, holding, documentScrolls } =
+  const { windowX, windowY, lane, checked, outsideWindow, holding, documentScrolls } =
     context;
   // A push says where a seated row stands, so a row that no longer stands has none.
   for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);
@@ -1402,8 +1406,8 @@ function writeLayout(
       setStyle(row, "margin-top", layoutPx(top));
       continue;
     }
-    setStyle(row, "margin-left", layoutPx(left + windowX));
-    setStyle(row, "margin-top", layoutPx(top + windowY));
+    setStyle(row, "margin-left", layoutPx(left - lane.left));
+    setStyle(row, "margin-top", layoutPx(top - lane.top));
   }
 
   readWindow = checked;

@@ -11,8 +11,9 @@
  * controller keeps travel and activation, which do. `features/version-picker.js` owns
  * the picker commands and immutable presentation model, `features/version-comparison.js`
  * owns the pure block-level diffing, painted-source construction, and redline engine,
- * this module captures authored baselines (`captureInitialDocument`) and replaces the
- * authored share of the document's roots and head (`activateHead`), `records/leaf-root.js` draws each revision's body, and
+ * this module captures what the author wrote (`captureInitialDocument`) and writes what
+ * a revision changes of it on `<html>` and `<body>` (`reviseAttributes`) and in the head
+ * (`activateHead`), `records/leaf-root.js` draws each revision's body, and
  * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
@@ -31,7 +32,8 @@
  * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
  * document reload also defers while the user is focused in a text input or composer, or
  * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
- * Runtime chrome stays outside the drawn body and follows its own editor continuation. Unresolved delivery defers either install.
+ * Runtime chrome stands through a revision and follows its own editor continuation.
+ * Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
  * while it says the page is an older version, and the leaf's menu's row for the latest,
@@ -43,9 +45,8 @@
  * discarded.
  */
 import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { inputs } from "../base/inputs.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
@@ -61,7 +62,6 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
-  pageBodyAttributesAtom,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -70,16 +70,18 @@ import {
 } from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
-import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
+import {
+  elementById,
+  LEAF_SURFACE,
+  leafSurface,
+  pageDocument,
+} from "../readings/passages.js";
 import {
   captureCarry,
-  captureTyped,
   carriedAcross,
   documentState,
-  keepTyped,
   restoreCarry,
 } from "../records/carry.js";
-import { keepOnPage } from "../records/draft-resume.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -140,28 +142,6 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
-function authoredAttributes(root         ) {
-  const attributes = new Map                ();
-  for (const { name, value } of root.attributes) {
-    if (name.startsWith("data-lf-")) continue;
-    if (name === "class") {
-      const authoredClasses = [...root.classList]
-        .filter((token) => !token.startsWith("lf-"))
-        .join(" ");
-      if (authoredClasses) attributes.set(name, authoredClasses);
-    } else attributes.set(name, value);
-  }
-  return attributes;
-}
-
-export function sourceAttributes(root         )                                   {
-  const attributes                     = [];
-  for (const { name, value } of root.attributes) {
-    if (!name.startsWith("data-lf-")) attributes.push([name, value]);
-  }
-  return Object.freeze(Object.fromEntries(attributes));
-}
-
 const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
   (node.localName === "title" ||
@@ -176,10 +156,18 @@ const versionedHeadNode = (node         ) =>
 function captureInitialDocument() {
   const body = pageDocument();
   const tpl = body.querySelector                     (":scope > template#lf-source");
+  // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
-  const source              = inert.createElement("body");
-  for (const [name, value] of Object.entries(sourceAttributes(body)))
-    source.setAttribute(name, value);
+  const source = inert.body;
+  for (const [live, copy] of [
+    [document.documentElement, inert.documentElement],
+    [body, source],
+  ]         ) {
+    for (const { name, value } of live.attributes)
+      if (!name.startsWith("data-lf-")) copy.setAttribute(name, value);
+    for (const property of runtimeRootState(live).styles)
+      copy.style.removeProperty(property);
+  }
   const scripts = tpl
     ? extractExecutableScripts(tpl.content)
     : extractExecutableScripts(body);
@@ -212,7 +200,6 @@ function captureInitialDocument() {
   }
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
-    authoredHtmlAttributes: authoredAttributes(document.documentElement),
     source,
     fragment,
     scripts,
@@ -282,40 +269,38 @@ function dropRevisionDocument(revision        ) {
   revisionDocuments.delete(revision);
 }
 
-function replaceAuthoredAttributes(
-  target             ,
-  source             ,
-  prior                     ,
-) {
+/** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
+ *  what they write in `next`, writing only what differs between the two. What a page
+ *  script or Leaf set there stands until the author changes that class, attribute or
+ *  style. */
+function reviseAttributes(target             , prior             , next             ) {
   const runtimeState = runtimeRootState(target);
-  const next = authoredAttributes(source);
-  const tokens = (value                    ) => new Set(value?.split(" "));
-  const nextTokens = tokens(next.get("class"));
-  for (const token of tokens(prior.get("class")))
-    if (!nextTokens.has(token)) target.classList.remove(token);
-  for (const token of nextTokens)
-    if (!target.classList.contains(token)) target.classList.add(token);
-  const heldStyle = prior.get("style") ?? "";
-  const nextStyle = next.get("style") ?? "";
-  if (heldStyle !== nextStyle) {
-    const parse = (text        ) => {
-      const parsed = document.createElement(target.localName).style;
-      parsed.cssText = text;
-      return parsed;
-    };
-    const carried = parse(target.getAttribute("style") ?? "");
-    for (const property of [...parse(heldStyle), ...parse(nextStyle)])
+  for (const token of prior.classList)
+    if (!next.classList.contains(token)) target.classList.remove(token);
+  for (const token of next.classList)
+    if (!prior.classList.contains(token)) target.classList.add(token);
+  if (prior.style.cssText !== next.style.cssText) {
+    // The new version's style goes in as its author's text, since a property read back
+    // by itself loses an empty custom property and a shorthand's `var()`.
+    const carried = (target.cloneNode(false)               ).style;
+    for (const property of [...prior.style, ...next.style])
       if (!runtimeState.styles.has(property)) carried.removeProperty(property);
-    const text = [carried.cssText, nextStyle.trim()].filter(Boolean).join(" ");
-    if (text) target.setAttribute("style", text);
-    else target.removeAttribute("style");
+    const written = next.getAttribute("style")?.trim();
+    keeps(
+      target,
+      "style",
+      [carried.cssText, written].filter(Boolean).join(" ") || null,
+    );
   }
-  const plain = (name        ) =>
-    name !== "class" && name !== "style" && !runtimeState.attributes.has(name);
-  for (const name of prior.keys())
-    if (plain(name) && !next.has(name)) target.removeAttribute(name);
-  for (const [name, value] of next) if (plain(name)) keeps(target, name, value);
-  return next;
+  for (const name of new Set([
+    ...prior.getAttributeNames(),
+    ...next.getAttributeNames(),
+  ])) {
+    if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
+    if (runtimeState.attributes.has(name)) continue;
+    const value = next.getAttribute(name);
+    if (value !== prior.getAttribute(name)) keeps(target, name, value);
+  }
 }
 
 function activateHead(
@@ -423,20 +408,80 @@ const diffPaired = new Map                        ();
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two versions hold.
 const diffWordsOf                                = new Map();
-// Single-slot fiber handle owning the active comparison fetch and rendering hold.
-// Replacing or clearing interrupts any superseded comparison and aborts its fetches.
-const comparisonHandle = documentRuntime.makeHandle("version comparison");
-
-const currentVersionSource = ()                => readPageSource(readAtom);
+// The comparison being loaded, from its fetches to its marks. Writing a base starts
+// loading it, and a later write interrupts the load before it, which aborts its fetches
+// and lets go of its rendering hold (`comparing`).
+const comparisonLoad = Atom.fn((base                , get) => {
+  const clearComparison = () =>
+    Effect.sync(() => {
+      const current = comparisonState.peek();
+      if (current.pendingBase !== null)
+        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
+      leavePageMode("comparison");
+    });
+  return Effect.scoped(
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => holdRendering()),
+        (hold, exit) =>
+          Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
+      );
+      const loaded = yield* loadBase(base, authoredDocumentEffect);
+      const diff = diffWith(
+        loaded.doc,
+        loaded.baseAuthored,
+        loaded.baseDocument,
+        readPageSource(get),
+      );
+      commitDiff(diff);
+      setDiff(true, base, null, diff.changes);
+      return diff.changes.length;
+    }),
+  ).pipe(
+    Effect.tap((n) =>
+      Effect.sync(() => {
+        // A notice about the comparison, which the page field's standing words say as it
+        // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
+        // they don't, as on the folded leaf, and while this comparison stands.
+        getService(Notifications).notice(
+          n
+            ? `${counted(n, "change")} since ${base.name}`
+            : `No changes since ${base.name}`,
+          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+        );
+      }),
+    ),
+    Effect.asVoid,
+    Effect.catch(() =>
+      clearComparison().pipe(
+        Effect.andThen(
+          Effect.sync(() =>
+            getService(Errors).raiseError(`Couldn't load ${base.name}`),
+          ),
+        ),
+      ),
+    ),
+    Effect.tapDefect((defect) =>
+      clearComparison().pipe(
+        Effect.andThen(
+          Effect.sync(() => reportFault("Version comparison failed", defect)),
+        ),
+      ),
+    ),
+  );
+}).pipe(Atom.keepAlive);
+const comparing = (base                       ) =>
+  documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
 
 // The live elements this version's source drew (`drawNodes` / `drawSource` stamps
-// `.lfSourceNode` on every drawn authored element).
+// `.lfSourceNode` on every drawn authored element, a message's on one of Leaf's surfaces
+// among them).
 export function servedElements() {
   const served = new Set         ();
   const root = pageDocument();
   served.add(root);
   for (const node of root.querySelectorAll("*")) {
-    if (node.lfSourceNode) served.add(node);
+    if (node.lfSourceNode && !leafSurface(node)) served.add(node);
   }
   return served;
 }
@@ -522,7 +567,7 @@ function setDiff(
   changes                    = NO_CHANGES,
 ) {
   if (!on) {
-    comparisonHandle.clear();
+    comparing(null);
     if (pendingBase === null) leavePageMode("comparison");
     diffWordsOf.clear();
     diffPaired.clear();
@@ -558,59 +603,7 @@ export function showComparison(base                ) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  const clearComparison = () =>
-    Effect.sync(() => {
-      const current = comparisonState.peek();
-      if (current.pendingBase !== null)
-        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("comparison");
-    });
-  comparisonHandle.run(
-    Effect.scoped(
-      Effect.gen(function* () {
-        yield* Effect.acquireRelease(
-          Effect.sync(() => holdRendering()),
-          (hold, exit) =>
-            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-        );
-        const loaded = yield* loadBase(base, authoredDocumentEffect);
-        const diff = diffWith(
-          loaded.doc,
-          loaded.baseAuthored,
-          loaded.baseDocument,
-          currentVersionSource(),
-        );
-        commitDiff(diff);
-        setDiff(true, base, null, diff.changes);
-        return diff.changes.length;
-      }),
-    ).pipe(
-      Effect.tap((n) =>
-        Effect.sync(() => {
-          // A notice about the comparison, which the page field's standing words say as it
-          // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-          // they don't, as on the folded leaf, and while this comparison stands.
-          getService(Notifications).notice(
-            n
-              ? `${counted(n, "change")} since ${base.name}`
-              : `No changes since ${base.name}`,
-            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
-          );
-        }),
-      ),
-      Effect.asVoid,
-      Effect.catch(() =>
-        clearComparison().pipe(
-          Effect.andThen(
-            Effect.sync(() =>
-              getService(Errors).raiseError(`Couldn't load ${base.name}`),
-            ),
-          ),
-        ),
-      ),
-      Effect.tapDefect(() => clearComparison()),
-    ),
-  );
+  comparing(base);
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -625,7 +618,7 @@ export function changesSince(base                ) {
           loaded.doc,
           loaded.baseAuthored,
           loaded.baseDocument,
-          currentVersionSource(),
+          yield* Atom.get(pageSourceAtom),
         ).changes.length;
     }
   });
@@ -741,11 +734,9 @@ export function createVersionController({
 
  ) {
   bindVersionsShown(versions.shows);
-  let {
-    authoredHeadNodes,
-    authoredHtmlAttributes,
-    source: authoredSource,
-  } = initialDocument;
+  // `authoredSource` is the showing version's `<body>` as authored, in a document of its
+  // own whose `<html>` holds that version's attributes too.
+  let { authoredHeadNodes, source: authoredSource } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
   const seenAssetRoots           = authoredRoot ? [authoredRoot] : [];
@@ -825,7 +816,6 @@ export function createVersionController({
     const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
-    const typed = captureTyped(live);
     const restoreSelection = keepSelectionAcross();
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
@@ -876,11 +866,12 @@ export function createVersionController({
       draw: async () => {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
-        authoredHtmlAttributes = replaceAuthoredAttributes(
+        reviseAttributes(
           document.documentElement,
+          outgoing.ownerDocument.documentElement,
           doc.documentElement,
-          authoredHtmlAttributes,
         );
+        reviseAttributes(document.body, outgoing, source);
         keeps(
           document.documentElement,
           "data-lf-layout",
@@ -890,10 +881,6 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
-          documentRuntime.registry.set(
-            pageBodyAttributesAtom,
-            sourceAttributes(source),
-          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);
@@ -908,18 +895,6 @@ export function createVersionController({
           carry.held,
           currentIntent.handoff,
         );
-        // Words the user typed that the revision leaves in no control, where they typed
-        // them or where their field's id names now, join the page's own draft, once
-        // (records/carry.js, the header).
-        const displaced = typed.flatMap(([node, words]) => {
-          const now = node.isConnected
-            ? node
-            : words.id === undefined
-              ? null
-              : elementById(words.id, pageDocument());
-          return keepTyped(words.words, now, node) ? [] : [words];
-        });
-        keepOnPage(inputs.wordsOf(displaced));
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;

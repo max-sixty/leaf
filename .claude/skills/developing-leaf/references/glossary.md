@@ -163,7 +163,7 @@ behavior. A compound widget may own reading regions without being a pane.
 
 | Term | Identity criterion |
 |---|---|
-| **Chrome** | Interface the runtime draws outside authored content, rooted at `.lf-chrome` after `body` (`document-root.js`) |
+| **Chrome** | Interface the runtime draws outside authored content, rooted at `.lf-chrome`, last in `body` (`document-root.js`) |
 | **Leaf panel** | Leaf's chrome (`panel/floating-panel.js`): one box floating at the bottom of the window. Its **row** contains the comment field and, at its end, the leaf. While a search or stance is active, the ✕ that ends it stands between them. A **folded** panel shows only the leaf in the window's corner |
 | **Leaf** | The mark at the row's end, coloured by the agent's state, with the count of what waits on the user and a dot when a thread has an unread reply; a press opens the On view on the tab those marks point at: the leaf's menu while an error waits unseen there, else On Me while anything waits on the user, else Threads while a thread has news, else the menu. A press on a folded leaf unfolds the panel. `o` presses it |
 | **Leaf's menu** | The On view's first tab, **Menu**: the full status over the page's other controls (`base/page-controls.js`), one line each with its shortcut. A row ending in a chevron opens its list over the menu: Navigate, Annotations, Versions. While it stands, the comment field is its search |

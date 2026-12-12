@@ -14,7 +14,11 @@ interface DocumentInputs {
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
   /** The controls the user has changed in this document (base/document-inputs.js). */
-  readonly changed: WeakSet<Element>;
+  readonly changed: Iterable<Element> & {
+    has(node: Element): boolean;
+    add(node: Element): void;
+    delete(node: Element): void;
+  };
   /** Whether a field has held a password, whose words nothing carries or records. */
   secret(node: EventTarget | null | undefined): boolean;
   /** The words `records` carry, each after its control's label. */

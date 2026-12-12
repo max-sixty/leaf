@@ -100,12 +100,6 @@
    offer/said declaration is fixed where the label is created, not by naming its widget
    in print CSS. */
 
-:root {
-  /* Leaf's chrome stands beside body under the root (elements.css). Keep its
-     origin at the initial containing block even if the page positions the root. */
-  position: static !important;
-}
-
 /* ---------- elements ---------- */
 
 /* A box that draws an inset shows it twice — above what it holds and below it — and what
@@ -283,9 +277,7 @@
 body {
   box-sizing: border-box !important;
 }
-/* What the page's body and Leaf's chrome after it both inherit from the root.
- *
- * A run with nothing to break on breaks anyway rather than painting outside the box that
+/* A run with nothing to break on breaks anyway rather than painting outside the box that
  * was holding it, over whatever stands beside that box or past the window, where the
  * page would scroll sideways, which the render gate refuses. It reaches everything by
  * inheritance and does nothing anywhere a line already can't wrap, so the widgets
@@ -431,22 +423,12 @@ body {
     }
   }
   @media screen {
-    /* The chrome's root follows body (above), so it reads body's stamp as a sibling. */
     html[data-lf-interactive] body:not([data-lf-presented]),
     html[data-lf-interactive] body:not([data-lf-presented]) *,
     html[data-lf-interactive] body:not([data-lf-presented]) *::before,
     html[data-lf-interactive] body:not([data-lf-presented]) *::after,
     html[data-lf-interactive] body:not([data-lf-presented]) *::backdrop,
-    html[data-lf-interactive] body:not([data-lf-presented]) details::details-content,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::before,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::after,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::backdrop,
-    html[data-lf-interactive]
-      body:not([data-lf-presented])
-      ~ .lf-chrome
-      details::details-content {
+    html[data-lf-interactive] body:not([data-lf-presented]) details::details-content {
       animation: none !important;
       transition: none !important;
     }
@@ -462,8 +444,7 @@ body {
     /* A declared shadow tree cannot see body's stamp, so transition suppression
      * reaches it as an inherited property its startup rule queries
      * (styles/shadow-leading.css). */
-    html[data-lf-interactive] body:not([data-lf-presented]),
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome {
+    html[data-lf-interactive] body:not([data-lf-presented]) {
       --lf-before-presentation: 1;
     }
     /* A sample document paints once its containing page has said what it wears

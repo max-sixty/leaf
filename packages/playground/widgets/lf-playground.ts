@@ -47,6 +47,7 @@ import {
   MarkHost,
   asReadingRegion,
   RecordAction,
+  SourceNodes,
   sourceText,
   TakeBack,
   widgetProps,
@@ -1302,6 +1303,8 @@ const Show = Mount.makeStream(
       choosable: Schema.Boolean,
       chosen: Schema.Boolean,
       fields: Schema.Array(Field),
+      // What the fields are drawn from, so a revision that draws one anew writes its value.
+      children: SourceNodes,
       submitRoom: Schema.NullOr(Schema.String),
       values: Configuration,
       blank: Schema.Array(Schema.String),
@@ -1380,6 +1383,10 @@ const Show = Mount.makeStream(
             const held = controls.get(field.name) ?? [];
             for (const control of held) {
               if (formId) keeps(control, "form", formId);
+              // The playground keeps this field's words, so a redraw or a reload needn't
+              // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
+              if (!control.id && held.length === 1)
+                keeps(control, "data-lf-carry", field.name);
               if (!next.interactive) control.toggleAttribute("disabled", true);
             }
             if (next.blank.includes(field.name) || same(read(field, held), value))
@@ -2137,6 +2144,7 @@ export const Playground = Html.component({
       choosable,
       chosen,
       fields,
+      children: h.props.children ?? [],
       submitRoom: parsed.submitPlain ? submitRoom : null,
       values: model.values,
       blank: model.blank,

@@ -1238,7 +1238,8 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             canvas.evaluate("node => window.focusedCapture = node")
             # Playback waits for each capture to prepare, so advance until the
             # next one has replaced the focused canvas.
-            for _ in range(40):
+            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
+            while time.monotonic() < deadline:
                 user.clock.run_for(round(duration * 0.05))
                 user.wait_for_timeout(50)
                 if canvas.evaluate("node => node !== window.focusedCapture"):

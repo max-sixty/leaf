@@ -89,6 +89,7 @@ import { offerAction } from "../lib/controls.js";
 import { shelve, unshelve } from "./details-shelf.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
@@ -168,7 +169,7 @@ function gapOf({ at, gap }        , rect     ) {
   let far = reach;
   for (let box = at; box.parentElement && box !== document.body;) {
     let sibling = after ? box.nextElementSibling : box.previousElementSibling;
-    while (sibling && !sibling.getClientRects().length)
+    while (sibling && (leafSurface(sibling) || !sibling.getClientRects().length))
       sibling = after ? sibling.nextElementSibling : sibling.previousElementSibling;
     if (sibling) {
       const edge = sibling.getBoundingClientRect()[after ? "top" : "bottom"];
@@ -195,7 +196,7 @@ function gapRange(change        )                  {
     within = within.parentElement;
   const words = document.createTreeWalker(within, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) =>
-      /\S/.test(node.nodeValue ?? "")
+      /\S/.test(node.nodeValue ?? "") && !leafSurface(node)
         ? NodeFilter.FILTER_ACCEPT
         : NodeFilter.FILTER_SKIP,
   });

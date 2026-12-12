@@ -63,7 +63,7 @@ function drawLines(place) {
 
 // The preview's name and parts, each as [its class without the prefix, its words], of
 // `#it` in `markup`: the page's, or with `message` the markup of a reply as the floating
-// panel draws it, in the chrome after the page's body, inside generated chrome around
+// panel draws it, in Leaf's chrome beside the page, inside generated chrome around
 // the message's body.
 /** @param {string} markup @param {{message?: boolean}} [where] */
 function previewed(markup, { message = false } = {}) {
@@ -76,7 +76,7 @@ function previewed(markup, { message = false } = {}) {
     chrome.className = "lf-chrome";
     chrome.innerHTML = `<div class="lf-msg lf-ui" data-lf-gen="1"><div class="lf-msg-body">
       <div class="lf-msg-text"><p>The reply's words.</p></div>${markup}</div></div>`;
-    document.documentElement.append(chrome);
+    document.body.append(chrome);
   }
   const preview = placePreview(document.getElementById("it"));
   if (!preview) return null;
@@ -278,7 +278,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   chrome.className = "lf-chrome";
   chrome.innerHTML = `<div class="lf-msg lf-ui" data-lf-gen="1"><div class="lf-msg-body">
     <lf-staged id="widget"></lf-staged></div></div>`;
-  document.documentElement.append(chrome);
+  document.body.append(chrome);
   const sections = document.createElement("template");
   sections.innerHTML = `<section><h2 id="it">First section</h2><p>First paragraph.</p>
     </section><section><h2>Second section</h2><p>Second paragraph.</p></section>`;

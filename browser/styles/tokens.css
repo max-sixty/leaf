@@ -149,8 +149,8 @@
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,
      in the order the layers opened.
-     The page stands beneath all of it. The chrome's root follows `body` at the largest
-     z-index (base.css), so a box the page writes, whatever its z-index, never reaches a
+     The page stands beneath all of it. The chrome's root stands last in `body` at the
+     largest z-index (chrome.css), so a box the page writes, whatever its z-index, never reaches a
      rung, and these levels order only Leaf's own surfaces. A page rises over Leaf only
      through the top layer: a modal dialog, a popover, or fullscreen. Letting page
      z-indexes compete with the ladder was rejected: whether a page's header or overlay
@@ -1020,7 +1020,7 @@ html:not([data-lf-live]) {
   --lf-text-scroll-track: 15px;
 }
 /* The root supplies the ground a widget's opaque controls paint (`--lf-ground`) to the
- * page's body and Leaf's chrome after it alike: the page's own (`--lf-paper`), which is
+ * page and Leaf's chrome alike: the page's own (`--lf-paper`), which is
  * the canvas the browser draws until a theme or the page sets another
  * (extending-leaf.md). */
 :root {

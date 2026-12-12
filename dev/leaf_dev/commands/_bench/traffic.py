@@ -15,6 +15,10 @@ from urllib.parse import urlsplit
 # starts on its own name the code that starts them (`Traffic`).
 ALONE_S = 2
 
+# The runtime's one HTTP transport (browser/runtime/transport/http.ts), whose fetch is the
+# top frame of every request the runtime sends.
+TRANSPORT = "http.js"
+
 
 @dataclass
 class Request:
@@ -41,13 +45,31 @@ def starter(initiator: dict, url: str) -> str:
     has no stack, and is named by the kind of initiator and its own file name, so it
     stands only for requests for that file. File names leave out the path, which names
     the page's revision, so a starter keeps its name across revisions and the live
-    samples that load the same runtime."""
+    samples that load the same runtime.
+
+    Every request the runtime sends starts in its one transport, so one started there
+    is named by its API route as well (`route`): the page's own freshness reads and an
+    input's event POST are told apart by what they ask for."""
     for frame in (initiator.get("stack") or {}).get("callFrames", ()):
-        return (
+        name = (
             f"{frame['functionName'] or '(anonymous)'} {file_name(frame['url'])}"
             f":{frame['lineNumber'] + 1}:{frame['columnNumber'] + 1}"
         )
+        if file_name(frame["url"]) == TRANSPORT:
+            name += f" {route(url)}"
+        return name
     return f"{initiator['type']} {file_name(url)}"
+
+
+def route(url: str) -> str:
+    """The API route `url` asks for, `api/` and the route's name, such as `api/news` or
+    `api/samples`, leaving out the page it names and the ids after the name; a URL
+    outside the API is named by its file name."""
+    parts = urlsplit(url).path.split("/")
+    if "api" not in parts:
+        return file_name(url)
+    at = parts.index("api")
+    return "/".join(parts[at : at + 2])
 
 
 def file_name(url: str) -> str:
@@ -130,7 +152,7 @@ class Traffic:
         and `own_bytes` the rest, and `entries` lists each.
 
         A starter the page uses both on its own and for an input counts as the page's
-        own in every window once the page has used it alone, as `readState` would be
+        own in every window once the page has used it alone, as `readStateEffectWith` would be
         if the page's 2 s clock read state while alone, which it does only to retry or
         repair a read or when an activity's next transition falls due."""
         starters = set(self.left_alone()["starters"])

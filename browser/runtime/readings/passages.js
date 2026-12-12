@@ -1085,8 +1085,8 @@ export const inPage = (node                         ) =>
 // in the page, yet it is where a click on words and a let-go leave focus, which leaves
 // the answer to the place the user last acted in. A Leaf surface stands where its owner
 // seated it: a comment editor in a widget's outlet stands in the widget, so it is in the
-// page; the field Copy appends to the body stands on the body, and the chrome after it on
-// `html`, so neither is.
+// page; the field Copy appends to the body and the chrome stand on the body, so neither
+// is.
 export const focusInPage = (at                ) => {
   let seat              = at;
   for (let surface = leafSurface(seat); surface; surface = leafSurface(seat))

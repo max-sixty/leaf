@@ -31,7 +31,7 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 // The previous release's assets are gone once the edge has moved on.
 globalThis.fetch = async () => new Response("gone", { status: 404 });
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
+const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { LayerClient } = await import("/runtime/transport/layer-client.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -51,9 +51,14 @@ test("a cached registry from the previous release doesn't reload the page", asyn
       }),
   );
   const { prepareDocument } = await import("/runtime/records/widget-loader.js");
+  const { Effect } = await import("/vendor/effect-ui.js");
   // A document with no authored root stops preparation just past the registry.
   await assert.rejects(
-    prepareDocument({ source: null }, layerClient),
+    Effect.runPromise(
+      prepareDocument({ source: null }).pipe(
+        Effect.provideContext(documentContextFor(document)),
+      ),
+    ),
     /no authored root/,
   );
   assert.equal(reload.mock.callCount(), 0);

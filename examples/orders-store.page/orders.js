@@ -13,7 +13,6 @@ export const nf = (v, d) =>
   v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const secs = (v) => nf(v, v < 1 ? 2 : 1);
 export const clock = (t) => new Date(t).toISOString().slice(11, 19);
-export const hhmm = (t) => clock(t).slice(0, 5);
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const level = (v, warn, crit) => (v >= crit ? "crit" : v >= warn ? "warn" : "");
 export const median = (xs) => {

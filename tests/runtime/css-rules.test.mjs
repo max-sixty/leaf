@@ -460,9 +460,7 @@ function uncoveredMotionPseudos(sheets, gates) {
       gates.base.code,
       ({ sel, important }) => {
         if (!important || !sel.includes("body:not([data-lf-presented])")) return null;
-        return sel.includes("~ .lf-chrome")
-          ? "browser/base.css (pre-presentation chrome)"
-          : "browser/base.css (pre-presentation document)";
+        return "browser/base.css (pre-presentation)";
       },
     ),
     ...collectGatePseudos(
@@ -482,8 +480,7 @@ function uncoveredMotionPseudos(sheets, gates) {
   const expectedGates = [
     "browser/state.css (reduced-motion document)",
     "browser/state.css (reduced-motion chrome/ui)",
-    "browser/base.css (pre-presentation document)",
-    "browser/base.css (pre-presentation chrome)",
+    "browser/base.css (pre-presentation)",
     "browser/styles/shadow-leading.css (pre-presentation shadow)",
   ];
   const gaps = [];
@@ -536,7 +533,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
     ],
     shippedGates,
   );
-  assert.equal(synthetic.gaps.length, 5);
+  assert.equal(synthetic.gaps.length, 4);
   assert.ok(synthetic.gaps.every((gap) => gap.includes("missing ::marker")));
 
   const missingDetails = uncoveredMotionPseudos(shippedSheets, {

@@ -374,7 +374,12 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
 
   // 9. A page revision leaves a field with no `id`, and so the words typed into it, on
   // its own node when fields trade places, when a field or heading arrives beside it,
-  // when it is renamed, and when its twin and the words around them are edited.
+  // when it is renamed, when its twin and the words around them are edited, and when the
+  // field before it goes while most of a long list is rewritten.
+  const rows = (words) =>
+    Array.from({ length: 300 }, (_, i) => `<p>Row ${i}.</p><p>${words} ${i}.</p>`).join(
+      "",
+    );
   for (const [held, incoming, places] of [
     [
       "<label>A<input></label><label>B<input></label>",
@@ -402,9 +407,18 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
       '<input class="x"><input><p>Same.</p><p>Two.</p>',
       [0, 1, 2, 3],
     ],
+    [
+      `<input class="a"><h2>Rows</h2><input class="b">${rows("Old")}`,
+      `<h2>Rows</h2><input class="c">${rows("New")}`,
+      Array.from({ length: 602 }, (_, i) => i + 1),
+    ],
   ]) {
     const before = parseNodes(held);
-    assert.deepEqual(kept(revise(before, incoming), before), places, incoming);
+    assert.deepEqual(
+      kept(revise(before, incoming), before),
+      places,
+      incoming.slice(0, 99),
+    );
   }
 });
 

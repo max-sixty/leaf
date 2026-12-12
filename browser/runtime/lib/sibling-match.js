@@ -41,11 +41,11 @@ export function matchSiblings   (
   const align = (
     before          ,
     after          ,
-    [same, ...looser]                                                            ,
+    [valueOf, ...looser]                                               ,
   ) => {
     if (!before.length || !after.length) return;
-    if (!same) return guess(before, after);
-    const met = inOrder(before, after, same);
+    if (!valueOf) return guess(before, after);
+    const met = inOrder(before.map(valueOf), after.map(valueOf));
     for (const [a, b] of met) pair(before[a] , after[b] );
     let from = 0;
     let to = 0;
@@ -65,10 +65,7 @@ export function matchSiblings   (
     const from = single.get(key);
     if (from && to) pair(from, to);
   }
-  align(held, wanted, [
-    (from, to) => matches.get(to.node) === from.node,
-    (from, to) => from.key === to.key,
-  ]);
+  align(held, wanted, [({ node }) => matches.get(node) ?? node, ({ key }) => key]);
   return matches;
 }
 
@@ -80,37 +77,39 @@ function singles   (list                       ) {
   return found;
 }
 
-// The walk costs the square of the edits it finds. Past this many, as in a long table
-// whose every row changed, only the ends of two lists pair.
+// The walk costs the square of the edits it finds. Past this many, as when a long table
+// is sorted, only the ends of two lists pair.
 const MOST_EDITS = 500;
 
-/** The places of the pairs a least edit of `before` into `after` leaves standing, in
- *  order. The ends pair before the walk, so an edit to one of several identical siblings
- *  leaves each of the others on its own node. */
-function inOrder   (
-  before              ,
-  after              ,
-  same                                  ,
-) {
+/** The places of the equal values that the least edit of `before` into `after` leaves
+ *  standing, in order. The ends pair before the walk, so an edit to one of several
+ *  identical siblings leaves each of the others on its own node. */
+function inOrder(before                    , after                    ) {
   const met                                    = [];
   const shorter = Math.min(before.length, after.length);
   let lead = 0;
-  while (lead < shorter && same(before[lead] , after[lead] )) met.push([lead, lead++]);
+  while (lead < shorter && before[lead] === after[lead]) met.push([lead, lead++]);
   let trail = 0;
-  while (trail < shorter - lead && same(before.at(-1 - trail) , after.at(-1 - trail) ))
+  while (trail < shorter - lead && before.at(-1 - trail) === after.at(-1 - trail))
     trail++;
-  const [beforeEnd, afterEnd] = [before.length - trail, after.length - trail];
-  let a = lead;
-  let b = lead;
+  // The walk leaves out each value the other list lacks, so a rewrite isn't an edit to it.
+  const between = (list                    , other                      ) =>
+    [...list.keys()]
+      .slice(lead, list.length - trail)
+      .filter((at) => other.has(list[at]));
+  const from = between(before, new Set(after));
+  const to = between(after, new Set(before));
+  let a = 0;
+  let b = 0;
   for (const run of diffArrays(
-    before.slice(lead, beforeEnd),
-    after.slice(lead, afterEnd),
-    { comparator: same, maxEditLength: MOST_EDITS },
+    from.map((at) => before[at]),
+    to.map((at) => after[at]),
+    { maxEditLength: MOST_EDITS },
   ) ?? []) {
     if (run.removed) a += run.value.length;
     else if (run.added) b += run.value.length;
-    else for (let i = 0; i < run.value.length; i++) met.push([a++, b++]);
+    else for (let i = 0; i < run.value.length; i++) met.push([from[a++] , to[b++] ]);
   }
-  for (let i = 0; i < trail; i++) met.push([beforeEnd + i, afterEnd + i]);
+  for (let i = trail; i > 0; i--) met.push([before.length - i, after.length - i]);
   return met;
 }

@@ -1237,6 +1237,24 @@ export function createVersionContinuity({
     // (`returnToRecord`, records/history.js `arrive`).
     const landArrival = (returnToRecord                                           ) =>
       landContinuity(async () => {
+        // Words the user typed that no control holds now, as where their field's id names
+        // none that can hold them, join the page's own draft, unless the user has typed
+        // there since (records/carry.js, the header). They go first, so a later step that
+        // fails, or a reload during one, leaves them in the draft.
+        keepOnPage(
+          inputs.wordsOf(
+            unchanged(initialCarry ?? []).filter(
+              (record)                       =>
+                "words" in record &&
+                !keepTyped(
+                  record.words,
+                  record.id === undefined
+                    ? null
+                    : elementById(record.id, pageDocument()),
+                ),
+            ),
+          ),
+        );
         if (currentIntent()) {
           if (placed) {
             restoreView(placed.view, currentIntent);
@@ -1266,23 +1284,6 @@ export function createVersionContinuity({
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
           showComparison(handoff.comparison);
-        // Words the user typed that no control holds now, as where their field's id names
-        // none that can hold them, join the page's own draft, unless the user has typed
-        // there since (records/carry.js, the header).
-        keepOnPage(
-          inputs.wordsOf(
-            unchanged(initialCarry ?? []).filter(
-              (record)                       =>
-                "words" in record &&
-                !keepTyped(
-                  record.words,
-                  record.id === undefined
-                    ? null
-                    : elementById(record.id, pageDocument()),
-                ),
-            ),
-          ),
-        );
       });
     return {
       arrival,

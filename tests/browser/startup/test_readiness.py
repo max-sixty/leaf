@@ -1000,6 +1000,25 @@ def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_onc
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
 
 
+def test_carried_words_reach_the_draft_though_the_arrival_fails(browser, serve):
+    """Words a reload carries join the page's own draft though a later step of the
+    arrival fails, as putting the caret back does here."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#town").click()
+    page.keyboard.type("Paris")
+    page.add_init_script(
+        """HTMLInputElement.prototype.setSelectionRange = () => {
+          throw new Error("caret refused");
+        };"""
+    )
+    page.reload()
+    wait_until_ready(page)
+    [error] = reported_browser_errors(page, "caret refused")
+    assert "Revision continuity failed" in error.values["text"], error
+    expect(panel_field(page)).to_have_js_property("value", "Name: Grace")
+
+
 def revise(page, serve, source):
     """Make `source` the page's newest revision, behind a page that hears nothing of it,
     as the server's next answer for the page has it."""

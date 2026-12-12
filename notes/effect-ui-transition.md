@@ -445,12 +445,18 @@ maintainer, 12 Dec).
     for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
-    an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
-    browser `Root` gives no settled signal (`effect/src/ui/Renderer.ts:822-841`), so only
-    the check waits on it. The frame and resize
-    counting and `holdRendering` go. A
-    whole-page wait whose removal would change what the user sees goes to the maintainer
-    with a before and after. Static export keeps waiting on the drawing a producer
+    an unfinished draw when anything changed. A widget still drawing reports it through
+    Effect UI's collects, as `HoldPresentation` does, in the pass that mounts it; its seat
+    draws the report as `aria-busy` on the widget's element, where the check reads it,
+    since a browser `Root` gives no settled signal (`effect/src/ui/Renderer.ts:822-841`).
+    The data-version mark and the shift watch take the report itself. The guides' form,
+    where the widget draws `aria-busy` and nothing reads it
+    (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
+    draw, and reading the attribute back off the page would feed a drawn record into the
+    next reading. The frame and resize counting and `holdRendering` go. A whole-page wait
+    whose removal would change what the user sees, such as startup's hold on presenting
+    the page until its widgets have drawn (`upgraded` and `presented`), goes to the
+    maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
     stages and `holdRendering` this item retires. The live sample holds its first fit

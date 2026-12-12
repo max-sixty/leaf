@@ -513,6 +513,27 @@ def wheel_into_stale_band(tab: Tab) -> None:
     tab.page.mouse.wheel(0, 2 * viewport["height"])
 
 
+# The paragraphs after a section's first, which no thread quotes, the middle one of
+# which a page script rewrites (`write_words`) into a counter whose words start with the
+# letter `passage_comment`'s quotes end with, so the words a quote could run on from
+# reach past the paragraph.
+SECOND_PROSE = "section[id] > p + p"
+WRITE = f"""sample => {{
+    const paragraphs = document.querySelectorAll("{SECOND_PROSE}");
+    const prose = paragraphs[paragraphs.length >> 1];
+    prose.firstChild.data = `, ${{sample}} events, with a `;
+}}"""
+
+
+def write_words(tab: Tab) -> float:
+    """A page script rewrites a counter in the middle of the page that no thread
+    quotes, as a widget redrawing one does, with nothing reading where threads stand
+    after it."""
+    started = time.time() * 1000
+    tab.page.evaluate(WRITE, tab.sample)
+    return started
+
+
 def hover_step(tab: Tab) -> None:
     """Move the pointer a LINE down or up the page's text from where `halfway` left
     it, as a reader's hand drifts over what they read."""
@@ -1322,6 +1343,7 @@ INPUTS: dict[str, Input] = {
         needs="lf-playground",
     ),
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
+    "write": Input(write_words, 16, each=False, after=60, needs=SECOND_PROSE),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),
     "design": Input(design_key, 2, halfway, each=False, after=400),
     "inspect": Input(

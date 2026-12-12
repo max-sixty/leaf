@@ -6,7 +6,11 @@
    stored quote is never truncated: it is the passage the user selected. The copies of
    the quotes anchor placement keeps are carried from one reading to the next through
    the span the two differ in (`carry`), so a change to the page is searched only around
-   it. An anchor asked of a reading again has the answer it had (`findQuote`).
+   it, and a change is carried only where it touches a copy (`told`). A change that
+   touches no copy and no word a resolution read beside one moves none, so the index
+   keeps the reading it last carried to, and the next carry spans every change since:
+   each later change to the index has to keep that true. An anchor asked of a reading
+   again has the answer it had (`findQuote`).
 
    The page's walk (`PageWalk`, passages.ts) owns the live document reading and
    instantiates this engine via `createQuoteIndex` so quote search stays decoupled from
@@ -18,6 +22,7 @@ import {
   COLLAPSIBLE,
   EDGE,
   fenceEdge,
+  firstPassing,
   pointAt,
   spanOf,
   withinCell,
@@ -216,7 +221,6 @@ function lettersBefore(raw        , at        , count        ) {
   for (let seen = 0; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
   return i;
 }
-
 // The copy of a quote whose letters start at letter `s` of a run spelled from the
 // reading, where the reading parts them as the quote does: whatever parts each letter
 // from the one before (nothing, an edge or whitespace) is held to the quote's space or
@@ -357,7 +361,6 @@ export function eachPlace   (
 
 
 
-
 // A quote's spelling, and which of its letters a space stands before.
 function quoteEntry(quote        )                    {
   const words = quote.split(COLLAPSE).filter(Boolean);
@@ -366,7 +369,7 @@ function quoteEntry(quote        )                    {
   const spaced = new Uint8Array(spelling.length);
   let at = 0;
   for (const word of words.slice(0, -1)) spaced[(at += word.length)] = 1;
-  return { quote, spelling, spaced, copies: [], changedAt: 0 };
+  return { quote, spelling, spaced, copies: [] };
 }
 const spellingsOf = (entries                      ) =>
   [...entries].map((entry) => [entry.spelling, entry]         );
@@ -378,6 +381,26 @@ const widestOf = (entries                      ) => {
   return widest;
 };
 
+// Quotes searched for together (`scan`): each spelling with its entry, the widest of
+// them, and the automaton over them, made where first needed unless one is handed in.
+
+
+
+
+
+function searched(
+  entries                       ,
+  automaton                              ,
+)           {
+  const spellings = spellingsOf(entries);
+  let made                               = null;
+  return {
+    spellings,
+    widest: widestOf(entries),
+    automaton: automaton ?? (() => (made ??= automatonOf(spellings))),
+  };
+}
+
 // Every copy of `entries`' quotes that starts in raw[lo..hi): each place the page spells
 // a quote and parts its letters as the quote does, and whether a fence parts it. The
 // whole reading is searched in its kept letters, a span of it in letters spelled from
@@ -385,20 +408,19 @@ const widestOf = (entries                      ) => {
 /** @param automaton the automaton over `entries` */
 function scan(
   reading                   ,
-  entries                       ,
+  { spellings, widest, automaton }          ,
   lo        ,
   hi        ,
   take                                         ,
-  automaton                              ,
 ) {
   const { raw } = reading;
   const spelled =
     lo === 0 && hi >= raw.length
       ? spelledReading(reading)
-      : spell(raw, lo, lettersFrom(raw, hi, widestOf(entries)));
+      : spell(raw, lo, lettersFrom(raw, hi, widest));
   eachPlace(
     spelled.spelling,
-    spellingsOf(entries),
+    spellings,
     (entry, s) => {
       const copy = copyAt(reading, spelled, entry, s);
       if (copy && copy.from < hi) take(entry, copy);
@@ -495,6 +517,21 @@ function changedSpan                      (
 
 
 
+/** Where a change to the page's words landed, as the walk tells the index of quotes
+ * (`told`): the text nodes it wrote or took out (`written`), and those of them that may
+ * have left the place they were read in (`left`), as words taken out, or out of the
+ * reading, or moved to another slot; where in the walk's order it changed what is read
+ * now (`regions`, which the walk reads, `QuoteIndexHost.around`), or null where it
+ * changed how the whole page reads, as the vocabulary does; and the elements whose own
+ * id changed (`renamed`). */
+
+
+
+
+
+
+/** The words around where a change landed, as one reading, and the raw span of the
+ * words that stand where it landed, empty where it only took words out. */
 
 
 
@@ -503,24 +540,97 @@ function changedSpan                      (
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const NOTHING = new Set      ();
 
 // The quotes anchor placement keeps (`trackQuotes`), each with every copy it has in each
 // current reading a search asks for it (`current`): the frame's, where a quote in prose
 // stands, and a datum's own, where a quote in that datum stands (`pageText`), whether
-// the datum is a part or stands in one or in the frame. A reading's copies are found by one pass over it
-// for every quote it lacks, when a search first asks it for one, and are carried from one
-// reading of the same words to the next through what changed between the two (`carry`),
-// counting each carry that changed a quote (`version`), and which carry each quote's
-// copies, or the words a resolution read beside one, last changed in (`changedAt`), so a
-// reader asks for the quotes changed since it last asked (`quotesChanged`). A change to
-// one piece carries the copies of the readings it holds alone.
-export function createQuoteIndex                      (host                   ) {
+// the datum is a part or stands in one or in the frame. A reading's copies are found by
+// one pass over it for every quote it lacks, when a search first asks it for one, and
+// are carried from one reading of the same words to the next through what changed
+// between the two (`carry`).
+//
+// The walk tells the index where each change to the page's words landed (`told`), and
+// the index answers with the kept quotes it moved, carrying only the pieces it touched.
+// The walk reads the words of where a change landed and the widest kept quote's worth of
+// letters on each side of it, in its own order (`host.around`). A change touches a
+// piece where a copy of a kept quote, or the words a resolution read beside one
+// (`near`), stands in a text node it wrote, took out or stands in now; where one stood
+// across it, as both the words before it and after it that the piece read before hold
+// one (`heldNodes`); or where those words now hold a copy over it (`lands`), as a widget
+// putting words back a task after it took them out makes. Words a change took from
+// their place, out of the page, out of the reading or into another slot, are found
+// where the piece last read them: a copy stood across them where the words beside them
+// there held one, and one may now stand where those words meet what follows them now
+// (`leaves`). A change that touches no piece moves no copy and no `near`, so the index
+// keeps the reading it last carried to, and the next carry, by a change that touches
+// the piece or a search that asks it, spans every change since. A change elsewhere, as a counter a widget redraws each
+// frame, reads its own words and the widest quote's worth on each side.
+export function createQuoteIndex                         (host                      ) {
   const index = {
     quotes: new Set        (),
     // By the element each reading is of (`pieceKey`).
     pieces: new Map                        (),
-    version: 0,
   };
+  // The kept quotes, spelled for every change's search (`lands`), with the widest of
+  // them, which is as far as a copy over a change can reach past it, and the automaton
+  // over them: made as the quotes the index keeps change (`trackQuotes`), so a change to
+  // the page builds none of them.
+  const spelledQuotes = (quotes                  ) => {
+    const entries = [...quotes].flatMap((quote) => quoteEntry(quote) ?? []);
+    const automaton = quotesAutomaton(entries);
+    return searched(entries, () => automaton);
+  };
+  let kept = spelledQuotes([]);
+  // Each text node a piece's copies of a kept quote stand in, or the words a resolution
+  // read beside one (`near`), with the pieces and the quotes: made from the pieces as
+  // first asked, and made again once a carry moves them or a resolution reads further.
+
+  let held                         = null;
+  function heldNodes() {
+    if (held) return held;
+    const nodes = new Map            ();
+    const hold = (
+      { segments }                      ,
+      lo        ,
+      hi        ,
+      key         ,
+      quote        ,
+    ) => {
+      const first = Math.max(0, firstPassing(segments, (s) => s.rawStart > lo) - 1);
+      for (let i = first; i < segments.length; i++) {
+        const segment = segments[i]                        ;
+        if (segment.rawStart >= hi) break;
+        let at = nodes.get(segment.node);
+        if (!at)
+          nodes.set(segment.node, (at = { pieces: new Set(), quotes: new Set() }));
+        at.pieces.add(key);
+        at.quotes.add(quote);
+      }
+    };
+    for (const [key, { reading, entries }] of index.pieces)
+      for (const { quote, copies } of entries.values())
+        for (const { from, to, near } of copies) {
+          hold(reading, from, to, key, quote);
+          if (near) hold(reading, near[0], near[1], key, quote);
+        }
+    return (held = nodes);
+  }
+
   // A quote the index keeps, asked of a current reading, is found in that reading's index,
   // with every other quote it keeps that the reading lacks. Any other quote, as a draft's
   // before anchor placement keeps it, or one asked of a reading the page has moved on from, is
@@ -546,41 +656,45 @@ export function createQuoteIndex                      (host                   ) 
       if (found && !known) fresh.push(found);
     }
     piece.automaton = null;
+    held = null;
     if (fresh.length)
-      scan(reading, fresh, 0, reading.raw.length, (entry, copy) =>
+      scan(reading, searched(fresh), 0, reading.raw.length, (entry, copy) =>
         entry.copies.push(copy),
       );
   }
 
-  // A piece's index brought to `now` from the reading it was last brought to. A copy before
-  // the change stands where it stood, one after it stands moved by what the change put in
-  // or took out, and one the change touched is gone; the copies there are now are read from
-  // the change and as many letters before it as the widest quote holds, since a copy that
-  // starts further back ends before the change. A text node a change rewrote (`rewritten`,
-  // from `tellHearers`) counts as changed wherever it stands in both, since its copies'
-  // ranges moved, and with the node, its place inside or outside a section. Each quote
-  // whose copies moved has changed, and so has one with a change in the words a resolution
-  // read beside a copy of it. A piece that is gone loses every copy.
-  function carry(piece               , now                      ) {
+  // A piece's index brought to `now` from the reading it was last brought to, and the
+  // quotes whose copies that moved. A copy before the change stands where it stood, one
+  // after it stands moved by what the change put in or took out, and one the change
+  // touched is gone; the copies there are now are read from the change and as many
+  // letters before it as the widest quote holds, since a copy that starts further back
+  // ends before the change. A text node the change wrote (`written`) counts as changed
+  // wherever it stands in both, since its copies' ranges moved, and with the node, its
+  // place inside or outside a section. Each quote whose copies moved has changed, and so
+  // has one with a change in the words a resolution read beside a copy of it.
+  function carry(
+    piece               ,
+    now                      ,
+    written                    = NOTHING,
+  ) {
     const was = piece.reading;
-    const rewritten = [...piece.rewritten];
     piece.reading = now;
-    piece.rewritten.clear();
-    if (was === now || !piece.entries.size) return;
+    const moved = new Set            ();
+    if (was === now || !piece.entries.size) return moved;
+    held = null;
     const parted = changedSpan(was, now);
     // Where the change starts, and how far from each reading's end it stops.
     let from = parted?.from ?? Infinity;
     let back = parted ? was.raw.length - parted.was : Infinity;
-    for (const node of rewritten) {
+    for (const node of written) {
       const at = isText(node) ? now.positions.get(node) : undefined;
       if (at === undefined || !was.positions.has(node        )) continue;
       from = Math.min(from, at);
       back = Math.min(back, now.raw.length - at - (node        ).data.length);
     }
-    if (from === Infinity) return;
+    if (from === Infinity) return moved;
     const span = { was: was.raw.length - back, now: now.raw.length - back };
     const shift = span.now - span.was;
-    const moved = new Set            ();
     for (const entry of piece.entries.values()) {
       const copies         = [];
       let changed = false;
@@ -601,33 +715,37 @@ export function createQuoteIndex                      (host                   ) 
       if (changed) moved.add(entry);
     }
     const entries = [...piece.entries.values()];
-    const lo = lettersBefore(now.raw, from, widestOf(entries));
-    const automaton = () => (piece.automaton ??= quotesAutomaton(entries));
+    const quotes = searched(
+      entries,
+      () => (piece.automaton ??= quotesAutomaton(entries)),
+    );
     scan(
       now,
-      entries,
-      lo,
+      quotes,
+      lettersBefore(now.raw, from, quotes.widest),
       span.now,
       (entry, copy) => {
         if (copy.to <= from) return; // standing before the change, as it stood
         entry.copies.push(copy);
         moved.add(entry);
       },
-      automaton,
     );
-    if (moved.size) index.version += 1;
-    for (const entry of moved) {
+    for (const entry of moved)
       entry.copies = entry.copies
         .map((copy) => ({ ...copy, near: null }))
         .sort((left, right) => left.from - right.from);
-      entry.changedAt = index.version;
-    }
+    return moved;
   }
 
   // Keep the index for these quotes, each quote anchor placement's threads name: a quote it
   // names no longer is let go, and a reading none of those left was asked of with it.
   function trackQuotes(quotes                  ) {
-    index.quotes = new Set(quotes);
+    const next = new Set(quotes);
+    if (next.size === index.quotes.size && [...next].every((q) => index.quotes.has(q)))
+      return;
+    index.quotes = next;
+    kept = spelledQuotes(next);
+    held = null;
     for (const [key, piece] of index.pieces) {
       for (const quote of piece.entries.keys())
         if (!index.quotes.has(quote)) piece.entries.delete(quote);
@@ -638,35 +756,125 @@ export function createQuoteIndex                      (host                   ) 
     }
   }
 
-  // Each indexed reading brought to the one its element has now; one the page reads no
-  // longer is carried to no copies and let go, and its quotes are returned.
-  function bringPieces() {
-    const lost           = [];
-    for (const [key, piece] of index.pieces) {
-      const now = host.pieceReading(key);
-      if (now) carry(piece, now);
-      else {
-        index.pieces.delete(key);
-        const held = [...piece.entries.values()].filter(({ copies }) => copies.length);
-        if (held.length) index.version += 1;
-        lost.push(...held.map(({ quote }) => quote));
-      }
+  // Whether a change that landed at `region` touches piece `key`, which last read
+  // `before` (`carry`), asked of the words around it as the walk reads them
+  // (`host.around`): whether a copy, or the words a resolution read beside one, stands
+  // in the words that stand there now (`heldNodes`); whether one stood across it, held
+  // in the words the piece read before that stand nearest it on both sides; or whether
+  // a copy of a kept quote now stands over it.
+  function lands(
+    region   ,
+    key         ,
+    before                      ,
+    nodes                 ,
+  ) {
+    const { reading, from, to } = host.around(region, key, kept.widest);
+    const { raw, segments } = reading;
+    const first = firstPassing(segments, (s) => s.rawStart >= from);
+    let last = first;
+    for (; last < segments.length; last++) {
+      const segment = segments[last]                        ;
+      if (segment.rawStart >= to) break;
+      if (nodes.has(segment.node)) return true;
     }
-    return lost;
+    const read = (at        ) => before.positions.has((segments[at]     ).node);
+    let previous = first - 1;
+    while (previous >= 0 && !read(previous)) previous -= 1;
+    let next = last;
+    while (next < segments.length && !read(next)) next += 1;
+    const ahead = nodes.get(segments[previous]?.node        )?.quotes;
+    const behind = nodes.get(segments[next]?.node        )?.quotes;
+    if (ahead && behind && [...ahead].some((quote) => behind.has(quote))) return true;
+    let over = false;
+    scan(reading, kept, lettersBefore(raw, from, kept.widest), to, (_, copy) => {
+      over ||= copy.to > from;
+    });
+    return over;
   }
 
-  // The quotes whose copies changed after the index's version `since`, the index brought
-  // to the page as it reads now, and the version it stands at.
-  function quotesChanged(since        ) {
-    host.catchUp();
-    const lost = bringPieces();
-    const { version } = index;
-    if (version === since) return { version, quotes: [] };
-    const quotes = new Set(lost);
-    for (const piece of index.pieces.values())
-      for (const entry of piece.entries.values())
-        if (entry.changedAt > since) quotes.add(entry.quote);
-    return { version, quotes: [...quotes] };
+  // Whether words a change took from where piece `key` last read them (`before`) touch
+  // it, asked of each run of them there: whether the words that stood on both sides of
+  // the run held one copy across it (`heldNodes`), or whether a copy now stands where
+  // the nearer of those words, still standing, meets what follows it now (`lands`), as
+  // a quote's halves do once the words between them are taken out, out of the reading
+  // or into another slot.
+  function leaves(
+    left                   ,
+    key         ,
+    before                      ,
+    nodes                 ,
+  ) {
+    const { segments, positions } = before;
+    const at           = [];
+    for (const node of left) {
+      const raw = isText(node) ? positions.get(node) : undefined;
+      if (raw !== undefined)
+        at.push(firstPassing(segments, (s) => s.rawStart > raw) - 1);
+    }
+    at.sort((a, b) => a - b);
+    for (let i = 0; i < at.length;) {
+      let last = at[i]          ;
+      const first = last;
+      while (i < at.length && (at[i]          ) <= last + 1) last = at[i++]          ;
+      const ahead = segments[first - 1]?.node;
+      const behind = segments[last + 1]?.node;
+      const quotes = nodes.get(ahead        )?.quotes;
+      const across = nodes.get(behind        )?.quotes;
+      if (quotes && across && [...quotes].some((quote) => across.has(quote)))
+        return true;
+      const site = ahead?.isConnected ? ahead : behind?.isConnected ? behind : null;
+      const region = site && host.place(site);
+      if (region && lands(region, key, before, nodes)) return true;
+    }
+    return false;
+  }
+
+  // The kept quotes a change to the page moved (`Landing`): those whose copies, or the
+  // words a resolution read beside one, each piece it touched holds otherwise once
+  // carried to the page as it reads now (`carry`), placed or not; those a piece no
+  // longer read held copies of; and those with a copy standing under an element whose
+  // own id changed, whose place that may move.
+  function told({ written, left, regions, renamed }            ) {
+    const quotes = new Set        ();
+    if (!index.pieces.size) return quotes;
+    const nodes = heldNodes();
+    const touched = new Set         ();
+    if (!regions) for (const key of index.pieces.keys()) touched.add(key);
+    else {
+      for (const node of written)
+        for (const key of nodes.get(node)?.pieces ?? []) touched.add(key);
+      const open = (key         ) => index.pieces.has(key) && !touched.has(key);
+      // The pieces the change landed in, where any words it moved stood.
+      const landed = new Set         ();
+      for (const region of regions)
+        for (const key of host.piecesOver(region, open)) {
+          landed.add(key);
+          const piece = index.pieces.get(key)                 ;
+          if (lands(region, key, piece.reading, nodes)) touched.add(key);
+        }
+      if (left.size)
+        for (const key of landed) {
+          const piece = index.pieces.get(key)                 ;
+          if (!touched.has(key) && leaves(left, key, piece.reading, nodes))
+            touched.add(key);
+        }
+    }
+    for (const element of renamed)
+      for (const [node, { quotes: there }] of nodes)
+        if (under(node, element)) for (const quote of there) quotes.add(quote);
+    if (!touched.size) return quotes;
+    for (const [key, piece] of index.pieces) {
+      const now = host.stands(key) ? touched.has(key) && host.pieceReading(key) : null;
+      if (now !== null) {
+        if (now) for (const { quote } of carry(piece, now, written)) quotes.add(quote);
+        continue;
+      }
+      index.pieces.delete(key);
+      held = null;
+      for (const { quote, copies } of piece.entries.values())
+        if (copies.length) quotes.add(quote);
+    }
+    return quotes;
   }
 
   function copiesOf(text                      , quote        ) {
@@ -681,7 +889,6 @@ export function createQuoteIndex                      (host                   ) 
             entries: new Map(),
             asked: new Set(),
             automaton: null,
-            rewritten: new Set(),
           }),
         );
       carry(piece, text);
@@ -700,7 +907,9 @@ export function createQuoteIndex                      (host                   ) 
     if (asked.has(quote)) return asked.get(quote) ?? null;
     const entry = quoteEntry(quote);
     if (entry)
-      scan(text, [entry], 0, text.raw.length, (_, copy) => entry.copies.push(copy));
+      scan(text, searched([entry]), 0, text.raw.length, (_, copy) =>
+        entry.copies.push(copy),
+      );
     asked.set(quote, entry);
     return entry;
   }
@@ -795,6 +1004,8 @@ export function createQuoteIndex                      (host                   ) 
       exact.push(hit);
       if (exact.length > 1) break;
     }
+    // Telling copies apart read words beside them (`near`), which a change there touches.
+    if (candidates.length > 1) held = null;
     const found =
       candidates.length === 1 ? candidates[0] : exact.length === 1 ? exact[0] : null;
     answers.set(within ?? null, found ?? null);
@@ -804,14 +1015,5 @@ export function createQuoteIndex                      (host                   ) 
     return found ? spanOf(text, found.from, found.to) : [];
   }
 
-  return {
-    markRewritten: (nodes                   ) => {
-      for (const piece of index.pieces.values())
-        for (const node of nodes) piece.rewritten.add(node);
-    },
-    trackQuotes,
-    quotesChanged,
-    quoteCopies,
-    findQuote,
-  };
+  return { told, trackQuotes, quoteCopies, findQuote };
 }

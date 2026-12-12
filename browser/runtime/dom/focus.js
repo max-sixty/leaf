@@ -217,7 +217,8 @@ const lendable = (node         ) => drawn(node) && !node.matches(TAB_STOP);
 // The elements wearing a `-1` stop lent for an arrival, and the elements wearing a `0`
 // stop claimed by a control beside non-focusable content (`code-copy.js`, `media.js`).
 // Neither is part of what the author wrote.
-const lent = new WeakSet         ();
+// Each lent stop maps to the lend that holds it, so a lend taken over leaves it be.
+const lent = new WeakMap                 ();
 const claimedStops = new WeakSet         ();
 const LENT_STOP = PAGE_PAINT_ATTRIBUTE.lentReachStop;
 const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
@@ -267,6 +268,7 @@ function lend(destination         ) {
   // claimed `0` meanwhile (`claimReachStop`), which is that claim's to take back.
   // Taking `-1` back while the element is still focused makes it unfocusable under the
   // user, and the browser drops them to the body.
+  const claim = {};
   const giveBack = () => {
     lent.delete(destination);
     if (destination.getAttribute(TAB_INDEX) === "-1")
@@ -277,7 +279,7 @@ function lend(destination         ) {
   // rather than taking it back and lending it again.
   const leave = () =>
     queueMicrotask(() => {
-      if (!lent.has(destination)) return;
+      if (lent.get(destination) !== claim) return;
       if (landedOn(destination)) whenLeft(destination, leave);
       else giveBack();
     });
@@ -286,15 +288,18 @@ function lend(destination         ) {
     watching = true;
     whenLeft(destination, leave);
   };
-  lent.add(destination);
-  destination.setAttribute(TAB_INDEX, "-1");
+  // A stop an earlier lend still holds passes to this one as it stands, as when a press
+  // begins on the box the press before it lent to and focus never reached.
+  const held = lent.has(destination) && destination.getAttribute(TAB_INDEX) === "-1";
+  lent.set(destination, claim);
+  if (!held) destination.setAttribute(TAB_INDEX, "-1");
   destination.addEventListener("focus", landed, { once: true });
   // A box already focused, as one Tab reached with no stop of its own, takes the stop
   // with no `focus` event, and so does one focus reaches while the page lacks system
   // focus, so the lend watches from when it settles on the element.
   return () => {
     destination.removeEventListener("focus", landed);
-    if (!lent.has(destination)) return;
+    if (lent.get(destination) !== claim) return;
     if (!landedOn(destination)) giveBack();
     else if (!watching) landed();
   };
@@ -642,8 +647,10 @@ onPress((event, path) => {
   const box = pressedScroller(event, path);
   if (!box) return null;
   const settle = lend(box);
-  // Over at the task after the press's click, when a tap has had its focus.
-  return () => settle;
+  // Over at the task after the press's click, when a tap has had its focus, or as the
+  // next press begins, whose own lend runs before this microtask and takes over a stop
+  // on the same box rather than lending it again in the script that took it back.
+  return () => () => queueMicrotask(settle);
 });
 
 // Entering a component subscribes this owner to its subsequent internal moves.

@@ -919,8 +919,8 @@ export function createGoToSequence({
     // to exactly the user who cannot see them.
     hints.arm((found) =>
       getService(Notifications).announce(
-        () =>
-          `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayGoToKeys()}`,
+        (get) =>
+          `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayGoToKeys(get)}`,
       ),
     );
     repaint();
@@ -940,7 +940,8 @@ export function createGoToSequence({
     const found = hints.narrow();
     getService(Notifications).announce(
       found.length
-        ? () => `${counted(found.length, ...visible(chosen))}. ${sayGoToKeys()}`
+        ? (get: AtomRead) =>
+            `${counted(found.length, ...visible(chosen))}. ${sayGoToKeys(get)}`
         : `No visible ${chosen.words[1]}`,
     );
   }
@@ -1138,7 +1139,7 @@ export function createGoToSequence({
     pressArmed(row, binding);
   });
   // What a listener hears of the sequence's keys: each key that runs one of its rows now.
-  const sayGoToKeys = () => sayKeys(({ scope }) => scope === "go to");
+  const sayGoToKeys = (get: AtomRead) => sayKeys(get, ({ scope }) => scope === "go to");
 
   // The way in to the sequence, which the page answers wherever the user is, and Go-to's
   // own destination, the Page Map. The `g` the user presses is the letter every chip

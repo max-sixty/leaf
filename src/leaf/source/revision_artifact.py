@@ -172,6 +172,13 @@ class Resource:
         )
 
     @property
+    def size(self) -> int:
+        """The byte count without reading a captured file."""
+        if isinstance(self.content, bytes):
+            return len(self.content)
+        return self.content.stat().st_size
+
+    @property
     def digest(self) -> str:
         return _digest(self.data)
 

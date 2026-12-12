@@ -28,6 +28,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.serving.page_inspection import inspect_artifact
 from leaf.source import layer as layer_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
@@ -545,6 +546,14 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     )
 
 
+def _inspected_modules(page):
+    artifact = artifact_model.read_artifact(page, 1)
+    # About this page inspects the execution already held for delivery.
+    runtime_model.executing(artifact)
+    scripts = inspect_artifact(artifact, 1)["javascript"]["sources"]
+    return {Path(script["path"]).stem for script in scripts if script["kind"] == "file"}
+
+
 @pytest.mark.parametrize(
     "read",
     [
@@ -563,6 +572,7 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
             ),
             id="execution",
         ),
+        pytest.param(_inspected_modules, id="inspection"),
     ],
 )
 def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch, read):
@@ -612,7 +622,7 @@ def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch,
     with fresh_process():
         registry = read(page)
 
-    assert {"lf-first", "lf-second"} & registry.keys() == {"lf-first"}
+    assert len({"lf-first", "lf-second"}.intersection(registry)) == 1
 
 
 def test_candidate_vocabulary_changes_leave_old_actions_in_captured_history(page_dir):

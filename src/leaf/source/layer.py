@@ -709,6 +709,10 @@ class LayerComposition:
     top_files: dict[str, bytes]
     directory_files: dict[str, dict[str, bytes]]
 
+    def served(self, metadata: dict) -> dict:
+        """The selected layer as About this page names it."""
+        return {**metadata, "fingerprint": self.fingerprint, "producer": running_leaf()}
+
     @cached_property
     def fingerprint(self) -> str:
         return layer_fingerprint(self)
@@ -793,14 +797,8 @@ def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
 
 
 def served_layer(metadata: dict, page_dir: Path) -> dict:
-    """`metadata` as the served state names the layer the page at `page_dir` is read
-    under: with the fingerprint of the layer this Leaf composes for it, and this Leaf
-    as its producer, the one About this page shows (`runtime/panel/page-about.js`)."""
-    return {
-        **metadata,
-        "fingerprint": selected_layer(metadata, page_dir).fingerprint,
-        "producer": running_leaf(),
-    }
+    """Resolve the page's selection against the packages installed now."""
+    return selected_layer(metadata, page_dir).served(metadata)
 
 
 def _vocabulary(inputs: tuple[Path, ...], held: dict) -> LayerVocabulary:

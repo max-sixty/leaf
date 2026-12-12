@@ -101,9 +101,8 @@
    in print CSS. */
 
 :root {
-  /* The root and body are important against the page's own rules (body, below): Leaf's
-     document-anchored paint takes the initial containing block as its origin, so neither
-     may become a containing block. */
+  /* Leaf's chrome stands beside body under the root (elements.css). Keep its
+     origin at the initial containing block even if the page positions the root. */
   position: static !important;
 }
 
@@ -296,13 +295,9 @@
 :where(html) {
   background: var(--lf-paper);
 }
-/* The body's position and box are important against the page's own rules: Leaf's
- * document-anchored paint takes the initial containing block as its origin, so it may
- * not become a containing block, and block samples pad the body's foot, which its height
- * includes only at border-box. It is the shell, the inline-size container a narrow
- * column and a widget's `100cqi` ask (`lf-shell`, panel/page-geometry.js). */
+/* A block sample's height includes the padding below the body content.
+ * Columns and widgets measure the body's inline size through `lf-shell`. */
 body {
-  position: static !important;
   box-sizing: border-box !important;
   container: lf-shell / inline-size;
 }

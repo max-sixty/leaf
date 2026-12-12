@@ -63,6 +63,9 @@ class OptionAddition {
     // The field's digit, which the group's keys fill (`show`).
     const digit = (this.digit = offer("span", "lf-key-badge lf-binding-seat"));
     digit.setAttribute("aria-hidden", "true");
+    // Which answer's key it shows, as `withKeys`' `badge` names its own
+    // (`data-lf-key-for`, effect-widget.ts).
+    digit.dataset.lfKeyFor = "option.write";
     digit.textContent = args.digit ?? "";
     input.value = this.draft.read()?.text ?? "";
     // Wire `input` while detached so `wireInput` places its seat in `box` and leaves

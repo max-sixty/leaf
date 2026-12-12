@@ -23,10 +23,9 @@ motion:
   unrequested toolbar toggles until asked. Reuse Leaf tokens, shared controls, Leaf's
   thread icon (`icon-paths.js`), canonical threads (`ThreadCards`/`ComposeThread`), and
   key badges.
-- **Pointing reads; pressing acts**: pointer, Tab, and long-press show the same preview
-  without moving anything; expose facts on focus and touch as well as hover. Omit
-  `title` (including SVG `<title>`) where Leaf previews apply, since `title` suppresses
-  them; use `aria-label` or `<figcaption>`.
+- **Pointing reads; pressing acts**: a resting pointer and Tab show the same tooltip
+  without moving anything. A finger shows none, so put what a task needs on the page.
+  Give no element a tooltip and a `title` (an SVG `<title>` included) both.
 - **Visual treatment carries meaning**, **motion is brief and orienting**, and **scroll
   regions behave like the document** (pass scroll on at edges and stay keyboard-reachable).
 
@@ -215,18 +214,46 @@ once why it failed), and `origin` is where the value came from. Every widget bou
 value shares it, so Leaf freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)` and spread
-`datumMarks(key, origin, { label, identity, place })` into the same `.attrs()`, before
-any `aria-description` of the row's own, which takes precedence over the label. `origin`
-is the reading's, or `null` for rows no bound value supplied; `identity` is a subject
-that lasts across new values; `place` is where in the value the row's words come from,
-such as `["items", index]`. The marks make the row data a thread, a link or
-`ComposeThread({ datum })` finds, naming the source and revision of the value it shows,
-so a poll that leaves the value as it was keeps comments on the rows placed. A widget
-that holds a value or draws it later keeps the whole reading until it draws, and one
-that writes its own nodes applies the marks as it commits them. A comment names the row
+`datumMarks(key, origin, { label, identity })` into the same `.attrs()`, before any
+`aria-description` of the row's own, which takes precedence over the label. `origin` is
+the reading's, or `null` for rows no bound value supplied; where a row shows less than
+the whole value, it is `{ source, value }`, with the reading's `source` and the digest of
+the part the row shows as `value` (`valueDigest`, `/runtime/lib/digest.js`), taken as the
+value arrives, in `update` or a derivation the Model keeps, rather than in `view`.
+`identity` is a subject that lasts across new values. The marks make the row data a thread, a link or
+`ComposeThread({ datum })` finds. A comment on a row with an identity follows the
+subject; a comment on any other row says it is about earlier data only once the row at
+its key shows another value, so a poll that changes other rows, or a reload, leaves it
+placed. A widget that holds a value or draws it later keeps the whole reading until it
+draws, and one that writes its own nodes applies the marks as it commits them. A comment names the row
 by the widget's `id`, so a widget that draws data with no `id` fails softly. A key drawn
 twice fails the widget softly, naming the key, and names neither copy unless the rows'
 identities tell them apart: a comment on it then detaches.
+
+A widget that draws some of its places only in some states, such as a folded file,
+a later page of a list or one item at a time, reads Leaf's trips to them, so a link to
+`#<id>:<key>`, a thread on one of its data and another widget's `Navigate` reach them:
+
+```js
+reads: {
+  reveal: {
+    provider: WidgetReveal,
+    optional: true,
+    onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
+    report: (model) => model.shown,
+  },
+},
+// in update, once the place stands drawn:
+Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) }),
+```
+
+A trip is `{ id, key }`. `update` draws the place the key names and reports `{ id, at }`
+once it stands drawn, where `at` is the key of the datum that shows the place, or the
+`data-lf-address` of the element that does, or null where the widget has no such
+place; Leaf waits for that answer, then lands there. The report may follow from what
+the widget draws now, as whether a diff draws the line a trip names, or from its Model,
+as `shown` above. A place that isn't a datum, such as a heading of a rendered file,
+wears its key as `data-lf-address`.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in
@@ -273,11 +300,16 @@ draws a text field, such as an editor, name it with `keys.also` (a selector) so 
 same keys stand on the field, where they come before the keys typing claims. An editor
 that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
 new comment or reply leaves `Mod+s` to the browser. Reuse
-`controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
-customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`), and set
-`.prop("lfDrawsPreview", true)` on a generated container whose controls draw their own
-preview so Leaf waits for the pointer to settle and keeps its tooltip face unseen without
-calling `lfPreview` while crossing.
+`controls.js` (`actionPress`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`.
+
+A button built with `actionPress` shows its tooltip itself: its name where it shows only
+a symbol, the keys that press it, and its `detail` lines. `tooltip.js` draws the same face
+elsewhere. Wrap another button or link in `tooltip`. For a part of a drawing, such as a
+chart's point, keep the part under the pointer in your Model and draw `placedTip` while
+it is set: `at` is a selector or a box in the window, and `dismissed` is the message an
+Escape sends. Name a shortened label's whole words in its `title`. A box round a control
+with a tooltip doesn't hear a click on the control, since Effect UI hands a press to the
+nearest handler and the tooltip's control has one, so give the press to the control.
 
 ### Focus, step landings, and popovers
 

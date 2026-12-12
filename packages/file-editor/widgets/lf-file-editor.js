@@ -78,8 +78,8 @@
  * the reader's choice; saving the draft checks that revision again. An in-document
  * move retains the editor, its history and in-flight receipt. Removing the component
  * closes its editor and listeners. Reattaching it recovers drafts and settles any
- * submitted text through a fresh read, as a reload does. A new line reveal replaces
- * a pending reveal. The displaced promise settles without moving the caret.
+ * submitted text through a fresh read, as a reload does. A newer trip to a line
+ * replaces one still waiting on its file.
  */
 import {
   Atom,
@@ -101,7 +101,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  declare,
   HoldPresentation,
   Kept,
   Contribute,
@@ -109,15 +108,12 @@ import {
   ReadFile,
   SaveFile,
   WidgetOutput,
+  WidgetReveal,
   asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
-import {
-  actionPress,
-  offerAttributes,
-  pressAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
@@ -184,7 +180,9 @@ const Props = Schema.Struct({
   kept: widgetProps.kept,
 });
 
+// A trip to a file, and to a line of it (`WidgetReveal`), and the trip's answer.
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
+const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
   open: OpenFile,
   closed: Schema.Record(Schema.String, OpenFile),
@@ -192,6 +190,7 @@ const Model = Schema.Struct({
   initialRead: Schema.Literals(["waiting", "loading", "done"]),
   adoptions: Schema.Record(Schema.String, Adoption),
   jump: Schema.NullOr(Jump),
+  shown: Schema.NullOr(Shown),
   sequence: Schema.Number,
   typing: Schema.Boolean,
   heldText: Schema.NullOr(Schema.String),
@@ -211,7 +210,8 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   RetryPressed: {},
   FileChanged: { binding: Schema.String },
   VisibilityChanged: { visible: Schema.Boolean },
-  RequestedFile: { binding: Schema.String, jump: Jump },
+  Asked: { id: Schema.Number, key: Schema.String },
+  Jumped: { id: Schema.Number },
   Read: { binding: Schema.String, current: Snapshot, returnFocus: Schema.Boolean },
   Saved: { binding: Schema.String, saved: SaveResult, returnFocus: Schema.Boolean },
   RequestFailed: {
@@ -369,19 +369,6 @@ const keptDrafts = (props       ) =>
 
 const announce = (words        ) => Announce.make({ words }).pipe(Command.asNoop);
 
-const Status = Html.ref("FileEditor.status", "span");
-export const SayPreview = Command.make("RefreshFileStatusPreview", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const status = Option.getOrNull(yield* refs.lookup(Status));
-    if (typeof status?.dispatchEvent === "function")
-      status.dispatchEvent(
-        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-      );
-    return Component.noop;
-  }),
-);
-
 export const WaitForFile = Command.make(
   "WaitForFile",
   {
@@ -423,10 +410,6 @@ const saveFile = (
     onSuccess: (saved) => Msg.Saved({ binding, saved, returnFocus: returnFocus() }),
     onFailure: failed(binding, returnFocus),
   });
-
-
-
-
 
 
 
@@ -563,9 +546,6 @@ function ended(
       ),
     );
   }
-  if (open && file.failure?.message !== settled.failure?.message)
-    commands.push(SayPreview.make());
-
   let updated = withFile(model, settled);
   if (adoption)
     updated = {
@@ -668,6 +648,12 @@ export const FileEditor = Html.component({
         text: textOf(model, props),
       }),
     },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
   },
 }).make({
   init: ($) => {
@@ -682,6 +668,7 @@ export const FileEditor = Html.component({
       opening: true,
       initialRead: "waiting",
       jump: null,
+      shown: null,
       sequence: 0,
       typing: false,
       heldText: drafts[binding]?.text ?? null,
@@ -778,10 +765,16 @@ export const FileEditor = Html.component({
         ...keepDrafts($.model, next.model, $.props),
       );
     },
-    RequestedFile: ($, { binding, jump }) => {
+    Jumped: ($, { id }) =>
+      $.model.jump?.id === id
+        ? $.evolve({ shown: () => ({ id, at: $.model.open.binding }) })
+        : $,
+    Asked: ($, { id, key }) => {
       const { model, props } = $;
+      const [binding = "", line] = key.split(":");
       const file = fileFor(model, binding);
-      if (!file) return $;
+      if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
+      const jump = { id, line: Number(line) || null };
       if (file === model.open) return $.evolve({ jump });
       const { [binding]: _opening, ...closed } = model.closed;
       const switched = {
@@ -807,7 +800,6 @@ export const FileEditor = Html.component({
         ...opened.commands,
         ...keepDrafts(model, final, props),
         CloseChoices.make({ restore: false }),
-        SayPreview.make(),
       );
     },
     Read: ($, { binding, current, returnFocus }) => {
@@ -961,7 +953,6 @@ export const FileEditor = Html.component({
         : { model, commands: [] };
       return $.set(next.model).run(
         CloseChoices.make({ restore: false }),
-        SayPreview.make(),
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),
       );
@@ -974,8 +965,6 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      labels: Props.fields.labels,
-      closed: Model.fields.closed,
       binding: Schema.String,
       name: Schema.String,
       readOnly: Schema.Boolean,
@@ -989,12 +978,11 @@ const BindEditor = Mount.makeStream(
   (node             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const host = node.closest             ("lf-file-editor") ;
+        const view = node.closest("[data-lf-address]");
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const kept = new Map                  ();
         let current = args;
-        let revealId = 0;
-        let reveal                                             = null;
+        let jumped                = null;
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
@@ -1009,45 +997,12 @@ const BindEditor = Mount.makeStream(
           editor.revealCaret();
         };
 
-        const undeclare = declare(node, {
-          lfRevealDatum(key) {
-            const [binding = "", line] = key.split(":");
-            if (!Object.hasOwn(current.labels, binding)) return null;
-            const jump = { id: ++revealId, line: Number(line) || null };
-            reveal?.resolve();
-            const { resolve, promise } = Promise.withResolvers      ();
-            reveal = { id: jump.id, resolve };
-            send(Msg.RequestedFile({ binding, jump }));
-            return promise;
-          },
-          lfElementsFor(key) {
-            const [binding, line] = key.split(":");
-            return binding === current.binding &&
-              (!Number(line) || (current.ready && editor.caretOn(Number(line))))
-              ? [host]
-              : [];
-          },
-          lfDatumLabel(key) {
-            const [binding = "", line] = key.split(":");
-            if (!Object.hasOwn(current.labels, binding)) return null;
-            const name =
-              current.labels[binding] ??
-              (binding === current.binding
-                ? current.name
-                : current.closed[binding]?.base?.label) ??
-              binding;
-            return line ? `${name}, line ${line}` : name;
-          },
-        });
-
         const stopLanding = onCurrentLocation((at) => {
-          if (at === host) returnToEditor();
+          if (at && at === view) returnToEditor();
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopLanding();
-            undeclare();
-            reveal?.resolve();
             editor.destroy();
           }),
         );
@@ -1081,10 +1036,10 @@ const BindEditor = Mount.makeStream(
             editor.setLabel(next.name);
             if (next.returned !== null && current.returned !== next.returned)
               returnToEditor();
-            if (reveal && next.jump?.id === reveal.id) {
+            if (next.jump && next.jump.id !== jumped) {
+              jumped = next.jump.id;
               if (next.jump.line && next.ready) editor.goToLine(next.jump.line);
-              reveal.resolve();
-              reveal = null;
+              send(Msg.Jumped({ id: jumped }));
             }
             current = next;
           }),
@@ -1132,7 +1087,7 @@ const MENU_CHOICES = [
 
 function draw(h             , model       , props       ) {
   const { open, menuOpen, choice, choicesId } = model;
-  const { id = "", labels, writable } = props;
+  const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
@@ -1154,6 +1109,7 @@ function draw(h             , model       , props       ) {
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .attr("data-lf-gen", "1")
+    .attr("data-lf-address", open.binding)
     .onMount(
       Contribute     ({
         keys: {
@@ -1182,34 +1138,46 @@ function draw(h             , model       , props       ) {
           .attr("data-lf-said", "")
           .children(name),
         h.span
-          .ref(Status)
           .attrs(offerAttributes("span", "lf-file-editor-status"))
-          .prop("lfPreview", () => (failure ? { detail: [failure.message] } : null))
+          .attr("title", failure?.message)
           .children(
             status,
             retryable ? "\u00a0" : "",
-            actionPress(h, "symbol", "lf-file-editor-retry", undefined, {
-              action: "retry",
-            })
-              .attr("hidden", retryable ? undefined : "")
-              .attr("aria-description", failure?.message)
-              .attr("aria-disabled", busy ? "true" : undefined)
-              .on("click", Msg.RetryPressed()),
-            h.button
-              .attrs(pressAttributes("inline", "lf-file-editor-conflict"))
-              .ref(Conflict)
-              .attr("data-lf-tone", "warn")
-              .attr("hidden", latest ? undefined : "")
-              .attr("aria-description", failure?.message)
-              .attr("popovertarget", choicesId)
-              .attr("aria-haspopup", "menu")
-              // Leaf's native layer stack updates this attribute with the popover.
-              .attr("aria-expanded", "false")
-              .attr("tabindex", menuOpen ? "-1" : undefined)
-              .children(
-                failure ? "Not saved" : "Changed on disk",
-                iconSvg(h, "down", "lf-file-editor-icon"),
-              ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-file-editor-retry",
+              undefined,
+              { key: "retry", action: "retry", detail: [failure?.message] },
+              (press) =>
+                press
+                  .attr("hidden", retryable ? undefined : "")
+                  .attr("aria-description", failure?.message)
+                  .attr("aria-disabled", busy ? "true" : undefined)
+                  .on("click", Msg.RetryPressed()),
+            ),
+            actionPress(
+              h,
+              "inline",
+              "lf-file-editor-conflict",
+              undefined,
+              { key: "conflict", detail: [failure?.message] },
+              (press) =>
+                press
+                  .ref(Conflict)
+                  .attr("data-lf-tone", "warn")
+                  .attr("hidden", latest ? undefined : "")
+                  .attr("aria-description", failure?.message)
+                  .attr("popovertarget", choicesId)
+                  .attr("aria-haspopup", "menu")
+                  // Leaf's native layer stack updates this attribute with the popover.
+                  .attr("aria-expanded", "false")
+                  .attr("tabindex", menuOpen ? "-1" : undefined)
+                  .children(
+                    failure ? "Not saved" : "Changed on disk",
+                    iconSvg(h, "down", "lf-file-editor-icon"),
+                  ),
+            ),
           ),
       ),
       h.div
@@ -1258,20 +1226,21 @@ function draw(h             , model       , props       ) {
         )
         .children(
           MENU_CHOICES.map(({ label, message }, index) =>
-            h.button
-              .attrs(pressAttributes("word"))
-              .ref(Choice.at(String(index)))
-              .attr("tabindex", choice === index ? "0" : "-1")
-              .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
-              .attr(
-                "aria-checked",
-                index === 0 ? (comparing ? "true" : "false") : undefined,
-              )
-              .attr("aria-controls", index === 0 ? comparedId : undefined)
-              .attr("aria-disabled", index && busy ? "true" : undefined)
-              .on("focus", Msg.ChoiceFocused({ index }))
-              .on("click", message)
-              .children(label),
+            actionPress(h, "word", "", undefined, { key: `choice:${index}` }, (press) =>
+              press
+                .ref(Choice.at(String(index)))
+                .attr("tabindex", choice === index ? "0" : "-1")
+                .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
+                .attr(
+                  "aria-checked",
+                  index === 0 ? (comparing ? "true" : "false") : undefined,
+                )
+                .attr("aria-controls", index === 0 ? comparedId : undefined)
+                .attr("aria-disabled", index && busy ? "true" : undefined)
+                .on("focus", Msg.ChoiceFocused({ index }))
+                .on("click", message)
+                .children(label),
+            ),
           ),
         ),
       h.div
@@ -1281,8 +1250,6 @@ function draw(h             , model       , props       ) {
           BindEditor({
             binding: open.binding,
             name,
-            labels,
-            closed: model.closed,
             adoptions: model.adoptions,
             readOnly: !base || !writable,
             placeholder: base

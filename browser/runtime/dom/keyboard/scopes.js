@@ -1116,7 +1116,7 @@ export function commandsWithin(get          , root         ) {
 // their union, since two scopes on one control may name one press: an obligation's route names
 // the intrinsic key of the command it routes to, which that command's own scope names. The
 // union also holds every key that reaches the element as a control from where the user is
-// now, which its preview draws as key chips (control-keys.js, `paintCoreControls`, which
+// now, which its tooltip draws as key chips (control-keys.js, `paintCoreControls`, which
 // says so here with `projectControlShortcuts`, since it reads this module's readings).
 let reaching                               = () => "";
 let escapeOwner                                              = () => true;

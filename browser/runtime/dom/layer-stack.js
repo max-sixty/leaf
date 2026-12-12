@@ -37,8 +37,7 @@
    widget moves the user into the layer, where it has a control to land on, from its
    `toggle` event.
 
-   A hint popover (`popover="hint"`), as a preview is (annotations/preview.js), holds no control and
-   takes no key, and the platform closes it as any other popover opens, so it joins no
+   A hint popover (`popover="hint"`) holds no control and takes no key, and the platform closes it as any other popover opens, so it joins no
    stack: the dispatcher tiers no scope over it, its opening changes nothing a modal
    admits and expands no control its `source` names, and its closing hands nobody back.
 
@@ -91,19 +90,6 @@ import { canPlaceFocus } from "./focus-targets.js";
 import { isNativeLayer, nativeLayerKind, renderedUnder } from "../lib/shadow-tree.js";
 import { watchOwner } from "./arrivals.js";
 import { keeps } from "../lib/keeps.js";
-
-// A host styles its own chrome when a preview carries it into another shadow tree.
-// Layer ordering and native opening need no stylesheet from the page.
-let styleChrome                                      = null;
-export function installLayerStyleIntegration(style                            ) {
-  styleChrome = style;
-}
-// Chrome carried into `layer`, as a preview into an authored modal dialog, takes the chrome's styles into the shadow tree `layer`
-// stands in, where it stands in one.
-export function carryChromeStyles(layer         ) {
-  const root = layer.getRootNode();
-  if (root instanceof ShadowRoot) styleChrome?.(root);
-}
 
 
 

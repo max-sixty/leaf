@@ -37,6 +37,7 @@ from interact_support import (
 from PIL import Image
 from playwright.sync_api import expect
 from render_harness import (
+    CHROME_ROOT,
     FEATURE_GALLERY,
     OPEN_THREAD_COUNT,
     compare_with,
@@ -119,9 +120,6 @@ def open_count(page):
 # The theme's paper, light and dark, as the browser reports a background.
 PAPER = {"light": "rgb(250, 249, 245)", "dark": "rgb(25, 24, 21)"}
 PHONE = {"width": 390, "height": 844}
-# One runtime draws one chrome root; the boxes it nests, such as the preview's stage
-# (annotations/preview.js), wear the class too, so the sheet dresses them wherever they stand.
-CHROME_ROOT = ".lf-chrome:not(.lf-chrome .lf-chrome)"
 
 
 # The module-scoped build and host are one shared setup, so they belong to one

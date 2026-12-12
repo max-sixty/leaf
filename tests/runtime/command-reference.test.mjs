@@ -154,7 +154,6 @@ test("an opening reads where the user stands, then starts on its words and notic
         walked: 0,
         closing: false,
         picked: null,
-        tip: null,
       });
       s.expectExact(HtmlCommand.Focus);
       assert.match(JSON.stringify(s.pending[0].command), /CommandReference\.search/);
@@ -303,14 +302,6 @@ test("the quick shortcuts preference shows the other catalog the opening read", 
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
 
-/** @param {any} node @returns {Generator<any>} */
-function* descendants(node) {
-  for (const child of node.children ?? []) {
-    yield child;
-    yield* descendants(child);
-  }
-}
-
 test("the reference draws once it has read, the chosen command the results' one Tab stop", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CommandReference, {
@@ -325,15 +316,15 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: null, caret: null }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
-    // Each command the words show stands in a group of its own.
     const rows = () =>
-      s.all(Locator.attr("role", "group")).map((/** @type {any} */ group) => {
-        // A described row stands in its tooltip's part, so it is found by what it says.
-        const row = [...descendants(group)].find(
-          ({ attrs }) => attrs?.["data-lf-command"],
-        );
-        return [row.attrs["data-lf-command"], row.attrs.tabindex ?? null];
-      });
+      s
+        .all(Locator.attr("role", "option"))
+        // The row that says nothing matched names no command.
+        .filter((/** @type {any} */ row) => row.attrs["data-lf-command"])
+        .map((/** @type {any} */ row) => [
+          row.attrs["data-lf-command"],
+          row.attrs.tabindex ?? null,
+        ]);
     const empty = () =>
       s.get(Locator.className("lf-rows-empty")).attrs.hidden === undefined;
     assert.deepEqual(rows(), [
@@ -350,7 +341,6 @@ test("the reference draws once it has read, the chosen command the results' one 
       walked: 0,
       closing: false,
       picked: null,
-      tip: null,
     };
     s.given(model);
     s.expectMount(KeepPlace({ key: 1 }));

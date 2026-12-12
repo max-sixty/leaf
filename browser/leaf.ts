@@ -97,7 +97,7 @@ import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
-import { mountPreviews } from "./runtime/annotations/preview.js";
+import { declarePreviewDismissal } from "./runtime/annotations/previews.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
@@ -162,7 +162,8 @@ async function boot() {
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-    if (!(await prepareDocument(initialDocument, layerClient))) return;
+    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
+      return;
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -396,8 +397,7 @@ async function boot() {
       writingResume,
       goToSequence,
     } = chrome;
-    // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
-    mountPreviews(chromeRoot);
+    declarePreviewDismissal();
 
     // Widget commands belong to interactive documents, including offline exports.
     // The register admits page and chrome commands only in a live document.
@@ -582,7 +582,7 @@ async function boot() {
         }),
         offlineInteractive
           ? Promise.resolve()
-          : loadIcon().catch((error) =>
+          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
               layerClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);

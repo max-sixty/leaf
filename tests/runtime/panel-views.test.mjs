@@ -29,7 +29,6 @@ import {
   ThreadsListProps,
   threadsListView,
 } from "/runtime/panel/threads-list.js";
-import { agePreview } from "/runtime/state/presence.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 
@@ -79,7 +78,7 @@ const scene = (component, props, steps) =>
 
 // ---------- PagesList ----------
 
-test("PagesList draws self row as non-link, neighbour rows as external links, and previews", () =>
+test("PagesList draws self row as non-link, neighbour rows as external links", () =>
   scene(
     PagesList,
     {
@@ -111,17 +110,12 @@ test("PagesList draws self row as non-link, neighbour rows as external links, an
         Locator.and(Locator.tag("div"), Locator.attr("class", "lf-fp-page")),
       );
       assert.equal(Locator.textOf(selfRow), "Design reviewThis page/repo/app");
-      assert.deepEqual(selfRow.props.lfPreview(), {
-        name: "Design review\n/repo/app\nReady",
-      });
+      assert.equal(selfRow.attrs.title, "Design review\n/repo/app\nReady");
       const link = s.get(Locator.attr("data-lf-key", "other-1"));
       assert.equal(link.tag, "a");
       assert.equal(link.attrs.href, "http://127.0.0.1:4123/");
       assert.equal(link.attrs.target, "_blank");
       assert.equal(link.attrs.rel, "noopener");
-      assert.deepEqual(link.props.lfPreview(), {
-        detail: ["Release notes\n/repo/docs\nEditing summary"],
-      });
       s.expect(Locator.text("Editing summary")).toExist();
     },
   ));
@@ -224,7 +218,6 @@ test("MenuView renders seated controls, copy row, and groups", () =>
       );
       const copyBtn = s.get(Locator.attr("data-lf-row", "copy:path"));
       assert.equal(copyBtn.attrs.disabled, undefined);
-      assert.deepEqual(copyBtn.props.lfPreview(), { detail: ["/tmp/page"] });
       assert.equal(s.get(Locator.attr("data-lf-row", "gone-row")).attrs.disabled, "");
 
       s.click(Locator.attr("data-lf-row", "errors"));
@@ -508,7 +501,6 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     assert.equal(resolvedRow.attrs["data-lf-resolved"], "");
     const time = s.get(Locator.tag("time"));
     assert.equal(time.attrs.datetime, "2026-11-30T17:00:00.000Z");
-    assert.equal(time.props.lfPreview, agePreview);
     assert.equal(Locator.textOf(time), "5m");
   });
 });

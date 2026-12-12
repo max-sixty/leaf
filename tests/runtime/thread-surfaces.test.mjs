@@ -9,7 +9,6 @@ import {
   claimedThreadsAtom,
   composeThread,
   registerThreadSeat,
-  releaseThreadSeats,
   seatHold,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
@@ -121,20 +120,15 @@ const placedOn = (owner, only = null) => ({
 const seatAll = (threads, placements, commands) =>
   seatThreads({ threads }, placements, null, context, commands);
 
-test("a mounted seat tracks its hold label and rescues the composer on release or unmount", async () => {
-  // Unmounting a `ThreadSeat` or tearing down an Effect UI root (`releaseThreadSeats`)
-  // rescues any active composer synchronously before the outlet node leaves the document.
-  // Releasing an unrelated subtree leaves the composer where it stands.
+test("a mounted seat tracks its hold label and rescues the composer as it unmounts", async () => {
+  // Unmounting a `ThreadSeat` rescues any active composer synchronously before the
+  // outlet node leaves the document.
   const owner = document.createElement("section");
   owner.id = "release-owner";
   const thread = threadAbout("released", owner.id);
-  const row = document.createElement("div");
   const outlet = document.createElement("div");
-  const sibling = document.createElement("div");
-  row.append(outlet);
-  owner.append(row, sibling);
-  const stranger = document.createElement("section");
-  document.body.append(owner, stranger);
+  owner.append(outlet);
+  document.body.append(owner);
   /** @type {Element | null} */
   let seated = null;
   let restores = 0;
@@ -154,24 +148,12 @@ test("a mounted seat tracks its hold label and rescues the composer on release o
     seatAll([thread], placedOn(owner, thread.id), commands);
     seated = outlet;
     restores = 0;
-    releaseThreadSeats(sibling);
-    assert.equal(restores, 0, "the composer stands outside the sibling node");
-    releaseThreadSeats(stranger);
-    assert.equal(restores, 0, "another element's subtree answers for no outlet here");
-    releaseThreadSeats(row);
-    assert.equal(restores, 1, "the composer leaves the outlet under the released row");
-    seated = stranger;
-    releaseThreadSeats(document.body);
-    assert.equal(restores, 1, "a composer outside this surface's outlets stays put");
-    // Unregistering while the composer sits in the outlet also restores it and clears hold.
-    seated = outlet;
     seat.unregister();
-    assert.equal(restores, 2, "unmounting the seat restores the active composer");
+    assert.equal(restores, 1, "unmounting the seat restores the active composer");
     assert.equal(seatHold(outlet), null, "unmounting clears the outlet's hold label");
   } finally {
     seat.unregister();
     owner.remove();
-    stranger.remove();
   }
 });
 
@@ -301,34 +283,54 @@ test("the thread the user is at follows each seat drawn beside them after they l
   }
 });
 
-test("composeThread opens on an addressed owner or datum and declines unaddressed ones", () => {
-  // A widget whose tag declares bound data, and a datum it draws.
+// An anchor names an id of the page, so a widget on the page takes a comment on itself
+// or a row of its own, whatever a message drawn before it holds under the same ids, and
+// a widget in a message takes none.
+test("composeThread opens on the page widget that asks, or on the one row it draws for a datum, and on nothing else", () => {
   adoptRegistry({
     "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
-  const unaddressed = document.createElement("section");
-  const owner = document.createElement("lf-owner");
-  owner.id = "addressed-owner";
-  const row = document.createElement("div");
-  row.setAttribute("data-lf-datum", "case-1");
-  row.setAttribute("data-lf-projection", "");
-  owner.append(row);
-  document.body.append(unaddressed, owner);
-  /** @type {unknown[]} */
+  const row = (/** @type {string} */ key) =>
+    `<p data-lf-projection data-lf-datum="${key}">${key}</p>`;
+  document.body.innerHTML =
+    `<div class="lf-chrome"><div class="lf-msg-body"><div data-lf-drawing="1">
+      <lf-owner id="owner">${row("a")}${row("b")}</lf-owner></div></div></div>` +
+    `<main><lf-owner id="owner">${row("a")}${row("twice")}${row("twice")}</lf-owner></main>`;
+  const page = document.querySelector("main lf-owner");
+  /** @type {any[]} */
   const opened = [];
   const commands = surfaceCommands({
     open: (target) => void opened.push(target),
   });
+  const asked = (
+    /** @type {string | undefined} */ datum,
+    /** @type {any} */ caller = {},
+  ) => {
+    opened.length = 0;
+    const took = composeThread(
+      { id: "owner", tag: "lf-owner", scope: { kind: "page" }, ...caller },
+      datum,
+      commands,
+    );
+    assert.equal(took, opened.length === 1);
+    return opened[0]?.element ?? null;
+  };
   try {
-    assert.equal(composeThread(unaddressed, undefined, commands), false);
-    assert.equal(composeThread(owner, "missing-datum", commands), false);
-    assert.equal(composeThread(owner, undefined, commands), true);
-    assert.equal(opened.length, 1);
-    assert.equal(composeThread(owner, "case-1", commands), true);
-    assert.equal(opened.length, 2);
+    assert.equal(asked(undefined), page);
+    assert.equal(asked("a"), page?.querySelector("p"));
+    // A datum only the message's copy draws, one drawn twice, a widget with no id, and
+    // the message's copy itself.
+    const scope = { kind: "message", thread: "t", message: "m", drawing: "1" };
+    for (const [datum, caller] of /** @type {const} */ ([
+      ["b", {}],
+      ["twice", {}],
+      [undefined, { id: "" }],
+      [undefined, { scope }],
+      ["a", { scope }],
+    ]))
+      assert.equal(asked(datum, caller), null);
   } finally {
-    unaddressed.remove();
-    owner.remove();
+    document.body.replaceChildren();
   }
 });
 
@@ -532,12 +534,6 @@ test("a held reply a seat shows says its age as time passes", async () => {
     assert.equal(time(), null);
     await shown;
     assert.equal(time(), "just now");
-    // The keyboard's preview of the message stands at its time, in its head.
-    const message = owner.querySelector('[data-lf-message="m2"]');
-    assert.equal(
-      message?.lfPreview("focus")?.at,
-      message?.querySelector(":scope > .lf-msg-head > .lf-msg-meta > time"),
-    );
     now += 2 * 60_000;
     await getService(Presence).tickClock((message) => {
       throw new Error(message);

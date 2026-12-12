@@ -886,7 +886,7 @@ export const effectComponentHardeningRule = {
           }
           if (!PURE_COMPONENT_PHASES.has(phase)) continue;
           // Stop before Subscription.make's 3rd-argument stream builder and lazy `.prop(...)`
-          // browser callbacks (such as `lfPreview`), which run outside pure component evaluation.
+          // browser callbacks (such as `lfCommands`), which run outside pure component evaluation.
           const skipDeferred = (n) => {
             const parent = n.parent;
             if (

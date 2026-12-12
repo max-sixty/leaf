@@ -26,7 +26,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  declare,
   defineWidget,
   drawSource,
   HoldPresentation,
@@ -38,12 +37,18 @@ import {
   type SourceElement,
   type SourceNode,
   widgetProps,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { sourceCodeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
+import {
+  indentColumns,
+  sourceCodeLanguage,
+  syntax,
+  tokenLines,
+} from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // An input event from the followed widget may come from script. Only the document's
@@ -98,18 +103,6 @@ const Token = Schema.Struct({
 const Lines = Schema.Array(Schema.Array(Token));
 type Lines = typeof Lines.Type;
 
-function indentOf(tokens: Lines[number]) {
-  const leading =
-    tokens
-      .map(({ text }) => text)
-      .join("")
-      .match(/^[ \t]*/)?.[0] ?? "";
-  let columns = 0;
-  for (const char of leading)
-    columns = char === "\t" ? columns - (columns % 8) + 8 : columns + 1;
-  return columns;
-}
-
 type Row =
   | {
       kind: "line";
@@ -150,7 +143,8 @@ export function rowsOf(
       add({ kind: "elided", from: last + 1, to: from - 1, notes });
     }
     const notes = byLine.get(from)?.map(({ index }) => index) ?? [];
-    add({ kind: "line", from, tokens, indent: indentOf(tokens), notes });
+    const indent = indentColumns(tokens.map(({ text }) => text).join(""), 8);
+    add({ kind: "line", from, tokens, indent, notes });
     last = from;
   }
   // Where two ranges quote the same line, its note stands at the last copy.
@@ -163,23 +157,50 @@ export function rowsOf(
   };
 }
 
+// A row's address: its line's number, or the run of lines it stands for.
+const addressOf = (row: Row) =>
+  row.kind === "line" ? String(row.from) : `${row.from}-${row.to}`;
+
+const plain = (source: string): Lines =>
+  source.split("\n").map((text) => [{ text, style: "" }]);
+
+// The address of the first row holding a line of `key`, such as `3-5`.
+function addressed(props: Props, key: string) {
+  const includes = addressedBy(key);
+  const { rows } = rowsOf(
+    plain(sourceOf(props.value)),
+    props.attrs?.lines ?? null,
+    notesOf(props.children),
+  );
+  const row = rows.find((row) =>
+    row.kind === "line" ? includes(row.from) : includes(row.from, row.to),
+  );
+  return row ? addressOf(row) : null;
+}
+
 const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
   playhead: Schema.optional(InputReading<string>()),
 });
+type Props = typeof Props.Type;
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
   interactive: Schema.Boolean,
+  // The answer to the last trip to a line here (`WidgetReveal`).
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
   SetInteractive: { interactive: Schema.Boolean },
+  Asked: { id: Schema.Number, key: Schema.String },
 });
 type Msg = typeof Message.Type;
 
@@ -219,19 +240,6 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-function rowsAt(pre: HTMLElement, key: string | null) {
-  const includes = addressedBy(key);
-  return [
-    ...pre.querySelectorAll<HTMLElement>(
-      ":scope > .lf-code-line, :scope > .lf-code-elided",
-    ),
-  ].filter(({ dataset }) =>
-    dataset.lfLine === undefined
-      ? includes(Number(dataset.lfFrom), Number(dataset.lfTo))
-      : includes(Number(dataset.lfLine)),
-  );
-}
-
 const ConnectCode = Mount.makeStream(
   "ConnectCode",
   { args: { playhead: Playhead, instanceKey: Schema.String } },
@@ -251,13 +259,9 @@ const ConnectCode = Mount.makeStream(
               ":scope > .lf-code-bar",
             );
             if (bar) pre.lfBar = bar;
-            const undeclare = declare(pre, {
-              lfElementsFor: (key) => rowsAt(pre, key),
-            });
             return () => {
               if (mountedPreByKey.get(instanceKey) === pre)
                 mountedPreByKey.delete(instanceKey);
-              undeclare();
             };
           }),
           (release) => Effect.sync(release),
@@ -341,7 +345,7 @@ function drawRow(
   const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
-  const span = h.span;
+  const span = h.span.attr("data-lf-address", addressOf(row));
   const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
     .class(elided ? "lf-code-elided" : "lf-code-line")
@@ -354,11 +358,7 @@ function drawRow(
     const count = row.to - from + 1;
     return [
       drawn
-        .attrs({
-          "data-lf-from": String(from),
-          "data-lf-to": String(row.to),
-          "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
-        })
+        .attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`)
         .children(
           noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
         ),
@@ -410,14 +410,25 @@ export const Code = Html.component({
       },
     },
   },
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Message.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
   init: ({ props }) => ({
     wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
     interactive: true,
+    shown: null,
   }),
   update: {
+    Asked: ($, { id, key }) =>
+      $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
@@ -465,7 +476,7 @@ export const Code = Html.component({
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting
         ? colored.value
-        : source.split("\n").map((text) => [{ text, style: "" }]),
+        : plain(source),
       lines,
       notes,
     );
@@ -520,9 +531,17 @@ export const Code = Html.component({
               .attr("data-lf-joined", "")
               .children(
                 hasNotesControl
-                  ? actionPress(h, "mark", "lf-code-notes-toggle", notesLabel, {
-                      action: notesShown ? "collapse-all" : "expand-all",
-                    }).on("click", Message.PressedNotes())
+                  ? actionPress(
+                      h,
+                      "mark",
+                      "lf-code-notes-toggle",
+                      notesLabel,
+                      {
+                        key: "notes",
+                        action: notesShown ? "collapse-all" : "expand-all",
+                      },
+                      (press) => press.on("click", Message.PressedNotes()),
+                    )
                   : null,
               )
           : null,

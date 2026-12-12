@@ -50,6 +50,7 @@ from render_harness import (
     panel_view,
     preview_parts,
     preview_text,
+    put_preview_away,
     resized,
     round_trip,
     scroll_settled,
@@ -951,10 +952,10 @@ def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, 
     assert panel_tab(page, "Threads").bounding_box() == tab
     page.keyboard.type("Could")
     expect(page.locator(".lf-fp-send")).to_be_visible()
-    # Send's preview names the key that sends from the box (annotations/preview.js).
+    # Send's tooltip names the key that sends from the box.
     page.locator(".lf-fp-send").hover()
-    expect(page.locator("#lf-preview")).to_be_visible()
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text("Send")
+    expect(page.locator(".lf-preview")).to_be_visible()
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text("Send")
     # The key that sends, and where Return sends, the one that makes a new line, each
     # as the register spells it on this platform (dom/keyboard/bindings.js, `spell`), which
     # writes Shift as ⇧ on a Mac and as Shift+ elsewhere.
@@ -964,8 +965,8 @@ def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, 
           return [spell('Enter'), spell('Shift+Enter')];
         }"""
     )
-    expect(page.locator("#lf-preview kbd")).to_have_text([send, line])
-    expect(page.locator("#lf-preview .lf-preview-detail")).to_have_text(
+    expect(page.locator(".lf-preview kbd")).to_have_text([send, line])
+    expect(page.locator(".lf-preview .lf-preview-detail")).to_have_text(
         f"New line {line}"
     )
     settled(page)
@@ -1716,26 +1717,14 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     expect(reader.locator(".lf-msg")).to_have_count(3)
 
 
-# Whether the preview stands open clear of Threads' notice.
-PREVIEW_CLEAR_OF_NOTICE = """() => {
-  const tip = document.getElementById('lf-preview');
-  const a = document.querySelector('.lf-fp-joined .lf-thread-news')?.getBoundingClientRect();
-  const b = tip.getBoundingClientRect();
-  return Boolean(a) && tip.matches(':popover-open') && (b.right <= a.left
-    || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom);
-}"""
-
-
 def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve):
     """A reply reopening a resolved thread would move its row from Resolved to the head
     of the list, a reply in the oldest open thread would move its row up, and a thread
     the agent starts would join among the open rows. None moves a row the user reads:
     the reopened and replied rows keep their places, the new one waits, and a notice
     says what joined or reopened. Enter on it lets the list settle, newest first, and
-    lands on the first row it named, where K reads its preview. Later news holds the
-    rows still behind the notice, and that preview keeps its corner, its words fitted
-    to the room the notice leaves it (annotations/preview.js). A tab press draws the
-    list whole, a row it held included."""
+    lands on the first row it named. Later news holds the rows still behind the notice.
+    A tab press draws the list whole, a row it held included."""
     url = serve(LONG_PAGE, comments=3)
     root = panel_comment(serve.page_dir, "Is the opening right?", {"section": "p0"})
     append_carried_log_record(
@@ -1794,13 +1783,9 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
         ]
     )
     expect(returned).to_be_focused()
-    # A landing previews nothing until the user asks (annotations/preview.js).
-    expect(page.locator(PREVIEW)).to_be_hidden()
-    page.keyboard.press("Shift+K")
-    expect(page.locator(PREVIEW)).to_be_visible()
+    expect(page.locator(PREVIEW)).to_have_count(0)
     settled(page)
     landed = rows.evaluate_all(tops)
-    corner = page.locator(PREVIEW).bounding_box()
 
     append_carried_log_record(
         serve.page_dir,
@@ -1810,13 +1795,6 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
     expect_preview_words(notice, "1 thread resolved")
     settled(page)
     assert rows.evaluate_all(tops) == landed
-    # The notice draws under the landed row's preview, and the room above the notice
-    # holds a line of it, so the preview keeps its corner and its words are cut to
-    # that room, and the watch reports no move.
-    page.wait_for_function(PREVIEW_CLEAR_OF_NOTICE)
-    held = page.locator(PREVIEW).bounding_box()
-    assert (held["x"], held["y"]) == (corner["x"], corner["y"]), (corner, held)
-    assert held["height"] < corner["height"], (corner, held)
     page.evaluate("() => window.lfShiftsJudged()")
     expect(rows.first).to_have_text(re.compile("Is the opening right?"))
     panel_tab(page, "Threads").click()
@@ -4220,6 +4198,9 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
         if leaf.evaluate("node => node === document.activeElement"):
             break
     expect(leaf).to_be_focused()
+    # The Tab opened the leaf's tooltip, which would follow the leaf through the fold;
+    # what this reads is the leaf.
+    put_preview_away(page)
     settled(page)
 
     def shape():
@@ -4773,7 +4754,6 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # Each version says the note its stamp gave it after its name, whole on hover, and a
     # listener hears the name and the note as two words, the note once.
     expect(view.locator(".lf-fp-note")).to_have_text(["two", "t"])
-    expect_preview_words(view.locator(".lf-fp-note").first, "two")
     first = view.locator(".lf-fp-version .lf-fp-item").first
     expect(first).to_have_accessible_name("v2 (latest version) two")
     expect(first).to_have_accessible_description("")

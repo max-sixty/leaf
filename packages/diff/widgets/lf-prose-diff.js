@@ -170,8 +170,9 @@ export const FoldedProse = Html.component({
                 folds.length === 1
                   ? `${expand ? "Expand" : "Collapse"} unchanged section`
                   : `${expand ? "Expand" : "Collapse"} all ${folds.length} unchanged sections`,
-                { action: expand ? "expand-all" : "collapse-all" },
-              ).on("click", FoldedProseMessage.ClickedToggleAll())
+                { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
+                (press) => press.on("click", FoldedProseMessage.ClickedToggleAll()),
+              )
             : null,
         ),
       h.div

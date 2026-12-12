@@ -5,7 +5,7 @@ import { ariaBindings, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { DeclareKeys, type DeclaredKeys } from "../../dom/keyboard/scopes.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { PRESS } from "../../lib/keys.js";
 import { newsNoticeView, type NewsNotice } from "./held-news.js";
@@ -69,32 +69,38 @@ export const DrawnThreadHead = Schema.Struct({
 });
 export type DrawnThreadHead = typeof DrawnThreadHead.Type;
 
-export const headNewsView = <M>(h: Html.H<M>, news: NewsNotice) =>
-  newsNoticeView(h, { news, primary: false, reflows: false }).key("news");
-
-const settlementButton = <M>(h: Html.H<M>, reopen: boolean, label: string) =>
-  actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
-    action: reopen ? "reopen" : "resolve",
-  })
-    .key("settlement")
-    .attr("data-lf-carry", "settlement")
-    .attr("data-lf-disc", "")
-    .attr("data-lf-tone", reopen ? "positive" : "ink");
+export const headNewsView = <M>(h: Html.H<M>, news: NewsNotice, key = "news") =>
+  newsNoticeView(h, { news, primary: false, reflows: false, key });
 
 export const settlementView = <M>(
   h: Html.H<M>,
   { reopen, label, press }: SettlementProps,
+  key = "settlement",
 ) =>
-  settlementButton(h, reopen, label)
-    .on("click", () => {
-      press();
-      return undefined;
-    })
-    .onMount(
-      DeclareKeys({
-        declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
-      }),
-    );
+  actionPress(
+    h,
+    "symbol",
+    reopen ? "lf-reopen" : "lf-resolve",
+    label,
+    {
+      action: reopen ? "reopen" : "resolve",
+      key,
+    },
+    (button) =>
+      button
+        .attr("data-lf-carry", "settlement")
+        .attr("data-lf-disc", "")
+        .attr("data-lf-tone", reopen ? "positive" : "ink")
+        .on("click", () => {
+          press();
+          return undefined;
+        })
+        .onMount(
+          DeclareKeys({
+            declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
+          }),
+        ),
+  );
 
 const SettlementEvents = UiSchema.TaggedEnum({ Pressed: {} });
 /** Resolve or Reopen on the panel's head line. Its key is the panel's to run
@@ -120,24 +126,44 @@ export const Settlement = Html.component({
     const { reopen, label } = h.props;
     const command = reopen ? "thread.resolution.reopen" : "thread.resolution.resolve";
     const keys = h.reads.bindings[command] ?? [];
-    return settlementButton(h, reopen, label)
-      .attr("aria-keyshortcuts", [...PRESS, ...keys].flatMap(ariaBindings).join(" "))
-      .prop("lfPreview", () =>
-        keys.length ? { keys: keys.map((key) => [spell(key)]) } : null,
-      )
-      .on("click", SettlementEvents.Pressed());
+    return actionPress(
+      h,
+      "symbol",
+      reopen ? "lf-reopen" : "lf-resolve",
+      label,
+      {
+        action: reopen ? "reopen" : "resolve",
+        key: "settlement",
+        keys: keys.map((key) => [spell(key)]),
+      },
+      (button) =>
+        button
+          .attr("data-lf-carry", "settlement")
+          .attr("data-lf-disc", "")
+          .attr("data-lf-tone", reopen ? "positive" : "ink")
+          .attr(
+            "aria-keyshortcuts",
+            [...PRESS, ...keys].flatMap(ariaBindings).join(" "),
+          )
+          .on("click", SettlementEvents.Pressed()),
+    );
   },
 });
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
 // unoffered once no reply is left unread, so reading moves nothing beside it.
-export const nextUnreadView = <M>(h: Html.H<M>, left: boolean | null, press: M) =>
+export const nextUnreadView = <M>(
+  h: Html.H<M>,
+  left: boolean | null,
+  pressed: M,
+  key = "unread",
+) =>
   left === null
     ? null
-    : h.button
-        .key("unread")
-        .attrs(pressAttributes("inline", "lf-next-unread"))
-        .attr("disabled", left ? undefined : "")
-        .attr("data-lf-unoffered", left ? undefined : "")
-        .on("click", press)
-        .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
+    : actionPress(h, "inline", "lf-next-unread", undefined, { key }, (press) =>
+        press
+          .attr("disabled", left ? undefined : "")
+          .attr("data-lf-unoffered", left ? undefined : "")
+          .on("click", pressed)
+          .children(iconSvg(h, "down", "lf-action-icon"), "Next unread"),
+      );

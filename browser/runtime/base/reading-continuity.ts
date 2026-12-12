@@ -4,52 +4,40 @@
    still see a page beside another window. Returning reveals the current reading and
    the first refreshed reading, even though both are geometrically on screen. The
    state feed closes that return after presentation (or an unchanged freshness answer).
-   A generation prevents an older request from closing a later absence. This is
-   disposable browser view state, never an application fact or a logged gesture. */
+   This is disposable browser view state, never an application fact or a logged gesture.
+
+   One atom in the document's registry holds the return the reader is making: a token
+   each absence takes, which only the close that names it clears, and only while the
+   page shows, so an older request can't close a later absence. The atom keeps its
+   value with no reader, and the document's `visibilitychange` gives it a fresh token. */
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
 
-let generation = 0;
-let interrupted = document.visibilityState === "hidden";
+const hidden = () => document.visibilityState === "hidden";
 
-export const readingIsContinuous = () =>
-  document.visibilityState !== "hidden" && !interrupted;
-const readingContinuousAtom = Atom.make(readingIsContinuous()).pipe(Atom.keepAlive);
-export const readingReturn = () => (interrupted ? generation : null);
-
-// Presentation observers use the same boundary rather than a grace period after
-// visibilitychange: the first refreshed reading can take arbitrarily long to arrive.
-const sync = () =>
-  documentRuntime.registry.set(readingContinuousAtom, readingIsContinuous());
-
-/** Subscribe to changes in whether the reader has continuously seen the current layout. */
-export function watchReadingContinuity(listener: (continuous: boolean) => void) {
-  return documentRuntime.registry.subscribe(readingContinuousAtom, (continuous) => {
-    try {
-      listener(continuous);
-    } catch (error) {
-      documentRuntime.reportDefect(error, "Reading continuity listener failed");
-    }
-  });
-}
+const returnAtom = Atom.make<symbol | null>(hidden() ? Symbol() : null).pipe(
+  Atom.keepAlive,
+);
+const continuousAtom = Atom.make((get) => get(returnAtom) === null);
+const setReturn = (token: symbol | null) =>
+  documentRuntime.registry.set(returnAtom, token);
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") {
-    generation += 1;
-    interrupted = true;
-  }
-  sync();
+  if (hidden()) setReturn(Symbol());
 });
 
-export function completeReadingReturn(returned: number | null) {
-  if (
-    returned === null ||
-    returned !== generation ||
-    document.visibilityState === "hidden" ||
-    !interrupted
-  )
-    return;
-  interrupted = false;
-  sync();
+/** The return the reader is making, or null where the reading is continuous. */
+export const readingReturn = () => documentRuntime.registry.get(returnAtom);
+
+export const readingIsContinuous = () => readingReturn() === null;
+
+/** Subscribe to changes in whether the reader has continuously seen the current layout. */
+export const watchReadingContinuity = (listener: (continuous: boolean) => void) =>
+  documentRuntime.registry.subscribe(continuousAtom, listener);
+
+/** Close the return `returned` names, unless the page is hidden or a later absence has
+ *  begun since. */
+export function completeReadingReturn(returned: symbol | null) {
+  if (returned !== null && returned === readingReturn() && !hidden()) setReturn(null);
 }

@@ -334,7 +334,7 @@ function landLabelPress() {
     if (labelPress) return;
     const at = deepFocus();
     if (at && at !== document.body) return reconcile(null, pressedPath);
-    if (!drawn(published?.deref())) return;
+    if (!drawn(published?.node.deref())) return;
     placements += 1;
     lastLocation = null;
     publish(null, cause(null));
@@ -468,7 +468,8 @@ export const onCurrentLocation = (read                ) => {
   readers.add(read);
   return () => readers.delete(read);
 };
-let published                          = null;
+// The node the readers last heard, and what moved the user there (`steppedOnto`).
+let published                                                           = null;
 let departed = false;
 let readings = 0;
 // Whether the readers last heard the user is on `node`, nowhere included, and the user
@@ -476,7 +477,21 @@ let readings = 0;
 // still names the node the next reading is told against, and that reading is news even
 // where it names the same node, as the user going back into a frame a change hid is.
 const stillPublished = (node                ) =>
-  !departed && node === (published?.deref() ?? null);
+  !departed && node === (published?.node.deref() ?? null);
+/** Whether a Tab or Shift+Tab, or a placement standing in for one (`step`), put the user
+ * on `node`: what a keyboard points with, where every other arrival is a command's
+ * landing or a layer handing the user back. A move onto it the readers have yet to hear
+ * is answered once they hear it. */
+export function steppedOnto(node         )                   {
+  if (deepFocus() !== node || stillPublished(node))
+    return Promise.resolve(published?.cause === "step" && stillPublished(node));
+  return new Promise((resolve) => {
+    const stop = onCurrentLocation((at, cause) => {
+      stop();
+      resolve(at === node && cause === "step");
+    });
+  });
+}
 
 // The press the user last made, as weak readings of the nodes under it, until a
 // key follows it. Remembering the input modality does not own the old markup.
@@ -688,11 +703,11 @@ function publish(node                , cause                      ) {
   if (readings !== reading) return;
   if (stillPublished(node)) return locationMoved();
   departed = false;
-  const left = published?.deref() ?? null;
+  const left = published?.node.deref() ?? null;
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
-  else published = node && new WeakRef(node);
+  else published = node && { node: new WeakRef(node), cause };
   if (node) placeInput = "focus";
   // A reading through `get` hears first.
   locationMoved();
@@ -793,7 +808,7 @@ export function watchCurrentLocationIn(root      ) {
   root.addEventListener("slotchange", painter.queueFocusPaint);
 }
 function treeChanged() {
-  const at = published?.deref();
+  const at = published?.node.deref();
   if (at && !at.isConnected && stillPublished(at)) readDeparture(at);
   if (standing.peek()?.isConnected === false) locationMoved();
   painter.queueFocusPaint();
@@ -809,7 +824,7 @@ watchCurrentLocationAround(deepFocus());
 {
   const at = deepFocus();
   if (at && at !== document.body) {
-    published = new WeakRef(at);
+    published = { node: new WeakRef(at), cause: "move" };
     lastLocation = new WeakRef(at);
     if (isHTML(at, "iframe")) pressedPath = [new WeakRef(at)];
     painter.schedulePaint(at);
@@ -876,7 +891,8 @@ function reconcile(step                      , pressed                    ) {
   if (heldByLabel()) return;
   const deep = deepFocus();
   const at = deep === document.body ? null : deep;
-  if (stillPublished(at) || (!at && published?.deref()?.localName !== "iframe")) return;
+  if (stillPublished(at) || (!at && published?.node.deref()?.localName !== "iframe"))
+    return;
   placements += 1;
   lastLocation = at && new WeakRef(at);
   const input = { stepping, pressedPath };

@@ -34,7 +34,7 @@
    commands the words show, and the search keeps a key its view prevented
    (dom/control-labels.js, `asSearchField`). `?` and Escape are rows of the register on
    the dialog (`REFERENCE_SCOPE`), since `?` stands against the page's own `?` and
-   Escape behind a preview over the reference: `?` puts the user back in the search, as
+   Escape behind a tooltip over the reference: `?` puts the user back in the search, as
    the quick shortcuts preference allows and wherever it isn't typing, and Escape and a
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
@@ -71,7 +71,6 @@ import {
   Renderer,
   Schema,
   Stream,
-  Tooltip,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "../../lib/words.js";
@@ -117,6 +116,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
+import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
@@ -738,8 +738,6 @@ const CommandReferenceModel = Schema.Struct({
   // The command picked, from the moment the user is back where they stood until its owner
   // offers it there again, or doesn't.
   picked: Schema.NullOr(KeyAddress),
-  // The command whose description shows beside it.
-  tip: Schema.NullOr(Schema.String),
 });
 type Model = typeof CommandReferenceModel.Type;
 
@@ -765,7 +763,6 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   HandedBack: { picked: KeyAddress },
   // What the keys do has changed.
   ReadKeys: {},
-  AskedTip: { id: Schema.NullOr(Schema.String) },
 });
 type Msg = (typeof CommandReferenceMessage)["Type"];
 type H = Html.H<Msg>;
@@ -1000,7 +997,7 @@ export const PlaceWalk = Mount.make(
 
 // The reference's keys that stand against the page's. `?` puts the user back in the
 // search, in place of the page's `?`, and Escape closes the reference, as Close does,
-// which names it, behind a preview standing over the reference. Both are rows of the
+// which names it, behind a tooltip standing over the reference. Both are rows of the
 // register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts preference
 // and leaves it to the search while the user types there, and orders Escape's one step.
 const REFERENCE_SCOPE: KeyScope = {
@@ -1026,22 +1023,6 @@ const REFERENCE_SCOPE: KeyScope = {
     },
   ],
 };
-// A description showing over the reference is Escape's first step.
-const TIP_SCOPE: KeyScope = {
-  scope: "hint",
-  title: "A preview",
-  stands: "over",
-  rows: [
-    {
-      command: "preview.dismiss",
-      title: "put the preview away",
-      keys: ["Escape"],
-      does: "runs",
-      listed: "never",
-    },
-  ],
-};
-
 const handedBack = UiCommand.map((picked: KeyAddress | null) =>
   picked ? CommandReferenceMessage.HandedBack({ picked }) : Component.noop,
 );
@@ -1078,7 +1059,6 @@ const EntryView = (
   promoted: boolean,
   selected: boolean,
   stop: boolean,
-  tip: boolean,
 ) => {
   // Whitespace in these cells is observable to accessibility and command consumers.
   const cells = [
@@ -1098,53 +1078,30 @@ const EntryView = (
       : null,
   ];
   const rowClass = `lf-command-reference-row${entry.sequenceControl ? " lf-sequence-command" : ""}`;
-  // Its description is its tooltip, which the keyboard closes as it closes the reference.
-  const told = (row: ReturnType<typeof drawRow>) =>
-    entry.description
-      ? Tooltip(h, {
-          key: "tip",
-          props: { open: tip },
-          onEmit: {
-            RequestedOpen: () => CommandReferenceMessage.AskedTip({ id: entry.id }),
-            RequestedClose: () => CommandReferenceMessage.AskedTip({ id: null }),
-          },
-          view: (parts) =>
-            contents(h, [
-              parts.trigger(row),
-              parts
-                .positioner(h.div)
-                .class("lf-ui lf-command-reference-tip")
-                .children(
-                  parts
-                    .popup(h.div)
-                    .class("lf-preview-face")
-                    .children(entry.description),
-                ),
-            ]),
-        })
-      : row;
-  const drawRow = () =>
-    h.button
-      .ref(RowRef.at(entry.id))
-      .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
-      .attr("role", "option")
-      .attr("data-lf-command", entry.id)
-      .attr("aria-selected", selected ? "true" : "false")
-      .attr("tabindex", stop ? "0" : "-1")
-      .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-      .on(
-        "keydown",
-        (key) => {
-          const step = stepOf(key);
-          return step
-            ? CommandReferenceMessage.Stepped({ step, from: entry.id })
-            : undefined;
-        },
-        { preventDefault: true },
-      )
-      .children(cells);
   const row = entry.actionable
-    ? told(drawRow())
+    ? tooltip(
+        h,
+        h.button
+          .ref(RowRef.at(entry.id))
+          .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
+          .attr("role", "option")
+          .attr("data-lf-command", entry.id)
+          .attr("aria-selected", selected ? "true" : "false")
+          .attr("tabindex", stop ? "0" : "-1")
+          .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
+          .on(
+            "keydown",
+            (key) => {
+              const step = stepOf(key);
+              return step
+                ? CommandReferenceMessage.Stepped({ step, from: entry.id })
+                : undefined;
+            },
+            { preventDefault: true },
+          )
+          .children(cells),
+        { key: entry.id, side: "inline-end" },
+      )
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
         .attr("role", "option")
@@ -1213,7 +1170,6 @@ export const CommandReference = Html.component({
       walked: 0,
       closing: false,
       picked: null,
-      tip: null,
     }).run(CaptureReference.make({ key: $.props.opening.key })),
   // Once read, the reference draws, with the user in the search, or on Close where a
   // passage they hold keeps the selection, since focusing a text input replaces the
@@ -1304,7 +1260,6 @@ export const CommandReference = Html.component({
         ? $.evolve({ picked: null }).send(KeyPresses, ask(picked))
         : $.model;
     },
-    AskedTip: ($, { id }) => $.evolve({ tip: id }),
     // The other catalog the opening read shows at once. The choice stands where it still
     // shows, as every reading of it asks among the commands shown
     // (`projectCommandReference`).
@@ -1369,15 +1324,6 @@ export const CommandReference = Html.component({
                   : CommandReferenceMessage.FocusedSearch(),
             },
           }),
-          model.tip !== null && !model.closing
-            ? KeyScopeRows(h, {
-                key: "tip-keys",
-                props: { scope: TIP_SCOPE },
-                onEmit: {
-                  Pressed: () => CommandReferenceMessage.AskedTip({ id: null }),
-                },
-              })
-            : null,
           h.div.class("lf-command-reference-view").children(
             h.div
               .class("lf-dialog-head lf-command-reference-head")
@@ -1389,11 +1335,13 @@ export const CommandReference = Html.component({
                   "symbol",
                   "lf-command-reference-close",
                   "Close the command reference",
-                  { action: "close" },
-                )
-                  .ref(CloseRef)
-                  .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
-                  .on("click", CommandReferenceMessage.Dismissed()),
+                  { key: "close", action: "close" },
+                  (press) =>
+                    press
+                      .ref(CloseRef)
+                      .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
+                      .on("click", CommandReferenceMessage.Dismissed()),
+                ),
               ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input
@@ -1486,7 +1434,6 @@ export const CommandReference = Html.component({
                             item.promoted,
                             item.entry.id === shown.selectedCommandId,
                             item.entry.id === shown.tabStopCommandId,
-                            item.entry.id === model.tip && !model.closing,
                           ),
                     ),
                     h.div

@@ -1219,12 +1219,13 @@ from pathlib import Path
 from leaf.base.leases import wait_is_live, adapter_is_live
 from leaf.pages.hosting import handoff_page
 page = Path(sys.argv[1])
+stated_timeout = float(sys.argv[2])
 claim_page(page)
 handoff_page(page)
 watch = subprocess.Popen([sys.executable, "-m", "leaf", "wait", str(page)],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 try:
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + stated_timeout
     while not wait_is_live(page, "codex-thread"):
         assert watch.poll() is None, watch.communicate()
         assert time.monotonic() < deadline, "the direct wait never took its lease"
@@ -1245,12 +1246,12 @@ try:
 finally:
     from leaf.base.claims import claim_path, remove_claim
     remove_claim(claim_path(page))
-    output, errors = watch.communicate(timeout=30)
+    output, errors = watch.communicate(timeout=stated_timeout)
     assert watch.returncode == 2, (output, errors)
 """
     )
     task = under_codex(
-        shlex.join([sys.executable, "-c", program, str(page)]),
+        shlex.join([sys.executable, "-c", program, str(page), str(STATED_TIMEOUT)]),
         codex_env
         | codex_queue
         | {"CODEX_THREAD_ID": "codex-thread", "PREVIEW_QUEUE_AVAILABLE": "False"},
@@ -1383,6 +1384,7 @@ from leaf_dev.commands.preview import PreviewService
 
 page, ready, done = map(Path, sys.argv[1:4])
 handoff = sys.argv[4]
+stated_timeout = float(sys.argv[5])
 preview = PreviewService(page, True)
 foreground = None
 try:
@@ -1411,7 +1413,7 @@ try:
         line = foreground.stdout.readline()
         announced = json.loads(line) if line else {}
         if "url" not in announced:
-            output, errors = foreground.communicate(timeout=30)
+            output, errors = foreground.communicate(timeout=stated_timeout)
             sys.exit(line + output + errors)
         started = (announced["url"], "")
     write_json(ready, started)
@@ -1423,7 +1425,7 @@ finally:
     else:
         cmd_stop(page)
     if foreground is not None:
-        foreground.communicate(timeout=30)
+        foreground.communicate(timeout=stated_timeout)
     if ready.exists():
         end_session(session_harness().session)
 """
@@ -1447,6 +1449,7 @@ finally:
                 str(ready),
                 str(done),
                 handoff,
+                str(STATED_TIMEOUT),
             ]
         ),
         delivery_env,

@@ -40,7 +40,8 @@ import {
   Subscription,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
+import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -240,8 +241,7 @@ const extractShadow = (
 // for as long as its class says (dom/reach.js).
 const scrolls = (node               , marks                                  ) =>
   !node.ns &&
-  (node.tag === "pre" ||
-    (node.tag === "table" && node.attrs.role !== "presentation") ||
+  (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
     (marks[kernelMarks.content.attribute] === "data" &&
       !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
     Object.hasOwn(marks, kernelMarks.bound.attribute));
@@ -659,6 +659,16 @@ const drawPlainElement = (
       : node.markup !== undefined && node.tag !== "template"
         ? CodeBlock({ markup: node.markup })
         : undefined;
+  // A link to a place on the page opens the card that shows it (annotations/previews.js),
+  // whose trigger carries a mount of its own.
+  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
+    return region === undefined
+      ? placeLink(h, drawn         , node.key)
+      : ReadingRegions(h, {
+          key: node.key,
+          view: (regions) =>
+            placeLink(h, regions.region(drawn, region)         , node.key)         ,
+        });
   if (!dressing)
     return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {

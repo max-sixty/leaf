@@ -74,26 +74,25 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("the dial holds its preview through the press that aims at a new depth", () =>
+test("the dial's sheets follow the depth pointed at, and the press that chooses one", () =>
   Effect.gen(function* () {
     // A kept word that is none of the dial's depths leaves it at Read, its default.
     const story = yield* Story.make(Dial, { kept: { depth: "everything" } });
     assert.equal(story.model.depth, "read");
     finishMeasurement(story);
-    const first = { serial: 1, depth: "read", columns: [] };
-    const second = { serial: 2, depth: "skim", columns: [] };
-    story.send({ _tag: "PreviewRead", preview: first });
-    story.send({ _tag: "Pressed" });
-    story.send({ _tag: "PreviewEnded", serial: first.serial });
+    const hung = (depth) => ({ _tag: "Hung", preview: { depth, columns: [] } });
+    const hang = () => story.pending.at(-1).command;
+    story.send({ _tag: "Pointed", depth: "read" });
+    assert.ok(hang().args.wait > 0, "the first sheets wait for the pointer to rest");
+    story.resolve(hang(), hung("read"));
     assert.equal(story.model.preview.depth, "read");
+    // Once they hang, the next depth's hang at once, and a move on the same one nothing.
+    story.send({ _tag: "Pointed", depth: "read" });
     story.expectNone();
-
-    story.send({ _tag: "PreviewRead", preview: second });
-    story.send({ _tag: "Released" });
-    assert.equal(story.model.preview.depth, "skim");
-    story.expectNone();
-
-    story.send({ _tag: "PreviewEnded", serial: second.serial });
+    story.send({ _tag: "Pointed", depth: "skim" });
+    assert.deepEqual(hang().args, { depth: "skim", wait: 0 });
+    story.resolve(hang(), hung("skim"));
+    story.send({ _tag: "PointedAway" });
     assert.equal(story.model.preview, null);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));

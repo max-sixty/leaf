@@ -3,7 +3,9 @@
 // A widget that needs another adds it here.
 export * as Cause from "effect/Cause";
 export * as Context from "effect/Context";
+export { Digest } from "effect/crypto";
 export * as Effect from "effect/Effect";
+export { Hex } from "effect/encoding";
 export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";
 export * as Exit from "effect/Exit";
@@ -39,7 +41,14 @@ export {
   HtmlKeyboard,
   HtmlSubscription,
 } from "effect/ui/html";
-export { RadioGroup, Slider, Tooltip } from "effect/ui/kit";
+export {
+  Positioning,
+  PreviewCard,
+  PreviewCardTrigger,
+  RadioGroup,
+  Slider,
+  Tooltip,
+} from "effect/ui/kit";
 // Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in
 // developer previews receives entries; wire schema, encoder and socket stay out of the
 // shipped bundle.

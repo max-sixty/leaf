@@ -178,8 +178,8 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
           return Promise.resolve(null);
         },
       },
-      composeThread: (owner, datum) => {
-        composed.push([owner, datum]);
+      composeThread: (caller, datum) => {
+        composed.push([caller.id, datum]);
         return true;
       },
     },
@@ -210,8 +210,8 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
     ["t1", { message: "m2" }],
   ]);
   assert.deepEqual(composed, [
-    [host, undefined],
-    [host, "row:3"],
+    ["panel-widget", undefined],
+    ["panel-widget", "row:3"],
   ]);
 });
 

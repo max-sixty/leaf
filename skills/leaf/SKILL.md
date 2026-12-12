@@ -141,7 +141,8 @@ page, keep each step you wait on to about a minute. Run a longer command, or a w
 on CI or on your own background work, in the background. While it runs, end your
 turn if your harness wakes you when it finishes, and otherwise check on it a minute
 at a time. A fork you give a thread message to keeps each step it waits on to a
-minute too, since the thread's later messages reach it between its own steps.
+minute too, since the thread's later messages that you send it reach it only
+between its own steps.
 
 `references/conversation-loop.md`, "Long-running work", owns worker briefs,
 results and work continuing beyond your turn.

@@ -16,9 +16,10 @@ from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    source_revision,
+    patch_value,
 )
 from render_harness import (
+    PREVIEW,
     leaf_page,
     open_page,
     round_trip,
@@ -796,7 +797,9 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )
@@ -892,14 +895,19 @@ def test_an_export_runs_what_its_served_page_runs(browser, serve, tmp_path):
         assert page.evaluate("() => window.policyOutcomes") == expected, url
 
 
-def test_an_export_s_preview_takes_escape_before_the_dialog_around_it(
+def test_an_export_s_tooltip_takes_escape_before_the_dialog_around_it(
     browser, serve, tmp_path
 ):
-    """Offline the register admits no page scope, so the preview takes Escape itself.
-    A pointer's preview over a control in a modal dialog goes on the first Escape and
-    the dialog stays open, as on a live page; the next Escape closes the dialog.
-    Before, one Escape closed both."""
-    serve(leaf_page("Dialog", "<h1>Dialog</h1><p>Words beside it.</p>"))
+    """Offline, as on a live page, a tooltip over a control in a modal dialog goes on the
+    first Escape and the dialog stays open; the next Escape closes the dialog."""
+    serve(
+        leaf_page(
+            "Dialog",
+            "<h1>Dialog</h1><p>Words beside it.</p>"
+            '<dialog id="dialog" style="width: 40rem; padding: 4rem"><lf-code id="code"><pre><code>x = 1</code></pre>'
+            '<lf-note at="1">Sets it.</lf-note></lf-code></dialog>',
+        )
+    )
     exported = tmp_path / "dialog.html"
     result = CliRunner().invoke(
         cli_model.cli,
@@ -912,23 +920,13 @@ def test_an_export_s_preview_takes_escape_before_the_dialog_around_it(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    page.evaluate(
-        """() => {
-          const dialog = document.createElement('dialog');
-          dialog.id = 'dialog';
-          dialog.innerHTML = '<button id="open" aria-label="Read report">?</button>';
-          document.querySelector('main').append(dialog);
-          dialog.querySelector('button').lfPreview = () => ({name: 'Read report',
-            detail: ['Offline reading.']});
-          dialog.showModal();
-        }"""
-    )
     dialog = page.locator("#dialog")
-    tip = page.locator("#lf-preview")
-    page.locator("#open").hover()
-    expect(tip.locator(".lf-preview-word")).to_have_text("Read report")
+    dialog.evaluate("dialog => dialog.showModal()")
+    tip = page.locator(PREVIEW)
+    dialog.locator(".lf-code-notes-toggle").hover()
+    expect(tip).to_be_visible()
     page.keyboard.press("Escape")
-    expect(tip).to_be_hidden()
+    expect(tip).to_have_count(0)
     expect(dialog).to_have_attribute("open", "")
     page.keyboard.press("Escape")
     expect(dialog).not_to_have_attribute("open", "")

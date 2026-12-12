@@ -12,6 +12,7 @@ import type {
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { ThreadCollection } from "../records/thread/state.js";
 import type { ThreadRegion } from "../records/thread/placement.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Anchor } from "../../types/domain.js";
 
 type ThreadActionMethods = ReturnType<typeof createThreadActions>;
@@ -44,7 +45,9 @@ export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
     readThreads: ReadThreads;
-    composeThread: (owner: Element, datum?: string) => boolean;
+    /** Open the comment box on the widget `caller`, or on the datum it draws for
+     *  `datum`; false where that isn't drawn. */
+    composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
     registerThreadSeat: (
       owner: Element,
       seat: { outlet: Element; datum: string | null; hold: string | null },
@@ -73,14 +76,11 @@ export class PageNavigation extends Context.Service<
     navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
     openObligation: (
       id: string,
-      from?: Element | null,
+      caller: WidgetIdentity,
     ) => Promise<boolean | undefined> | ReturnType<ThreadActionMethods["open"]>;
-    // The walk within the element the address `within` names, read from `from` (or the page
-    // when omitted) as `elementById` reads it; an address that names nothing walks nowhere.
-    nextObligation: (options: {
-      within: string;
-      from?: Element | null;
-    }) => Promise<boolean>;
+    // The walk within the element the address `within` names, read from where `caller`
+    // is drawn as `elementById` reads it; an address that names nothing walks nowhere.
+    nextObligation: (within: string, caller: WidgetIdentity) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
 

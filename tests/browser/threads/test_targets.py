@@ -15,7 +15,6 @@ from render_harness import (
     any_owner_entry,
     clocked,
     cursor_at,
-    dwelt,
     expect_design_mode,
     leaf_page,
     open_page,
@@ -864,9 +863,7 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
     head = open_from_threads(page, on_heading).locator(".lf-thread-quote-head")
     expect(head.locator(".lf-quote-label")).to_have_text("§ heading · Rollout")
     expect(head).not_to_have_attribute("title", re.compile(".*"))
-    head.locator(".lf-quote-label").hover()
-    dwelt(page)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text("Release plan")
+    expect(head.locator(".lf-quote-label")).to_have_attribute("title", "Release plan")
 
 
 @pytest.mark.parametrize("quoted", [True, False], ids=["short-quote", "whole-section"])

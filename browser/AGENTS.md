@@ -216,49 +216,44 @@ and takes no more room or emphasis than its task needs.
   or a corner its content leaves free.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A standard symbol is one readers already know, such as ✕ or ✓; a
-  symbol only related to the action leaves the reader guessing, and a preview doesn't
+  symbol only related to the action leaves the reader guessing, and a tooltip doesn't
   fix that. A control names its action from `ACTIONS` (`runtime/lib/icon-paths.js`), so
   an action shows one symbol everywhere and says its name as its accessible name and
-  preview. One control whose symbol follows its state replaces a button per state. The
+  tooltip. One control whose symbol follows its state replaces a button per state. The
   leaf's menu rows keep their words, since the user opened the menu to read them, and a
   reaction shows its emoji alone: the maintainer chose to let the user and the agent
   work out what each emoji means.
 
 ### Pointing reads; pressing acts
 
-Hovering, Tabbing onto or holding a press on a mark, control or value previews what
-pressing it opens, or the fact it stands for, so the user can judge before going.
+Resting the pointer on a control or value, or Tabbing onto a control, says what pressing
+it opens, or the fact it stands for, so the user can judge before going.
 
-- **A preview reads and never acts.** Every preview wears one face, its name and key
-  chips over its detail, and stands over the page beside its target, inside the window,
-  clear of the target's focus ring and, where a side is free of them, of the targets
-  beside it. It moves nothing and holds no control, and the pointer can cross onto it
-  (WCAG 1.4.13). A control's preview says its word and each key that presses it.
-  Revealing a block's own controls, as Copy on a code block, is no preview. Checks:
-  `test_a_thread_previews_where_it_stands_from_its_words_and_its_entry`,
-  `test_an_age_previews_its_clock_time_in_the_reader_s_zone`.
-- **Every route that aims reads it**: a resting pointer after a short dwell, Tab at
-  once, and a finger by a long press, whose release presses nothing, while a tap still
-  presses. Where a surface can't take a hold, it says the words at rest, as a panel
-  row's cut words stand whole, so no fact is said to hover alone. A command's landing,
-  such as a walk or an arrow key, reads nothing, since that place is what the user asked
-  for, and `K` reads it on demand
-  (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A preview the user put
-  away stays away until they aim again.
-- **A preview says what its target doesn't**: where a link or mark leads, the fact
-  behind a compact face, a symbol's name and keys, and words a box cut short. It never
-  repeats what the target or its neighbours show whole, and a figure or drawing previews
-  no name of its own; a drawing names itself to a reader who can't see it with
-  `aria-label`, not a `title` (check: the `lf-diagram` in
+- **A tooltip reads and never acts.** Every one wears one face, its name and key chips
+  over its detail, and stands over the page beside its target, inside the window, on the
+  kit's own side unless the view passes another, as one that draws a column of rows
+  does. It moves nothing and holds no control, and the pointer can cross onto one a
+  control, a phrase or a link opens (WCAG 1.4.13). While it stands, it is Escape's first
+  step, and Escape does nothing else. Revealing a block's own controls, as Copy on a code
+  block, is no tooltip.
+- **A resting pointer reads it after a short wait, and Tab at once**, but for a link's
+  card, which waits as for the pointer. Focus a command placed, such as a walk's
+  landing, an arrow key's or a closing dialog's, opens none, since that place is what
+  the user asked for; Go-to's landing on an age or a message's time stands in for a Tab.
+  A finger reads none, so what a task needs stands on the page rather than in a tooltip
+  alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
+- **It says what its target doesn't**: where a link or mark leads, the fact behind a
+  compact face, a symbol's name and keys, and words a box cut short. It never repeats
+  what the target or its neighbours show whole, and a figure or drawing says no name of
+  its own; a drawing names itself to a reader who can't see it with `aria-label`, not a
+  `title` (check: the `lf-diagram` in
   `test_plain_text_script_bodies_render_unescaped_across_widgets`).
-- **One owner shows every preview**: `runtime/annotations/preview.js`, one at a time on
-  every route, from what an element adds (`lfPreview`), a control's name and keys, a
-  link's place and a range's owner. While one stands, it is Escape's first step and
-  Escape does nothing else. Checks:
-  `test_a_control_previews_its_word_and_every_key_that_presses_it`,
-  `test_a_link_into_the_page_previews_where_it_points`,
-  `test_a_range_previews_beside_the_line_the_pointer_rests_on`,
-  `test_a_finger_holding_a_thread_s_words_reads_it_above_them`.
+- **The view that draws a thing draws its tooltip** (`runtime/lib/tooltip.js`): a button
+  built with `actionPress` has its own, a link or a row takes `tooltip`, and a part of a
+  drawing, such as a chart's point, takes `placedTip`. A link into the page opens the
+  card of the place it names, and commented words the card of their threads
+  (`runtime/annotations/previews.js`). Text that is no control, and a button no Effect UI
+  view draws yet, say the same words in a `title`. No element has both.
 
 ### Visual treatment carries meaning
 
@@ -607,8 +602,9 @@ the maintainer:
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
-or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared
-`inputs` prop derived from `Source`, `WidgetState`, `Kept`, `Views`, and `Output`, and
+or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared input's
+reading (`InputReading`) derived from `Source`, `WidgetState`, `Kept`, `Views`, and
+`Output`, and
 reads of Leaf's page atoms run through `h.queries` (or `readObligations`/`readThreads`/
 `sourceById` over `Source` ids). What the component can derive from its props and Model,
 it derives where it reads them, and a message carries only what `update` decides.

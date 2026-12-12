@@ -317,7 +317,6 @@ RING_CASES = (
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
-                ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
                 ("main p[data-lf-marked]", "[data-lf-mark]"),
@@ -1735,8 +1734,7 @@ def test_all_pages_takes_the_keyboard(browser, serve, live_leaf, one_user):
     """All pages is a list, and a user walks it without reaching for the mouse: g L
     opens it, up and down step between its links and clamp at the ends, Home and End
     reach the ends, Enter opens the focused one in its own tab, and Esc gives that press
-    back — the user is returned to the reading place they pressed `g L` from. The walk
-    shows the row's preview, which the first Escape puts away (annotations/preview.js)."""
+    back — the user is returned to the reading place they pressed `g L` from."""
     live_leaf("second", "A second leaf")
     other_url, _ = live_leaf("other", "The other leaf")
     page = open_page(browser, serve(LONG_PAGE), context=one_user)

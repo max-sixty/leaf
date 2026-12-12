@@ -856,7 +856,7 @@ function walk(
   // facts starting over as they do when the walk crosses into it; the document starts
   // with nothing over it. A popover counts from below the root, so a heading inside
   // one is still named by its words (`named`), as Python reads a name's own subtree,
-  // and a gloss's card says its own words (`says`) where its preview reads them.
+  // and a gloss's card says its own words (`says`) where a preview of its place reads them.
   const host = shadowHost(root);
   if (isElement(root))
     enterElement(root, entered ?? { ...contextAt(root, frame), popover: false });
@@ -1489,6 +1489,7 @@ const DATA_MARKS = [
   "data-lf-datum-label",
   "data-lf-source",
   "data-lf-source-revision",
+  "data-lf-value",
 ];
 const WATCH_READING = {
   subtree: true,

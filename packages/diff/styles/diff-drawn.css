@@ -37,7 +37,8 @@
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
      to `--lf-top` and to the room a landing leaves above them. A path too long for the
      line gives way from its folders first, which end in an ellipsis, and the file's own
-     name is cut only where it alone is too long; the path's title then holds it whole.
+     name is cut only where it alone is too long; the path's title then holds it whole
+     for a pointer, and the row itself for the keyboard (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope[data-lf-rendered] :where(.lf-diff-file) > details > summary,
@@ -90,7 +91,7 @@
     margin-inline: 0.4ch;
   }
   /* Chrome breaks at a <wbr> even where nothing may wrap. */
-  .lf-diff-head wbr {
+  .lf-diff-head .lf-diff-break {
     display: none;
   }
   .lf-diff-head .lf-diff-dir {
@@ -135,14 +136,27 @@
   .lf-diff-head > .lf-diff-stat {
     flex: none;
   }
-  /* A finger's press on the row reads its path rather than selecting it or opening the
-     platform's long-press menu. */
-  @media (pointer: coarse) {
-    .lf-diff-head {
-      -webkit-touch-callout: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+  /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
+     where a resting pointer reads it in the row's title (lf-diff.js, `pathSizes`). The
+     row stands taller only while it holds the keyboard. */
+  :scope[data-lf-rendered]
+    :where(.lf-diff-file)
+    > details
+    > summary[data-lf-focus-visible] {
+    block-size: auto;
+    min-block-size: var(--lf-diff-head-h);
+    white-space: normal;
+  }
+  .lf-diff-head[data-lf-focus-visible] > .lf-diff-path {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .lf-diff-head[data-lf-focus-visible] .lf-diff-dir[data-lf-folder-hidden] {
+    opacity: 1;
+  }
+  .lf-diff-head[data-lf-focus-visible] .lf-diff-break {
+    display: inline;
   }
   /* The row leaves the bar of presses its column, the bar's width and 14px between it
      and the path. */
@@ -499,6 +513,15 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* A wrapped line's later rows hang two characters past the line's own indent
+     (`--lf-code-indent`, the module's count of its leading columns), as lf-code's do
+     (default/styles/code.css), so they read as the same line; the hang stops at 24
+     characters. The rule is the diff's own, as lf-code's is, rather than the one code
+     blocks share (marks.css, `[data-lf-pre-line]`), because that rule draws its wrap
+     mark in `::before`, where a diff line draws its sign. */
+  pre[data-overflow="wrap"] .lf-diff-line > [data-line] {
+    text-indent: calc(min(var(--lf-code-indent, 0), 22) * 1ch + 2ch) hanging;
+  }
   .lf-diff-line[data-line-type="change-deletion"] {
     background: var(--lf-code-del-fill);
   }
@@ -627,8 +650,8 @@
       display: none;
     }
     /* A file's row cuts its path to one line only because the screen can give the whole
-       path back (its preview, to a pointer, the keyboard and a held press) and pins that
-       line at a stated height. Paper does neither, so the row grows to hold the whole
+       path back (the row's `title`, or the row itself while it holds the keyboard) and
+       pins that line at a stated height. Paper does neither, so the row grows to hold the whole
        path, breaking after its slashes, and inside a name only where one name alone
        outruns the line. */
     :scope[data-lf-rendered] :where(.lf-diff-file) > details > summary {
@@ -645,7 +668,7 @@
     .lf-diff-head .lf-diff-dir[data-lf-folder-hidden] {
       opacity: 1;
     }
-    .lf-diff-head wbr {
+    .lf-diff-head .lf-diff-break {
       display: inline;
     }
     .lf-diff-file[hidden="until-found"] {

@@ -240,45 +240,6 @@ def _is_capture_option(node) -> bool:
     return False
 
 
-def _is_iframe_receiver(node) -> bool:
-    """True when a receiver chain builds or references an `<iframe>` element
-    (e.g. `h.iframe.class(...).attr(...)` or `iframe.setAttribute(...)`)."""
-    cur = node
-    while cur is not None:
-        if cur.type == "parenthesized_expression":
-            cur = cur.named_children[0] if cur.named_children else None
-            continue
-        if cur.type == "call_expression":
-            cur = cur.child_by_field_name("function")
-            continue
-        if cur.type == "member_expression":
-            prop = cur.child_by_field_name("property")
-            if prop is not None and _text(prop) == "iframe":
-                return True
-            cur = cur.child_by_field_name("object")
-            continue
-        if cur.type == "identifier":
-            name = _text(cur).lower()
-            return name == "iframe" or name.endswith("iframe")
-        break
-    return False
-
-
-def _object_has_key(obj_node, target_key: str) -> bool:
-    for prop in obj_node.named_children:
-        if prop.type == "shorthand_property_identifier" and _text(prop) == target_key:
-            return True
-        if prop.type == "pair":
-            key = prop.child_by_field_name("key")
-            if key is None:
-                continue
-            if key.type == "property_identifier" and _text(key) == target_key:
-                return True
-            if key.type == "string" and _string_value(key) == target_key:
-                return True
-    return False
-
-
 def _bindings(root) -> tuple[set[str], set[str]]:
     # Resolve shadowed globals and aliases before checking calls or references.
     vendor_reveal_names: set[str] = set()
@@ -331,7 +292,6 @@ class JsLintOptions:
     allow_history: bool = False
     allow_rendering_globals: bool = False
     allow_layout_classes: bool = False
-    allow_title_attr: bool = False
     is_control_faces: bool = False
     allowed_focus_events: frozenset[str] = frozenset()
     only_rules: frozenset[str] | None = None
@@ -453,24 +413,6 @@ def lint_js(
             if want("js-scroll-write") and not opts.allow_scroll_assign:
                 if prop in ("scrollTop", "scrollLeft"):
                     add("js-scroll-write", line, kind="assign", name=prop)
-            # --- js-no-title-attr (assignments) ---
-            # Governs Leaf's own runtime and bundled packages (`leaf-dev lint`, which
-            # passes `allow_title_attr=False`); third-party and page-local packages keep
-            # `allow_title_attr=True` in `package_js_options` so Leaf does not warn on
-            # standard HTML `title`. Native `title` attributes belong to the page author
-            # (browser shows it to a pointer and Leaf's preview to focus and touch, so
-            # two tooltips never stand together); Leaf's own controls expose previews
-            # through `lfPreview` instead, leaving `title` only for `<iframe>`
-            # accessible names, `document.title`, and `lib/controls.ts`.
-            if (
-                want("js-no-title-attr")
-                and not opts.allow_title_attr
-                and prop == "title"
-                and obj_name != "document"
-                and left is not None
-                and not _is_iframe_receiver(left.child_by_field_name("object"))
-            ):
-                add("js-no-title-attr", line)
 
         # --- Member / subscript expressions ---
         elif ntype in ("member_expression", "subscript_expression"):
@@ -615,23 +557,6 @@ def lint_js(
                         called == "scrollIntoView" and obj_name in vendor_reveal_names
                     ):
                         add("js-scroll-write", line, kind="bound-end", name=called)
-
-            # --- js-no-title-attr (calls) ---
-            if want("js-no-title-attr") and not opts.allow_title_attr and args:
-                recv = fn.child_by_field_name("object") if fn is not None else None
-                if (
-                    prop_name in ("attr", "setAttribute")
-                    and _string_value(args[0]) == "title"
-                    and not _is_iframe_receiver(recv)
-                ):
-                    add("js-no-title-attr", line)
-                elif (
-                    prop_name == "attrs"
-                    and args[0].type == "object"
-                    and _object_has_key(args[0], "title")
-                    and not _is_iframe_receiver(recv)
-                ):
-                    add("js-no-title-attr", line)
 
             # Focus listeners: `document.addEventListener("focus"|"blur", ...)` or capture: true
             if prop_name == "addEventListener" and want("js-focus-listener") and args:

@@ -674,7 +674,7 @@ export function createAnnotationInventory({
       receiptByCoordinate.set(JSON.stringify(coordinate), receipt);
     }
     // Each new comment the user put away stands as its own entry where it is about. A
-    // press resumes it (`resumeDraft`), and its preview reads its words as they stand.
+    // press resumes it (`resumeDraft`), and its title names what it is about.
     const draftItem = (draft: ListedDraft): LiveItem => ({
       kind: "draft",
       id: `draft:${draft.context}`,

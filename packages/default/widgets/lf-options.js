@@ -58,7 +58,7 @@ import {
 
 
 } from "/runtime/effect-widget.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
@@ -701,18 +701,25 @@ export const Options = Html.component({
               .attr("data-lf-joined", "")
               .attr("hidden", collapsed ? "" : undefined)
               .children(
-                h.button
-                  .attrs(pressAttributes("commit", "lf-done"))
-                  .attr(
-                    "aria-label",
-                    answered
-                      ? "Take back Done: reopen these options"
-                      : "Done: these picks are complete",
-                  )
-                  .attr("aria-pressed", answered ? "true" : "false")
-                  .attr("aria-disabled", doneAvailable(state) ? undefined : "true")
-                  .on("click", OptionsMessage.PressedDone())
-                  .children("Done", KeyBadge(h)),
+                actionPress(
+                  h,
+                  "commit",
+                  "lf-done",
+                  undefined,
+                  { key: "lf-done" },
+                  (press) =>
+                    press
+                      .attr(
+                        "aria-label",
+                        answered
+                          ? "Take back Done: reopen these options"
+                          : "Done: these picks are complete",
+                      )
+                      .attr("aria-pressed", answered ? "true" : "false")
+                      .attr("aria-disabled", doneAvailable(state) ? undefined : "true")
+                      .on("click", OptionsMessage.PressedDone())
+                      .children("Done", KeyBadge(h)),
+                ),
               )
           : null,
       );

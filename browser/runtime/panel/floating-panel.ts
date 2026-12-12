@@ -58,11 +58,10 @@
  *   field's width follows only the user's own moves, and what its end says never
  *   slides. The empty field says one thing at a time, the agent's status at rest, and
  *   its end the one press that matters most then (field-readings.js says which, for
- *   how long, and why). No transient message adds a row. A pointer resting on the field, or
- *   a finger holding it, reads its words whole where the field cuts them short, as it
- *   cuts a long status, which the user asked for (`pageEditor`). Words the field shows
- *   whole preview nothing, since the user rejected a tooltip repeating them over the
- *   page. The leaf's menu holds the full status, and the Errors list, where an error
+ *   how long, and why). No transient message adds a row. A pointer resting on the field
+ *   reads its words whole, as its `title`, where the field cuts them short, as it cuts a
+ *   long status, which the user asked for (`pageEditor`). Words the field shows whole
+ *   have no title, since the user rejected a tooltip repeating them over the page. The leaf's menu holds the full status, and the Errors list, where an error
  *   the field has passed or no box stands for waits, with a dot on the leaf and on Errors until the user opens the list
  *   (`errorsList`), each copying with its context. The user asked for Errors to show
  *   in red that it is what the leaf's dot marks, which a count in the accent's ink
@@ -193,7 +192,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
-import { Atom, type Html } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -209,7 +208,6 @@ import {
   type PanelPeekProps,
   type PanelStageProps,
 } from "./panel-view.js";
-import { statusNodes } from "./panel-helpers.js";
 import {
   createOpening,
   FOLD,
@@ -277,7 +275,6 @@ import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
-import { pagePresented } from "../base/page-paint.js";
 import {
   focusDestination,
   focused,
@@ -297,7 +294,6 @@ import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { commandBindingsNow, commandSteps } from "../dom/keyboard/control-keys.js";
 import { innermostStance } from "../dom/keyboard/dispatch.js";
 import { chromeRest } from "../state/storage.js";
 import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
@@ -313,7 +309,7 @@ const CONNECTING = {
   addsParts: [],
   asks: false,
 };
-// What the leaf's marks count, as its label and preview say them: what waits on the user,
+// What the leaf's marks count, as its label and tooltip say them: what waits on the user,
 // and the threads with news or, where none has news, the drafts put away.
 const leafMarks = (onUser: number, news: number, kept: number) =>
   [
@@ -358,6 +354,7 @@ const initialPanelProps = (callbacks: PanelCallbacks): FloatingPanelProps => ({
     name: `${LEAF_PRESSES.menu} · ${CONNECTING.summary}`,
     tone: "",
     expanded: false,
+    says: null,
   },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
@@ -439,15 +436,6 @@ export function createFloatingPanel({
   });
   const panelCallbacks: PanelCallbacks = {
     mountView: (view) => mountView(view),
-    leafPreview: () => leafPreview(),
-    onPagePreview: (inMessage) =>
-      !inMessage && wouldChoose(false)
-        ? { detail: [`${BESIDE_PASSAGES} from now on`] }
-        : null,
-    tabPreview: (label, command) => {
-      const steps = command ? commandBindingsNow(command) : [];
-      return steps.length ? { name: label, keys: [steps] } : null;
-    },
   };
   function heardPanel(event: FloatingPanelEvents) {
     switch (event._tag) {
@@ -625,6 +613,18 @@ export function createFloatingPanel({
           .join(" · "),
         tone: statusModel.tone || "",
         expanded: folded ? null : onViewStands(state),
+        // The label carries the status's summary for a screen reader; the tooltip says
+        // it in full, folded, where neither the row nor the menu shows it.
+        says:
+          folded && passing(get)
+            ? null
+            : {
+                name: folded ? "Unfold Leaf" : LEAF_PRESSES[leafOpens(reading, get)],
+                counts: leafMarks(onUser, news, kept),
+                status:
+                  folded && get(mountedAtom.atom) ? statusModel.explanationParts : null,
+                observeFeedback,
+              },
       },
       badges: {
         unseen: errorsWaiting(reading, get),
@@ -647,11 +647,9 @@ export function createFloatingPanel({
   // click that goes on a run of clicks presses nothing and takes no focus where it lands
   // on another control than the run's last press did and the panel has drawn since that
   // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
-  // Next match, each press it. So does a tap on Close just after a finger's hold read
-  // Search beside it, which Chromium counts into the same run: the hold drew nothing in
-  // the panel, so nothing it did put Close there. The run is the browser's, which counts
-  // every press into it, a hold whose release its preview took included (annotations/preview.js), so
-  // the panel hears each press as it begins rather than the clicks it receives.
+  // Next match, each press it. The run is the browser's, which counts every press into it,
+  // one whose click never came included, so the panel hears each press as it begins
+  // rather than the clicks it receives.
   const pressed = (event: Event) =>
     event.target instanceof Element ? event.target.closest("button") : null;
   // The control a press lands on and how many times the panel has drawn as it began
@@ -1278,14 +1276,14 @@ export function createFloatingPanel({
   // before its command runs, so the pressed row going takes no one's focus to the body:
   // a layer the command opens records the leaf as where its close returns (dom/focus-layers.js,
   // `openLayer`), folding leaves the user on the leaf it folds to, and a command that
-  // places the user elsewhere still does. Because Effect UI commits once per microtask
-  // and `box-motion-controller.ts` reports the closed row rect while `!getTop()`, the
-  // command runs against the cleared page immediately and the panel commits once at the
-  // final state.
+  // places the user elsewhere still does. The hand-back comes before the state changes,
+  // since Effect UI commits what is pending before a handler hears the leaf's focus.
+  // After it, Effect UI commits once per microtask and `box-motion-controller.ts` reports
+  // the closed row rect while `!getTop()`, so the command runs against the cleared page
+  // immediately and the panel commits once at the final state.
   function putAwayThen(run: () => unknown) {
-    const inside = currentLocationIn(readAtom, host);
+    if (currentLocationIn(readAtom, host)) focusDestination(leaf, "return");
     close();
-    if (inside) focusDestination(leaf, "return");
     run();
   }
 
@@ -1711,7 +1709,12 @@ export function createFloatingPanel({
     let onPage = null;
     if (thread?.anchor) {
       const inMessage = Boolean(placedThread(get, thread.id)?.message);
-      if (inMessage || showsOnPage(get, thread.key)) onPage = { inMessage };
+      if (inMessage || showsOnPage(get, thread.key))
+        onPage = {
+          inMessage,
+          says:
+            !inMessage && wouldChoose(false) ? `${BESIDE_PASSAGES} from now on` : null,
+        };
     }
     return {
       threadId: thread?.id ?? null,
@@ -1890,9 +1893,7 @@ export function createFloatingPanel({
     return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
-  // them. The leaf's preview names what pressing it does (annotations/preview.js), and folded, says
-  // the page's status under that, which the row and the menu already show unfolded; the
-  // words keep still while they show, even as the live status ages.
+  // them.
   function peekProps(folded: boolean, get: AtomRead = readAtom): PanelPeekProps | null {
     if (!folded) return null;
     const notice = passing(get);
@@ -1900,35 +1901,6 @@ export function createFloatingPanel({
     const words = noticeWords(notice);
     return { kind: "notice", words: Array.isArray(words) ? words : [words] };
   }
-  // The leaf's label carries the status's summary for a screen reader, which its
-  // preview says in full, so the preview names the leaf in fewer words. A passing
-  // notice standing in the folded leaf's peek is all it says.
-  function leafPreview() {
-    const top = getTrail().at(-1) ?? null;
-    const folded = isFolded();
-    const { onUser, news, kept } = leafCounts();
-    const counts = leafMarks(onUser, news, kept);
-    if (!folded)
-      return {
-        name: LEAF_PRESSES[leafOpens(fieldReading(top?.thread ?? null, fieldInput()))],
-        detail: counts ? [counts] : [],
-      };
-    if (passing()) return false;
-    const fold = commandSteps(FOLD);
-    // The status as the preview reads it now, which its drawing keeps however late it
-    // draws.
-    const explained = status().explanationParts;
-    return {
-      name: "Unfold Leaf",
-      keys: fold.length ? [fold] : [],
-      detail: [
-        counts,
-        pagePresented() &&
-          ((h: Html.H<never>) => statusNodes(h, explained, observeFeedback)),
-      ],
-    };
-  }
-
   // Where the reader stood before stepping into the panel, which a row's command that
   // acts on that place gets back (records/history.js, `readPlace`).
   let heldCurrentLocation: ReturnType<typeof readPlace> | null = null;

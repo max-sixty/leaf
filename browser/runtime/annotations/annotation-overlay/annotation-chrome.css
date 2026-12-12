@@ -535,7 +535,8 @@
   .lf-margin-preview-step:first-child > .lf-action-icon {
     inset-inline-start: 4px;
   }
-  .lf-margin-preview-step:last-child > .lf-action-icon {
+  .lf-margin-preview-step:nth-last-child(1 of .lf-margin-preview-step)
+    > .lf-action-icon {
     inset-inline-end: 4px;
   }
   /* Only the turns scroll, each with its head: the actions and reply keep their own

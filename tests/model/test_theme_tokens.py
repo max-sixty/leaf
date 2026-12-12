@@ -97,6 +97,15 @@ def test_what_leaf_teaches_reads_only_public_styling():
     assert {"--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"} <= public_props, (
         "this reading has stopped finding $public-styling properties"
     )
+    # A widget can generate a property from a field name. Only its literal
+    # prefix appears in the source. Kernel names still need a public declaration.
+    kernel_props, _ = leaf_names()
+    generated = tuple(
+        prefix
+        for path in sources(BUNDLED_PACKAGES)
+        if path.suffix in {".js", ".ts"}
+        for prefix in re.findall(r"`(--lf-[a-z0-9-]+-)\$\{", code(path))
+    )
     taught = {}
     examples = PLUGIN_ROOT / "examples"
     for path in sorted(examples.rglob("*")):
@@ -128,6 +137,7 @@ def test_what_leaf_teaches_reads_only_public_styling():
         for where, text in taught.items()
         for name in set(NAME.findall(text)) - public_props - own(where, text)
         if name.startswith("--lf-")
+        and (name in kernel_props or not name.startswith(generated))
     )
     assert not private, (
         "these teach a `--lf-` property not declared in $public-styling "

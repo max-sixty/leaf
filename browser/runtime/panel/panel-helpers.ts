@@ -8,7 +8,7 @@
    - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
-   - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
+   - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
      relative age text (computed inside the owner's frame atom so clock ticks stay
      subscribed).
    - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
@@ -31,7 +31,7 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { agePreview } from "../state/presence.js";
+import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
 // Walk stops in the panel's lists span `<button>`, `<section>` (On cards), and `<a>`
@@ -43,6 +43,10 @@ export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 export const keepsFocus = { preventDefault: "always" } as const;
+// What a press on a row of a list its search field drives (`combobox`) keeps: the caret
+// in the field. The row's tooltip hears the press before the list round it could, so
+// the row keeps it itself.
+export const holdsSearch = (combobox: boolean) => (combobox ? keepsFocus : {});
 
 /** Combobox option attributes shared across Menu and Threads rows. */
 export const optionAttrs = (
@@ -172,19 +176,29 @@ export const statusNodes = <Msg>(
   return nodes;
 };
 
-/** An age the panel shows, which previews the clock time behind it as every age does
- *  (`state/presence.js`, `agePreview`): short in `.lf-fp-age` at a line's end, or in
- *  Leaf's voice inside a sentence Leaf says (`spoken`). */
+/** An age the panel shows, whose tooltip is the clock time behind it as every age's is
+ *  (`state/clock-words.js`): short in `.lf-fp-age` at a line's end, or in Leaf's voice
+ *  inside a sentence Leaf says (`spoken`). `key` tells the ages one view draws apart; an
+ *  age without one stands in a row whose own tooltip says that time. */
 export const PanelAge = <Msg>(
   h: Html.H<Msg>,
   age: AgeProps,
   {
+    key,
     face = "lf-fp-age",
     spoken = false,
-  }: { face?: string | null; spoken?: boolean } = {},
+  }: { key?: string; face?: string | null; spoken?: boolean } = {},
 ) => {
-  const base = h.time.attr("datetime", age.datetime).prop("lfPreview", agePreview);
-  const node = (!spoken && face ? base.class(face) : base).children(age.text);
+  const className = spoken || !face ? undefined : face;
+  const node =
+    key === undefined
+      ? h.time.class(className).attr("datetime", age.datetime).children(age.text)
+      : clockWords(h, {
+          key: `age:${key}`,
+          datetime: age.datetime,
+          className,
+          words: age.text,
+        });
   return spoken ? h.span.attr("data-lf-voice", "leaf").children(node) : node;
 };
 
@@ -207,15 +221,15 @@ export interface BandedGroup<T> {
  *  and their groups, so there each group's band and options stand in a group of the
  *  group's own, named by its title, which takes no layout box (controls.css), and a
  *  band that is no press stands out of the accessibility tree. */
-export const BandedGroups = <Msg, T>(
+export const BandedGroups = <Msg, T, R = never>(
   h: Html.H<Msg>,
   groups: readonly BandedGroup<T>[],
-  renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg>,
+  renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg, R>,
   onToggle?: (key: string) => Msg,
   options?: { readonly listbox?: boolean },
 ) => {
   const listbox = Boolean(options?.listbox);
-  return groups.flatMap<View.Content<Msg>>((group) => {
+  return groups.flatMap<View.Content<Msg, R>>((group) => {
     const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);

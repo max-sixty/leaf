@@ -28,8 +28,7 @@ document runtime's atom registry, and Leaf's event names:
   (`afterDraw`, `.committed()`, `when*Presented`) or a hold around a draw (`holdFocus`,
   `keepAcross`, `holdRendering`).
 - `hand-runtime`: an Effect run by hand (`Effect.run*`, `Scope.makeUnsafe`,
-  `ManagedRuntime`, `documentRuntime`'s `fork` and `makeHandle`) rather than launched
-  from a Layer.
+  `ManagedRuntime`) rather than launched from a Layer.
 - `stage`: a registration with or claim on the document pass (`documentStage`,
   `documentPass.stage`, `presentDocument`, `attach*Presentation`).
 - `bus`: an `Event` or `CustomEvent` under an `lf-` name only Leaf's runtime and its
@@ -127,8 +126,8 @@ RUNTIME = "browser/runtime"
 
 # The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
 # Effect UI") that the census would otherwise count, each by its module and declaration
-# with its reason. The rest of the boot scripts is the running app, which the
-# composition root takes in.
+# with its reason. The rest of the boot scripts moves with the items the roadmap names
+# for it.
 KEPT = frozenset(
     {
         # A failed entry, before ES modules load: the fault it tells the bootstrap, the
@@ -140,15 +139,25 @@ KEPT = frozenset(
         "browser/runtime/prepaint.ts\tleaving",
         "browser/runtime/prepaint.ts\twaiting",
         "browser/runtime/bootstrap.ts\trecovering",
-        # The edit handoff, which keeps a revealed fallback's edits through recovery.
+        # The address the document arrived at and the entry that loads it, which the
+        # failed entry reads too.
+        "browser/runtime/bootstrap.ts\tarrived",
+        "browser/runtime/bootstrap.ts\tscript",
+        "browser/runtime/bootstrap.ts\troot",
+        # The root, the tab store and the root-state registry, which prepaint and a
+        # sample's connection write through before any module runs.
+        "browser/runtime/prepaint.ts\troot",
+        "browser/runtime/prepaint.ts\ttabStore",
+        "browser/runtime/prepaint.ts\truntimeAttributes",
+        "browser/runtime/prepaint.ts\truntimeStyles",
+        # The handoff prepaint writes as the page leaves, which a page that can't start
+        # passes on.
         "browser/runtime/prepaint.ts\tgone",
         "browser/runtime/prepaint.ts\thandingOn",
-        "browser/runtime/base/document-inputs.ts\tchanged",
-        "browser/runtime/base/document-inputs.ts\tchangedGroups",
-        # The earliest input, recorded before the root starts.
+        # The input count, which prepaint reads to tell whether the user acted on the
+        # page.
         "browser/runtime/base/document-inputs.ts\tinputs",
         "browser/runtime/base/document-inputs.ts\taway",
-        "browser/runtime/base/document-inputs.ts\tentered",
     }
 )
 
@@ -156,16 +165,13 @@ KEPT = frozenset(
 # the names it declares them by; `outer.inner` is an `inner` declared inside the
 # top-level `outer`. Each group is the roadmap item that retires them.
 NAMED = (
-    # Composition root, services and configuration.
-    ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
+    # Services and configuration, which leave with their owners' items.
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",
     ),
     ("state/registry.ts", "adoptRegistry"),
     ("base/page-controls.ts", "revision"),
-    # Code dressing after head scripts.
-    ("readings/code-dressing.ts", "dressCode"),
     # Registrations from Mounts.
     ("dom/arrivals.ts", "watchOwner frameFor whileConnected"),
     ("records/native-content.ts", "watchNativeContent"),
@@ -294,8 +300,9 @@ NAMED = (
     ("records/views.ts", "viewMembers activeViewAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
-    # Document scheduler.
+    # Document scheduler, the code dressing pass after head scripts included.
     ("state/semantic-state.ts", "documentPassAtom"),
+    ("records/widget-loader.ts", "upgradeWidgets.scope"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",

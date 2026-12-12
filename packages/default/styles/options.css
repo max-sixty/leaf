@@ -17,9 +17,9 @@
  * as the decision needs, so the band wraps rather than reserving room. Cards that share
  * a row float their chips instead, so their titles align (below).
  *
- * Joined is a second axis: on screen, a group of words becomes one
- * control whose cells share hairlines; under `settled`, in an exhibit, or on paper it
- * comes apart, and so does a live group whose options hold pictures (below). The group
+ * Joined follows the form: on screen, a group of bare labels becomes one control whose
+ * cells share hairlines, and a group of titled cards stands its cards apart (below);
+ * under `settled`, in an exhibit, or on paper every group comes apart. The group
  * declares it (`--lf-joined`) and rules read it with style queries, because the medium
  * cannot be written into a `:not()`. A rule states the case it is true of and has
  * nothing of the other case to undo.
@@ -96,8 +96,8 @@ lf-option {
 lf-option > .lf-option-words {
   white-space: normal;
 }
-/* Card dressing belongs to the titled form: a padded box framing the author's blocks
- * everywhere, bordered on its own ground only when not joined. */
+/* Card dressing belongs to the titled form: a padded box framing the author's blocks,
+ * bordered on its own ground everywhere. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):has(
       > lf-option:where([label]),
@@ -118,18 +118,16 @@ lf-option > .lf-option-words {
     color: inherit;
   }
 }
-@container style(--lf-joined: 0) {
-  @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :scope:where(lf-options):has(
-        > lf-option:where([label]),
-        > :where([data-lf-form="card"])
-      ) {
-      :is(&, & :where([data-lf-authored])) > lf-option {
-        border: 1px solid var(--lf-rule);
-        border-radius: var(--lf-r);
-        --lf-ground: var(--lf-card);
-        background: var(--lf-ground);
-      }
+@scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :scope:where(lf-options):has(
+      > lf-option:where([label]),
+      > :where([data-lf-form="card"])
+    ) {
+    :is(&, & :where([data-lf-authored])) > lf-option {
+      border: 1px solid var(--lf-rule);
+      border-radius: var(--lf-r);
+      --lf-ground: var(--lf-card);
+      background: var(--lf-ground);
     }
   }
 }
@@ -248,17 +246,15 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
  * and a live cell, joined or apart, by a 1.5px ring inside its edge (below). The user
  * chose sage green with a 1.5px `--lf-ok` contour over neutral grey, ink blue, and
  * monochrome alternatives. */
-@container style(--lf-joined: 0) {
-  @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :scope:where(lf-options):has(
-        > lf-option:where([label]),
-        > :where([data-lf-form="card"])
-      ) {
-      :is(&, & :where([data-lf-authored])) > lf-option[selected] {
-        --lf-ground: var(--lf-ok-wash);
-        border-color: var(--lf-ok);
-        background: var(--lf-ground);
-      }
+@scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :scope:where(lf-options):has(
+      > lf-option:where([label]),
+      > :where([data-lf-form="card"])
+    ) {
+    :is(&, & :where([data-lf-authored])) > lf-option[selected] {
+      --lf-ground: var(--lf-ok-wash);
+      border-color: var(--lf-ok);
+      background: var(--lf-ground);
     }
   }
 }
@@ -580,17 +576,11 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
       }
     }
   }
-  /* A group of words joins its cells, as a segmented control does: one frame, with a
-   * hairline wherever two cells meet. */
+  /* A group of bare labels joins its cells, as a segmented control does: one frame,
+   * with a hairline wherever two cells meet. */
   @scope (lf-options) to ([data-lf-authored]) {
     :scope:where(lf-options):not([settled]):not(:where([data-lf-exhibit]) *):not(
-        :has(
-          > lf-option
-            :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *),
-          :where([data-lf-authored]:not(:scope [data-lf-authored] *))
-            > lf-option
-            :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *)
-        )
+        :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
       ) {
       /* The hairline between cells is the group's own ground showing through a 1px
        * gap; every cell paints its own ground over the rest (above) and draws no edge,
@@ -652,13 +642,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
    * chrome), else the last option. */
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):not([settled]):not(:where([data-lf-exhibit]) *):not(
-        :has(
-          > lf-option
-            :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *),
-          :where([data-lf-authored]:not(:scope [data-lf-authored] *))
-            > lf-option
-            :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *)
-        )
+        :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
       ) {
       :is(&, & :where([data-lf-authored])) > lf-option:first-of-type {
         border-start-start-radius: var(--lf-r-in);
@@ -689,40 +673,25 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
       }
     }
   }
-  /* A group whose options hold a picture stands its cells apart, each framed as the
-   * cards a group not joined draws (`--lf-joined: 0`), a gap apart; their grounds and
-   * state faces are every live cell's (above). A picture is an image, drawing,
-   * table or video, or a widget whose entry says it draws one (`visual`, painted
-   * `data-lf-visual`), anywhere in an option; a control the runtime draws there
-   * (`.lf-ui`), such as a nested group's Send, is none. Joined, a 1px hairline is the
-   * only boundary between one option's picture and the next option's title, and the
-   * options read more easily as separate cards (the user's choice).
-   * Titled cards bring their own frames. Bare rows,
-   * which draw none standing alone, and the add cell take one here. Done's press
-   * draws its own frame. */
+  /* A group of titled cards stands its cards a gap apart, each in the frame every card
+   * draws (above); their grounds and state faces are every live cell's (above). A card
+   * argues its own case, often with a picture, and a 1px hairline is too weak a
+   * boundary between one card's evidence and the next card's title. The add cell takes
+   * a frame here, as the card it becomes; Done's press draws its own.
+   *
+   * Whether a group's cells stand apart follows the form the author declares, a title
+   * or a bare label (the user's choice). Rejected: standing a group apart by what its
+   * options hold. The list of images, drawings, tables, videos and picture widgets that
+   * did so missed a code block or a diff, and an option that gained a table changed its
+   * whole group's frame. */
   @scope (lf-options) to ([data-lf-authored]) {
     :scope:where(lf-options):not([settled]):not(:where([data-lf-exhibit]) *):has(
-        > lf-option :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *),
-        :where([data-lf-authored]:not(:scope [data-lf-authored] *))
-          > lf-option
-          :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *)
+        > lf-option:where([label]),
+        > :where([data-lf-form="card"])
       ) {
       --lf-cell-gap: var(--lf-sp-3);
       --lf-cell-edge: 1px;
       & [part~="another"] {
-        border: var(--lf-cell-edge) solid var(--lf-rule);
-        border-radius: var(--lf-r);
-      }
-    }
-  }
-  @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :scope:where(lf-options):not([settled]):not(:where([data-lf-exhibit]) *):has(
-        > lf-option :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *),
-        :where([data-lf-authored]:not(:scope [data-lf-authored] *))
-          > lf-option
-          :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *)
-      ):not(:has(> lf-option:where([label]), > :where([data-lf-form="card"]))) {
-      :is(&, & :where([data-lf-authored])) > lf-option {
         border: var(--lf-cell-edge) solid var(--lf-rule);
         border-radius: var(--lf-r);
       }

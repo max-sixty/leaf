@@ -85,7 +85,7 @@ test("browsing the captured feed reads no GitHub connection and starts no thread
       { id: "repo-feed", name: "topic", scope: undefined },
       "all",
     );
-    s.send({ _tag: "RequestedReveal", key: "14" })
+    s.send({ _tag: "RequestedReveal", id: 1, key: "14" })
       .expectExact(keepDistanceAll, keepTopicAll)
       .resolve(keepDistanceAll, Component.noop)
       .resolve(keepTopicAll, Component.noop);

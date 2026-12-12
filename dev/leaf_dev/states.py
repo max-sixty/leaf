@@ -18,7 +18,7 @@ changes.
 `leaf_dev.visits` brings each arm's tab to a state, in the engine the run chose. A
 state that engine or window can't reach fails with the reason, as one with an input
 does on the iOS simulator, whose Safari takes none, and one ending on a hover does
-under a finger (`preview_shown`).
+under a finger (`rest_past_dwell`).
 """
 
 import json
@@ -405,7 +405,7 @@ def page_comment_photo_hover(page: Page) -> None:
     and the preview naming the press that views it."""
     page_comment_photo(page)
     page.locator(".lf-fp-field .lf-composer-media-open").hover()
-    preview_shown(page)
+    rest_past_dwell(page)
 
 
 def panel_corner_hover(page: Page) -> None:
@@ -515,7 +515,7 @@ def panel_status_hover(page: Page) -> None:
     """The expanded panel while the pointer rests over its leaf, whose preview says
     what waits on the user."""
     page.locator(".lf-fp-leaf").hover()
-    preview_shown(page)
+    rest_past_dwell(page)
 
 
 def panel_tab_hover(page: Page) -> None:
@@ -524,7 +524,7 @@ def panel_tab_hover(page: Page) -> None:
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="On Me").click()
     page.locator(".lf-fp-tab", has_text="Threads").hover()
-    preview_shown(page)
+    rest_past_dwell(page)
 
 
 def message_copy_hover(page: Page) -> None:
@@ -532,7 +532,7 @@ def message_copy_hover(page: Page) -> None:
     pointer rests over it, whose preview names it."""
     floating_thread(page)
     page.locator(f"{panel_view('thread')} .lf-msg-copy").first.hover()
-    preview_shown(page)
+    rest_past_dwell(page)
 
 
 def panel_status_cut(page: Page) -> None:
@@ -755,9 +755,8 @@ def reaction_pressed(page: Page) -> None:
 
 
 def reaction_resting(page: Page) -> None:
-    """The reply's open reactions under a pointer resting on the first past a preview's
-    dwell. A reaction is its emoji, which its face shows whole, so it previews nothing
-    (annotations/preview.js)."""
+    """The reply's open reactions under a pointer resting on the first. A reaction is its
+    emoji, which its face shows whole, so it has no tooltip."""
     reaction_palette(page)
     strip = page.locator(f"{panel_view('thread')} .lf-react-strip").first
     strip.locator(".lf-react").first.hover()
@@ -886,46 +885,29 @@ def card_by_pointer(page: Page) -> None:
 
 
 def control_preview(page: Page) -> None:
-    """The first margin card's Resolve under a resting pointer, whose preview names its
-    word and the key that presses it (annotations/preview.js). A runtime without previews shows
-    the card alone."""
+    """The first margin card's Resolve under a resting pointer, whose tooltip names its
+    word and the key that presses it."""
     card_by_pointer(page)
     page.locator(".lf-margin-preview .lf-resolve").hover()
-    preview_shown(page)
+    rest_past_dwell(page)
     settle(page)
 
 
-def preview_shown(page: Page) -> None:
-    """Wait until the preview of what the pointer rests on has opened, which it does
-    after its dwell (annotations/preview.js, `DWELL`), where the runtime draws previews at all. A
-    state ending on such a hover waits here, or its still catches the preview in one
-    capture and not the next.
+def rest_past_dwell(page: Page) -> None:
+    """Wait past the rest a pointer takes before what it is on opens its tooltip or card
+    (runtime/lib/tooltip.js, the kit's 600 ms), and settle, so a state ending on a hover
+    shows it in every capture.
 
     Under a finger (`--touch`, as a phone's window has) no pointer rests, so a state
     ending on a hover has no surface there and says so at once. Firefox, under
-    Playwright's touch emulation, sends a hover no pointer event, so its preview would
-    never open; Chromium sends a mouse's, which no phone has."""
+    Playwright's touch emulation, sends a hover no pointer event; Chromium sends a
+    mouse's, which no phone has."""
     if page.evaluate("matchMedia('(pointer: coarse)').matches"):
         raise AssertionError(
-            "a preview the pointer rests on: under a finger no pointer rests "
+            "a tooltip the pointer rests on: under a finger no pointer rests "
             "(--no-touch gives this window a mouse)"
         )
-    page.wait_for_function(
-        """() => {
-          const tip = document.getElementById('lf-preview');
-          return !tip || tip.matches(':popover-open');
-        }"""
-    )
-
-
-def rest_past_dwell(page: Page) -> None:
-    """Wait out the dwell before a resting pointer's preview shows, as the page's own
-    runtime sets it (annotations/preview.js, `DWELL`), and settle, so a runtime that
-    previews what the pointer rests on has shown it, and one that doesn't shows the
-    page as it stands."""
-    page.wait_for_timeout(
-        page.evaluate(f"async () => (await {CHECK_API}).PREVIEW_TIMERS.DWELL")
-    )
+    page.wait_for_timeout(800)
     settle(page)
 
 
@@ -949,7 +931,7 @@ STOP_PASSAGE = "The trusted supervisor owns shutdown."
 def thread_preview(page: Page) -> None:
     """The open thread's passage mark under a resting pointer, which previews who wrote
     its last message and when, that message's opening line and where the thread stands
-    (records/thread/messages.js, `threadPreview`)."""
+    (records/thread/messages.js, `ThreadsSay`)."""
     line = word_lines(page, STOP_PASSAGE)[0]
     page.mouse.move(line["left"] - 20, line["top"] - 20)
     page.mouse.move(line["left"] + 10, line["top"] + line["height"] / 2, steps=3)
@@ -980,8 +962,8 @@ def passage_reaction(page: Page) -> None:
 
 
 def age_preview(page: Page) -> None:
-    """The first margin card's first age under a resting pointer, which previews the clock
-    time behind it in the reader's zone (state/presence.js, `agePreview`)."""
+    """The first margin card's first age under a resting pointer, whose tooltip says the
+    clock time behind it in the reader's zone (state/clock-words.js)."""
     card_by_pointer(page)
     age = page.locator(".lf-margin-preview .lf-msg-head time").first
     box = age.bounding_box()
@@ -994,27 +976,15 @@ def age_preview(page: Page) -> None:
 
 
 def link_preview(page: Page) -> None:
-    """The gallery's link to its session table under a resting pointer, whose preview
-    shows the table's caption, its first rows and the thread about it
-    (annotations/place-preview.js). A runtime without link previews shows the link alone, once a
-    second has passed without one."""
+    """The gallery's link to its session table under a resting pointer, whose card shows
+    the table's caption, its first rows and the thread about it
+    (annotations/place-preview.js)."""
     page.locator("#bg-link-previews").evaluate(
         "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
     )
     scroll_settled(page)
     page.locator("#bg-link-table").hover()
-    page.evaluate(
-        """() => new Promise((done) => {
-          const tip = document.getElementById('lf-preview');
-          const until = performance.now() + 1000;
-          const look = () =>
-            !tip || tip.matches(':popover-open') || performance.now() > until
-              ? done()
-              : requestAnimationFrame(look);
-          look();
-        })"""
-    )
-    settle(page)
+    rest_past_dwell(page)
 
 
 def open_card(page: Page, marker: Locator) -> float:
@@ -2340,7 +2310,7 @@ def screenshot_startup(page: Page) -> None:
 
 
 def options_startup(page: Page) -> None:
-    """A question's joined options at the top of the window before the runtime adds
+    """A question's titled options at the top of the window before the runtime adds
     their Add cell, whose place a reserve holds at the group's foot."""
     page.locator("#rn-publication-decision").evaluate(
         "node => node.scrollIntoView({block: 'start'})"
@@ -2587,9 +2557,9 @@ def page_comment_send_shown(page: Page) -> None:
         "data-lf-send-armed", ""
     )
     # Armed, Send takes the pointer, which the hover reaches at the hand's next move,
-    # and the pointer resting there reads Send's preview.
+    # and the pointer resting there reads Send's tooltip.
     page.mouse.move(x + 1, y)
-    expect(page.locator("#lf-preview")).to_be_visible()
+    rest_past_dwell(page)
 
 
 def error_about(page: Page, box: str) -> None:
@@ -2639,7 +2609,7 @@ def option_add_hover(page: Page) -> None:
     form.locator("leaf-text").click()
     page.keyboard.insert_text("Keep the current behavior")
     form.get_by_role("button", name="Add and select option", exact=True).hover()
-    preview_shown(page)
+    rest_past_dwell(page)
 
 
 def options_in_pane(page: Page) -> None:
@@ -2813,11 +2783,7 @@ def chart_preview(page: Page) -> None:
     at = (x["x"] + x["width"] / 2, y["y"] + y["height"] / 2)
     page.mouse.move(at[0] - 8, at[1])
     page.mouse.move(*at)
-    page.wait_for_function(
-        """() => !document.querySelector('#bg-chart .lf-chart-at')
-          || document.getElementById('lf-preview').matches(':popover-open')"""
-    )
-    settle(page)
+    rest_past_dwell(page)
 
 
 def chart_point_aim(page: Page) -> None:
@@ -2960,9 +2926,7 @@ def diff_author_notes(page: Page) -> None:
 
 
 def diff_path_by_keyboard(page: Page) -> None:
-    """A folded diff file's row under the keyboard, saying the whole path its row cuts
-    short. Focus reaches the row by Tab, since only focus a Tab moves shows its
-    target's preview (annotations/preview.js)."""
+    """A folded diff file's row under the keyboard."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config.md"
     head = page.locator("#pr-exact-patch .lf-diff-head").filter(has_text=path)
     head.scroll_into_view_if_needed()
@@ -2970,17 +2934,13 @@ def diff_path_by_keyboard(page: Page) -> None:
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(head).to_be_focused()
-    expect(page.locator("#lf-preview")).to_contain_text(path)
 
 
 def diff_source_by_pointer(page: Page) -> None:
-    """A click stands on the scrolling source without a keyboard ring."""
-    file = page.locator("#pr-exact-patch .lf-diff-file").filter(
-        has=page.locator("summary", has_text="benches/picker_preview.rs")
-    )
-    file.locator("summary").click()
-    source = file.locator("code[data-code]")
-    source.click(position={"x": 150, "y": 25})
+    """A click stands on the gallery's scrolling source without a keyboard ring."""
+    source = page.locator("#dfg-scroll code[data-code]")
+    source.scroll_into_view_if_needed()
+    source.click(position={"x": 150, "y": 10})
     expect(source).to_be_focused()
     page.mouse.move(0, 0)
 
@@ -2990,20 +2950,18 @@ def diff_source_by_keyboard(page: Page) -> None:
     diff_source_by_pointer(page)
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
-    source = page.locator(
-        '#pr-exact-patch code[data-code][aria-label="benches/picker_preview.rs"]'
-    )
+    source = page.locator("#dfg-scroll code[data-code]")
     expect(source).to_be_focused()
     page.keyboard.press("ArrowRight")
     page.wait_for_function(
-        "document.querySelector('#pr-exact-patch code[data-code][aria-label=\"benches/picker_preview.rs\"]').scrollLeft > 0"
+        "document.querySelector('#dfg-scroll code[data-code]').scrollLeft > 0"
     )
 
 
 def diff_long_lines(page: Page) -> None:
-    """The gallery's long-line patches at the top of the window: Markdown that wraps
-    above code that wraps and code that scrolls."""
-    page.locator("#dfg-prose").evaluate("diff => diff.scrollIntoView({block: 'start'})")
+    """The gallery's long-line patches at the top of the window: code that wraps, its
+    later rows hanging past the line's indent, above code that scrolls."""
+    page.locator("#dfg-wrap").evaluate("diff => diff.scrollIntoView({block: 'start'})")
 
 
 def diff_file_reply(page: Page) -> None:
@@ -4830,18 +4788,18 @@ STATES = (
         window=Window(WINDOWS["phone"].size),
     ),
     State(
-        "walkthrough-diff-source-pointer",
-        "pr-walkthrough",
+        "diff-source-pointer",
+        "diff-thread-gallery",
         diff_source_by_pointer,
         window=Window((600, 900)),
-        region="#pr-exact-patch .lf-diff-file:has(code[data-code])",
+        region="#dfg-scroll .lf-diff-file",
     ),
     State(
-        "walkthrough-diff-source-keyboard",
-        "pr-walkthrough",
+        "diff-source-keyboard",
+        "diff-thread-gallery",
         diff_source_by_keyboard,
         window=Window((600, 900)),
-        region="#pr-exact-patch .lf-diff-file:has(code[data-code])",
+        region="#dfg-scroll .lf-diff-file",
     ),
     State(
         "walkthrough-source-touch",

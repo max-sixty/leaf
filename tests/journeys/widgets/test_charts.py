@@ -10,7 +10,7 @@ from browser.widgets.test_charts import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import consume_browser_errors, open_page
+from render_harness import PREVIEW, consume_browser_errors, open_page
 
 from leaf_dev.example_data import named_source
 
@@ -147,13 +147,10 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
         differ = []
         for fx, fy in steps:
             # Plot's tip reads each place afresh, so the chart is probed from where no
-            # reading stands. A probe slower than the page's dwell shows the chart's
-            # preview, which holds its point while the pointer crosses empty drawing and
-            # until the pointer has been off the chart for a dwell, and puts the ring
-            # away in the rendering pass after that.
+            # reading stands.
             page.wait_for_function(
-                """(name) => !document.getElementById('lf-preview').matches(':popover-open')
-                  && !document.querySelector(`#${name} .lf-chart-at:not([display=none])`)""",
+                """(name) =>
+                  !document.querySelector(`#${name} .lf-chart-at:not([display=none])`)""",
                 arg=name,
             )
             [mine] = _picked(page, f"#{name} svg[role=img]", ours, fx, fy) or [None]
@@ -198,7 +195,7 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
         assert ring
         assert abs(ring["x"] + ring["width"] / 2 - center[0]) <= 1.5, name
         assert abs(ring["y"] + ring["height"] / 2 - center[1]) <= 1.5, name
-        assert moved.evaluate("el => el.lfPreview()?.name") == name
+        expect(page.locator(f"{PREVIEW} .lf-preview-word")).to_have_text(name)
     # Plot's own tip, drawn beside each chart to compare with, restates its facet's
     # transform as it moves: Plot's write, not the chart's.
     consume_browser_errors(

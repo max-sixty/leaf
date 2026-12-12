@@ -72,8 +72,8 @@
      command answers it, and so, with `false`, does every page-scope row with a `run`
      that is not its stance's `exit`: a scope row takes no words. `touchValue` is a
      terse reading that row shows at its end, past words the row may cut, such as how
-     long ago the gesture Undo would take back was made; the row's hover reads words it
-     cuts whole (annotations/preview.js), and never its description.
+     long ago the gesture Undo would take back was made; the row's tooltip reads words it
+     cuts whole (lib/tooltip.js), and never its description.
    - `travels: true` says the command takes the user somewhere, as a walk, a scroll or
      a Go-to destination does, so its result may move what they pressed it on. Every
      other command leaves the control it was pressed on where it stood on screen
@@ -131,7 +131,7 @@
    currently available rows, including the scope's capability gate. A control a row or
    route names also lists the keys that reach it from where the user is now, the
    dispatcher's reachable routes, contextual aliases and nearer key reservations included
-   (control-keys.js), which its preview's key chips draw too. `Mod` expands to both Meta
+   (control-keys.js), which its tooltip's key chips draw too. `Mod` expands to both Meta
    and Control because the dispatcher accepts both. The attribute cannot express a
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command

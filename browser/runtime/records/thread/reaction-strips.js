@@ -147,10 +147,18 @@ export const reactionStrip =      (
  * layer stack's to keep as the list opens and closes (dom/layer-stack.js), so
  * the view writes it once, as the trigger arrives. */
 export const reactionTrigger =      (h             , palette        ) =>
-  actionPress(h, "symbol", "lf-msg-control lf-react-trigger", undefined, {
-    action: "react",
-  })
-    .key("react")
-    .ref(TriggerRef.at(palette))
-    .attr("aria-expanded", "false")
-    .attr("aria-controls", palette);
+  actionPress(
+    h,
+    "symbol",
+    "lf-msg-control lf-react-trigger",
+    undefined,
+    {
+      action: "react",
+      key: "react",
+    },
+    (press) =>
+      press
+        .ref(TriggerRef.at(palette))
+        .attr("aria-expanded", "false")
+        .attr("aria-controls", palette),
+  );

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "/vendor/effect-ui.js";
-import { createDocumentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import {
   createPresentationCoordinator,
   createDocumentPass,
@@ -692,8 +691,7 @@ test("per-drawing child regions keep their widget prefix pending until every act
   assert.equal(coordinator.currentPresented(), true);
 });
 
-// A subscriber that reads the page once it is presented, as the annotation preview does
-// (annotations/preview.js, `mountPreviews`), reads it once per pass: as the publication
+// A subscriber that reads the page once it is presented reads it once per pass: as the publication
 // is sealed and every region claimed in it has painted, a region a renderer attached
 // and resolves after its own commit included, so it never reads the page as it stood
 // before a paint. A region the task that sealed claims after the seal joins that pass.
@@ -746,11 +744,9 @@ test("a failing completion observer cannot fail or starve renderer completion", 
 test("an async stage commits its synchronous stretch before downstream stages run while passed waits for its tail", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const runtime = createDocumentRuntime();
   const pipeline = createDocumentPass({
     stages: ["projection:chrome", "thread", "annotations"],
     bindJob: (callback) => callback,
-    runtime,
   });
   const events = [];
   const preparation = Promise.withResolvers();
@@ -804,19 +800,14 @@ test("an async stage commits its synchronous stretch before downstream stages ru
     "annotations:followup",
   ]);
   assert.equal(coordinator.currentPresented(), true);
-  runtime.close();
 });
 
 test("superseding or disconnecting an Effect-backed stage interrupts its fiber cleanly", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const defects = [];
-  const runtime = createDocumentRuntime();
-  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
-    runtime,
   });
   const log = [];
   const presenter = pipeline.stage({
@@ -868,20 +859,14 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
   await pipeline.passed();
   assert.deepEqual(log.slice(-3), ["start:third", "abort:third", "interrupt:third"]);
   assert.deepEqual(failures, []);
-  assert.deepEqual(defects, []);
-  runtime.close();
 });
 
 test("an Effect-backed stage failure routes once to the coordinator without withholding downstream stages", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const defects = [];
-  const runtime = createDocumentRuntime();
-  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread", "annotations"],
     bindJob: (callback) => callback,
-    runtime,
   });
   const drawn = [];
   const boom = new Error("effect thread failure");
@@ -910,21 +895,15 @@ test("an Effect-backed stage failure routes once to the coordinator without with
   await assert.rejects(done, (error) => error === boom);
   assert.deepEqual(drawn, ["thread:sync", "annotations"]);
   assert.deepEqual(failures, [boom]);
-  assert.deepEqual(defects, []);
   assert.deepEqual(coordinator.read().pending, ["thread"]);
-  runtime.close();
 });
 
 test("a finalizer throw on supersession reports once and a non-superseded interrupt leaves the region pending", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const defects = [];
-  const runtime = createDocumentRuntime();
-  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
-    runtime,
   });
   const cleanupError = new Error("finalizer broke on interrupt");
   const presenter = pipeline.stage({
@@ -939,7 +918,6 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
             }),
           ),
         );
-      if (value === "closed") return Effect.never;
       if (value === "self-interrupt") return Effect.interrupt;
       return Effect.succeed(value);
     },
@@ -952,22 +930,12 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
   coordinator.seal(publication);
   await second;
   assert.deepEqual(failures, [cleanupError]);
-  assert.deepEqual(defects, []);
   assert.equal(coordinator.currentPresented(), true);
 
   // A current fiber interrupted via `Effect.interrupt` never marks the region complete.
   await assert.rejects(presenter.claim("self-interrupt"));
   assert.equal(coordinator.currentPresented(), false);
   assert.deepEqual(coordinator.read().pending, ["thread"]);
-
-  // A current fiber interrupted by `runtime.close()` also leaves the region unpresented.
-  const closed = presenter.claim("closed");
-  await flushed();
-  runtime.close();
-  await assert.rejects(closed);
-  assert.equal(coordinator.currentPresented(), false);
-  assert.deepEqual(coordinator.read().pending, ["thread"]);
-  assert.deepEqual(defects, []);
 });
 
 test("a throwing job binder does not strand queued stages or hang the pass", async () => {

@@ -23,23 +23,12 @@
    The hang an indented line takes is not reserved before the pass, so a wrapped
    indented line moves once as the runtime starts, as lf-code's does (code.css). */
 import { setChildLists } from "../dom/dom-children.js";
+import { indentColumns } from "../lib/syntax-tokens.js";
 import { DATA_BODY, wearsCodeFace } from "./syntax.js";
 
 const LINE = "data-lf-pre-line";
 // A box of its own in the block's flow, not a run of its lines' words.
 const BLOCK_LEVEL = /^(block|flow-root|list-item|flex|grid|table)/;
-
-// How many columns a line's leading whitespace takes, each tab reaching the next stop
-// of `tab` columns.
-export const indentColumns = (text: string, tab: number) => {
-  let columns = 0;
-  for (const char of text) {
-    if (char === " ") columns++;
-    else if (char === "\t") columns += tab - (columns % tab);
-    else break;
-  }
-  return columns;
-};
 
 // The element whose children are the block's lines: its one <code>, <samp> or <kbd>
 // where that is all it holds, as Markdown writes a fenced block, or else the block

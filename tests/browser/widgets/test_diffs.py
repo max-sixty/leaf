@@ -22,14 +22,11 @@ from render_cases_widgets import (
     PANE_DIFF_PAGE,
 )
 from render_harness import (
-    PREVIEW,
-    RELEASE_FOCUS,
     consume_browser_errors,
     displayed,
     expect_preview_words,
     hold_routes,
     leaf_page,
-    long_press,
     open_page,
     page_declarations,
     resized,
@@ -38,7 +35,6 @@ from render_harness import (
     select,
     selection_field,
     sending,
-    tab_onto,
     told,
     write,
 )
@@ -147,8 +143,8 @@ def _patch_file(path, start, lines):
 FIRST_PAINT_PAGE = leaf_page(
     "Diff first paint",
     "<h1>Diffs</h1>"
-    # Code scrolls: a hunk below the first line draws a separator, and four-digit line
-    # numbers widen the gutter.
+    # A hunk below the first line draws a separator, and four-digit line numbers widen
+    # the gutter.
     + '<lf-diff id="code"><pre>'
     + _patch_file("src/app.py", 1200, ["x = 1", "y = 2"])
     + _patch_file("src/util.py", 1, ["z = 3"])
@@ -188,7 +184,7 @@ FIRST_PAINT_PAGE = leaf_page(
     + '<lf-diff id="file-view" view="file" collapsed><pre>'
     + _patch_file("docs/first.md", 1, ["The first file remains readable. " * 12])
     + "diff --git a/later.txt b/later.txt\nold mode 100644\nnew mode 100755\n"
-    + '</pre></lf-diff><lf-diff id="relative-font" style="--lf-code-size:1em" overflow="wrap"><pre>'
+    + '</pre></lf-diff><lf-diff id="relative-font" style="--lf-code-size:1em"><pre>'
     + _patch_file(
         "docs/font.md", 1, ["A wrapped row uses its inherited code font. " * 12]
     )
@@ -259,14 +255,18 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
     assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
 
 
-def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve):
+def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
+    """A code file's long lines draw whole and wrap inside the diff, as every file's
+    do, and the rows after a line's first hang two characters past the line's own
+    indent, as an lf-code block's do. `overflow="scroll"` keeps each line on one row
+    and scrolls the file sideways instead."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
-    paragraph = "A changed paragraph should stay within the reader's width. " * 20
+    line = "    " + "A changed line should stay within the reader's width. " * 20
 
     def patch(path):
         return (
             f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-            f"@@ -1 +1 @@\n-old\n+{paragraph}\n"
+            f"@@ -1 +1 @@\n-old\n+{line}\n"
         )
 
     page = open_page(
@@ -277,11 +277,8 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
                 "".join(
                     f'<lf-diff id="{name}"{attribute}><pre>{patch(path)}</pre></lf-diff>'
                     for name, path, attribute in (
-                        ("prose", "README.md", ""),
-                        ("plain-text", "notes.txt", ""),
                         ("code", "src/app.py", ""),
-                        ("forced-wrap", "src/long.py", ' overflow="wrap"'),
-                        ("forced-scroll", "notes.md", ' overflow="scroll"'),
+                        ("scroll", "src/app.py", ' overflow="scroll"'),
                     )
                 ),
             )
@@ -289,28 +286,44 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
     )
     resized(page, 800, 900)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 5"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
       diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
         .textContent)""")
-    assert added == [paragraph] * 5, [len(line) for line in added]
+    assert added == [line] * 2, [len(text) for text in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
         const code = diff.querySelector('code[data-code]');
         return [diff.id, code.scrollWidth > code.clientWidth + 1];
       })
     )""")
-    assert modes == {
-        "prose": False,
-        "plain-text": False,
-        "code": True,
-        "forced-wrap": False,
-        "forced-scroll": True,
-    }, modes
+    assert modes == {"code": False, "scroll": True}, modes
+    # Each row's first painted glyph, in characters from the line's first.
+    rows = page.locator('#code [data-line][data-line-type="change-addition"]').evaluate("""(line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const starts = new Map();
+      for (const r of range.getClientRects()) {
+        if (!r.width || !r.height) continue;
+        const top = Math.round(r.top);
+        starts.set(top, Math.min(starts.get(top) ?? Infinity, r.left));
+      }
+      const glyph = document.createRange();
+      const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
+      glyph.setStart(text, 0);
+      glyph.setEnd(text, 1);
+      const ch = glyph.getBoundingClientRect().width;
+      const lefts = [...starts].sort(([a], [b]) => a - b).map(([, left]) => left);
+      return lefts.map((left) => Math.round((left - lefts[0]) / ch));
+    }""")
+    # The line's four leading spaces are text, so its first row starts at the code's
+    # edge, and the rows after it six characters in.
+    assert rows[0] == 0 and len(rows) > 1, rows
+    assert set(rows[1:]) == {6}, rows
     for medium in ("screen", "print"):
         page.emulate_media(media=medium)
-        alignment = page.locator("#prose .lf-diff-line-comment").evaluate_all(
+        alignment = page.locator("#code .lf-diff-line-comment").evaluate_all(
             """buttons => buttons.map(button => {
               const source = button.nextElementSibling;
               // The number's ink: its cells' text, not their line-high boxes.
@@ -334,9 +347,9 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
             for row in alignment
         ), (medium, alignment)
     page.emulate_media(media="screen")
-    prose_line = page.locator('lf-diff#prose [data-lf-datum=\'["README.md","new",1]\']')
-    prose_line.hover()
-    page.locator("lf-diff#prose .lf-diff-line-comment").last.click()
+    code_line = page.locator('lf-diff#code [data-lf-datum=\'["src/app.py","new",1]\']')
+    code_line.hover()
+    page.locator("lf-diff#code .lf-diff-line-comment").last.click()
     expect(page.locator(".lf-composer")).to_be_visible()
 
 
@@ -784,8 +797,8 @@ def two_diff_page(serve):
     page."""
     return serve(
         LONG_LINE_DIFF_PAGE.replace(
-            '<lf-diff id="patch" source="review-patch"></lf-diff>',
-            '<lf-diff id="patch" source="review-patch"></lf-diff>'
+            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>',
+            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
             '<lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
         )
     )
@@ -1227,7 +1240,8 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
 
 def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     """A file that a revision turns from a rename into a changed file gets a new row,
-    and that row, too, previews its whole path while it cuts the path short."""
+    and that row, too, says its whole path, as its title, while it cuts the path
+    short."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config/deeply/handlers.py"
     rename = (
         f"diff --git a/old.py b/{path}\n"
@@ -1247,7 +1261,7 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     head = page.locator("lf-diff .lf-diff-head").first
     expect_preview_words(head, path)
 
-    # A changed source path can retain exactly the old clipped width. Its preview
+    # A changed source path can retain exactly the old clipped width. Its title
     # must follow the new identity even when no size changes and the disclosure stays.
     head.evaluate("node => window.retainedDiffHead = node")
     for source in ("legacy/original.py", "legacy/previous.py"):
@@ -1936,7 +1950,7 @@ def test_horizontal_wheel_reaches_the_diff_reader(
         "<h1>Review</h1>"
         + "".join(
             f'<div id="reader-{host}" class="reader">'
-            f'<lf-diff id="patch-{host}"><pre>{patch}</pre></lf-diff></div>'
+            f'<lf-diff id="patch-{host}" overflow="scroll"><pre>{patch}</pre></lf-diff></div>'
             for host in hosts
         ),
         head="<style>.reader { width: 500px; overflow: auto; }"
@@ -2054,8 +2068,7 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
     iphone, serve, renamed
 ):
     """The space reserved above a landed row clears its sticky file header. The
-    basename remains readable on a phone; the title retains the complete path, and
-    WebKit draws the whole path a row says while the keyboard stands on it."""
+    basename remains readable on a phone; the title retains the complete path."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config.md"
     previous = (
         "legacy/worktrunk/skills/worktrunk/reference/original.md" if renamed else path
@@ -2100,9 +2113,6 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         return reading;
     }"""
     )
-    tab_onto(page.locator("lf-diff .lf-diff-head"))
-    expect(page.locator(PREVIEW)).to_be_visible()
-    said = page.locator(PREVIEW).inner_text()
     assert head["height"] == pytest.approx(head["reserved"], abs=0.5), head
     assert [base["text"] for base in head["bases"]] == (
         ["original.md", "config.md"] if renamed else ["config.md"]
@@ -2116,117 +2126,35 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         assert head["arrow"]["right"] < head["path"]["right"], head
     else:
         assert not head["bases"][0]["cut"], head
-    assert said == (f"{previous} → {path}" if renamed else path), said
+    expect(page.locator("lf-diff .lf-diff-head")).to_have_attribute(
+        "title", f"{previous} → {path}" if renamed else path
+    )
 
 
-def test_a_file_row_says_its_whole_path_to_the_keyboard_and_a_held_finger(
-    browser, serve
-):
-    """A file's row gives way from its folders, and says its whole path as its preview:
-    to the keyboard's location on the row, under it, and to a finger held on it, above
-    it, a folded file's too. Releasing the hold leaves the file as it was and the path
-    standing until the next touch, and a tap folds it and reads nothing. A row that shows its whole path at the width it has now
-    previews nothing."""
+def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
+    """A file's row gives way from its folders, and says its whole path as its title. A
+    row that shows its whole path at the width it has now says nothing more."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config/deeply/nested/file.md"
     patch = "".join(
         f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
         "@@ -1 +1 @@\n-old\n+new\n"
         for name in (path, "src/next.rs")
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Phone header",
+                "Cut paths",
                 '<h1>Review</h1><lf-diff id="patch"><pre>' + patch + "</pre></lf-diff>",
             )
         ),
-        context=context,
     )
-    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
-    head = page.locator("lf-diff .lf-diff-head").first
-    preview = page.locator(PREVIEW)
-    read = """head => {
-        const tip = document.getElementById('lf-preview');
-        const shown = tip.matches(':popover-open');
-        const at = head.getBoundingClientRect();
-        const box = tip.getBoundingClientRect();
-        return {
-            open: head.parentElement.open,
-            word: shown ? tip.innerText : null,
-            below: shown && box.top >= at.bottom,
-            above: shown && box.bottom <= at.top,
-            inside: shown && box.left >= 0 && box.right <= innerWidth,
-        };
-    }"""
-    assert head.evaluate(read)["word"] is None
-
-    # The keyboard steps onto it, the user's own move, so the focus is visible and
-    # reads.
-    tab_onto(head)
-    expect(preview).to_be_visible()
-    focused = head.evaluate(read)
-    assert focused == {
-        "open": True,
-        "word": path,
-        "below": True,
-        "above": False,
-        "inside": True,
-    }, focused
-    page.keyboard.press("Enter")
-    rendered(page)
-    assert head.evaluate(read) == {**focused, "open": False}
-    page.keyboard.press("Enter")
-    head.evaluate("head => head.blur()")
-    expect(preview).to_be_hidden()
-
-    cdp = context.new_cdp_session(page)
-    box = head.bounding_box()
-    point = {"x": round(box["x"] + box["width"] / 2), "y": round(box["y"] + 10)}
-
-    def touch(kind):
-        cdp.send(
-            "Input.dispatchTouchEvent",
-            {"type": kind, "touchPoints": [point] if kind != "touchEnd" else []},
-        )
-
-    touch("touchStart")
-    long_press(page, point)
-    expect(preview).to_be_visible()
-    expect(head).to_have_attribute("data-lf-touch-held", "")
-    held = head.evaluate(read)
-    assert (held["word"], held["open"], held["above"]) == (path, True, True), held
-    touch("touchEnd")
-    rendered(page)
-    assert head.evaluate(read) == held, "the release presses nothing"
-    page.evaluate(RELEASE_FOCUS)
-
-    page.touchscreen.tap(point["x"], point["y"])
-    rendered(page)
-    assert head.evaluate(read)["open"] is False, "a tap folds it"
-    assert head.evaluate(read)["word"] is None, "a tap reads the path"
-    page.evaluate(RELEASE_FOCUS)
-
-    # A row that shows its whole path previews nothing, and what a row previews
-    # follows the width it is given.
-    page.keyboard.press("Shift")
-    short = page.locator("lf-diff .lf-diff-head").nth(1)
-    short.focus()
-    rendered(page)
-    assert short.evaluate(read)["word"] is None, "a short path is said twice"
-    page.set_viewport_size({"width": 1400, "height": 844})
-    rendered(page)
-    head.focus()
-    rendered(page)
-    assert head.evaluate(read)["word"] is None, "a path the row shows whole is said"
-    short.focus()
-    page.set_viewport_size({"width": 390, "height": 844})
-    rendered(page)
-    head.focus()
-    expect(preview).to_have_text(path)
+    resized(page, 390, 844)
+    long, short = (page.locator("lf-diff .lf-diff-head").nth(n) for n in (0, 1))
+    expect(long).to_have_attribute("title", path)
+    assert short.get_attribute("title") is None
+    resized(page, 1400, 844)
+    expect(long).not_to_have_attribute("title", path)
 
 
 def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, serve):
@@ -2326,9 +2254,9 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     expect(note).to_be_visible()
 
 
-def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
-    """Revealing lines in two gaps of one hydrated file in the same task, as Leaf does
-    for threads there, draws both lines and settles both reveals."""
+def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
+    """A trip to a line in each of two gaps of one hydrated file draws the line and
+    answers with it, the second keeping what the first expanded."""
     before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
 
     def hunk(at):
@@ -2357,27 +2285,20 @@ def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
     )
     page = open_page(browser, url)
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
-    # Each reveal waits on its line, and the line stands as its promise settles.
-    page.evaluate(
-        """() => {
+    # Each trip to a line hidden in a gap waits on the line, which stands as the diff
+    # answers with it.
+    assert page.evaluate(
+        """async () => {
+          const { askWidget } = await window.__lfCheckApi();
           const diff = document.querySelector('#patch');
-          const keys = ['["app.py","both",2,2]', '["app.py","both",40,40]'];
-          window.revealed = [];
-          for (const key of keys) {
-            const waits = diff.lfRevealDatum(key);
-            if (typeof waits?.then !== 'function') window.revealed.push([key, 'no wait']);
-            else
-              waits.then(() =>
-                window.revealed.push([
-                  key,
-                  Boolean(diff.querySelector(`[data-lf-datum='${key}']`)),
-                ]),
-              );
+          const revealed = [];
+          for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
+            const at = await askWidget({ id: 'patch', scope: { kind: 'page' } }, key);
+            revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
           }
+          return revealed;
         }"""
-    )
-    page.wait_for_function("() => window.revealed.length === 2")
-    assert sorted(page.evaluate("window.revealed")) == [
+    ) == [
         ['["app.py","both",2,2]', True],
         ['["app.py","both",40,40]', True],
     ]

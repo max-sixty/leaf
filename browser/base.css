@@ -120,10 +120,8 @@
  * about the content is an inset the box did not state, and it is the whole of the
  * marking on a quotation, where it shows as bar running past the exhibit at each end.
  *
- * Native `margin-trim` is not available in every served browser and does not share
- * this contract for generated children and non-collapsing layout contexts
- * (browser/browser-support.md, "Frame margin trimming"), so the trim is written here.
- * A list of the boxes that frame what they
+ * Firefox has no `margin-trim` (browser/browser-support.md, "Frame margin trimming"), so
+ * the trim is written here (rendered.css). A list of the boxes that frame what they
  * hold is the closed list the norms forbid: a layer's stylesheet can only name that
  * layer's own, so a project's card is outside it and the failure is a silent 13px rather
  * than an error. A box says so itself instead, in the same declaration where it draws the
@@ -133,32 +131,17 @@
  * value for each: `1` draws a frame, and `trim` only trims. The trim reads both.
  * `--lf-block-frame` inherits, so the reset inside holds the claim to the box's own
  * children; a nested frame outranks the reset, which is `*` in the lowest layer of its
- * tier (code-face.css, prose-face.css).
+ * tier (element-marks.css).
  *
- * Which child is at the edge is a question about the page's own blocks, and `:first-child`
- * / `:last-child` are the DOM's answers to it. The two are the same only where no module
- * has written anything. A widget's drawn box is prepended to its children, a quiet word
- * for a screen reader is placed before an element's words, and an option's block reference
- * follows its words, and each would take the trim off the block the user sees. So both
- * edges skip generated children on widget outlets, quiet-word hosts, and widgets that mix
- * generated controls directly beside authored children (rendered.css, options.css,
- * board.css), while ordinary author frames use plain `:first-child` and `:last-child`.
- * The markers are chrome and widget apparatus (`.lf-ui, [data-lf-gen]`), excluding
- * projected datums (`[data-lf-projection]`): datums are visible content blocks even though
- * `GENERATED` (base/ui-marks.js) keeps them out of authored `wrote` text. That also
- * dissolves the sample's two arrangements into one, its "quoted ·" note being a
- * generated child on a live page and a pseudo-element on a page carrying no script.
- *
- * A first or last child can also hand its own children's margins on rather than
- * reserving room itself: a bare wrapper, through which a grandchild's margin collapses to
- * the frame's edge unchanged. So the trim follows the edge down: a block the trim reached
+ * The frame's `:first-child` and `:last-child` stand at its edges. One that is a bare
+ * wrapper reserves no room itself, and a grandchild's margin collapses through it to the
+ * frame's edge unchanged. So the trim follows the edge down: a block the trim reached
  * marks itself as standing at that edge (--lf-frame-start, --lf-frame-end), and its own
  * first or last child is trimmed in turn, with no declaration from the wrapper. A box
  * that draws an inset declares the frame, and the frame trims what it holds the same
  * way, so following the edge into a drawn box trims nothing the box would keep; a
  * heading's margin inside an undeclared padded box is the trapped margin this exists to
- * remove. The tokens do
- * not inherit: each step must itself be an edge child.
+ * remove. The tokens do not inherit: each step must itself be an edge child.
  *
  * A box that lays its children out side by side (a flex row, a grid) is where following
  * the edge stops being right: its first item at the frame's edge would lose its margin

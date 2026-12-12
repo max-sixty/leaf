@@ -225,69 +225,30 @@ leaf-text.lf-fab-input,
      Keep its scrollbar-clearance float inside the source's own box. */
   display: flow-root;
 }
-/* Frame edges propagate through generated shadow wrappers and their slots by the
- * same rule as ordinary document wrappers (`base.css`, block-flow frames). The
- * `--lf-block-frame: 0` reset stands in `element-marks.css` at the lowest layer of
- * the tier, so every frame's declaration outranks it.
+/* The trim of block-flow frames (`base.css`). A block beside a part Leaf draws in the
+ * same box keeps its margin there, since that part may stand in the flow, as a line a
+ * page's widget draws above its code does. The word a screen reader hears at the start of
+ * a suggestion's slot (`.lf-quiet`) takes no room, so the block after it is trimmed.
  *
- * Each edge rule checks that an element is neither chrome (`.lf-ui`), generated
- * (`data-lf-gen`), a popover, which stands over the page rather than at the frame's
- * edge, nor one that never renders (`script`, `style`, `template`), before it checks
- * the element's position, in a `:where()` that adds no weight. Skipping `.lf-ui` keeps
- * margin rows out of Chromium's positional-restyle tracking
- * (test_sending_a_comment_restyles_only_the_rows_it_changes).
+ * A part Leaf draws keeps its own margins at an edge, and so does a popover, whose margin
+ * centres it in the window once it opens.
  *
- * Plain author frames use `:first-child` and `:last-child`. Authored outlets
- * (`[data-lf-authored]`) and quiet-word hosts (`[data-lf-quiet]`, plus `lf-old` /
- * `lf-new` during the synchronous fold before `MutationObserver` removes `.lf-quiet`)
- * skip generated chrome placed before or after authored blocks and propagate
- * `--lf-frame-start` / `--lf-frame-end` through bare wrappers. Widgets that mix
- * generated chrome directly beside authored blocks without an outlet (`lf-option` in
- * `options.css`, `lf-card` in `board.css`) trim direct edge blocks in their own
- * stylesheets without propagating `--lf-frame-start` / `--lf-frame-end` past chrome.
- *
- * Each parent selector stands as its own comma branch rather than inside `:is(...) >`
- * and avoids `[data-lf-rendered] >`: Gecko's Stylo engine skips its ancestor Bloom
- * filter for `:is()` parents and populates the Bloom filter for every descendant of a
- * page-wrapping widget such as `lf-tabs[data-lf-rendered]`, which would evaluate
- * `:nth-child()` / `:nth-last-child()` on every block in `main` or a tab and trigger
- * sibling/subtree restyles on insertions (#5194). An author's frame whose first or last
- * child is a non-rendered `script`, `style`, or `template` tag keeps that edge block's
- * margin. Skipping `.lf-chrome > *` keeps Chromium from restyling the chrome root's
- * children when a chrome box is appended
- * (test_code_copy_reads_sources_before_positioning_many_controls). */
+ * Both rules are asked of every element, so each first drops what it can without looking
+ * at siblings: an engine that has matched an element by its place restyles its siblings
+ * when one is inserted. The `:not()` comes before `:first-child` and at no weight, and the
+ * block after `.lf-quiet` is named under its slot's tag, which Firefox checks before the
+ * sibling (test_sending_a_comment_restyles_only_the_rows_it_changes,
+ * test_code_copy_reads_sources_before_positioning_many_controls). */
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-start: 1)) and (not style(--lf-holds-edge: 1)) {
-  :where(
-    :not(.lf-ui, [data-lf-gen], [popover], script, style, template, .lf-chrome > *)
-  ):first-child,
-  [data-lf-quiet]
-    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ),
-  lf-old
-    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ),
-  lf-new
-    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ),
-  [data-lf-authored]:where(
-    :nth-child(1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template))
-  ) {
+  :where(:not(.lf-ui, [data-lf-gen], [popover], .lf-chrome > *)):first-child,
+  lf-old > .lf-quiet:first-child + *,
+  lf-new > .lf-quiet:first-child + * {
     margin-block-start: 0;
     --lf-frame-start: 1;
   }
 }
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-end: 1)) and (not style(--lf-holds-edge: 1)) {
-  :where(
-    :not(.lf-ui, [data-lf-gen], [popover], script, style, template, .lf-chrome > *)
-  ):last-child,
-  [data-lf-authored]:where(
-    :nth-last-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    )
-  ) {
+  :where(:not(.lf-ui, [data-lf-gen], [popover], .lf-chrome > *)):last-child {
     margin-block-end: 0;
     --lf-frame-end: 1;
   }

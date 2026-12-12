@@ -216,28 +216,6 @@ lf-card {
   container-type: inline-size;
   --lf-block-frame: 1;
 }
-/* Trim the first and last authored blocks' outer margins inside a framed card even when
- * a leading grip/quiet provenance span or trailing Move controls stand beside them.
- * Bundled packages stay on `$public-styling`, so this trims direct edge children without
- * writing private `--lf-frame-start` / `--lf-frame-end`: a bare wrapper (`<div>` /
- * `<section>`) placed directly beside generated chrome keeps its inner block margin
- * unless `lf-card` moves its authored children into a `[data-lf-authored]` outlet. */
-@container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
-  lf-card
-    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ) {
-    margin-block-start: 0;
-  }
-  lf-card
-    > :where(
-      :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ):nth-last-child(
-      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-    ) {
-    margin-block-end: 0;
-  }
-}
 /* The room the grip takes, spent only beside the grip: an empty float the grip's own
    size stands in the card's top corner, so the lines level with the grip (the title's,
    and on a finger's taller grip the first line after it) stop short of it, and what
@@ -282,10 +260,9 @@ lf-card {
   }
 }
 /* A card's title is the <strong> its author writes in it; its `label` is its name, which
-   nothing draws. The prose after the title starts on its next line in whatever shape the
-   author wrote it. Otherwise a title margin is trimmed only where no element follows it
-   (the frame's trim reads a plain sentence's title as the card's last block), and a
-   paragraph's margin sets its prose lower than a sentence's. */
+   nothing draws. The prose after the title starts on its next line whether the author
+   wrote it as a sentence or as a paragraph, so neither the title nor that paragraph has a
+   margin between them. */
 lf-card > strong {
   display: block;
   font: var(--lf-font-title);

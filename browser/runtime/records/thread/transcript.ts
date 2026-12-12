@@ -123,6 +123,7 @@ import {
   editedWords,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   MessageKeys,
   ThreadKeys,
@@ -696,6 +697,7 @@ const RewriteEditorMount = Mount.makeStream(
   {
     args: {
       id: Schema.String,
+      scope: Schema.String,
       thread: Schema.String,
       said: Schema.String,
       base: Schema.String,
@@ -717,6 +719,7 @@ const RewriteEditorMount = Mount.makeStream(
               Effect.sync(() =>
                 attachRewriteEditor(node, actions, {
                   id: args.id,
+                  scope: args.scope,
                   wireInput: commands.reply.wireInput,
                   said: () => said,
                   base: () => base,
@@ -778,6 +781,7 @@ function controlsView(
   editing: boolean,
   palette: string,
   asked: ThreadMessageProps["asked"],
+  editScope: string,
 ) {
   // A key's ask presses the control as a pointer would (thread-keys.ts, `MessageKeys`).
   const askedFor = (command: "copy" | "link") =>
@@ -791,6 +795,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
+          .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", ""),
       );
   return h.span
@@ -860,6 +865,10 @@ function controlsView(
         : null,
     );
 }
+
+// The scope an open rewrite's box and controls name, where its Escape works
+// (message-edit.ts, `attachRewriteEditor`).
+const editScope = (surface: string) => `${surface}.edit`;
 
 /** A message as its keys read it (thread-keys.ts). */
 const keyed = ({ id, markdown, linkable }: MessageReading): KeyedMessage => ({
@@ -1100,7 +1109,14 @@ export const ThreadMessage = Html.component({
         h.span
           .class("lf-msg-control-room")
           .children(
-            controlsView(h, message, editing, palette, h.props.asked ?? model.asked),
+            controlsView(
+              h,
+              message,
+              editing,
+              palette,
+              h.props.asked ?? model.asked,
+              editScope(model.surface),
+            ),
           ),
       );
     const body = h.div
@@ -1120,10 +1136,12 @@ export const ThreadMessage = Html.component({
               h.div
                 .key("editor")
                 .class("lf-msg-editor lf-comment-box")
+                .attr(KEY_SCOPE, editScope(model.surface))
                 .attr("data-lf-offer", "")
                 .onMount(
                   RewriteEditorMount({
                     id: message.id,
+                    scope: editScope(model.surface),
                     thread: message.thread,
                     said: message.body.text,
                     base: message.base,

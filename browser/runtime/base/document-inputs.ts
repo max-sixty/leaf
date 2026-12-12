@@ -48,6 +48,10 @@
   // everything Leaf carries or records, though a show-password control has made them
   // text fields since (`secret`; transport/interaction-log.js).
   const secrets: WeakSet<Element> = new WeakSet();
+  const secret: DocumentInputs["secret"] = (node) => {
+    if (node instanceof HTMLInputElement && node.type === "password") secrets.add(node);
+    return node instanceof Element && secrets.has(node);
+  };
   const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
   // The exclusive group `node` stands in, as its scope and its kind and name.
   const groupOf = (node: Element): [Node, string] | null => {
@@ -91,8 +95,7 @@
     (node.matches(textBox) ||
       (node instanceof HTMLInputElement &&
         node.type !== "file" &&
-        node.type !== "password" &&
-        !secrets.has(node) &&
+        !secret(node) &&
         !holdsTick(node)));
   const controlState: DocumentInputs["controlState"] = (node) => {
     if (node instanceof HTMLDetailsElement) return { open: node.open };
@@ -118,7 +121,7 @@
       return entered;
     },
     changed,
-    secret: (node) => secrets.has(node) || (node as HTMLInputElement).type === "password",
+    secret,
     // The words records carry, each after the label of the control they were typed in.
     wordsOf: (records) =>
       records
@@ -147,14 +150,17 @@
       return;
     inputs++;
     if (event.type === "blur") away++;
-    if (event.target instanceof HTMLInputElement && event.target.type === "password")
-      secrets.add(event.target);
     for (const read of inputReaders) read(event);
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
     window.addEventListener(type, input, { capture: true, passive: true });
   for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
+  for (const type of ["focusin", "input"])
+    window.addEventListener(type, ({ target }) => secret(target), {
+      capture: true,
+      passive: true,
+    });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has

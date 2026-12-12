@@ -16,7 +16,7 @@ interface DocumentInputs {
   /** The controls the user has changed in this document (base/document-inputs.js). */
   readonly changed: WeakSet<Element>;
   /** Whether a field has held a password, whose words nothing carries or records. */
-  secret(node: Element): boolean;
+  secret(node: EventTarget | null | undefined): boolean;
   /** The words `records` carry, each after its control's label. */
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;

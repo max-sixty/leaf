@@ -1097,6 +1097,11 @@ def test_a_revision_that_would_rewrite_what_the_user_writes_waits_for_them(
     told(page)
     expect(page.locator("#after")).to_have_text("Later.")
     expect(panel_field(page)).to_have_js_property("value", kept)
+    # The draft holds the box's paragraphs on lines of their own, where the words watch,
+    # which reads the box's text run together, doesn't follow them.
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "Original plansSecond plans too"}
+    )
 
 
 def test_a_live_revision_that_replaces_a_field_only_a_name_names_keeps_its_words(
@@ -1172,9 +1177,13 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
-def test_words_typed_into_a_field_that_held_a_password_go_nowhere(browser, serve):
+@pytest.mark.parametrize("shown", ["before they type", "while they type"])
+def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
+    browser, serve, shown
+):
     """Words typed into a field that has held a password stay out of what a reload
-    carries, though a show-password control made it a text field while the user typed."""
+    carries, though a show-password control made it a text field before the user typed
+    or while they did."""
     page = open_page(
         browser,
         live_url(
@@ -1182,7 +1191,7 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(browser, serve
                 leaf_page(
                     "Restarted",
                     '<h1>Sign in</h1><p><label>Secret <input name="secret" '
-                    'type="password" autocomplete="off"></label>'
+                    'type="password" autocomplete="off" autofocus></label>'
                     '<button type="button" id="show">Show</button></p>'
                     "<script>0</script><script>"
                     "document.getElementById('show').onclick = () => {"
@@ -1194,7 +1203,9 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(browser, serve
         ),
     )
     secret = page.get_by_label("Secret")
-    secret.fill("hunter")
+    expect(secret).to_be_focused()
+    if shown == "while they type":
+        page.keyboard.type("hunter")
     page.get_by_role("button", name="Show").click()
     secret.press("End")
     page.keyboard.type("2")
@@ -1516,6 +1527,28 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
     held.pop().fulfill(content_type="text/javascript", body=REDRAW)
     wait_until_ready(page)
     expect(who).to_have_value("Ada local")
+
+
+def test_a_reload_returns_focus_to_a_control_its_place_alone_names(browser, serve):
+    """Focus on a control that takes no typing, which nothing names, comes back after a
+    reload by the control's place among those like it."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><button type="button">One</button>'
+                    ' <button type="button">Two</button></p>',
+                )
+            )
+        ),
+    )
+    page.get_by_role("button", name="Two").click()
+    expect(page.get_by_role("button", name="Two")).to_be_focused()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_role("button", name="Two")).to_be_focused()
 
 
 def test_a_reload_returns_focus_to_no_field_its_place_alone_names(browser, serve):

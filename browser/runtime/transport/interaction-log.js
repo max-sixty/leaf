@@ -193,7 +193,7 @@ function describe(
   // A password field's characters stay out, whatever else the trace keeps, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
-  if (target instanceof window.Element && inputs.secret(target))
+  if (inputs.secret(target))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;

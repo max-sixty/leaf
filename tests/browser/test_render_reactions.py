@@ -616,6 +616,46 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
 
 
+def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_the_bar(
+    browser, serve
+):
+    """The other responses stand over the bar that opened them. Their keys work on a
+    choice, so in the box Enter still sends what it holds; and Escape, from anywhere in
+    the bar, puts them away before it closes the box, handing the user back to it."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    field = bar.locator(".lf-fab-input")
+    options = bar.locator(":scope > .lf-response-options")
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(
+        bar.get_by_role("button", name="Other responses", exact=True)
+    ).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(options).to_be_hidden()
+    expect(field).to_be_focused()
+
+    page.keyboard.press("Tab")
+    expect(options).to_be_visible()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(field).to_be_focused()
+    expect(options).to_be_visible()
+    page.keyboard.type("Why cap it?")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["text"], sent["anchor"]["section"]) == (
+        "comment",
+        "Why cap it?",
+        "how-cap",
+    )
+
+
 @pytest.mark.parametrize(("width", "opener"), [(1440, "click"), (390, "keyboard")])
 def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     browser, serve, width, opener

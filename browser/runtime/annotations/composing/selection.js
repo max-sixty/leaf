@@ -53,16 +53,18 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { keys } from "../../dom/keyboard/scopes.js";
 import { showNativeLayer, closeNativeLayer } from "../../dom/layer-stack.js";
-import { pageScope } from "../../dom/keyboard/register.js";
 import {
   cycledRow,
   hasRows,
   savedReadingSettled,
 } from "../../dom/keyboard/bindings.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation, focusDestination, focused } from "../../dom/focus.js";
-import { takesLetters } from "../../dom/focus-targets.js";
 import { closeLayer } from "../../dom/focus-layers.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
@@ -99,7 +101,6 @@ import { wireInput } from "./input.js";
 
 
 
-
 // The comment field keeps Send or Dictate as its primary action. Other responses
 // open in one anchored picker from a ⋯ in the field's corner, Tab, or e. The same
 // picker follows the composer between the floating panel, a passage, and a widget
@@ -118,6 +119,9 @@ export const fabBar = el("div", "lf-ui lf-fab-bar lf-target-paint");
 fabBar.dataset.lfRuntime = ""; // Leaf's own when seated in a widget (readings/passages.js, leafSurface)
 fabBar.setAttribute("role", "group");
 fabBar.setAttribute("aria-label", "Respond");
+// The composer's place, whose keys work wherever the user is in the bar
+// (surface.js, `composerKeys`).
+fabBar.setAttribute(KEY_SCOPE, "composer");
 // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
 fabBar.setAttribute("part", "composer");
 export const fabInput = textField();
@@ -417,25 +421,37 @@ export function createSelectionComposer({
     focusDestination(composerInput, "return");
   }
 
-  // Whether the response options stand open, and whether any stand to open, which the
-  // box's keys read through `get`.
+  // Whether the response options stand open, and which stand to open, in their order,
+  // the reactions marked: state the box's keys read through `get`, written where the
+  // options change (`syncResponseOptions`).
+
   const optionsOpen = createStateAtom(false);
-  const optionsStand = createStateAtom(false);
-  const availableResponseOptions = () => {
+  const shownOptions = createStateAtom                           ([], {
+    equals: (a, b) =>
+      a.length === b.length &&
+      a.every((option, at) => option.control === b[at]?.control),
+  });
+  const availableResponseOptions = ()                   => {
     const controls                                = fabOptions.querySelectorAll(
       ".lf-response-action:not([hidden])",
     );
-    return [...controls];
+    return [...controls].map((control) => ({
+      control,
+      reaction: control.classList.contains("lf-react"),
+    }));
   };
 
   const responseOptionsAreOpen = (get           = readAtom) => get(optionsOpen.atom);
   const responseOptionsAvailable = () => availableResponseOptions().length > 0;
-  const responseOptionButtons = () =>
-    availableResponseOptions().filter((control) => control.checkVisibility());
+  // Shown while the options stand open, each of them.
+  const responseOptionButtons = (get           = readAtom) =>
+    get(shownOptions.atom).map(({ control }) => control);
   const focusedResponseOption = (get          ) =>
-    responseOptionButtons().find((control) => control === focused(get)) ?? null;
-  const responseReactionButtons = () =>
-    responseOptionButtons().filter((control) => control.classList.contains("lf-react"));
+    responseOptionButtons(get).find((control) => control === focused(get)) ?? null;
+  const responseReactionButtons = (get           = readAtom) =>
+    get(shownOptions.atom).flatMap(({ control, reaction }) =>
+      reaction ? [control] : [],
+    );
 
   // The options stand whole around the ring, so a step says no position.
   function stepResponseOptions(binding        ) {
@@ -494,7 +510,7 @@ export function createSelectionComposer({
       ),
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
-    optionsStand.set(responseOptionsAvailable());
+    shownOptions.set(availableResponseOptions());
     if (optionsOpen.peek() && !responseOptionsAvailable()) setResponseOptions(false);
   }
 
@@ -920,91 +936,90 @@ export function createSelectionComposer({
       openComposer(fabAnchorAt(readAtom), "");
     };
   }
-  // The other-responses disclosure. Its choices apply only while focus is inside them, so
-  // they stand ahead of neither the field's exact send command nor native text entry. The
-  // same rows are declared twice on purpose: once as a page scope, which answers while the
-  // field itself holds focus, and once on the disclosure element, where the arrows move
-  // through the choices themselves. Tab is the browser's: it walks the field and the
-  // choices in their order and on out of the bar, which closes them.
+  // The other-responses disclosure, over whatever the user is in while it stands open.
+  // Its choices' keys apply only while focus is on one of them, so they stand ahead of
+  // neither the field's exact send command nor native text entry; from anywhere in the
+  // bar its Escape closes it. Tab is the browser's: it walks the field and the choices in
+  // their order and on out of the bar, which closes them. Enter and Space press the
+  // focused choice, as the browser presses a button.
   const RESPONSE_OPTIONS_TITLE = "With other responses open";
-  const RESPONSE_REACTION          = {
-    id: "response.reaction.choose",
-    touch: false,
-    ready: savedReadingSettled,
-    keys: () =>
-      reactionEmoji()
-        .slice(0, 9)
-        .map((_, index) => String(index + 1)),
-    label: () => {
-      const count = Math.min(reactionEmoji().length, 9);
-      return count > 1 ? `1–${count}` : "1";
-    },
-    description: () =>
-      reactionEmoji()
-        .slice(0, 9)
-        .map((emoji, index) => `${index + 1} ${emoji}`)
-        .join(", "),
-    title: "react",
-    when: (get) =>
-      reactionAvailable(get) &&
-      !takesLetters(focused(get)) &&
-      responseReactionButtons().length > 0,
-    runKey: (binding        ) => responseReactionButtons()[+binding - 1]?.click(),
-  };
-  const RESPONSE_MOVE          = {
-    id: "response.move",
-    touch: false,
-    keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
-    title: "move",
-    repeat: true,
-    when: (get) => focusedResponseOption(get) !== null,
-    runKey: stepResponseOptions,
-  };
-  const RESPONSE_ACTIVATE          = {
-    id: "response.activate",
-    touch: false,
-    keys: PRESS,
-    title: "choose",
-    when: (get) => {
-      const option = focusedResponseOption(get);
-      return (
-        option !== null &&
-        (!option.classList.contains("lf-react") || reactionAvailable(get))
-      );
-    },
-    run: () => focusedResponseOption(readAtom)?.click(),
-  };
-  const RESPONSE_CLOSE          = {
-    id: "response.close",
-    touch: false,
-    keys: ["Escape"],
-    title: "close",
-    // Closing the other responses hands the user back to the bar they opened them from.
-    run: () =>
-      closeLayer(
-        () => setResponseOptions(false),
-        () => {
-          const back = [fabInput, fab].find((control) => control.checkVisibility());
-          if (back) focusDestination(back, "return");
-        },
-      ),
-  };
-  const responseOptionRows = () => [
-    RESPONSE_REACTION,
-    RESPONSE_MOVE,
-    RESPONSE_ACTIVATE,
-    RESPONSE_CLOSE,
-  ];
-  pageScope("response options", {
-    title: RESPONSE_OPTIONS_TITLE,
-    escape: "inner",
-    at: (get) => responseOptionsAreOpen(get) && focused(get) === fabInput,
-    rows: responseOptionRows(),
-  });
+  const reactionDigits = () =>
+    reactionEmoji()
+      .slice(0, 9)
+      .map((_, index) => String(index + 1));
+  const responseOptionKeys = Atom.make((get)                      => {
+    if (!responseOptionsAreOpen(get)) return [];
+    const onChoice = focusedResponseOption(get) !== null;
+    const reactions = responseReactionButtons(get).length;
+    const rows           = [
+      ...(onChoice
+        ? [
+            ...(reactions
+              ? [
+                  {
+                    command: "response.reaction.choose",
+                    keys: reactionDigits().slice(0, reactions),
+                    label: reactions > 1 ? `1–${Math.min(reactions, 9)}` : "1",
+                    description: reactionEmoji()
+                      .slice(0, 9)
+                      .map((emoji, index) => `${index + 1} ${emoji}`)
+                      .join(", "),
+                    title: "react",
+                    does: !savedReadingSettled(get)
+                      ? ("pending"         )
+                      : reactionAvailable(get)
+                        ? ("runs"         )
+                        : ("unavailable"         ),
+                  },
+                ]
+              : []),
+            {
+              command: "response.move",
+              keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+              title: "move",
+              repeat: true,
+              does: "runs"         ,
+            },
+            {
+              command: "response.activate",
+              keys: PRESS,
+              title: "choose",
+              does: "browser"         ,
+            },
+          ]
+        : []),
+      {
+        command: "response.close",
+        keys: ["Escape"],
+        title: "close",
+        does: "runs",
+      },
+    ];
+    return [
+      {
+        scope: "response options",
+        title: RESPONSE_OPTIONS_TITLE,
+        stands: "over",
+        rows,
+      },
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
   function declareResponseOptionKeys() {
-    keys(fabOptions, RESPONSE_OPTIONS_TITLE, responseOptionRows(), {
-      when: responseOptionsAreOpen,
-      escape: "inner",
+    declareKeys(responseOptionKeys, (row, _scope, binding) => {
+      if (row.command === "response.reaction.choose")
+        responseReactionButtons()[Number(binding) - 1]?.click();
+      else if (row.command === "response.move") stepResponseOptions(binding ?? "");
+      // Closing the other responses hands the user back to the bar they opened them
+      // from.
+      else
+        closeLayer(
+          () => setResponseOptions(false),
+          () => {
+            const back = [fabInput, fab].find((control) => control.checkVisibility());
+            if (back) focusDestination(back, "return");
+          },
+        );
+      sayRan(row, binding);
     });
   }
 
@@ -1018,7 +1033,7 @@ export function createSelectionComposer({
     composerHolds,
     responseOptionsAreOpen,
     responseOptionsAvailable,
-    responseOptionsStand: (get          ) => get(optionsStand.atom),
+    responseOptionsStand: (get          ) => get(shownOptions.atom).length > 0,
     setResponseOptions,
     syncResponseOptions,
     resetResponseOptions,

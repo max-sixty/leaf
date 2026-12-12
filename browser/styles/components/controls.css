@@ -2149,8 +2149,8 @@ input[data-lf-voice="leaf"]::placeholder {
    target, as in the command reference. The row the list stands on (the selected tab
    in a tablist, `aria-current` elsewhere) wears the accent's tint and a stripe at
    its start. Every row keeps the stripe's room as a transparent border, so marking
-   the current row moves no words. The wash under the border never hides the stripe. A row is square in every
-   state, as the striped box must be, so a washed row meets the current row beside it
+   the current row moves no words. The wash under the border never hides the stripe.
+   A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
    one over six ways of drawing rows, two hovers and four current rows (weight in
    Versions, an ink wash and underline, accent words on the tint

@@ -296,27 +296,28 @@ lf-card.lf-lift {
 }
 /* The label under the pointer carries a compact card label without duplicating its live
  * controls, in the face of the title it repeats (`lf-card > strong`) rather than the
- * page's prose around the board. The board sets its place and its card's size; this
- * face stays bounded. */
+ * page's prose around the board. The board gives it the card's width and the title
+ * takes up to two lines. */
 lf-board .lf-motion-preview {
   position: fixed;
   z-index: 1;
   box-sizing: border-box;
   /* Follow the grip until an edge would cut off the title. */
-  --lf-label-height: min(var(--lf-drag-height), 3.5rem);
+  --lf-label-height: calc(2lh + 2 * var(--lf-sp-2) + 2px);
   width: min(var(--lf-drag-width), 100%);
-  height: var(--lf-label-height);
   left: clamp(0px, var(--lf-drag-x), 100% - var(--lf-drag-width));
   top: clamp(0px, var(--lf-drag-y), 100% - var(--lf-label-height));
-  padding: var(--lf-card-inset-block) var(--lf-card-inset);
+  padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-title);
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
 }

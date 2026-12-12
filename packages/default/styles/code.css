@@ -175,12 +175,14 @@ lf-code > pre > code {
   background: var(--lf-accent-tint);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-hi] {
-  background: var(--lf-hi-tint);
-}
-:is(.lf-code-line, .lf-code-elided)[data-lf-hi]::before {
-  background: inherit;
-  color: var(--lf-code-ink);
-  font-weight: 600;
+  &,
+  &::before {
+    background: var(--lf-hi-tint);
+  }
+  &::before {
+    color: var(--lf-code-ink);
+    font-weight: 600;
+  }
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   box-shadow: inset 3px 0 0 var(--lf-accent);

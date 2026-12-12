@@ -128,13 +128,12 @@ const Slot = Schema.Struct({ column: Schema.String, index: Schema.Number });
 type Slot = typeof Slot.Type;
 
 /** A pointer on a card: where it stands, and how it holds the card: which pointer,
- *  the press's offset from the card's corner, and the card's size, which the label
+ *  the press's offset from the card's corner, and the card's width, which the label
  *  under the pointer keeps. */
 const Hand = Schema.Struct({
   pointer: Schema.Number,
   offset: Point,
   width: Schema.Number,
-  height: Schema.Number,
 });
 const Held = Schema.Struct({ at: Point, hand: Hand });
 
@@ -1029,7 +1028,6 @@ export const Board = Html.component({
                     "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
                     "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
                     "--lf-drag-width": `${pointer.hand.width}px`,
-                    "--lf-drag-height": `${pointer.hand.height}px`,
                   })
                   .children(titleOf(cards, pointer.card))
               : null,
@@ -1376,7 +1374,6 @@ class BoardLight {
               pointer: start.pointerId,
               offset: { x: start.clientX - box.left, y: start.clientY - box.top },
               width: box.width,
-              height: box.height,
             },
           }),
         );

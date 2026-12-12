@@ -22,6 +22,15 @@ lf-card > .lf-grip {
      reveal is the browser's, so a focus restored without scrolling leaves the board be. */
   scroll-margin-inline-start: calc(100cqi + 2 * var(--lf-card-inset));
 }
+/* A frame's trim reaches its first and last child alone (rendered.css), and the grip and
+   the Move to buttons stand there, so the block beside each is trimmed here, and a card
+   is as tall with them as without. */
+lf-card > .lf-grip + * {
+  margin-block-start: 0;
+}
+lf-card > :has(+ .lf-board-destinations) {
+  margin-block-end: 0;
+}
 /* Where the board stacks its columns on a phone (board.css), another column is a long
    drag away, so the card offers each column it can go to as a button under its words.
    Each button's reach stands `--lf-reach-room` past its face (surfaces.css), so

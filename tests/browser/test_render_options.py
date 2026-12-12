@@ -1102,9 +1102,10 @@ def edge_gaps(page, box, first, last):
 
 
 def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
-    """A frame's first and last blocks stand at its padding, through a bare wrapper and
-    after the word a screen reader hears before a suggestion's words, and a list of
-    facts keeps its own spacing. In Chromium the folded suggestion keeps that word;
+    """A frame's first and last blocks stand at its padding: through a bare wrapper,
+    between the grip and the Move controls a board card draws, and after the word a
+    screen reader hears before a suggestion's words. A list of facts keeps its own
+    spacing. In Chromium the folded suggestion keeps that word;
     `test_a_decided_change_folds_away_rather_than_vanishing[firefox_browser]` guards the
     fold that removes it."""
     page = open_page(
@@ -1116,6 +1117,12 @@ def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
   <section><p id="first">The first block.</p></section>
   <section><p id="last">The last block.</p></section>
 </div>
+<lf-board id="board">
+  <lf-column id="col-a" label="Open">
+    <lf-card id="card-a" label="Trim card"><p id="card-first">Lead.</p><p id="card-last">Tail.</p></lf-card>
+  </lf-column>
+  <lf-column id="col-b" label="Done"></lf-column>
+</lf-board>
 <lf-group id="facts-q" label="Pick"><h2 id="facts-h">Pick</h2>
 <lf-options id="facts-opts">
   <lf-option id="facts-card" label="With facts">
@@ -1132,11 +1139,14 @@ def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
         ),
     )
 
+    expect(page.locator("#card-a > .lf-grip")).to_be_attached()
+    expect(page.locator("#card-a > .lf-board-destinations")).to_be_attached()
     expect(page.locator("#sug lf-old > .lf-quiet")).to_be_attached()
     expect(page.locator("#sug lf-new > .lf-quiet")).to_be_attached()
 
     gaps = {
         "frame": edge_gaps(page, "#frame", "#first", "#last"),
+        "card": edge_gaps(page, "#card-a", "#card-first", "#card-last"),
         "old": edge_gaps(page, "#sug lf-old", "#old-p", "#old-p"),
         "new": edge_gaps(page, "#sug lf-new", "#new-p", "#new-p"),
     }
@@ -1152,12 +1162,11 @@ def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
     assert second == pytest.approx(6, abs=0.5)
 
 
-def test_an_option_card_ends_at_its_last_paragraph_or_spaces_its_reference(
-    browser, serve
-):
-    """An option card's last paragraph stands at its padding, as in any frame. Where the
-    option names the block it is about, that block's reference is a line under the
-    paragraph, set apart from it by the paragraph's own margin."""
+def test_an_option_card_trims_its_paragraphs_and_spaces_its_reference(browser, serve):
+    """An option card's first and last paragraphs stand at its padding, as in any frame,
+    though its mark stands before them. Where the option names the block it is about,
+    that block's reference is a line under the last paragraph, set apart from it by the
+    paragraph's own margin."""
     page = open_page(
         browser,
         serve(
@@ -1166,7 +1175,7 @@ def test_an_option_card_ends_at_its_last_paragraph_or_spaces_its_reference(
                 """<p id="queue-note">The queue backs up at noon.</p>
 <lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
 <lf-options id="cards">
-  <lf-option id="card" label="Cache"><strong id="title">Cache</strong><p id="last">One day.</p></lf-option>
+  <lf-option id="card" label="Cache"><p id="first">Keep the cache warm.</p><p id="last">One day.</p></lf-option>
   <lf-option id="about" label="Queue" for="queue-note"><strong>Queue</strong><p id="words">Drain the queue.</p></lf-option>
 </lf-options>
 </lf-group>""",
@@ -1175,8 +1184,10 @@ def test_an_option_card_ends_at_its_last_paragraph_or_spaces_its_reference(
     )
     reference = page.locator("#about > [part~='ref']")
     expect(reference).to_be_visible()
-    below = edge_gaps(page, "#card", "#title", "#last")["bottom"]
-    assert abs(below) < 1, f"the card leaves {below}px under its last paragraph"
+    gaps = edge_gaps(page, "#card", "#first", "#last")
+    assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
+        f"the card leaves {gaps} beside its first and last paragraphs"
+    )
     apart = page.locator("#words").evaluate(
         """words => {
             const line = document.querySelector("#about > [part~='ref']");

@@ -348,6 +348,12 @@ lf-option > [part~="mark"] {
   font-size: 0;
   gap: 0;
 }
+/* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
+ * the author's words, so the block after it is trimmed here. The last block keeps its
+ * margin above a reference, whose line stands under it. */
+lf-option > [part~="mark"] + * {
+  margin-block-start: 0;
+}
 /* An 11px box (`--lf-option-mark`) with a 1.5px border. */
 lf-option > [part~="mark"]::before {
   content: "";

@@ -31,7 +31,6 @@ lf-work-plan {
   display: flex;
   inline-size: 4rem;
   block-size: 4px;
-
   overflow: hidden;
 }
 .lf-plan-meter > span {
@@ -62,8 +61,17 @@ lf-work-plan .lf-plan-line {
 lf-work-plan button.lf-plan-line {
   padding-inline-start: 2px;
 }
+.lf-plan-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lf-plan-steps .lf-plan-steps {
+  margin-inline-start: var(--lf-sp-3);
+  padding-inline-start: var(--lf-sp-3);
+  border-inline-start: 1px solid var(--lf-rule);
+}
 .lf-plan-steps .lf-plan-heading {
-  padding-inline-start: var(--lf-sp-4);
   font: var(--lf-font-heading);
 }
 .lf-plan-mark {

@@ -10,24 +10,21 @@ export const outline = Atom.make((get) => {
   const { plan } = readObligations(get).work;
   const goals = new Map                ();
   const sections                                   = [];
-  function add(section                           , step      ) {
-    section.steps.push(step);
-    if (step.item && !goals.has(step.item.id))
-      goals.set(step.item.id, section.goal?.title ?? "");
-    for (const child of step.steps) add(section, child);
+  function recordGoal(step      , title        ) {
+    if (step.item && !goals.has(step.item.id)) goals.set(step.item.id, title);
+    for (const child of step.steps) recordGoal(child, title);
   }
   for (const step of plan?.steps ?? []) {
+    recordGoal(step, step.item ? "" : (step.title ?? ""));
     if (!step.item) {
-      const section = { goal: step, steps: [] };
-      sections.push(section);
-      for (const child of step.steps) add(section, child);
+      sections.push({ goal: step, steps: [...step.steps] });
     } else {
       let section = sections.at(-1);
       if (!section || section.goal) {
         section = { steps: [] };
         sections.push(section);
       }
-      add(section, step);
+      section.steps.push(step);
     }
   }
   return { goals, sections };

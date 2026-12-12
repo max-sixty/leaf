@@ -39,7 +39,7 @@ const WorkPlanReading = UiAtom.share(
         row.question ? [[row.question.id, row]         ] : [],
       ),
     );
-    const describe = (item            ) => {
+    const describe = (item            , step       ) => {
       const { id, source, state, outcome } = item;
       const task = tasks.get(id);
       const next = updates.get(id);
@@ -79,29 +79,42 @@ const WorkPlanReading = UiAtom.share(
         owner: task ? agent : "Me",
         status,
         detail: detail === name ? null : detail,
+        progress: step?.total ? `Substeps ${step.done}/${step.total}` : null,
         voice: task?.status?.voice,
         next: next?.status,
       };
     };
 
 
+
+
+    const linesFor = (
+      steps                 ,
+      occurrences = new Map                (),
+    )         => {
+      const lines         = [];
+      for (const step of steps) {
+        const children = linesFor(step.steps, occurrences);
+        if (!step.item) {
+          lines.push({ heading: step, children });
+          continue;
+        }
+        const item = byId.get(step.item.id);
+        if (!item) {
+          // Removing a question doesn't remove the work under it.
+          lines.push(...children);
+          continue;
+        }
+        const n = occurrences.get(item.id) ?? 0;
+        occurrences.set(item.id, n + 1);
+        lines.push({ row: describe(item, step), key: `${item.id}:${n}`, children });
+      }
+      return lines;
+    };
     const { sections, goals } = get(outline);
     const groups                                                         = [];
     for (const { goal, steps } of sections) {
-      const lines         = [];
-      const occurrences = new Map                ();
-      for (const step of steps) {
-        if (!step.item) {
-          lines.push({ heading: step });
-          continue;
-        }
-        // A removed question has no remaining title or record.
-        const item = byId.get(step.item.id);
-        if (!item) continue;
-        const n = occurrences.get(item.id) ?? 0;
-        occurrences.set(item.id, n + 1);
-        lines.push({ row: describe(item), key: `${item.id}:${n}` });
-      }
+      const lines = linesFor(steps);
       if (lines.length)
         groups.push(goal ? { title: goal.title, goal, lines } : { title: null, lines });
     }
@@ -176,60 +189,70 @@ const WorkPlan = Html.component({
       );
     const show = (line                                          ) => {
       if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
-      const { id, title, act, owner, status, detail, state, voice, next } = line.row;
+      const { id, title, act, owner, status, detail, state, voice, next, progress } =
+        line.row;
       const icon = marks[state];
-      const preview = detail ? h.span.class("lf-plan-detail").children(detail) : null;
+      const preview =
+        detail || progress
+          ? h.span
+              .class("lf-plan-detail")
+              .children(progress, progress && detail ? " · " : null, detail)
+          : null;
       const element = act
         ? h.button
             .attrs(pressAttributes("row", "lf-plan-line"))
             .attr("disabled", h.props.exhibit ? "" : undefined)
             .on("click", Message.Open({ id }))
         : h.div.class("lf-plan-line");
-      return element
-        .key(line.key)
-        .attr("data-lf-state", state)
-        .children(
-          h.span
-            .class("lf-plan-mark")
-            .attr("aria-hidden", "true")
-            .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
-          h.span.class("lf-plan-body").children(
-            h.span.class("lf-plan-title").children(title),
-            next
-              ? h.span.class("lf-plan-transfer").children(
-                  preview,
-                  h.span
-                    .class("lf-plan-delivery")
-                    .attr("data-lf-voice", next.voice)
-                    .children(
-                      h.span
-                        .attr("role", "img")
-                        .attr("aria-label", `Handed to ${agent}`)
-                        .children("→ "),
-                      next.voice === "agent" ? `${agent} · ` : null,
-                      next.text,
-                    ),
-                )
-              : preview,
+      return element.attr("data-lf-state", state).children(
+        h.span
+          .class("lf-plan-mark")
+          .attr("aria-hidden", "true")
+          .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
+        h.span.class("lf-plan-body").children(
+          h.span.class("lf-plan-title").children(title),
+          next
+            ? h.span.class("lf-plan-transfer").children(
+                preview,
+                h.span
+                  .class("lf-plan-delivery")
+                  .attr("data-lf-voice", next.voice)
+                  .children(
+                    h.span
+                      .attr("role", "img")
+                      .attr("aria-label", `Handed to ${agent}`)
+                      .children("→ "),
+                    next.voice === "agent" ? `${agent} · ` : null,
+                    next.text,
+                  ),
+              )
+            : preview,
+        ),
+        h.span.class("lf-plan-owner").children(owner),
+        h.span
+          .class("lf-plan-status")
+          .attr("data-lf-voice", voice)
+          .children(
+            status,
+            act ? h.span.attr("aria-hidden", "true").children(" →") : null,
           ),
-          h.span.class("lf-plan-owner").children(owner),
-          h.span
-            .class("lf-plan-status")
-            .attr("data-lf-voice", voice)
-            .children(
-              status,
-              act ? h.span.attr("aria-hidden", "true").children(" →") : null,
-            ),
-        );
+      );
     };
+    const steps = h.ol.class("lf-plan-steps");
+    const list = (lines                                  )               =>
+      steps.children(
+        lines.map((line) =>
+          ("key" in line ? h.li.key(line.key) : h.li).children(
+            show(line),
+            line.children?.length ? list(line.children) : null,
+          ),
+        ),
+      );
     return body.children(
       groups.map(({ title, goal, lines }) =>
         h.div
           .class("lf-plan-section")
-          .children(
-            title ? heading(title, goal) : null,
-            h.div.class("lf-plan-steps").children(lines.map(show)),
-          ),
+          .children(title ? heading(title, goal) : null, list(lines)),
       ),
     );
   },

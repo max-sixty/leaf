@@ -1745,6 +1745,9 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
         "Who gets the new index"
     )
     expect(plan).to_contain_text("2 of 3 done")
+    note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
+    coverage = note.get_by_role("button", name=re.compile("contact after hours"))
+    expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
     launch = plan.get_by_role("button", name=re.compile("Start the pilot"))
     expect(launch).to_have_count(0)

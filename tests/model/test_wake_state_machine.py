@@ -850,3 +850,103 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
     )
     assert (status_a, status_b) == (200, 200), (body_a, body_b)
     assert nudges == ["a"]
+
+
+def _fold_case():
+    """A page's log folded with a live claimant in turn 1, as `work_state` reads it,
+    with helpers to write its events by the minute."""
+    from leaf.records.work_state import work_state
+
+    def at(minute: int) -> str:
+        return (
+            datetime(2026, 12, 12, tzinfo=UTC) + timedelta(minutes=minute)
+        ).isoformat()
+
+    present = {
+        "session_alive": True,
+        "claim_session": "s",
+        "turn": "1",
+        "turn_opened": at(0),
+        "turn_closed": None,
+        "session_began": at(0),
+        "live_turn": None,
+        "status": {},
+        "cursor": 99,
+        "listening": True,
+        "turn_takes_input": True,
+        "input_wakes": False,
+    }
+
+    def event(kind: str, seq: int, **fields) -> dict:
+        return {
+            "kind": kind,
+            "seq": seq,
+            "id": f"e{seq}",
+            "ts": at(seq),
+            "author": "agent",
+            "revision": 1,
+            **fields,
+        }
+
+    def pickup(seq: int, item: str, *, ref: bool = True) -> dict:
+        refs = {"refs": {item: {"claim": "s", "ref": f"d:{item}"}}} if ref else {}
+        return event(
+            "pickup",
+            seq,
+            author="page",
+            events=[item],
+            session="s",
+            turn="1",
+            phase="opened",
+            **refs,
+        )
+
+    def start(seq: int, item: str, text: str) -> dict:
+        return event("start", seq, session="s", turn="1", item=item, text=text)
+
+    def fold(events: list[dict], now: int = 30, **overrides):
+        return work_state(events, None, None, {**present, **overrides}, at(now))
+
+    return event, pickup, start, fold, at
+
+
+def test_a_reminder_leaves_the_start_it_names_standing():
+    """Recording a reminder of an update in hand, as the running check does, is no
+    delivery of it: the start written before it still holds the update
+    (`workflows.handed_over`, `activity.in_hand`), and the check isn't due again."""
+    event, pickup, start, fold, at = _fold_case()
+    asked = event("comment", 1, author="user", text="why?")
+    events = [asked, pickup(2, "e1"), start(3, "e1", "checking")]
+    state = fold(events, turn_closed=at(4)).activity_state()
+    [item] = activity_model.marked_running(state)
+    assert item["id"] == "e1"
+    reminded = [*events, pickup(5, "e1", ref=False)]
+    work = fold(reminded, turn_closed=at(4))
+    [workflow] = work.workflows
+    assert (workflow["state"], workflow["reason"]) == ("running", None)
+    state = work.activity_state()
+    assert [item["id"] for item in activity_model.marked_running(state)] == ["e1"]
+    assert delivery_model.reminded(reminded, item["ids"], "s")
+
+
+def test_a_correction_is_asked_about_even_after_the_agent_restates_its_start():
+    """A correction that reaches the agent while it works is a new input in the thread,
+    so it ends the running the start on the first message began: until the agent
+    restates, it waits to be answered, and once it does, the running check asks about
+    it once at the turn's close."""
+    event, pickup, start, fold, at = _fold_case()
+    events = [
+        event("comment", 1, author="user", text="why?"),
+        pickup(2, "e1"),
+        start(3, "e1", "checking"),
+        event("reply", 6, author="user", parent="e1", text="Actually cancel it."),
+        pickup(7, "e6"),
+    ]
+    state = fold(events).activity_state()
+    assert [item["input"] for item in activity_model.turn_obligations(state)] == ["e6"]
+    restated = [*events, start(8, "e1", "still checking")]
+    state = fold(restated, turn_closed=at(9)).activity_state()
+    assert activity_model.turn_obligations(state) == []
+    [item] = activity_model.marked_running(state)
+    assert "e6" in item["ids"]
+    assert not delivery_model.reminded(restated, item["ids"], "s")

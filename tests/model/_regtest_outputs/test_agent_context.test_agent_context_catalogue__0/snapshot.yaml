@@ -60,7 +60,7 @@ budget_summary:
     owed_update: 88
     due_todo: 324
     running_list: 126
-    turn_end_check: 516
+    running_check: 516
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -373,7 +373,7 @@ remedies:
   running_list: >-
     <page>: 1 item you marked running reads On it until you answer or settle it:
     u1 (“A worker is checking the diff”, for 40 min).
-  turn_end_check: >-
+  running_check: >-
     <page>: your turn left 1 item marked running: u1 (“A worker is checking the
     diff”, for 40 min). If work of yours carries one past this turn, such as a background
     agent, a command or a wait on CI, say what with `leaf task status <page> <id>

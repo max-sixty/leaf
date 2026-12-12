@@ -1969,6 +1969,12 @@ def test_a_start_written_before_the_page_was_held_is_asked_about_once(
     capsys.readouterr()
 
     assert left_owed_ids(page_dir) == [todo]
+    # A prompt that lists the to-do spends no check.
+    hooks_model.cmd_hook("claude-code", prompt)
+    assert _running_listed(todo) in capsys.readouterr().out
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    assert left_owed_ids(page_dir) == [todo]
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None and f"marked running: {todo}" in woke
     hooks_model.cmd_hook("claude-code", prompt)

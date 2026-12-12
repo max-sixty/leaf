@@ -65,6 +65,7 @@ atom-read	browser/runtime/annotations/reactions.ts	createReactionController	17
 atom-read	browser/runtime/annotations/reactions.ts	reactionChip	2
 atom-read	browser/runtime/application.ts	createApplication	11
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
+atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
 atom-read	browser/runtime/base/snapshot.ts	createApplicationPublisher	3
 atom-read	browser/runtime/base/state-atom.ts	createStateAtom	2
 atom-read	browser/runtime/base/state-atom.ts	readAtom	1
@@ -128,7 +129,6 @@ atom-read	browser/runtime/features/margin-bars.ts	createMarginBars	1
 atom-read	browser/runtime/features/version-comparison.ts	changedSince	1
 atom-read	browser/runtime/features/version-continuity.ts	createVersionContinuity	6
 atom-read	browser/runtime/features/version.ts	createVersionController	8
-atom-read	browser/runtime/features/version.ts	currentVersionSource	1
 atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
@@ -291,7 +291,7 @@ atom-read	packages/playground/widgets/lf-playground.ts	previewLocation	1
 atom-write	browser/leaf.ts	boot	1
 atom-write	browser/runtime/annotations/composing/input.ts	wireInput	2
 atom-write	browser/runtime/annotations/preview.ts	drawFace	1
-atom-write	browser/runtime/base/reading-continuity.ts	sync	1
+atom-write	browser/runtime/base/reading-continuity.ts	setReturn	1
 atom-write	browser/runtime/base/snapshot.ts	createApplicationPublisher	1
 atom-write	browser/runtime/base/state-atom.ts	createStateAtom	1
 atom-write	browser/runtime/base/state-atom.ts	invalidate	1
@@ -301,6 +301,7 @@ atom-write	browser/runtime/dom/keyboard/scopes.ts	reflect	1
 atom-write	browser/runtime/features/contributions.ts	<module>	1
 atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
+atom-write	browser/runtime/features/version.ts	comparing	1
 atom-write	browser/runtime/features/version.ts	createVersionController	1
 atom-write	browser/runtime/host/widget-seat.ts	replayWidgets	1
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
@@ -550,8 +551,8 @@ draw-wait	browser/runtime/dom/widget-elements.ts	reveal	1
 draw-wait	browser/runtime/features/anchor-travel.ts	scrollToElement	1
 draw-wait	browser/runtime/features/anchor-travel.ts	scrollToRange	1
 draw-wait	browser/runtime/features/inline-contributions.ts	createInlineContributions	1
+draw-wait	browser/runtime/features/version.ts	comparisonLoad	1
 draw-wait	browser/runtime/features/version.ts	createVersionController	1
-draw-wait	browser/runtime/features/version.ts	showComparison	1
 draw-wait	browser/runtime/host/data.ts	notifyDataSubscribers	1
 draw-wait	browser/runtime/host/pending-tasks.ts	hearTasks	1
 draw-wait	browser/runtime/host/presentation-claims.ts	presentationClaims	1
@@ -617,16 +618,16 @@ element-channel	packages/playwright/widgets/timeline.ts	Timeline	2
 element-channel	packages/playwright/widgets/timeline.ts	labelWords	2
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	Timeline	3
-hand-runtime	browser/leaf.ts	boot	3
+hand-runtime	browser/leaf.ts	boot	5
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
 hand-runtime	browser/runtime/base/document-context.ts	buildDocumentBaseLayer	1
 hand-runtime	browser/runtime/base/document-context.ts	createEntry	1
 hand-runtime	browser/runtime/base/document-context.ts	documentEntryFor	2
 hand-runtime	browser/runtime/base/document-context.ts	provideDocumentLayer	3
-hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
+hand-runtime	browser/runtime/base/effect-runtime.ts	documentRuntimeFor	1
+hand-runtime	browser/runtime/base/presentation.ts	createDocumentPass	1
 hand-runtime	browser/runtime/document-root.ts	acquireEnvironment	1
 hand-runtime	browser/runtime/document-root.ts	mountDocument	3
-hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
 hand-runtime	browser/runtime/widget-api.ts	mountSample	1
@@ -778,7 +779,6 @@ module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
-module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
@@ -792,8 +792,6 @@ module-state	browser/runtime/base/page-controls.ts	sequence	1
 module-state	browser/runtime/base/pointer.ts	source	1
 module-state	browser/runtime/base/pointer.ts	x	1
 module-state	browser/runtime/base/pointer.ts	y	1
-module-state	browser/runtime/base/reading-continuity.ts	generation	1
-module-state	browser/runtime/base/reading-continuity.ts	interrupted	1
 module-state	browser/runtime/base/rendering.ts	begun	1
 module-state	browser/runtime/base/rendering.ts	checking	1
 module-state	browser/runtime/base/rendering.ts	heard	1
@@ -813,9 +811,6 @@ module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
 module-state	browser/runtime/bootstrap.ts	<module>	4
-module-state	browser/runtime/bootstrap.ts	arrived	1
-module-state	browser/runtime/bootstrap.ts	root	1
-module-state	browser/runtime/bootstrap.ts	script	1
 module-state	browser/runtime/dom/arrivals.ts	askedPaints	1
 module-state	browser/runtime/dom/arrivals.ts	endListeners	1
 module-state	browser/runtime/dom/arrivals.ts	heardAt	1
@@ -1035,7 +1030,6 @@ module-state	browser/runtime/features/version-picker.ts	holdFailedSave	1
 module-state	browser/runtime/features/version-picker.ts	lastSeen	1
 module-state	browser/runtime/features/version-picker.ts	readComparisonSelection	1
 module-state	browser/runtime/features/version-picker.ts	versionsStand	1
-module-state	browser/runtime/features/version.ts	comparisonHandle	1
 module-state	browser/runtime/features/version.ts	comparisonState	1
 module-state	browser/runtime/features/version.ts	diffMarked	1
 module-state	browser/runtime/features/version.ts	diffPaired	1
@@ -1099,11 +1093,6 @@ module-state	browser/runtime/panel/queue-view.ts	pendingSeats	1
 module-state	browser/runtime/panel/user-view.ts	loading	1
 module-state	browser/runtime/panel/user-view.ts	reading	1
 module-state	browser/runtime/panel/user-view.ts	sequence	1
-module-state	browser/runtime/prepaint.ts	root	1
-module-state	browser/runtime/prepaint.ts	runtimeAttributes	1
-module-state	browser/runtime/prepaint.ts	runtimeStyles	1
-module-state	browser/runtime/prepaint.ts	tabStore	1
-module-state	browser/runtime/prepaint.ts	worn	1
 module-state	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
 module-state	browser/runtime/readings/authored-tree.ts	keys	1
 module-state	browser/runtime/readings/bounds.ts	byBox	1
@@ -1411,7 +1400,6 @@ named	browser/runtime/application.ts	createApplication.pageReadings	1
 named	browser/runtime/application.ts	createApplication.queuedInvalidation	1
 named	browser/runtime/application.ts	createApplication.regionIdReadings	1
 named	browser/runtime/application.ts	createApplication.regionReadings	1
-named	browser/runtime/base/effect-runtime.ts	createDocumentRuntime.setDefectReporter	1
 named	browser/runtime/base/page-controls.ts	revision	1
 named	browser/runtime/base/rendering.ts	afterScript	1
 named	browser/runtime/base/state-atom.ts	invalidation	1
@@ -1548,9 +1536,9 @@ service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotation
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
 service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
+service-bridge	browser/runtime/features/version.ts	comparisonLoad	2
 service-bridge	browser/runtime/features/version.ts	createVersionController	3
 service-bridge	browser/runtime/features/version.ts	endComparison	1
-service-bridge	browser/runtime/features/version.ts	showComparison	2
 service-bridge	browser/runtime/host/file-api.ts	request	1
 service-bridge	browser/runtime/host/http-api.ts	fetchConnection	1
 service-bridge	browser/runtime/host/leaf-services.ts	leafServices	1

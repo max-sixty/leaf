@@ -10,7 +10,6 @@
  * failures.
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime,                      } from "./effect-runtime.js";
 
 
 
@@ -245,9 +244,7 @@ export function createPresentationCoordinator({
 export function createDocumentPass({
   stages = [],
   bindJob = (callback) => callback,
-  runtime = documentRuntime,
 }
-
 
 
   = {}) {
@@ -371,8 +368,9 @@ export function createDocumentPass({
         let cancel                      = null;
         const settled = Promise.withResolvers         ();
         void settled.promise.catch(() => undefined);
-        cancel = runtime.fork(painted                                   , {
-          label: name ? `presentation:${name}` : "presentation",
+        // A stage that paints with an Effect runs it as a fiber of its own, which the
+        // stage's next claim interrupts.
+        cancel = Effect.runCallback(painted                                   , {
           onExit: (exit) => {
             done = true;
             if (cancel && activeCancel === cancel) activeCancel = null;

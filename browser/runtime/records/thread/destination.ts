@@ -123,7 +123,7 @@ import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyThreadKey } from "./replies.js";
 import { draftThread, threadNamed, threadStateAtom } from "./state.js";
-import { heldThread, openingPart, threadIn } from "./focus.js";
+import { currentLocationThreadId, heldThread, openingPart, threadIn } from "./focus.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { reveal } from "../../dom/widget-elements.js";
@@ -140,6 +140,9 @@ import { getService } from "../../base/document-context.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
+import { tabStore } from "../../state/tab-store.js";
+import { leavePageModes } from "../../dom/page-modes.js";
+import { savedReadingSettled, type Command } from "../../dom/keyboard/bindings.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { Side } from "@floating-ui/dom";
@@ -147,6 +150,9 @@ import type { createPrimaryReader } from "./primary-reader.js";
 import type { ThreadPlacements } from "./placement.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
+// The tab's keys for the last two threads the user was in (`lastIn`, `before`).
+const LAST_THREAD = "lf-thread-last";
+const THREAD_BEFORE = "lf-thread-before";
 export type ThreadPart = "thread" | "reply" | "message" | null;
 /** Where the comment box stood as Send was pressed, which the card Send opens grows from
  * (annotations/annotation-overlay/composing/floating-response.js, `frame`): its box, its
@@ -279,10 +285,60 @@ export function createThreadDestinations({
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.
-  const lastIn = createStateAtom<string | null>(null);
+  //
+  // Back to last thread (`g b`) goes to that last thread from anywhere but inside it,
+  // and from inside it to the one the user was in before (`before`), so arriving swaps
+  // the two and a second press comes back, as an editor's alternate file does. A thread
+  // keeps its place under a new name, as when the log names a thread just sent: a name
+  // is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
+  // held thread's name (`names`).
+  // The tab keeps both, since a revision reloads the page.
+  const lastIn = createStateAtom(tabStore.get(LAST_THREAD));
+  const before = createStateAtom(tabStore.get(THREAD_BEFORE));
+  const keep = (last: string, earlier: string | null) => {
+    lastIn.set(last);
+    tabStore.set(LAST_THREAD, last);
+    before.set(earlier);
+    tabStore.set(THREAD_BEFORE, earlier);
+  };
   onCurrentLocation((node) => {
-    lastIn.set(drawnThreadId(threadIn(node)) ?? lastIn.peek());
+    const here = drawnThreadId(threadIn(node));
+    if (!here) return;
+    const last = lastIn.peek();
+    keep(here, names(last, here) ? before.peek() : last);
   });
+  // Whether `name` names the thread drawn as `here`, under either name.
+  const names = (name: string | null, here: string | null) =>
+    name !== null &&
+    here !== null &&
+    (name === here ||
+      drawnThreadId(threadFocusTarget(name, { part: "thread" })) === here);
+  const returnName = (
+    here: string | null,
+    last: string | null,
+    earlier: string | null,
+  ) => (names(last, here) ? earlier : last);
+  const returnCommand = {
+    id: "thread.return",
+    ready: savedReadingSettled,
+    keys: ["b"],
+    title: "Back to last thread",
+    // A finger reaches a thread through its passage or a row of Threads. A menu row
+    // would serve no toggle: opening the leaf's menu takes the user out of the thread,
+    // so the row could only reopen it.
+    touch: false,
+    travels: true,
+    when: (get) => {
+      const here = drawnThreadId(heldThread(get));
+      const name = returnName(here, get(lastIn.atom), get(before.atom));
+      return name !== null && threadNamed(name, get(threadStateAtom)) !== null;
+    },
+    run: () => {
+      const name = returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
+      leavePageModes();
+      return openPageThread(name!, { part: "thread" });
+    },
+  } satisfies Command;
   const threadHere = (get: AtomRead) => threadAt(get, focused(get));
   const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
@@ -909,6 +965,7 @@ export function createThreadDestinations({
     cancelOpen,
     openPageThread,
     openThreadSubject,
+    returnCommand,
     returnToPage,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer

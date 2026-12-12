@@ -262,7 +262,13 @@ lf-card > strong:nth-child(1 of :not([data-lf-gen])) + p {
 }
 /* A card keeps its history and reasoning in a closed <details> at its foot, so the face
    is what a scan of the column reads. The summary is the card's apparatus, a quiet line
-   under the face, rather than a second heading in the title's weight on every card. */
+   under the face, rather than a second heading in the title's weight on every card. It
+   stands a step under the face, closer than a page's disclosure stands to the prose
+   around it. */
+lf-card > details {
+  margin-block: var(--lf-sp-2) 0;
+  padding-block: 0;
+}
 lf-card > details > summary {
   font: var(--lf-font-compact);
   color: var(--lf-muted);

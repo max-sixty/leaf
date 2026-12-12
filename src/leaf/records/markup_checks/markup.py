@@ -5,7 +5,7 @@ from collections import Counter
 
 from leaf.base.findings import Finding, element_at
 from leaf.base.schema import ASSETS
-from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
+from leaf.source.passages import markdown_dialect
 from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
     SECTION_TAGS,
@@ -166,31 +166,15 @@ def id_errors(parser) -> list[Finding]:
 
 
 def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
-    """Blocks whose element-selection target is missing or too broad. Advice, never a
-    gate:
-    references/page-authoring.md's "Stable anchors" states the id rule, and this
-    is its feedback loop. A comment aimed at a block with no id falls through to the
-    enclosing section, which reads as the gesture being broken rather than the page
-    being bare, and nothing else says so.
+    """Advise when a reader cannot point at a section or a whole block.
 
-    Prose and headings are named only when no enclosing id can receive the aim.
-    A section or article is named outright; other whole-block targets below one
-    where their aim lands on an inline wrapper (whose box is only a line of text,
-    not the block) or lands wide. It lands wide on a sectioning element, and on any
-    element that takes the aim of two or more of them, so a comment there can't say
-    which it is about, as one id on a table of screenshots leaves each screenshot. A
-    whole block that holds another, or anything with an id, is left to what it
-    holds: a table that only arranges its screenshots is named by them, and a
-    figure whose picture has an id needs none. An element that takes one block's
-    aim is read as tight around it — a figure around a table, a card around a pre —
-    which no static read can measure, so a page-wide <div id> around one block also
-    passes for aim enough and the advice stays quiet. Undercounting is the right
-    error for advice: a miss costs one aim landing wide, noise costs the register
-    its authority.
-
-    Each reason is one finding listing its blocks in `values.elements` (tag and line,
-    and for a wide or inline aim the enclosing id), so a page with no ids reads one
-    line of advice with one fix, not a line per block."""
+    A reader can select words directly. An image, table or other block needs
+    a single target. An enclosing id serves unless it names an entire section
+    or several blocks share it. Only count the innermost targets, so a figure
+    holding an image needs one id and a table of images needs one per image.
+    Markup tells us which element the gesture names, not how tightly its box
+    fits the subject.
+    """
     blocks = [block for block in parser.authoring.bare_blocks if not block["holds"]]
     aims = Counter(
         block["under"] for block in blocks if block["tag"] in WHOLE_BLOCK_TAGS
@@ -202,11 +186,7 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
             code, extra = "unpointable-section", {}
         elif under is None:
             code, extra = "unpointable", {}
-        elif block["tag"] in WHOLE_BLOCK_TAGS and under[0] in JOINS_WORDS_TAGS:
-            code, extra = "unpointable-inline", {"enclosing": under[1]}
-        elif block["tag"] in WHOLE_BLOCK_TAGS and (
-            under[0] in SECTIONING_TAGS or aims[under] > 1
-        ):
+        elif under[0] in SECTIONING_TAGS or aims[under] > 1:
             code, extra = "unpointable-wide", {"enclosing": under[1]}
         else:
             continue
@@ -249,9 +229,7 @@ def document_declaration_errors(parser: SourceDocument) -> list[Finding]:
 
 
 def page_boundary_errors(parser: SourceDocument) -> list[Finding]:
-    """Delivery and export need explicit head and body wrappers, which refuse, and a
-    Layout arranges the one `main` directly under `body`, which a page may leave out
-    or double, so its count is advice."""
+    """Delivery and export need explicit head and body wrappers."""
     errors = []
     direct_heads = [
         line for line, is_direct in parser.authoring.head_elements if is_direct
@@ -274,17 +252,6 @@ def page_boundary_errors(parser: SourceDocument) -> list[Finding]:
     if len(parser.authoring.body_lines) != 1:
         errors.append(
             Finding("body-count", values={"tags": len(parser.authoring.body_lines)})
-        )
-    direct = [line for line, is_direct in parser.authoring.main_elements if is_direct]
-    if len(parser.authoring.main_elements) != 1 or len(direct) != 1:
-        errors.append(
-            Finding(
-                "main-count",
-                values={
-                    "mains": len(parser.authoring.main_elements),
-                    "direct": len(direct),
-                },
-            )
         )
     return errors
 

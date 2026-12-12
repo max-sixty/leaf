@@ -3,3 +3,5 @@ prompt: |-
   {prompt}
 
   Author the page under {page}. Make the completed page available at {page}/index.html. Your working directory is {cwd}; cited capture files are relative to it.
+
+  Use headless Chrome for any browser inspection. Installed executable: {browser}

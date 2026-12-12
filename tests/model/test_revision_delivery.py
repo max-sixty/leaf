@@ -704,7 +704,7 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
         "<template><script>inside()</script></template></main>"
         "</body></html>"
     )
-    served = wrap_source_template(source)
+    served = wrap_source_template(SourceDocument(source))
     doc = SourceDocument(served).tree
     head = doc.find("head")
     body = doc.find("body")
@@ -949,7 +949,7 @@ def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
         '<lf-code id="c"><script type="text/plain">\nx < 1\n</script></lf-code>'
         "</main></body></html>"
     )
-    wrapped = wrap_source_template(raw)
+    wrapped = wrap_source_template(SourceDocument(raw))
     assert '<script type="text/plain">\nx < 1\n</script>' in wrapped
 
     page_dir = tmp_path / "page"

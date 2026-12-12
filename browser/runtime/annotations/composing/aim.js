@@ -85,27 +85,9 @@ export function createAim({
   // a modifier held while the pointer clicks — so it binds nothing and the browser's
   // click answers it, and no finger has a row for it. The label is spelled from the
   // modifier through the keyboard's own table rather than written out twice in two
-  // platforms' glyphs.
+  // platforms' glyphs. Its row stands once the aim mounts, when the gesture starts to
+  // work, and the modes it reads stand.
   const AIM_MODIFIER = "Alt";
-  declareKeys(
-    Atom.make((get) => [
-      {
-        scope: "page"         ,
-        stands: "page"         ,
-        title: null,
-        rows: [
-          {
-            command: "aim.comment",
-            title: "Comment under the pointer",
-            keys: [],
-            label: `${spell(AIM_MODIFIER)} click`,
-            does: aimIsAvailable(get) ? ("browser"         ) : ("unavailable"         ),
-          },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    () => {},
-  );
   // What the pointer is over, asked of the page rather than of an event, so pressing the key
   // without moving the mouse answers too — the user holds ⌥ to find out what they would
   // get, and the answer cannot wait for them to jiggle the mouse first. An open composer
@@ -345,6 +327,27 @@ export function createAim({
     document.addEventListener("pointermove", pointerMove);
     document.addEventListener("pointerout", pointerOut);
     for (const type of PRESS_EVENTS) document.addEventListener(type, claimPress, true);
+    declareKeys(
+      Atom.make((get) => [
+        {
+          scope: "page"         ,
+          stands: "page"         ,
+          title: null,
+          rows: [
+            {
+              command: "aim.comment",
+              title: "Comment under the pointer",
+              keys: [],
+              label: `${spell(AIM_MODIFIER)} click`,
+              does: aimIsAvailable(get)
+                ? ("browser"         )
+                : ("unavailable"         ),
+            },
+          ],
+        },
+      ]).pipe(Atom.withEquality(Equal.equals)),
+      () => {},
+    );
   }
   return { armChanged, mount, refreshAim, refreshCrosshair };
 }

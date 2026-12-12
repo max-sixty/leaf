@@ -4,7 +4,12 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
-import { eventInvalidation,               } from "../base/state-atom.js";
+import {
+  eventInvalidation,
+  invalidate,
+  invalidation,
+
+} from "../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   composedParentNode,
@@ -181,13 +186,15 @@ function letterAt(node      , offset        ) {
 // The page's selection is the browser's, so a reading asks the browser each time, and a
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
 // The browser fires it a task after the change, so a reactive reading follows a change a
-// task late. A focus move into a box takes the selection there as focus lands, and the
-// keys read where the user is at once, so the atom moves at each focus move too: a key
-// pressed before `selectionchange` arrives would run what the old selection offered.
+// task late, and the keys, which read where the user is at once, would run what the old
+// selection offered for a key pressed before it arrives. So the atom moves too as the
+// changes Leaf knows of happen: Leaf's own write (`selectEnds`), as Restore selection
+// makes, and each focus move, which takes the selection into the box focus lands in.
 const selectionChanges = eventInvalidation(document, "selectionchange");
 const focusMoves = eventInvalidation(document, "focusin");
+const written = invalidation();
 export const selectionAtom = Atom.make(
-  (get) => get(selectionChanges) + get(focusMoves),
+  (get) => get(selectionChanges) + get(focusMoves) + get(written),
 );
 // Whether the page holds a selection that selects nothing, a caret.
 export const selectionCollapsed = (get          ) => {
@@ -216,6 +223,7 @@ export function selectEnds(anchor              , focus              ) {
   unselected = false;
   writtenBackward = selection.direction === "backward";
   writtenSelection = selectionEnds(selection);
+  invalidate(written);
 }
 // The selection's ends as the platform holds them and as the composed range reads them,
 // so two selections compare equal only where they hold the same words.

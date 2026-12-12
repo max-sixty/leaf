@@ -304,11 +304,11 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     leaf.wait_for_function("() => !document.hasFocus()")
     expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
 
-    # Option binding badges hide on blur and return on focus.
+    # An option's digit hides on blur and returns on focus.
     frame.locator("h1").click()
     page.keyboard.press("m")
     option_badges = frame.locator(
-        "#live-question lf-option .lf-key-badge[data-lf-binding-badge]"
+        "#live-question lf-option .lf-key-badge[data-lf-key-for]:visible"
     )
     expect(option_badges.first).to_be_visible()
     chat.click()

@@ -43,9 +43,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadAttention,
-  datedWords,
   threadWord,
-  workflowSince,
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
@@ -629,12 +627,11 @@ export function messageReading(
   }: {
     agent: string;
     workflows: readonly Workflow[];
-    leaves?: { word: Said; todo: string | null; since: string | null } | null;
+    leaves?: { word: Said; todo: string | null } | null;
     userTurn?: boolean;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
-  const said = workflowWord(workflow, agent);
   const kind = isReaction(message)
     ? "reaction"
     : deleted(message)
@@ -683,9 +680,7 @@ export function messageReading(
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: said,
-    // The word as its seat says it, with the age an On it carries (`datedWords`).
-    workflowWords: said ? datedWords(said, workflowSince(workflow)) : null,
+    workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
     // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
     opens: `Open On ${agent}`,

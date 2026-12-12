@@ -247,6 +247,38 @@ test("a fork's working line is the thread's live step while its update reads On 
   const { working } = threadReading(record, "margin", {}, "the agent");
   assert.equal(working?.words, "Looking at the build");
   assert.equal(working?.live, true);
+  assert.equal(working?.timestamp, line.ts);
+});
+
+// A started update's line is its start's, dated by it, so a restatement moves both.
+test("a started update's working line says the agent's last word with its time", () => {
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    text: "Fix the build",
+    ts: "2026-11-05T10:00:00Z",
+  };
+  const working = (detail, ts) => {
+    const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
+    const [record] = readThreadRecords(
+      [servedThread([root], { attention: started.obligation })],
+      THREAD_BOARD,
+      new Map(),
+      [started],
+      [owed(started, { state: "running" })],
+    );
+    const { working } = threadReading(record, "margin", {}, "the agent");
+    return [working?.words, working?.timestamp];
+  };
+  assert.deepEqual(working("Reading the log", "2026-11-05T10:00:13Z"), [
+    "Reading the log",
+    "2026-11-05T10:00:13Z",
+  ]);
+  assert.deepEqual(working("Patching the cache key", "2026-11-05T10:40:00Z"), [
+    "Patching the cache key",
+    "2026-11-05T10:40:00Z",
+  ]);
 });
 
 // A to-do whose start stopped keeps the line it last said (`activity.py`), which its
@@ -283,6 +315,16 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
     [running.words, running.live, running.condition],
     [served.start.text, true, null],
   );
+  // The line is dated by its start, the agent's last word on the to-do, so a
+  // restatement moves both the line and its time; the On it beside it says no age.
+  assert.equal(running.timestamp, served.start.ts);
+  const restated = {
+    ...served.start,
+    text: "Redrawing the axes",
+    ts: "2026-11-05T11:00:00Z",
+  };
+  const later = working({ state: "running", reason: null, start: restated });
+  assert.deepEqual([later.words, later.timestamp], [restated.text, restated.ts]);
   const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(
     [stopped.words, stopped.live, stopped.condition],

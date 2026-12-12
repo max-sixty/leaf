@@ -95,9 +95,12 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
 // working line a running workflow's served `ts` dates it by (`activity._stand_workflows`),
 // and a running to-do's start. That word stands until the agent says otherwise
 // (`activity.start_holds`), so every seat that says On it gives this age beside it, and
-// a forgotten item reads as old as it is: inline, after the word (`datedWords`), and in a
-// list row (On <agent>, Threads), at the row's end, as its other ages stand. Null where
-// the word isn't On it.
+// a forgotten item reads as old as it is: where the word stands alone, after it
+// (`datedWords`: a thread's margin line, the panel field's hint, a preview's reading
+// line), and in a list row (On <agent>, Threads) at the row's end, as its other ages
+// stand. An open thread dates the agent's line for the item instead, so the On it on a
+// message there carries none (`thread-card.js`, the working line). Null where the word
+// isn't On it.
 export const workflowSince = (workflow: Workflow | null | undefined) =>
   workflow &&
   !workflow.local &&

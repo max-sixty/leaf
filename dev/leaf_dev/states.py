@@ -1964,9 +1964,10 @@ def on_agent_running(page: Page) -> None:
         )
         return json.loads(made.stdout.strip().splitlines()[-1])["id"]
 
+    client = watched()
     fixing = todo("Fix the repeated option cards")
     todo("Check the rollout")
-    asked = PageClient(served.address).post(
+    asked = client.post(
         {
             "kind": "comment",
             "attempt": "stills-on-agent-running",
@@ -1989,7 +1990,7 @@ def on_agent_running(page: Page) -> None:
         "--text",
         "Cutting the install section",
     )
-    wait_until_ready(page, PageClient(served.address).state())
+    wait_until_ready(page, client.state())
     on_agent(page)
 
 
@@ -2020,25 +2021,21 @@ def on_it_aged(page: Page) -> None:
 
 
 def agent_on_a_comment(page: Page) -> None:
-    """A comment the user posts on a watched page, which the agent starts."""
+    """A comment the user posts on a watched page, which the agent starts and then
+    restates, so its line is the agent's newest word."""
     client = watched()
     asked = client.post(
         {"kind": "comment", "attempt": "stills-on-it-comment-1", "text": ASKED_README}
     )
-    as_agent(
-        "task",
-        "status",
-        asked["id"],
-        "running",
-        "--text",
-        "Cutting the install section",
-    )
+    for line in ("Reading the README", "Cutting the install section"):
+        as_agent("task", "status", asked["id"], "running", "--text", line)
     wait_until_ready(page, client.state(), through="state")
 
 
 def thread_on_it(page: Page) -> None:
-    """A comment the agent is on, opened from Threads 40 minutes after it said so: its
-    On it gives how long the agent's word has stood."""
+    """A comment the agent is on, opened from Threads 40 minutes after it last said so:
+    the agent's line under it says its newest word with its time, and the comment's On
+    it, beside that, says no age of its own."""
     agent_on_a_comment(page)
     choose_threads_in_panel(page)
     go_to_threads(page)
@@ -2048,12 +2045,15 @@ def thread_on_it(page: Page) -> None:
 
 
 def thread_todo_on_it(page: Page) -> None:
-    """The agent's answer in a thread, which opened a to-do it has running, 40 minutes
-    on: the to-do's On it under the answer gives its age."""
+    """The agent's answer in a thread, which opened a to-do it has running and has since
+    restated, 40 minutes on: the to-do's line under the answer says the agent's newest
+    word, with its time."""
     client = watched()
-    as_agent(
+    served = served_page.get()
+    replied = served.leaf(
         "thread",
         "reply",
+        str(served.directory),
         "7b3e0a41",
         "--text",
         "Rerunning the stall test before the release.",
@@ -2062,6 +2062,8 @@ def thread_todo_on_it(page: Page) -> None:
         "--running",
         "Forcing 500 stalls on the patched build",
     )
+    todo = json.loads(replied.stdout.strip().splitlines()[-1])["id"]
+    as_agent("task", "status", todo, "running", "--text", "Comparing the stall counts")
     wait_until_ready(page, client.state(), through="state")
     open_thread(page, "7b3e0a41")
     on_it_aged(page)

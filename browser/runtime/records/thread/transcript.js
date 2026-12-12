@@ -113,7 +113,7 @@ import {
 } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
-import { datedWords, NOT_ANSWERED } from "./workflow.js";
+import { NOT_ANSWERED } from "./workflow.js";
 import { newsNoticeView,                 } from "./held-news.js";
 import {
   DELETED,
@@ -718,7 +718,7 @@ const RewriteEditorMount = Mount.makeStream(
 
 function leavesView(h          , { leaves, opens }                ) {
   if (!leaves) return null;
-  const { word, todo, since } = leaves;
+  const { word, todo } = leaves;
   if (!todo)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
   return actionPress(
@@ -733,7 +733,7 @@ function leavesView(h          , { leaves, opens }                ) {
         .attr("data-lf-link", "")
         .attr("aria-label", `${word.text}, ${opens}`)
         .on("click", ThreadMessageMessage.ClickedTodo({ todo }))
-        .children(voicedNodes(h, datedWords(word, since))),
+        .children(voicedNodes(h, word)),
   );
 }
 
@@ -947,12 +947,12 @@ export const ThreadMessage = Html.component({
             .children(h.span.class("lf-quiet").children("New"))
         : null,
       spaced([
-        message.workflowWords
+        message.workflowWord
           ? h.span
               .key("receipt")
               .class("lf-msg-sending")
               .attr("title", message.workflowTitle || undefined)
-              .children(voicedNodes(h, message.workflowWords))
+              .children(voicedNodes(h, message.workflowWord))
           : null,
         leavesView(h, message),
         message.failure

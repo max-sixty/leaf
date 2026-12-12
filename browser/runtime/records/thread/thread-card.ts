@@ -142,7 +142,6 @@ import {
 import {
   threadAttention,
   inHand,
-  todoSince,
   todoWord,
   workflowWord,
   hasWorkflowLine,
@@ -406,8 +405,11 @@ function workingMessage(
   const progress =
     !work && (running || (!todo && !stopped && !stoppedTodo)) ? pending.at(-1) : null;
   // Date the words being shown, rather than another message or the workflow's
-  // liveness condition. A to-do line has no dated source in the thread reading.
-  const timestamp = work?.ts ?? progress?.timestamp ?? null;
+  // liveness condition: the agent's last word on the item, its start's moment where a
+  // to-do's start is the line. So the open thread dates On it here, once, and the words
+  // On it stands beside there carry no age of their own (`workflow.datedWords`).
+  const timestamp =
+    work?.ts ?? progress?.timestamp ?? (!running && todo ? todo.ts : null);
   const feedback: WorkingMessage["feedback"] = work?.input
     ? {
         input_id: work.input,
@@ -465,12 +467,9 @@ export function threadReading(
       .map((todo) => [todo.id, todo]),
   );
   const leaves = (message: ThreadRecord["msgs"][number]) => {
-    if (asking.has(message.id))
-      return { word: leafSays("Waiting on me"), todo: null, since: null };
+    if (asking.has(message.id)) return { word: leafSays("Waiting on me"), todo: null };
     const todo = message.todo ? openTodos.get(message.id) : undefined;
-    return todo
-      ? { word: todoWord(todo), todo: todo.id, since: todoSince(todo) }
-      : null;
+    return todo ? { word: todoWord(todo), todo: todo.id } : null;
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

@@ -89,7 +89,7 @@ import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import {
   obligationPlace,
-  obligationsByRegion,
+  obligationSource,
   readObligations,
 } from "./obligations/place.js";
 import { ON_CARD } from "./obligations/view-elements.js";
@@ -107,10 +107,11 @@ import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
+import {
+  live,
 
 
-
-
+} from "../state/obligations/source.js";
 
 
 
@@ -221,9 +222,10 @@ export function questionAsked(get          , node                         ) {
   const latest = thread?.msgs.findLast((message) => message.author === "agent");
   const asked =
     (latest && thread?.obligations.filter((item) => item.message === latest.id)) || [];
+  // The live ones this drawing of the thread draws, each at its own source in it.
   const drawn = byRenderedOrder(
-    obligationsByRegion([whole], asked).get(whole) ?? [],
-    (item) => obligationPlace(item, inventory, whole).source,
+    asked.filter((item) => live(item) && obligationSource(item, whole) !== null),
+    (item) => obligationSource(item, whole),
   );
   return drawn.find((item) => item.state !== "done") ?? null;
 }

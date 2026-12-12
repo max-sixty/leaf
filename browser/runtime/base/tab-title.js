@@ -14,11 +14,14 @@
    zero. At zero the authored title is the tab's, so a page that waits on nobody is
    untouched.
 
-   `authoredTitle()` is what other readers of "this page's title" use, packages through
-   `nameOf(document)` (panel/names.js); `document.title` now says the tab's. A revision
-   replaces the authored title node (features/version.js, `activateHead`), which the head observer
-   follows: its work is one head's, not the page's size. */
+   `authoredTitle()` is what other readers of "this page's title" use, and
+   `authoredTitleAtom` what one reading through `get` follows, as packages do through
+   `nameOf(document)` (panel/names.js) and the tab's counted title does
+   (panel/page-status.js); `document.title` now says the tab's. A revision replaces the
+   authored title node (features/version.js, `activateHead`), which the atom's head
+   observer follows: its work is one head's, not the page's size. */
 
+import { Atom } from "/vendor/effect-ui.js";
 import { labelWords } from "../lib/words.js";
 
 const TAB = document.createElement("title");
@@ -27,29 +30,28 @@ TAB.dataset.lfRuntime = "";
 export const authoredTitle = (page = document) =>
   labelWords(page.head.querySelector("title:not([data-lf-runtime])")?.textContent);
 
-let counted = 0;
-let watch                          = null;
+/** The page's authored title, as a reading through `get` follows it. The head is the
+ *  document's own, which no state of Leaf's holds, so the atom watches it while a
+ *  reading follows it, as Effect's window-focus atom watches the window. */
+export const authoredTitleAtom = Atom.make((get) => {
+  const watch = new MutationObserver(() => get.setSelf(authoredTitle()));
+  watch.observe(document.head, { childList: true, characterData: true, subtree: true });
+  get.addFinalizer(() => watch.disconnect());
+  return authoredTitle();
+});
 
-function draw() {
-  if (counted <= 0) {
+/** The tab's title for `count` items waiting on the user and the authored `title`: the
+ *  count, then the title, or null at zero, where the authored title is the tab's. */
+export const countedTitle = (count        , title        ) =>
+  count > 0 ? `(${count}) ${title}`.trim() : null;
+
+/** Show `title` as the tab's, first in the head, or the authored title alone where it is
+ *  null; a repeated title writes nothing. */
+export function paintTabTitle(title               ) {
+  if (title === null) {
     if (TAB.isConnected) TAB.remove();
     return;
   }
-  const text = `(${counted}) ${authoredTitle()}`.trim();
-  if (TAB.textContent !== text) TAB.textContent = text;
+  if (TAB.textContent !== title) TAB.textContent = title;
   if (document.head.firstChild !== TAB) document.head.prepend(TAB);
-}
-
-/** Show `count` in the tab's title; a repeated reading writes nothing. */
-export function paintTabTitle(count        ) {
-  counted = count;
-  if (!watch) {
-    watch = new MutationObserver(draw);
-    watch.observe(document.head, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  }
-  draw();
 }

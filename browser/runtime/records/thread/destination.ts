@@ -135,7 +135,6 @@ import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom, type AtomRead, readAtom } from "../../base/state-atom.js";
-import { documentChangesAtom } from "../../state/semantic-state.js";
 import { getService } from "../../base/document-context.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
@@ -913,13 +912,12 @@ export function createThreadDestinations({
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer
     // resolves, and for one the primary holds as the last resort while the page draws
-    // its place nowhere. A view reads it through `get`, and follows the threads, where
-    // placement puts them and the page as it is presented (`presentDocument`); which
-    // threads the primary holds as the last resort is read as it stands.
+    // its place nowhere. A view reads it through `get`, and follows the threads and
+    // where placement puts them; which threads the primary holds as the last resort,
+    // and whether a place draws anything, are read as they stand.
     showsOnPage: (get: AtomRead, key: string) => {
       const thread = threadNamed(key, get(threadStateAtom));
       if (!thread) return true;
-      get(documentChangesAtom);
       return lastResort.has(key)
         ? placeDrawn(get, thread.id)
         : threadTarget(get, thread.id) !== null;

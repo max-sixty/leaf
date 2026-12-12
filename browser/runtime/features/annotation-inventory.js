@@ -20,7 +20,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one collection to
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
-import { Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -59,7 +59,7 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
 import { threadName } from "../records/thread/messages.js";
-import { outlineContexts, pageFiling } from "../records/thread/placement.js";
+import { outlineContexts } from "../records/thread/placement.js";
 import {
   isPageWidgetWorkflow,
   isWorkflowProgress,
@@ -551,11 +551,12 @@ export function createAnnotationInventory({
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
   // through `get`, which follows the threads, the replies being written, the drafts and
-  // placement. A reading of the threads at a node climbs from the place it stands for
-  // through the page as it stands now, so a node moved while focus stays on it is read
-  // where it is, and takes the threads filed under the nearest element that holds one
-  // about where it stands.
-  const threadsByPlace = pageFiling((get) => {
+  // placement. It stays alive once read, since a reading made once, as a press makes,
+  // would otherwise file every thread again at each read. A reading of the threads at a
+  // node climbs from the place it stands for through the page as it stands now, so a
+  // node moved while focus stays on it is read where it is, and takes the threads filed
+  // under the nearest element that holds one about where it stands.
+  const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map                  ();
     const state = get(threadStateAtom);
     const replies = get(replySessionsAtom);
@@ -570,7 +571,7 @@ export function createAnnotationInventory({
       else byPlace.set(target, [{ thread, placement }]);
     }
     return byPlace;
-  });
+  }).pipe(Atom.keepAlive);
   function threadIdsAt(get          , node             ) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.

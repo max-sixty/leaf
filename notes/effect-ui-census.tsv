@@ -371,6 +371,7 @@ dom-read	packages/default/widgets/lf-code.ts	wraps	1
 dom-read	packages/default/widgets/lf-draft.ts	DraftEditing	12
 dom-read	packages/default/widgets/lf-draft.ts	hostOf	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
+dom-read	packages/default/widgets/lf-filter.ts	Watch	3
 dom-read	packages/default/widgets/lf-gloss.ts	Card	1
 dom-read	packages/default/widgets/lf-gloss.ts	cardBeside	2
 dom-read	packages/default/widgets/lf-gloss.ts	openCard	1

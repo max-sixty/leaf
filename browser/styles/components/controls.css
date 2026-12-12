@@ -2068,6 +2068,15 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-radio-group > [role="radio"][data-lf-focus-visible] {
   z-index: 2;
 }
+/* Only the selected radio has a fill, even when the pointer is on another one. */
+@media (hover: hover) {
+  .lf-radio-group > [aria-checked="false"]:enabled:hover {
+    background-color: transparent;
+    color: var(--lf-ink);
+    text-decoration: underline;
+    text-underline-offset: var(--lf-link-underline-offset);
+  }
+}
 
 /* The inline face, for a press read as part of the line of words it stands in, such
    as a thread's held news, the activity feed's notice, the floating panel's Next

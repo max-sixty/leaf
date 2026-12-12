@@ -147,6 +147,10 @@ def test_a_refused_reply_leaves_immediately_and_its_words_return_whole(
     consume_browser_errors(page, http_error_console(400))
 
 
+# A Threads row the agent is on ends in On it and the age of its last word.
+ON_IT = re.compile(r"^On it\b")
+
+
 def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, serve):
     url = serve(PANEL_PAGE)
     record_claim(serve.page_dir)
@@ -165,7 +169,7 @@ def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, se
     )
     assert active.exit_code == 0, active.output
     page = open_page(browser, url)
-    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text("On it")
+    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text(ON_IT)
     page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
     later = append_carried_log_record(
         serve.page_dir,
@@ -186,7 +190,7 @@ def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, se
         "node => node.parentElement.matches('.lf-msg-meta') "
         "&& node.previousElementSibling.matches('time')"
     ), "the message status did not follow its relative timestamp"
-    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text("On it")
+    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text(ON_IT)
 
 
 # Paragraphs that give a page length before the thread it is about.

@@ -63,7 +63,8 @@ def test_overlapping_identical_live_announcements_are_fresh_changes(browser, ser
 
 
 def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve):
-    """The same declarations that paint help expose their active keys through ARIA."""
+    """A control names to assistive technology the keys that run it from where the user
+    is, as `?` shows them, and a control the user isn't on names none."""
     page = open_page(browser, serve_obligations(serve))
 
     expect(page_comment(page)).to_have_attribute(
@@ -71,20 +72,26 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
         "Enter Meta+Enter Control+Enter Meta+Shift+s Control+Shift+s",
     )
     page.keyboard.press("Escape")
-    expect(page.locator("#live-question .lf-another leaf-text")).to_have_attribute(
+    # A box names the keys it answers while the user is in it, where they run.
+    another = page.locator("#live-question .lf-another leaf-text")
+    expect(another).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
+    another.focus()
+    expect(another).to_have_attribute(
         "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
+    page.keyboard.press("Escape")
+    expect(another).not_to_be_focused()
 
-    page.keyboard.press("m")
+    # On an option's mark, its walk, its press and the digit that picks it. In the
+    # command reference the user is on none of them, so the mark names none.
     mark = page.locator("#live-question .lf-pick").first
+    mark.focus()
     expect(mark).to_have_attribute(
         "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
 
     page.keyboard.press("?")
-    expect(mark).to_have_attribute(
-        "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space"
-    )
+    expect(mark).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
     expect(
         page.locator(
             ".lf-command-reference [role=option]",

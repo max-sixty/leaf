@@ -73,7 +73,9 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { askKey } from "../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 
 import { coarsePointer } from "../base/pointer.js";
 import { landOn, listWalkPosition, walkTarget } from "../records/walk-position.js";
@@ -849,17 +851,25 @@ const groupView = (
       h.lazy(groupRows, group, headings),
     );
 
+// The field names the keys its scope runs there now (`aria-keyshortcuts`).
 const searchView = (h   , value        , caret              ) =>
-  searchFieldView(h, SEARCH, {
-    value,
-    input: (field) =>
-      field
-        .ref(SearchRef)
-        .value(value)
-        .attr(KEY_SCOPE, SEARCH_KEYS)
-        .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
-        .onMount(SearchField({ caret })),
-    onClear: PageMapMessage.ClearedSearch(),
+  ScopeKeys(h, {
+    key: "search-keyed",
+    props: { scope: SEARCH_KEYS },
+    view: (keys) =>
+      searchFieldView(h, SEARCH, {
+        value,
+        input: (field) =>
+          keys.control(
+            field
+              .ref(SearchRef)
+              .value(value)
+              .attr(KEY_SCOPE, SEARCH_KEYS)
+              .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
+              .onMount(SearchField({ caret })),
+          ),
+        onClear: PageMapMessage.ClearedSearch(),
+      }),
   });
 
 // The first row the search shows, which its keys reach.
@@ -1084,6 +1094,7 @@ export function declarePageMap() {
     command: "navigation.page-map",
     offered: (get) => get(pageMapEntriesAtom).length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
-    press: () => openPageMap(),
+    // Go-to holds the map's door at the page, and opens it as any press of it would.
+    press: () => askKey({ scope: "page", command: "navigation.page-map" }),
   });
 }

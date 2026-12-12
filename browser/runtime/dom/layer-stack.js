@@ -25,11 +25,14 @@
    Leaf's next step rather than the browser's closing it, and its control's
    `aria-expanded` is the component's to keep.
 
-   A press on a declarative control (`popovertarget`, `commandfor`) puts the user on the
-   control before its activation runs: the platform's return as its layer closes, like
-   `closeNativeLayer`'s, hands the user back to wherever focus stood as the layer opened,
-   and Safari and Firefox on macOS leave a pressed button unfocused. A scripted opening
-   leaves focus where it was. A control that opens a popover declares `aria-expanded`,
+   Where a press on a declarative control (`popovertarget`, `commandfor`) opens a layer,
+   the opening puts the user on the control first: the platform's return as the layer
+   closes, like `closeNativeLayer`'s, hands the user back to wherever focus stood as it
+   opened, and Safari and Firefox on macOS leave a pressed button unfocused. The document
+   hears the press, which reaches it from every tree, so an opening that names the
+   pressed control as its source within the press's task is the press's; any other
+   opening that names a source, a scripted one or one a hover starts, leaves focus where
+   it was. A control that opens a popover declares `aria-expanded`,
    and the opening that names it as its source (`ToggleEvent.source`) keeps it current,
    through every closing, light dismissal included, so a control's face can follow it as
    well as a reader's. The widget moves the user into the layer, where it has a control
@@ -132,6 +135,8 @@ function opened(event             ) {
     return;
   const source = event.source ?? null;
   keepExpanded(source, true);
+  if (source && source === pressing && canPlaceFocus() && deepFocus() !== source)
+    focusDestination(source, "press");
   const holding = deepFocus();
   const opener = holding && holding !== document.body ? holding : null;
   const unwatch = watchOwner(target, {
@@ -173,12 +178,17 @@ function closing(event             ) {
     releaseFocus();
 }
 
-// A press on a declarative control, before its activation opens the layer it names.
+// The declarative control a press is activating, from its click until the task that
+// runs its activation ends: an opening that names it as its source is the press's.
+let pressing                 = null;
 function pressed(event            ) {
   const at = event.composedPath()[0];
   const control = isElement(at) ? closestAcross(at, DECLARATIVE) : null;
-  if (control && canPlaceFocus() && deepFocus() !== control)
-    focusDestination(control, "press");
+  if (!control) return;
+  pressing = control;
+  setTimeout(() => {
+    if (pressing === control) pressing = null;
+  });
 }
 
 /** Hear the layers that open and close in `root`, the document or a shadow root Leaf
@@ -293,8 +303,8 @@ export function nativeLayers(get           = readAtom)                {
 }
 
 /** The layers that stand as a mode over the keys beneath them, for the old register's
- *  readers (dom/keyboard/dispatch.ts, panel/page-keys/page.ts), which go with it: every
- *  modal, every auto popover, and a manual popover while focus is inside it. */
+ *  dispatcher (dom/keyboard/dispatch.ts), which goes with it: every modal, every auto
+ *  popover, and a manual popover while focus is inside it. */
 export function nativeModes(get          ) {
   focused(get);
   return nativeLayers(get).filter(

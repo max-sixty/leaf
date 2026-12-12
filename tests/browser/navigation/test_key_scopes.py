@@ -1348,16 +1348,17 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     )
 
     # A popover closed and reopened in one task, with no read in between, starts a fresh
-    # entry rather than keeping its place. The popover sits in a shadow root nobody
-    # staged, so only the patched method declares it.
+    # entry rather than keeping its place. The popover sits in a widget's stage, which
+    # hears the layers that open in it.
     assert page.evaluate(
         """async () => {
           const { nativeLayers } = await window.__lfCheckApi();
+          const { shadowStage } = await window.__lfWidgetApi();
           const host = document.createElement('div');
           const popover = document.createElement('div');
           popover.popover = 'auto';
           popover.textContent = 'Reopened popover';
-          host.attachShadow({mode: 'open'}).append(popover);
+          shadowStage(host, [popover]);
           document.body.append(host);
           popover.showPopover();
           const declared = nativeLayers().at(-1)?.root === popover;

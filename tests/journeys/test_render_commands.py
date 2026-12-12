@@ -836,10 +836,11 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     expect(comparison).to_have_attribute("data-lf-position", "50")
     glyph = comparison.locator(".lf-shot-handle")
     expect(glyph).to_have_count(1)
+    # The handle's glyph is a grip: two upright rules beside a filled bar.
     assert glyph.evaluate(
         "node => [getComputedStyle(node).borderStyle, "
         "getComputedStyle(node).borderRadius]"
-    ) == ["solid", "50%"]
+    ) == ["none solid", "0px"]
     expect(handle).to_have_accessible_name("Before and after — the navigation rail")
     expect(handle).to_have_attribute("aria-valuetext", "Before 50%, after 50%")
     # Labels keep source order across the viewport-wide header, while fitted images

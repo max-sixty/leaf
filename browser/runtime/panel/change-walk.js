@@ -1,8 +1,8 @@
 /* Compiled from change-walk.ts by build/typescript.mjs; edit that file. */ /* Comparison mode and the change walk: while comparing against an earlier version (a
    Compare in Versions, which `g V v` presses, or the return notice's Show changes),
    the page stands in Comparison mode, a stance like Draw and Design modes with a
-   mode chip (`Changes`) and ✕ in the floating panel and an Escape exit at the foot
-   of the ladder.
+   mode chip (`Changes`) and ✕ in the floating panel, and Escape's step at its place,
+   after the panel's and the other modes' (dom/keyboard/key-reading.ts, `PLACES`).
 
    Inside Comparison mode, `h` and Shift+`h` step through the changes the comparison
    marks (features/version.js, `comparisonChanges`), each a hunk of the block diff, in the page's
@@ -36,8 +36,11 @@ import {
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom } from "../base/state-atom.js";
-import { pageRung, pageScope } from "../dom/keyboard/register.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { cycledRow,           } from "../dom/keyboard/bindings.js";
+
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import {
   currentLocationOrigin,
   stepFrom,
@@ -82,7 +85,11 @@ const position = () => {
   });
 };
 
-const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
+const CHANGE_WALK = [
+  { command: "change.next", key: "h", title: "Next change", dir: 1 },
+  { command: "change.previous", key: "Shift+h", title: "Previous change", dir: -1 },
+]         ;
+const CHANGE_WALK_KEYS = CHANGE_WALK.map(({ key }) => key);
 const NEXT_CHANGE = Object.freeze({ action: "next-change", command: "change.next" });
 
 function step(dir      ) {
@@ -117,46 +124,50 @@ function step(dir      ) {
   });
 }
 
-export function createChangeWalk() {
-  pageScope("comparison mode", {
-    title: "In Comparison mode",
-    says: "Changes",
-    at: (get) => get(selectedBaseAtom) !== null,
-    rows: [
-      {
-        id: "change.walk",
-        ready: (get) => get(selectedBaseAtom) === get(comparisonBaseAtom),
-        touch: false,
-        keys: CHANGE_WALK_KEYS,
-        routes: [
-          { id: "change.next", binding: "h", title: "Next change" },
-          { id: "change.previous", binding: "Shift+h", title: "Previous change" },
-        ],
-        title: "changes",
-        repeat: true,
-        travels: true,
-        runKey: (binding) =>
-          comparisonChanges(readAtom).length
-            ? step(binding === "h" ? 1 : -1)
-            : getService(Notifications).notice("No changes marked", {
-                stands: (get) => !get(comparisonChangesAtom).length,
-              }),
-      },
-      {
-        id: "comparison.mode.exit",
-        keys: [],
-        title: "hide changes",
-        exit: true,
-        run: () => endComparison(),
-      },
-    ],
-  });
-  pageRung("comparison mode", (get) =>
-    get(selectedBaseAtom) !== null
-      ? {
+// Comparison mode's keys, standing while a base is chosen: the walk, which waits for the
+// comparison's marks to match the base chosen, and the way out, Escape's step there and
+// the ✕ the panel names `Changes`.
+const comparisonKeys = Atom.make((get)                      => {
+  const selected = get(selectedBaseAtom);
+  if (selected === null) return [];
+  const does                 =
+    selected === get(comparisonBaseAtom) ? "runs" : "pending";
+  return [
+    {
+      scope: "comparison mode",
+      stands: "page",
+      title: "In Comparison mode",
+      stance: { says: "Changes", exit: "comparison.mode.exit" },
+      rows: [
+        ...CHANGE_WALK.map(({ command, key, title }) => ({
+          command,
+          title,
+          keys: [key],
+          does,
+          repeat: true,
+          travels: true,
+        })),
+        {
+          command: "comparison.mode.exit",
           title: "hide changes",
-          out: () => endComparison(),
-        }
-      : null,
-  );
+          keys: ["Escape"],
+          does: "runs",
+        },
+      ],
+    },
+  ];
+}).pipe(Atom.withEquality(Equal.equals));
+
+export function createChangeWalk() {
+  declareKeys(comparisonKeys, (row, _scope, binding) => {
+    sayRan(row, binding);
+    if (row.command === "comparison.mode.exit") return void endComparison();
+    const dir = CHANGE_WALK.find(({ command }) => command === row.command)?.dir;
+    if (dir === undefined) return;
+    if (comparisonChanges(readAtom).length) step(dir);
+    else
+      getService(Notifications).notice("No changes marked", {
+        stands: (get) => !get(comparisonChangesAtom).length,
+      });
+  });
 }

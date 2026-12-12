@@ -12,14 +12,14 @@ import {
   nameOf,
   readObligations,
 } from "/runtime/widget-api.js";
-import { gatingTasks, planIndex } from "./plan.js";
+import { gatingTasks, outline } from "./plan.js";
 
 
 
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
     const { phase, work, unanswered } = readObligations(get);
-    const plan = planIndex(work.plan);
+    const { goals } = get(outline);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
@@ -32,9 +32,7 @@ const MyWorkReading = UiAtom.share(
       const name = title(question);
       const label = source.kind === "widget" ? nameOf(get, source.id) : "";
       const context =
-        (label !== name && label) ||
-        plan.get(id)?.goal ||
-        (thread && topics.get(thread));
+        (label !== name && label) || goals.get(id) || (thread && topics.get(thread));
       return {
         id,
         name,
@@ -55,7 +53,7 @@ const MyWorkReading = UiAtom.share(
     const gates = get(gatingTasks);
     const waiting = unanswered
       .filter((q) => q.source.kind === "widget" && q.next_actor === "agent")
-      .map((q) => ({ id: q.id, name: title(q), tasks: gates.get(q.id) }));
+      .map((q) => ({ id: q.id, name: title(q), tasks: gates.open.get(q.id) }));
     const finished = work.answered.map((obligation) => ({
       id: obligation.id,
       name: title(obligation),

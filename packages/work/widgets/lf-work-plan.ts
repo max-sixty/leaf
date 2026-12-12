@@ -1,9 +1,10 @@
-/* Work by goal. Each column reads its own list. A shared row and arrow mean that
- * the answer's event is the very update the agent owes, never just that they name
- * the same widget. Until admission supplies the event, both stand separately. */
+/* The plan orders steps. Only a recorded gate makes a task a prerequisite,
+ * and only the update matching this answer can appear beside it. A task can
+ * belong to several goals or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { markdownWords } from "/runtime/lib/markdown.js";
 import {
   agentName,
@@ -11,74 +12,115 @@ import {
   nameOf,
   readObligations,
 } from "/runtime/widget-api.js";
-import { gatingTasks, planIndex, type Work } from "./plan.js";
+import { gatingTasks, outline, type Step, type Work } from "./plan.js";
 
-type Row = Work["agent"][number];
+type Obligation = Work["agent"][number]["obligation"];
+const marks: { [state: string]: string } = {
+  done: "check",
+  failed: "cross",
+  dropped: "subtract",
+  blocked: "waiting",
+  on_hold: "pause",
+  stalled: "waiting",
+  request: "activity",
+  running: "activity",
+};
 
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const { phase, work, unanswered } = readObligations(get);
-    const index = planIndex(work.plan);
+    const { phase, work, unanswered, byId } = readObligations(get);
     const gates = get(gatingTasks);
-    const describe = (row: Row) => {
-      const { obligation, status, detail } = row;
-      const name = nameOf(get, obligation);
-      return {
-        id: obligation.id,
-        name,
-        status,
-        detail,
-        done: obligation.state === "done",
-      };
-    };
+    const tasks = new Map(
+      [...work.agent, ...work.finished].map((row) => [row.obligation.id, row]),
+    );
     const updates = new Map(
       work.agent.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
-    const questions = [
+    const describe = (item: Obligation) => {
+      const { id, source, state, outcome } = item;
+      const task = tasks.get(id);
+      const next = updates.get(id);
+      const name = nameOf(get, item);
+      const act = item.next_actor === "user";
+      const needed = gates.open.get(id);
+      const held = !task && item.next_actor === "agent";
+      let status;
+      let detail;
+      if (act) {
+        detail = gates.ended.get(id)?.join(" · ");
+        status =
+          source.kind === "message"
+            ? "Reply"
+            : source.kind === "update"
+              ? "Review"
+              : "Answer";
+      } else if (held) {
+        status = "Waiting";
+        detail = needed ? `Blocked by “${needed.join("”, “")}”` : `Waiting on ${agent}`;
+      } else if (state === "on_hold") {
+        status = "On hold";
+        detail = task?.status?.text;
+      } else if (task) {
+        status = task.status?.text;
+        detail = task.detail;
+      } else {
+        status =
+          outcome === "dropped" ? "Withdrawn" : item.answered ? "Answered" : "Done";
+        if (item.answered) detail = answerWords(get, item);
+      }
+      return {
+        id,
+        act,
+        state: act ? "request" : held ? "blocked" : (outcome ?? state),
+        title: source.kind === "message" ? markdownWords(name).trim() : name,
+        owner: task ? agent : "Me",
+        status,
+        detail: detail === name ? null : detail,
+        voice: task?.status?.voice,
+        next: next?.status,
+      };
+    };
+
+    type Line = { row: ReturnType<typeof describe>; key: string } | { heading: Step };
+    const { sections, goals } = get(outline);
+    const groups: { title: string | null; goal?: Step; lines: Line[] }[] = [];
+    for (const { goal, steps } of sections) {
+      const lines: Line[] = [];
+      const occurrences = new Map<string, number>();
+      for (const step of steps) {
+        if (!step.item) {
+          lines.push({ heading: step });
+          continue;
+        }
+        // A removed question has no remaining title or record.
+        const item = byId.get(step.item.id);
+        if (!item) continue;
+        const n = occurrences.get(item.id) ?? 0;
+        occurrences.set(item.id, n + 1);
+        lines.push({ row: describe(item), key: `${item.id}:${n}` });
+      }
+      if (lines.length)
+        groups.push(goal ? { title: goal.title, goal, lines } : { title: null, lines });
+    }
+    const other = [
       ...work.questions.flat(),
       ...unanswered.filter(
         (q) => q.source.kind === "widget" && q.next_actor === "agent",
       ),
       ...work.answered,
-    ].map((q) => {
-      const update = updates.get(q.id);
-      const name = nameOf(get, q);
-      return {
-        id: q.id,
-        name: q.source.kind === "message" ? markdownWords(name).trim() : name,
-        act: q.next_actor === "user",
-        tasks: gates.get(q.id),
-        note:
-          q.next_actor === "agent"
-            ? `Waiting on ${agent}`
-            : q.outcome === "dropped"
-              ? "Withdrawn"
-              : q.answered
-                ? answerWords(get, q) || "Answered"
-                : "",
-        handoff: update ? describe(update) : null,
-      };
-    });
-    const tasks = [...work.agent.filter((row) => !row.question), ...work.finished].map(
-      describe,
-    );
-    const position = ({ id }: { id: string }) => index.get(id)?.position ?? index.size;
-    const rows = [...questions, ...tasks].sort((a, b) => position(a) - position(b));
-    const groups = Map.groupBy(rows, ({ id }) => index.get(id)?.group);
-    return {
-      agent,
-      phase,
-      groups: Array.from(groups, ([goal, entries]) => ({
-        title:
-          goal?.title ??
-          (goal === null ? "Plan" : index.size ? "Not in the plan" : "Page"),
-        mine: entries.filter((entry) => "handoff" in entry),
-        theirs: entries.filter((entry) => "status" in entry),
-      })),
-    };
+      ...Array.from(tasks.values())
+        .filter((row) => !row.question)
+        .map((row) => row.obligation),
+    ].filter((item) => !goals.has(item.id));
+    if (other.length)
+      groups.push({
+        title: groups.length ? "Outside the plan" : null,
+        lines: other.map((item) => ({ row: describe(item), key: item.id })),
+      });
+    return { phase, groups, agent };
   }),
   { name: "WorkPlan.reading" },
 );
@@ -96,7 +138,7 @@ const WorkPlan = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
   },
   view: (h) => {
-    const { agent, phase, groups } = h.reads.work;
+    const { phase, groups, agent } = h.reads.work;
     const body = h.div
       .attr("data-lf-gen", "1")
       .attr("role", "region")
@@ -111,81 +153,86 @@ const WorkPlan = Html.component({
               ? "No work on this page"
               : "Loading work…",
         );
-    type Group = (typeof groups)[number];
-    const request = ({ id, name, act, note, tasks }: Group["mine"][number]) =>
-      act
+    const heading = (title: string, step?: Step) =>
+      h.div.class("lf-plan-heading").children(
+        h.span.children(title),
+        step?.total
+          ? h.span.class("lf-plan-count").children(
+              h.span
+                .class("lf-plan-meter")
+                .attr("aria-hidden", "true")
+                .children(
+                  step.steps
+                    .filter((child) => child.outcome !== "dropped")
+                    .map((child) =>
+                      h.span
+                        .attr("data-lf-state", child.outcome ?? child.state)
+                        .children(),
+                    ),
+                ),
+              `${step.done} of ${step.total} done`,
+            )
+          : null,
+      );
+    const show = (line: (typeof groups)[number]["lines"][number]) => {
+      if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
+      const { id, title, act, owner, status, detail, state, voice, next } = line.row;
+      const icon = marks[state];
+      const element = act
         ? h.button
-            .key(id)
-            .attrs(pressAttributes("row", "lf-plan-request"))
+            .attrs(pressAttributes("row", "lf-plan-line"))
             .attr("disabled", h.props.exhibit ? "" : undefined)
             .on("click", Message.Open({ id }))
-            .children(
-              name,
-              h.span.class("lf-plan-action").attr("aria-hidden", "true").children(" ↗"),
-            )
-        : h.div
-            .key(id)
-            .class("lf-plan-record")
-            .children(
-              name,
-              " ",
-              h.span.class("lf-plan-value").children(note),
-              tasks ? h.span.class("lf-plan-detail").children(tasks.join(" · ")) : null,
-            );
-    const task = (
-      { id, name, status, detail, done }: Group["theirs"][number],
-      linked = false,
-    ) =>
-      h.div
-        .key(id)
-        .class("lf-plan-task")
-        .attr("data-lf-done", done ? "" : undefined)
+        : h.div.class("lf-plan-line");
+      return element
+        .key(line.key)
+        .attr("data-lf-state", state)
         .children(
-          linked ? null : name,
-          status
-            ? h.span
-                .class("lf-plan-status")
-                .attr("data-lf-voice", status.voice)
-                .children(linked ? status.text : ` · ${status.text}`)
-            : null,
-          detail && detail !== name
-            ? h.span.class("lf-plan-detail").children(detail)
-            : null,
-        );
-    return body.children(
-      h.div
-        .class("lf-plan-columns")
-        .children(
-          h.span.children("Goal"),
-          h.span.children("Me"),
-          h.span.children(agent),
-        ),
-      groups.map(({ title, mine, theirs }) =>
-        h.div.class("lf-plan-goal").children(
-          h.div.class("lf-plan-name").children(title),
-          h.div.class("lf-plan-people").children(
-            mine.map((question) =>
-              question.handoff
-                ? h.div
-                    .key(question.id)
-                    .class("lf-plan-transfer")
-                    .children(
-                      request(question),
-                      h.span
-                        .class("lf-plan-arrow")
-                        .attr("role", "img")
-                        .attr("aria-label", "Handed to " + agent)
-                        .children("→"),
-                      task(question.handoff, true),
-                    )
-                : null,
-            ),
-            h.div
-              .class("lf-plan-mine")
-              .children(mine.filter((q) => !q.handoff).map(request)),
-            h.div.class("lf-plan-theirs").children(theirs.map((row) => task(row))),
+          h.span
+            .class("lf-plan-mark")
+            .attr("aria-hidden", "true")
+            .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
+          h.span.class("lf-plan-body").children(
+            h.span.class("lf-plan-title").children(title),
+            detail || next
+              ? h.span
+                  .class(next ? "lf-plan-detail lf-plan-transfer" : "lf-plan-detail")
+                  .children(
+                    detail,
+                    next
+                      ? h.span
+                          .class("lf-plan-delivery")
+                          .attr("data-lf-voice", next.voice)
+                          .children(
+                            h.span
+                              .attr("role", "img")
+                              .attr("aria-label", `Handed to ${agent}`)
+                              .children(" → "),
+                            next.voice === "agent" ? `${agent} · ` : null,
+                            next.text,
+                          )
+                      : null,
+                  )
+              : null,
           ),
-        ),
+          h.span.class("lf-plan-owner").children(owner),
+          h.span
+            .class("lf-plan-status")
+            .attr("data-lf-voice", voice)
+            .children(
+              status,
+              act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+            ),
+        );
+    };
+    return body.children(
+      groups.map(({ title, goal, lines }) =>
+        h.div
+          .class("lf-plan-section")
+          .children(
+            title ? heading(title, goal) : null,
+            h.div.class("lf-plan-steps").children(lines.map(show)),
+          ),
       ),
     );
   },

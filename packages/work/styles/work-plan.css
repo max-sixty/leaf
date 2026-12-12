@@ -2,85 +2,166 @@ lf-work-plan {
   container-type: inline-size;
   font: var(--lf-font-widget);
 }
-.lf-plan-columns,
-.lf-plan-goal {
-  display: grid;
-  grid-template-columns: 18% minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--lf-sp-4);
+.lf-plan-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
-}
-.lf-plan-columns {
-  font: var(--lf-font-heading);
-  color: var(--lf-muted);
-}
-.lf-plan-goal {
-  border-block-start: 1px solid var(--lf-rule);
-}
-.lf-plan-name {
   font-weight: 600;
 }
-.lf-plan-people,
-.lf-plan-transfer {
-  grid-column: 2 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: baseline;
+.lf-plan-section + .lf-plan-section {
+  margin-block-start: var(--lf-sp-2);
+  border-block-start: 1px solid var(--lf-rule);
 }
-.lf-plan-transfer {
-  grid-column: 1 / -1;
-}
-.lf-plan-arrow {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: end;
-  color: var(--lf-accent);
-}
-.lf-plan-transfer .lf-plan-record {
-  grid-column: 1;
-  grid-row: 1;
-  margin-inline-end: var(--lf-sp-4);
-}
-lf-work-plan .lf-plan-request {
-  display: block;
-  inline-size: 100%;
-  min-block-size: var(--lf-aim-floor);
-  padding: 0;
-  font: var(--lf-font-choice);
-}
-.lf-plan-action {
-  color: var(--lf-ok-ink);
-}
-.lf-plan-record,
-.lf-plan-detail,
-.lf-plan-task[data-lf-done] {
+.lf-plan-count,
+.lf-plan-owner,
+.lf-plan-status {
+  font: var(--lf-font-status);
   color: var(--lf-muted);
 }
-.lf-plan-value {
-  color: var(--lf-ink);
-  font-weight: 500;
+.lf-plan-count {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.lf-plan-status {
-  color: var(--lf-accent);
-  font: var(--lf-font-status);
+.lf-plan-meter {
+  display: flex;
+  inline-size: 4rem;
+  block-size: 4px;
+
+  overflow: hidden;
 }
-.lf-plan-task[data-lf-done] .lf-plan-status {
-  color: inherit;
+.lf-plan-meter > span {
+  flex: 1;
+  scale: 0.88 1;
+  background: var(--lf-rule);
+  border-radius: 999px;
+}
+.lf-plan-meter > [data-lf-state="done"] {
+  background: var(--lf-accent);
+}
+.lf-plan-meter > [data-lf-state="failed"] {
+  background: var(--lf-danger-ink);
+}
+lf-work-plan .lf-plan-line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 3.25rem 5.5rem;
+  align-items: baseline;
+  column-gap: var(--lf-sp-2);
+  box-sizing: border-box;
+  inline-size: 100%;
+  text-align: start;
+  padding: var(--lf-sp-1);
+  font: var(--lf-font-widget);
+  overflow-wrap: anywhere;
+}
+/* Row buttons already have a leading border. */
+lf-work-plan button.lf-plan-line {
+  padding-inline-start: 2px;
+}
+.lf-plan-steps .lf-plan-heading {
+  padding-inline-start: var(--lf-sp-4);
+  font: var(--lf-font-heading);
+}
+.lf-plan-mark {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  block-size: 1lh;
+  color: var(--lf-muted);
+}
+.lf-plan-mark:empty::before {
+  content: "";
+  inline-size: 8px;
+  block-size: 8px;
+  border: 1px solid var(--lf-border);
+  border-radius: 50%;
+}
+.lf-plan-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .lf-plan-detail {
   display: block;
+  color: var(--lf-muted);
   font: var(--lf-font-small);
 }
-@container (width < 42rem) {
-  .lf-plan-columns,
-  .lf-plan-goal {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--lf-sp-2);
+.lf-plan-status {
+  text-align: end;
+}
+.lf-plan-line[data-lf-state="done"] .lf-plan-title,
+.lf-plan-line[data-lf-state="dropped"] .lf-plan-title {
+  color: var(--lf-muted);
+}
+.lf-plan-line:is([data-lf-state="running"], [data-lf-state="request"]) .lf-plan-title {
+  font-weight: 500;
+}
+.lf-plan-line[data-lf-state="request"] :is(.lf-plan-mark, .lf-plan-status) {
+  color: var(--lf-ok-ink);
+}
+.lf-plan-line[data-lf-state="running"] :is(.lf-plan-mark, .lf-plan-status),
+.lf-plan-delivery {
+  color: var(--lf-accent);
+}
+.lf-plan-line:is(
+    [data-lf-state="blocked"],
+    [data-lf-state="on_hold"],
+    [data-lf-state="stalled"]
+  )
+  :is(.lf-plan-mark, .lf-plan-status) {
+  color: var(--lf-warn-ink);
+}
+.lf-plan-line[data-lf-state="failed"] :is(.lf-plan-mark, .lf-plan-status) {
+  color: var(--lf-danger-ink);
+}
+@container (width < 32rem) {
+  lf-work-plan .lf-plan-line {
+    grid-template-columns: 16px auto 1fr;
+    row-gap: var(--lf-sp-1);
   }
-  .lf-plan-columns > :first-child {
+  .lf-plan-body {
+    grid-column: 2 / -1;
+  }
+  .lf-plan-owner {
+    grid-column: 2;
+  }
+  .lf-plan-status {
+    text-align: start;
+  }
+  .lf-plan-status::before {
+    content: "·";
+    margin-inline-end: var(--lf-sp-2);
+    color: var(--lf-muted);
+  }
+  .lf-plan-meter {
     display: none;
   }
-  .lf-plan-name,
-  .lf-plan-people {
-    grid-column: 1 / -1;
+}
+
+@container (width >= 54rem) {
+  .lf-plan-section:has(> .lf-plan-heading) {
+    display: grid;
+    grid-template-columns: 22% minmax(0, 1fr);
+    gap: var(--lf-sp-3);
+  }
+  .lf-plan-section + .lf-plan-section {
+    padding-block-start: var(--lf-sp-2);
+  }
+  .lf-plan-section > .lf-plan-heading {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--lf-sp-1);
+    padding-block: var(--lf-sp-1);
+  }
+  .lf-plan-section > .lf-plan-heading .lf-plan-count {
+    margin-inline-start: 0;
   }
 }

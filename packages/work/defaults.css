@@ -26,8 +26,7 @@ lf-agent-work {
 }
 
 .lf-agent-title,
-.lf-agent-detail,
-.lf-plan-detail {
+.lf-agent-detail {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

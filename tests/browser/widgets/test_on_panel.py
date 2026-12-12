@@ -4,6 +4,7 @@ identity, grouping and order, and what an answered one says."""
 import re
 
 import pytest
+from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -36,11 +37,13 @@ from render_harness import (
 )
 
 from browser.navigation import expect_walk_position
+from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import open_on_me as open_on_me_by_pointer
 from leaf_dev.browser import panel_tab
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1727,3 +1730,40 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(shared.locator(".lf-plan-transfer")).to_have_count(0)
     expect(agent).not_to_contain_text("Staff only")
     expect(agent).to_contain_text("Checking access")
+
+
+def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A dependency can cross goal boundaries."""
+    url = serve(named_source("work-review"))
+    record_claim(serve.page_dir, agent="Codex")
+    page = open_page(browser, url)
+    page.get_by_role("tab", name="By goal").click()
+    plan = page.locator("lf-work-plan")
+    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
+    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
+    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
+        "Who gets the new index"
+    )
+    expect(plan).to_contain_text("2 of 3 done")
+    expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
+    launch = plan.get_by_role("button", name=re.compile("Start the pilot"))
+    expect(launch).to_have_count(0)
+    completed = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(serve.page_dir),
+            "wr-access",
+            "done",
+            "--text",
+            "Access revoked",
+        ],
+    )
+    assert completed.exit_code == 0, completed.output
+    expect(plan).to_contain_text("1 of 3 done")
+    expect(plan).to_contain_text("Access revoked")
+    expect(plan).not_to_contain_text("Blocked by")
+    expect(launch).to_contain_text("Done · Check access after a member leaves")
+    launch.click()
+    expect(page.locator("#wr-ship")).to_be_visible()

@@ -98,9 +98,7 @@ class AntigravityHarness(EnvironmentHarness):
     `<app_data>/conversation_summaries.db` tracks active background work after
     `GetConversation` returns `RUN_STATE_IDLE`: `not_fully_idle = 1` with an active
     child conversation (`parent_conversation_id = session`, `not_fully_idle = 1`)
-    reports `busy` for background subagents, and `not_fully_idle = 1` without one
-    reports `idle` with `command = True` for non-daemon background commands and
-    timers (excluding idle subagents and `IsDaemon` commands). In `agy` CLI,
+    reports `busy` for background subagents, and anything else `idle`. In `agy` CLI,
     `GetConversation` returns 404, so `live_turn` and `session_name` fall back to
     `<app_data>/conversation_summaries.db` when the endpoint records `app_data`,
     while `agentapi` wakes still work."""
@@ -252,16 +250,6 @@ class AntigravityHarness(EnvironmentHarness):
             self.session, line(), title=title, on_failure=on_failure
         )
 
-    def background_runs(self, payload: dict) -> bool | None:
-        """Antigravity's Stop hook says in `fullyIdle` whether every background
-        command and subagent of the conversation has ended. Each one's end opens a
-        turn (measured at 1.5.11), though a subagent that reports and then ends leaves
-        the turn its report opened to close while it still runs. `live_turn` says when
-        such work has ended."""
-        if "fullyIdle" not in payload:
-            return None
-        return not payload["fullyIdle"]
-
     def _busy_turn(self, fallback_updated: str | None) -> dict | None:
         record = session_record(self.session)
         opened = record.get("turn_opened") if record else None
@@ -272,21 +260,18 @@ class AntigravityHarness(EnvironmentHarness):
         )
         if not isinstance(since, str) or aware_instant(since) is None:
             return None
-        return {"state": "busy", "since": since, "command": False}
+        return {"state": "busy", "since": since}
 
     @staticmethod
-    def _idle_turn(updated: object, *, command: bool | None = False) -> dict | None:
+    def _idle_turn(updated: object) -> dict | None:
         if not isinstance(updated, str) or aware_instant(updated) is None:
             return None
-        return {"state": "idle", "since": updated, "command": command}
+        return {"state": "idle", "since": updated}
 
     def _idle_with_summary(self, updated: object, summary: dict | None) -> dict | None:
-        if summary and summary["not_fully_idle"]:
-            if summary["has_active_child"]:
-                return self._busy_turn(updated if isinstance(updated, str) else None)
-            return self._idle_turn(updated, command=True)
-        # With no summary to read, its silence says nothing of background work.
-        return self._idle_turn(updated, command=False if summary else None)
+        if summary and summary["not_fully_idle"] and summary["has_active_child"]:
+            return self._busy_turn(updated if isinstance(updated, str) else None)
+        return self._idle_turn(updated)
 
     def live_turn(self) -> dict | None:
         """Live run state from `ConversationService/GetConversation` and
@@ -301,8 +286,8 @@ class AntigravityHarness(EnvironmentHarness):
         only idle subagents or `IsDaemon` commands remain) and rolls nested
         descendant activity up to direct child rows (`parent_conversation_id`),
         so an idle parent with `not_fully_idle = 1` maps to `busy` when a child
-        conversation is active and `idle` with `command = True` when only a
-        non-daemon background command or timer runs — matching `Harness.live_turn`.
+        conversation is active, and to `idle` otherwise — matching
+        `Harness.live_turn`.
         It also supplies live status for `agy` CLI where `GetConversation`
         returns 404.
 

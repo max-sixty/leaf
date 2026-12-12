@@ -148,10 +148,9 @@
               "type": "object",
               "properties": {
                 "state": { "enum": ["busy", "waiting", "idle"] },
-                "since": { "type": "string" },
-                "command": { "type": ["boolean", "null"] }
+                "since": { "type": "string" }
               },
-              "required": ["state", "since", "command"],
+              "required": ["state", "since"],
               "additionalProperties": false
             },
             { "type": "null" }
@@ -189,8 +188,8 @@
           "description": "When that turn opened or was last renewed, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
-        "working_since": {
-          "description": "When the claimant's session's current run of work began (`sessions.SESSION`), or null while it has none or where nothing claims the page.",
+        "session_began": {
+          "description": "When the claimant's session's current generation began (`sessions.SESSION`), from which on a start of its holds, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
         "turn_takes_input": {
@@ -292,7 +291,7 @@
         "turn",
         "turn_closed",
         "turn_opened",
-        "working_since",
+        "session_began",
         "turn_takes_input",
         "input_wakes",
         "session_cwd",
@@ -393,7 +392,7 @@
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "done"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that had it was seen to end before answering; `quiet`, nothing has renewed it within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
@@ -524,6 +523,10 @@
         "delivery_seq": { "type": ["integer", "null"] },
         "delivery_session": { "type": ["string", "null"] },
         "delivery_turn": { "type": ["string", "null"] },
+        "handed_seq": {
+          "description": "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holding_start`), or null before any.",
+          "type": ["integer", "null"]
+        },
         "detail": { "type": ["string", "null"] },
         "detail_seq": {
           "description": "The log position of the start whose line `detail` is, which places the thread's working message among its messages.",
@@ -547,7 +550,7 @@
           ]
         },
         "started_by": {
-          "description": "The starts that take the update in hand, from which the hooks read whether one holds it now (`activity.in_hand`).",
+          "description": "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now (`activity.in_hand`) and what the agent has marked running (`activity.marked_running`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -556,9 +559,10 @@
               "session": { "type": ["string", "null"] },
               "turn": { "type": ["string", "null"] },
               "seq": { "type": "integer" },
-              "ts": { "type": "string" }
+              "ts": { "type": "string" },
+              "text": { "type": "string" }
             },
-            "required": ["item", "session", "turn", "seq", "ts"],
+            "required": ["item", "session", "turn", "seq", "ts", "text"],
             "additionalProperties": false
           }
         },
@@ -583,6 +587,7 @@
         "delivery_seq",
         "delivery_session",
         "delivery_turn",
+        "handed_seq",
         "detail",
         "detail_seq",
         "agent",

@@ -1059,38 +1059,40 @@ def pickup_receipts(
     ]
 
 
-def reminded(
-    events: list[dict],
-    items: set[str],
-    session: str | None,
-    *,
-    ended: str | None = None,
-) -> bool:
+def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     """Whether `session` has been reminded of an update or to-do it owes since the
     item last moved: an opened pickup of its own without a ref names one of `items`,
     the ids the work is written under (`activity.item_ids`), after the newest of its
-    delivery with an `answer.ref`, its status changes and its starts.
+    delivery with an `answer.ref`, its status changes and the start that set it
+    running.
 
-    A start of `ended`, a turn that closed with none of its work running on, doesn't
-    count as a move. The agent, reminded of the item already, said there how it stands,
-    and that word stands as the turn closes: counted, each turn that said the work goes
-    on somewhere Leaf can't see would wake another to ask again."""
+    A start moves the item only where none was standing on it: one that restates an
+    item already running doesn't. So while an item stays running, a session is
+    reminded of it at most once (`activity.marked_running`): the agent answers a
+    running check by saying what carries the item, and that word stands rather than
+    arming another check. The item stops running at a status change, at a `status`
+    declaration, which puts down every start (`todos.item_starts`), and at a new
+    delivery of an update, a new input it answers; a start after any of these moves
+    it again."""
     from leaf.records.todos import start_reading
 
     named = moved = 0
+    running = False
     for event in events:
         if event["kind"] == "pickup":
             if event["phase"] == "opened" and items.intersection(event["events"]):
                 if items.intersection(event.get("refs", {})):
-                    moved = event["seq"]
+                    moved, running = event["seq"], False
                 elif event["session"] == session:
                     named = event["seq"]
         elif event["kind"] == "task_status":
             if event["item"] in items:
-                moved = event["seq"]
+                moved, running = event["seq"], False
+        elif event["kind"] == "status":
+            running = False
         elif start := start_reading(event):
-            if start["item"] in items and not (ended and start.get("turn") == ended):
-                moved = event["seq"]
+            if start["item"] in items and not running:
+                moved, running = event["seq"], True
     return named > moved
 
 
@@ -1150,13 +1152,6 @@ def record_pickup(
         event["id"] for event in events if reminder or requires_agent_attention(event)
     ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
-    # An item that has moved since its last reminder, or had none, takes a new one
-    # whatever the turn's earlier pickups name.
-    unreminded = {
-        event_id
-        for event_id in wanted
-        if reminder and not reminded(page.events, {event_id}, session)
-    }
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
         for event in pickups
@@ -1179,11 +1174,13 @@ def record_pickup(
     # its claim can use, as when a delivery hands the page's owner debt an older
     # receipt, or an earlier owner's, left without one (`unreferenced`), and the
     # prompt has already re-presented it. Otherwise that debt stays deliverable.
+    # A reminder is recorded whatever the turn's earlier pickups name: its caller gave
+    # it only for items due one since they last moved (`reminded`).
     fresh = list(
         dict.fromkeys(
             event_id
             for event_id in wanted
-            if event_id in unreminded
+            if reminder
             or (event_id, phase, session, turn) not in picked
             or (event_id in refs and not usable(event_id))
         )

@@ -6,8 +6,9 @@ and `stalled` (`standing`): for each update's delivery, each update's record and
 to-do, and for the page.
 
 The evidence, each dated by when it was written: the agent's newest `status`
-event, which hands over saved source (`declaration`); a start is a lease on the
-item it names (`todos`); the claim proves who holds the page and when its turn opened
+event, which hands over saved source (`declaration`); a start is the agent's word
+that it has the item it names in hand, which stands until it says otherwise
+(`todos`, `start_holds`); the claim proves who holds the page and when its turn opened
 and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
 
@@ -27,7 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.base.sessions import turn_closed, turn_open
+from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
 from leaf.log.obligations import response_address
 from leaf.records.todos import TodoReading, last_start
@@ -168,102 +169,167 @@ def blocking_obligations(state: dict) -> list[dict]:
     ]
 
 
-def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
-    """Whether `start`, one the claimant's session wrote, still holds what it took in
-    hand: for as long as the session's run of work (`working_since`) has gone on since
-    it. The page reads an update in hand, and no reminder names it, for exactly that
-    long (`_start_age`, `in_hand`).
+def start_holds(start: dict, present: dict) -> bool:
+    """Whether `start`, one the claimant's session wrote, still holds the item it took
+    in hand: while the session's generation that wrote it lives (`sessions.SESSION`,
+    `began`). The page reads the item in hand, with the age of the start, for exactly
+    that long (`_start_age`, `in_hand`).
 
-    The user decided that a session which starts a message and gives its work to a
-    background agent is not reminded of it while that agent works, from whichever
-    turn, and is reminded once the session's background work has ended with the
-    message still owed. A command the session leaves running keeps a start the same
-    way. Leaf can't tell which agent or command works on which item, so any of them
-    keeps every start written before it.
+    The agent's word stands. A start ends where the agent says otherwise: a newer
+    status of the item, its answer, or a `status` declaration, each of which the log
+    records (`todos.item_starts`, `workflows.handed_over`). Turns don't end it, and
+    neither does whether the harness reports background work, which never says which
+    work carries which item. The user chose this over Leaf inferring, from that report,
+    how long a session's work goes on. What keeps an agent from leaving an item it
+    forgot reading On it is the running check (`marked_running`), which asks once, the
+    first time a turn closes on the item, what carries it, and each prompt's list of
+    the items still running, with their ages (`hook_transport`).
 
-    The run is the session's record's, which only a hook moves
-    (`sessions.advance_turn`): a turn's close ends it unless the harness says, as the
-    turn ends, that background work runs on. So a start holds from its turn to the
-    close that ends the run, and the watch between turns and the prompt that follows
-    read it alike. A reading that moved between the two, as the harness's live record
-    does, would wake a session turn after turn for an update each prompt reads in hand.
-
-    That record adds only what no close said (`Harness.live_turn`). A turn that ended
-    with no close, as Escape or a failed request ends one, left its run open, and
-    until the next prompt the run holds the starts only while a command still runs
-    (`ended`). And work a close said runs on can end with no turn after it, as an
-    Antigravity subagent does whose report the last turn had already taken: the run
-    holds nothing once a record that can say so says nothing runs."""
-    live = present.get("live_turn") or {}
-    works = live.get("state") == "busy" or bool(live.get("command"))
-    began = _moment(present.get("working_since"))
-    if began is None or not (
-        start.get("turn") == present["turn"]
-        or began < datetime.fromisoformat(start["ts"])
-    ):
-        return False
-    if turn_open(present):
-        return ended is None or works
+    A start names the turn it was written in, and a generation's turns are its own, so
+    one naming the current turn is this generation's whatever its stamp says."""
+    began = _moment(present.get("session_began"))
     return present["session_alive"] is True and (
-        works or live.get("command") is not False
+        start.get("turn") == present["turn"]
+        or (began is not None and began <= datetime.fromisoformat(start["ts"]))
+    )
+
+
+def holding_start(obligation: dict, state: dict) -> dict | None:
+    """The start of the claimant's session that holds this update now
+    (`start_holds`, `tasks.take_in_hand`), or None: the one in force on it
+    (`workflows.handed_over`, `started_by`), written since the update was first
+    handed toward the session."""
+    delivered = obligation["handed_seq"] or obligation["seq"]
+    return next(
+        (
+            start
+            for start in obligation["started_by"]
+            if start["session"] == state["claim_session"]
+            and start["seq"] >= delivered
+            and start_holds(start, state)
+        ),
+        None,
     )
 
 
 def in_hand(obligation: dict, state: dict) -> bool:
     """Whether a start of the claimant's session holds this update now
-    (`start_holds`, `tasks.take_in_hand`): one covering it (`workflows.handed_over`,
-    `started_by`), written since its pickup, against `state["turn_ended"]`
-    (`WorkState.turn.ended`).
-
-    Read from the covering starts rather than the update's own standing, which follows
-    the one input a start names: a thread's one reply answers every input it holds,
-    so a start on an earlier input there covers the newest that carries the answer."""
-    delivered = obligation["delivery_seq"] or obligation["seq"]
-    ended = state["turn_ended"]
-    return any(
-        start["session"] == state["claim_session"]
-        and start["seq"] >= delivered
-        and start_holds(start, state, ended=ended)
-        for start in obligation["started_by"]
-    )
+    (`holding_start`)."""
+    return holding_start(obligation, state) is not None
 
 
 def item_ids(item: dict) -> set[str]:
     """The ids the agent's work on an owed update or a to-do is written under: its own,
-    and for an update each input a start covering it names (`in_hand`)."""
+    and for an update each item a start on it names, as a to-do over a widget does
+    for the widget's actions (`workflows.handed_over`)."""
     if "input" in item:
         return {item["input"], *(start["item"] for start in item["started_by"])}
     return {item["id"]}
 
 
 def left_owed(state: dict) -> list[dict]:
-    """The owed answers the claimant's turn left as it closed: the blocking ones no
-    start holds (`in_hand`), with a ref the owner can use. An update with no usable
-    ref is input again, which wakes a turn as input does (`delivery.deliverable`)."""
-    if not turn_closed(state):
-        return []
+    """The owed answers the claimant's closed turn left (`turn_obligations`) with a
+    ref the owner can use. An update with no usable ref is input again, which wakes a
+    turn as input does (`delivery.deliverable`)."""
     return [
         obligation
-        for obligation in blocking_obligations(state)
-        if "ref" in obligation["answer"] and not in_hand(obligation, state)
+        for obligation in turn_obligations(state)
+        if "ref" in obligation["answer"]
     ]
 
 
-def due_todos(state: dict, *, runs_on: bool = True) -> list[dict]:
+def due_todos(state: dict) -> list[dict]:
     """Open to-dos that are ready or stalled (`waiting` or `stalled`: never started,
-    or whose `start` lease lapsed to `stopped` or `quiet`), excluding `running`
-    (including `terminal`), `later`, and `on_hold`. Without `runs_on`
-    (`turn_obligations`), one the claimant's session has running is due too."""
+    or whose start no longer holds, `stopped`, or another session's went `quiet`),
+    excluding `running` (including `terminal`), `later`, and `on_hold`."""
     return [
         todo
         for todo in state["activity"]["todos"]
         if todo["state"] in {"waiting", "stalled"}
-        or (
-            not runs_on
-            and todo["state"] == "running"
-            and todo["start"]["session"] == state["claim_session"]
-        )
     ]
+
+
+def marked_running(state: dict) -> list[dict]:
+    """The items the claimant's session has marked running and still holds
+    (`start_holds`): each owed update a start of its holds (`holding_start`), and each
+    open to-do one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
+    the agent names it by, which that start names; the ids its work is written under
+    (`item_ids`); the start's line and moment; and, for an update, the operation that
+    answers it (`answer_command`).
+
+    Each prompt lists them with their ages, and the running check asks once what
+    carries each the first time a turn closes on it (`delivery.reminded`): Stop's
+    hold where no watch follows the turn, else the watch between turns
+    (`wake.left_owed`)."""
+    session = state["claim_session"]
+    items: dict[str, dict] = {}
+    for obligation in state["activity"]["obligations"]:
+        if start := holding_start(obligation, state):
+            items[start["item"]] = {
+                "id": start["item"],
+                "ids": item_ids(obligation),
+                "text": start["text"],
+                "ts": start["ts"],
+                "answer": obligation["answer"],
+            }
+    for todo in state["activity"]["todos"]:
+        start = todo["start"]
+        if todo["state"] == "running" and start and start["session"] == session:
+            items.setdefault(
+                todo["id"],
+                {
+                    "id": todo["id"],
+                    "ids": {todo["id"]},
+                    "text": start["text"],
+                    "ts": start["ts"],
+                    "answer": None,
+                },
+            )
+    return list(items.values())
+
+
+def _minutes(ts: str, now: datetime) -> int:
+    return int((now - datetime.fromisoformat(ts)) / timedelta(minutes=1))
+
+
+def _running_named(items: list[dict], now: datetime) -> str:
+    return "; ".join(
+        f"{item['id']} (\u201c{item['text']}\u201d, for {_minutes(item['ts'], now)} min)"
+        for item in items
+    )
+
+
+def running_list(items: list[dict], now: datetime) -> str:
+    """What each prompt says of the items the agent has marked running
+    (`marked_running`): each with its line and how long it has stood. They read On
+    it, with that age, until the agent answers or settles them."""
+    one = len(items) == 1
+    return (
+        f"{len(items)} item{'' if one else 's'} you marked running "
+        f"read{'s' if one else ''} On it until you answer or settle "
+        f"{'it' if one else 'each'}: {_running_named(items, now)}"
+    )
+
+
+def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
+    """What the running check asks of the items the agent left marked running on the
+    page at `page_dir` as its turn closed (`marked_running`): what carries each past
+    the turn, or to settle it, with the operation that settles each. Leaf asks once
+    while each stays running."""
+    settles = "; ".join(
+        f"{item['id']} with {answer_command(item['answer'], page_dir)}"
+        if item["answer"]
+        else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
+        'later|on-hold --text "<what>"|done|dropped`'
+        for item in items
+    )
+    return (
+        f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
+        f"running: {_running_named(items, now)}. If work of yours carries one past "
+        "this turn, such as a background agent, a command or a wait on CI, say what "
+        f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
+        f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
+    )
 
 
 def todo_choices(todos: list[dict], page_dir: Path) -> str:
@@ -274,33 +340,27 @@ def todo_choices(todos: list[dict], page_dir: Path) -> str:
         f"Leaf sees no work of yours going on for {len(todos)} active "
         f"to-do{'s' if len(todos) != 1 else ''}: {named}. Set each with "
         f"`leaf task status {page_dir} <id> ...`: "
-        '`running --text "<what you are doing>"` if you go on with it, which holds past '
-        "your turn only while a background agent or command of yours runs; "
+        '`running --text "<what you are doing>"` if you go on with it; '
         '`on-hold --text "<what>"` if it waits on anything else; `later` to defer it; '
         'or `done|dropped --text "<detail>"` to end it'
     )
 
 
-def turn_obligations(state: dict, *, runs_on: bool = True) -> list[dict]:
+def turn_obligations(state: dict) -> list[dict]:
     """The owed answers that hold the claimant's turn open, which its prompt names:
     the blocking ones no start holds (`in_hand`).
 
     A start is the agent's answer for now, shown beside the update, and work that
     outlasts the turn runs in background workers whose results wake a later turn
     (`references/conversation-loop.md`, "Long-running work"). So the turn that
-    started the update may end over it, and later turns are not reminded of it while
-    the harness reports the session's background work going on (`start_holds`). Once
-    nothing holds it, the next turn answers the update or starts it again. Idling
-    still refuses over a started update, since closing the page answers nothing.
-
-    Stop passes `runs_on=False` where the harness says no background work
-    runs on past the turn (`Harness.background_runs` False), as on leaf.page or a
-    `--print` run with none: no later turn would take the start up, so the turn is
-    held for the answer, once, since a repeated Stop lets it end."""
+    started the update may end over it, and its start stands until the agent says
+    otherwise (`start_holds`); the running check asks once what carries it
+    (`marked_running`). Idling still refuses over a started update, since closing the
+    page answers nothing."""
     return [
         obligation
         for obligation in blocking_obligations(state)
-        if not (runs_on and in_hand(obligation, state))
+        if not in_hand(obligation, state)
     ]
 
 
@@ -341,13 +401,11 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     the harness keeps it across turn endings while background work runs, so it
     keeps no delivery in a turn past the grace. It says the session works
     (`Turn.busy`): in the open turn, past the grace too, and after a turn the
-    stamps closed, in the background for as long as the record keeps it. Whether a
-    start stands past its turn reads the record too (`start_holds`). An `idle`
-    with `command`, a command left running, ends the open turn as any `idle` does,
-    and isn't `Turn.busy`: a dev server or a Monitor is such a command too, so the
-    page would read working for as long as one ran while the agent waits on the
-    user. The page reads working through a command only by a start it holds
-    (`start_holds`)."""
+    stamps closed, in the background for as long as the record keeps it. A command
+    left running, such as a dev server or a Monitor, reads `idle`, and isn't
+    `Turn.busy`, so the page doesn't read working for as long as one runs while the
+    agent waits on the user. The page reads working through a command only by a
+    start."""
     opened = _moment(present.get("turn_opened"))
     closed = _moment(present.get("turn_closed"))
     if present["session_alive"] is not True:
@@ -410,8 +468,8 @@ def turn_runs(written: dict, present: dict, turn: Turn) -> bool:
     has been seen, or after one while the harness says the session still works in the
     background (`Turn.busy`). A turn nothing has renewed lately still runs, since a
     long step renews nothing, and a later one never runs for it. Unlike a start
-    (`_start_age`), a step gets no quiet grace past its turn's end, and another
-    session's step none at all."""
+    (`_start_age`), a step ends with its turn, and another session's step never
+    runs."""
     session = written.get("session")
     if not session or session != present.get("claim_session"):
         return False
@@ -443,32 +501,19 @@ def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     )
 
 
-def _start_age(
-    start: dict, present: dict, now: datetime, turn: Turn
-) -> tuple[bool, bool]:
+def _start_age(start: dict, present: dict, now: datetime) -> tuple[bool, bool]:
     """How quiet a start is, and whether dropped: a start of the claimant's session
-    that no longer holds what it took in hand (`start_holds`), or a start unheard for
-    the working grace that no background work of the claimant's carries.
-
-    Whether the agent works is the harness's to say, and what it works on the
-    agent's: so a start stands while its turn runs, and past the turn's end only
-    while the harness says the session has worked on since, in the background, as a
-    coordinator's workers do. Without that word the page stops reading as working
-    once the turn is seen to end, rather than holding the agent's last line under a
-    grace in case a later turn takes it up. With it, the start stands however long
-    that work runs, a start a worker wrote after the turn's end included: the work's
-    word, not the line's age, says whether the work goes on,
-    and a line aged out under it would remind the agent of work still running every
-    time a report of that work opens a turn."""
+    that no longer holds what it took in hand (`start_holds`), or another session's
+    start unheard for the working grace. A start of the claimant's that holds never
+    goes quiet: the agent's word stands, and the page shows how old it is."""
     same_session = bool(
         start.get("session") and start["session"] == present.get("claim_session")
     )
     if not same_session:
         return _quiet(start["ts"], now, WORKING_GRACE), False
-    if not start_holds(start, present, ended=turn.ended):
+    if not start_holds(start, present):
         return True, True
-    in_turn = start.get("turn") == present["turn"] and turn.ended is None
-    return in_turn and _quiet(start["ts"], now, WORKING_GRACE), False
+    return False, False
 
 
 def _stand_workflows(
@@ -515,7 +560,7 @@ def _stand_workflows(
         if item.pop("handed_back"):
             state, reason, seen = "waiting", "handed_back", True
         elif start is not None and held:
-            quiet, dropped = _start_age(start, present, now, turn)
+            quiet, dropped = _start_age(start, present, now)
             aging[item["id"]] = (start, quiet, dropped)
             item["ts"] = start["ts"]
             seen = True
@@ -570,7 +615,6 @@ def _stand_todos(
     now: datetime,
     *,
     held: bool,
-    turn: Turn,
 ) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]]]:
     """Say where each open to-do stands as an update a start holds does, and return
     beside them, for each to-do a start ran on, that start and how quiet and whether
@@ -584,7 +628,7 @@ def _stand_todos(
         todo = dict(raw)
         start = todo["start"]
         if start is not None and held:
-            quiet, dropped = _start_age(start, present, now, turn)
+            quiet, dropped = _start_age(start, present, now)
             aging[todo["id"]] = (start, quiet, dropped)
             todo["state"], todo["reason"] = (
                 ("stalled", "stopped" if dropped else "quiet")
@@ -697,7 +741,7 @@ def canonical_activity(
         owed=owed,
         on_it=on_it,
     )
-    todos, todo_aging = _stand_todos(log.owed, present, now, held=held, turn=turn)
+    todos, todo_aging = _stand_todos(log.owed, present, now, held=held)
     bindings = _answer_bindings(workflows, present)
 
     def owed_answer(item: dict) -> dict:
@@ -736,7 +780,11 @@ def canonical_activity(
     lapses = [
         (turn.until, timedelta()),
         *((_moment(ts), PICKUP_GRACE) for ts in sent),
-        *((_moment(start["ts"]), WORKING_GRACE) for start, _age in in_hand),
+        *(
+            (_moment(start["ts"]), WORKING_GRACE)
+            for start, _age in in_hand
+            if start.get("session") != present.get("claim_session")
+        ),
     ]
     deadlines = [
         moment + grace for moment, grace in lapses if moment and moment + grace > now
@@ -824,8 +872,8 @@ def canonical_activity(
             # A belief that lapsed is dated by when it lapsed, not by the start's own
             # last word: "last checked in just now" beside an amber dot would argue
             # with the dot. That is the turn's seen ending, or, for a start an earlier
-            # turn wrote that no background work carried into this one, this turn's
-            # opening, by which it had lapsed.
+            # generation of the session wrote, this turn's opening, by which it had
+            # lapsed.
             ts = turn.ended.isoformat() if turn.ended else present["turn_opened"]
         elif lead and lead["reason"] != "undelivered":
             # So is an update a turn left: by that turn's ending where it was seen,

@@ -1095,14 +1095,7 @@ def record_claim(page, /, harness="claude-code", **fields):
     session_fields = (*lifetimes, "pid", "turn", "turn_opened", "turn_closed")
     turn = {key: record[key] for key in ("turn", "turn_opened", "turn_closed")}
     session = sessions_model.ensure_session(record["id"], lifetime)
-    # A reused turn keeps its run of work; a written one begins a run as it opens,
-    # and a close that says nothing of background work ends it
-    # (`sessions.advance_turn`).
-    if observed:
-        began = observed["working_since"]
-    else:
-        began = None if turn["turn_closed"] else turn["turn_opened"]
-    session = sessions_model.write_session({**session, **turn, "working_since": began})
+    session = sessions_model.write_session({**session, **turn})
     record = {key: value for key, value in record.items() if key not in session_fields}
     record["generation"] = session["generation"]
     record["acquisition"] = fields.get("acquisition", secrets.token_hex(16))

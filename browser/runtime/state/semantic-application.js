@@ -965,6 +965,7 @@ export function createSemanticApplication({
         delivery_seq: null,
         delivery_session: null,
         delivery_turn: null,
+        handed_seq: null,
         response: null,
         started_by: [],
         launching: entry.launching,

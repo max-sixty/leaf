@@ -118,12 +118,14 @@ class _StreamCaptures:
         self.pages[key] = {"id": key, "stream": self.identity, "pageId": native_id}
         return key
 
-    def phase(self, call_id, phase, native_page):
-        return self.phases.setdefault(
-            (call_id, phase),
+    def phase(self, capture):
+        """Use the first capture's time until a main-frame snapshot supplies one."""
+        phases = self.phases.setdefault(capture["callId"], {})
+        return phases.setdefault(
+            capture["phase"],
             {
-                "pageId": self.page_key(native_page),
-                "timestamp": None,
+                "pageId": self.page_key(capture["pageId"]),
+                "timestamp": capture["timestamp"],
                 "imageId": None,
                 "tree": None,
             },
@@ -138,20 +140,13 @@ def _nodes(tree):
         for index, child in enumerate(children):
             path = f"{prefix}/{index}" if prefix else str(index)
             if isinstance(child, str):
-                result.append(
-                    {
-                        "path": path,
-                        "role": None,
-                        "name": None,
-                        "text": child,
-                        "box": None,
-                    }
-                )
-                continue
+                child = {"text": child}
             result.append(
                 {
                     "path": path,
-                    **{field: child.get(field) for field in ("role", "name", "text")},
+                    "role": child.get("role"),
+                    "name": child.get("name"),
+                    "text": child.get("text"),
                     "box": child.get("box"),
                 }
             )
@@ -247,10 +242,7 @@ def import_trace(
                 elif kind == "frame-snapshot":
                     snapshot = event["snapshot"]
                     if snapshot.get("isMainFrame"):
-                        held = capture.phase(
-                            snapshot["callId"], snapshot["phase"], snapshot["pageId"]
-                        )
-                        held["timestamp"] = snapshot["timestamp"]
+                        capture.phase(snapshot)["timestamp"] = snapshot["timestamp"]
                         if snapshot["phase"] == "action" and "viewport" in snapshot:
                             capture.input_viewports[snapshot["callId"]] = snapshot[
                                 "viewport"
@@ -278,31 +270,16 @@ def import_trace(
                     )
                     rasters.append((raw, suffix))
                     if is_checkpoint:
-                        held = capture.phase(
-                            event["callId"], event["phase"], event["pageId"]
-                        )
-                        held["imageId"] = image_id
-                        if held["timestamp"] is None:
-                            held["timestamp"] = event["timestamp"]
+                        capture.phase(event)["imageId"] = image_id
                 elif kind == "aria-snapshot":
-                    held = capture.phase(
-                        event["callId"], event["phase"], event["pageId"]
-                    )
-                    timestamp = event["timestamp"]
-                    held["tree"] = {
-                        "timestamp": timestamp,
+                    capture.phase(event)["tree"] = {
+                        "timestamp": event["timestamp"],
                         "nodes": _nodes(json.loads(read(event["file"]))),
                     }
-                    if held["timestamp"] is None:
-                        held["timestamp"] = timestamp
 
             group_contexts = _group_contexts(calls, stream_name)
             for call_id, event in calls.items():
-                phases = {
-                    phase: held
-                    for (captured_call, phase), held in capture.phases.items()
-                    if captured_call == call_id
-                }
+                phases = capture.phases.get(call_id, {})
                 captured_pages = {held["pageId"] for held in phases.values()}
                 native_page = event.get("pageId")
                 action_page = (
@@ -325,16 +302,8 @@ def import_trace(
                         [label for label in group_contexts[call_id] if label != title]
                         + [title]
                     )
-                params = event.get("params", {})
-                detail = next(
-                    (
-                        params[field]
-                        for field in ("key",)
-                        if isinstance(params.get(field), str)
-                    ),
-                    None,
-                )
-                if detail:
+                detail = event.get("params", {}).get("key")
+                if isinstance(detail, str) and detail:
                     title = f"{title} · {detail}"
                 error = event.get("error")
                 if isinstance(error, dict):

@@ -484,8 +484,8 @@ def test_an_obligations_digits_are_drawn_whole(browser, serve):
     that temporarily replaces status.
 
     How far down the column it stands is each form's own answer, so each is asked for the
-    fact it states rather than for one number covering both. A card's digit rides at the
-    head of that column, beside the title rather than over it; a row's is centred on the
+    fact it states rather than for one number covering both. A card's digit is level with
+    the first line of its title, beside it rather than over it; a row's is centred on the
     row. Pinned as one number, it is level with one row size and too high at another with
     the gate still green — because what the gate reads is the number the theme states,
     and the claim beside it, that a row's digit is level with its words, is checked by
@@ -519,9 +519,9 @@ def test_an_obligations_digits_are_drawn_whole(browser, serve):
                     f"words open at {sits['opens']} and whose far edge is "
                     f"{sits['width']}, so it is not in the trailing state slot"
                 )
-                assert round(sits["y"]) == 8, (
-                    f"{id_}'s digit sits {sits['y']} down from its option's top, not in "
-                    "the card's header-state corner"
+                assert abs(sits["first"]) <= 1, (
+                    f"{id_}'s digit is {sits['first']}px off the middle of its title's "
+                    "first line"
                 )
             else:
                 assert 0 < sits["x"] < sits["ends"] < sits["opens"], (

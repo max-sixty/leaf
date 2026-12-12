@@ -176,7 +176,7 @@ def test_a_service_that_goes_away_mid_start_says_only_that_and_comes_back(
           const words = "Leaf couldn't start. Waiting for Leaf to update.";
           const check = () => {
             if (![...document.querySelectorAll('[role="status"]')]
-                .some(node => node.textContent === words && node.checkVisibility())) return;
+                .some(node => node.textContent.startsWith(words) && node.checkVisibility())) return;
             observer.disconnect();
             sessionStorage.setItem('__lf-test-startup-notice', 'seen');
           };
@@ -198,8 +198,19 @@ def test_a_service_that_goes_away_mid_start_says_only_that_and_comes_back(
 
     page.route("**/registry.json", interrupt_start)
     with restarting(page):
-        vanished = "leaf: page failed to start: Failed to fetch"
-        with page.expect_console_message(lambda message: vanished in message.text):
+        # The registry's fetch names its request; the browser's words are its cause.
+        vanished = "leaf: page failed to start: Transport error (GET "
+
+        def interrupted_registry(text):
+            return (
+                vanished in text
+                and "registry.json" in text
+                and "Failed to fetch" in text
+            )
+
+        with page.expect_console_message(
+            lambda message: interrupted_registry(message.text)
+        ):
             page.goto(url, wait_until="commit")
         # Recovery may navigate after the failure. The observer records the notice
         # in this tab when it appears, before a later document replaces it.

@@ -6,6 +6,8 @@ import {
   progressFace,
   strongestWorkflow,
   threadAttention,
+  todoSince,
+  workflowSince,
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
 import {
@@ -190,6 +192,23 @@ test("an update the agent is at work on reads On it whether or not a turn took i
   assert.equal(progressFace(late), null);
 });
 
+// The agent's On it stands until it says otherwise, so every seat that says it gives
+// its age: since the start or working line that dates the running workflow (its served
+// `ts`), or a running to-do's start. No other word carries one.
+test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
+  const at = "2026-12-12T10:00:00+00:00";
+  assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
+  for (const standing of [TERMINAL, DELIVERED, SENT, stalled("stopped")])
+    assert.equal(workflowSince(workflow("other", standing, { ts: at })), null);
+  assert.equal(workflowSince({ ...workflow("local", WORKING, { ts: at }), local: true }), null);
+  assert.equal(workflowSince(null), null);
+  const start = { ts: at };
+  assert.equal(todoSince({ state: "running", reason: null, start }), at);
+  assert.equal(todoSince({ state: "running", reason: "terminal", start }), null);
+  assert.equal(todoSince({ state: "stalled", reason: "quiet", start }), null);
+  assert.equal(todoSince({ state: "waiting", reason: null, start: null }), null);
+});
+
 // The fork's line is the agent's step under that word, live as the session's own
 // working line is.
 test("a fork's working line is the thread's live step while its update reads On it", () => {
@@ -278,6 +297,7 @@ test("thread attention gives an open user obligation precedence over agent work"
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
+    since: null,
     workflow: null,
   });
 });
@@ -298,6 +318,7 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     turn: "agent",
     state: "waiting",
     word: { text: "Still to do", voice: "agent" },
+    since: null,
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
@@ -317,6 +338,9 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     text: "On it",
     voice: "agent",
   });
+  // A running one's On it is dated by its start, for the age every seat gives it.
+  const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
+  assert.equal(attention(todo({ state: "running", start: started })).since, started.ts);
   // A start that went quiet says so in Leaf's voice, as an update's does.
   assert.deepEqual(attention(todo({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
@@ -348,6 +372,7 @@ test("a thread move that owes nothing leaves an owed thread on the user alone", 
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
+    since: null,
     workflow: null,
   });
 });
@@ -408,6 +433,7 @@ test("a thread the user is still sending waits on that send", () => {
     turn: "agent",
     state: "waiting",
     word: { text: "Queued for Claude", voice: "leaf" },
+    since: null,
     workflow: sending,
   });
 });

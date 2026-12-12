@@ -95,9 +95,9 @@ import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
-import { voicedNodes } from "../../base/voice.js";
+import { voicedNodes,            } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
-import { Said, namesMoment } from "../../state/presence.js";
+import { AgeWords, Said, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
 import {
@@ -366,6 +366,36 @@ const SaidTime = Html.component({
 
 const saidTime =      (h             , ts                           , key        ) =>
   namesMoment(ts) ? SaidTime(h, { key: `said:${key}`, props: { ts } }) : null;
+
+// How long the agent's On it has stood, in the compact age On <agent> gives each item
+// (`AgeWords`, panel/queue-controller.js), after the word it dates.
+const OnItAge = Html.component({
+  name: "OnItAge",
+  props: Schema.Struct({ ts: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    words: {
+      provider: AgeWords,
+      select: (_model      , props                ) => `short ${props.ts}`         ,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => clockWords(h, { datetime: h.props.ts, words: h.reads.words }),
+});
+
+// A word, and where it is the agent's On it, the age `since` dates it by.
+const datedWord =      (
+  h             ,
+  word       ,
+  since               ,
+  key        ,
+) => [
+  ...voicedNodes(h, word),
+  ...(namesMoment(since) ? [" · ", OnItAge(h, { key: `on-it:${key}`, props: { ts: since } })] : []),
+];
 
 // Words separated as a template's lines were, so a reading of a head's text keeps its
 // words apart.
@@ -716,9 +746,9 @@ const RewriteEditorMount = Mount.makeStream(
     ),
 );
 
-function leavesView(h          , { leaves, opens }                ) {
+function leavesView(h          , { key, leaves, opens }                ) {
   if (!leaves) return null;
-  const { word, todo } = leaves;
+  const { word, todo, since } = leaves;
   if (!todo)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
   return actionPress(
@@ -733,7 +763,7 @@ function leavesView(h          , { leaves, opens }                ) {
         .attr("data-lf-link", "")
         .attr("aria-label", `${word.text}, ${opens}`)
         .on("click", ThreadMessageMessage.ClickedTodo({ todo }))
-        .children(voicedNodes(h, word)),
+        .children(datedWord(h, word, since, `todo:${key}`)),
   );
 }
 
@@ -952,7 +982,9 @@ export const ThreadMessage = Html.component({
               .key("receipt")
               .class("lf-msg-sending")
               .attr("title", message.workflowTitle || undefined)
-              .children(voicedNodes(h, message.workflowWord))
+              .children(
+                datedWord(h, message.workflowWord, message.workflowSince, message.key),
+              )
           : null,
         leavesView(h, message),
         message.failure

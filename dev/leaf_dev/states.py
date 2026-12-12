@@ -1425,12 +1425,9 @@ def card_reply_photo(page: Page) -> None:
     )
 
 
-def card_aging(page: Page) -> None:
-    """An open card follows the clock while its reply is being drafted."""
-    card_reply(page)
-    timestamp = page.locator(".lf-margin-preview time").first.get_attribute("datetime")
-    assert timestamp is not None
-    now = datetime.fromisoformat(timestamp) + timedelta(seconds=30)
+def clock_at(page: Page, now: datetime) -> None:
+    """Move the page's clock, the server's word on it included, to `now`, and wait for
+    the tick that redraws what follows it."""
 
     def aged_state(route):
         response = route.fetch()
@@ -1439,19 +1436,26 @@ def card_aging(page: Page) -> None:
         route.fulfill(response=response, json=state)
 
     page.route("**/api/state*", aged_state)
+    page.clock.set_fixed_time(now)
+    page.evaluate(f"""async () => {{
+      window.__lfStillTicked = false;
+      const {{ onClockTick }} = await {CHECK_API};
+      const stop = onClockTick(() => {{
+        stop();
+        window.__lfStillTicked = true;
+      }});
+    }}""")
+    page.wait_for_function("() => window.__lfStillTicked")
+    settle(page)
+
+
+def card_aging(page: Page) -> None:
+    """An open card follows the clock while its reply is being drafted."""
+    card_reply(page)
+    timestamp = page.locator(".lf-margin-preview time").first.get_attribute("datetime")
+    assert timestamp is not None
     for seconds in (30, 60):
-        now = datetime.fromisoformat(timestamp) + timedelta(seconds=seconds)
-        page.clock.set_fixed_time(now)
-        page.evaluate(f"""async () => {{
-          window.__lfStillTicked = false;
-          const {{ onClockTick }} = await {CHECK_API};
-          const stop = onClockTick(() => {{
-            stop();
-            window.__lfStillTicked = true;
-          }});
-        }}""")
-        page.wait_for_function("() => window.__lfStillTicked")
-        settle(page)
+        clock_at(page, datetime.fromisoformat(timestamp) + timedelta(seconds=seconds))
 
 
 def card_reply_large(page: Page) -> None:
@@ -1987,6 +1991,79 @@ def on_agent_running(page: Page) -> None:
     )
     wait_until_ready(page, PageClient(served.address).state())
     on_agent(page)
+
+
+def agent_on_a_comment(*, todo: bool = False) -> str:
+    """A comment the user posts, which the agent starts, or with `todo` answers with
+    a to-do it has running; the comment's id, which keys its thread."""
+    client = PageClient(served_page.get().address)
+    asked = client.post(
+        {
+            "kind": "comment",
+            "attempt": "stills-on-it",
+            "text": "Can you tidy the README before the release?",
+        }
+    )
+    if todo:
+        as_agent(
+            "thread",
+            "reply",
+            asked["id"],
+            "--text",
+            "Tidying it; the install section goes first.",
+            "--todo",
+            "Tidy the README",
+            "--running",
+            "Cutting the install section",
+        )
+    else:
+        as_agent(
+            "task",
+            "status",
+            asked["id"],
+            "running",
+            "--text",
+            "Cutting the install section",
+        )
+    return asked["id"]
+
+
+def on_it_aged(page: Page) -> None:
+    """The page 40 minutes after the agent said it was on an item."""
+    clock_at(page, datetime.now().astimezone() + timedelta(minutes=40))
+
+
+def thread_on_it(page: Page) -> None:
+    """A comment the agent is on, opened from Threads 40 minutes after it said so: its
+    On it gives how long the agent's word has stood."""
+    key = agent_on_a_comment()
+    wait_until_ready(
+        page, PageClient(served_page.get().address).state(), through="state"
+    )
+    open_thread(page, key)
+    on_it_aged(page)
+
+
+def thread_todo_on_it(page: Page) -> None:
+    """The agent's answer to a comment, which opened a to-do it has running, 40 minutes
+    on: the to-do's On it under the answer gives its age."""
+    key = agent_on_a_comment(todo=True)
+    wait_until_ready(
+        page, PageClient(served_page.get().address).state(), through="state"
+    )
+    open_thread(page, key)
+    on_it_aged(page)
+
+
+def threads_on_it(page: Page) -> None:
+    """Threads 40 minutes after the agent said it was on a comment: the thread's row
+    says On it with that age, as a resolved row gives when it was resolved."""
+    agent_on_a_comment()
+    wait_until_ready(
+        page, PageClient(served_page.get().address).state(), through="state"
+    )
+    go_to_threads(page)
+    on_it_aged(page)
 
 
 def threads_scrolled(page: Page) -> None:
@@ -3937,6 +4014,11 @@ STATES = (
         region=".lf-floating-panel",
     ),
     State("floating-thread", "ship-review", floating_thread, region=".lf-fp-opened"),
+    State("thread-on-it", "ship-review", thread_on_it, region=".lf-fp-opened"),
+    State(
+        "thread-todo-on-it", "ship-review", thread_todo_on_it, region=".lf-fp-opened"
+    ),
+    State("threads-on-it", "ship-review", threads_on_it, region=".lf-fp-opened"),
     State(
         "floating-thread-expanded",
         "ship-review",

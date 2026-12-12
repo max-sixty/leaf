@@ -44,6 +44,7 @@ import {
   strongestWorkflow,
   threadAttention,
   threadWord,
+  workflowSince,
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
@@ -676,6 +677,8 @@ export function messageReading(
     base: message.content_version,
     workflow,
     workflowWord: workflowWord(workflow, agent),
+    // Since when the agent's On it has stood, which the word's seat gives beside it.
+    workflowSince: workflowSince(workflow),
     workflowTitle: workflowTitle(workflow, agent),
     // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
     opens: `Open On ${agent}`,

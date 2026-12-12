@@ -142,6 +142,7 @@ import {
 import {
   threadAttention,
   inHand,
+  todoSince,
   todoWord,
   workflowWord,
   hasWorkflowLine,
@@ -464,9 +465,10 @@ export function threadReading(
       .map((todo) => [todo.id, todo]),
   );
   const leaves = (message                              ) => {
-    if (asking.has(message.id)) return { word: leafSays("Waiting on me"), todo: null };
+    if (asking.has(message.id))
+      return { word: leafSays("Waiting on me"), todo: null, since: null };
     const todo = message.todo ? openTodos.get(message.id) : undefined;
-    return todo ? { word: todoWord(todo), todo: todo.id } : null;
+    return todo ? { word: todoWord(todo), todo: todo.id, since: todoSince(todo) } : null;
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

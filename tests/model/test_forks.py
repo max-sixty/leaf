@@ -189,7 +189,7 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         )
     sessions_model.close_session_turn(claim["id"])
     again = said(claimed, "And why not a watch?", asked["id"])
-    append_carried_log_record(
+    line = append_carried_log_record(
         claimed,
         {
             "kind": "reply",
@@ -207,6 +207,9 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         asked["id"]: ("stalled", "stopped"),
         again["id"]: ("running", None),
     }
+    # Its On it is dated by the line, as a start dates the update it holds.
+    [running] = [item for item in work.workflows if item["input"] == again["id"]]
+    assert running["ts"] == line["ts"]
 
 
 @pytest.mark.parametrize("joins", ["reply", "edit"])

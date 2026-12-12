@@ -85,6 +85,21 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
 };
 
+// When the agent last said it is at work on what its word reads On it for: the start or
+// working line a running workflow's served `ts` dates it by (`activity._stand_workflows`),
+// and a running to-do's start. That word stands until the agent says otherwise
+// (`activity.start_holds`), so every seat that says On it gives this age beside it, and
+// a forgotten item reads as old as it is. Null where the word isn't On it.
+export const workflowSince = (workflow: Workflow | null | undefined) =>
+  workflow && !workflow.local && workflow.state === "running" && workflow.reason === null
+    ? workflow.ts
+    : null;
+export const todoSince = (todo: {
+  readonly state: ServedRecordState;
+  readonly reason: Workflow["reason"];
+  readonly start?: { readonly ts: string } | null;
+}) => (todo.state === "running" && todo.reason === null ? (todo.start?.ts ?? null) : null);
+
 export const workflowTitle = (workflow: Workflow | null | undefined, agent: string) =>
   [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
 
@@ -174,6 +189,7 @@ export function threadAttention(thread: ThreadRecord, agent: string) {
             )
           : agentSays("Your turn"),
       workflow,
+      since: null,
     });
   return Object.freeze({
     turn: "agent" as const,
@@ -185,6 +201,7 @@ export function threadAttention(thread: ThreadRecord, agent: string) {
         ? todoWord(record)
         : (workflowWord(workflow, agent) ??
           leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
+    since: record.source.kind === "todo" ? todoSince(record) : workflowSince(workflow),
     workflow,
   });
 }

@@ -1,8 +1,9 @@
 /* Mechanical scroll ancestry: the reading region scrolling a node, then each box
    scrolling that region, out to the page (reading-regions.js, `scrollerFor`). An
    edge is read and put back across that ancestry (`edgeAt`, `returnTo`), for a hold
-   and a landing alike. Native input chains its scroll along it (`scrollChainOf`), so
-   the box an input scrolls is read here too (`inputScroller`). A box Leaf anchors also
+   and a landing alike. Native input chains its scroll along the boxes CSS makes
+   scroll rather than this ancestry (`scrollChainOf`), and the box an input scrolls is
+   read here too (`inputScroller`). A box Leaf anchors also
    moves with every scroll that moves its anchor, which a reading of the motions under
    way counts (`carriersOf`), and how far the glides under way still carry a node
    across both is read here too (`glideTravel`, `glideGap`), with what the user sees of

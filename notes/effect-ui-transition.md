@@ -457,8 +457,8 @@ change no module in common.
     scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
     watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
     in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
-    `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor` callers in
-    `packages/` are item 15's. _Test first:_ words drawn from data name the snapshot
+    `makeSeatLayer`'s `let bound` and the `frameFor` callers in `packages/` are
+    item 15's. _Test first:_ words drawn from data name the snapshot
     they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
@@ -475,12 +475,9 @@ change no module in common.
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) go as those widgets measure from their views' Mounts. The
-    maintainer chose (11 Dec) that a widget lives exactly as long as Leaf's view draws
-    it: `whileConnected` leaves the widget interface, and `lf-playground`, `lf-sample`
-    and `lf-options-addition` stop watching their host's connection, so a widget a page
-    script takes out of the page keeps running while it is out, as the scripting guide
-    implies. The seat holds readiness in its own lifecycle and places the module's own component as
+    `shot-component`) go as those widgets measure from their views' Mounts. A
+    widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
+    "Connection and Effect lifetimes"). The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`

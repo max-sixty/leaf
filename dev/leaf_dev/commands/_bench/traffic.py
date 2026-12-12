@@ -130,7 +130,7 @@ class Traffic:
         and `own_bytes` the rest, and `entries` lists each.
 
         A starter the page uses both on its own and for an input counts as the page's
-        own in every window once the page has used it alone, as `readState` would be
+        own in every window once the page has used it alone, as `readStateEffectWith` would be
         if the page's 2 s clock read state while alone, which it does only to retry or
         repair a read or when an activity's next transition falls due."""
         starters = set(self.left_alone()["starters"])

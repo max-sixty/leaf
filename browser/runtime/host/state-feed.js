@@ -460,7 +460,7 @@ export class StateFeed extends Context.Service                             ()(
             }
           };
           // What the page does when a freshness look says it has moved. State application remains
-          // independent — see readState — but the network side admits only one read at a time.
+          // independent — see readStateEffectWith — but the network side admits only one read at a time.
           // The page can move several times while a container is still answering the first
           // read; those wake-ups mean "read again afterwards", not "open another socket". One
           // trailing read therefore absorbs the whole burst and keeps reads from queueing behind

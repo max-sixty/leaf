@@ -186,7 +186,7 @@ def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
     turn ends, that background work runs on. So a start holds from its turn to the
     close that ends the run, and the watch between turns and the prompt that follows
     read it alike. A reading that moved between the two, as the harness's live record
-    does, once woke a session turn after turn for an update each prompt read in hand.
+    does, would wake a session turn after turn for an update each prompt reads in hand.
 
     That record adds only what no close said (`Harness.live_turn`). A turn that ended
     with no close, as Escape or a failed request ends one, left its run open, and

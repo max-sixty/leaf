@@ -151,10 +151,6 @@ import {
 
 
 
-// The two questions a scope answers: whether the page *has* it, and whether the user is
-// in it. Spelled `!x || x()` in three places before, which is a rule written three
-// times and named nowhere.
-const pageHas = scopeAvailable;
 
 // Each scope's root read once by one walk, since a root may be a thunk over the whole
 // ladder (register.js, `RUNGS`).
@@ -186,7 +182,7 @@ export const userIn = (
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
 const currentLocation = (get          , scope       , rootOf        ) =>
-  userIn(get, scope, rootOf) && pageHas(get, scope);
+  userIn(get, scope, rootOf) && scopeAvailable(get, scope);
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = (get          ) =>
   stances(get).find(({ scope }) => currentLocation(get, scope)) ?? null;

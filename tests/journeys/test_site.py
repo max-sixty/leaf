@@ -382,7 +382,7 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
         assert record is not None
         theme = (
             selected_layer(record, site / "examples" / source.stem)
-            .top_files["theme.css"]
+            .files["/theme.css"]
             .decode()
         )
         assert context_theme not in theme, source

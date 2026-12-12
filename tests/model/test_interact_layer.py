@@ -2389,13 +2389,20 @@ def test_the_layer_composer_is_the_browser_module_population():
     composition = layer_model.compose_layer(
         [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, diagram]
     )
-    widgets = composition.directory_files["widgets"]
-    upgraded = {f"{tag}.js" for tag in composition.vocabulary.registry["$modules"]}
+    upgraded = {
+        f"/widgets/{tag}.js" for tag in composition.vocabulary.registry["$modules"]
+    }
 
-    assert {"lf-suggestion.js", "lf-options.js", "lf-diagram.js"} <= upgraded
-    assert upgraded <= widgets.keys()
-    assert "lf-diagram.js" in widgets
-    assert {"lf-options-addition.js", "lf-options-settled.js"} <= widgets.keys()
+    assert {
+        "/widgets/lf-suggestion.js",
+        "/widgets/lf-options.js",
+        "/widgets/lf-diagram.js",
+    } <= upgraded
+    assert upgraded <= composition.files.keys()
+    assert {
+        "/widgets/lf-options-addition.js",
+        "/widgets/lf-options-settled.js",
+    } <= composition.files.keys()
 
 
 def test_reading_a_page_composes_only_its_layers_vocabulary(

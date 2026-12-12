@@ -31,6 +31,14 @@ export const pressesOf = (get          , id        )                    => {
   const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
   return (listed?.keys.length ? listed.keys : (listed?.through ?? [])).map(spell);
 };
+/** The presses a menu row shows for the command `id`: its first key, or the doors that
+ *  lead to it one after another, as `g H`. */
+export const shortcutOf = (get          , id        )                    => {
+  const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
+  return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
+    spell,
+  );
+};
 /** The address of the command `id` where the user is now, as a key of it or `?` names it. */
 export const addressOf = (get          , id        )                    => {
   const reading = keyReading(get)?.reading;
@@ -57,7 +65,7 @@ function place(command        ) {
     // says no description: its words say what pressing it does, and the command
     // reference explains the command. The user chose that over the rows for Select mode
     // and Design mode explaining the mode over the page on every hover.
-    shortcut: (get) => pressesOf(get, command).slice(0, 1),
+    shortcut: (get) => shortcutOf(get, command),
     group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,

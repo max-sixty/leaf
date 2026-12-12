@@ -7,7 +7,7 @@ import {                readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
-import { pressesOf } from "./page-keys/touch-controls.js";
+import { shortcutOf } from "./page-keys/touch-controls.js";
 import {
   versionPicker,
   versionsAtom,
@@ -124,7 +124,7 @@ export function createMenuController({
     const steps =
       entry.shortcut.length || !entry.command
         ? entry.shortcut
-        : pressesOf(readAtom, entry.command);
+        : shortcutOf(readAtom, entry.command);
     return {
       kind: "control",
       key: entry.key,

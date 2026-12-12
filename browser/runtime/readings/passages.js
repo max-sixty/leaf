@@ -173,10 +173,11 @@ import { LayerClient } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {
-  applicationState,
   documentChangesAtom,
   presentDocument,
   presentDocumentReaders,
+  readApplication,
+  selectPart,
 } from "../state/semantic-state.js";
 import {
   CLOSING,
@@ -198,7 +199,6 @@ import {
   spanOf,
 } from "./segment-text.js";
 import { createQuoteIndex, eachPlace } from "./quote-search.js";
-
 
 
 
@@ -280,38 +280,23 @@ import { createQuoteIndex, eachPlace } from "./quote-search.js";
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //
-// `settlements` is that reading per holder id: its tag, and the tags its outcome
-// in force retires.
-// It is a selection of the publication, one per registry, so it moves only when a
-// settlement does, and a paint that reads a passage's words repaints for a decision
-// rather than for every widget's state. `settledKey` names it, so the page reading is
-// forgotten exactly when it changes (`catchUpReading`).
-let settledSelection                                                                 =
-  null;
-let settledDecisions                                      ;
-let settled                     = null;
-let settledKey = "[]";
-export function settlementsWith(get          ) {
-  if (settledDecisions !== registry.$decisions || !settledSelection) {
-    settledDecisions = registry.$decisions;
-    settledSelection = applicationState.select((root) => {
-      const holders                                                           =
-        new Map();
-      for (const [id, { state }] of root.effective.widgets) {
-        const tag = root.document.authored.get(id)?.tag;
-        const retires = tag === undefined ? null : settlementIn(tag, state)?.retires;
-        if (tag !== undefined && retires?.length) holders.set(id, { tag, retires });
-      }
-      return holders;
-    });
+// `settlementsOf` is that reading per holder id: its tag, and the tags its outcome in
+// force retires, a fold of the application's reading. Readers follow it through one
+// selection, compared by what it holds, so it moves only when a settlement does, and a
+// paint that reads a passage's words repaints for a decision rather than for every
+// widget's state; the page reading is forgotten exactly when it moves
+// (`drainReading`).
+function settlementsOf(root                                    ) {
+  const holders                                                           = new Map();
+  for (const [id, { state }] of root.effective.widgets) {
+    const tag = root.document.authored.get(id)?.tag;
+    const retires = tag === undefined ? null : settlementIn(tag, state)?.retires;
+    if (tag !== undefined && retires?.length) holders.set(id, { tag, retires });
   }
-  const next = get(settledSelection.atom);
-  if (next !== settled) {
-    settled = next;
-    settledKey = JSON.stringify([...settled]);
-  }
-  return settled;
+  return holders;
 }
+const settled = selectPart(settlementsOf);
+export const settlementsWith = (get          )              => get(settled.atom);
 /** Follows through `get` what the page's words are read from besides its nodes, which
  * the walk reads untracked: the page as it is presented (`presentDocument`) and the
  * settlements, which take words off the page. Each reader of words that takes `get`
@@ -1500,7 +1485,6 @@ const WATCH_READING = {
   attributeFilter: [...READING_MARKERS, ...DATA_MARKS],
 };
 let readingVocabulary                    ;
-let readingSettled                    ;
 // The settlements the reading was made under.
 let readingHolders                     = null;
 // The holders whose settlement differs between `before` and `after`: every element of
@@ -2463,18 +2447,18 @@ export function drainReading() {
   // Read once: a kept reading (`state/kept.js`) depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
+  // The selection keeps its value while the settlements hold still, so a new one is a
+  // moved settlement.
   const moved =
-    vocabulary === readingVocabulary && before && settledKey !== readingSettled
+    vocabulary === readingVocabulary && before && holders !== before
       ? movedHolders(before, holders)
       : null;
+  readingHolders = holders;
   if (moved) {
-    readingSettled = settledKey;
-    readingHolders = holders;
     changedAt("under", ...moved);
     return;
   }
-  readingHolders = holders;
-  if (vocabulary !== readingVocabulary || settledKey !== readingSettled) {
+  if (vocabulary !== readingVocabulary || holders !== before) {
     documents = new WeakMap();
     frame = null;
     parts = new Map();
@@ -2486,7 +2470,6 @@ export function drainReading() {
     tellHearers(NOTHING_CHANGED);
   }
   readingVocabulary = vocabulary;
-  readingSettled = settledKey;
 }
 function catchUpReading() {
   drainReading();

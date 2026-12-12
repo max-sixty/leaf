@@ -227,14 +227,14 @@ export function obligationsByRegion(
 }
 
 // The inventory's live widget obligations, those of the page's markup and those of a
-// message's, read once per inventory.
-const placed = keptEach((all: readonly ObligationRecord[]) => {
+// message's: a fold of the obligations' reading.
+const liveWidgets = (all: readonly ObligationRecord[]) => {
   const widgets = all.filter((item) => item.source.kind === "widget" && live(item));
   return {
     onPage: widgets.filter((item) => item.thread === null),
     inMessages: widgets.filter((item) => item.thread !== null),
   };
-});
+};
 // Where an actionable On Me queue row stands on the authored page (excluding Leaf's own
 // surfaces): page widgets, page-widget resends, seated inline-message widgets, and
 // anchored threads. Message widgets mounted inside a Leaf surface are matched live in
@@ -263,7 +263,7 @@ function queueItemPagePlace(get: AtomRead, item: CurrentQueueItem): Element | nu
 const filedOnPage = keptEach(
   (all: readonly ObligationRecord[], sourceIndex: ReadonlyMap<string, unknown>) =>
     filedForRegions(
-      placed(all).onPage,
+      liveWidgets(all).onPage,
       obligationSource,
       (item) =>
         item.source.kind === "widget"
@@ -388,7 +388,7 @@ function heldBy(
 ) {
   const { all } = page;
   const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
-  const inMessages = placed(all).inMessages.filter((item) =>
+  const inMessages = liveWidgets(all).inMessages.filter((item) =>
     Boolean(messageElementIn(item.source.id, region, root)),
   );
   if (!inMessages.length) return onPage;

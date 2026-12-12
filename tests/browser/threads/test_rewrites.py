@@ -1918,13 +1918,14 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
 
 def test_mod_s_saves_a_message_edit(browser, serve):
     """Mod+s saves and closes an open thread message edit and advertises the shortcut
-    through ARIA on the editor."""
+    through ARIA on the editor, among the keys that run the box's commands there, its
+    Escape included."""
     page, _thread, message = _rewrite_surface(browser, serve, "panel")
     message.locator(".lf-msg-text").dblclick()
     editor = message.locator(".lf-msg-editor leaf-text")
     expect(editor).to_be_focused()
     expect(editor).to_have_attribute(
-        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Meta+s Control+s"
+        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Meta+s Control+s Escape"
     )
     write(editor, "Fit the south bracket instead.")
     with sending(page, "the Mod+s message rewrite"):

@@ -91,6 +91,7 @@ import {
   spell,
 } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import {
   readAttachedMedia,
@@ -509,6 +510,9 @@ export function wireInput(
       ? sharedDictationAtom(dictationKey)
       : makeDictationAtom();
   const dictationPhase = () => readAtom(dictationAtom).phase;
+  // The name of the scope the box's words stand in, which the frame reports (`boxKeys`).
+  const boxScope = `text-box:${randomId()}`;
+  ta.setAttribute(KEY_SCOPE, boxScope);
   // What the box's keys say (`boxKeys`): Send's word and the caller's rows. A caller's
   // row may read the box itself, which every paint's ask moves (`boxMoved`), so only a
   // change to what they say asks for another.
@@ -525,6 +529,9 @@ export function wireInput(
       enteringHint: get(enteringHintAtom),
       inputError: get(inputErrorAtom),
       keys: get(keyInputsAtom),
+      // The keys that run the box's commands where the user is now, which its editor
+      // names (`aria-keyshortcuts`) as a control names its own (shown-keys.js).
+      shortcuts: get(ScopeBindings.family({ scope: boxScope })),
     };
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
@@ -883,6 +890,8 @@ export function wireInput(
     ta.readOnly = shut || uploading;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
+    const shortcuts = Object.values(inputs.shortcuts).flat().flatMap(ariaBindings);
+    keeps(ta, "aria-keyshortcuts", shortcuts.join(" ") || null);
     const parts = status ? null : hintParts?.();
     const lead = status ? "" : hintLead();
     const richHint = ((suffix || shown) && !status) || parts != null || lead;
@@ -1090,8 +1099,6 @@ export function wireInput(
   // one-line comment's does in a wide window; the key in the panel's walk status, away
   // from the box the user is reading; and the words greyed until the caret enters,
   // which reads as a placeholder.
-  const boxScope = `text-box:${randomId()}`;
-  ta.setAttribute(KEY_SCOPE, boxScope);
   const boxKeys = ({
     sends: word,
     rows,

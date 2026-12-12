@@ -1203,7 +1203,7 @@ const SeatRoot = Html.component({
     // that the widget is still drawing, while it loads or places a `Busy`.
     const seatMarks                                     = {
       ...(loading ? { inert: "" } : {}),
-      ...(loading || (holds.length > 0 && !failed) ? { "aria-busy": "true" } : {}),
+      ...(loading || holds.length > 0 ? { "aria-busy": "true" } : {}),
       ...(failureView ? { contenteditable: "false" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": failed ? "" : undefined,

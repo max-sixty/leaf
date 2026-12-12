@@ -31,10 +31,9 @@ const read = () => {
 /** @type {Map<Element, Seen> | null} */
 let first = null;
 
-/** Take the first look, and say how many drawn elements it saw. */
+/** Take the first look. */
 export function look() {
   first = read();
-  return first.size;
 }
 
 /** Look again, and name up to five elements that changed since the first look: those

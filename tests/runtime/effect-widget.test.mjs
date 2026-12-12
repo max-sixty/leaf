@@ -4228,56 +4228,6 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   ]);
 });
 
-test("a widget is aria-busy, and holds presentation, while its view places a Busy", async () => {
-  const BusyWidget = Html.component({
-    name: "BusyWidget",
-    props: Schema.Struct({
-      ...widgetProps,
-      flags: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      h.div.children(
-        h.span.children("ok"),
-        h.props.flags?.value?.busy ? Busy(h, {}) : null,
-      ),
-  });
-
-  const tag = registerWidget(`lf-effect-${++tags}`, BusyWidget, {
-    decl: {
-      inputs: {
-        flags: { source: "source", property: "flags", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `busy-${tags}`;
-  await pushData({ [src]: { busy: true } });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  try {
-    let presented = false;
-    const waitPresented = whenApplicationPresented().then(() => {
-      presented = true;
-    });
-    await settled();
-    const host = document.querySelector(tag);
-    assert.equal(presented, false);
-    assert.equal(host?.textContent, "ok");
-    assert.equal(host?.getAttribute("aria-busy"), "true");
-
-    void pushData({ [src]: { busy: false } });
-    await waitPresented;
-    await settled();
-    assert.equal(presented, true);
-    assert.equal(host?.hasAttribute("aria-busy"), false);
-  } finally {
-    mountedTree.close();
-  }
-});
-
 test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
   const { sameDrawn } = await import("/runtime/base/command-declaration.js");
 

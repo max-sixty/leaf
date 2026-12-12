@@ -403,7 +403,7 @@ async function deliverRow(value) {
   };
 }
 
-test("the data version waits for a widget that starts drawing its new data", async () => {
+test("the data version waits for a widget that starts drawing its new data, which is aria-busy meanwhile", async () => {
   await scene();
   const drawing = drawingWidget({ source: "source" });
   defineWidgets(drawing);
@@ -417,11 +417,14 @@ test("the data version waits for a widget that starts drawing its new data", asy
   try {
     await settle();
     const delivery = await deliverRow("Updated");
-    assert.equal(host.querySelector(tag)?.textContent, "Running");
+    const widget = host.querySelector(tag);
+    assert.equal(widget?.textContent, "Running");
     assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    assert.equal(widget?.getAttribute("aria-busy"), "true");
     drawn.set("Updated");
     await delivery.delivered;
     assert.equal(document.body.dataset.lfDataVersion, delivery.version);
+    assert.equal(widget?.hasAttribute("aria-busy"), false);
   } finally {
     tree.close();
     host.remove();

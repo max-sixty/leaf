@@ -138,6 +138,7 @@ const goTo = createGoToSequence({
   openPageMap: () => {},
   marginEntries: null,
   stepReading: () => {},
+  commentBox: () => null,
 });
 
 /** @param {string} key @param {KeyboardEventInit} [init] */

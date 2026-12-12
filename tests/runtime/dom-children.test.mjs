@@ -290,14 +290,10 @@ test("leading children that already stand as given are left alone, the selection
 
 // Draws `markup` as `parent`'s children, as a message's rendered markup is drawn again
 // (records/thread/messages.js).
-function drawMarkup(
-  /** @type {Element} */ parent,
-  /** @type {string} */ markup,
-  /** @type {{ bounded?: boolean }} */ options = {},
-) {
+function drawMarkup(/** @type {Element} */ parent, /** @type {string} */ markup) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
-  setRenderedChildren(parent, parsed.content.childNodes, options);
+  setRenderedChildren(parent, parsed.content.childNodes);
 }
 
 // A moved element is laid out afresh, and Firefox then anchors its scrolling on
@@ -349,21 +345,22 @@ test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten w
   assert.deepEqual([...words.children], [first, third]);
 });
 
-test("bounded rendered markup rewritten past the diff's bound is replaced", () => {
+test("rendered markup whose every paragraph changed keeps each paragraph by its place", () => {
   // Completing a Markdown reference definition turns a reference in every paragraph
-  // into a link. A diff over every paragraph costs the square of their number, so a
-  // bounded caller's list past the bound is replaced, as `innerHTML` would replace it.
+  // into a link. Pairing the paragraphs costs the square of how many changed, so past a
+  // bound they pair by place alone.
   const words = document.createElement("div");
   document.body.replaceChildren(words);
-  const draw = (/** @type {string} */ markup) =>
-    drawMarkup(words, markup, { bounded: true });
-  const said = Array.from({ length: 2000 }, (_, at) => at);
-  draw(said.map((at) => `<p>Paragraph ${at} says [reference].</p>`).join("\n"));
+  const said = Array.from({ length: 600 }, (_, at) => at);
+  drawMarkup(
+    words,
+    said.map((at) => `<p>Paragraph ${at} says [reference].</p>`).join("\n"),
+  );
   const linked = said
     .map((at) => `<p>Paragraph ${at} says <a href="https://example.com">it</a>.</p>`)
     .join("\n");
-  const before = words.firstElementChild;
-  draw(linked);
+  const before = [...words.children];
+  drawMarkup(words, linked);
   assert.equal(words.innerHTML, linked);
-  assert.notEqual(words.firstElementChild, before);
+  assert.deepEqual([...words.children], before);
 });

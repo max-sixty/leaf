@@ -283,10 +283,15 @@ export const KeyReading = Schema.Struct({
   closes: Schema.NullOr(KeyAddress),
   // What a printed key no binding runs asks for, where a scope claims every key.
   misses: Schema.NullOr(KeyAddress),
-  // The innermost mode standing, in the order of `PLACES`: its words, its way out and
-  // whether that runs now.
+  // The innermost mode standing, in the order of `PLACES`: its words, its way out with
+  // that row's title, and whether that runs now.
   stance: Schema.NullOr(
-    Schema.Struct({ says: Schema.String, exit: KeyAddress, runs: Schema.Boolean }),
+    Schema.Struct({
+      says: Schema.String,
+      exit: KeyAddress,
+      title: Schema.String,
+      runs: Schema.Boolean,
+    }),
   ),
   // The rows a finger reaches from the page's controls, innermost first, each command once.
   touch: Schema.Array(
@@ -551,6 +556,7 @@ export function readKeys(input          , quick         )             {
         ? {
             says: held.stance.says,
             exit: addressOf({ from: held, row: exit }),
+            title: exit.title,
             runs: exit.does === "runs",
           }
         : null,

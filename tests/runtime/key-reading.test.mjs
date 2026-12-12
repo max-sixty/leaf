@@ -318,7 +318,7 @@ test("a scope that claims every key names what a printed key no row binds asks f
   assert.equal(read(at([null]), [shared]).misses, null);
 });
 
-test("the innermost mode standing names its words and its way out, in the order of places", () => {
+test("the innermost mode standing names its words and its way out with that row's title, in the order of places", () => {
   /** @param {string} place @param {string} says @param {any} [facts] @returns {any} */
   const mode = (place, says, facts = {}) => ({
     ...around(place, [row(`${place}.exit`, ["Escape"], facts)]),
@@ -330,6 +330,7 @@ test("the innermost mode standing names its words and its way out, in the order 
   assert.deepEqual(read(at([null]), [draw, goTo, shared]).stance, {
     says: "Go to",
     exit: { scope: "go to", command: "go to.exit" },
+    title: "go to.exit",
     runs: false,
   });
   assert.equal(read(at([null]), [draw]).stance?.says, "Draw");

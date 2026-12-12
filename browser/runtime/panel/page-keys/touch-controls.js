@@ -13,16 +13,11 @@
  */
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
-import {
-  PAGE_CONTROL_RANK,
-  pageControlsChanged,
-  registerPageControl,
-} from "../../base/page-controls.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { returnPlace } from "../../records/history.js";
 import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
 import {
   readKeys,
-  sameAddress,
 
 
 } from "../../dom/keyboard/key-reading.js";
@@ -112,28 +107,8 @@ function place(command        ) {
   });
 }
 
-// The way out of the stance the user is in now: the words of its exit row, as its
-// owner reported it.
-const stanceExit = (get          ) => {
-  const reading = keyReading(get);
-  const stance = reading?.reading.stance;
-  if (!stance) return null;
-  const row = reading.input.scopes
-    .flatMap((scope) =>
-      scope.rows.map((one) => ({
-        address: { scope: scope.scope, of: scope.of },
-        row: one,
-      })),
-    )
-    .find(({ address, row: one }) =>
-      sameAddress({ ...address, command: one.command }, stance.exit),
-    )?.row;
-  return {
-    label: capitalized(row?.title ?? "close"),
-    runs: stance.runs,
-    at: stance.exit,
-  };
-};
+// The stance the user is in now, whose way out this row is, named by that row's title.
+const stance = (get          ) => keyReading(get)?.reading.stance ?? null;
 let stanceRegistered = false;
 function placeStanceExit() {
   stanceRegistered = true;
@@ -141,14 +116,14 @@ function placeStanceExit() {
     key: "stance:exit",
     rank: PAGE_CONTROL_RANK.exit,
     exit: true,
-    label: (get) => stanceExit(get)?.label ?? "",
+    label: (get) => capitalized(stance(get)?.title ?? ""),
     action: "close",
     group: "page",
-    offered: (get) => Boolean(stanceExit(get)),
-    disabled: (get) => !stanceExit(get)?.runs,
+    offered: (get) => Boolean(stance(get)),
+    disabled: (get) => !stance(get)?.runs,
     press: () => {
-      const exit = stanceExit(readAtom);
-      if (exit?.runs) askKey(exit.at);
+      const held = stance(readAtom);
+      if (held?.runs) askKey(held.exit);
     },
   });
 }
@@ -157,15 +132,7 @@ function placeStanceExit() {
 export function paintTouchControls() {
   const reading = keyReading(readAtom)?.reading;
   if (!reading) return;
-  let added = false;
-  if (!stanceRegistered) {
-    placeStanceExit();
-    added = true;
-  }
-  for (const { at } of reading.touch) {
-    if (registered.has(at.command)) continue;
-    place(at.command);
-    added = true;
-  }
-  if (added) pageControlsChanged();
+  if (!stanceRegistered) placeStanceExit();
+  for (const { at } of reading.touch)
+    if (!registered.has(at.command)) place(at.command);
 }

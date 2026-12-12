@@ -403,6 +403,58 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
   }
 });
 
+// Placement tells a thread whose section moved, though it stands on the same element as
+// before, since the parts of the page around it changed, and one whose section came
+// while its words stand nowhere, since it falls back to the section: the readers that
+// file threads by where they stand follow placement alone
+// (records/thread/placement.js, `resolveThreadPlace`).
+test("placement tells a thread whose section moves or comes, wherever it then stands", async () => {
+  document.body.innerHTML =
+    '<main><section id="first"><p id="a">The nightly export.</p></section>' +
+    '<section id="second"></section></main>';
+  setAnchoringReady(true);
+  /** @type {string[]} */
+  const heard = [];
+  const { placement, close: unheard } = placementOver((change) =>
+    heard.push(...change.threads.keys()),
+  );
+  const thread = (/** @type {string} */ id, /** @type {any} */ anchor) => ({
+    id,
+    key: id,
+    anchor,
+    msgs: [],
+    root: {},
+  });
+  const told = () => new Promise((done) => setTimeout(done, 0));
+  try {
+    placement.read({
+      threads: [
+        thread("on-a", { section: "a" }),
+        thread("gone", { section: "late", quote: "Words nowhere", detached: true }),
+      ],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
+    const a = /** @type {Element} */ (document.getElementById("a"));
+    assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    document.getElementById("second")?.append(a);
+    await told();
+    assert.deepEqual(heard, ["on-a"]);
+    assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    heard.length = 0;
+    const late = document.createElement("section");
+    late.id = "late";
+    document.querySelector("main")?.append(late);
+    await told();
+    assert.deepEqual(heard, ["gone"]);
+  } finally {
+    unheard();
+    setAnchoringReady(false);
+    document.body.replaceChildren();
+  }
+});
+
 // A thread stands where its words do. Words a suggestion's decision retired stand
 // nowhere, and once the decision is undone they stand again: placement reads so in the
 // task that decided, before the watcher has delivered anything, and a view reading

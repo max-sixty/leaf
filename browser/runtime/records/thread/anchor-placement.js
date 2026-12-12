@@ -356,19 +356,28 @@ function createAnchorPlacement(
   // or went are each placed again, kept where they stand as they stood, or no longer
   // placed, and the draft is resolved again where its anchor is among them. Those who
   // hear hear which changed after the script (`tell`). A change that touches none reads
-  // nothing of the page.
+  // nothing of the page. A thread whose section came, went or moved is told even where
+  // placing it again finds what it found before: the element it falls back to while
+  // its words stand nowhere (records/thread/placement.js, `resolveThreadPlace`), or the
+  // parts of the page around where it stands, may be another, and the readers that file
+  // threads by where they stand follow placement alone.
   function hear({ quotes, ids }             ) {
-    const touched = new Set        ();
+    const sectioned = new Set        ();
+    for (const name of ids)
+      for (const id of bySection.get(name) ?? []) sectioned.add(id);
+    const touched = new Set(sectioned);
     for (const quote of quotes)
       for (const id of byQuote.get(quote) ?? []) touched.add(id);
-    for (const name of ids) for (const id of bySection.get(name) ?? []) touched.add(id);
     if (!touched.size || !anchoringIsReady()) return;
     const pass = readingPass();
     for (const id of touched) {
       if (id === DRAFT) {
         const was = pendingPlaced;
         pendingPlaced = placePending(was, pass);
-        if (!samePlacement(was ?? undefined, pendingPlaced ?? undefined))
+        if (
+          sectioned.has(DRAFT) ||
+          !samePlacement(was ?? undefined, pendingPlaced ?? undefined)
+        )
           unheard.add(DRAFT);
         continue;
       }
@@ -378,7 +387,7 @@ function createAnchorPlacement(
       const placement = place(anchor, was, !anchor.quote, pass);
       if (placement) placed.set(id, placement);
       else placed.delete(id);
-      if (!samePlacement(was, placement)) unheard.add(id);
+      if (sectioned.has(id) || !samePlacement(was, placement)) unheard.add(id);
     }
     if (unheard.size) afterScript(tell);
   }

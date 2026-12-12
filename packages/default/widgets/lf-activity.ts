@@ -37,6 +37,7 @@ import {
   Kept,
   asReadingRegion,
   widgetProps,
+  type SourceElement,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -53,11 +54,14 @@ import type {
 
 const NAME = 60;
 
-// Where something happened, as the chrome names it, else its word.
+// Where something happened, as the chrome names it, else its word: by the element the
+// page draws, else by the one its Source holds, which a revision brings.
 function nameById(get: typeof readAtom, id: string | null | undefined) {
-  const element = id ? elementById(get, id) : null;
-  if (!element) return id || "the page";
-  return excerptWords(nameOf(get, element), NAME) || `the ${addressableWord(element)}`;
+  const named = id
+    ? (elementById(get, id) ?? (sourceById(get, id) as SourceElement | undefined))
+    : null;
+  if (!named) return id || "the page";
+  return excerptWords(nameOf(get, named), NAME) || `the ${addressableWord(named)}`;
 }
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
@@ -295,13 +299,13 @@ const fragmentsOf = (rows: readonly ActivityRow[]) =>
 
 const fragmentExists = (get: typeof readAtom, fragment: string): boolean => {
   if (!fragment) return false;
-  if (elementById(get, fragment) !== null) return true;
   try {
     const id = decodeURIComponent(fragment.slice(1));
-    return Boolean(id) && sourceById(get, id) !== undefined;
+    if (id && sourceById(get, id) !== undefined) return true;
   } catch {
-    return false;
+    // An address no id spells may still name what the page draws.
   }
+  return elementById(get, fragment) !== null;
 };
 
 // Which of those fragments name an element standing in the document as it is now, read

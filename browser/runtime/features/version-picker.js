@@ -102,6 +102,8 @@ export const revisionBase = ({ revision, version, url }                ) =>
 // is which stamped rows the menu builds a press onto.
 export const comparableAt = (revision        , currentRevision               ) =>
   currentRevision !== null && revision < currentRevision;
+export const comparable = (get          , revision        ) =>
+  comparableAt(revision, get(runtimeAtoms.revision));
 
 
 
@@ -339,6 +341,11 @@ function pickerModel(inputs              ) {
     }),
   });
 }
+
+// The version Versions offers to compare with, which it opens at: the base, else the
+// version the user last saw while the page has changed since, else the newest version
+// older than the one being read; null where none is older.
+export const offeredVersion = (get          ) => get(versionsAtom).selection.offered;
 
 const currentPickerInputs = ()               => ({
   state: runtime.state,

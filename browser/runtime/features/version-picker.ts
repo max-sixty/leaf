@@ -102,6 +102,8 @@ export type ComparisonBase = ReturnType<typeof revisionBase>;
 // is which stamped rows the menu builds a press onto.
 export const comparableAt = (revision: number, currentRevision: number | null) =>
   currentRevision !== null && revision < currentRevision;
+export const comparable = (get: AtomRead, revision: number) =>
+  comparableAt(revision, get(runtimeAtoms.revision));
 
 export type ComparisonSelection = Readonly<{
   base: ComparisonBase | null;
@@ -339,6 +341,11 @@ function pickerModel(inputs: PickerInputs) {
     }),
   });
 }
+
+// The version Versions offers to compare with, which it opens at: the base, else the
+// version the user last saw while the page has changed since, else the newest version
+// older than the one being read; null where none is older.
+export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.offered;
 
 const currentPickerInputs = (): PickerInputs => ({
   state: runtime.state,

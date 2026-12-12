@@ -29,7 +29,9 @@ page.
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
 can show a mix of the two after a revision. Give each row or item the script draws an `id`,
-so a comment on it stays with it through redraws.
+so a comment on it stays with it through redraws. Leaf colours the code blocks and typesets
+the formulas it draws; for a `<pre><code class="language-…">` or a formula your script
+writes, call `dressCode(element)` from `/runtime/widget-api.js` once it stands in the page.
 
 Two other forms suit a larger part:
 

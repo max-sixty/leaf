@@ -213,7 +213,7 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   assert.equal(todoSince({ state: "waiting", reason: null, start: null }), null);
   // The words a seat says it in: the word, then its age, where it has one.
   const onIt = { text: "On it", voice: "agent" };
-  assert.deepEqual(datedWords(onIt, at), [onIt, " · ", { since: at }]);
+  assert.deepEqual(datedWords(onIt, at), [onIt, { since: at }]);
   assert.deepEqual(datedWords(onIt, null), onIt);
 });
 

@@ -114,7 +114,7 @@ export const todoSince = (todo: {
 
 // A word, and where it is the agent's On it, the age `since` dates it by.
 export const datedWords = (word: Said, since: string | null): Words =>
-  since ? [word, " · ", ageSince(since)] : word;
+  since ? [word, ageSince(since)] : word;
 
 export const workflowTitle = (workflow: Workflow | null | undefined, agent: string) =>
   [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");

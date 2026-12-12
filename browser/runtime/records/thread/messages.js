@@ -309,18 +309,20 @@ function threadStands(
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
+  const parts = [
+    ...(word ? [word] : []),
+    ...(detail ? [agentSays(labelWords(detail))] : []),
+    ...(unread ? [leafSays(`${unread} unread`)] : []),
+    ...(hasDraft ? [leafSays("Draft")] : []),
+    leafSays(counted(turns(thread).length, "message")),
+  ].filter((part) => !saidParts.has(wordsText(part)));
+  // The age an On it carries follows its word, where the line says the word at all.
+  const dated = since && word && parts[0] === word;
   return {
     turn: attention?.turn === "user" ? "user" : null,
-    words: [
-      ...(word ? [word] : []),
-      ...(since ? [ageSince(since)] : []),
-      ...(detail ? [agentSays(labelWords(detail))] : []),
-      ...(unread ? [leafSays(`${unread} unread`)] : []),
-      ...(hasDraft ? [leafSays("Draft")] : []),
-      leafSays(counted(turns(thread).length, "message")),
-    ]
-      .filter((part) => "since" in part || !saidParts.has(wordsText(part)))
-      .flatMap((part, at) => (at ? [" · ", part] : [part])),
+    words: parts.flatMap((part, at)             =>
+      at ? [" · ", part] : dated ? [part, ageSince(since)] : [part],
+    ),
   };
 }
 

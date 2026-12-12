@@ -32,8 +32,9 @@ export const REOPEN_HINT = "Reply to reopen…";
 
 /** A key sequence shown inline as standard keycaps (`KeySequence`). */
 
-/** How long ago a moment was, which a seat draws as Leaf's own ticking age (`lf-age`,
- * age.js), and a reading of the words as one line leaves out. */
+/** How long ago a moment was, which a seat draws after the word it dates, set off by a
+ * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
+ * as one line leaves out whole. */
 
 
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
@@ -101,6 +102,6 @@ export const voicedNodes =      (h             , words       ) =>
       : "keys" in part
         ? part.keys.join(" ")
         : "since" in part
-          ? h.el("lf-age").attr("datetime", part.since)
+          ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
           : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

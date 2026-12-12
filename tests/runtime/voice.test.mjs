@@ -62,7 +62,7 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
 // Leaf's ticking age (`lf-age`) and a reading as one line leaves out.
 test("an age in a run draws as Leaf's ticking age and stays out of its one line", async (t) => {
   const since = "2026-12-12T10:00:00.000Z";
-  const run = [agentSays("On it"), " · ", ageSince(since)];
+  const run = [agentSays("On it"), ageSince(since)];
   const Seat = Html.component({
     name: "AgeSeat",
     props: Schema.Struct({}),
@@ -79,7 +79,9 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
   const age = host.querySelector("lf-age");
   assert.ok(age);
   assert.equal(age.getAttribute("datetime"), since);
-  assert.equal(wordsText(run), "On it · ");
+  assert.equal(host.firstElementChild?.textContent?.startsWith("On it · "), true);
+  // A one-line reading, such as an accessible label, says the word alone.
+  assert.equal(wordsText(run), "On it");
   // An age is said by no one, so it leaves a run's one voice as it was.
   assert.equal(voiceOf([agentSays("On it"), ageSince(since)]), "agent");
 });

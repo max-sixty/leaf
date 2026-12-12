@@ -6,7 +6,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  BrowserHost,
+  Component,
+  Effect,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
 import {
   coveredBox,
   holdsDraftWith,
@@ -17,14 +26,47 @@ import {
 } from "/runtime/annotations/composing/input.js";
 import { Errors } from "/runtime/transport/errors.js";
 import { getService } from "/runtime/base/document-context.js";
-import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { commandsWithin } from "/runtime/dom/keyboard/scopes.js";
+import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The keyboard the document's root hosts, which a box's frame reports its keys to from
+// its own root (dom/keyboard/outside-keys.js, `relayedKeyboard`), and the keys that run
+// `command` where the user is now.
+async function keyboard(t) {
+  const Page = Html.component({
+    name: "Page",
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => contents(h, [Keys(h, { key: "keys" })]),
+  });
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  t.after(async () => {
+    await Effect.runPromise(Fiber.interrupt(root));
+    at.remove();
+  });
+  await drawn();
+  return (command) =>
+    (keyReading(readAtom)?.reading.bindings ?? [])
+      .filter(({ to }) => to.command === command)
+      .map(({ binding }) => binding);
+}
 
 function composer(t, options = {}) {
   const row = document.createElement("div");
@@ -182,27 +224,32 @@ test("dictation and send trade the same field seat as its draft changes", async 
   );
 });
 
-test("a box's keys read whether it holds words, and whether its microphone takes a press, in the task that changes them", async (t) => {
+test("the microphone's keys run it while the empty box shows it, as its press does", async (t) => {
   const previous = globalThis.SpeechRecognition;
   globalThis.SpeechRecognition = class {};
   t.after(() => {
     globalThis.SpeechRecognition = previous;
   });
+  const keysOf = await keyboard(t);
   const { row, input, sync } = composer(t);
   await drawn();
-  const dictates = () =>
-    commandsWithin(readAtom, row).some(({ row }) => row.id === "text.dictate");
+  const microphone = row.querySelector(".lf-compose-dictate");
   assert.equal(sync.empty(readAtom), false);
-  assert.equal(dictates(), false);
-  // Read before the paint the change asked for, as a key pressed at once is.
+  assert.equal(microphone.hidden, true);
+  // The frame draws in the flush after the change, before any later key goes down.
   input.value = "";
   input.dispatchEvent(new Event("input"));
   assert.equal(sync.empty(readAtom), true);
-  assert.equal(dictates(), true);
+  await drawn();
+  assert.equal(microphone.hidden, false);
+  microphone.focus();
+  await drawn();
+  assert.deepEqual(keysOf("text.dictate"), ["Enter", " "]);
   input.value = "Words again";
   input.dispatchEvent(new Event("input"));
-  assert.equal(sync.empty(readAtom), false);
-  assert.equal(dictates(), false);
+  await drawn();
+  assert.equal(microphone.hidden, true);
+  assert.deepEqual(keysOf("text.dictate"), []);
 });
 
 test("a rewrite's generated save control shares its action row with retained discard, and turns to Delete once emptied", async (t) => {
@@ -436,21 +483,21 @@ test("a box wired out of the page arrives in its seat without moving a connected
   assert.equal(holds, 0);
 });
 
-test("a press of the microphone, by pointer or by key, says once that dictation ran", async (t) => {
+test("a press of the microphone, by pointer or by key, starts one dictation", async (t) => {
   const previous = globalThis.SpeechRecognition;
+  let started = 0;
   globalThis.SpeechRecognition = class {
-    start() {}
+    start() {
+      started += 1;
+    }
     stop() {}
     abort() {}
     addEventListener() {}
   };
-  const heard = [];
-  const hear = (event) => heard.push(event.detail);
-  document.addEventListener("lf-command-invoked", hear);
   t.after(() => {
     globalThis.SpeechRecognition = previous;
-    document.removeEventListener("lf-command-invoked", hear);
   });
+  await keyboard(t);
   const { row, sync } = composer(t);
   sync.load("");
   await drawn();
@@ -458,20 +505,17 @@ test("a press of the microphone, by pointer or by key, says once that dictation 
   assert.equal(microphone.hidden, false);
   microphone.click();
   await drawn();
-  assert.deepEqual(
-    heard.map(({ id, binding }) => [id, binding]),
-    [["text.dictate", undefined]],
-  );
+  assert.equal(started, 1);
+  sync.cancelDictation();
   microphone.focus();
-  dispatchKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
   await drawn();
-  assert.deepEqual(
-    heard.map(({ id, binding }) => [id, binding]),
-    [
-      ["text.dictate", undefined],
-      ["text.dictate", "Enter"],
-    ],
+  // The keyboard takes the key, so the microphone's own press doesn't start a second.
+  assert.equal(
+    hearKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
+    true,
   );
+  await drawn();
+  assert.equal(started, 2);
 });
 
 test("ephemeral wired boxes leave no mounted registry nodes behind once removed", async (t) => {

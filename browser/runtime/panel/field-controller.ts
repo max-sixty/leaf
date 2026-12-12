@@ -643,33 +643,34 @@ export function createFieldController({
           : PAGE_FIELD_NAME,
       sends: "send",
       sendClass: "lf-fp-send",
-      rows: [
-        {
-          id: "comment.page.draft",
-          touch: false,
-          keys: ["Mod+Shift+s"],
-          title: (get) => (sync.empty(get) ? "restore draft" : "save draft"),
-          when: (get) => !stanceHolds(get),
-          run: () => {
-            if (errorOver(readAtom, input)) {
-              getService(Errors).passErrorsAt(input);
-              return;
-            }
-            if (sync.value().trim()) {
-              if (!parkPageDraft(readCaret(input))) return;
-              noticeDraftKept();
-              letGo(host);
-              return;
-            }
-            const saved = latestSavedPageDraft();
-            if (!saved) {
-              getService(Notifications).notice("No saved drafts");
-              return;
-            }
-            void resumeDraft(saved, { travel: false });
+      keys: {
+        rows: (get, field) => [
+          {
+            command: "comment.page.draft",
+            title: field.empty(get) ? "restore draft" : "save draft",
+            keys: ["Mod+Shift+s"],
+            does: stanceHolds(get) ? "unavailable" : "runs",
           },
+        ],
+        press: () => {
+          if (errorOver(readAtom, input)) {
+            getService(Errors).passErrorsAt(input);
+            return;
+          }
+          if (sync.value().trim()) {
+            if (!parkPageDraft(readCaret(input))) return;
+            noticeDraftKept();
+            letGo(host);
+            return;
+          }
+          const saved = latestSavedPageDraft();
+          if (!saved) {
+            getService(Notifications).notice("No saved drafts");
+            return;
+          }
+          void resumeDraft(saved, { travel: false });
         },
-      ],
+      },
       save: (text) => {
         saveDraft(PAGE_DRAFT, text);
         tellDraft(PAGE_DRAFT, text);

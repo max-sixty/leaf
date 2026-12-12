@@ -33,9 +33,7 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { pageScope } from "../../dom/keyboard/register.js";
-import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
-import { restoresDiscardIn } from "../draft-delivery.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
@@ -101,47 +99,12 @@ const inBox = (get: AtomRead) =>
 // hand back to is a control the user is on, theirs to let go of.
 export const leavesBox = (get: AtomRead) => inBox(get) && boxHandsBack(get);
 
-// A box words are typed into takes character keys and the keys that edit it: Enter,
-// deletion, caret movement, Home/End, and page movement, including their modified forms.
-// Escape leaves the reply's whole composition row, including its Send control, through
-// this declared command, after any nearer interaction has had its own Escape. It is
-// the way back out to the thread a reply belongs to, so Esc then Enter round-navigation steps.
-// Drafts are kept at every rung.
-//
-// A control the user is on rather than writing in keeps that rung without this
-// scope carrying a second branch for it: the scope claims the keys a box takes and leaves
-// every other press — c, the walks, the versions, the reference — to the scopes behind it.
-pageScope("text entry", {
-  title: "In a text box",
-  root: (get) => focused(get),
-  at: inBox,
-  claims: (binding, get) => {
-    const active = focused(get);
-    return (
-      takesLetters(active) &&
-      TEXT_ENTRY(binding) &&
-      !(binding === "Mod+z" && restoresDiscardIn(get, active))
-    );
-  },
-  rows: [
-    {
-      id: "text.leave",
-      touch: false,
-      keys: ["Escape"],
-      description: "Keeps what is typed",
-      title: (get) => backFromBox(get)?.line ?? "back",
-      // The thread the box belongs to. A page text box that is not in one leaves the
-      // row dead and the page's rung in place, which is the honest answer: nothing
-      // there to go back to.
-      when: leavesBox,
-      run: () => leaveBox(),
-    },
-  ],
-});
-/** Leave the box the user types in for the thread it belongs to, keeping its words. */
-export function leaveBox() {
-  const back = backFromBox(readAtom);
-  dismissReplyAt(focused(readAtom));
+/** Leave `box`, the box the user types in, for the thread it belongs to, keeping its
+ *  words: Escape's way out of every box that stands in a thread (annotations/composing/
+ *  field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
+export function leaveBox(box: Element | null = focused(readAtom)) {
+  const back = backFrom(box);
+  dismissReplyAt(box);
   blurFocused();
   if (back) goBack(back);
 }

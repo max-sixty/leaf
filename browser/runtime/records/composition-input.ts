@@ -5,7 +5,7 @@
 
 import type { Cell } from "../base/command-declaration.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { Command } from "../dom/keyboard/bindings.js";
+import type { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
 import type { View } from "effect/ui";
@@ -65,7 +65,12 @@ export type InputOptions = {
     undoStroke: () => unknown;
     remove: () => unknown;
   } | null;
-  rows?: readonly Command[];
+  /** Keys the box answers on its words beyond sending (key-reading.js, `KeyRow`), as they
+   *  stand now in `box`, read through `get`, and what a press of one does. */
+  keys?: {
+    rows: (get: AtomRead, box: InputSync) => readonly KeyRow[];
+    press: (command: string) => unknown;
+  } | null;
   /** Additional submit bindings beyond Enter / Mod+Enter (such as Mod+s in editors). */
   extraSubmitKeys?: readonly string[];
   submitIn?: HTMLElement | null;

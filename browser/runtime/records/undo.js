@@ -183,7 +183,7 @@ import {
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
-import { editorForField } from "./draft-editors.js";
+import { readEditorForField } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
 import {
   checkRestoresDiscardWith,
@@ -803,7 +803,7 @@ export function createUndo({
   checkRestoresDiscardWith((get, node) => {
     const held = newestDiscard(get);
     if (!held || !node) return false;
-    const editor = editorForField(node);
+    const editor = readEditorForField(get, node);
     return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx);
   });
 

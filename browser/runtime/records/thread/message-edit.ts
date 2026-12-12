@@ -118,7 +118,7 @@ import {
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey, fieldCaret } from "../../dom/focus-targets.js";
+import { fieldCaret, readCaret } from "../../dom/focus-targets.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -550,30 +550,37 @@ export function attachRewriteEditor(
       // rewrite another tab may have made since.
       if (sent) forgetWritingPlace(ctx);
     },
-    rows: [
-      {
-        id: "message.edit.previous",
-        keys: ["ArrowUp"],
-        description: "When the box is unchanged and the caret is at its start",
-        title: "edit previous message",
-        // A walk passes over words as they stand: words the user changed hold ↑ for
-        // the caret, as a reply box holding words does, until Save or Escape. It
-        // starts where the caret stood as the key went down, before the field's own ↑
-        // took it to the start of a first line, so it stands only as a key goes down;
-        // a held ↑'s repeats run no row. A reading through `get` follows the field's
-        // words and that caret.
-        when: (get) => {
-          fieldCaret(get, input);
-          const caret = caretAtKey(get, input);
-          return (
-            caret?.[0] === 0 && caret[1] === 0 && unchanged() && Boolean(previous())
-          );
-        },
-        run: () => {
-          openWalkedRewrite(previous());
-        },
+    // ↑ walks to the message before while the box is unchanged and the caret stands at
+    // its start, as it stood before the key: words the user changed hold ↑ for the
+    // caret, as a reply box holding words does, until Save or Escape. Escape closes the
+    // editor, keeping an edit, ahead of the way back to the thread that every box in
+    // one offers (field-frame.js, `frameScope`). A reading through `get` follows the
+    // field's words and caret.
+    keys: {
+      rows: (get) => {
+        fieldCaret(get, input);
+        const caret = readCaret(input);
+        const walks =
+          caret?.[0] === 0 && caret[1] === 0 && unchanged() && Boolean(previous());
+        return [
+          {
+            command: "message.edit.previous",
+            title: "edit previous message",
+            description: "When the box is unchanged and the caret is at its start",
+            keys: ["ArrowUp"],
+            does: walks ? "runs" : "unavailable",
+          },
+          {
+            command: "message.edit.close",
+            title: unchanged() ? "close" : "close — edit kept",
+            keys: ["Escape"],
+            does: "runs",
+          },
+        ];
       },
-    ],
+      press: (command) =>
+        command === "message.edit.close" ? keep() : openWalkedRewrite(previous()),
+    },
   });
   sync = wired;
   opened = whole();

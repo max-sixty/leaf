@@ -286,7 +286,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and matching by identity alone", () => {
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and what a changed element keeps", () => {
   const declarations = {
     "lf-sample": { exhibit: true },
     "lf-options": {},
@@ -358,102 +358,52 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     [...keptAt].sort((x, y) => x - y),
   );
 
-  // 7. Editing the first of several identical unnamed controls leaves each later one on
-  // its own node, and so on the words typed into it.
+  // 7. An element that changed, with no `id`, keeps the node of one of its kind in its
+  // place. A changed link, button or field is drawn anew there, whatever its `name`, so
+  // the user's press or the words they typed never end up on another.
   const keysOf = (nodes) =>
     nodes.filter((n) => typeof n !== "string").map((n) => n.key);
-  const eBefore = parseNodes("<input><input><input>");
-  const eRev = reviseSource(
-    eBefore,
-    parseNodes('<input placeholder="x"><input><input>'),
-    {
-      held: "/r1",
-      arriving: "/r2",
-    },
-  );
-  assert.deepEqual(keysOf(eRev), keysOf(eBefore));
-
-  // 8. Without a guess, only identity keeps a node: an edited paragraph, whether or not
-  // another arrives beside it, is drawn anew, and so is an edited button, whether its
-  // name is its own or one its group shares, while an unchanged input keeps its node,
-  // and the words typed into it, beside an edited sibling. A page revision still pairs
-  // the edited paragraph by place and the edited button by its name.
-  const revise = (before, after, guess) =>
-    reviseSource(before, parseNodes(after), { held: "/r1", arriving: "/r2" }, guess);
   const kept = (nodes, before) =>
     keysOf(nodes).map((key) => keysOf(before).indexOf(key));
-  const link = (name, words = "") =>
-    `<p>See <a href="https://example.com/${name}">${name}</a>.${words}</p>`;
-  const lBefore = parseNodes(`<h2>Links</h2>${link("Bravo")}<p>End.</p>`);
-  const crowded = `<h2>Links</h2>${link("Charlie")}${link("Bravo", " Revised.")}<p>End.</p>`;
-  assert.deepEqual(kept(revise(lBefore, crowded, false), lBefore), [0, -1, -1, 2]);
-  const edited = `<h2>Links</h2>${link("Bravo", " Revised.")}<p>End.</p>`;
-  assert.deepEqual(kept(revise(lBefore, edited, false), lBefore), [0, -1, 2]);
-  assert.deepEqual(kept(revise(lBefore, edited), lBefore), [0, 1, 2]);
-  const book = (value) =>
-    `<button form="f" name="book" value="${value}">Show ${value}</button>`;
-  const sole = parseNodes(`<h2>A</h2>${book("bravo")}<p>End</p>`);
-  const soleRevised = `<h2>A</h2>${book("charlie")}<p>End</p>`;
-  assert.deepEqual(kept(revise(sole, soleRevised, false), sole), [0, -1, 2]);
-  assert.deepEqual(kept(revise(sole, soleRevised), sole), [0, 1, 2]);
-  const group = parseNodes(`<h2>A</h2>${book("bravo")}${book("delta")}<p>End</p>`);
-  const groupRevised = `<h2>A</h2>${book("charlie")}${book("delta")}<p>End</p>`;
-  assert.deepEqual(kept(revise(group, groupRevised, false), group), [0, -1, 2, 3]);
-  assert.deepEqual(kept(revise(group, groupRevised), group), [0, 1, 2, 3]);
-  const notes = (words) =>
-    `<div id="notes"><p>${words}</p><label>Note <input name="note"></label></div>`;
-  const nBefore = parseNodes(notes("Appendix."));
-  const [nAfter] = revise(nBefore, notes("Revised appendix."), false);
-  assert.equal(nAfter.key, nBefore[0].key);
-  assert.deepEqual(kept(nAfter.children, nBefore[0].children), [-1, 1]);
-
-  // 9. A page revision leaves a field with no `id`, and so the words typed into it, on
-  // its own node when fields trade places, when a field or heading arrives beside it,
-  // when it is renamed, when its twin and the words around them are edited, and when the
-  // field before it goes while most of a long list is rewritten.
   const rows = (words) =>
     Array.from({ length: 300 }, (_, i) => `<p>Row ${i}.</p><p>${words} ${i}.</p>`).join(
       "",
     );
   for (const [held, incoming, places] of [
+    // Fields that trade places take their nodes along.
     [
       "<label>A<input></label><label>B<input></label>",
       "<label>B<input></label><label>A<input></label>",
       [1, 0],
     ],
+    // Editing the first of several identical fields leaves each later one alone.
+    ["<input><input><input>", '<input placeholder="x"><input><input>', [-1, 1, 2]],
     [
       '<input name="email">',
       '<input placeholder="Note"><input name="email" placeholder="Email">',
-      [-1, 0],
+      [-1, -1],
     ],
     [
-      '<input placeholder="Billing"><input placeholder="Shipping">',
-      '<h2>Notes</h2><input placeholder="Billing note"><input placeholder="Shipping note"><input placeholder="Gift note">',
-      [-1, 0, 1, -1],
+      '<button name="book" value="bravo">Bravo</button><button name="book" value="delta">Delta</button>',
+      '<button name="book" value="charlie">Charlie</button><button name="book" value="delta">Delta</button>',
+      [-1, 1],
     ],
+    ["<div contenteditable>One</div>", "<div contenteditable>Two</div>", [-1]],
+    ['<a href="/b">Guide</a>', '<a href="/c">Guide</a>', [-1]],
+    ["<h2>A</h2><p>One.</p>", "<h2>A</h2><h3>B</h3><p>Two.</p>", [0, -1, 1]],
+    // An unchanged sibling still bounds the guess where most of a long list is rewritten.
     [
-      '<input name="a"><input name="b">',
-      '<input name="b" placeholder="B"><input name="a" placeholder="A">',
-      [1, 0],
-    ],
-    ['<input name="email">', '<input name="address">', [0]],
-    [
-      "<input><input><p>Same.</p><p>One.</p>",
-      '<input class="x"><input><p>Same.</p><p>Two.</p>',
-      [0, 1, 2, 3],
-    ],
-    [
-      `<input class="a"><h2>Rows</h2><input class="b">${rows("Old")}`,
-      `<h2>Rows</h2><input class="c">${rows("New")}`,
+      `<div class="a"></div><h2>Rows</h2><div class="b"></div>${rows("Old")}`,
+      `<h2>Rows</h2><div class="c"></div>${rows("New")}`,
       Array.from({ length: 602 }, (_, i) => i + 1),
     ],
   ]) {
     const before = parseNodes(held);
-    assert.deepEqual(
-      kept(revise(before, incoming), before),
-      places,
-      incoming.slice(0, 99),
-    );
+    const after = reviseSource(before, parseNodes(incoming), {
+      held: "/r1",
+      arriving: "/r2",
+    });
+    assert.deepEqual(kept(after, before), places, incoming.slice(0, 99));
   }
 });
 

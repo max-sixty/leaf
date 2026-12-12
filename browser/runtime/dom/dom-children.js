@@ -4,7 +4,7 @@
    and `setChildLists` puts the page's selection back with `holdSelection`. dom-move.js
    is the runtime's, and a library module imports only the modules beside it, so this
    module stays in the runtime (browser/runtime/AGENTS.md, "The library of shared web code"). */
-import { matchSiblings,              } from "../lib/sibling-match.js";
+import { elementKind, matchSiblings,              } from "../lib/sibling-match.js";
 import { holdSelection, move } from "./dom-move.js";
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.
@@ -87,7 +87,7 @@ export function setRenderedChildren(parent                   , nodes            
 function reconcile(live                   , after      ) {
   const held = [...live.childNodes];
   const wanted = [...after.childNodes];
-  const matches = matchSiblings(held.map(sibling), wanted.map(sibling), [kind]);
+  const matches = matchSiblings(held.map(sibling), wanted.map(sibling));
   const kept = new Set(matches.values());
   for (const node of held) if (!kept.has(node)) live.removeChild(node);
   const placed         = [];
@@ -260,18 +260,15 @@ function writeText(node               , next        ) {
 const COLLAPSE = /\s+/g;
 
 // A node and what says another is the same one: its `id`, or else its words, which a
-// reindented source leaves equal.
+// reindented source leaves equal, with where a link leads.
 const sibling = (node      )                => {
   if (node instanceof CharacterData)
-    return { node, key: `${node.nodeType}:${node.data}` };
+    return { node, key: `${node.nodeType}:${node.data}`, kind: `#${node.nodeType}` };
   if (!(node instanceof Element))
     throw new Error("Authored child nodes must be elements or character data");
-  if (node.id) return { node, key: `${node.localName}#${node.id}` };
+  const kind = elementKind(node.localName, (name) => node.getAttribute(name));
+  if (node.id) return { node, key: `${node.localName}#${node.id}`, kind };
   const words = tree(node).textContent.replace(COLLAPSE, " ").trim();
-  return { node, key: `1:${node.localName}:${words}` };
+  const href = node.getAttribute("href") ?? "";
+  return { node, key: `1:${node.localName}:${href}:${words}`, kind };
 };
-
-// What an edit leaves equal in a node it rewrites: that it is text, or which element it
-// is. An `id` tells its element from every other, so one pairs by nothing else.
-const kind = (node      ) =>
-  node instanceof Element ? (node.id ? null : node.localName) : `#${node.nodeType}`;

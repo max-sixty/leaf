@@ -13,7 +13,6 @@ import {
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { rowsNow, runRow } from "../../dom/keyboard/unported-keys.js";
 
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
@@ -800,6 +799,7 @@ export function createTargetPicker({
       describe: (target) => captured(target).label,
       all: "All target hints.",
     },
+    walk: { id: "target.picker.hint", choose: { title: "choose target" } },
   };
   const hints = createHintSession(hintOptions);
 
@@ -941,13 +941,6 @@ export function createTargetPicker({
       : "close picker";
   const runsIf = (live         ) =>
     live ? ("runs"         ) : ("unavailable"         );
-  // The walk over the hints, as the hint session declares it for both of its vocabularies
-  // (readings/key-badges/hints.ts, `walkRows`). Its rows reach the keyboard in the old
-  // register's form until the session reports its own.
-  const hintWalk = hints.walkRows({
-    id: "target.picker.hint",
-    choose: { title: "choose target" },
-  });
   const searchDoor = (get          )         => ({
     command: "page.search.open",
     title: "search page",
@@ -1033,7 +1026,9 @@ export function createTargetPicker({
               listed: "keys",
               does: runsIf(hints.offered(get)),
             },
-            ...rowsNow(get, hintWalk),
+            // The walk over the hints, as the hint session offers it to both of its
+            // vocabularies (readings/key-badges/hints.ts, `walkRows`).
+            ...hints.walkRows(get),
             {
               command: "targeting.letter.back",
               title: "back one letter",
@@ -1183,9 +1178,8 @@ export function createTargetPicker({
       case "page.search.match.previous":
         searchStep(-1);
         break;
-      // The hint walk's rows say themselves that they ran.
       default:
-        return runRow(hintWalk, row.command, binding);
+        if (!hints.pressWalk(row.command)) return;
     }
     sayRan(row, binding);
   });

@@ -90,18 +90,12 @@
    The Go-to sequence has no timeout. The user is not charged a time limit for reading
    the hints just painted. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import {
-  advertisesKeys,
-  nativePress,
-  spell,
-  spokenBinding,
-  word,
-} from "../../dom/keyboard/bindings.js";
+import { nativePress, spell, word } from "../../dom/keyboard/bindings.js";
 
 
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { rowsNow, runRow } from "../../dom/keyboard/unported-keys.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
@@ -917,6 +911,7 @@ export function createGoToSequence({
         describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
         all: "All go-to hints.",
       },
+      walk: { id: "navigation.target", choose: { title: "go to target" } },
     };
   const hints = createHintSession(hintOptions);
   // Highlight only a hint chip that was already visibly standing on screen.
@@ -948,7 +943,7 @@ export function createGoToSequence({
     hints.arm((found) =>
       getService(Notifications).announce(
         () =>
-          `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayKeys()}`,
+          `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayGoToKeys()}`,
       ),
     );
     repaint();
@@ -968,7 +963,7 @@ export function createGoToSequence({
     const found = hints.narrow();
     getService(Notifications).announce(
       found.length
-        ? () => `${counted(found.length, ...visible(chosen))}. ${sayKeys()}`
+        ? () => `${counted(found.length, ...visible(chosen))}. ${sayGoToKeys()}`
         : `No visible ${chosen.words[1]}`,
     );
   }
@@ -997,11 +992,6 @@ export function createGoToSequence({
   // (`navigation.go-to.miss`) and closes the sequence rather than falling through to a
   // page command whose letter happened to match it; `?` still answers. A row that can't
   // run keeps its key all the same, so its miss is reported too.
-  const walkRows = hints.walkRows({
-    id: "navigation.target",
-    when: (get) => hints.offered(get),
-    choose: { title: "go to target" },
-  });
   const GO_TO_CLOSE = "navigation.go-to.close";
   const armedKeys = Atom.make((get)                      => {
     if (!get(armed.atom)) return [];
@@ -1060,7 +1050,7 @@ export function createGoToSequence({
             keys: [key],
             does: there(at),
           })),
-          ...rowsNow(get, walkRows),
+          ...hints.walkRows(get),
           ...destinationRows(get).flatMap(
             ({ command, title, description, through, does }) =>
               through
@@ -1151,8 +1141,7 @@ export function createGoToSequence({
       case "navigation.go-to.miss":
         return binding && onGoToMiss(binding);
     }
-    if (command.startsWith("navigation.target."))
-      return runRow(walkRows, command, binding);
+    if (hints.pressWalk(command)) return;
     // A destination is its owner's row, which the press passes on to.
     if (binding) confirmKey(binding);
     setGoToSequence(false);
@@ -1171,26 +1160,8 @@ export function createGoToSequence({
       sayRan(row, binding);
     pressArmed(row, binding);
   });
-  // What a listener hears of the sequence's keys: each key that runs one of its rows now,
-  // read out as key names, after the words that name none. A touchscreen hears no keys,
-  // as it is shown none.
-  function sayKeys() {
-    if (!advertisesKeys(readAtom)) return "";
-    const keys = keyReading(readAtom);
-    const rows = keys?.input.scopes.find(({ scope }) => scope === "go to")?.rows ?? [];
-    const said = new Map                  ();
-    for (const { binding, to } of keys?.reading.bindings ?? []) {
-      if (to.scope !== "go to") continue;
-      const row = rows.find(({ command }) => command === to.command);
-      if (row) said.set(row.title, [...(said.get(row.title) ?? []), binding]);
-    }
-    return [...said]
-      .map(([title, keys]) => {
-        const label = rows.find((row) => row.title === title)?.label;
-        return `${label ?? keys.map(spokenBinding).join(" or ")} ${title}`;
-      })
-      .join(", ");
-  }
+  // What a listener hears of the sequence's keys: each key that runs one of its rows now.
+  const sayGoToKeys = () => sayKeys(({ scope }) => scope === "go to");
 
   // The way in to the sequence, which the page answers wherever the user is, and the
   // destinations Go-to reports for their owners: the Page Map, and those still in the old

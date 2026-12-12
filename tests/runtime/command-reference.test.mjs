@@ -15,6 +15,7 @@ import {
   CaptureReference,
   CloseReference,
   CommandReference,
+  FocusedCommand,
   KeepPlace,
   PlaceWalk,
   WireSearch,
@@ -100,6 +101,7 @@ const story = (steps, facts = {}, captured = {}) =>
       opening: { ...opening(facts), captured: null },
     });
     s.shared(QuickShortcuts, true);
+    s.shared(FocusedCommand, null);
     read(s, facts, captured);
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -127,7 +129,7 @@ test("an opening reads where the user stands, then starts on its words and notic
 test("↓ from the search chooses the first command, leaving the user typing", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Stepped", step: 1, from: null });
+    s.send({ _tag: "Stepped", step: 1 });
     assert.equal(s.model.selectedCommandId, "page.next");
     // Each step is one the panel says the place of (`PlaceWalk`).
     assert.equal(s.model.walked, 1);
@@ -136,7 +138,7 @@ test("↓ from the search chooses the first command, leaving the user typing", (
       found: true,
     });
     // From a command, ↓ skips what the reference can't run and moves the user on.
-    s.send({ _tag: "Stepped", step: 1, from: "page.next" });
+    s.shared(FocusedCommand, "page.next").send({ _tag: "Stepped", step: 1 });
     assert.equal(s.model.selectedCommandId, "page.align");
     s.expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
       .resolve(HtmlCommand.Focus, { found: true })
@@ -146,10 +148,9 @@ test("↓ from the search chooses the first command, leaving the user typing", (
 test("words that filter the chosen command away clear the choice", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
-      HtmlCommand.ScrollIntoView,
-      { found: true },
-    );
+    s.send({ _tag: "Stepped", step: 1 }).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
     s.send({ _tag: "Searched", query: "align" });
     assert.equal(s.model.selectedCommandId, null);
     s.send({ _tag: "Searched", query: "" });
@@ -214,10 +215,9 @@ test("an opening that keeps the user's passage starts them on Close", () =>
 test("the quick shortcuts preference shows the other catalog the opening read", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Stepped", step: -1, from: null }).resolve(
-      HtmlCommand.ScrollIntoView,
-      { found: true },
-    );
+    s.send({ _tag: "Stepped", step: -1 }).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
     assert.equal(s.model.selectedCommandId, "page.align");
     s.shared(QuickShortcuts, false);
     // The choice the other catalog no longer shows leaves Enter the first command shown.
@@ -234,6 +234,7 @@ test("the reference draws once it has read, the chosen command the results' one 
       opening: { ...opening(), captured: null },
     });
     s.shared(QuickShortcuts, true);
+    s.shared(FocusedCommand, null);
     assert.equal(s.all(Locator.attr("role", "listbox")).length, 0);
     read(s, {}, {});
     const ids = ["page.next", "page.align"];

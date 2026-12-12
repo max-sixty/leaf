@@ -7,10 +7,17 @@
    the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { advertisesKeys, ariaBindings, parsed, spokenBinding } from "./bindings.js";
-import { KEY_SCOPE } from "./key-location.js";
+import {
+  advertisesKeys,
+  ariaBindings,
+  parsed,
+  quickShortcutsAtom,
+  spokenBinding,
+} from "./bindings.js";
+import { KEY_SCOPE, keyLocation } from "./key-location.js";
 import {
   KeyScopeAddress,
+  readKeys,
   sameAddress,
   type KeyAddress,
   type KeyInput,
@@ -36,8 +43,12 @@ export const keyReading = (get: AtomRead) => get(keyboardWritable);
  *  as a mode's own key and the Escape that leaves it, are said once. A touchscreen hears
  *  no keys, as it is shown none (`advertisesKeys`). */
 export function sayKeys(said: readonly KeyAddress[] | ((to: KeyAddress) => boolean)) {
-  const current = keyReading(readAtom);
-  if (!current || !advertisesKeys(readAtom)) return "";
+  const mirrored = keyReading(readAtom);
+  if (!mirrored || !advertisesKeys(readAtom)) return "";
+  // Read again from where the user is as it is said, since what a gesture says follows
+  // the move it made: the root's reading of that move may not have drawn yet.
+  const input = { location: readAtom(keyLocation), scopes: mirrored.input.scopes };
+  const current = { input, reading: readKeys(input, readAtom(quickShortcutsAtom)) };
   const wanted = Array.isArray(said)
     ? (to: KeyAddress) => said.some((at) => sameAddress(at, to))
     : (said as (to: KeyAddress) => boolean);

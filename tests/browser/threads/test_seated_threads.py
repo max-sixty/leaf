@@ -7,14 +7,16 @@ import pytest
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url, panel_comment
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     EXAMPLE_PACKAGES,
     FAKE_RECOGNITION,
     PANEL,
     RELEASE_FOCUS,
+    await_browser_errors,
     consume_browser_errors,
     expect_preview_words,
+    is_problem,
     leaf_page,
     open_page,
     reported_browser_errors,
@@ -22,7 +24,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    shown,
     stored_drafts,
+    take_browser_errors,
     told,
     write,
 )
@@ -155,7 +159,9 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]
@@ -401,7 +407,7 @@ def seated_thread(
             "section": "patch",
             "datum": line,
             "source": "review-patch",
-            "source_revision": source_revision(serve.page_dir, "review-patch"),
+            "value": patch_value(serve.page_dir, "review-patch", line),
         }
     else:
         url, host = seated_page(serve, kind)
@@ -1355,11 +1361,11 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     browser, serve, change
 ):
     """The comment box chosen onto a file's row with `s` stands in that file's outlet.
-    A diff's file is pinned to the patch the user saw, as its lines are (it marks no
-    `data-lf-identity`), so a new patch returns the box beside the diff, whether it
-    moves the file, drops it or clears the source. It is the same editor throughout:
-    it never blurs, keeps its words, selection and focus, brings its undo history, and
-    takes the user's next keys."""
+    A diff's file is pinned to the patch it shows, as its lines are (it marks no
+    `data-lf-identity`), so a new patch that moves the file keeps the box in its seat,
+    and one that drops the file or clears the source returns the box beside the diff.
+    It is the same editor throughout: it never blurs, keeps its words, selection and
+    focus, brings its undo history, and takes the user's next keys."""
     url = serve(
         leaf_page(
             "diff",
@@ -1389,7 +1395,13 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
             serve.page_dir, "review-patch", _files_manifest(*paths)
         )
     told(page)
-    expect(seated).to_have_count(0)
+    if change == "files-reordered":
+        expect(page.locator("lf-diff .lf-diff-file").first).to_have_attribute(
+            "data-lf-path", "lib.py"
+        )
+        expect(seated.locator(".lf-fab-input")).to_be_focused()
+    else:
+        expect(seated).to_have_count(0)
     expect(box).to_be_focused()
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Keep this draft")
@@ -1530,6 +1542,68 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_under_the_panel_
     assert page.evaluate("window.lfSeatLeft") == 0, "the comment box left its seat"
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Keep the return route")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it(
+    request, serve, engine
+):
+    """A widget whose code throws while the user writes a reply in a thread it seats
+    gives way to its failure view, and the thread moves to the margin with the words
+    the user wrote, which they can still send."""
+    url = records_page(serve)
+    browser = request.getfixturevalue(engine)
+    first = RECORDS_RUN["cases"][0]
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Does this case cover the return route?",
+            "anchor": {
+                "section": "review",
+                "datum": first["id"],
+                "source": "run",
+                "identity": first["id"],
+            },
+        },
+    )["id"]
+    page = open_page(browser, url)
+    seated = page.locator(f'#review .lf-page-thread[data-lf-thread="{root}"]')
+    words = "Not yet, it needs the return route too."
+    write(seated.locator("leaf-text"), words)
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "run",
+        {"cases": [first | {"title": "Cannot be drawn"}, *RECORDS_RUN["cases"][1:]]},
+    )
+    told(page)
+    expect(page.locator("#review")).to_have_attribute("data-lf-failed", "")
+    expect(seated).to_have_count(0)
+    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+    reply = card.locator("leaf-text")
+    expect(reply).to_have_js_property("value", words)
+    expect(reply).to_be_focused()
+    # The case the thread is on leaves the document with the widget's drawing, which the
+    # words watch lets take the words off the screen until the margin card draws them,
+    # as it does on a slow machine and reports up to the send (words_watch.js).
+    failed = "a case can't be drawn"
+    moved = {"code": "words-left-screen", "words": words}
+
+    def allowed():
+        problems = take_browser_errors(page)
+        assert all(is_problem(p, failed) or is_problem(p, moved) for p in problems), (
+            shown(problems)
+        )
+
+    await_browser_errors(page, lambda found: any(is_problem(p, failed) for p in found))
+    allowed()
+    with sending(page, "the reply written in the failed widget"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["parent"], sent["text"]) == ("reply", root, words)
+    allowed()
 
 
 @pytest.mark.parametrize("native_move", [True, False])

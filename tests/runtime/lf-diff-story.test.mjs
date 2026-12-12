@@ -18,12 +18,14 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
+import { valueDigest } from "/runtime/lib/digest.js";
 import {
   Diff,
   DiffFile,
   DiffMessage,
   FindStep,
   FoldAll,
+  OpenFold,
   Land,
   ReturnFocus,
   expansionForLine,
@@ -354,27 +356,18 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         end: 53,
       }),
     );
-    const two = s.model.expanded;
-    assert.deepEqual(two, {
+    assert.deepEqual(s.model.expanded, {
       "a.py": [
         { start: 13, end: 32 },
         { start: 34, end: 53 },
       ],
     });
-    // A reveal already covered by the current ranges keeps the model, so the tab keeps
-    // what it holds.
+    // A press on the remaining line collapses both ranges into one.
     s.send(
-      DiffMessage.ExpandedForLine({
+      DiffMessage.PressedExpand({
         path: "a.py",
-        start: 13,
-        end: 25,
-      }),
-    ).expectNone();
-    assert.equal(s.model.expanded, two);
-    // Bridging the remaining line collapses both ranges into one.
-    s.send(
-      DiffMessage.ExpandedForLine({
-        path: "a.py",
+        gapKey: "before:54",
+        direction: "both",
         start: 33,
         end: 33,
       }),
@@ -417,6 +410,7 @@ const press = (/** @type {"up" | "down" | "both"} */ direction, start, end) =>
  *  where it still hides lines. @param {number[]} lines @param {{chunked: boolean} | null} gap */
 const drawn = (lines, gap) => ({
   fileKey: "a.py",
+  shown: { before: "v1", after: "v1" },
   overflow: "scroll",
   expandedKey: "",
   digits: 2,
@@ -491,14 +485,12 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    source: { path: "a.py" },
-    index: 0,
+    source: { path: "a.py", shown: { before: "v1", after: "v1" } },
     rendering: drawn([1, 2, 3], null),
     error: null,
     openAtFirst: true,
     filtered: false,
     opener: true,
-    manifest: false,
     runStart: true,
     runEnd: true,
     seats: "",
@@ -506,7 +498,6 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     footNotes: "",
     before: null,
     after: null,
-    current: true,
   };
   // What the file's instance keeps between its draws (`View.LazyStore`).
   const store = { lazy: undefined };
@@ -634,21 +625,22 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     (s) => {
       const [first] = drawing(s);
       assert.ok(first, "app.py is drawn as it arrives");
-      // Two reveals in one task, as for threads in two of the file's gaps.
-      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 }));
-      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 }));
-      s.send(
-        DiffMessage.ExpandedForLine({ path: "app.py", start: 3, end: 3 }),
-      ).expectNone();
+      // Trips in one task to lines in two of the file's gaps, then to one of them again.
+      const ask = (/** @type {number} */ id, /** @type {number} */ line) =>
+        s
+          .send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }))
+          .expectHas(OpenFold.make({ path: "app.py" }))
+          .resolve(OpenFold, Component.noop);
+      ask(1, 2);
+      ask(2, 30);
       const merged = drawing(s);
+      const { expanded } = s.model;
       assert.equal(merged.length, 1);
       assert.notEqual(merged[0], first);
-      assert.deepEqual(s.model.expanded, {
-        "app.py": [
-          { start: 2, end: 4 },
-          { start: 30, end: 32 },
-        ],
-      });
+      assert.equal(expanded["app.py"]?.length, 2);
+      ask(3, 3);
+      assert.deepEqual(drawing(s), merged);
+      assert.equal(s.model.expanded, expanded);
     },
     { value: { value, origin: null } },
   );
@@ -780,18 +772,11 @@ test("a diff rebound to the same text from another source names the new source",
   }
 });
 
-// A file's rows keep the reading they were last shown with. A capture that leaves a
-// file's text as it was shows the same rows under the new reading, which their
-// rendering then records (`reshown`); a later capture that changes the file names that
-// reading still while the new parse draws, not the one the rows were first drawn under.
-test("a file's rows keep the reading they were last shown with while a later parse draws", () => {
-  const origin = (/** @type {string} */ revision) =>
-    Object.freeze({ source: "review", contract: "patch-manifest", revision });
-  const capture = (
-    /** @type {number} */ a,
-    /** @type {number} */ b,
-    /** @type {string} */ revision,
-  ) => ({
+// A file's rows name the text they show. A capture that changes another file leaves them
+// as they were, with nothing to draw again; one that changes the file leaves its rows
+// naming the earlier text, and its head the newer, until the new rows are drawn.
+test("a file's rows name the text they show, whichever capture is current", () => {
+  const texts = (/** @type {number} */ a, /** @type {number} */ b) => ({
     ...props,
     value: {
       value: {
@@ -800,56 +785,50 @@ test("a file's rows keep the reading they were last shown with while a later par
           { path: "b.txt", patch: patch("b.txt", b) },
         ],
       },
-      origin: origin(revision),
+      origin: { source: "review", revision: `${a}${b}`, value: `${a}${b}` },
     },
   });
-  const first = capture(1, 1, "r1");
+  const digest = (/** @type {number} */ b) => valueDigest(patch("b.txt", b));
+  const first = texts(1, 1);
   story((s) => {
     s.send(DiffMessage.DrewFiles());
-    /** b.txt's file component as the diff draws it under `given`. @param {any} given */
-    const fileB = (given) => keyed(Diff.view({ ...s.model }, given), "b.txt", true);
-    // b.txt's rows arrive as its Subscription draws them, under the first reading.
-    // A Subscription's name joins `render`, the path, the overflow, the parse's serial
-    // and the expansion (`renderOne`).
-    const key = s.subscriptions.find((name) => name.startsWith("render::b.txt::"));
+    /** What b.txt's head and its one row name. @param {any} given */
+    const named = (given) => {
+      const file = DiffFile.view(
+        null,
+        keyed(Diff.view({ ...s.model }, given), "b.txt", true).props,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { lazy: undefined },
+      );
+      return [
+        keyed(file, "head")?.attrs["data-lf-value"],
+        keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
+      ];
+    };
+    const drawing = () =>
+      s.subscriptions.filter((name) => name.startsWith("render::b.txt::"));
+    const [key] = drawing();
     const [, , overflow, , ...expanded] = key.split("::");
+    const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
     const rendering = {
       ...drawn([1], null),
-      fileKey: fileB(first).props.source.fileKey,
+      fileKey: source.fileKey,
+      shown: source.shown,
       overflow,
       expandedKey: expanded.join("::"),
-      drawnFrom: { before: null, after: origin("r1"), place: 1 },
     };
     s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
-    // The second capture changes a.txt alone: b.txt's rows stand for its parse still,
-    // shown under the second reading, which the diff asks to record.
-    const second = capture(2, 1, "r2");
+    assert.deepEqual(named(first), [digest(1), digest(1)]);
+    const second = texts(2, 1);
     s.props(second);
-    assert.equal(fileB(second).props.current, true);
-    const shown = s.subscriptions.find((name) => name.startsWith("shown::b.txt::"));
-    assert.match(shown ?? "", /"revision"::?"r2"/);
-    s.subscription(
-      shown,
-      DiffMessage.RenderedFile({
-        path: "b.txt",
-        rendering: {
-          ...rendering,
-          drawnFrom: { before: null, after: origin("r2"), place: 1 },
-        },
-      }),
-    );
-    // The third changes b.txt too, whose new rows are still drawing: they name the
-    // reading they were last shown with.
-    const third = capture(2, 2, "r3");
+    assert.deepEqual(named(second), [digest(1), digest(1)]);
+    assert.deepEqual(drawing(), []);
+    const third = texts(2, 2);
     s.props(third);
-    const pending = fileB(third).props;
-    assert.equal(pending.current, false);
-    const row = keyed(
-      DiffFile.view(null, pending, undefined, undefined, undefined, undefined, {
-        lazy: undefined,
-      }),
-      "row:a:1",
-    );
-    assert.equal(row?.children[1].attrs["data-lf-source-revision"], "r2");
+    assert.deepEqual(named(third), [digest(2), digest(1)]);
+    assert.equal(drawing().length, 1);
   }, first);
 });

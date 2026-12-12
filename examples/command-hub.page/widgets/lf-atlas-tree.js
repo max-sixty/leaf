@@ -95,12 +95,7 @@ export const AtlasTree = Html.component({
     const record = worktree(value.value, id);
     return h.details
       .class("atlas-tree")
-      .attrs(
-        datumMarks(id, value.origin, {
-          identity: record ? id : undefined,
-          place: record ? [id] : undefined,
-        }),
-      )
+      .attrs(datumMarks(id, value.origin, { identity: record ? id : undefined }))
       .attr("data-atlas-pending", pending ? "" : undefined)
       .onMount(
         HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(

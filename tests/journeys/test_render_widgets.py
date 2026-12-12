@@ -1255,8 +1255,8 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
     owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
-    revision = target.get_attribute("data-lf-source-revision")
-    assert datum and owner and revision
+    value = target.get_attribute("data-lf-value")
+    assert datum and owner and value
     page.keyboard.press("e")
     expect(
         page.locator('[data-lf-margin-entry-owner="responses"]:visible')
@@ -1270,7 +1270,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     )
     assert reaction["anchor"]["section"] == owner
     assert reaction["anchor"]["datum"] == datum
-    assert reaction["anchor"]["source_revision"] == revision
+    assert reaction["anchor"]["value"] == value
 
 
 def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(

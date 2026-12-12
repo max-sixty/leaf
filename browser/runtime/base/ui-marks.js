@@ -120,6 +120,15 @@ export const GENERATED = ".lf-ui, [data-lf-gen], [data-lf-projection]";
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";
+// Names one drawing of the HTML an agent wrote in a message, on the element that holds
+// it, since a message can stand in a card, the panel and a widget at once
+// (readings/widget-primitives.js, `DrawingScope`).
+export const MESSAGE_DRAWING = "data-lf-drawing";
+
+// The key of a place a widget draws that isn't a datum's, on the element that shows it,
+// where a link or another widget reaches it (readings/anchor-resolution.js,
+// `addressedElement`).
+export const ADDRESS = "data-lf-address";
 
 // The widget a reading belongs to. `.lf-ui` says the runtime built this rather than the
 // author, and a reading rooted at the document takes that straight: everything the layer

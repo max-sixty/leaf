@@ -3,7 +3,8 @@
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it, hiding the case it leaves before the handler returns.
  * The shown case renders `ThreadCards({ datum })`, seating threads and the comment box
- * on it; hidden cases render no thread seat, so their threads stay in the margin. */
+ * on it; hidden cases render no thread seat, so their threads stay in the margin. A
+ * case titled `Cannot be drawn` makes its view throw, as a widget's code can. */
 import {
   Effect,
   Html,
@@ -93,6 +94,8 @@ const TestReview = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     const cases = value?.cases ?? [];
+    if (cases.some(({ title }) => title === "Cannot be drawn"))
+      throw new Error("a case can't be drawn");
     const shown = cases.some(({ id }) => id === model.shown)
       ? model.shown
       : (cases[0]?.id ?? null);
@@ -101,7 +104,7 @@ const TestReview = Html.component({
       .style({ display: "contents" })
       .onMount(ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))))
       .children(
-        cases.map(({ id, title }, index) => {
+        cases.map(({ id, title }) => {
           const active = id === shown;
           return h.article
             .key(id)
@@ -110,7 +113,6 @@ const TestReview = Html.component({
               datumMarks(id, origin, {
                 identity: id,
                 label: title,
-                place: ["cases", index],
               }),
             )
             .onMount(

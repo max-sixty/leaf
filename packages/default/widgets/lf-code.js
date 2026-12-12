@@ -26,7 +26,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  declare,
   defineWidget,
   drawSource,
   HoldPresentation,
@@ -38,6 +37,7 @@ import {
 
 
   widgetProps,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -163,23 +163,50 @@ export function rowsOf(
   };
 }
 
+// A row's address: its line's number, or the run of lines it stands for.
+const addressOf = (row     ) =>
+  row.kind === "line" ? String(row.from) : `${row.from}-${row.to}`;
+
+const plain = (source        )        =>
+  source.split("\n").map((text) => [{ text, style: "" }]);
+
+// The address of the first row holding a line of `key`, such as `3-5`.
+function addressed(props       , key        ) {
+  const includes = addressedBy(key);
+  const { rows } = rowsOf(
+    plain(sourceOf(props.value)),
+    props.attrs?.lines ?? null,
+    notesOf(props.children),
+  );
+  const row = rows.find((row) =>
+    row.kind === "line" ? includes(row.from) : includes(row.from, row.to),
+  );
+  return row ? addressOf(row) : null;
+}
+
 const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
   playhead: Schema.optional(InputReading        ()),
 });
+
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
   interactive: Schema.Boolean,
+  // The answer to the last trip to a line here (`WidgetReveal`).
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
   SetInteractive: { interactive: Schema.Boolean },
+  Asked: { id: Schema.Number, key: Schema.String },
 });
 
 
@@ -219,19 +246,6 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-function rowsAt(pre             , key               ) {
-  const includes = addressedBy(key);
-  return [
-    ...pre.querySelectorAll             (
-      ":scope > .lf-code-line, :scope > .lf-code-elided",
-    ),
-  ].filter(({ dataset }) =>
-    dataset.lfLine === undefined
-      ? includes(Number(dataset.lfFrom), Number(dataset.lfTo))
-      : includes(Number(dataset.lfLine)),
-  );
-}
-
 const ConnectCode = Mount.makeStream(
   "ConnectCode",
   { args: { playhead: Playhead, instanceKey: Schema.String } },
@@ -251,13 +265,9 @@ const ConnectCode = Mount.makeStream(
               ":scope > .lf-code-bar",
             );
             if (bar) pre.lfBar = bar;
-            const undeclare = declare(pre, {
-              lfElementsFor: (key) => rowsAt(pre, key),
-            });
             return () => {
               if (mountedPreByKey.get(instanceKey) === pre)
                 mountedPreByKey.delete(instanceKey);
-              undeclare();
             };
           }),
           (release) => Effect.sync(release),
@@ -341,7 +351,7 @@ function drawRow(
   const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
-  const span = h.span;
+  const span = h.span.attr("data-lf-address", addressOf(row));
   const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
     .class(elided ? "lf-code-elided" : "lf-code-line")
@@ -354,11 +364,7 @@ function drawRow(
     const count = row.to - from + 1;
     return [
       drawn
-        .attrs({
-          "data-lf-from": String(from),
-          "data-lf-to": String(row.to),
-          "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
-        })
+        .attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`)
         .children(
           noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
         ),
@@ -410,14 +416,25 @@ export const Code = Html.component({
       },
     },
   },
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Message.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
   init: ({ props }) => ({
     wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
     interactive: true,
+    shown: null,
   }),
   update: {
+    Asked: ($, { id, key }) =>
+      $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
@@ -465,7 +482,7 @@ export const Code = Html.component({
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting
         ? colored.value
-        : source.split("\n").map((text) => [{ text, style: "" }]),
+        : plain(source),
       lines,
       notes,
     );

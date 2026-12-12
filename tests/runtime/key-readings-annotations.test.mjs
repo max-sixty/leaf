@@ -20,8 +20,6 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
-import { live, titleOf } from "/runtime/dom/keyboard/bindings.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import {
@@ -34,7 +32,7 @@ import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
 import { createRegionSelector } from "/runtime/annotations/composing/region-selector.js";
 import { createRegionCapture } from "/runtime/annotations/composing/region-capture.js";
-import { ANNOTATIONS_TOGGLE } from "/runtime/annotations/annotation-layer.js";
+import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
@@ -163,24 +161,36 @@ test("the area selector's keys follow the area and its end", (t) => {
   assert.deepEqual(read(atom), ["unavailable", "unavailable", "unavailable"]);
 });
 
-test("the annotations toggle's words follow the layer", () => {
-  const title = follow((get) => titleOf(get, ANNOTATIONS_TOGGLE));
+// The page's row an owner reports for `command`, as the keyboard takes it.
+const pageRow = (get, command) =>
+  get(OutsideScopes.atom)
+    .filter(({ scope }) => scope === "page")
+    .flatMap(({ rows }) => rows)
+    .find((row) => row.command === command);
+
+test("the annotations toggle's words follow the layer", async (t) => {
+  const keys = await keyboard(t);
+  const words = follow((get) => {
+    const row = pageRow(get, "annotations.toggle");
+    return [row?.title, row?.touch?.words];
+  });
   try {
-    assert.equal(title.now(), "hide annotations");
-    ANNOTATIONS_TOGGLE.run();
-    assert.equal(title.now(), "show annotations");
-    ANNOTATIONS_TOGGLE.run();
-    assert.equal(title.now(), "hide annotations");
+    assert.deepEqual(words.now(), ["hide annotations", "Hide annotations"]);
+    await keys.ask("page", "annotations.toggle");
+    assert.equal(annotationsHidden(), true);
+    assert.deepEqual(words.now(), ["show annotations", "Show annotations"]);
+    await keys.ask("page", "annotations.toggle");
+    assert.deepEqual(words.now(), ["hide annotations", "Hide annotations"]);
   } finally {
-    title.stop();
+    words.stop();
   }
 });
 
 test("Restore selection follows the first passage remembered", () => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
-  const { remember, command } = createPassageSelection({ restore: async () => true });
-  const restores = follow((get) => live(get, command));
+  const { remember } = createPassageSelection({ restore: async () => true });
+  const restores = follow((get) => pageRow(get, "selection.restore")?.does === "runs");
   setAnchoringReady(true);
   try {
     assert.equal(restores.now(), false);
@@ -190,7 +200,6 @@ test("Restore selection follows the first passage remembered", () => {
     getSelection().removeAllRanges();
     getSelection().addRange(range);
     remember();
-    reflectKeys();
     assert.equal(restores.now(), true);
   } finally {
     restores.stop();

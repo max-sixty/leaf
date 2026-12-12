@@ -4,10 +4,9 @@
 import { userCaret, pageRange } from "../dom/native-selection.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
-import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { GO_TO_OPEN } from "./panel-routes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -594,7 +593,6 @@ export function createNavigation({
       : arriveAtThread(id, threadDestinations, retainUserIntent());
 
   return {
-    alignTopRow,
     arriveAtThread: arriveAtThreadById,
     stepReading: move,
   };

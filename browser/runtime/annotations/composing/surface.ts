@@ -130,12 +130,12 @@ import {
 
 import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import { advertisesKeys, spell, type Command } from "../../dom/keyboard/bindings.js";
+import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
-import type { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 
 import { elementById, pageWords } from "../../readings/passages.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
@@ -1804,27 +1804,27 @@ export function createResponseSurface({
             // capability: "Comment" covered all four and so promised none of them. It
             // goes to the destination it names, revealing a box off screen.
             { command: "comment.create", title, keys: ["c"], travels: true, does },
+            // `g C` opens the panel's page comment field (`pageComment.open`), which
+            // exits any active page mode and stands down any floating bar (keeping
+            // drafts) before focusing the field.
+            {
+              command: "comment.page",
+              title: "Comment field",
+              keys: [],
+              through: { command: GO_TO_OPEN, binding: "Shift+c" },
+              travels: true,
+              does: "runs",
+            },
           ],
         },
       ];
     }).pipe(Atom.withEquality(Equal.equals)),
     (row, _scope, binding) => {
-      void commentDestination(readAtom, true).go();
+      if (row.command === "comment.page") pageComment.open();
+      else void commentDestination(readAtom, true).go();
       sayRan(row, binding);
     },
   );
-
-  // `g C` opens the panel's page comment field (`pageComment.open`), which exits any
-  // active page mode and stands down any floating bar (keeping drafts) before focusing
-  // the field.
-  const pageCommentCommand: Command = {
-    id: "comment.page",
-    keys: ["Shift+c"],
-    title: "Comment field",
-    touch: false,
-    travels: true,
-    run: () => pageComment.open(),
-  };
 
   // Tab opens responses from the editor, outside a list item, where the editor takes
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
@@ -1924,7 +1924,6 @@ export function createResponseSurface({
     setDraftDrawing: composer.setDraftDrawing,
     commentHint,
     commentBadge,
-    pageCommentCommand,
     restFab,
     fabPositioned,
     showFab,

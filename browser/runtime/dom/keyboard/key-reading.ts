@@ -90,6 +90,10 @@ export const KeyRow = Schema.Struct({
 });
 export type KeyRow = typeof KeyRow.Type;
 
+/** Go-to's way in, which a destination the page reaches through it names as its door
+ *  (`through`), so `?` writes `g T` for Threads. */
+export const GO_TO_OPEN = "navigation.go-to.open";
+
 /** The scopes no element around the user decides the order of, innermost first: the modes
  *  that stand over whatever the user is in, then what stands beside them, ending with the
  *  page's own. This is the one order of what closes next and of which mode answers a key:

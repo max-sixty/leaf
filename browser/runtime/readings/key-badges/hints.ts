@@ -52,6 +52,8 @@ import {
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
+import type { KeyRow } from "../../dom/keyboard/key-reading.js";
+import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -62,7 +64,6 @@ import {
   paintKeySequence,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
@@ -76,7 +77,7 @@ import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 import type { Box } from "../../base/box.js";
-import type { Command, Step } from "../../dom/keyboard/bindings.js";
+import type { Step } from "../../dom/keyboard/bindings.js";
 
 type HintBarrier = Box & { held?: boolean };
 type HintBox = Box & {
@@ -700,6 +701,9 @@ export type HintSessionOptions<C extends { code: string }> = {
    * open with a default miss notice (e.g. Go-to bounces out of the sequence). */
   onMiss?: (key: string) => void;
   words: { describe: (candidate: C) => string; all: string };
+  /** The commands of the walk (`walkRows`), each named under `id`, and the words of the
+   *  one that takes the member the walk stands on. */
+  walk: { id: string; choose: { title: string; description?: string } };
 };
 
 /* One armed map over a caller's scene.
@@ -748,6 +752,7 @@ export function createHintSession<C extends { code: string }>({
   take: takeCandidate,
   onMiss,
   words,
+  walk: { id, choose },
 }: HintSessionOptions<C>) {
   let armed = false;
   // What the caller's rows read of the map, which they read through `get`, so their keys
@@ -771,9 +776,12 @@ export function createHintSession<C extends { code: string }>({
   // The member whose chip was last drawn as the one the walk stands on (`show`).
   let drawnCurrent: C | undefined;
   const seats = chipSeats(layer, paintHintChip);
-  // The row that takes the member the walk stands on (`walkRows`), whose key a heard
-  // member says.
-  let choosing: Command[] = [];
+  // The walk's commands (`walkRows`).
+  const WALK = {
+    next: `${id}.next`,
+    previous: `${id}.previous`,
+    choose: `${id}.choose`,
+  };
   // The fading pressed-chip afterimage of the last taken hint, if one is still playing:
   // what puts away its node, and its motion.
   let confirming: { putAway: () => void; animation: Animation } | null = null;
@@ -1045,7 +1053,10 @@ export function createHintSession<C extends { code: string }>({
     const said = words.describe(target);
     const stop = /[.!?]$/.test(said) ? "" : ".";
     const heard = `${enabled(target) ? `Hint ${target.code}: ` : ""}${said}${stop}`;
-    getService(Notifications).announce(() => `${heard} ${saying(choosing)}`);
+    // The key that takes it, as the keyboard reads it once the walk has moved.
+    getService(Notifications).announce(
+      () => `${heard} ${sayKeys(({ command }) => command === WALK.choose)}`,
+    );
     repaint();
   }
 
@@ -1064,54 +1075,51 @@ export function createHintSession<C extends { code: string }>({
     return true;
   }
 
-  // The walk's own rows, so both vocabularies offer Tab, Shift+Tab and Enter as one
-  // declaration: each caller names them under `id`, says what taking a member does in
-  // `choose`, and decides `when` the walk is offered.
-  function walkRows({
-    id,
-    when = offered,
-    choose,
-  }: {
-    id: string;
-    when?: (get: AtomRead) => boolean;
-    choose: { description?: string; title: string };
-  }): Command[] {
-    choosing = [
-      {
-        id: `${id}.choose`,
-        touch: false,
-        keys: ["Enter"],
-        description: choose.description,
-        title: choose.title,
-        travels: true,
-        when: (get) => get(walkAt.atom) >= 0,
-        run: () => take(hinted()[walkAt.peek()]),
-      },
-    ];
+  // The walk's own rows, so both vocabularies offer Tab, Shift+Tab and Enter alike, each
+  // in its own scope: Tab and Shift+Tab while the map may hold a member (`offered`),
+  // Enter while the walk stands on one. They read the walk through `get`, so the keys
+  // follow it. The caller's press hands each of them back (`pressWalk`).
+  const walkRows = (get: AtomRead): KeyRow[] => {
+    const walks = offered(get) ? "runs" : "unavailable";
     return [
       {
-        id: `${id}.walk`,
-        touch: false,
-        keys: ["Tab", "Shift+Tab"],
-        routes: [
-          {
-            id: `${id}.next`,
-            binding: "Tab",
-            title: "Step to the next visible target",
-          },
-          {
-            id: `${id}.previous`,
-            binding: "Shift+Tab",
-            title: "Step to the previous visible target",
-          },
-        ],
-        title: "browse hints",
+        command: WALK.next,
+        title: "Step to the next visible target",
+        keys: ["Tab"],
         repeat: true,
-        when,
-        runKey: (binding: string) => walk(binding === "Tab" ? 1 : -1),
+        does: walks,
       },
-      ...choosing,
+      {
+        command: WALK.previous,
+        title: "Step to the previous visible target",
+        keys: ["Shift+Tab"],
+        repeat: true,
+        does: walks,
+      },
+      {
+        command: WALK.choose,
+        title: choose.title,
+        ...(choose.description !== undefined && { description: choose.description }),
+        keys: ["Enter"],
+        travels: true,
+        does: get(walkAt.atom) >= 0 ? "runs" : "unavailable",
+      },
     ];
+  };
+  // Runs the walk's `command`, answering whether it was one of the walk's.
+  function pressWalk(command: string) {
+    switch (command) {
+      case WALK.next:
+        walk(1);
+        return true;
+      case WALK.previous:
+        walk(-1);
+        return true;
+      case WALK.choose:
+        take(hinted()[walkAt.peek()]);
+        return true;
+    }
+    return false;
   }
 
   // Seats every member's chip where the seating puts it, whatever narrowing or character
@@ -1267,6 +1275,7 @@ export function createHintSession<C extends { code: string }>({
     offered,
     paint,
     prefix: (get: AtomRead = readAtom) => get(typed.atom),
+    pressWalk,
     ready,
     reportMiss,
     type,

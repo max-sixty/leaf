@@ -26,6 +26,7 @@ import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { GO_TO_OPEN } from "/runtime/dom/keyboard/key-reading.js";
 import {
   Notifications,
   gestureAtom,
@@ -95,28 +96,44 @@ searchControl.addEventListener("click", () => {
   searched += 1;
 });
 
-// A destination that waits for the saved reading, as `g V` does for Versions, and one
-// that can't run now, as `g i` with no draft.
+// The page's destinations, each a row its owner reports naming Go-to its door: one that
+// waits for the saved reading, as `g V` does for Versions, one that can't run now, as
+// `g i` with no draft, and one that runs, as `g H` hides the annotations.
 const versionsReady = createStateAtom(true);
-const destinations = (/** @type {any} */ get) => [
-  {
-    command: "writing.resume",
-    title: "resume writing",
-    keys: [],
-    through: { command: "navigation.go-to.open", binding: "i" },
-    does: "unavailable",
-  },
-  {
-    command: "version.open",
-    title: "versions",
-    keys: [],
-    through: { command: "navigation.go-to.open", binding: "Shift+v" },
-    does: get(versionsReady.atom) ? "unavailable" : "pending",
-  },
-];
+declareKeys(
+  Atom.make((get) => [
+    {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        {
+          command: "writing.resume",
+          title: "resume writing",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "i" },
+          does: "unavailable",
+        },
+        {
+          command: "version.open",
+          title: "versions",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "Shift+v" },
+          does: get(versionsReady.atom) ? "unavailable" : "pending",
+        },
+        {
+          command: "annotations.toggle",
+          title: "hide annotations",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "Shift+h" },
+          does: "runs",
+        },
+      ],
+    },
+  ]).pipe(Atom.withEquality(Equal.equals)),
+  ({ command }, _scope, binding) => void ran.push(`${command} ${binding}`),
+);
 const goTo = createGoToSequence({
-  destinations,
-  unportedDestinations: () => [],
   heldByStance: () => false,
   openPageMap: () => {},
   marginEntries: null,
@@ -184,6 +201,26 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
   await press("Z", { shiftKey: true });
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(notice(), "No g h Z shortcut");
+});
+
+// Go-to passes the press on to the row's owner, by the key that completed the sequence.
+test("a destination's key runs its owner's row, and Go-to rests", async () => {
+  await press("g");
+  assert.deepEqual(await press("H", { shiftKey: true }), {
+    handled: true,
+    prevented: true,
+  });
+  assert.deepEqual(ran.splice(0), ["annotations.toggle Shift+h"]);
+  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(notice(), null);
+  // The letter a destination completes leaves the generated alphabet.
+  await press("g");
+  const letters = keyReading(readAtom)?.reading.bindings.flatMap(({ binding, to }) =>
+    to.command === "navigation.target" ? [binding] : [],
+  );
+  assert.equal(letters?.includes("i"), false);
+  assert.equal(letters?.includes("a"), true);
+  goTo.setGoToSequence(false);
 });
 
 test("a destination still waiting for its reading reports no miss", async () => {

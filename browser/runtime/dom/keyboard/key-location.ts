@@ -24,6 +24,8 @@ import { KeyLocation } from "./key-reading.js";
 import { nativeActivationKeys, typesAhead } from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
+/** The scope of the document itself, around a user who is on something in it. */
+export const DOCUMENT = "document";
 
 // The elements the old register's declarations stand on carry no name of their own
 // (unported-keys.ts), so it gives them one here until they move.
@@ -64,6 +66,8 @@ export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get): KeyLocation 
     around.push({ layer: layer === "modal" ? "modal" : "popover" });
     layers.delete(at);
   }
+  // The document is the last thing around a user who is on something in it.
+  if (on && on !== on.ownerDocument.body) around.push({ scope: DOCUMENT });
   // A layer the user is not in, such as a menu a page's script opened, stands over
   // everything around them.
   const apart = [...layers.values()].map((layer) => ({

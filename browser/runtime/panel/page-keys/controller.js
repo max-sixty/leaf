@@ -36,6 +36,7 @@ import {
   typesText,
 } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
+import { inChrome } from "../../base/ui-marks.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { focusPlace } from "../../readings/user-place.js";
@@ -53,11 +54,17 @@ export function mountKeyboard({
 
 
  ) {
+  // A popup of the page's may hear Escape on the document or the window and keep focus on
+  // its trigger, so from a control in the page Escape is Leaf's only once they leave it.
+  const leftToPage = (event               ) => {
+    const at = focused(readAtom);
+    return event.key === "Escape" && at !== null && at !== document.body && !inChrome(at);
+  };
   const run = (event               , waiting = false) => {
     // One keyboard answers: the new one where the user's scope has moved to it, else the
     // register's (dom/keyboard/unported-keys.ts).
     const handled = readAtom(keyboardAnswers)
-      ? !waiting && hearKey(event)
+      ? waiting === leftToPage(event) && hearKey(event)
       : dispatchKey(event, waiting);
     // A Leaf command that ran keeps its key from the listeners after it, the page's
     // on the document and the window. Native activation is left to the focused control.

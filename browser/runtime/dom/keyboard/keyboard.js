@@ -182,7 +182,12 @@ const closeRequests = (layers        ) =>
 
 const KeyListener = Html.component({
   name: "KeyListener",
-  props: Schema.Struct({ reading: KeyReading, layers: Schema.Number }),
+  props: Schema.Struct({
+    reading: KeyReading,
+    layers: Schema.Number,
+    // Whether it hears the keys the browser answers too, and leaves it their defaults.
+    native: Schema.Boolean,
+  }),
   model: Schema.Null,
   message: ListenerMessage,
 })
@@ -199,13 +204,15 @@ const KeyListener = Html.component({
           : $.model;
       },
     },
-    subscriptions: ({ props: { reading, layers } }) => [
+    subscriptions: ({ props: { reading, layers, native } }) => [
       HtmlSubscription.onDocument(
         "keydown",
-        HtmlKeyboard.shortcuts(shortcuts(reading.bindings)),
-        { preventDefault: true },
+        HtmlKeyboard.shortcuts(
+          shortcuts(reading.bindings.filter((binding) => binding.native === native)),
+        ),
+        { preventDefault: !native },
       ),
-      reading.closes && closeRequests(layers),
+      !native && reading.closes && closeRequests(layers),
     ],
     view: (h) => contents(h, []),
   })
@@ -231,13 +238,12 @@ export const Keys = Html.component({
   },
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
-    return contents(h, [
-      KeyListener(h, {
-        props: {
-          reading,
-          layers: input.location.around.filter((at) => "layer" in at).length,
-        },
-      }),
-    ]);
+    const layers = input.location.around.filter((at) => "layer" in at).length;
+    return contents(
+      h,
+      [false, true].map((native) =>
+        KeyListener(h, { key: String(native), props: { reading, layers, native } }),
+      ),
+    );
   },
 });

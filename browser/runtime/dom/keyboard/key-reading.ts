@@ -40,6 +40,8 @@ export const KeyRow = Schema.Struct({
   does: Schema.Literals(["runs", "unavailable", "waits", "browser"]),
   // A held key runs it again.
   repeat: Schema.optional(Schema.Boolean),
+  // The browser answers the same press too, as Tab goes on from a list the command closes.
+  native: Schema.optional(Schema.Boolean),
   // It takes the user somewhere (bindings.ts, `travels`).
   travels: Schema.optional(Schema.Boolean),
   // Only where the user is on the scope's own element, not on something within it.
@@ -116,6 +118,7 @@ export const sameAddress = (a: KeyAddress, b: KeyAddress) =>
 const KeyBinding = Schema.Struct({
   binding: Schema.String,
   repeat: Schema.Boolean,
+  native: Schema.Boolean,
   to: KeyAddress,
 });
 export type KeyBinding = typeof KeyBinding.Type;
@@ -321,9 +324,10 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       ...[...runs].map(([binding, offer]) => ({
         binding,
         repeat: offer.row.repeat ?? false,
+        native: offer.row.native ?? false,
         to: addressOf(offer),
       })),
-      ...(closes ? [{ binding: "Escape", repeat: false, to: addressOf(closes) }] : []),
+      ...(closes ? [{ binding: "Escape", repeat: false, native: false, to: addressOf(closes) }] : []),
     ],
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it.

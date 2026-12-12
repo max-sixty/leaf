@@ -10,8 +10,9 @@
 // node's data) change nothing when the place ends the script holding the value it
 // started with, whether the script restated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
-// it took out. Comments draw no content; renderers such as Lit replace their ownership
-// markers while updating real content, so comment-only restoration is not judged.
+// it took out. A comment and an empty text node draw no content; renderers replace such
+// markers while updating real content, as Effect UI does where a component that draws
+// nothing comes and goes, so restoring only them is not judged.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
 // (browser/runtime/lib/keeps.js).
@@ -150,7 +151,11 @@
       (tree) => tree instanceof ShadowRoot && tree.host === node && hasFrame(tree),
     );
   const renderedChildren = (nodes) =>
-    [...nodes].filter((node) => node.nodeType !== Node.COMMENT_NODE);
+    [...nodes].filter(
+      (node) =>
+        node.nodeType !== Node.COMMENT_NODE &&
+        !(node.nodeType === Node.TEXT_NODE && node.data === ""),
+    );
   const restored = (target, records, readings) => {
     const frameRecords = new Set(
       records.filter((record) =>

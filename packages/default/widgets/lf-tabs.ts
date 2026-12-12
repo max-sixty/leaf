@@ -47,7 +47,7 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  Contribute,
+  widgetKeys,
   defineWidget,
   drawSource,
   ReadingRegions,
@@ -1170,6 +1170,7 @@ export const TabSet = Html.component({
 
     // The strip's own mount contributes its keys; a drawer that holds more tabs than it
     // shows scrolls its list as a reading region, from a part's layer beside it.
+    const keys = widgetKeys(h, tabKeys(panels, openId, side, model));
     const strip = (regions: Component.Headless.Parts<typeof ReadingRegions>) => {
       const baseStrip = regions
         .region(h.div, { name: side && model.holds ? "list" : "" })
@@ -1183,8 +1184,9 @@ export const TabSet = Html.component({
         .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-root-header", flow && !side ? "" : undefined)
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-        .onMount(Contribute({ keys: tabKeys(panels, openId, side, model) }))
+        .attrs(keys.attributes)
         .children(
+          keys.report,
           Edge(h, "start"),
           tabs,
           Edge(h, "end"),

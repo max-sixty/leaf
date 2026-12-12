@@ -9,6 +9,7 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     issue,
+    leaf_page,
     open_page,
     panel_field,
     panel_settled,
@@ -354,3 +355,93 @@ def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine)
     page.keyboard.press("r")
     assert commands(page) == []
     assert settlements(serve) == []
+
+
+TABS = 40
+MANY_TABS = leaf_page(
+    "Many tab strips",
+    "<h1>Many tab strips</h1>"
+    + "".join(
+        f'<lf-tabs id="tabs-{n}">'
+        + "".join(
+            f'<lf-tab id="s{n}-{part}" label="Part {part}"><p id="p{n}-{part}">'
+            f"Strip {n}, part {part}.</p></lf-tab>"
+            for part in range(3)
+        )
+        + "</lf-tabs>"
+        for n in range(TABS)
+    ),
+)
+
+
+@ENGINES
+def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
+    request, serve, engine
+):
+    """On a tab, the strip's arrows step its tabs, the page's letters run, and Escape
+    lets go of the tab, unless a popup of the page's hears it first."""
+    page = open_page(request.getfixturevalue(engine), serve(MANY_TABS))
+    ran(page)
+    strip = page.locator("#tabs-0")
+    tabs = strip.get_by_role("tab")
+    tabs.first.click()
+    page.keyboard.press("ArrowRight")
+    expect(tabs.nth(1)).to_be_focused()
+    expect(strip.locator("#p0-1")).to_be_visible()
+    page.keyboard.press("t")
+    assert commands(page) == [["tab.next", "ArrowRight"], ["thread.next", "t"]]
+
+    page.evaluate(
+        """() => {
+          window.popup = true;
+          window.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || !window.popup) return;
+            event.preventDefault();
+            window.popup = false;
+          });
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(tabs.nth(1)).to_be_focused()
+    assert page.evaluate("() => window.popup") is False
+    page.keyboard.press("Escape")
+    expect(tabs.nth(1)).not_to_be_focused()
+    assert commands(page) == [["navigation.back", "Escape"]]
+
+
+def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
+    """Moving between two of a page's forty tab strips reports the two strips and no
+    other, and draws neither the page's root nor any strip again."""
+    page = open_page(browser, serve(MANY_TABS))
+    page.locator("#tabs-3").get_by_role("tab").first.click()
+    session = page.context.new_cdp_session(page)
+    session.send("Profiler.enable")
+    session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+
+    def calls(act):
+        session.send("Profiler.takePreciseCoverage")
+        act()
+        page.evaluate("() => new Promise((done) => setTimeout(done, 100))")
+        counted = {}
+        for script in session.send("Profiler.takePreciseCoverage")["result"]:
+            module = script["url"].split("/")[-1].split("?")[0]
+            for function in script["functions"]:
+                if function["ranges"][0]["count"]:
+                    name = f"{module}:{function['functionName']}"
+                    counted[name] = (
+                        counted.get(name, 0) + function["ranges"][0]["count"]
+                    )
+        return counted
+
+    moved = calls(
+        lambda: page.evaluate(
+            """() => document.querySelector('#tabs-7 [role=tab]')
+              .focus({preventScroll: true})"""
+        )
+    )
+    # The strip entered reports, the one left stops, and each of the two draws its own
+    # tabs; the page's root and the other strips draw nothing.
+    assert moved["key-scopes.js:report"] == 1
+    assert moved["key-scopes.js:view"] <= 4
+    assert moved["lf-tabs.js:view"] <= 2
+    assert "document-root.js:view" not in moved

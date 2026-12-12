@@ -44,7 +44,7 @@ import {
 
 } from "./bindings.js";
 import { userIn } from "./dispatch.js";
-import { keyLocation, nameKeyScopes } from "./key-location.js";
+import { DOCUMENT, keyLocation, nameKeyScopes } from "./key-location.js";
 import {
   sameAddress,
 
@@ -52,7 +52,7 @@ import {
 
 } from "./key-reading.js";
 import { declareKeys, keyReading } from "./outside-keys.js";
-import { pageCommandRows, scopesAtPlace } from "./register.js";
+import { BACK_OUT, pageCommandRows, scopesAtPlace } from "./register.js";
 import { invoke, scopesAt, scopesMoved } from "./scopes.js";
 
 // The scopes whose keys the new keyboard answers.
@@ -71,13 +71,15 @@ const HOLDING = [
   "comparison mode",
 ];
 
+// A bundled widget names its scope as its own (effect-widget.ts, `widgetKeys`).
+const hasMoved = (scope        ) => MOVED.includes(scope) || scope.startsWith("widget:");
 /** Whether the new keyboard answers a press now, and so the old one doesn't. */
 export const keyboardAnswers                     = Atom.make((get) => {
   const { on, around } = get(keyLocation);
   const moved = [
     ...on,
     ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
-  ].some((scope) => MOVED.includes(scope));
+  ].some(hasMoved);
   return (
     moved &&
     !HOLDING.some((name) =>
@@ -126,6 +128,7 @@ const readRow = (get          , row         )           => {
             ? "runs"
             : "browser",
       ...(row.repeat && { repeat: true }),
+      ...(row.native && { native: true }),
       ...(row.travels && { travels: true }),
       ...(row.id === "command.reference.open" && { everywhere: true }),
       ...(row.runFromCommandReference === false && { unlisted: true }),
@@ -215,7 +218,11 @@ const doorOf = (get          , { command, keys }        )                       
 };
 const placed = (get          )           => {
   if (!get(keyboardAnswers)) return [];
-  const page = pageCommandRows(get);
+  // The page's Escape, the ladder of what stands open on it, is a row of the page's.
+  const page = [...pageCommandRows(get), BACK_OUT];
+  const release = scopesAtPlace(get, "current-location").filter((scope) =>
+    userIn(get, scope),
+  );
   const previews = scopesAtPlace(get, "preview").filter((scope) => userIn(get, scope));
   return [
     ...previews.map((scope) => ({
@@ -229,6 +236,16 @@ const placed = (get          )           => {
       of: scope,
     })),
     ...around(get),
+    ...release.map((scope) => ({
+      scope: {
+        scope: DOCUMENT,
+        title: scope.title ?? null,
+        stands: "around"         ,
+        rows: rowsOf(get, scope.rows),
+      },
+      sources: scope.rows,
+      of: scope,
+    })),
     {
       scope: {
         scope: "page",

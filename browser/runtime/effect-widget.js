@@ -57,6 +57,10 @@ import {
   SourceNodes,
   sourceText,
 } from "./readings/authored-tree.js";
+import { ariaBindings } from "./dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
+
+import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
 
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
@@ -306,6 +310,56 @@ const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
 
 
 
+
+/** A widget's keys as the keyboard takes them (dom/keyboard/key-scopes.ts): the attributes
+ *  of the element they stand on, and the child that reports them while the user is in it
+ *  and turns each press into its row's message. The rows are what the view knows now, so a
+ *  row says `when: false` from the same Model that disables its button. */
+export function widgetKeys     (h             , { title, rows }                ) {
+  const name = `widget:${h.id("keys")}`;
+  const said = (cell         ) => (typeof cell === "string" ? cell : undefined);
+  const scope           = {
+    scope: name,
+    title,
+    stands: "around",
+    rows: rows.map((row) => ({
+      command: row.id,
+      title: said(row.title) ?? row.id,
+      ...(said(row.description) && { description: said(row.description) }),
+      keys: Array.isArray(row.keys) ? row.keys : [],
+      does:
+        row.when === false
+          ? "unavailable"
+          : row.message === undefined
+            ? "browser"
+            : "runs",
+      ...(row.repeat && { repeat: true }),
+      ...(row.native && { native: true }),
+      ...(row.travels && { travels: true }),
+    })),
+  };
+  const spoken = scope.rows
+    .filter(({ does }) => does !== "unavailable")
+    .flatMap(({ keys }) => keys.flatMap(ariaBindings));
+  return {
+    attributes: {
+      [KEY_SCOPE]: name,
+      "aria-keyshortcuts": spoken.join(" ") || undefined,
+    },
+    report: KeyScopeHere(h, {
+      key: "keys",
+      props: { scope },
+      onEmit: {
+        Pressed: ({ command, binding }) => {
+          const message = rows.find(({ id }) => id === command)?.message;
+          return (typeof message === "function"
+            ? (message                                   )(binding)
+            : message)       ;
+        },
+      },
+    }),
+  };
+}
 
 let unnamed = 0;
 const margined = new WeakSet         ();

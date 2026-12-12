@@ -32,6 +32,7 @@ import {
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
+import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { scrollBehavior } from "./dom/motion.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
@@ -291,6 +292,7 @@ const LeafDocument = Html.component({
   init: () => null,
   update: {},
   subscriptions: () => [
+    hearDocumentLayers,
     seatFocusSubscription(pageSourceAtom),
     flushSubscription(
       "leaf/TypedWords",

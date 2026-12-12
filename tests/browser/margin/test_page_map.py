@@ -1553,6 +1553,35 @@ def _open_page_map(page):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_page_map_s_keys_stand_at_its_own_scope(request, serve, engine):
+    """The map's own keys answer inside it: Down leaves the search for the first row,
+    a page letter reaches nothing behind the modal, `/` returns to the search, the first
+    Escape clears its words and the next closes the map."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(PAGE_MAP_PAGE, events=PAGE_MAP_EVENTS)
+    )
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    expect(search).to_be_focused()
+    search.fill("Map note 12")
+    page.keyboard.press("ArrowDown")
+    expect(dialog.locator("button.lf-page-map-action:visible").first).to_be_focused()
+    page.keyboard.press("w")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_going_back_under_the_page_map_lands_where_going_back_does(
     request, serve, engine
 ):

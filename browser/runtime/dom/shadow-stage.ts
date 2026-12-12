@@ -1,7 +1,8 @@
 /* A widget's shadow stage, independent of Leaf's page runtime. Retained nodes stay
    connected; authored light children are removed after the renderer has read them.
    WebKit unloads shadow iframes on replaceChildren(), so children leave individually.
-   Native layer openings are observed in every stage, where toggle events stay local.
+   Each stage hears the native layers that open in it, whose toggle events stay there
+   (dom/layer-stack.js, `hearLayers`), for as long as it stands.
 
    Leaf installs its augmentation from stage-integration.js before widgets upgrade:
    shared styles and marks, and focus and passage watches belong to the host,
@@ -11,7 +12,7 @@
 import { setChildren } from "./dom-children.js";
 import { watchArrivalsIn } from "./arrivals.js";
 import { stagesFailure } from "../lib/failure.js";
-import { watchLayers } from "./layer-stack.js";
+import { hearLayers } from "./layer-stack.js";
 
 let integration: ((root: ShadowRoot) => Node[]) | null = null;
 export const installStageIntegration = (adopt: (root: ShadowRoot) => Node[]) => {
@@ -19,7 +20,7 @@ export const installStageIntegration = (adopt: (root: ShadowRoot) => Node[]) => 
 };
 export function adoptShadowStage(root: ShadowRoot) {
   watchArrivalsIn(root);
-  watchLayers(root);
+  hearLayers(root);
   integration?.(root);
   return root;
 }
@@ -27,7 +28,6 @@ export function adoptShadowStage(root: ShadowRoot) {
 export function shadowStage(host: Element, nodes: Iterable<Node>) {
   const root = host.shadowRoot ?? stageFor(host);
   watchArrivalsIn(root);
-  watchLayers(root);
   const styles = integration?.(root) ?? [];
   // Keep retained nodes connected, preserving their focus and widget lifecycle.
   setChildren(root, [...styles, ...nodes]);
@@ -46,5 +46,7 @@ function stageFor(host: Element) {
     host.setAttribute("data-lf-failed", "");
     return true;
   });
-  return host.attachShadow({ mode: "open" });
+  const root = host.attachShadow({ mode: "open" });
+  hearLayers(root);
+  return root;
 }

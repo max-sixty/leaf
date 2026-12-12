@@ -75,14 +75,23 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
 };
 // happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
 // while the dialog stands open and modal in the page; the runtime reads a native
-// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`).
+// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
+// change with `beforetoggle`, which every engine fires as a dialog opens or closes and
+// the runtime hears a layer by (dom/layer-stack.js, `hearLayers`).
 const shownModally = new WeakSet();
 const { showModal, close } = window.HTMLDialogElement.prototype;
+const announce = (dialog, newState) => {
+  const event = new window.Event("beforetoggle");
+  Object.assign(event, { newState, oldState: newState === "open" ? "closed" : "open" });
+  dialog.dispatchEvent(event);
+};
 window.HTMLDialogElement.prototype.showModal = function () {
+  if (!this.open) announce(this, "open");
   showModal.call(this);
   shownModally.add(this);
 };
 window.HTMLDialogElement.prototype.close = function (...args) {
+  if (this.open) announce(this, "closed");
   shownModally.delete(this);
   return close.apply(this, args);
 };

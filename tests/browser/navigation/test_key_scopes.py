@@ -56,6 +56,11 @@ from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
+# The browsers a native layer's events and Escape across one are read in.
+ENGINES = pytest.mark.parametrize(
+    "engine", ["browser", "firefox_browser", "webkit_browser"]
+)
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -583,13 +588,16 @@ def test_the_arrows_say_which_way_the_section_under_the_user_goes(browser, serve
     assert staged.evaluate("el => el.parentElement.open") is not opened_now
 
 
-def test_a_native_modal_escapes_inherited_inertness_for_its_commands(browser, serve):
+@ENGINES
+def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
+    request, serve, engine
+):
     """Native modal entry admits its real controls even inside an inert author region.
 
     Explicit inertness on the control itself still excludes its command. Modal ancestry
     is a browser boundary, so an inert-ancestor heuristic cannot override it.
     """
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
     page.evaluate("""async () => {
       const { setContributedCommands } = await window.__lfCheckApi();
       const region = document.createElement('section');
@@ -621,12 +629,13 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(browser, se
     dialog.evaluate("dialog => dialog.close()")
 
 
-def test_a_dialog_shown_as_a_popover_stands_as_a_popover(browser, serve):
+@ENGINES
+def test_a_dialog_shown_as_a_popover_stands_as_a_popover(request, serve, engine):
     """A dialog opened with `showPopover` is a popover layer, and the page behind it stays live.
 
     Chromium reports it `:popover-open` and not `:modal`. Read as modal, it would make the
-    dispatcher drop the page's key scopes behind it."""
-    page = open_page(browser, serve(LONG_PAGE))
+    keyboard drop the page's key scopes behind it."""
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
     kinds = page.evaluate("""() => {
       const layers = document[Symbol.for('leaf.nativeLayers')];
       const asPopover = document.createElement('dialog');
@@ -694,39 +703,43 @@ def test_escape_passes_a_manual_popover_the_user_is_not_in(browser, serve):
     assert card.evaluate("c => c.matches(':popover-open')")
 
 
-def test_focus_in_a_closed_shadow_tree_s_manual_popover_keeps_it_the_user_s_layer(
-    browser, serve
+@ENGINES
+def test_focus_in_a_component_s_manual_popover_keeps_it_the_user_s_layer(
+    request, serve, engine
 ):
-    """A web component that opens a manual popover in its closed shadow tree and puts
-    the user in it makes it their layer, as one in the page does: Escape leaves them
-    there rather than letting go of the component behind it. The page sees only the
-    component focused, so the layer finds the user inside by the popover's own
-    `:focus-within`."""
-    page = open_page(browser, serve(HOVER_CARD_PAGE))
+    """A web component that opens a manual popover in its own shadow tree and puts the
+    user in it makes it their layer, as one in the page does: Escape leaves them there
+    rather than letting go of the component behind it. No root Leaf hears holds the
+    popover, so the keyboard finds it by climbing from the user through it; a closed
+    tree would hide it from that climb (dom/layer-stack.ts)."""
+    page = open_page(request.getfixturevalue(engine), serve(HOVER_CARD_PAGE))
     page.evaluate("""() => {
       const host = document.createElement('div');
-      host.id = 'closed-host';
-      const root = host.attachShadow({ mode: 'closed' });
+      host.id = 'component-host';
+      const root = host.attachShadow({ mode: 'open' });
       const card = document.createElement('div');
       card.popover = 'manual';
       const button = document.createElement('button');
-      button.textContent = 'In the closed card';
+      button.textContent = 'In the card';
       card.append(button);
       root.append(card);
       document.querySelector('main').append(host);
       card.showPopover();
       button.focus();
-      window.__closedCard = { card, button };
+      window.__componentCard = { card, button };
     }""")
-    inside = "() => window.__closedCard.card.matches(':focus-within')"
+    inside = "() => window.__componentCard.card.matches(':focus-within')"
     assert page.evaluate(inside)
     page.keyboard.press("Escape")
     rendered(page)
     assert page.evaluate(inside), "Escape let go of the popover the user stood in"
-    assert page.evaluate("() => window.__closedCard.card.matches(':popover-open')")
+    assert page.evaluate("() => window.__componentCard.card.matches(':popover-open')")
 
 
-def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(browser, serve):
+@ENGINES
+def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
+    request, serve, engine
+):
     """A control that opens a popover with `popovertarget` holds the user as it opens, so
     Escape hands them back to it. A script that opens a popover naming a control as its
     source moves no one. Either way the control's `aria-expanded` follows the popover.
@@ -734,7 +747,7 @@ def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(browser,
     Safari and Firefox on macOS leave a pressed button unfocused, so the platform's
     return goes wherever focus stood before the press. `click()` presses the control
     without focusing it, as those browsers do."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
     page.evaluate("""() => {
       const control = document.createElement('button');
       control.id = 'menu-control';
@@ -1144,8 +1157,9 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
         expect(host).not_to_have_attribute("data-fired")
 
 
+@ENGINES
 def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
-    browser, serve
+    request, serve, engine
 ):
     """The image viewer stands in Leaf's chrome, so an image opened from inside a popover
     a component opened in its own shadow tree closes that popover, as any modal
@@ -1153,7 +1167,7 @@ def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     lets go of rendering and lands the user where they read, since the link they
     pressed stands in the closed popover."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(NOTED_PAGE, media={SHOT_SRC[key]: data for key, data in SHOTS.items()}),
     )
     held = []
@@ -1203,11 +1217,12 @@ def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     page.unroute("**/vendor/photoswipe.esm.js")
 
 
-def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
+@ENGINES
+def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     """Native layer ownership blocks ancestors and survives nesting and light dismiss."""
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
@@ -1333,16 +1348,17 @@ def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
     )
 
     # A popover closed and reopened in one task, with no read in between, starts a fresh
-    # entry rather than keeping its place. The popover sits in a shadow root nobody
-    # staged, so only the patched method declares it.
+    # entry rather than keeping its place. The popover sits in a widget's stage, which
+    # hears the layers that open in it.
     assert page.evaluate(
         """async () => {
           const { nativeLayers } = await window.__lfCheckApi();
+          const { shadowStage } = await window.__lfWidgetApi();
           const host = document.createElement('div');
           const popover = document.createElement('div');
           popover.popover = 'auto';
           popover.textContent = 'Reopened popover';
-          host.attachShadow({mode: 'open'}).append(popover);
+          shadowStage(host, [popover]);
           document.body.append(host);
           popover.showPopover();
           const declared = nativeLayers().at(-1)?.root === popover;

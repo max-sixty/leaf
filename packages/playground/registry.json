@@ -96,7 +96,7 @@
     "instructions": "Set `for` to a field or declared slice name in this playground. For fields, match the field's `value` attribute (number, true/false, radio/option value, or space-separated values for `<select multiple>`). For slices, write JSON or a plain string."
   },
   "lf-playground-output": {
-    "description": "The task instruction displayed by a playground and sent with the chosen configuration (optional when a script sets `playground.instruction`).",
+    "description": "The instruction the reader sees and sends with the chosen settings. A child widget can supply it instead with `PlaygroundMessage.SetInstruction({ text })`.",
     "owners": ["lf-playground"]
   }
 }

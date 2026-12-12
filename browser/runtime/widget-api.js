@@ -136,18 +136,9 @@ export async function mountSample(
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
   try {
-    // The page counts the sample's arrival from here; the host counts it once it starts.
     const exit = await Effect.runPromise(
       Effect.forkIn(
-        Effect.gen(function* () {
-          const { ensureSampleRuntime } = yield* Effect.promise(() =>
-            deferredArrival(import("./host/sample.js")),
-          );
-          options.signal.throwIfAborted();
-          const runtime = yield* ensureSampleRuntime(entry);
-          options.signal.throwIfAborted();
-          return runtime.mountSample(frame, options, landing && landing.resolve);
-        }),
+        mountSampleEffect(frame, options, landing && landing.resolve),
         entry.scope,
         { startImmediately: true },
       ).pipe(Effect.flatMap(Fiber.await)),
@@ -164,6 +155,29 @@ export async function mountSample(
     throw error;
   }
 }
+
+/** `mountSample` as an Effect, for a widget's Mount that mounts its sample in the
+ *  Mount's own scope. The caller announces a frame the reader sees as drawing under
+ *  way itself, in the stack that shows the frame, and passes the step that ends that
+ *  announcement as `landed`, which the host calls once the drawing is in. */
+export const mountSampleEffect = (
+  frame                   ,
+  options                    ,
+  landed                      = null,
+)                            =>
+  Effect.gen(function* () {
+    const entry = captureDocumentEntry(frame.ownerDocument ?? document);
+    if (!entry)
+      return yield* Effect.die(new Error("Cannot mount sample on a closed document"));
+    // The page counts the sample's arrival from here; the host counts it once it starts.
+    const { ensureSampleRuntime } = yield* Effect.promise(() =>
+      deferredArrival(import("./host/sample.js")),
+    );
+    yield* Effect.sync(() => options.signal.throwIfAborted());
+    const runtime = yield* ensureSampleRuntime(entry);
+    yield* Effect.sync(() => options.signal.throwIfAborted());
+    return runtime.mountSample(frame, options, landed);
+  });
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a

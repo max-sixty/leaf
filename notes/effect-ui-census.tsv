@@ -1473,6 +1473,7 @@ service-bridge	browser/runtime/threads.ts	readThreads	1
 service-bridge	browser/runtime/transport/copy-control.ts	wireCopy	2
 service-bridge	browser/runtime/widget-api.ts	holdPlace	1
 service-bridge	browser/runtime/widget-api.ts	mountSample	1
+service-bridge	browser/runtime/widget-api.ts	mountSampleEffect	1
 setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
 setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1
@@ -1511,7 +1512,7 @@ stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1
-stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	7
+stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	6
 stateful-mount	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1

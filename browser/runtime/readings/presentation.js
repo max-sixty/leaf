@@ -143,8 +143,8 @@ const askingAllNear                  = new Set();
  * runs, so work that reading starts is counted before the wait lands. A gesture
  * whose rendering brought the node near owns what `start`'s work later moves only
  * where `start` announces that work, in its own stack, with a `pending-task` event
- * (lib/pending-task.js; tests/shift_watch.js), as `mountSample` does for a live
- * sample's frame (widget-api.js). Returns the step that stops waiting. */
+ * (lib/pending-task.js; tests/shift_watch.js), as a live sample's Mount
+ * does for its frame (lf-sample.js). Returns the step that stops waiting. */
 export function whenNear(node         , start            ) {
   const { promise: read, resolve: land }                             =
     Promise.withResolvers();

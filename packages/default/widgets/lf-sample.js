@@ -21,9 +21,11 @@
  * `restoreSampleFocus` ticks by asking the child to restore its last focused control.
  */
 import {
+  Cause,
   Command,
   Component,
   Effect,
+  Exit,
   Html,
   HtmlCommand,
   Mount,
@@ -44,9 +46,10 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   focusDestination,
   growthIsSeen,
-  mountSample,
+  mountSampleEffect,
   whenNear,
 } from "/runtime/widget-api.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -270,33 +273,7 @@ const LivePage = Mount.makeStream(
             },
           );
         };
-        const start = () => {
-          send(Message.StartedLoad());
-          void mountSample(frame, {
-            template: initial.template,
-            window: args.asWindow,
-            signal,
-          }).then((mounted) => {
-            child = mounted;
-            if (args.appearance) child.setAppearance(args.appearance);
-            for (const stop of [
-              child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
-              child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
-              child.on("current-location", ({ focused }) =>
-                send(Message.ChangedCurrentLocation({ focused })),
-              ),
-            ])
-              signal.addEventListener("abort", stop, { once: true });
-            follow();
-          }, failed);
-        };
-        let stopNear                          ;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            selection?.abort();
-            stopNear?.();
-          }),
-        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => selection?.abort()));
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             const changedTarget =
@@ -318,10 +295,46 @@ const LivePage = Mount.makeStream(
             follow();
           }),
         ).pipe(Effect.forkScoped);
-        // Keep the mount in the visibility callback so Leaf attributes a block's
-        // fit to the presentation or input that showed the frame.
-        if (!args.asWindow && growthIsSeen(frame)) start();
-        else stopNear = whenNear(frame, start);
+        // The sample starts in the stack that shows its frame: at once where the reader
+        // sees it, else as it comes near (`whenNear`). A block the reader sees as it
+        // starts announces its first fit as drawing under way there (`pending-task`), so
+        // the page's presentation waits for it, or the gesture that brought the frame
+        // near owns it; the host ends the announcement once that drawing is in.
+        const fit = yield* Effect.callback                                   (
+          (resume) => {
+            const start = () => {
+              const seen = !args.asWindow && growthIsSeen(frame);
+              const landing = seen ? Promise.withResolvers      () : null;
+              if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
+              send(Message.StartedLoad());
+              resume(Effect.succeed(landing));
+            };
+            if (!args.asWindow && growthIsSeen(frame)) return void start();
+            return Effect.sync(whenNear(frame, start));
+          },
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => fit?.resolve()));
+        const mounted = yield* mountSampleEffect(
+          frame,
+          { template: initial.template, window: args.asWindow, signal },
+          fit && fit.resolve,
+        ).pipe(Effect.exit);
+        if (Exit.isFailure(mounted)) {
+          fit?.resolve();
+          failed(Cause.squash(mounted.cause));
+          return;
+        }
+        child = mounted.value;
+        if (args.appearance) child.setAppearance(args.appearance);
+        for (const stop of [
+          child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
+          child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
+          child.on("current-location", ({ focused }) =>
+            send(Message.ChangedCurrentLocation({ focused })),
+          ),
+        ])
+          yield* Effect.addFinalizer(() => Effect.sync(stop));
+        follow();
       }),
     ),
 );

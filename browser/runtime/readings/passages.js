@@ -1758,6 +1758,7 @@ function drawnData(source         )            {
 // A change to how the whole page reads, as the vocabulary's, landed everywhere.
 const EVERYWHERE                  = Object.freeze({
   written: new Set      (),
+  left: new Set      (),
   regions: null,
   renamed: new Set         (),
 });
@@ -1803,12 +1804,19 @@ function forgetPage(walker      ) {
 // surface or what has since left the page forgets nothing where it lands: no reading of
 // a message is kept, chrome is in no document's reading, and the record of what left
 // the page forgets where it stood. The changes still hear the text such a record took
-// out, which may stand elsewhere in the page now (`written`).
+// out, which may stand elsewhere in the page now (`written`). Text a record took out,
+// or whose element's reading an attribute changed, as one a popover takes out of the
+// reading or a slot moves, may have left the place it was read in (`left`).
 function hear(walker      , records                           ) {
   if (!records.length) return;
   const page = pageDocument();
   let moved = false;
   const written = new Set      ();
+  const left = new Set      ();
+  const leaving = (text      ) => {
+    written.add(text);
+    left.add(text);
+  };
   const ids = new Set        ();
   const renamed = new Set         ();
   const addedIds = new Set         ();
@@ -1885,14 +1893,19 @@ function hear(walker      , records                           ) {
         refiled = true;
     }
     if (record.type === "characterData") written.add(target);
-    if (record.type !== "childList") continue;
-    // The text the reading's own walk finds in what was taken out, where the page's
-    // passages can have stood: the declared shadow trees it holds included, its own
-    // where it is a declared host, which a walk handed the host would pass by.
-    for (const node of record.removedNodes)
-      if (isText(node)) written.add(node);
-      else if (isElement(node))
-        walk(declaredRoot(node) ?? node, (text) => written.add(text));
+    // The text the reading's own walk finds in what was taken out, or in an element whose
+    // reading an attribute changed, where the page's passages can have stood: the
+    // declared shadow trees it holds included, its own where it is a declared host,
+    // which a walk handed the host would pass by.
+    const departed =
+      record.type === "childList"
+        ? [...record.removedNodes]
+        : record.type === "attributes" && target.isConnected
+          ? [target]
+          : [];
+    for (const node of departed)
+      if (isText(node)) leaving(node);
+      else if (isElement(node)) walk(declaredRoot(node) ?? node, leaving);
   }
   // Looked under from the highest of them, across the stages the walk enters, so a
   // batch of nodes put one inside another costs what it holds rather than its square.
@@ -1920,7 +1933,7 @@ function hear(walker      , records                           ) {
   // presents, its first presentation reads it all.
   if (refiled && pagePresented()) void presentDocumentReaders();
   if (!moved && !ids.size && !data.size) return;
-  tell(walker, { ids, data }, { written, regions, renamed });
+  tell(walker, { ids, data }, { written, left, regions, renamed });
 }
 const UNNAMED = Object.freeze({ ids: new Set        (), data: new Set      () });
 // Tells whoever keeps a record of the page's words what changed (`changes`): first the
@@ -2244,6 +2257,7 @@ export class PageWalk extends Context.Service                           ()(
           key === pageDocument() ? walker.page?.reading === text : inPage(key),
         stands: (key) => key === pageDocument() || inPage(key),
         piecesOver,
+        place: regionOf,
         around,
         holdsSlot,
       });

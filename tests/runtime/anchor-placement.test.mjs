@@ -1,6 +1,7 @@
 /* Placement against a fresh resolution, through seeded runs of the changes a page's
    scripts make: words written, taken out and put back, a second copy written, a fence
-   made or taken away, ids swapped and renamed, text wrapped in a section of its own,
+   made or taken away, words taken out of the reading or put back with their nodes
+   left standing, ids swapped and renamed, text wrapped in a section of its own,
    moved to another or replaced by the same words, and a declared shadow stage replaced
    by another holding the same ids, filled in place or before it is put there. After
    each change, in the task that made it as well as after the walk tells it, on
@@ -188,6 +189,12 @@ test("placement stands where a fresh resolution does, after every change", async
         const span = document.querySelector("span");
         if (span?.isContentEditable) span.removeAttribute("contenteditable");
         else span?.setAttribute("contenteditable", "true");
+      },
+      // Words taken out of the reading, or put back, with their nodes left where they
+      // stand: an authored popover's words stand apart until shown.
+      hide() {
+        const element = pick([...document.querySelectorAll("p, span")]);
+        element.toggleAttribute("popover");
       },
       swap() {
         const [a, b] = [pick(elements()), pick(elements())];
@@ -948,3 +955,57 @@ test("a change away from every quote reads as much of the page whatever its size
     );
   }
 });
+
+// Words a declared shadow tree shows through a slot stand in the reading where the slot
+// does: taken out of the host, or sent to another slot, they leave that place, and a
+// quote whose halves stood either side of them now stands there.
+for (const [what, change] of [
+  ["taken out of the host", (/** @type {Element} */ span) => span.remove()],
+  [
+    "sent to another slot",
+    (/** @type {Element} */ span) => span.setAttribute("slot", "a"),
+  ],
+])
+  test(`placement follows words a slot showed ${what}`, async () => {
+    Object.assign(registry, {
+      "lf-staged": { shadow: true },
+      $layer: { generation: `placement-slots-${what}` },
+    });
+    document.body.innerHTML =
+      '<main id="all"><p>Words before.</p><lf-staged></lf-staged></main>';
+    const host = /** @type {Element} */ (document.querySelector("lf-staged"));
+    const staged = document.createElement("p");
+    staged.id = "s4";
+    staged.innerHTML =
+      'Zero <slot name="a"></slot>alpha <slot name="b"></slot>beta end.';
+    shadowStage(host, [staged]);
+    // The stage clears the host's light children, so what a slot shows arrives after.
+    host.insertAdjacentHTML("beforeend", '<span slot="b">gamma </span>');
+    setAnchoringReady(true);
+    const anchor = { section: "all", quote: "alpha beta" };
+    const { placement, close } = placementOver();
+    try {
+      placement.read({
+        threads: [{ id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} }],
+        draft: { open: false, anchor: null, about: null, drawing: null },
+        actionAnchor: null,
+        saved: [],
+      });
+      assert.equal(placement.placedAt(readAtom, "t")?.kind, "element");
+      change(/** @type {Element} */ (host.querySelector("span")));
+      await new Promise((done) => setTimeout(done, 0));
+      assert.equal(
+        fresh(anchor)?.kind,
+        "passage",
+        "a fresh resolution finds the words",
+      );
+      assert.deepEqual(
+        where(placement.placedAt(readAtom, "t")),
+        where(fresh(anchor)),
+        `${what}: placed where a fresh resolution places it`,
+      );
+    } finally {
+      close();
+      document.body.replaceChildren();
+    }
+  });

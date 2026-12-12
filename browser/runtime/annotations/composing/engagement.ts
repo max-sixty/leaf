@@ -55,7 +55,10 @@ export function createEngagement({
         (replyDraft === true ||
           draftOf(active) !== "" ||
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
-      (active !== null && typesText(active) && inputs.edited(active) && !retains(active))
+      (active !== null &&
+        typesText(active) &&
+        inputs.edited(active) &&
+        !retains(active))
     );
   }
 

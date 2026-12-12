@@ -784,6 +784,7 @@ module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
+module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
@@ -1318,7 +1319,6 @@ module-state	browser/runtime/state/widget-output.ts	scopeMounts	1
 module-state	browser/runtime/state/widget-reading.ts	selections	1
 module-state	browser/runtime/threads.ts	primaryHosts	1
 module-state	browser/runtime/transport/errors.ts	errors	1
-module-state	browser/runtime/transport/interaction-log.ts	secretFields	1
 module-state	browser/widgets/lf-suggestion.ts	arriving	1
 module-state	browser/widgets/lf-suggestion.ts	emphasized	1
 module-state	browser/widgets/lf-suggestion.ts	flushing	1

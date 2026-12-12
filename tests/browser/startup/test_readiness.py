@@ -855,7 +855,7 @@ def type_everywhere(page):
 
 # What the user typed into `EVERY_EDITABLE` that nothing puts back in place: the field
 # only its name names, after its label, and the box's words as they read.
-TYPED_KEPT = "Name: Grace\n\nNotes for Monday\n\nTwo"
+TYPED_KEPT = "Name: Grace\n\nNotes for Monday\nTwo"
 
 
 def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
@@ -991,7 +991,7 @@ def edit_the_note(page):
 
 # The note's words as they read when the user last wrote in it, which keep its lines
 # apart.
-NOTE_KEPT = "Original link\n\nred\noaks\n\none\ntwo\n\non Monday with Bob"
+NOTE_KEPT = "Original link\nred\noaks\none\ntwo\non Monday with Bob"
 
 
 @pytest.mark.parametrize("edits", [False, True])
@@ -1087,11 +1087,13 @@ def test_a_revision_that_would_rewrite_what_the_user_writes_waits_for_them(
     (serve.page_dir / "index.html").write_text(revised)
     told(page)
     page.keyboard.type(" too")
-    expect(page.locator("#notes p")).to_have_text(["Original plans", "Second plans too"])
+    expect(page.locator("#notes p")).to_have_text(
+        ["Original plans", "Second plans too"]
+    )
     expect(panel_field(page)).to_have_js_property("value", "")
     page.evaluate("document.activeElement.blur()")
     expect(page.locator("#notes p").first).to_have_text("Replacement")
-    kept = "Original plans\n\nSecond plans too"
+    kept = "Original plans\nSecond plans too"
     expect(panel_field(page)).to_have_js_property("value", kept)
     (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
     told(page)

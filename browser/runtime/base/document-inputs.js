@@ -150,17 +150,13 @@
       return;
     inputs++;
     if (event.type === "blur") away++;
+    secret(event.target);
     for (const read of inputReaders) read(event);
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
     window.addEventListener(type, input, { capture: true, passive: true });
   for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
-  for (const type of ["focusin", "input"])
-    window.addEventListener(type, ({ target }) => secret(target), {
-      capture: true,
-      passive: true,
-    });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has

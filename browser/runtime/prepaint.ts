@@ -102,7 +102,10 @@
     // page that does; its links, disclosures and selection still work.
     for (const field of fragment.querySelectorAll("input, textarea, select"))
       field.toggleAttribute("disabled", true);
-    for (const box of [document.body, ...fragment.querySelectorAll("[contenteditable]")])
+    for (const box of [
+      document.body,
+      ...fragment.querySelectorAll("[contenteditable]"),
+    ])
       if (box.hasAttribute("contenteditable"))
         box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);
@@ -111,8 +114,11 @@
     // `controls`).
     const carried =
       handoff?.carry ??
-      (window.navigation?.currentEntry?.getState() as { controls?: Carried[] } | undefined)
-        ?.controls ??
+      (
+        window.navigation?.currentEntry?.getState() as
+          | { controls?: Carried[] }
+          | undefined
+      )?.controls ??
       [];
     keepWords(inputs.wordsOf(carried));
   };
@@ -329,6 +335,7 @@
     box.rows = Math.min(8, words.split("\n").length + 1);
     box.style.display = "block";
     box.style.width = "100%";
+    box.style.boxSizing = "border-box";
     kept.append("What you typed, kept until Leaf starts", box);
     document.body.prepend(kept);
   }

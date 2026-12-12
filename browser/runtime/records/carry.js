@@ -75,7 +75,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
-import { elementById, inPage, pageDocument } from "../readings/passages.js";
+import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -335,34 +335,35 @@ export const documentState = (
   (records ?? []).map((record) =>
     "words" in record
       ? record
-      : { id: record.id, name: record.name, ...(record.state && { state: record.state }) },
+      : {
+          id: record.id,
+          name: record.name,
+          ...(record.state && { state: record.state }),
+        },
   );
 
 // Whether an editor takes the user's words: one that takes typing and has never held a
 // password.
 const takesWords = (node         ) => typesText(node) && !inputs.secret(node);
-// The words an editor holds as the user reads them: a field's value, or a box's text,
-// line by line where it is drawn.
+// The words an editor holds as the user reads them: a field's value, or a box's words,
+// line by line, whether or not it is drawn now, as in a disclosure the user has closed.
 const said = (node         ) =>
-  holdsValue(node)
-    ? node.value
-    : node.checkVisibility()
-      ? (node               ).innerText
-      : (node.textContent ?? "");
+  holdsValue(node) ? node.value : says(node, { format: "lines" });
 
 // The page's editors under `root` the user wrote in, with their words.
 export const captureTyped = (root         )                          =>
-  [root, ...root.querySelectorAll("input, textarea, [contenteditable], [role]")].flatMap(
-    (node) => {
-      if (!inputs.edited(node) || !takesWords(node)) return [];
-      if (!inPage(node) || !authorWrote(node)) return [];
-      const words = said(node);
-      const label = accessibleName(node) || node.getAttribute("name");
-      return words.trim()
-        ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
-        : [];
-    },
-  );
+  [
+    root,
+    ...root.querySelectorAll("input, textarea, [contenteditable], [role]"),
+  ].flatMap((node) => {
+    if (!inputs.edited(node) || !takesWords(node)) return [];
+    if (!inPage(node) || !authorWrote(node)) return [];
+    const words = said(node);
+    const label = accessibleName(node) || node.getAttribute("name");
+    return words.trim()
+      ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
+      : [];
+  });
 
 // What a reload carries of the page: its controls' states and the user's words.
 export const carriedAcross = (root         , authored            ) => [
@@ -374,7 +375,8 @@ export const carriedAcross = (root         , authored            ) => [
 // stood then), holds them as an editor; they stay the user's there, and the editor they
 // were typed in is theirs no longer (the header).
 export const keepTyped = (words        , now                , from          ) => {
-  const held = now !== null && now.isConnected && takesWords(now) && said(now) === words;
+  const held =
+    now !== null && now.isConnected && takesWords(now) && said(now) === words;
   if (from && (!held || from !== now)) inputs.changed.delete(from);
   if (held) inputs.changed.add(now);
   return held;

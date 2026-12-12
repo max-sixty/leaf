@@ -1087,8 +1087,7 @@ export function createVersionController({
     PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () =>
-      documentState(carriedAcross(pageDocument(), authoredSource)),
+    captureControls: () => documentState(carriedAcross(pageDocument(), authoredSource)),
     mount,
   };
 }

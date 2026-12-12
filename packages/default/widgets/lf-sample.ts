@@ -17,8 +17,9 @@
  * document applies the current target, and each `--show-thread` invocation repeats it.
  *
  * When nested inside a host that provides `SampleHostShare` (such as `lf-playground`),
- * `lf-sample` reports whether focus currently stands in the child page and honors
- * `restoreSampleFocus` ticks by asking the child to restore its last focused control.
+ * `lf-sample` reports whether the child page holds the user's place at a control, kept
+ * while the host borrows focus, and honors `restoreSampleFocus` ticks by asking the
+ * child to restore that control.
  */
 import {
   Command,

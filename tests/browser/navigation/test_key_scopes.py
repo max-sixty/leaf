@@ -21,6 +21,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
+    TEST_KEYS,
     all_pages_offered,
     available_commands,
     back_gesture,
@@ -30,7 +31,6 @@ from render_harness import (
     expect_panel_says,
     hold_selection,
     holding,
-    is_problem,
     leaf_page,
     open_page,
     open_threads,
@@ -574,8 +574,8 @@ def test_the_arrows_say_which_way_the_section_under_the_user_goes(browser, serve
     staged.focus()
     expect(staged).to_be_focused()
     # Every live row rather than the two hints that fit: the panel's own rows win the line
-    # where the user is located in it, and what is asked here is what the register
-    # answers, not which two chips got the room.
+    # where the user is located in it, and what is asked here is what the keyboard's
+    # reading answers, not which two chips got the room.
     said = offered(page)
     assert "ArrowLeft" not in said and "ArrowRight" not in said, said
     # And the press, which is the half that would matter if no surface said anything: the
@@ -597,8 +597,8 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
     is a browser boundary, so an inert-ancestor heuristic cannot override it.
     """
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    page.evaluate("""async () => {
-      const { setContributedCommands } = await window.__lfCheckApi();
+    page.evaluate(TEST_KEYS)
+    page.evaluate("""() => {
       const region = document.createElement('section');
       region.inert = true;
       const dialog = document.createElement('dialog');
@@ -609,9 +609,10 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
       dialog.append(button);
       region.append(dialog);
       document.querySelector('main').append(region);
-      setContributedCommands(button, { title: 'Inside the native modal', rows: [{id:'test.inert-modal', keys:['v'],
-        title:'Run the modal command',
-        run:() => { button.dataset.runs = String(Number(button.dataset.runs || 0) + 1); }}] });
+      window.__lfKeys(button, { title: 'Inside the native modal', rows: [{
+        command: 'test.inert-modal', keys: ['v'], title: 'Run the modal command',
+        run: () => { button.dataset.runs = String(Number(button.dataset.runs || 0) + 1); },
+      }] });
       dialog.showModal();
       button.focus();
     }""")
@@ -920,15 +921,15 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
-    page.evaluate("""async () => {
-      const { setContributedCommands } = await window.__lfCheckApi();
+    page.evaluate(TEST_KEYS)
+    page.evaluate("""() => {
       const stepper = document.createElement('section');
       stepper.id = 'stepper';
       stepper.tabIndex = 0;
       stepper.textContent = 'A stepper';
       document.querySelector('main').append(stepper);
-      setContributedCommands(stepper, { title: 'A stepper', rows: [
-        {id: 'test.step', keys: ['ArrowRight'], title: 'Step',
+      window.__lfKeys(stepper, { title: 'A stepper', rows: [
+        {command: 'test.step', keys: ['ArrowRight'], title: 'Step',
          run: () => stepper.dataset.steps = String(Number(stepper.dataset.steps ?? 0) + 1)},
       ] });
       window.arrows = 0;
@@ -1078,21 +1079,21 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(browser, url)
+    page.evaluate(TEST_KEYS)
 
     with subtests.test(control="text box"):
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const host = document.createElement('section');
               host.id = 'key-owning-widget';
               const box = document.createElement('textarea');
               host.append(box);
               document.querySelector('main').append(host);
-              setContributedCommands(host, { title: 'Around a text box', rows: [
-                {id: 'test.widget',
+              window.__lfKeys(host, { title: 'Around a text box', rows: [
+                {command: 'test.widget',
                  keys: ['a', 'Enter', 'Shift+ArrowLeft', 'Mod+z', 'Escape'],
-                 title: 'Work the widget', line: 'work widget',
-                 runKey: (binding) => host.dataset.fired = binding},
+                 title: 'Work the widget',
+                 run: (binding) => host.dataset.fired = binding},
               ] });
               box.focus();
             }"""
@@ -1115,18 +1116,17 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
 
     with subtests.test(control="radio and slider"):
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const dialog = document.createElement('dialog');
               dialog.id = 'control-key-owner';
               dialog.innerHTML = '<label>First<input type="radio" name="choice" value="one" checked></label>' +
                 '<label>Second<input type="radio" name="choice" value="two"></label>' +
                 '<label>Amount<input type="range" min="0" max="100" value="50"></label>';
               document.querySelector('main').append(dialog);
-              setContributedCommands(dialog, { title: 'Around native controls', rows: [{id: 'test.ancestor',
-                keys: ['ArrowDown', 'Shift+ArrowRight', 'Home'],
-                title: 'Work the widget', line: 'work widget',
-                runKey: (binding) => dialog.dataset.fired = binding}] });
+              window.__lfKeys(dialog, { title: 'Around native controls', rows: [{
+                command: 'test.ancestor', keys: ['ArrowDown', 'Shift+ArrowRight', 'Home'],
+                title: 'Work the widget', run: (binding) => dialog.dataset.fired = binding,
+              }] });
               dialog.showModal();
             }"""
         )
@@ -1143,12 +1143,12 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
         expect(slider).to_have_value("0")
         expect(host).not_to_have_attribute("data-fired")
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const slider = document.querySelector('#control-key-owner input[type="range"]');
-              setContributedCommands(slider, { title: 'Exact control', rows: [{id: 'test.control', keys: ['ArrowDown'],
-                title: 'Work this control', line: 'work control',
-                run: () => slider.value = 75}] });
+              window.__lfKeys(slider, { title: 'Exact control', rows: [{
+                command: 'test.control', keys: ['ArrowDown'], title: 'Work this control',
+                run: () => slider.value = 75,
+              }] });
             }"""
         )
         page.keyboard.press("ArrowDown")
@@ -1222,6 +1222,7 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(request.getfixturevalue(engine), url)
+    page.evaluate(TEST_KEYS)
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
@@ -1241,10 +1242,9 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
           dialog.append(shadowHost);
           host.append(dialog);
           document.querySelector('main').append(host);
-          const { setContributedCommands } = await window.__lfCheckApi();
-          setContributedCommands(host, { title: 'Around a native layer', rows: [
-            {id: 'test.outer-escape', keys: ['Escape'], title: 'Work the outer widget',
-             line: 'work outer', run: () => { host.dataset.fired = 'Escape'; }},
+          window.__lfKeys(host, { title: 'Around a native layer', rows: [
+            {command: 'test.outer-escape', keys: ['Escape'], title: 'Work the outer widget',
+             run: () => { host.dataset.fired = 'Escape'; }},
           ] });
           const opener = document.createElement('button');
           opener.id = 'open-native-layer';
@@ -1373,160 +1373,54 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
 
 
 def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
-    """An ambiguous row set is refused at the scope's first paint, gated or not.
-
-    A declaration's shape is still refused where it is written, but what its rows mean
-    is read only once every module has evaluated, so the ambiguity surfaces at that
-    paint and takes the scope down with it. Reusing a key in mutually exclusive states
-    remains valid; a card grip relies on that to make Enter and Space mean grab before
-    the move and drop during it."""
+    """A scope that gives one key two live meanings is refused as it is reported, and
+    reported as its owner's error, so the key runs neither; two commands may share a
+    key where only one of them is live, as a toggle's do (key-reading.ts,
+    `checkedScope`)."""
     page = open_page(browser, serve(NOTED_PAGE))
-    answers = page.evaluate(
-        """async () => {
-          const {commandDeclarationsWithin, paintKeys, renderingState, setContributedCommands} = await window.__lfCheckApi();
-          const registeredOn = element => commandDeclarationsWithin(element)
-            .some(({source}) => source === element);
-          const settled = () => new Promise((resolve, reject) => {
-            const timeout = setTimeout(
-              () => reject(new Error('Shortcut rendering did not settle within 30 seconds')),
-              30000);
-            const check = () => {
-              if (Object.values(renderingState()).every(Boolean)) {
-                clearTimeout(timeout);
-                resolve();
-              } else requestAnimationFrame(check);
-            };
-            requestAnimationFrame(check);
-          });
-          // Read after all repaint work has settled; the second paint finds the
-          // refused scope gone rather than refusing it again.
-          const painted = async (button) => {
-            paintKeys();
-            await settled();
-            return button.getAttribute('aria-keyshortcuts');
-          };
-          const firstPaint = async (id, rows, when) => {
+    page.evaluate(TEST_KEYS)
+    page.evaluate(
+        """() => {
+          window.ran = [];
+          for (const [id, second] of [['ambiguous', 'runs'], ['exclusive', 'unavailable']]) {
             const button = document.createElement('button');
             button.id = id;
+            button.textContent = id;
             document.querySelector('main').append(button);
-            let declaration = 'declared';
-            const refused = (event) => { declaration = event.error.message; };
-            button.addEventListener('error', refused);
-            setContributedCommands(button, { title: id, rows: rows, when: when });
-            button.removeEventListener('error', refused);
-            const declared = button.getAttribute('aria-keyshortcuts');
-            const first = await painted(button);
-            const registered = registeredOn(button);
-            const second = await painted(button);
-            button.remove();
-            return {declaration, declared, first, registered, second};
-          };
-          const atTheFrame = async (id, rows) => {
-            const button = document.createElement('button');
-            button.id = id;
-            document.querySelector('main').append(button);
-            setContributedCommands(button, { title: id, rows: rows });
-            const declared = button.getAttribute('aria-keyshortcuts');
-            await settled();
-            const framed = button.getAttribute('aria-keyshortcuts');
-            button.remove();
-            return {declared, framed};
-          };
-          // Declared twice before any paint: the first declaration ambiguous, the second
-          // sound. Only the frame reads the superseded one, so this is the case a repaint
-          // call cannot reach.
-          const redeclaredAtTheFrame = async (id, first, second) => {
-            const button = document.createElement('button');
-            button.id = id;
-            document.querySelector('main').append(button);
-            setContributedCommands(button, { title: id, rows: first });
-            setContributedCommands(button, { title: id, rows: second });
-            await settled();
-            const framed = button.getAttribute('aria-keyshortcuts');
-            const registered = registeredOn(button);
-            button.remove();
-            return {framed, registered};
-          };
-          return {
-            ambiguous: await firstPaint('ambiguous', [
-              {id: 'test.first', keys: ['F2'], title: 'First meaning', line: 'first', run: () => {}},
-              {id: 'test.second', keys: ['F2'], title: 'Second meaning', line: 'second', run: () => {}},
-            ]),
-            ambiguousContext: await firstPaint('ambiguous-context', [
-              {id: 'test.context-first', contextKeys: ['1'], title: 'First contextual meaning', run: () => {}},
-              {id: 'test.context-second', contextKeys: ['1'], title: 'Second contextual meaning', run: () => {}},
-            ]),
-            gatedAmbiguous: await firstPaint('gated-ambiguous', [
-              {id: 'test.gated-first', keys: ['F4'], title: 'First gated meaning', line: 'first', run: () => {}},
-              {id: 'test.gated-second', keys: ['F4'], title: 'Second gated meaning', line: 'second', run: () => {}},
-            ], () => true),
-            exclusive: await firstPaint('exclusive', [
-              {id: 'test.first-state', keys: ['F2'], title: 'First state', line: 'first',
-               when: () => true, run: () => {}},
-              {id: 'test.second-state', keys: ['F2'], title: 'Second state', line: 'second',
-               when: () => false, run: () => {}},
-            ]),
-            atFrame: await atTheFrame('frame-painted', [
-              {id: 'test.frame-painted', keys: ['F7'], title: 'Painted at the frame',
-               line: 'frame', run: () => {}},
-            ]),
-            redeclared: await redeclaredAtTheFrame('redeclared', [
-              {id: 'test.stale-first', keys: ['F9'], title: 'First stale meaning',
-               line: 'first', run: () => {}},
-              {id: 'test.stale-second', keys: ['F9'], title: 'Second stale meaning',
-               line: 'second', run: () => {}},
-            ], [
-              {id: 'test.replacing', keys: ['F9'], title: 'The declaration that stands',
-               line: 'stands', run: () => {}},
-            ]),
-          };
+            window.__lfKeys(button, { title: id, rows: [
+              {command: 'test.first', keys: ['F2'], title: 'First meaning',
+               run: () => window.ran.push(`${id} first`)},
+              {command: 'test.second', keys: ['F2'], title: 'Second meaning',
+               does: second, run: () => window.ran.push(`${id} second`)},
+            ] });
+          }
         }"""
     )
-    for name in ("ambiguous", "gatedAmbiguous", "ambiguousContext"):
-        assert answers[name] == {
-            "declaration": "declared",
-            "declared": None,
-            "first": None,
-            "registered": False,
-            "second": None,
-        }, answers
-    refusals = consume_browser_errors(page, "two live meanings for")
-    for binding in ("F2", "F4", "1"):
-        assert any(
-            is_problem(error, f"meanings for {binding}") for error in refusals
-        ), refusals
-    assert answers["exclusive"] == {
-        "declaration": "declared",
-        "declared": None,
-        "first": "F2",
-        "registered": True,
-        "second": "F2",
-    }, answers
-    # Nobody repaints the register for this one. The repaint frame the declaration itself
-    # asks for is the first paint, so the projection lands there without a state change.
-    assert answers["atFrame"] == {"declared": None, "framed": "F7"}, answers
-    # The superseded declaration is owed no reading: read at the frame, its refusal
-    # would have retracted the one that replaced it.
-    assert answers["redeclared"] == {"framed": "F9", "registered": True}, answers
+    page.locator("#ambiguous").focus()
+    page.keyboard.press("F2")
+    refusals = consume_browser_errors(page, "two live meanings for F2")
+    assert refusals, "the ambiguous scope was not refused"
+    page.locator("#exclusive").focus()
+    page.keyboard.press("F2")
+    page.wait_for_function("() => window.ran.length > 0")
+    assert page.evaluate("() => window.ran") == ["exclusive first"]
 
     # Help lists what works where the user stands: on the first control, its own
     # command, not the second control's. Repeated keys belong to separate focus
     # locations, so they are not a conflict in either scope.
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           let first;
           for (const label of ['First', 'Second']) {
             const button = document.createElement('button');
             button.textContent = label;
             document.querySelector('main').append(button);
             if (!first) first = button;
-            setContributedCommands(button, { title: 'Repeated controls', rows: [
-              {id: 'test.repeated', keys: ['F3'], title: () => `Work ${label}`,
-               line: 'work', run: () => button.dataset.fired = '1'},
+            window.__lfKeys(button, { title: 'Repeated controls', rows: [
+              {command: 'test.repeated', keys: ['F3'], title: `Work ${label}`,
+               run: () => button.dataset.fired = '1'},
               ...(label === 'Second' ? [{
-                id: 'test.second-only', keys: ['F6'], title: 'Work only the second',
-                line: 'second only', reach: 'on the second control',
+                command: 'test.second-only', keys: ['F6'], title: 'Work only the second',
                 run: () => button.dataset.secondFired = '1',
               }] : []),
             ] });
@@ -1565,17 +1459,17 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     but a dead local Escape cannot strand a live unwind in an outer scope."""
     html = NOTED_PAGE.replace("</main>", '<div style="height: 2400px"></div></main>')
     page = open_page(browser, serve(html))
+    page.evaluate(TEST_KEYS)
 
     with subtests.test(case="a partly shadowed row keeps its other binding"):
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const target = document.createElement('button');
               target.id = 'local-down';
               target.textContent = 'Local down';
               document.querySelector('main').prepend(target);
-              setContributedCommands(target, { title: 'On local down', rows: [{
-                id: 'test.local-down', keys: ['d'], title: 'Local down', line: 'local down',
+              window.__lfKeys(target, { title: 'On local down', rows: [{
+                command: 'test.local-down', keys: ['d'], title: 'Local down',
                 run: () => { target.dataset.pressed = '1'; },
               }] });
               target.focus();
@@ -1594,22 +1488,20 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
 
     with subtests.test(case="a dead inner Escape leaves the outer unwind"):
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const outer = document.createElement('div');
               outer.id = 'outer-escape-scope';
               const inner = document.createElement('button');
               inner.textContent = 'Inner escape scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              setContributedCommands(outer, { title: 'Outer scope', rows: [
-                { id: 'test.outer-escape', keys: ['Escape'], title: 'Leave outer scope',
-                  line: 'leave outer scope', run: () => { outer.dataset.escaped = '1'; } },
+              window.__lfKeys(outer, { title: 'Outer scope', rows: [
+                { command: 'test.outer-escape', keys: ['Escape'], title: 'Leave outer scope',
+                  run: () => { outer.dataset.escaped = '1'; } },
               ] });
-              setContributedCommands(inner, { title: 'Inner scope', rows: [
-                { id: 'test.inner-escape', keys: ['Escape'], title: 'Leave inner scope',
-                  line: 'leave inner scope', when: () => false,
-                  run: () => { inner.dataset.escaped = '1'; } },
+              window.__lfKeys(inner, { title: 'Inner scope', rows: [
+                { command: 'test.inner-escape', keys: ['Escape'], title: 'Leave inner scope',
+                  does: 'unavailable', run: () => { inner.dataset.escaped = '1'; } },
               ] });
               inner.focus();
             }"""
@@ -1625,24 +1517,22 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
 
     with subtests.test(case="a dead inner key suppresses the outer command"):
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const outer = document.createElement('div');
               outer.id = 'outer-scope';
               const inner = document.createElement('button');
               inner.textContent = 'Inner scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              setContributedCommands(outer, { title: 'Outer scope', rows: [
-                { id: 'test.outer-f2', keys: ['F2'], title: 'Run outer F2',
-                  line: 'outer F2', run: () => { outer.dataset.f2 = '1'; } },
-                { id: 'test.outer-f3', keys: ['F3'], title: 'Run outer F3',
-                  line: 'outer F3', run: () => { outer.dataset.f3 = '1'; } },
+              window.__lfKeys(outer, { title: 'Outer scope', rows: [
+                { command: 'test.outer-f2', keys: ['F2'], title: 'Run outer F2',
+                  run: () => { outer.dataset.f2 = '1'; } },
+                { command: 'test.outer-f3', keys: ['F3'], title: 'Run outer F3',
+                  run: () => { outer.dataset.f3 = '1'; } },
               ] });
-              setContributedCommands(inner, { title: 'Inner scope', rows: [
-                { id: 'test.inner-f2', keys: ['F2'], title: 'Run inner F2',
-                  line: 'inner F2', when: () => false,
-                  run: () => { inner.dataset.f2 = '1'; } },
+              window.__lfKeys(inner, { title: 'Inner scope', rows: [
+                { command: 'test.inner-f2', keys: ['F2'], title: 'Run inner F2',
+                  does: 'unavailable', run: () => { inner.dataset.f2 = '1'; } },
               ] });
               inner.focus();
             }"""
@@ -2009,21 +1899,25 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     gesture is the browser's."""
     page = open_page(browser, serve(INLINE_PAGE))
     page.evaluate(BROWSER_BACK)
+    page.evaluate(TEST_KEYS)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)
         page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
+            """() => {
               const dialog = document.createElement('dialog');
               dialog.id = 'inner-step';
               const button = document.createElement('button');
               button.textContent = 'Inside';
               dialog.append(button);
               document.querySelector('main').append(dialog);
-              setContributedCommands(button, { title: 'Inside the dialog', rows: [{id: 'test.inner', keys: ['Escape'],
-                title: 'Take the inner step', when: () => !button.dataset.fired,
-                run: () => (button.dataset.fired = 'Escape')}] });
+              // The step is taken once: its owner says so as it takes it.
+              const declare = (does) => window.__lfKeys(button, {
+                title: 'Inside the dialog',
+                rows: [{command: 'test.inner', keys: ['Escape'], title: 'Take the inner step',
+                  does, run: () => { button.dataset.fired = 'Escape'; declare('unavailable'); }}],
+              });
+              declare('runs');
               dialog.showModal();
               button.focus();
             }"""
@@ -2281,7 +2175,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
 
     with subtests.test(case="a text box takes every letter"):
         # Where every one of those letters is the user's. The line names none of them,
-        # which is the same register saying so.
+        # which is the same reading saying so.
         page.locator("#note").focus()
         routes = available_commands(page)
         assert not {"comment.create", "page.down"} & routes.keys(), routes
@@ -2536,115 +2430,6 @@ def test_a_page_element_named_host_leaves_the_keyboard_climb_at_the_document(
     panel_settled(page, open=False)
 
 
-def test_a_command_control_button_follows_click_key_and_fieldset_availability(
-    browser, serve
-):
-    """A view-owned button's pointer, native-key, and shortcut presses share one handler."""
-    page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const form = document.createElement('form');
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.id = 'command-form-button';
-          button.textContent = 'Apply command';
-          form.append(button);
-          document.querySelector('main').prepend(form);
-          let currentScope = { title: 'In the command form', rows: [{
-            id: 'test.apply-form', keys: ['x'], title: 'Apply command', control: button,
-          }] };
-          const refresh = () => setContributedCommands(form, currentScope);
-          window.commandForm = {runs: 0, submits: 0,
-            setScope: scope => { currentScope = scope; refresh(); },
-            setAvailable: available => {
-              if (available) button.removeAttribute('aria-disabled');
-              else button.setAttribute('aria-disabled', 'true');
-              refresh();
-            },
-            invalidate: refresh};
-          form.addEventListener('submit', event => {
-            event.preventDefault();
-            window.commandForm.submits++;
-          });
-          button.addEventListener('click', () => {
-            if (button.getAttribute('aria-disabled') === 'true') return;
-            window.commandForm.runs++;
-          });
-          refresh();
-        }"""
-    )
-    button = page.locator("#command-form-button")
-    rendered(page)
-    expect(button).not_to_have_attribute("aria-keyshortcuts")
-    page.keyboard.press("x")
-    assert page.evaluate("() => commandForm.runs") == 0
-    button.click()
-    page.keyboard.press("Enter")
-    page.keyboard.press("Space")
-    page.keyboard.press("x")
-    assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [4, 0]
-    expect(button).to_have_attribute("aria-keyshortcuts", "x")
-    page.evaluate("() => commandForm.setAvailable(false)")
-    expect(button).to_be_disabled()
-    page.keyboard.press("x")
-    assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [4, 0]
-    page.evaluate("() => commandForm.setAvailable(true)")
-    expect(button).to_be_enabled()
-    button.click()
-    assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [5, 0]
-    # The platform exempts the first legend in a disabled fieldset. Command availability
-    # follows that native constraint without mutating the button's attributes.
-    page.evaluate(
-        """() => {
-          const fieldset = document.createElement('fieldset');
-          fieldset.disabled = true;
-          const legend = document.createElement('legend');
-          fieldset.append(legend, document.querySelector('#command-form-button'));
-          document.querySelector('form').append(fieldset);
-          commandForm.legend = legend;
-          commandForm.invalidate();
-        }"""
-    )
-    expect(button).to_be_disabled()
-    page.keyboard.press("x")
-    assert page.evaluate("() => commandForm.runs") == 5
-    page.evaluate(
-        """() => {
-          commandForm.legend.append(document.querySelector('#command-form-button'));
-          commandForm.invalidate();
-        }"""
-    )
-    expect(button).to_be_enabled()
-    button.click()
-    assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [6, 0]
-    page.evaluate(
-        """async () => {
-          document.querySelector('fieldset').disabled = false;
-          const one = document.querySelector('#command-form-button');
-          const two = document.createElement('button');
-          two.type = 'button';
-          two.id = 'command-form-second';
-          two.textContent = 'Second route';
-          one.form.append(two);
-          commandForm.routes = [];
-          one.setAttribute('aria-disabled', 'true');
-          two.addEventListener('click', () => commandForm.routes.push('2'));
-          commandForm.setScope({ title: 'Routed form', rows: [{
-            id: 'test.form-routes', keys: ['1', '2'], title: 'Apply route', control: one,
-            routes: [{id: 'test.form-one', title: 'First', binding: '1'},
-              {id: 'test.form-two', title: 'Second', binding: '2', control: two}],
-          }] });
-        }"""
-    )
-    second = page.locator("#command-form-second")
-    expect(button).to_be_disabled()
-    second.click()
-    page.keyboard.press("1")
-    page.keyboard.press("2")
-    assert page.evaluate("() => commandForm.routes") == ["2", "2"]
-
-
 def test_native_layer_transitions_change_state_without_rewriting_reflected_attributes(
     browser,
 ):
@@ -2706,49 +2491,3 @@ def test_native_layer_transitions_change_state_without_rewriting_reflected_attri
         ("inert", "div#native-popover"),
     }, failures
     page.evaluate("() => { popover.hidePopover(); dialog.close(); }")
-
-
-def test_real_pointer_click_on_view_handled_button_deduplicates_with_invoke(
-    browser, serve
-):
-    """A real browser pointer click runs a microtask checkpoint between capture and
-    target listeners; pre-action recording must still capture the pre-press title and
-    deduplicate when the button's listener reaches `invoke()`."""
-    url = serve(
-        leaf_page(
-            "Viewed pointer press",
-            '<h1>Viewed pointer press</h1><section id="probe">'
-            '<button id="toggle" type="button">Toggle</button>'
-            '<button id="inner" type="button">Inner</button>'
-            "</section>",
-        )
-    )
-    page = open_page(browser, url)
-    page.evaluate("""async () => {
-      const { executeCommand, setContributedCommands } = await window.__lfCheckApi();
-      const probe = document.querySelector('#probe');
-      const toggle = document.querySelector('#toggle');
-      const inner = document.querySelector('#inner');
-      let open = false;
-      toggle.addEventListener('click', () => { open = !open; });
-      inner.addEventListener('click', () => { executeCommand('probe.inner-run'); });
-      setContributedCommands(probe, {
-        title: 'Viewed pointer probe',
-        rows: [
-          { id: 'probe.toggle', title: () => (open ? 'close' : 'open'), control: toggle },
-          { id: 'probe.inner', title: 'Inner', control: inner },
-          { id: 'probe.inner-run', title: 'Inner run', run: () => {} },
-        ],
-      });
-      window.heard = [];
-      document.addEventListener('lf-command-invoked', ({ detail }) =>
-        window.heard.push([detail.id, detail.title, detail.binding ?? null]));
-    }""")
-    page.locator("#toggle").click()
-    page.locator("#toggle").click()
-    page.locator("#inner").click()
-    assert page.evaluate("window.heard") == [
-        ["probe.toggle", "open", None],
-        ["probe.toggle", "close", None],
-        ["probe.inner-run", "Inner run", None],
-    ]

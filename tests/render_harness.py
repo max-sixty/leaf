@@ -1411,6 +1411,48 @@ def available_commands(page):
     return page.evaluate(AVAILABLE_COMMANDS)
 
 
+# Leaves `window.__lfKeys(element, scope)` on the page: an owner outside Effect UI giving
+# `element` the commands of `scope`, `{title, rows, claims?}`, as the runtime's own
+# imperative owners do (dom/keyboard/outside-keys.ts, `declareKeys`), and with `null`
+# taking them back. `element` carries the scope's name (`data-lf-key-scope`), so its
+# keys work while the user is in it. Each row is a `KeyRow` (dom/keyboard/key-reading.ts)
+# whose `does` is "runs" unless it says otherwise, with `run(binding)` for what a press
+# does (null for a pick from `?`).
+TEST_KEYS = """async () => {
+  if (window.__lfKeys) return;
+  const { Atom } = await import('/vendor/effect-ui.js');
+  const { declareKeys } = await import('/runtime/dom/keyboard/outside-keys.js');
+  const owners = new Map();
+  let made = 0;
+  const named = (element, name, on) => {
+    const names = (element.getAttribute('data-lf-key-scope') ?? '')
+      .split(' ').filter((one) => one && one !== name);
+    if (on) names.unshift(name);
+    const value = names.join(' ');
+    if (value === (element.getAttribute('data-lf-key-scope') ?? '')) return;
+    if (value) element.setAttribute('data-lf-key-scope', value);
+    else element.removeAttribute('data-lf-key-scope');
+  };
+  window.__lfKeys = (element, scope) => {
+    const held = owners.get(element);
+    held?.withdraw();
+    const name = held?.name ?? `test:${(made += 1)}`;
+    if (!scope) {
+      owners.delete(element);
+      return named(element, name, false);
+    }
+    const rows = scope.rows.map(({ run, ...row }) => ({ does: 'runs', ...row }));
+    const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
+    const withdraw = declareKeys(
+      Atom.make(() => [{ ...scope, scope: name, stands: 'around', rows }]),
+      ({ command }, _scope, binding) => runs.get(command)?.(binding),
+    );
+    owners.set(element, { name, withdraw });
+    named(element, name, true);
+  };
+}"""
+
+
 # Leaves `window.__lfAsk(id)` on the page: a press of the command `id` where the user is,
 # as a pick from `?` asks for it (check-api.ts, `askKey`), for a test that runs a command
 # at an instant no key reaches, such as inside a trip's first frame. It throws where

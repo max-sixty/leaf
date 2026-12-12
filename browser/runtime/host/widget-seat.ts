@@ -786,61 +786,31 @@ const FIELDS = new Set(["input", "textarea", "select"]);
 // The elements that draw another document inside them.
 const FRAMES = new Set(["iframe", "object", "embed"]);
 
-// The attribute a failure view sets on an element so it takes no input the widget's
-// recovery would replace: `inert` where Leaf can't see what the element draws (a custom
-// element no seat draws, which may draw its own shadow root, or a frame's document),
-// `disabled` on a field, which keeps it visible and announced, and
-// `contenteditable="false"` on a box the author made editable.
-const fixFor = (
-  tag: string,
-  editable: string | null | undefined,
-): readonly [string, string] | null =>
-  tag.includes("-") || FRAMES.has(tag)
-    ? ["inert", ""]
-    : FIELDS.has(tag)
-      ? ["disabled", ""]
-      : editable != null && editable !== "false"
-        ? ["contenteditable", "false"]
-        : null;
-
-// Markup Leaf holds as a string (`<pre>`, math), with each element in it fixed as a
-// source element is, so a code block stays selectable and announced.
-const fixedMarkup = (markup: string): string => {
-  const template = document.createElement("template");
-  template.innerHTML = markup;
-  let changed = false;
-  for (const element of template.content.querySelectorAll("*")) {
-    const fix = fixFor(element.localName, element.getAttribute("contenteditable"));
-    if (!fix || element.getAttribute(fix[0]) === fix[1]) continue;
-    element.setAttribute(fix[0], fix[1]);
-    changed = true;
-  }
-  return changed ? template.innerHTML : markup;
-};
-
-// Authored children as a failure view shows them, each element fixed (`fixFor`) and a
-// declared shadow root's host inert, so none takes input the widget's recovery would
-// replace, while the rest of its prose, links and fields stay readable, usable where
-// they are links, and announced. The host itself takes no typing either (`SeatRoot`).
-// A widget Leaf seats stands as it is: its own seat draws it, live, and answers for its
-// own loading and failure.
+// Authored children as a failure view shows them, taking no typing or choices, as a page
+// that can't start takes none (prepaint.ts, `lockPage`), since no working widget hears
+// them: a field `disabled`, which keeps it visible and announced, and a box the author
+// made editable fixed, since the host's own `contenteditable="false"` doesn't reach it.
+// The rest of their prose and links stays readable, usable and announced. A frame is
+// inert, since recovery loads its document anew and Leaf can't read what was typed there;
+// words typed anywhere else a drawing replaces are kept (records/typed-words.ts). A
+// widget Leaf seats stands as it is: its own seat draws it, live, and answers for its own
+// loading and failure.
 const fixedSource = (nodes: readonly SourceNode[]): readonly SourceNode[] =>
-  nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
-const fixedElement = (node: SourceElement): SourceElement => {
-  if (!node.opaque && upgrades(node.tag)) return node;
-  const fix = node.shadow
-    ? (["inert", ""] as const)
-    : fixFor(node.tag, node.attrs.contenteditable);
-  const attrs = fix ? Object.freeze({ ...node.attrs, [fix[0]]: fix[1] }) : node.attrs;
-  if (fix?.[0] === "inert") return sealed({ ...node, attrs });
-  const markup = node.markup === undefined ? undefined : fixedMarkup(node.markup);
-  const children = fixedSource(node.children);
-  return attrs === node.attrs &&
-    markup === node.markup &&
-    children.every((child, i) => child === node.children[i])
-    ? node
-    : sealed({ ...node, attrs, markup, children: sealed(children) });
-};
+  nodes.map((node) => {
+    if (typeof node === "string" || (!node.opaque && upgrades(node.tag))) return node;
+    const { contenteditable } = node.attrs;
+    const fix = FRAMES.has(node.tag)
+      ? { inert: "" }
+      : FIELDS.has(node.tag)
+        ? { disabled: "" }
+        : contenteditable != null && contenteditable !== "false"
+          ? { contenteditable: "false" }
+          : null;
+    const children = fixedSource(node.children);
+    if (!fix && children.every((child, i) => child === node.children[i])) return node;
+    const attrs = Object.freeze({ ...node.attrs, ...fix });
+    return sealed({ ...node, attrs, children });
+  });
 
 type SeatDraftsKey = Readonly<{ tag: string; id: string }>;
 
@@ -891,11 +861,10 @@ const SeatDrafts = Html.component({
 // hides authored content. Beneath the failure it shows the drafts of the verbs the
 // widget declares (`SeatDrafts`). A value the widget keeps in the tab (`Kept`), such as
 // a file editor's unsaved text, waits there for the widget's next draw, which takes it
-// up. The authored children stay readable, and their links usable by pointer, keyboard
-// and screen reader outside inert subtrees (`fixFor`); their fields and editable boxes
-// take no input that the widget's recovery would replace. It reports the failure it
-// shows to the seat (`WidgetPresentation`), as the loading view reports that it stands,
-// so the seat counts the widget failed for exactly as long as this view stands.
+// up. The authored children stay readable and their links usable (`fixedSource`). It
+// reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
+// reports that it stands, so the seat counts the widget failed for exactly as long as this
+// view stands.
 const SeatFailure = Html.component({
   name: "leaf/SeatFailure",
   props: Schema.Struct({

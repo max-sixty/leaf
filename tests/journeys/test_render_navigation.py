@@ -3,7 +3,6 @@ journeys through its tabs and the core surfaces, and the keys each element names
 the user moves through the examples."""
 
 import json
-import random
 import re
 
 import pytest
@@ -13,7 +12,6 @@ from browser.navigation import (
 )
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
-from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -22,7 +20,7 @@ from render_cases_interaction import (
     live_url,
     serve_obligations,
 )
-from render_cases_layout import page_at_rest, token_colour
+from render_cases_layout import token_colour
 from render_cases_navigation import (
     ADDRESSED_PAGE,
     CHIPS,
@@ -35,7 +33,9 @@ from render_harness import (
     PANEL,
     PREVIEW,
     RELEASE_FOCUS,
+    TEST_KEYS,
     all_pages_offered,
+    available_commands,
     expect_obligations_answered,
     expect_open_threads,
     expect_panel_says,
@@ -62,9 +62,9 @@ from journeys import expect_showing
 from leaf.base import server as server_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, start_near_work, wait_until_ready
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
-from leaf_dev.example_data import named_source, published_sources
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -81,8 +81,8 @@ def go_to_passage(page, page_dir, words):
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
 
 
-# An obligation's digits beside a page-scoped command with a context key of its own,
-# registered the way an authored module does.
+# An obligation's digits beside a command by 1 of its own around a sample note, which an
+# owner outside Effect UI gives it (`declare_sample_keys`).
 QUICK_KEYS_PAGE = leaf_page(
     "quick keys",
     """
@@ -101,22 +101,23 @@ QUICK_KEYS_PAGE = leaf_page(
 """,
     head="""<script type="module">
 const note = document.querySelector("#shortcut-note");
-const write = document.querySelector("#shortcut-focus-note");
-write.onclick = () => note.focus();
-const { setContributedCommands } = await window.__lfCheckApi();
-setContributedCommands(document.querySelector("#local-shortcuts"), {
-  title: "In the note sample",
-  rows: [{
-    id: "note.focus",
-    contextKeys: ["1"],
-    control: write,
-    bindingBadge: null,
-    title: "Write note",
-    description: "Focus the sample note",
-  }],
-});
+document.querySelector("#shortcut-focus-note").onclick = () => note.focus();
 </script>""",
 )
+
+
+def declare_sample_keys(page):
+    """Give `QUICK_KEYS_PAGE`'s sample its command by 1, as an owner outside Effect UI
+    does, once its page has loaded."""
+    page.evaluate(TEST_KEYS)
+    page.evaluate(
+        """() => window.__lfKeys(document.querySelector('#local-shortcuts'), {
+          title: 'In the note sample',
+          rows: [{ command: 'note.focus', keys: ['1'], title: 'Write note',
+            description: 'Focus the sample note',
+            run: () => document.querySelector('#shortcut-note').focus() }],
+        })"""
+    )
 
 
 def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
@@ -507,6 +508,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
 def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, serve):
     """One persistent policy covers page keys, contextual digits and their hints."""
     page = open_page(browser, serve(QUICK_KEYS_PAGE))
+    declare_sample_keys(page)
     reference = page.locator(".lf-command-reference")
     setting = page.get_by_role("checkbox", name="Quick keyboard shortcuts", exact=True)
     note = page.locator("#shortcut-note")
@@ -518,7 +520,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
         expect(reference).to_be_visible()
 
     sample.focus()
-    expect(button).to_have_attribute("aria-keyshortcuts", "1")
+    assert available_commands(page)["note.focus"] == ["1"]
     page.keyboard.press("1")
     expect(note).to_be_focused()
     page.keyboard.type("c ? 1 T")
@@ -558,14 +560,14 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     rendered(page)
 
     sample.focus()
-    expect(button).not_to_have_attribute("aria-keyshortcuts", re.compile(".+"))
+    # The command stands without its printed key, which `?` runs.
+    assert available_commands(page)["note.focus"] == []
     for key in ("1", "c", "?", "Shift+t", "g", "Shift+t"):
         page.keyboard.press(key)
     rendered(page)
     expect(sample).to_be_focused()
     expect(reference).to_be_hidden()
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    expect(button).not_to_have_attribute("title", re.compile(r"\(1\)"))
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
     reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
@@ -609,6 +611,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
 
     page.reload()
     wait_until_ready(page)
+    declare_sample_keys(page)
     sample.focus()
     page.keyboard.press("1")
     rendered(page)
@@ -624,7 +627,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.keyboard.press("1")
     expect(street).to_have_attribute("selected", "")
     sample.focus()
-    expect(button).to_have_attribute("aria-keyshortcuts", "1")
+    assert available_commands(page)["note.focus"] == ["1"]
     page.keyboard.press("1")
     expect(note).to_be_focused()
 
@@ -1107,193 +1110,6 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
                 && r.bottom <= innerHeight && board.scrollWidth <= board.clientWidth;
             }"""
         )
-
-
-# The stale-keys sweep. Every control a pointer presses or typing fills, in the top
-# document and its open shadow roots; live samples run their own runtime in an opaque
-# frame and take no part. A row of Versions opens its version as another document
-# once the panel is put away, the showing one too where the page stands at a version's
-# own address, so it would end the document under test partway through a later
-# reading; the sweep leaves those rows out.
-_SWEPT = (
-    "button, [role=button], [role=tab], [role=radio], "
-    "[role=checkbox], input[type=checkbox], input[type=radio], "
-    "summary, :is(textarea, input[type=search], input[type=text], "
-    "input:not([type])):not(:disabled, [readonly])"
-)
-_LEAVES_DOCUMENT = ".lf-fp-version > .lf-fp-item"
-_FILLS = ("review", "", "a b c", "zzzz")
-_SWEEP_STEPS = 40
-_DESCRIBE = """element => {
-  const classes = [...element.classList].slice(0, 3).map(name => `.${name}`).join('');
-  const id = element.id ? `#${element.id}` : '';
-  const label = (element.getAttribute('aria-label') || element.title
-    || element.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40);
-  return `${element.localName}${id}${classes} [${label}]`;
-}"""
-# Choose, scroll and measure in one browser task: neither a node handle nor an
-# ordinal in a changing control list identifies a later pointer destination.
-_SWEEP_POINT = (
-    """(elements, [fraction, leaves]) => {
-  const visible = elements.filter(element => !element.matches(leaves)
-    && element.checkVisibility({visibilityProperty: true}));
-  if (!visible.length) throw new Error('the sweep has no visible controls');
-  const element = visible[Math.floor(fraction * visible.length)];
-  element.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
-  const rect = element.getBoundingClientRect();
-  return [Math.max(0, Math.min(innerWidth - 1, rect.x + rect.width / 2)),
-          Math.max(0, Math.min(innerHeight - 1, rect.y + rect.height / 2)),
-          ("""
-    + _DESCRIBE
-    + """)(element)];
-}"""
-)
-_FOCUSED_INPUT = """() => {
-  let element = document.activeElement;
-  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
-  return element?.matches('textarea:not(:disabled, [readonly]), '
-    + 'input:is([type=search], [type=text], :not([type])):not(:disabled, [readonly])');
-}"""
-# Each element's painted keys and availability, held in the page as a Map keyed by
-# the element, so the reading after the repaint is compared node by node. Hidden
-# controls have no accessible keys; a native close can hide them before its deferred
-# close event refreshes their attributes. Compare the controls a reader can use.
-_PAINTED_KEYS = """() => {
-  const painted = new Map();
-  const walk = root => {
-    for (const element of root.querySelectorAll('*')) {
-      if (element.checkVisibility())
-        painted.set(element, [element.getAttribute('aria-disabled'),
-                              element.getAttribute('aria-keyshortcuts')]);
-      if (element.shadowRoot) walk(element.shadowRoot);
-    }
-  };
-  walk(document);
-  return painted;
-}"""
-_REPAINTED_KEYS = (
-    """painted => {
-  const describe = """
-    + _DESCRIBE
-    + """;
-  const stale = [];
-  for (const [element, before] of painted) {
-    if (!element.isConnected) continue;
-    ['aria-disabled', 'aria-keyshortcuts'].forEach((attribute, index) => {
-      const now = element.getAttribute(attribute);
-      if (now !== before[index])
-        stale.push({element: describe(element), attribute,
-                    painted: before[index], repainted: now});
-    });
-  }
-  return stale;
-}"""
-)
-
-
-# A press may hand an element to the browser's fullscreen, which arrives frames after
-# the press and moves focus as it does, past every wait the reading takes: a reading
-# it lands inside compares keys painted before the move with keys painted after it.
-# The page counts the requests still unanswered, so the reading waits for the browser
-# to answer each.
-_FULLSCREEN_REQUESTS = """(() => {
-  const request = Element.prototype.requestFullscreen;
-  window.__lfFullscreenRequests = 0;
-  const answered = () => window.__lfFullscreenRequests--;
-  Element.prototype.requestFullscreen = function (...args) {
-    window.__lfFullscreenRequests++;
-    const answer = request.apply(this, args);
-    answer.then(answered, answered);
-    return answer;
-  };
-})()"""
-
-
-def _stale_keys(page):
-    """What a forced repaint of every element's keys changes, once the page has
-    rendered what the input so far asked for: each change is an attribute that was
-    stale. A control a send or a load holds unavailable is ready again once that
-    finishes, so the reading waits for both: for every live sample's arrival and for
-    every send to come back. The page's readiness counts what a sample's page draws
-    only while its frame shows, and a Reset pressed at the window's foot can leave the
-    frame below it, so the reading shows each frame still arriving out of view, as a
-    check does (`start_near_work`).
-    It waits too for every fullscreen request the input made, which moves focus when
-    the browser answers it, and for finite motion: a closing card hides its reply box
-    at the fade's end, changing which keys apply. A widget's playback is such motion,
-    and one a press started stops at its last frame, where its keys for the next frame
-    no longer apply, so the reading waits until no element reports `playing`."""
-    start_near_work(page)
-    round_trip(page)
-    page.wait_for_function("() => window.__lfFullscreenRequests === 0")
-    page.wait_for_function(
-        "() => ![...document.querySelectorAll('*')].some(el => el.playing === true)"
-    )
-    page_at_rest(page)
-    painted = page.evaluate_handle(_PAINTED_KEYS)
-    # `paintKeys` reads every element's keys again (dom/keyboard/scopes.js). Saying an
-    # element's commands changed reads only that element's, and `body` declares none.
-    page.evaluate("async () => (await window.__lfCheckApi()).paintKeys()")
-    rendered(page)
-    stale = page.evaluate(_REPAINTED_KEYS, painted)
-    painted.dispose()
-    return stale
-
-
-@pytest.mark.parametrize("example", published_sources(), ids=lambda path: path.stem)
-def test_presses_and_fills_leave_no_element_naming_stale_keys(browser, serve, example):
-    """Each element's `aria-keyshortcuts` and a button's `aria-disabled` reflect its
-    rows, and a reflection is a tracked effect: it reads again when a signal it read
-    moves. So a module's own state that a row's `when` reads must be a signal
-    (`dom/keyboard/scopes.js`); a plain variable leaves the attributes stale, and a screen
-    reader announces keys that no longer apply, until something else repaints them.
-
-    The sweep presses or fills a random visible control, in an order seeded by the
-    example's name, and after each step forces a repaint of every element's keys. Any
-    attribute that repaint changes was stale. The keys themselves still work, since a
-    press reads the rows afresh, so no other test fails on such a row. A page change
-    reshuffles the steps; the failure names the step, pointer aim and typed words."""
-    rng = random.Random(example.stem)
-    page = open_page(browser, serve(example), init_script=_FULLSCREEN_REQUESTS)
-    stale = [{"step": "arrival", **finding} for finding in _stale_keys(page)]
-    # Each step and each address the page moves to, so a press that takes the page to
-    # another document is named when a later reading loses the one it read.
-    journal = []
-    page.on(
-        "framenavigated",
-        lambda frame: frame == page.main_frame and journal.append(f"  at {frame.url}"),
-    )
-    try:
-        for step in range(_SWEEP_STEPS):
-            x, y, target = page.locator(_SWEPT).evaluate_all(
-                _SWEEP_POINT, [rng.random(), _LEAVES_DOCUMENT]
-            )
-            page.mouse.click(x, y)
-            did = f"press at ({x:.0f}, {y:.0f}), aimed at {target}"
-            journal.append(f"step {step}: {did}")
-            # Type through actual focus, including inside an open shadow root. A
-            # press may replace the control or focus something other than the aim.
-            if page.evaluate(_FOCUSED_INPUT):
-                value = rng.choice(_FILLS)
-                page.keyboard.press("ControlOrMeta+a")
-                page.keyboard.press("Backspace")
-                page.keyboard.insert_text(value)
-                did += f", fill {value!r}"
-            if rng.random() < 0.15:
-                page.keyboard.press("Escape")
-                did += ", then Escape"
-            stale += [{"step": step, "did": did, **s} for s in _stale_keys(page)]
-    except PlaywrightError as error:
-        raise AssertionError(
-            "\n".join([str(error), *journal[-12:], f"  now at {page.url}"])
-        ) from error
-    assert not stale, "\n".join(
-        f"step {s['step']}"
-        + (f" ({s['did']})" if "did" in s else "")
-        + f": {s['element']} {s['attribute']} painted {s['painted']!r},"
-        f" repainted {s['repainted']!r}"
-        for s in stale
-    )
 
 
 @pytest.mark.parametrize("viewport", [(1440, 900), (390, 844)])

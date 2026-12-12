@@ -19,7 +19,10 @@
    widgets the group holds, since it is a fact about the markup, not about which
    obligation is open.
 
-   The target is the one a comment takes (`captured`), as a press's is. */
+   The target is the one a comment takes (`captured`), as a press's is. It is one reading
+   for every reader, `c` and `e` and the badge and title each shows, which follows focus
+   and, on a visual, each draw it says (`LAYOUT`), as a chart's point moves under its
+   keys. */
 import { focused } from "../../dom/focus.js";
 import {
   aimTargetAt,
@@ -28,7 +31,9 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { eventInvalidation, type AtomRead } from "../../base/state-atom.js";
+import { LAYOUT } from "../../lib/widget-events.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
 import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
@@ -61,9 +66,17 @@ export function createCurrentTarget({
 }: {
   currentLocationIn: (get: AtomRead) => Element | null;
 }) {
+  // Each draw a visual says on or inside the node, for a part only its drawing names.
+  const draws = new WeakMap<Element, Atom.Atom<number>>();
+  const drawsOn = (node: Element) => {
+    let said = draws.get(node);
+    if (!said) draws.set(node, (said = eventInvalidation(node, LAYOUT)));
+    return said;
+  };
   function heldTarget(get: AtomRead) {
     const held = focused(get);
     if (!held || held === document.body) return null;
+    get(drawsOn(held));
     if (inChrome(held) && heldThread(get)) return null;
     const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;
@@ -76,5 +89,6 @@ export function createCurrentTarget({
     const group = groupHolding(get, held);
     return group ? aimTargetAt(group) : aim;
   }
-  return (get: AtomRead) => captured(heldTarget(get));
+  const target = Atom.make((get) => captured(heldTarget(get)));
+  return (get: AtomRead) => get(target);
 }

@@ -7,7 +7,7 @@
    contribution owns all six margin entries; readings in force and unrelated actions remain
    in Page Map and return when the mode closes. Those temporary margin entries unfold the
    cluster where it stands, in the rail or as a pin, and claim no permanent rail width. A thread-local `e` opens
-   the thread-owned row on the latest agent message. `REACT` claims the keyboard
+   the thread-owned row on the latest agent message. Its scope claims the keyboard
    only for those margin and message lists; the composer's response scope owns its
    local list. Arrow keys wrap through the visible margin entries in the active list.
    Tab and Shift-Tab follow that same order. The Page Map dialog remains part of the
@@ -61,21 +61,20 @@ import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
-import { saying } from "../dom/keyboard/control-keys.js";
+import { claimsEsc } from "../dom/keyboard/scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { sayKeys } from "../dom/keyboard/shown-keys.js";
+import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
-import {
-  allButCommandReference,
-  pageCommand,
-  pageScope,
-} from "../dom/keyboard/register.js";
 import {
   cycledRow,
   hasRows,
@@ -85,7 +84,8 @@ import {
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
-import { threadList, threadStateAtom } from "../records/thread/state.js";
+import { threadList, threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { drawnThreadId } from "../records/thread/selectors.js";
 import { Errors } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 import type { Anchor } from "../../types/domain.js";
@@ -95,7 +95,6 @@ import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
 import type { createAnnotationInventory } from "../features/annotation-inventory.js";
 import type { createCurrentTarget } from "./composing/current-target.js";
-import type { Scope } from "../dom/keyboard/bindings.js";
 import type { Thread } from "../records/thread/placement.js";
 
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
@@ -146,20 +145,39 @@ function reactionChip(
   chip.setAttribute("aria-pressed", "false");
   chip.dataset.lfEmoji = emoji;
   responseAction(chip, { glyph: emoji, label: emoji, collapse: true });
-  chip.addEventListener("click", () => {
+  const press = () => {
     if (savedReadingSettled(readAtom) && reactionAvailable(readAtom)) pressed(emoji);
-  });
-  keys(chip, null, [
-    {
-      // Each chip's scope is its own, so one stable id names its press on every chip.
-      id: "reaction.press",
-      ready: savedReadingSettled,
-      when: reactionAvailable,
-      keys: [],
-      control: chip,
-      title: `toggle ${emoji} reaction`,
+  };
+  chip.addEventListener("click", press);
+  // Each chip's scope is its own, so one stable id names its press on every chip, which
+  // `?` offers while the user is on it.
+  const scope = `reaction-chip:${emoji}`;
+  chip.setAttribute(KEY_SCOPE, scope);
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => [
+      {
+        scope,
+        title: null,
+        stands: "around",
+        rows: [
+          {
+            command: "reaction.press",
+            keys: [],
+            title: `toggle ${emoji} reaction`,
+            does: !savedReadingSettled(get)
+              ? "pending"
+              : reactionAvailable(get)
+                ? "runs"
+                : "unavailable",
+          },
+        ],
+      },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      press();
+      sayRan(row, binding);
     },
-  ]);
+  );
   return chip;
 }
 
@@ -331,27 +349,35 @@ export function createReactionController({
   // would read on through another thread while Tab, arrows and digits still answered
   // the reply scrolled away.
   let reactDeparture: (() => void) | null = null;
+  // The strip of the latest reply of the agent's the user may react to, in the thread
+  // the user is in: the reply as the thread's state names it, and its strip as the
+  // thread's view draws it, which a press opens.
+  const latestAgentReply = (get: AtomRead, held: Element) => {
+    const id = drawnThreadId(held);
+    const thread = id ? threadNamed(id, get(threadStateAtom)) : null;
+    return thread?.msgs.find((message) => message.reactions?.latest)?.key ?? null;
+  };
   const latestAgentStrip = (held: Element) =>
     held.querySelector(".lf-react-strip.lf-open");
   const pickerFor = (surface: Element | typeof marginSurface | null) =>
     surface instanceof Element ? surfaces.get(surface) : undefined;
 
+  // What `e` opens on from where the user is.
   function reactionTarget(
     get: AtomRead,
   ):
-    | { kind: "surface"; surface: Element }
+    | { kind: "reply"; held: Element }
     | { kind: "anchor" | "selection" }
     | { kind: "target"; target: NonNullable<ReturnType<typeof currentTarget>> }
     | null {
     const said = currentLocationThread(get);
-    const strip = said && latestAgentStrip(said.held);
-    if (strip) return { kind: "surface", surface: strip };
+    if (said && latestAgentReply(get, said.held))
+      return { kind: "reply", held: said.held };
     if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
     const target = currentTarget(get);
     return target ? { kind: "target", target } : null;
   }
-  const hasReactionTarget = (get: AtomRead) => Boolean(reactionTarget(get));
   // Whether words stand selected on the page, read again as the selection moves.
   const selectsWords = selectsPageWords;
 
@@ -453,7 +479,8 @@ export function createReactionController({
     if (surface) reactSurface.set(surface);
     else {
       const target = reactionTarget(readAtom);
-      if (target?.kind === "surface") reactSurface.set(target.surface);
+      const strip = target?.kind === "reply" ? latestAgentStrip(target.held) : null;
+      if (strip) reactSurface.set(strip);
       else if (target?.kind === "anchor" || target?.kind === "target") {
         if (target.kind === "target") {
           // The target's margin row may stand where the target itself is
@@ -508,7 +535,7 @@ export function createReactionController({
       if (first) focusDestination(first, "move");
     }
     getService(Notifications).announce(() =>
-      ["React", saying(REACT.rows)].filter(Boolean).join(" — "),
+      ["React", sayKeys((to) => to.scope === "reactions")].filter(Boolean).join(" — "),
     );
     repaint();
   }
@@ -567,84 +594,85 @@ export function createReactionController({
     focusDestination(cycledRow(choices, focused(readAtom), backward ? -1 : 1), "move");
   }
 
-  const REACT = {
-    title: "With reactions open",
-    ready: savedReadingSettled,
-    escape: "inner",
-    at: (get) => get(reactArmed.atom),
-    // The open list is where the mode stands. The margin's list has no node of its own
-    // and stands wherever its entry does.
-    root: (get) => {
-      const surface = get(reactSurface.atom);
-      return surface instanceof Element ? surface : document;
-    },
-    claims: allButCommandReference,
-    rows: [
+  // While the list stands open, it stands over whatever the user is in, and keeps every
+  // key but `?` from the scopes around them: digits choose, arrows and Tab move, Escape
+  // cancels, and Enter or Space press the choice focus is on, as the browser presses it.
+  const reactionKeys = Atom.make((get): readonly KeyScope[] => {
+    if (!get(reactArmed.atom)) return [];
+    const settled = savedReadingSettled(get);
+    const live = (available: boolean) =>
+      !settled
+        ? ("pending" as const)
+        : available
+          ? ("runs" as const)
+          : ("unavailable" as const);
+    const choices = Math.min(reactionEmoji().length, 9);
+    const rows: KeyRow[] = [
       {
-        id: "reaction.choose",
-        touch: false,
-        runFromCommandReference: false,
-        keys: () =>
-          reactionEmoji()
-            .slice(0, 9)
-            .map((_, i) => String(i + 1)),
-        label: () => {
-          const n = Math.min(reactionEmoji().length, 9);
-          return n > 1 ? `1–${n}` : "1";
-        },
-        description: () =>
-          reactionEmoji()
-            .slice(0, 9)
-            .map((emoji, i) => `${i + 1} ${emoji}`)
-            .join(", "),
+        command: "reaction.choose",
+        listed: "keys",
+        keys: reactionEmoji()
+          .slice(0, 9)
+          .map((_, i) => String(i + 1)),
+        label: choices > 1 ? `1–${choices}` : "1",
+        description: reactionEmoji()
+          .slice(0, 9)
+          .map((emoji, i) => `${i + 1} ${emoji}`)
+          .join(", "),
         title: "react",
-        when: reactionAvailable,
-        runKey: (binding) => {
-          if (reactSurface.peek() === marginSurface) {
-            const ordinal = +binding - 1;
-            const emoji = reactionEmoji()[ordinal];
-            if (emoji)
-              marginOffer?.activate(marginReactionKey(emoji, ordinal), {
-                origin: focused(readAtom),
-              });
-            return;
-          }
-          const buttons = pickerFor(reactSurface.peek())?.palette.querySelectorAll(
-            ".lf-react",
-          );
-          nativePress(buttons?.[+binding - 1])?.();
-        },
+        does: live(reactionAvailable(get)),
       },
       {
-        id: "reaction.move",
-        touch: false,
-        runFromCommandReference: false,
+        command: "reaction.move",
+        listed: "keys",
         keys: ["Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
         title: "move",
         repeat: true,
-        runKey: stepResponse,
+        does: live(true),
       },
       {
-        id: "response.activate",
-        touch: false,
-        runFromCommandReference: false,
+        command: "response.activate",
+        listed: "keys",
         keys: PRESS,
         title: "choose",
-        when: (get) =>
-          responseChoices(get(reactSurface.atom)).some(
-            (choice) => choice === focused(get),
-          ),
-        run: () => nativePress(focused(readAtom))?.(),
+        does: "browser",
       },
       {
-        id: "reaction.cancel",
-        touch: false,
+        command: "reaction.cancel",
         keys: ["Escape"],
         title: "cancel",
-        run: () => setReact(false),
+        does: live(true),
       },
-    ],
-  } satisfies Scope;
+    ];
+    return [
+      {
+        scope: "reactions",
+        title: "With reactions open",
+        stands: "over",
+        claims: "all",
+        rows,
+      },
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
+  declareKeys(reactionKeys, (row, _scope, binding) => {
+    sayRan(row, binding);
+    if (row.command === "reaction.move") return stepResponse(binding ?? "Tab");
+    if (row.command === "reaction.cancel") return setReact(false);
+    if (row.command !== "reaction.choose" || binding === null) return;
+    if (reactSurface.peek() === marginSurface) {
+      const ordinal = +binding - 1;
+      const emoji = reactionEmoji()[ordinal];
+      if (emoji)
+        marginOffer?.activate(marginReactionKey(emoji, ordinal), {
+          origin: focused(readAtom),
+        });
+      return;
+    }
+    const buttons = pickerFor(reactSurface.peek())?.palette.querySelectorAll(
+      ".lf-react",
+    );
+    nativePress(buttons?.[+binding - 1])?.();
+  });
 
   const isReactArmed = () => reactArmed.peek();
   const reactionContextContains = (get: AtomRead, node: Element | null) =>
@@ -680,34 +708,50 @@ export function createReactionController({
       { immediate: true },
     );
   }
-  pageScope("reactions", REACT);
   // `e` opens the list on the target the user has already named: the current selection,
   // item, or agent reply. Digits are optional accelerators in the registry's declared
   // order, and the mode's own scope above owns them once the list is open.
   // A finger opens the same choices through Other responses on a selection or item,
   // or through an agent reply’s reaction control.
-  pageCommand({
-    id: "reaction.open",
-    ready: savedReadingSettled,
-    touch: false,
-    keys: ["e"],
-    description: "On the selection, the focused item or the open reply",
-    title: "reactions",
-    when: (get) =>
-      reactionAvailable(get) &&
-      reactionEmoji().length > 0 &&
-      hasReactionTarget(get) &&
-      (anchoringIsReady(get) || !selectsWords(get)),
-    run: () => {
-      // Selection capture normally follows the pointer gesture in its queued turn. A fast
-      // `e` may arrive before that turn even though the native Selection is already
-      // complete. Capture it now so the command cannot advertise reaction digits while
-      // opening no corresponding choices.
-      if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
-      if (readAtom(composerOpenAtom) && fabAnchorAt(readAtom))
-        showFabOptions({ reaction: true });
-      else setReact(true);
-    },
+  const openKeys = Atom.make((get): readonly KeyScope[] => {
+    const target = reactionTarget(get);
+    const does = !savedReadingSettled(get)
+      ? ("pending" as const)
+      : reactionAvailable(get) &&
+          reactionEmoji().length > 0 &&
+          target &&
+          (anchoringIsReady(get) || !selectsWords(get))
+        ? ("runs" as const)
+        : ("unavailable" as const);
+    return [
+      {
+        scope: "page",
+        title: null,
+        stands: "page",
+        rows: [
+          {
+            command: "reaction.open",
+            keys: ["e"],
+            description: "On the selection, the focused item or the open reply",
+            title: "reactions",
+            does,
+          },
+        ],
+      },
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
+  // The press opens on the target as it stands then, which a key that lets go of a
+  // control the user scrolled away from moves (panel/page-keys/controller.ts).
+  declareKeys(openKeys, (row, _scope, binding) => {
+    // Selection capture normally follows the pointer gesture in its queued turn. A fast
+    // `e` may arrive before that turn even though the native Selection is already
+    // complete. Capture it now so the command cannot advertise reaction digits while
+    // opening no corresponding choices.
+    if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
+    if (readAtom(composerOpenAtom) && fabAnchorAt(readAtom))
+      showFabOptions({ reaction: true });
+    else setReact(true);
+    sayRan(row, binding);
   });
 
   return {

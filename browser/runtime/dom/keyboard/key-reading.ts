@@ -149,6 +149,9 @@ export const KeyReading = Schema.Struct({
   commands: Schema.Array(KeyCommand),
   // What Escape and a close request do next, or null where they are the browser's.
   closes: Schema.NullOr(KeyAddress),
+  // A scope that gives one key two commands that would both run. The first declared has
+  // it: a reading that threw would take the page's root down for one widget's mistake.
+  faults: Schema.Array(Schema.String),
 });
 export type KeyReading = typeof KeyReading.Type;
 
@@ -264,6 +267,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   const offered: { offer: Offer; keys: readonly string[] }[] = [];
   let presses: readonly string[] = [];
   const controls: KeyLocation["control"][] = [];
+  const faults: string[] = [];
   let claimed = false;
   for (const step of steps) {
     if ("control" in step) {
@@ -293,11 +297,11 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
         const taken = runs.get(binding);
         if (row.does === "runs") {
           if (taken)
-            throw new Error(
+            faults.push(
               `leaf: ${offer.from.title ?? "the page"} has two live meanings for ${binding}: ` +
                 `${taken.row.title}; ${row.title}`,
             );
-          runs.set(binding, offer);
+          else runs.set(binding, offer);
         }
         if (
           row.does === "runs" ||
@@ -361,5 +365,6 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       ];
     }),
     closes: closes && addressOf(closes),
+    faults,
   };
 }

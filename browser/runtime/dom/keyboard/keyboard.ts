@@ -9,6 +9,7 @@
    So a press decides nothing. What it does was settled when the owner last drew or the
    user last moved, and the owner that hears it acts as it would for its button. */
 import {
+  Command,
   Component,
   Effect,
   Html,
@@ -223,6 +224,16 @@ const hearing = (events: HtmlSubscription.GlobalEvents) =>
 const FirstListener = hearing(keyEvents);
 const LateListener = hearing(lateKeyEvents);
 
+const ReportFaults = Command.make(
+  "Keyboard.reportFaults",
+  { args: { faults: Schema.Array(Schema.String) } },
+  ({ faults }) =>
+    Effect.sync(() => {
+      for (const fault of faults) reportError(new Error(fault));
+      return Component.noop;
+    }),
+);
+
 const KeysMessage = UiSchema.TaggedEnum({
   ReadKeys: { input: KeyInput, reading: KeyReading },
 });
@@ -231,15 +242,22 @@ const KeysMessage = UiSchema.TaggedEnum({
  *  listener as a prop. */
 export const Keys = Html.component({
   name: "Keys",
-  model: Schema.Null,
+  model: Schema.Array(Schema.String),
   message: KeysMessage,
   reads: {
     keyboard: { provider: Keyboard, onChange: (value) => KeysMessage.ReadKeys(value) },
   },
 }).make({
-  init: () => null,
+  init: () => [],
   update: {
-    ReadKeys: ($, { input, reading }) => $.run(KeyboardMirror.set({ input, reading })),
+    // A fault is said once, as it arises, and again only after the keys have had none.
+    ReadKeys: ($, { input, reading }) =>
+      $.set(reading.faults).run(
+        KeyboardMirror.set({ input, reading }),
+        ReportFaults.make({
+          faults: reading.faults.filter((fault) => !$.model.includes(fault)),
+        }),
+      ),
   },
   view: (h) => {
     const { input, reading } = h.reads.keyboard;

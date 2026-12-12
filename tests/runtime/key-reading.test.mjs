@@ -172,7 +172,9 @@ test("the list is what works here, each command once, innermost scope first", ()
   );
 });
 
-test("one scope can't give a key two live meanings", () => {
+test("a scope that gives a key two live meanings says so, and the first has it", () => {
   const twice = around("twice", [row("one", ["x"]), row("other", ["x"])]);
-  assert.throws(() => read(at(["twice"]), [twice]), /two live meanings for x/);
+  const reading = read(at(["twice"]), [twice]);
+  assert.deepEqual(runs(reading), { x: "one" });
+  assert.match(reading.faults.join(), /two live meanings for x: one; other/);
 });

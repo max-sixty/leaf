@@ -513,14 +513,14 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  /* A wrapped line's later rows hang two characters past the line's own indent
-     (`--lf-code-indent`, the module's count of its leading columns), as lf-code's do
-     (default/styles/code.css), so they read as the same line; the hang stops at 24
-     characters. The rule is the diff's own, as lf-code's is, rather than the one code
-     blocks share (marks.css, `[data-lf-pre-line]`), because that rule draws its wrap
-     mark in `::before`, where a diff line draws its sign. */
+  /* A wrapped line's later rows hang two characters past the line's own indent, up to
+     24 (`--lf-code-hang`, which the module sets from the line), as lf-code's do
+     (default/styles/code.css), so they read as the same line. The rule is the diff's
+     own, as lf-code's is, rather than the one code blocks share (marks.css,
+     `[data-lf-pre-line]`), because that rule draws its wrap mark in `::before`, where
+     a diff line draws its sign. */
   pre[data-overflow="wrap"] .lf-diff-line > [data-line] {
-    text-indent: calc(min(var(--lf-code-indent, 0), 22) * 1ch + 2ch) hanging;
+    text-indent: calc(var(--lf-code-hang) * 1ch) hanging;
   }
   .lf-diff-line[data-line-type="change-deletion"] {
     background: var(--lf-code-del-fill);

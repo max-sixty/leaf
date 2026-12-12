@@ -149,27 +149,29 @@
   }
 }
 /* A line of code in a box of its own, marked `data-lf-pre-line` by its owner: a code
-   block's line (readings/code-lines.js), a draft's code line (field-editor-preview.js) and a file
-   editor's line (the file-editor package). Its wrapped rows start two columns past its
-   indent (`--lf-code-indent`, its leading columns, which the owner states), up to the
-   24 columns lf-code's lines stop at (code.css), and the first of the two holds the
-   mark on each of them (code-face.css, `pre`, says why). The hang indents the rows after
-   the first, and so leaves the first row's tab stops where the block's are. The mark
-   stands past the line's own padding, which the owner states as
-   `--lf-pre-line-inset` across it and `--lf-pre-line-above` and `-below` along it. It is here because this sheet reaches every root that draws
-   such a line, and in lf-base, so a page's own rules still outrank it. */
+   block's line (readings/code-lines.js), a draft's code line (field-editor-preview.js)
+   and a file editor's line (the file-editor package). Its wrapped rows start at its
+   hang (`--lf-code-hang`, the columns the owner states from lib/syntax-tokens.js,
+   `hangColumns`: two past its indent, up to 24), and the first of those two columns
+   holds the mark on each of them (code-face.css, `pre`, says why). The hang indents the
+   rows after the first, and so leaves the first row's tab stops where the block's are.
+   The mark stands past the line's own padding, which the owner states as
+   `--lf-pre-line-inset` across it and `--lf-pre-line-above` and `-below` along it. It
+   is here because this sheet reaches every root that draws such a line, and in
+   lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
   [data-lf-pre-line] {
     display: block;
     position: relative;
-    --lf-code-hang: calc(min(var(--lf-code-indent, 0), 22) * 1ch + 2ch);
-    text-indent: var(--lf-code-hang) hanging;
+    text-indent: calc(var(--lf-code-hang) * 1ch) hanging;
   }
   [data-lf-pre-line]::before {
     content: "";
     position: absolute;
     inset-block: calc(var(--lf-pre-line-above, 0px) + 1lh) var(--lf-pre-line-below, 0px);
-    inset-inline-start: calc(var(--lf-pre-line-inset, 0px) + var(--lf-code-hang) - 2ch);
+    inset-inline-start: calc(
+      var(--lf-pre-line-inset, 0px) + (var(--lf-code-hang) - 2) * 1ch
+    );
     inline-size: 1ch;
     background: var(--lf-code-muted);
     mask: var(--lf-wrap-mark) 0 0 / 1ch 1lh repeat-y;

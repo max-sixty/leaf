@@ -111,6 +111,11 @@ export const TellOutside = Command.make(
 const asked = createStateAtom<Pick<KeyPress, "to" | "binding"> | null>(null);
 /** A command a view outside asked for. */
 export const AskedOutside = UiAtom.share(asked.atom, { name: "AskedOutside" });
+/** Ask for the command at `to`, as a pick from `?` does, from code that no root draws:
+ *  On Me's answer buttons, whose press reaches the panel's controller (records/obligations/
+ *  view.ts, `choicesOf`). It goes once the panel's view sends `KeyPresses` itself. */
+export const askFor = (to: KeyAddress, binding: string | null = null) =>
+  asked.set({ to, binding });
 
 // ---------------------------------------------------------------------------
 // A root of the chrome's own

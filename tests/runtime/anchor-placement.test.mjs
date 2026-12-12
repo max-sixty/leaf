@@ -662,11 +662,11 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
 });
 
 // A change to the page's words costs what it touches (readings/quote-search.js, `told`):
-// one that lands away from every quote reads the words around it, as far as the widest
-// quote reaches, carries no piece of the index and places nothing; one that moves a
-// quote's copy carries the piece holding it alone and places again only the threads
-// filed under that quote; and one that lands nearer the page's edge than a quote
-// reaches reads the page, though it moves nothing.
+// one that lands away from every quote reads its block, carries no piece of the index
+// and places nothing; one that moves a quote's copy carries the piece holding it alone
+// and places again only the threads filed under that quote; and one in a block whose
+// last letters begin a quote, which a copy could carry past it, with nothing between
+// the block and the page itself, reads the page, though it moves nothing.
 test("a change places again only the threads under the quote it moved, and reads around it alone", async () => {
   const { drainReading } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
@@ -682,7 +682,7 @@ test("a change places again only the threads under the quote it moved, and reads
       "quotes and more words after them.</p></section>",
   ).join("");
   document.body.innerHTML =
-    `<main><p id="top">Top.</p>${sections}<lf-w id="w">` +
+    `<p id="top">Top quote</p><main>${sections}<lf-w id="w">` +
     '<div data-lf-projection data-lf-datum="doc"><p>Line one of the notes</p>' +
     "<p>Line two of the notes</p></div></lf-w></main>";
   setAnchoringReady(true);
@@ -782,14 +782,14 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(told, [["doc"]]);
     told.length = 0;
 
-    // Words at the page's top, nearer its edge than a quote reaches, are read with the
-    // page, though they move nothing.
+    // Words in a block standing straight in the page, whose last letters begin a quote,
+    // are read with the page, though they move nothing.
     const top = /** @type {Text} */ (document.getElementById("top")?.firstChild);
     const edge = await reads(
-      () => (top.data = "Top!"),
+      () => (top.data = "Top! quote"),
       /** @type {Element} */ (document.getElementById("top")),
     );
-    assert.ok(edge.elsewhere > 0, "a change by the page's edge reads the page");
+    assert.ok(edge.elsewhere > 0, "a climb to the page reads the page");
     assert.deepEqual(told, []);
   } finally {
     close();

@@ -221,15 +221,11 @@ function lettersBefore(raw: string, at: number, count: number) {
   for (let seen = 0; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
   return i;
 }
-// Whether raw holds `count` letters before `at`, or from it on.
-function lettersOn(raw: string, at: number, count: number, before: boolean) {
+// How many letters of raw stand before `at`.
+function lettersTo(raw: string, at: number) {
   let seen = 0;
-  if (before) {
-    for (let i = at; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
-  } else {
-    for (let i = at; i < raw.length && seen < count; i++) if (!gapAt(raw, i)) seen += 1;
-  }
-  return seen >= count;
+  for (let i = 0; i < at; i++) if (!gapAt(raw, i)) seen += 1;
+  return seen;
 }
 
 // The copy of a quote whose letters start at letter `s` of a run spelled from the
@@ -334,6 +330,29 @@ function runAutomaton<E>(
     for (let at = ends[state] ? state : link[state]; at; at = link[at])
       for (const entry of ends[at] ?? []) take(entry, t + 1 - (depth[at] as number));
   }
+}
+
+// How many of a run's last code units an automaton's strings begin with, the most of
+// any of them: the depth of the state the run ends in.
+function endDepth<E>(
+  { edges, fail, depth }: Automaton<E>,
+  length: number,
+  codeAt: (t: number) => number,
+) {
+  let state = 0;
+  for (let t = 0; t < length; t++) {
+    const unit = codeAt(t);
+    for (;;) {
+      const next = edges.get(edgeKey(state, unit));
+      if (next !== undefined) {
+        state = next;
+        break;
+      }
+      if (state === 0) break;
+      state = fail[state] as number;
+    }
+  }
+  return depth[state] as number;
 }
 
 // Every place each of `strings` starts in `text`, copies that overlap included, with the
@@ -556,14 +575,15 @@ const NOTHING = new Set<Node>();
 // the index answers with the kept quotes it moved, carrying only the pieces it touched.
 // A change touches a piece where a copy of a kept quote, or the words a resolution read
 // beside one (`near`), stands in a text node it wrote, took out or stands among
-// (`heldNodes`), or where the words around it, read as far out as the widest kept quote
-// reaches on each side, now hold a copy over what changed (`lands`), as a widget putting
-// words back a task after it took them out does. A piece read no further than its own
-// edge counts as touched. A change that touches no piece moves no copy and no `near`,
-// so the index keeps the reading it last carried to, and the next carry, by a change
-// that touches the piece or a search that asks it, spans every change since. A change
-// elsewhere, as a counter a widget redraws each frame, reads only its block and the
-// words beside it.
+// (`heldNodes`), or where the block around it now holds a copy over what changed
+// (`lands`), as a widget putting words back a task after it took them out does. What
+// stands around the block is read only where a copy over the change could reach past
+// it, as where the block's last letters begin a kept quote (`crosses`), and a change
+// read out to the piece's own edge counts as touched. A change that touches no piece
+// moves no copy and no `near`, so the index keeps the reading it last carried to, and
+// the next carry, by a change that touches the piece or a search that asks it, spans
+// every change since. A change elsewhere, as a counter a widget redraws each frame,
+// reads only its block.
 export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) {
   const index = {
     quotes: new Set<string>(),
@@ -576,11 +596,18 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     entries: QuoteEntry[];
     widest: number;
     automaton: Automaton<QuoteEntry> | null;
+    // Over each spelling read backwards, which tells what ends a quote (`crosses`).
+    backwards: Automaton<QuoteEntry> | null;
   } | null = null;
   const keptQuotes = () => {
     if (kept) return kept;
     const entries = [...index.quotes].flatMap((quote) => quoteEntry(quote) ?? []);
-    return (kept = { entries, widest: widestOf(entries), automaton: null });
+    return (kept = {
+      entries,
+      widest: widestOf(entries),
+      automaton: null,
+      backwards: null,
+    });
   };
   // Each text node a piece's copies of a kept quote stand in, or the words a resolution
   // read beside one (`near`), with the pieces and the quotes: made from the pieces as
@@ -738,23 +765,29 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     }
   }
 
-  // Whether a change that landed at `node` touches piece `key`: whether a copy or the
-  // words read beside one stands in what stands there or in the words on either side of
-  // it (`heldNodes`), or a copy of a kept quote now stands over it, found in the words
-  // around it read as far as the widest kept quote reaches on each side. Where only
-  // the piece itself holds that many words, it is touched without a reading of it here.
+  // Whether a change that landed at `node` touches piece `key`, asked of what stands
+  // around it, nearest first (`host.around`): whether a copy, or the words read beside
+  // one, stands in what stands there now, or across the place where nothing does now,
+  // in the words on both sides of it (`heldNodes`); or whether a copy of a kept quote
+  // now stands over it in those words. Where a copy over it could reach past what was
+  // read (`crosses`), what stands around that is asked in turn, and where only the
+  // piece itself is left, it is touched without a reading of it here.
   function lands(node: Node, key: Element, nodes: Map<Node, Held>) {
     const quotes = keptQuotes();
     for (const { reading, from, to } of host.around(node, key)) {
       const { raw, segments } = reading;
-      if (!lettersOn(raw, from, quotes.widest, true)) continue;
-      if (!lettersOn(raw, to, quotes.widest, false)) continue;
-      // The segments over the span, and the one on each side of it.
-      const first = Math.max(0, firstPassing(segments, (s) => s.rawStart >= from) - 1);
-      for (let i = first; i < segments.length; i++) {
-        const segment = segments[i] as IndexedRawSegment<S>;
-        if (nodes.has(segment.node)) return true;
-        if (segment.rawStart >= to && i > first) break;
+      const first = firstPassing(segments, (s) => s.rawStart >= from);
+      if (from < to) {
+        for (let i = first; i < segments.length; i++) {
+          const segment = segments[i] as IndexedRawSegment<S>;
+          if (segment.rawStart >= to) break;
+          if (nodes.has(segment.node)) return true;
+        }
+      } else {
+        const before = nodes.get(segments[first - 1]?.node as Node)?.quotes;
+        const after = nodes.get(segments[first]?.node as Node)?.quotes;
+        if (before && after && [...before].some((quote) => after.has(quote)))
+          return true;
       }
       let over = false;
       scan(
@@ -767,9 +800,37 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
         },
         () => (quotes.automaton ??= quotesAutomaton(quotes.entries)),
       );
-      return over;
+      if (over) return true;
+      if (!crosses(raw, from, to)) return false;
     }
     return true;
+  }
+  // Whether a copy of a kept quote over raw[from..to) could reach past raw's start or
+  // end: whether the letters raw ends with begin a kept quote, from a letter at or before
+  // what changed ends, or the letters it starts with end one, past where what changed
+  // starts. A quote reads in letters alone here, whatever parts them.
+  function crosses(raw: string, from: number, to: number) {
+    const quotes = keptQuotes();
+    const { spelling } = spell(raw, 0, raw.length);
+    const length = spelling.length;
+    const reach = Math.min(length, quotes.widest);
+    const ending = endDepth(
+      (quotes.automaton ??= quotesAutomaton(quotes.entries)),
+      reach,
+      (t) => spelling.charCodeAt(length - reach + t),
+    );
+    if (ending > 0 && length - ending <= lettersTo(raw, to)) return true;
+    const starting = endDepth(
+      (quotes.backwards ??= automatonOf(
+        quotes.entries.map((entry) => [
+          entry.spelling.split("").reverse().join(""),
+          entry,
+        ]),
+      )),
+      reach,
+      (t) => spelling.charCodeAt(reach - 1 - t),
+    );
+    return starting > 0 && starting >= lettersTo(raw, from);
   }
 
   // The kept quotes a change to the page moved (`Landing`): those whose copies, or the

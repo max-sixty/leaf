@@ -2142,14 +2142,14 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     assert page.evaluate("() => getSelection().toString()").strip()
     stop.locator(".lf-pick").hover()
     page.mouse.down()
-    expect(stop.locator(".lf-key-badge")).to_have_attribute("data-lf-binding-badge", "")
+    expect(stop.locator(".lf-key-badge")).to_have_text(re.compile(r"\S"))
     page.mouse.up()
     expect(stop).to_have_attribute("selected", re.compile(".*"))
 
     # The group's digits show now, the Add field's in the field's end corner. A press
     # there is the field's, which a digit that took the press would leave unfocused.
     digit = page.locator("#retry .lf-another > .lf-key-badge")
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
     seat = digit.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#retry .lf-another leaf-text")).to_be_focused()
@@ -2267,7 +2267,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(day.locator(".lf-pick")).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     day_row, day_seat = day.bounding_box(), day.locator(".lf-key-badge").bounding_box()
     row, seat = night.bounding_box(), digit.bounding_box()
@@ -2280,10 +2280,10 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + row["height"] - 4)
     expect(night).to_have_attribute("selected", re.compile(".*"))
     expect(mark).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     add = page.locator("#when .lf-another > .lf-key-badge")
-    expect(add).to_have_attribute("data-lf-binding-badge", "")
+    expect(add).to_have_text(re.compile(r"\S"))
     seat = add.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
@@ -3093,7 +3093,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
           const badge = o.querySelector('.lf-key-badge');
           const pick = o.querySelector('.lf-pick').getBoundingClientRect();
           const box = badge.getBoundingClientRect();
-          return {worn: badge.hasAttribute('data-lf-binding-badge'),
+          return {worn: badge.textContent !== '',
                   top: box.top - o.getBoundingClientRect().top,
                   seat: Math.abs(pick.height - box.height) < 1.5};
         })"""

@@ -1,7 +1,11 @@
 # The authoring task's shared model-facing wrapper; Python supplies setup paths.
+delivery:
+  leaf: I'll open it in Leaf.
+  html: Build it with HTML, CSS and JavaScript. I'll open it through a static web server.
 prompt: |-
   {prompt}
 
-  Author the page under {page}. Make the completed page available at {page}/index.html. Your working directory is {cwd}; cited capture files are relative to it.
+  Write the page in {page} with index.html as its entry point. {delivery}
+  Your working directory is {cwd}. Cited capture files are relative to it.
 
   Use headless Chrome for any browser inspection. Installed executable: {browser}

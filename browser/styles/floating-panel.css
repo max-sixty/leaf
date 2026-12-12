@@ -1800,20 +1800,15 @@
   .lf-fp-choice-name {
     font-weight: 600;
   }
-  /* The page's `recommended` tag, in the chip face it wears on the option (chip.css):
-     the ok tint under the ok ink, standing on the panel's ground where its choice is
-     chosen, as a chosen option's ok chip stands on the card's (options.css). */
+  /* The page's recommendation keeps the agent's ink even on a picked answer. */
   .lf-fp-choice-tag {
     display: inline-block;
     padding: var(--lf-chip-pad);
     border-radius: var(--lf-r-s);
-    background: var(--lf-ok-tint);
-    color: var(--lf-ok-ink);
+    background: var(--lf-accent-tint);
+    color: var(--lf-accent);
     font: var(--lf-font-chip);
     white-space: nowrap;
-  }
-  .lf-fp-answer[aria-pressed="true"] .lf-fp-choice-tag {
-    background: var(--lf-fp-surface);
   }
   .lf-fp-choice-says {
     display: -webkit-box;

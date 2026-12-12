@@ -69,6 +69,25 @@ test("a slotted node is under its slot as rendered, and its host as composed", (
   host.remove();
 });
 
+// A slot a script fills by hand draws what it was given, as a named one does, so the
+// keyboard's climb from the child passes the slot (key-location.js).
+test("a child assigned to a slot by hand is under that slot as rendered", () => {
+  const host = document.createElement("div");
+  const tree = host.attachShadow({ mode: "open", slotAssignment: "manual" });
+  const frame = document.createElement("div");
+  const slot = document.createElement("slot");
+  frame.append(slot);
+  tree.append(frame);
+  const child = document.createElement("span");
+  host.append(child);
+  document.body.append(host);
+  slot.assign(child);
+  assert.equal(child.assignedSlot, slot);
+  assert.equal(renderedParent(child), slot);
+  assert.ok(renderedUnder(child, frame));
+  host.remove();
+});
+
 /** @param {Node} node @param {Parameters<typeof eachRenderedChild>[2]} [rootOf] */
 const drawnChildren = (node, rootOf) => {
   /** @type {Node[]} */

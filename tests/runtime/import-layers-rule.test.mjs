@@ -61,17 +61,20 @@ test("a module names its own layer, the layers below it and what stands outside 
   assert.equal(
     reports(
       'import { nativeLayers } from "../layer-stack.js";',
-      "dom/keyboard/dispatch.js",
+      "dom/keyboard/key-location.js",
     ),
     0,
   );
   assert.equal(
-    reports('import { geometry } from "../geometry.js";', "dom/keyboard/dispatch.js"),
+    reports(
+      'import { geometry } from "../geometry.js";',
+      "dom/keyboard/key-location.js",
+    ),
     1,
   );
   assert.equal(
     reports(
-      'import { nativeModes } from "./keyboard/dispatch.js";',
+      'import { keyLocation } from "./keyboard/key-location.js";',
       "dom/layer-stack.js",
     ),
     1,

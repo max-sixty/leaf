@@ -23,6 +23,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
+import { offlineInteractive } from "../../state/context.js";
 import { QuickShortcuts, parsed } from "./bindings.js";
 import { keyEvents, nativeKeyEvents } from "./key-events.js";
 import { KeyLocationShare } from "./key-location.js";
@@ -93,7 +94,15 @@ export const Keyboard = Component.define({
   },
   shares: {
     value: ({ reads: { scopes, outside, location, quick } }) => {
-      const input = { location, scopes: [...scopes, ...outside] };
+      const reported = [...scopes, ...outside];
+      // An exported page keeps the keys of what it shows, a widget's or an element's, and
+      // none of the page's or the chrome's, whose commands need the live page.
+      const input = {
+        location,
+        scopes: offlineInteractive
+          ? reported.filter(({ stands }) => stands === "around")
+          : reported,
+      };
       return { input, reading: readKeys(input, quick) };
     },
   },

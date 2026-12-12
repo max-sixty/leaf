@@ -54,14 +54,14 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 import type { PanelControlsProps } from "./panel-view.js";
+import { queueTitleWith } from "./queue-title.js";
 import {
-  queueTitleWith,
   workStatus,
   workGroups,
   workResult,
   deliveryFor,
   questionFor,
-} from "./queue-title.js";
+} from "../records/obligations/work.js";
 import type {
   ItemHeadingProps,
   PlanCardProps,

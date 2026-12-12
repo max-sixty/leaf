@@ -10,7 +10,6 @@ import {
   agentName,
   answerWords,
   nameOf,
-  readWork,
   readObligations,
 } from "/runtime/widget-api.js";
 import { gatingTasks, planIndex } from "./plan.js";
@@ -19,9 +18,8 @@ import { gatingTasks, planIndex } from "./plan.js";
 
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
-    const { phase, on_user, done, plan: outline } = readWork(get);
-    const { byId, unanswered } = readObligations(get);
-    const plan = planIndex(outline);
+    const { phase, work, unanswered } = readObligations(get);
+    const plan = planIndex(work.plan);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
@@ -50,26 +48,23 @@ const MyWorkReading = UiAtom.share(
               : "Answer",
       };
     };
-    const requests = on_user.flatMap(({ obligation, also }) => [
-      prompt(obligation, false),
-      ...also.map((id) => prompt(byId.get(id) , true)),
-    ]);
+    const requests = work.questions.flatMap((group) =>
+      group.map((question, i) => prompt(question, i > 0)),
+    );
 
     const gates = get(gatingTasks);
     const waiting = unanswered
       .filter((q) => q.source.kind === "widget" && q.next_actor === "agent")
       .map((q) => ({ id: q.id, name: title(q), tasks: gates.get(q.id) }));
-    const finished = done
-      .filter((row) => row.owner === "user")
-      .map(({ id, obligation }) => ({
-        id,
-        name: title(obligation),
-        answer: answerWords(get, obligation),
-        withdrawn: obligation.outcome === "dropped",
-      }));
+    const finished = work.answered.map((obligation) => ({
+      id: obligation.id,
+      name: title(obligation),
+      answer: answerWords(get, obligation),
+      withdrawn: obligation.outcome === "dropped",
+    }));
     return {
       phase,
-      count: on_user.length,
+      count: work.questions.length,
       requests,
       waiting,
       finished,

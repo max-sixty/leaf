@@ -1978,9 +1978,8 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .lf-fp-on-item[data-lf-state="running"] .lf-fp-on-line {
-    border-inline-start-color: var(--lf-accent);
-    background-color: var(--lf-accent-tint);
+  .lf-fp-on-item[data-lf-state="running"] .lf-fp-running {
+    color: var(--lf-accent);
   }
   .lf-fp-on-item[data-lf-state="running"] .lf-fp-label {
     font-weight: 600;

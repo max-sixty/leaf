@@ -66,13 +66,18 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
+import { questionFor, workGroups, workResult, workStatus } from "./work.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, leafSurface, pageDocument } from "../../readings/passages.js";
 import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
-import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
-import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
+import { planAtom, queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
+import {
+  agentAtom,
+  documentChangesAtom,
+  selectPart,
+} from "../../state/semantic-state.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { keptEach } from "../../state/kept.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
 import {
@@ -101,17 +106,51 @@ type RegionObligations = Omit<PageObligations, "byId" | "placeNames" | "contexts
   asks: boolean;
 };
 
-export function readObligations(get: AtomRead): PageObligations;
+// Lists group related prompts at the same destination and place current work
+// first. Readers of counts and locations need neither the plan nor reply text.
+const workAtom = Atom.make((get) => {
+  const { on_user, on_agent, done } = get(queuesAtom);
+  const { byId } = get(obligationsAtom);
+  const agent = get(agentAtom);
+  const describe = (row: CurrentQueueItem) => ({
+    obligation: row.obligation,
+    question: questionFor(get, row.id) ?? null,
+    status: workStatus(row, agent),
+    detail:
+      row.obligation.state === "running"
+        ? (row.obligation.start?.text ?? row.workflow?.detail)
+        : workResult(get, row),
+  });
+  return {
+    plan: get(planAtom),
+    questions: on_user.map(({ obligation, also }) => [
+      obligation,
+      ...also.map((id) => byId.get(id)!),
+    ]),
+    agent: workGroups(on_agent).flatMap((group) => group.items.map(describe)),
+    answered: done.filter((row) => row.owner === "user").map((row) => row.obligation),
+    finished: done.filter((row) => row.owner === "agent").map(describe),
+  };
+});
+type PageReading = PageObligations & { readonly work: Atom.Type<typeof workAtom> };
+
 export function readObligations(get: AtomRead, region: ThreadRegion): RegionObligations;
+export function readObligations(get: AtomRead): PageReading;
 /** The page's obligations, or those `region` holds, read through `get`. Accepts a live
  *  DOM `Node`, a `SourceElement`, or a region id string; all three read the same O(1)
  *  regional filing built once per reading. */
 export function readObligations(
   get: AtomRead,
   region?: ThreadRegion,
-): PageObligations | RegionObligations {
+): PageReading | RegionObligations {
   const page = get(obligationsAtom);
-  if (region === undefined) return page;
+  if (region === undefined)
+    return {
+      ...page,
+      get work() {
+        return get(workAtom);
+      },
+    };
   get(documentChangesAtom);
   const root = regionNode(region);
   const all = heldBy(get, region, page, root);

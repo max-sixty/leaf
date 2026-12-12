@@ -9,48 +9,40 @@ import {
   agentName,
   answerWords,
   nameOf,
-  readWork,
   readObligations,
 } from "/runtime/widget-api.js";
-import { gatingTasks, planIndex } from "./plan.js";
+import { gatingTasks, planIndex, type Work } from "./plan.js";
 
-type Row = ReturnType<typeof readWork>["on_agent"][number];
+type Row = Work["agent"][number];
 
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const { phase, on_user, on_agent, done, plan } = readWork(get);
-    const { byId, unanswered } = readObligations(get);
-    const index = planIndex(plan);
+    const { phase, work, unanswered } = readObligations(get);
+    const index = planIndex(work.plan);
     const gates = get(gatingTasks);
-    const work = (row: Row) => {
-      const { id, obligation, workflow, status } = row;
+    const describe = (row: Row) => {
+      const { obligation, status, detail } = row;
       const name = nameOf(get, obligation);
       return {
-        id,
+        id: obligation.id,
         name,
         status,
-        detail:
-          obligation.state === "running"
-            ? (obligation.start?.text ?? workflow?.detail)
-            : row.result,
+        detail,
         done: obligation.state === "done",
       };
     };
     const updates = new Map(
-      on_agent.flatMap((row) =>
+      work.agent.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
     const questions = [
-      ...on_user.flatMap(({ obligation, also }) => [
-        obligation,
-        ...also.map((id) => byId.get(id)!),
-      ]),
+      ...work.questions.flat(),
       ...unanswered.filter(
         (q) => q.source.kind === "widget" && q.next_actor === "agent",
       ),
-      ...done.filter((row) => row.owner === "user").map((row) => row.obligation),
+      ...work.answered,
     ].map((q) => {
       const update = updates.get(q.id);
       const name = nameOf(get, q);
@@ -67,13 +59,12 @@ const WorkPlanReading = UiAtom.share(
               : q.answered
                 ? answerWords(get, q) || "Answered"
                 : "",
-        handoff: update ? work(update) : null,
+        handoff: update ? describe(update) : null,
       };
     });
-    const tasks = [
-      ...on_agent.filter((row) => !row.question),
-      ...done.filter((row) => row.owner === "agent"),
-    ].map(work);
+    const tasks = [...work.agent.filter((row) => !row.question), ...work.finished].map(
+      describe,
+    );
     const position = ({ id }: { id: string }) => index.get(id)?.position ?? index.size;
     const rows = [...questions, ...tasks].sort((a, b) => position(a) - position(b));
     const groups = Map.groupBy(rows, ({ id }) => index.get(id)?.group);

@@ -5,7 +5,7 @@ import {
   agentName,
   answerWords,
   nameOf,
-  readWork,
+  readObligations,
   sourceById,
 } from "/runtime/widget-api.js";
 import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
@@ -14,21 +14,19 @@ import { pressAttributes } from "/runtime/lib/controls.js";
 
 
 
+
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const queues = readWork(get);
+    const { phase, work } = readObligations(get);
     const describe = (row     ) => {
-      const { id, obligation: item, subject, thread, workflow } = row;
+      const { obligation: item, question, status } = row;
+      const { id, thread, source } = item;
+      const subject = "subject" in source ? source.subject : source;
       const { state, outcome, reason } = item;
-      const { question, status } = row;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail = running
-        ? (item.start?.text ?? workflow?.detail)
-        : state === "on_hold"
-          ? status?.text
-          : row.result;
+      const detail = state === "on_hold" ? status?.text : row.detail;
       return {
         id,
         title,
@@ -52,9 +50,9 @@ const Work = UiAtom.share(
           thread !== null || (subject.kind !== "page" && !!sourceById(get, subject.id)),
       };
     };
-    const open = queues.on_agent.map(describe);
-    const results = queues.done.filter((row) => row.owner === "agent").map(describe);
-    return { agent, phase: queues.phase, open, results };
+    const open = work.agent.map(describe);
+    const results = work.finished.map(describe);
+    return { agent, phase, open, results };
   }),
   { name: "AgentWork" },
 );

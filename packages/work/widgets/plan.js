@@ -1,7 +1,8 @@
 /* Compiled from plan.ts by build/typescript.mjs; edit that file. */ /* A plan can name the same obligation under several goals. Give a queue row its
  * first position in the outline and its top-level goal. */
 import { Atom } from "/vendor/effect-ui.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readObligations } from "/runtime/widget-api.js";
+
 
 
 
@@ -30,7 +31,7 @@ export function planIndex(plan      ) {
 // Only explicit gates tell us which work holds the question back.
 export const gatingTasks = Atom.make((get) => {
   const gates = new Map                  ();
-  for (const { obligation } of readWork(get).on_agent) {
+  for (const { obligation } of readObligations(get).work.agent) {
     for (const id of obligation.gates ?? []) {
       const titles = gates.get(id) ?? [];
       titles.push(nameOf(get, obligation));

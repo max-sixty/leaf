@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Search migration roadmap</title>
+    <meta
+      name="description"
+      content="Where each step of the search index migration stands, with each step's size and its history a disclosure away."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <header>
+        <h1 id="rb-title">Search migration roadmap</h1>
+        <p class="lf-lede" id="rb-lede">
+          Two of six steps have landed. The reindex is blocked on the storage quota.
+        </p>
+      </header>
+      <section id="rb-where">
+        <h2 data-width="available">Where each step stands</h2>
+        <lf-board id="rb-board">
+          <lf-column id="rb-landed" label="Landed" tone="ok">
+            <lf-card id="rb-schema" label="Dual-write schema">
+              <small class="lf-tag">S</small> <strong>Dual-write schema</strong>
+              <p>Both indexes take every write since 2 December.</p>
+            </lf-card>
+            <lf-card id="rb-backfill" label="Backfill job">
+              <small class="lf-tag">M</small> <strong>Backfill job</strong>
+              <p>All 41 million documents copied; counts match.</p>
+              <details id="rb-backfill-history">
+                <summary>History</summary>
+                <p>
+                  The first run stalled at 60% on a malformed date in 1,200 legacy
+                  documents. <strong>Fixed:</strong> the job now writes those dates as
+                  null and lists the ids, and the second run finished in nine hours.
+                </p>
+              </details>
+            </lf-card>
+          </lf-column>
+          <lf-column id="rb-building" label="Being built">
+            <lf-card id="rb-reindex" label="Reindex with the new analyzer">
+              <small class="lf-tag">L</small>
+              <small class="lf-tag warn">blocked</small>
+              <strong>Reindex with the new analyzer</strong>
+              Waiting on a storage quota raise. <strong>Owner:</strong> the platform
+              team.
+              <details id="rb-reindex-history">
+                <summary>Why it is blocked</summary>
+                <p>
+                  The new analyzer stores word positions, which doubles the index to 1.8
+                  TB, past the cluster's 1.5 TB quota. The raise is filed and due
+                  Thursday.
+                </p>
+              </details>
+            </lf-card>
+          </lf-column>
+          <lf-column id="rb-next" label="Not started">
+            <lf-card id="rb-shadow" label="Shadow reads">
+              <small class="lf-tag">M</small> <strong>Shadow reads</strong>
+            </lf-card>
+            <lf-card id="rb-cutover" label="Cut reads over">
+              <small class="lf-tag">S</small> <strong>Cut reads over</strong>
+            </lf-card>
+            <lf-card id="rb-retire" label="Retire the old index">
+              <small class="lf-tag">S</small> <strong>Retire the old index</strong>
+            </lf-card>
+          </lf-column>
+        </lf-board>
+      </section>
+    </main>
+  </body>
+</html>

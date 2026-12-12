@@ -209,8 +209,8 @@ custom-element promise:
   head scripts goes (item 12).
 - A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
 - Leaf keeps waiting on the drawing a producer announces with `pending-task`, through the
-  Layer the root provides (`host/pending-tasks.ts`), and the live sample holds its
-  first fit from its own Mount (item 12).
+  Layer the root provides (`host/pending-tasks.ts`), and lf-sample's Mount mounts its
+  sample through an Effect form of `mountSample`, with no Effect run by hand (item 12).
 
 ## Order
 
@@ -459,10 +459,16 @@ maintainer, 12 Dec).
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. The live sample holds its first fit
-    from its own Mount (`lf-sample.ts`), in place of the `pending-task` event
-    `mountSample` dispatches from its frame and the Effect it runs by hand
-    (`widget-api.ts`). The dressing pass after head scripts goes
+    stages and `holdRendering` this item retires. The live sample's step waits on the
+    maintainer's pick on startup's wait. Today `mountSample` (`widget-api.ts`) dispatches
+    `pending-task` as a sample's frame comes near, which holds the page's presentation for
+    a frame in view and credits the frame's fit to the jump that brought it near; a busy
+    report from lf-sample's Mount starts a flush too late for that credit. Either way,
+    lf-sample's Mount mounts the sample through an Effect form of `mountSample` in place
+    of the Effect `widget-api.ts` runs by hand, and page scripts keep the Promise form. If
+    startup keeps its wait, the Mount also dispatches the frame's `pending-task` in the
+    stack that brings the frame near; if the wait goes, that `pending-task` goes with it.
+    The dressing pass after head scripts goes
     (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
     itself. Leaf publishes new bound data at once and sets the page's data-version mark
     only once every widget whose tag declares inputs has finished its outstanding work,

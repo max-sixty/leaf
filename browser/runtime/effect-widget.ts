@@ -196,11 +196,10 @@ export type DrawnRow<Msg> = {
   readonly keys?: readonly string[] | undefined;
   /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
   readonly label?: string | undefined;
-  /** What a press sends: the message the command's control sends on a click, or, where
-   *  the key says which, a function of the key (null for a pick from `?` or On Me). A
-   *  row with none names keys the browser or the focused control answers itself, which
-   *  `?` lists for their keys alone. */
-  readonly message?: Msg | ((binding: string | null) => Msg) | undefined;
+  /** What a press sends: the message the command's control sends on a click. A row
+   *  with none names keys the browser or the focused control answers itself, which `?`
+   *  lists for their keys alone. */
+  readonly message?: Msg | undefined;
   /** False while the command can't run, read from the same Model that disables its
    *  control. Its keys stay the widget's, so they never reach a command around it. */
   readonly when?: boolean | undefined;
@@ -302,14 +301,8 @@ export function withKeys<Msg>(
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = (scoped: readonly DrawnRow<Msg>[]) => ({
-    Pressed: ({ command, binding }: { command: string; binding: string | null }) => {
-      const message = scoped.find(({ id }) => id === command)?.message;
-      return (
-        typeof message === "function"
-          ? (message as (binding: string | null) => Msg)(binding)
-          : message
-      ) as Msg;
-    },
+    Pressed: ({ command }: { command: string }) =>
+      scoped.find(({ id }) => id === command)?.message as Msg,
   });
   // An answer whose keys answer the question wherever the user is in it stands only in
   // the question's scope; any other row stands where the view's scope does.

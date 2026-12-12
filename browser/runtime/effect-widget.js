@@ -224,7 +224,6 @@ export function declare(node      , declarations              )             {
 
 
 
-
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
@@ -302,14 +301,8 @@ export function withKeys     (
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = (scoped                          ) => ({
-    Pressed: ({ command, binding }                                             ) => {
-      const message = scoped.find(({ id }) => id === command)?.message;
-      return (
-        typeof message === "function"
-          ? (message                                   )(binding)
-          : message
-      )       ;
-    },
+    Pressed: ({ command }                     ) =>
+      scoped.find(({ id }) => id === command)?.message       ,
   });
   // An answer whose keys answer the question wherever the user is in it stands only in
   // the question's scope; any other row stands where the view's scope does.

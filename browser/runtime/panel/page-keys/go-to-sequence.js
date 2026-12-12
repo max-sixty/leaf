@@ -14,8 +14,9 @@
    also carry), so On Me wears `M` and the comment box wears `C`; and a jump to an edge
    of its box wears `g` or `G` while that key moves that box.
    Or it may be the page's, a key that reached the target from where the user stood as
-   they pressed `g`, as `r` presses the Resolve of the thread the user is in and `/`
-   runs a menu row's Search, so the chip teaches the key the user presses with no `g`
+   they pressed `g`, as `r` presses the Resolve of the thread the user is in, `c` enters
+   the box it writes in there and `/` runs a menu row's Search, so the chip teaches the
+   key the user presses with no `g`
    at all. Only a target that taking presses or enters wears a page key, and one target
    each key. The
    map answers such a key as it answers a code, taking the target (`pageCodes`), so
@@ -98,6 +99,7 @@ import {
 
 } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { askKey, declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
@@ -146,7 +148,7 @@ import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross, drawn } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn, renderedParent } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import {
 
@@ -206,11 +208,15 @@ const GO_TO_KEY = "g";
 
 
 
+
+
+
 export function createGoToSequence({
   heldByStance,
   openPageMap,
   marginEntries,
   stepReading,
+  commentBox,
 }             ) {
   // ---------- the g sequence: visible targets ----------
   // These queries declare which actions join the generated namespace, read across the
@@ -583,14 +589,37 @@ export function createGoToSequence({
     equals: (a, b) => a.length === b.length && a.every((code, at) => code === b[at]),
   });
   // The keys that reach the page's commands from where the user stood as they pressed
-  // `g`, by command, read from the keyboard's reading before the sequence takes the
-  // keyboard; null while it rests.
-  let pageKeys                                                = null;
-  const keysByCommand = () => {
-    const keys = new Map                  ();
-    for (const { binding, to } of keyReading(readAtom)?.reading.bindings ?? [])
-      keys.set(to.command, [...(keys.get(to.command) ?? []), binding]);
-    return keys;
+  // `g`, read from the keyboard's reading before the sequence takes the keyboard, and the
+  // box `c` entered from there; null while it rests. Each key is kept by its command,
+  // with the scope that took it where that scope works only in the element carrying its
+  // name (`around`), as a thread's does: a key in it presses the control of that drawing
+  // alone, so another drawing's control naming the same command wears no key of it.
+
+  let pageKeys
+
+
+           = null;
+  const readPageKeys = (get          ) => {
+    const current = keyReading(get);
+    const around = new Set(
+      current?.input.scopes.flatMap(({ scope, stands }) =>
+        stands === "around" ? [scope] : [],
+      ),
+    );
+    const byCommand = new Map                   ();
+    for (const { binding, to } of current?.reading.bindings ?? [])
+      byCommand.set(to.command, [
+        ...(byCommand.get(to.command) ?? []),
+        { binding, around: around.has(to.scope) ? to.scope : null },
+      ]);
+    return { byCommand, entered: commentBox(get) };
+  };
+  // The scope names on `member` and around it.
+  const scopesAround = (member         ) => {
+    const names = new Set        ();
+    for (let at                 = member; at; at = renderedParent(at))
+      for (const name of at.getAttribute(KEY_SCOPE)?.split(" ") ?? []) names.add(name);
+    return names;
   };
   // Whether a target may wear `binding`, a page key that reaches it: a key a chip
   // spells as one keycap, which the map answers as it answers a code's letter, and
@@ -796,8 +825,14 @@ export function createGoToSequence({
       return destination.does === "runs" && destination.through
         ? { code: spell(destination.through.binding) }
         : null;
-    if (!pressed) return null;
-    const binding = ((id && pageKeys?.get(id)) || []).find((key) => wearable(key, own));
+    if (!pressed || !pageKeys) return null;
+    const command = member === pageKeys.entered ? "comment.create" : id;
+    const keys = (command && pageKeys.byCommand.get(command)) || [];
+    const names = keys.some(({ around }) => around) ? scopesAround(member) : null;
+    const binding = keys.find(
+      ({ binding, around }) =>
+        (around === null || names?.has(around)) && wearable(binding, own),
+    )?.binding;
     return binding === undefined ? null : { code: spell(binding), binding };
   }
   // The page edge whose key now moves the box a jump moves (`data-lf-jump`), the body of
@@ -901,7 +936,7 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !armed.peek()) pageKeys = keysByCommand();
+    if (on && !armed.peek()) pageKeys = readPageKeys(readAtom);
     armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter.set(null);

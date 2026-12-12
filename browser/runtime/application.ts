@@ -1015,6 +1015,7 @@ function createApplication({
       openPageMap,
       marginEntries: overlay ?? null,
       stepReading: navigation.stepReading,
+      commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
     const liveRepaintPainters = [

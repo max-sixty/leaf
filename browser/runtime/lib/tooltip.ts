@@ -264,26 +264,40 @@ const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control: Elem
   }),
 );
 
+const ControlTooltipProps = Schema.Struct({
+  side: Schema.optional(Positioning.Side),
+  forParent: Schema.Boolean,
+  // Whether it says more than the control's name, so a listener hears it too.
+  describes: Schema.Boolean,
+  // Whether it has words or keys to say beside the words its control cuts and the keys
+  // the page reads for it, which its view's words decide as they change.
+  says: Schema.Boolean,
+  disabled: Schema.Boolean,
+});
+// The keys the opened tooltip shows and the words its control cuts, or null while it is
+// closed.
+const ControlTooltipModel = Schema.Struct({
+  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
+});
+// Whether the tooltip stands: opened, held open by the kit (not `disabled`), and with
+// something to say now. One whose view's words go while it is open, as a grip's do while
+// its card is held, stands nowhere until they come back, so it shows no empty box and
+// takes no Escape.
+const stands = (
+  { shown }: typeof ControlTooltipModel.Type,
+  { says, disabled }: typeof ControlTooltipProps.Type,
+) => shown !== null && !disabled && (says || shown.cut !== "" || shown.keys.length > 0);
+
 const ControlTooltip = Html.component({
   name: "leaf/ControlTooltip",
-  props: Schema.Struct({
-    side: Schema.optional(Positioning.Side),
-    forParent: Schema.Boolean,
-    // Whether it says more than the control's name, so a listener hears it too.
-    describes: Schema.Boolean,
-    disabled: Schema.Boolean,
-  }),
-  // The keys the standing tooltip shows and the words its control cuts, or null while it
-  // is closed.
-  model: Schema.Struct({
-    shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
-  }),
+  props: ControlTooltipProps,
+  model: ControlTooltipModel,
   message: ControlTooltipMessage,
   reads: {
     putAway: {
       provider: StandingTooltips,
       optional: true,
-      report: ({ shown }) => shown !== null,
+      report: stands,
       onChange: () => ControlTooltipMessage.RequestedClose(),
     },
   },
@@ -295,25 +309,27 @@ const ControlTooltip = Html.component({
     RequestedClose: ($) => ($.model.shown ? $.evolve({ shown: null }) : $),
     Read: ($, { keys, cut }) => $.evolve({ shown: { keys, cut } }),
   },
-  parts: (p, { shown }) =>
-    p.child(Tooltip, {
+  parts: (p, model) => {
+    const open = stands(model, p.props);
+    return p.child(Tooltip, {
       props: {
-        open: shown !== null,
+        open,
         sideOffset: TOOLTIP_GAP,
         ...(p.props.side && { side: p.props.side }),
-        describesTrigger: shown !== null && p.props.describes,
+        describesTrigger: open && p.props.describes,
         disabled: p.props.disabled,
       },
       onEmit: (event) => event,
       parts: (tooltip) => ({
         ...tooltip,
-        keys: shown?.keys ?? [],
-        cut: shown?.cut ?? "",
+        keys: model.shown?.keys ?? [],
+        cut: model.shown?.cut ?? "",
         trigger: p.part(tooltip.trigger, (b) =>
           p.props.forParent ? b.ref(Control).onMount(RestOnParent({})) : b.ref(Control),
         ),
       }),
-    }),
+    });
+  },
 });
 
 type Described = { readonly elementAttrs: Readonly<Record<string, string>> };
@@ -359,6 +375,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
       describes:
         Boolean(face || words.detail?.some(Boolean)) &&
         !Object.hasOwn((control as B & Described).elementAttrs, "aria-describedby"),
+      says: Boolean(words.name || face || words.detail?.some(Boolean) || keys.length),
     },
     view: (tip) => {
       const chips = [
@@ -367,10 +384,9 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
         ).values(),
       ];
       const name = words.name || tip.cut;
-      const says = name || face || words.detail?.some(Boolean) || chips.length;
       return contents(h, [
         tip.trigger(control),
-        tip.open && says
+        tip.open
           ? tip
               .positioner(tooltipBox(h))
               .children(

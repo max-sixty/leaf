@@ -2340,7 +2340,7 @@ def screenshot_startup(page: Page) -> None:
 
 
 def options_startup(page: Page) -> None:
-    """A question's joined options at the top of the window before the runtime adds
+    """A question's titled options at the top of the window before the runtime adds
     their Add cell, whose place a reserve holds at the group's foot."""
     page.locator("#rn-publication-decision").evaluate(
         "node => node.scrollIntoView({block: 'start'})"

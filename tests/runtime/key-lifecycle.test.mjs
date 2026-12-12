@@ -29,7 +29,8 @@ import {
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import { nativeLayers } from "/runtime/dom/layer-stack.js";
+import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
+import { adoptShadowStage } from "/runtime/dom/shadow-stage.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
 import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
 import { caretAtKey, fieldCaret, fieldMoved } from "/runtime/dom/focus-targets.js";
@@ -434,7 +435,10 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
   }
 });
 
-test("a reading of the layers through get reads a modal as it stands once it has opened", (t) => {
+// The document's root hears its layers (dom/layer-stack.js, `hearDocumentLayers`), and
+// no root stands here, so each test hears them as the root would.
+test("a reading of the layers through get reads a modal once the task that opened it has run", async (t) => {
+  const stopHearing = hearLayers(document);
   const dialog = document.createElement("dialog");
   document.body.append(dialog);
   const modal = (get) => nativeLayers(get).some((layer) => layer.kind === "modal");
@@ -443,22 +447,27 @@ test("a reading of the layers through get reads a modal as it stands once it has
   const stop = registry.subscribe(reading, (standing) => heard.push(standing));
   t.after(() => {
     stop();
+    stopHearing();
     dialog.close();
     dialog.remove();
   });
   assert.equal(registry.get(reading), false);
   dialog.showModal();
   assert.equal(modal(readAtom), true);
+  await Promise.resolve();
   assert.deepEqual(heard, [true]);
 });
 
-// A web component's own roots are no stage: a modal its script opens two such roots
-// deep leaves the layers with a host's removal, and closes there as anywhere.
-test("a reading of the layers lets go of a modal in nested roots no stage holds as it closes or leaves", async (t) => {
+// A layer stays in the tree it opens in, so a shadow root Leaf stages hears its own, and
+// one no one stages, as a web component's own, is heard by nobody. A layer taken out of
+// the page, which closes with no event, is let go of as it leaves.
+test("a reading of the layers hears a modal in a staged root, and none in a root no one stages", async (t) => {
+  const stopHearing = hearLayers(document);
   const outer = document.createElement("div");
-  const outerRoot = outer.attachShadow({ mode: "open" });
+  const outerRoot = adoptShadowStage(outer.attachShadow({ mode: "open" }));
+  const staged = outerRoot.appendChild(document.createElement("dialog"));
   const inner = outerRoot.appendChild(document.createElement("div"));
-  const dialog = inner
+  const unstaged = inner
     .attachShadow({ mode: "closed" })
     .appendChild(document.createElement("dialog"));
   document.body.append(outer);
@@ -467,19 +476,26 @@ test("a reading of the layers lets go of a modal in nested roots no stage holds 
   const stop = registry.subscribe(reading, () => {});
   t.after(() => {
     stop();
+    stopHearing();
     outer.remove();
   });
-  dialog.showModal();
+  unstaged.showModal();
+  await Promise.resolve();
+  assert.equal(registry.get(reading), false);
+  unstaged.close();
+  staged.showModal();
+  await Promise.resolve();
   assert.equal(registry.get(reading), true);
   const closed = new Promise((resolve) =>
-    dialog.addEventListener("close", resolve, { once: true }),
+    staged.addEventListener("close", resolve, { once: true }),
   );
-  dialog.close();
+  staged.close();
   await closed;
   assert.equal(registry.get(reading), false);
-  dialog.showModal();
+  staged.showModal();
+  await Promise.resolve();
   assert.equal(registry.get(reading), true);
-  // An observer made after the stack's hears the removal after it.
+  // An observer made after the report's watch hears the removal after it.
   const removed = new Promise((resolve) => {
     const observer = new MutationObserver(() => {
       observer.disconnect();
@@ -487,7 +503,7 @@ test("a reading of the layers lets go of a modal in nested roots no stage holds 
     });
     observer.observe(outerRoot, { childList: true, subtree: true });
   });
-  inner.remove();
+  staged.remove();
   await removed;
   assert.equal(registry.get(reading), false);
 });

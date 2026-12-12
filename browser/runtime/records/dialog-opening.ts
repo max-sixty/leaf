@@ -2,6 +2,13 @@
    (panel/page-keys/command-reference.ts), the Page Map (panel/page-map-dialog.ts) and the
    image viewer (records/media.ts).
 
+   Each is a native modal `<dialog>`, which the browser holds modal while the view says
+   so (Effect UI's `.modal`), and not the kit's `Dialog`, which stands as a manual
+   popover: every engine leaves a popover outside an open modal inert, and these open
+   over whatever the page shows, a page's own modal dialog included. Escape is a row of
+   each dialog's own key scope on the dialog, which the modal's boundary leaves every
+   other key to (dom/keyboard/key-reading.ts).
+
    A dialog closes by its view: an update marks it closing, and the draw that update
    causes shows it no longer modal. A Command the update issues hands the user on once
    that draw has committed (`handOn`), so a landing finds the page no longer inert.

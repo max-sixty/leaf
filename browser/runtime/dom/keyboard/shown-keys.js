@@ -7,10 +7,17 @@
    the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../../base/state-atom.js";
-import { advertisesKeys, ariaBindings, parsed, spokenBinding } from "./bindings.js";
-import { KEY_SCOPE } from "./key-location.js";
+import {
+  advertisesKeys,
+  ariaBindings,
+  parsed,
+  quickShortcutsAtom,
+  spokenBinding,
+} from "./bindings.js";
+import { KEY_SCOPE, keyLocation } from "./key-location.js";
 import {
   KeyScopeAddress,
+  readKeys,
   sameAddress,
 
 
@@ -36,15 +43,22 @@ export const keyReading = (get          ) => get(keyboardWritable);
  *  as a mode's own key and the Escape that leaves it, are said once. A touchscreen hears
  *  no keys, as it is shown none (`advertisesKeys`). */
 export function sayKeys(said                                                       ) {
-  const current = keyReading(readAtom);
-  if (!current || !advertisesKeys(readAtom)) return "";
+  const mirrored = keyReading(readAtom);
+  if (!mirrored || !advertisesKeys(readAtom)) return "";
+  // Read again from where the user is as it is said, since what a gesture says follows
+  // the move it made: the root's reading of that move may not have drawn yet.
+  const input = { location: readAtom(keyLocation), scopes: mirrored.input.scopes };
+  const current = { input, reading: readKeys(input, readAtom(quickShortcutsAtom)) };
   const wanted = Array.isArray(said)
     ? (to            ) => said.some((at) => sameAddress(at, to))
     : (said                               );
+  // Owners side by side at one place each report a scope of that name, so the row is
+  // found among all of them.
   const rowOf = (to            ) =>
     current.input.scopes
-      .find(({ scope, of }) => scope === to.scope && of === to.of)
-      ?.rows.find(({ command }) => command === to.command);
+      .filter(({ scope, of }) => scope === to.scope && of === to.of)
+      .flatMap(({ rows }) => rows)
+      .find(({ command }) => command === to.command);
   const keys = new Map                                            ();
   for (const { binding, to } of current.reading.bindings) {
     if (!wanted(to)) continue;

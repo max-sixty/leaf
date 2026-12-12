@@ -417,16 +417,16 @@ page's own CSS. Before a module measures, positions, stacks, isolates or tracks
 something, find the browser feature that decides it and shape the markup and CSS to
 use it:
 
-| Question                                                                   | The browser feature that answers it                                                                                                |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| How large a box is, including the widest of several labels                 | grid and flex tracks, `min-content` and `max-content`, labels stacked in one grid cell, `data-lf-room`                             |
-| Where a box sits relative to another box or its scroller                   | the containing block, sticky positioning, anchor positioning, scroll timelines                                                     |
+| Question                                                                   | The browser feature that answers it                                                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| How large a box is, including the widest of several labels                 | grid and flex tracks, `min-content` and `max-content`, labels stacked in one grid cell, `data-lf-room`                               |
+| Where a box sits relative to another box or its scroller                   | the containing block, sticky positioning, anchor positioning, scroll timelines                                                       |
 | Which of Leaf's surfaces paints over which, with the page beneath them all | the top layer, and stacking contexts: the theme's `--lf-z-*` ladder, inside the chrome's root, last in `body` at the largest z-index |
-| Whether a box is rendered at all                                           | `checkVisibility`                                                                                                                  |
-| Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`) |
-| Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                               |
-| Which rules reach an element                                               | cascade layers, `@scope`, and a shadow root as the boundary                                                                        |
-| How a widget lays out its parts for the room it has                        | a container query arranging the nodes the view draws once, so focus, folds and scroll stay in them                                 |
+| Whether a box is rendered at all                                           | `checkVisibility`                                                                                                                    |
+| Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`)   |
+| Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                                 |
+| Which rules reach an element                                               | cascade layers, `@scope`, and a shadow root as the boundary                                                                          |
+| How a widget lays out its parts for the room it has                        | a container query arranging the nodes the view draws once, so focus, folds and scroll stay in them                                   |
 
 Where a feature nearly fits, change what the runtime asks of it, such as where a box
 lives in the DOM. A module that answers one of these questions in script, or patches a

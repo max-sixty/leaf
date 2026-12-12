@@ -98,7 +98,6 @@ export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
-
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom: Atom.Atom<ReadonlyMap<string, SourceElement>> =
   Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);

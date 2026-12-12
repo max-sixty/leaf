@@ -1124,7 +1124,7 @@ test("deferred document-entry work rejects after root close without creating an 
   t.after(() => canonical.remove());
 
   const resetBody = () => {
-      documentRuntime.registry.set(pageSourceAtom, [
+    documentRuntime.registry.set(pageSourceAtom, [
       sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
     ]);
   };
@@ -1367,7 +1367,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   t.after(() => canonical.remove());
 
   const resetBody = () => {
-      documentRuntime.registry.set(pageSourceAtom, [
+    documentRuntime.registry.set(pageSourceAtom, [
       sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
     ]);
   };

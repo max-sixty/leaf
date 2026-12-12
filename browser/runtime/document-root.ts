@@ -270,8 +270,7 @@ const LeafDocument = Html.component({
   init: () => null,
   update: {},
   subscriptions: () => [seatFocusSubscription(pageSourceAtom)],
-  view: (h) =>
-    contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
+  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
 const coreFoundationLayer = Layer.mergeAll(

@@ -264,9 +264,7 @@ export function anchorReaches(anchor: Anchor, box: Element) {
   if (!host) return false;
   const layer = nativeLayerHolding(holder);
   if (layer !== nativeLayerHolding(box)) return !layer;
-  return Boolean(
-    host.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
+  return Boolean(host.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
 // Whether every scroll that moves `node` moves what `box` holds with it, so an anchor

@@ -98,7 +98,6 @@ export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
-
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom                                                =
   Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);

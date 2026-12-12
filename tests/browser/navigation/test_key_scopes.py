@@ -2239,15 +2239,17 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         page.keyboard.press("Escape")
 
     # The mouse opens between rounds because c is the select's own letter, and the
-    # press has to be made the same way on both to be comparing anything.
+    # press has to be made the same way on both to be comparing anything. The panel
+    # closes first and the control is let go of next, the maintainer's pick.
     for control in ("#zoom", "#pick"):
         with subtests.test(case="Escape backs out", control=control):
             open_threads(page)
             page.locator(control).focus()
             page.keyboard.press("Escape")
-            assert page.evaluate("() => document.activeElement === document.body")
-            page.keyboard.press("Escape")
             panel_settled(page, open=False)
+            expect(page.locator(control)).to_be_focused()
+            page.keyboard.press("Escape")
+            expect(page.locator(control)).not_to_be_focused()
         # What a failed round left up goes before the next round.
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")
@@ -2469,12 +2471,13 @@ def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve)
     grip = page.locator("#card-heater .lf-grip")
     grip.focus()
     page.keyboard.press("Enter")
-    # The contract's flip side: the sequence refuses to arm over a control that has
-    # claimed Escape, or one press would have two owners — the grip consuming it,
-    # the sequence promising its cancel.
+    # Go-to arms over a control that holds Escape, and stands over it: its Escape comes
+    # first, and the grip's next.
     page.keyboard.press("g")
-    rendered(page)
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("Escape")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator(".lf-lift")).not_to_have_count(0)
     page.keyboard.press("Escape")
     # The grab is over (an uncancelled one would also leave the card in Todo), and
     # the view the ladder would have put away stands.

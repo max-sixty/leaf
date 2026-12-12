@@ -44,8 +44,8 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { clampedRow,            } from "../dom/keyboard/bindings.js";
-import { innermostStance } from "../dom/keyboard/dispatch.js";
+import { clampedRow } from "../dom/keyboard/bindings.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
 import {
   answeringStepAtom,
   Notifications,
@@ -63,6 +63,7 @@ import {
 import { readAtom } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { WALK } from "../lib/widget-events.js";
+
 
 
 
@@ -215,7 +216,7 @@ export function beginWalk(
       read,
       about,
       press,
-      stance: innermostStance(readAtom)?.scope ?? null,
+      stance: keyReading(readAtom)?.reading.stance?.exit.command ?? null,
       target: position.target,
     },
     list?.(),

@@ -33,17 +33,10 @@ import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { onUserInput, readCaret } from "../dom/focus-targets.js";
-import {
-  advertisesKeys,
-  spell,
-  titleOf as rowTitle,
-} from "../dom/keyboard/bindings.js";
-import { commandKeysNow } from "../dom/keyboard/control-keys.js";
-import {
-  escapeInvocation,
-  innermostStance,
-  pressCommand,
-} from "../dom/keyboard/dispatch.js";
+import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
+import { sameAddress } from "../dom/keyboard/key-reading.js";
+import { askKey } from "../dom/keyboard/outside-keys.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { versionPicker, versionsAtom } from "../features/version-picker.js";
 import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
 
@@ -80,7 +73,8 @@ import {
 import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_ON_ME } from "./queue-walk.js";
-import { stanceWords, statusContextAtom } from "./page-keys/status-context.js";
+import { stanceSays, statusContextAtom } from "./page-keys/status-context.js";
+import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
 
   statusNodes,
@@ -106,13 +100,18 @@ const REOPEN_THREAD             = {
   command: "thread.resolution.reopen",
 };
 
-// The keys that would make the press's command, read through `get` (control-keys.js,
-// `commandKeysNow`): a reading of the field that follows it follows them, and a press or
-// an ask of a box reads them as they stand. The field's end shows the press
-// with them, and shows no press without them, as on a touchscreen or with the caret in
-// a box.
+// The keys that would make the press's command, read through `get` from the keyboard's
+// reading (page-keys/touch-controls.ts, `pressesOf`): a reading of the field that
+// follows it follows them, and a press or an ask of a box reads them as they stand. The
+// field's end shows the press with them, and shows no press without them, as on a
+// touchscreen or with the caret in a box.
 const pressKeys = (press            , get          ) =>
-  press.command === null ? [] : commandKeysNow(get, press.command);
+  press.command === null ? [] : pressesOf(get, press.command);
+// Make the command `id`'s press, as its key would, wherever the caret stands.
+const pressCommand = (id        ) => {
+  const at = addressOf(readAtom, id);
+  if (at) askKey(at);
+};
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
 // `pressReading` reads it (annotations/composing/input.js, `BoxPress`): its action's
@@ -267,11 +266,10 @@ export function createFieldController({
   // it (status-context.js), so the field and the row's ✕ change in the same paint.
   const stanceStands = (get           = readAtom) =>
     get(statusContextAtom).stance !== null;
-  // Whether the field takes no words now (`closed`), read from the dispatcher as the
-  // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
+  // Whether the field takes no words now (`closed`), read from the keyboard's reading as
+  // the repaint frame reads it, so a command in the task that ends a stance, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
-  const stanceHolds = (get          ) =>
-    stanceWords(get, innermostStance(get)?.scope) !== null;
+  const stanceHolds = (get          ) => stanceSays(get) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
@@ -342,15 +340,14 @@ export function createFieldController({
   // stance stands, on the page and in a thread (field-readings.js, `still`): Close, a
   // press that ends the stance at once, as the ✕ beside its name does
   // (page-keys/touch-controls.js), with `esc`, the key that leaves it. It stands only
-  // while Escape takes the stance off now, as the dispatcher reads it
-  // (`escapeInvocation`): its step is the stance's exit, or one titled as that exit,
-  // the ladder's step for the stance. Where something stands over the stance, such as a
-  // thread opened inside it or a widget's comment box in Design mode, Escape closes
-  // that first, so Close leaves the end. A finger, shown no keys, has the ✕ as its way
-  // out, so Close stands only where the page shows keys. It asks the dispatcher whether
-  // a stance stands now (`innermostStance`), as `fieldExit` does.
+  // while Escape takes the stance off now, as the keyboard reads it (`closes`): its step
+  // is the stance's way out. Where something stands over the stance, such as a thread
+  // opened inside it or a widget's comment box in Design mode, Escape closes that first,
+  // so Close leaves the end. A finger, shown no keys, has the ✕ as its way out, so Close
+  // stands only where the page shows keys. It reads the stance from the keyboard's
+  // reading, as `fieldExit` does.
   function stanceClose(get          )                  {
-    const held = innermostStance(get);
+    const held = keyReading(get)?.reading.stance;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
@@ -359,11 +356,11 @@ export function createFieldController({
       word: actionName("close"),
       // Read at each ask, as a notice's press's key is (`pressReading`).
       get keys() {
-        const escape = escapeInvocation(readAtom);
+        const reading = keyReading(readAtom)?.reading;
         const ends =
-          escape !== null &&
-          (escape.row === held.exit ||
-            rowTitle(readAtom, escape.row) === rowTitle(readAtom, held.exit));
+          reading?.closes && reading.stance
+            ? sameAddress(reading.closes, reading.stance.exit)
+            : false;
         return ends ? [spell("Escape")] : [];
       },
       run: () => exit.press?.(null),
@@ -375,7 +372,7 @@ export function createFieldController({
   // offered there (`pagePress`). Its verb and its keys say it acts, as every other
   // press at the field's end says its key: "Latest" alone, in the dim face every word
   // at the field's end wears, read as a status. It names Versions' own `l`
-  // (`latestRow`, `panel-keyboard-controller.ts`), which opens the live page as the press does, where a version's digit
+  // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST             = {
     action: "open-latest",
@@ -393,7 +390,7 @@ export function createFieldController({
   function walkPress(get          )                  {
     const { walk } = get(statusContextAtom);
     if (!walk?.press || walk.total <= 1) return null;
-    const stance = innermostStance(get)?.scope ?? null;
+    const stance = keyReading(get)?.reading.stance?.exit.command ?? null;
     if (stance && walk.stance !== stance) return null;
     return pressReading(walk.press);
   }

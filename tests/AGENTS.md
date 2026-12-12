@@ -82,9 +82,14 @@ resize when one replaces another. Keep to the plausible failures the change intr
 and update the tests whose expectation an intended change replaces, keeping the
 guarantees they still protect.
 
-On a host other sessions share, don't run a whole browser test file by hand either, and
-check CPU, memory pressure and other running suites before widening a selection or its
-parallelism. `pnpm run check` runs the gates pre-commit and pytest don't: the
+On a host other sessions share, each browser test you run by hand takes time from their
+work. While iterating, run the browser tests you name in Chromium alone, unless the
+change is about how engines differ, and check CPU, memory pressure and other running
+suites before widening a selection or its parallelism. For anything wider, such as a
+whole browser file, a tier, or the other engines on the head you hand over, dispatch
+`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
+nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
+for this public repository, and leaves the host free. `pnpm run check` runs the gates pre-commit and pytest don't: the
 `worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
 delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site verify
 website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.

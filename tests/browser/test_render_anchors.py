@@ -6887,15 +6887,15 @@ def test_the_thread_walk_reads_threads_where_a_script_left_them(browser, serve):
     )
 
 
-def test_a_press_in_the_task_a_script_repeats_a_marked_phrase_opens_nothing(
-    browser, serve
-):
-    """A press on a marked phrase in the task in which a script wrote the phrase a second
-    time, where nothing tells the two apart, finds no thread there; once the copy is
-    gone again, the same press opens the thread: a press reads the page as the script
-    left it."""
+def test_a_press_after_a_script_repeats_a_marked_phrase_opens_nothing(browser, serve):
+    """A press on a marked phrase after a script wrote the phrase a second time, where
+    nothing tells the two apart, finds no thread there; once the copy is gone again, the
+    same press opens the thread: a press reads the marks where placement left them once
+    it heard the script's change, which it places as the change is told
+    (records/thread/anchor-placement.js, `hear`). A press in the very task the script
+    ran in reads the marks as they stood before it, until the next microtask."""
     page = _changed_page(browser, serve)
-    press = """(again) => {
+    press = """() => {
       const changed = document.getElementById('changed');
       const text = [...changed.childNodes]
         .find((node) => node.nodeType === Node.TEXT_NODE && node.data.includes('marked'));
@@ -6904,16 +6904,17 @@ def test_a_press_in_the_task_a_script_repeats_a_marked_phrase_opens_nothing(
       range.setEnd(text, text.data.indexOf('marked') + 3);
       const box = range.getBoundingClientRect();
       const [x, y] = [box.left + 4, box.top + box.height / 2];
-      if (again)
-        changed.append(Object.assign(document.createElement('em'),
-          {textContent: 'The marked phrase again.'}));
       document.elementFromPoint(x, y).dispatchEvent(
         new MouseEvent('click', {bubbles: true, clientX: x, clientY: y, detail: 1}));
     }"""
     card = page.locator(".lf-margin-preview:not([hidden])")
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
-    page.evaluate(press, True)
+    page.evaluate(
+        """() => document.getElementById('changed').append(Object.assign(
+          document.createElement('em'), {textContent: 'The marked phrase again.'}))"""
+    )
+    page.evaluate(press)
     # Read once, after the passes the press queued have drawn whatever it opened: a
     # later presentation reads the page again and would hide the fault.
     rendered(page)
@@ -6922,7 +6923,7 @@ def test_a_press_in_the_task_a_script_repeats_a_marked_phrase_opens_nothing(
     _rest_on(page, box)
     page.wait_for_function(f"() => ({MARKED})() === 'marked phrase'")
     assert _rest_on(page, box)
-    page.evaluate(press, False)
+    page.evaluate(press)
     expect(card).to_be_visible()
 
 

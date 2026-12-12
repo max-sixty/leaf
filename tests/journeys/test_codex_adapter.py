@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
+from xml.etree import ElementTree
 
 import pytest
 from click.testing import CliRunner
@@ -74,8 +75,13 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
 
-def _queued_payload(prompt: str) -> dict:
-    return delivery_model.read_delivery(prompt.removeprefix("leaf delivery read "))
+def _queued_pointer(prompt: str) -> ElementTree.Element:
+    """The entire user-visible ping is one line of Leaf XML."""
+    opening, line, closing = prompt.splitlines()
+    assert (opening, closing) == ("```xml", "```")
+    pointer = ElementTree.fromstring(line)
+    assert pointer.tag == "leaf-delivery"
+    return pointer
 
 
 def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
@@ -180,9 +186,11 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for name in CLAUDE_IDENTITY:
                 within_task.delenv(name, raising=False)
             within_task.setenv("CODEX_THREAD_ID", "codex-thread")
-            executable, *args = shlex.split(prompt)
-            assert executable == "leaf"
-            read = CliRunner().invoke(cli_model.cli, args)
+            pointer = _queued_pointer(prompt)
+            read = CliRunner().invoke(
+                cli_model.cli,
+                [*pointer.attrib["operation"].split(), pointer.attrib["id"]],
+            )
             assert read.exit_code == 0, read.output
         capsys.readouterr()
         assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
@@ -235,7 +243,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         assert len(prompts) == len(unique_prompts) + 1
         payloads = []
         for prompt in unique_prompts:
-            payload = _queued_payload(prompt)
+            payload = delivery_model.read_delivery(_queued_pointer(prompt).attrib["id"])
             assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
                 set(batch)
@@ -920,7 +928,7 @@ start_server(live, harness=session_harness())
         [queued] = [call for call in calls if "--thread" in call]
         assert queued[queued.index("--thread") + 1] == "codex-thread"
         prompt = queued[queued.index("--message") + 1]
-        payload = _queued_payload(prompt)
+        payload = delivery_model.read_delivery(_queued_pointer(prompt).attrib["id"])
         [delivered_comment] = payload["batches"][0]["events"]
         assert (delivered_comment["id"], delivered_comment["text"]) == (
             comment["id"],

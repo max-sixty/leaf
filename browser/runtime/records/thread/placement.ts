@@ -50,7 +50,12 @@ import {
   threadsBySection,
 } from "./state.js";
 import { threadAttention } from "./workflow.js";
-import { anchorPlacement, type Thread } from "./anchor-placement.js";
+import {
+  placedThread,
+  placesThread,
+  savedDraftPlace,
+  type Thread,
+} from "./anchor-placement.js";
 export type {
   Placement,
   ResolvedTarget,
@@ -105,12 +110,14 @@ const pagePlace = (
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
 };
 
-/** Where anchor placement puts a thread, saved comment draft, or pending composer on the
- *  page (`records/thread/anchor-placement.js`), read through `get`. */
-export const placedThread = anchorPlacement.placedAt;
-export const savedDraftPlace = anchorPlacement.savedAt;
-export const pendingPlacement = anchorPlacement.pendingAt;
-export const followPlacements = anchorPlacement.followPlacements;
+// Where anchor placement puts a thread, saved comment draft, or pending composer on the
+// page (records/thread/anchor-placement.js), read through `get`.
+export {
+  followPlacements,
+  pendingPlacement,
+  placedThread,
+  savedDraftPlace,
+} from "./anchor-placement.js";
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed
@@ -159,7 +166,7 @@ export function threadLanding(
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
- *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
+ *  re-resolving), or `resolveAnchor` + `sectionOf` before `placeThreads` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   get: AtomRead,
@@ -167,11 +174,10 @@ export function resolveThreadPlace(
 ): Element | null {
   get(documentChangesAtom);
   if (!thread) return null;
-  const placed = anchorPlacement.placedAt(get, thread.id);
+  const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (anchorPlacement.tracks(thread.id))
-    return pagePlace(get, sectionOf(thread.anchor));
+  if (placesThread(thread.id)) return pagePlace(get, sectionOf(thread.anchor));
   return pagePlace(
     get,
     resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),

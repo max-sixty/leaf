@@ -27,9 +27,10 @@
      value (`datumMarks`, records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
-     presentation (host/presentation-claims.js), and Leaf's Command services. None of it
-     asks whether the widget's element stands in the document, so a page script that takes
-     the element out changes nothing.
+     presentation (host/presentation-claims.js), the readings it stands drawn at where
+     its tag declares inputs (host/data.js, `joinDataDelivery`), and Leaf's Command
+     services. None of it asks whether the widget's element stands in the document, so a
+     page script that takes the element out changes nothing.
    - Draws a failure the widget's drawing stands beside, in a box after the drawing, marks
      the widget failed and tells the page once, for as long as the failure stands
      (`failureBeside`): one the widget's view states (`MarkHost`), as it states its marks,
@@ -102,6 +103,7 @@ import {
   failureIn,
   FailureRef,
   HostMarks,
+  mountedWith,
   PresentationReport,
   WidgetOutput,
   presentedHolds,
@@ -156,6 +158,7 @@ import {
   joinDataDelivery,
   NO_READING,
   seatInput,
+
 
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
@@ -517,6 +520,8 @@ function createSeatFocusHook()                {
 
 
 
+
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -546,13 +551,14 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
-    if (Object.keys(inputs).length)
-      yield* Effect.acquireRelease(
-        Effect.sync(() => joinDataDelivery(region)),
-        (leave) => Effect.sync(leave),
-      );
+    const delivery = Object.keys(inputs).length
+      ? yield* Effect.acquireRelease(Effect.sync(joinDataDelivery), (member) =>
+          Effect.sync(member.leave),
+        )
+      : null;
     const service                  = {
       claims,
+      delivery,
       attach: (host) => {
         bound = host;
         return () => {
@@ -566,7 +572,8 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
   return Layer.mergeAll(
     leafServicesLayer(identity),
     // A publication that reached its consumers holds the seat's region until they
-    // have drawn, so data-delivery readiness includes their own asynchronous work.
+    // have drawn. A data delivery needs no hold: each consumer falls behind as it
+    // publishes (host/data.js).
     PublishOutputs.toLayer(
       Effect.gen(function* () {
         const { claims } = yield* SeatHost;
@@ -583,13 +590,24 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
           });
       }),
     ),
+    // Work that finishes what the widget drew holds the seat's region, and, where the
+    // seat reads data, each data delivery, as a task announced in it does.
     Layer.effect(
       FinishDrawing,
       Effect.map(
         SeatHost,
-        ({ claims }) =>
+        ({ claims, delivery }) =>
           (work) =>
-            claims.during({ region: true, rendering: true }, work),
+            claims.during(
+              { region: true, rendering: true },
+              delivery
+                ? Effect.acquireUseRelease(
+                    Effect.sync(joinDataDelivery),
+                    () => work,
+                    (member) => Effect.sync(member.leave),
+                  )
+                : work,
+            ),
       ),
     ),
     DispatchWidgetEvent.toLayer(({ event }) =>
@@ -641,7 +659,9 @@ const SeatModel = Schema.Struct({
 // Whether the widget stands drawn in its place: the seat places it, its code has
 // arrived, and no failure view stands there.
 const widgetDrawn = (reports                               ) =>
-  reports.includes("mounted") && !reports.includes("loading") && !failureIn(reports);
+  mountedWith(reports) !== undefined &&
+  !reports.includes("loading") &&
+  !failureIn(reports);
 
 // A failure that stands beside the widget's drawing, outside any try of it: one its view
 // states, a mark of its that Leaf refuses, or rows no comment can name one of.
@@ -704,7 +724,9 @@ const seatElementFor = (tag        ) => {
 
 // Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
 // as it stands: the element the widget's events are dispatched on, what a reader of the
-// page asks or tells the seat by it, and its notice of each new drawing. What the widget
+// page asks or tells the seat by it, its notice of each new drawing, and the readings the
+// seat stands drawn at in each data delivery (host/data.js, `joinDataDelivery`): those
+// the widget's place says it drew with, once the seat owes nothing more. What the widget
 // tells Leaf is the seat's own (`makeSeatLayer`, `SeatRoot`).
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
@@ -713,6 +735,7 @@ const SeatHostMount = Mount.makeStream(
       ext: ExtRef,
       externalAtom: AtomRef,
       status: SeatStatusSchema,
+      readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
     },
   },
   (hostNode         , initial, changes) =>
@@ -721,9 +744,12 @@ const SeatHostMount = Mount.makeStream(
         const seatHost = yield* SeatHost;
         const host = hostNode           ;
         const visual = Boolean(registry[initial.ext.node.tag]?.visual);
+        const standDrawn = ({ externalAtom, readings }                ) =>
+          seatHost.delivery?.drew(readings && { external: externalAtom, readings });
         let seen = initial;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
+            standDrawn(initial);
             liveSeats.set(host, {
               externalChanged: () => {
                 const next = documentRuntime.registry.get(seen.externalAtom);
@@ -740,6 +766,7 @@ const SeatHostMount = Mount.makeStream(
               detach();
               liveSeats.delete(host);
               clearHighlights(host);
+              seatHost.delivery?.drew(null);
             }),
         );
         // Notify layout and presentation once the seat reaches `rendered`, since initially
@@ -748,6 +775,7 @@ const SeatHostMount = Mount.makeStream(
           Effect.sync(() => {
             const before = seen;
             seen = next;
+            standDrawn(next);
             const drawn = before.status !== "rendered" && next.status === "rendered";
             if (drawn) void presentDocument();
             if (visual && host.isConnected && (drawn || next.ext !== before.ext))
@@ -985,7 +1013,9 @@ const retrying = (
 // what the seat owes the page's presentation while it draws, held as the Subscriptions
 // its props issue (`claiming`): the seat's region while it `owes`, the page's rendering
 // while it is `drawing` and for each of its `holds`, and an arrival while one is
-// `arrived`. It reports `"mounted"` while it places the widget.
+// `arrived`. It reports `mounted` while it places the widget, with the readings it
+// places it with, so the seat hears them back with whatever the widget's draw of them
+// holds.
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
@@ -1009,7 +1039,8 @@ const SeatInner = Html.component({
     },
     presentation: {
       provider: WidgetPresentation,
-      report: (_m, props) => (props.ext.waitingData ? null : ("mounted"         )),
+      report: (_m, props) =>
+        props.ext.waitingData ? null : { mounted: props.ext.inputProps },
     },
   },
 }).make({
@@ -1194,7 +1225,12 @@ const SeatRoot = Html.component({
       const authoredStyle = attrs.style?.trim();
       attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
     }
-    const mount = SeatHostMount({ ext, externalAtom, status });
+    const mount = SeatHostMount({
+      ext,
+      externalAtom,
+      status,
+      readings: owes ? null : (mountedWith(reports) ?? null),
+    });
     const { scope, id } = seatIdentity(node, drawing);
     const inner = WidgetReveal(h, {
       key: "reveal",

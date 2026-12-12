@@ -14,11 +14,13 @@
    zero. At zero the authored title is the tab's, so a page that waits on nobody is
    untouched.
 
-   `authoredTitle()` is what other readers of "this page's title" use, packages through
+   `authoredTitle()` is what other readers of "this page's title" use, and
+   `authoredTitleAtom` what one reading through `get` follows, as packages do through
    `nameOf(document)` (panel/names.js); `document.title` now says the tab's. A revision
-   replaces the authored title node (features/version.js, `activateHead`), which the head observer
-   follows: its work is one head's, not the page's size. */
+   replaces the authored title node (features/version.js, `activateHead`), which the head
+   observers follow: their work is one head's, not the page's size. */
 
+import { Atom } from "/vendor/effect-ui.js";
 import { labelWords } from "../lib/words.js";
 
 const TAB = document.createElement("title");
@@ -26,6 +28,16 @@ TAB.dataset.lfRuntime = "";
 
 export const authoredTitle = (page = document) =>
   labelWords(page.head.querySelector("title:not([data-lf-runtime])")?.textContent);
+
+/** The page's authored title, as a reading through `get` follows it. The head is the
+ *  document's own, which no state of Leaf's holds, so the atom watches it while a
+ *  reading follows it, as Effect's window-focus atom watches the window. */
+export const authoredTitleAtom = Atom.make((get) => {
+  const watch = new MutationObserver(() => get.setSelf(authoredTitle()));
+  watch.observe(document.head, { childList: true, characterData: true, subtree: true });
+  get.addFinalizer(() => watch.disconnect());
+  return authoredTitle();
+});
 
 let counted = 0;
 let watch                          = null;

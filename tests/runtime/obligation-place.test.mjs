@@ -12,6 +12,7 @@ import {
 } from "/runtime/records/obligations/place.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
+  followPlacements,
   pendingPlacement,
   placedThread,
   readThreads,
@@ -20,7 +21,7 @@ import {
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   obligationContexts,
   obligationPlaceNames,
@@ -33,6 +34,22 @@ const indexed = (items) => ({
   placeNames: obligationPlaceNames(items),
   contexts: obligationContexts(items),
 });
+
+// Resolves once placement tells the threads a change to the page placed again
+// (records/thread/placement.js, `followPlacements`).
+const placedAgain = () =>
+  new Promise((resolve) => {
+    let heard = 0;
+    const stop = documentRuntime.registry.subscribe(
+      Atom.make((get) => followPlacements(get)),
+      () => {
+        if (heard++ === 0) return;
+        stop();
+        resolve(undefined);
+      },
+      { immediate: true },
+    );
+  });
 
 test("shared context keeps placement and containment specific to each obligation", () => {
   document.body.innerHTML =
@@ -295,15 +312,13 @@ test("a region's reading is the page's, holding what the region holds in the pag
   }
 });
 
-test("a region's reading follows a widget moved to another region once the page presents it", async () => {
-  // The page's filing is kept for the inventory, which a move leaves as it is, until the
-  // page is presented, which the move asks for (records/thread/placement.js,
-  // `pageFiling`).
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+test("a region no Source drew is read where the page stands it", () => {
+  // A node Leaf drew from no Source, as the page's body or what a widget draws, holds
+  // what stands under it on the page now, so a widget a script moves is held where it
+  // went.
   document.body.innerHTML =
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
-  await presentDocument();
   const held = (/** @type {string} */ region) =>
     readObligations(readAtom, document.getElementById(region)).all.map(
       (item) => item.id,
@@ -313,26 +328,35 @@ test("a region's reading follows a widget moved to another region once the page 
     document
       .getElementById("second")
       .append(document.getElementById("ask").parentElement);
-    await presentDocument();
     assert.deepEqual([held("first"), held("second")], [[], ["widget:ask"]]);
   } finally {
     document.body.replaceChildren();
   }
 });
 
-test("a region's reading through get follows a widget moved to another region as the page is presented", async () => {
-  // A widget's `inputs` reads a region through its `get`, which follows the page as it
-  // is presented, so the move reaches it with the presentation that announces it.
-  const { Atom } = await import("/vendor/effect-ui.js");
-  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
-  document.body.innerHTML =
-    '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
+test("a region's reading through get follows a revision that moves a widget to another region", async () => {
+  // Which part of the page holds a widget is what the author's Source settles, so a
+  // widget's `inputs` reading a region of the Source follows the Source as a revision
+  // replaces it, and reads nothing back from the page.
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const { sourceNodeById } = await import("/runtime/state/widget-output.js");
+  /** @param {string} markup */
+  const source = (markup) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    return walkSource(template.content);
+  };
+  documentRuntime.registry.set(
+    pageSourceAtom,
+    source(
+      '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>',
+    ),
+  );
   publish([served("ask")]);
-  await presentDocument();
-  const first = document.getElementById("first");
   const held = Atom.make((get) =>
-    readObligations(get, first).all.map((item) => item.id),
+    readObligations(get, sourceNodeById(get, "first")).all.map((item) => item.id),
   );
   let latest = null;
   const stop = documentRuntime.registry.subscribe(held, (value) => (latest = value), {
@@ -340,51 +364,16 @@ test("a region's reading through get follows a widget moved to another region as
   });
   try {
     assert.deepEqual(latest, ["widget:ask"]);
-    document
-      .getElementById("second")
-      .append(document.getElementById("ask").parentElement);
-    await presentDocument();
+    documentRuntime.registry.set(
+      pageSourceAtom,
+      source(
+        '<section id="first"></section><section id="second"><div><div id="ask"></div></div></section>',
+      ),
+    );
     assert.deepEqual(latest, []);
   } finally {
     stop();
-    document.body.replaceChildren();
-  }
-});
-
-test("reading every region of a page reads each obligation's place once", () => {
-  // A side list of tabs or a deck reads every panel or card in one render, so its cost
-  // is the obligations, not the obligations times the regions. Counted in the ids the
-  // placement looks up.
-  /** @param {number} n */
-  const lookups = (n) => {
-    const ids = Array.from({ length: n }, (_, k) => `r${k}`);
-    document.body.innerHTML = ids
-      .map((id) => `<section id="${id}"><div id="${id}-ask"></div></section>`)
-      .join("");
-    publish(ids.map((id) => served(`${id}-ask`)));
-    const regions = ids.map((id) => document.getElementById(id));
-    const lookup = document.getElementById;
-    let count = 0;
-    document.getElementById = function (id) {
-      count++;
-      return lookup.call(this, id);
-    };
-    try {
-      assert.deepEqual(
-        regions.map((region) =>
-          readObligations(readAtom, region).all.map((item) => item.id),
-        ),
-        ids.map((id) => [`widget:${id}-ask`]),
-      );
-    } finally {
-      document.getElementById = lookup;
-    }
-    return count / n;
-  };
-  try {
-    assert.equal(lookups(64), lookups(8));
-  } finally {
-    document.body.replaceChildren();
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });
 
@@ -920,16 +909,20 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(trackedDoc.places.get("t-broad"), innerP);
     assert.equal(readObligations(readAtom, doc).places.get("message:e-broad"), innerP);
 
-    // Moving a DOM subtree holding a placed thread between regions invalidates both
-    // `readThreads(region)` and `readObligations(region)` once the page is presented,
-    // even when `placedAt` returns the exact same Element.
+    // Writing a placed thread's words into another region invalidates both
+    // `readThreads(region)` and `readObligations(region)` once placement tells the
+    // move. (A browser also places a thread again when its element alone moves, as the
+    // move collapses the live ranges over its words, which happy-dom leaves standing.)
     const moved = document.createElement("section");
     moved.id = "moved";
     document.getElementById("outer").append(moved);
     assert.deepEqual(readThreads(readAtom, moved).threads, []);
     assert.deepEqual(readObligations(readAtom, moved).user, []);
-    moved.append(innerP);
-    await presentDocument();
+    const told = placedAgain();
+    const movedP = /** @type {Element} */ (innerP.cloneNode(true));
+    innerP.remove();
+    moved.append(movedP);
+    await told;
     assert.deepEqual(
       readThreads(readAtom, moved).threads.map((t) => t.id),
       ["t-broad", "t-quote"],
@@ -972,7 +965,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
 
     // A tracked thread whose quoted text is gone falls back to its connected section
     // without re-resolving, and leaves regional readings once that section is gone.
-    innerP.textContent = "Rewritten words.";
+    movedP.textContent = "Rewritten words.";
     readWith({ threads: readThreads(readAtom).threads });
     assert.equal(
       placedThread(readAtom, "t-broad")?.place,

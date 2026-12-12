@@ -62,7 +62,7 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
- *  `get`. A region's follow the threads' placement and the page as it is presented.
+ *  `get`. A region's follow the threads, their placement and the page's Source.
  *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only

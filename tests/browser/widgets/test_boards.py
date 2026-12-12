@@ -597,6 +597,8 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     dest = page.locator("#col-done").bounding_box()
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
     page.mouse.down()
+    page.mouse.move(2, 2)
+    expect(page.locator(".lf-inhand")).to_be_in_viewport(ratio=1)
     page.mouse.move(
         dest["x"] + dest["width"] / 2, dest["y"] + dest["height"] / 2, steps=15
     )

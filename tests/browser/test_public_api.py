@@ -229,8 +229,7 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        implementations=artifact.implementations,
-        declaration_sources=artifact.declaration_sources,
+        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -388,8 +387,7 @@ def test_page_output_declaration_keeps_its_owner_beside_the_package_implementati
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        implementations=artifact.implementations,
-        declaration_sources=artifact.declaration_sources,
+        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]

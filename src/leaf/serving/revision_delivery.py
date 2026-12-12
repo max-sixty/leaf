@@ -435,7 +435,7 @@ def deliver_resource(
 
     A stylesheet's URLs and an authored module's imports are re-addressed; a layer
     module keeps its bytes, since the import map addresses its imports. A page widget
-    served through ``widgets/<tag>.js`` must pass its manifest path here
+    served through ``widgets/<tag>.js`` must pass its module path here
     (``/page/widgets/<tag>.js``), which is the base of its authored imports.
     """
     if resource.mime == "application/javascript" and logical_path.startswith("/page/"):

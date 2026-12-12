@@ -55,9 +55,8 @@
   inherits: false;
   initial-value: 0;
 }
-/* The line an option's words stand on, resolved on the group and inherited: the prose
- * line for a card, the row face below. The add field stands on the same line whatever
- * its type (--lf-entry-floor), so the option that replaces it keeps the row's height. */
+/* Each option's first line holds the key badge. The add field shares that line
+ * whatever its type (--lf-entry-floor), so the option it becomes keeps its height. */
 @property --lf-option-line {
   syntax: "<length>";
   inherits: true;
@@ -67,8 +66,8 @@ lf-options {
   display: block;
   margin: 14px 0;
   --lf-joined: 0;
-  --lf-option-line: 1lh;
-  --lf-option-mark: 11px;
+  --lf-option-line: max(1lh, var(--lf-key-badge-size));
+  --lf-option-mark: var(--lf-t-5);
   --lf-option-pad-min: 5px;
   --lf-option-pad-block: var(--lf-option-pad-min);
   /* The width a row of its options needs, set only where the group lays them across,
@@ -156,12 +155,14 @@ lf-option[recommended]::before {
 lf-option > .lf-tag {
   margin: 0 6px 2px 0;
 }
-/* A title heads its card above its consequence. */
+/* The title leads, with its consequence in quieter ink below it. */
 lf-option[label] {
+  color: var(--lf-ink-2);
   /* What follows the title starts on its next line, whatever it is. The title's own
    * margin would set a sentence holding an inline element or Markdown lower than a
    * plain one, whose title the frame's trim takes for the card's last block. */
   & > strong {
+    color: var(--lf-ink);
     display: block;
     margin: 0;
   }
@@ -283,8 +284,8 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
 /* The mark the module draws is both the keyboard path and the state. On a live card it
  * stands in the state slot at the card's opening edge, empty until picked, so a user who
  * has not hovered still sees where the press lands. The obligation's binding badge takes the
- * same slot; the slot is reserved beside the chips and title on every card, so neither
- * moves or covers the words (styles/options-drawn.css seats both). A quoted card that
+ * empty mark's place and stands beside a check. Their room stays reserved beside
+ * the chips and title, so neither moves the words (styles/options-drawn.css). A quoted card that
  * carries a pick keeps the compact caption below. Its room takes the card rule's
  * weight, so a live card's padding (below) replaces it. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
@@ -298,14 +299,6 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
   }
 }
 @media screen {
-  lf-options:not(:where([data-lf-exhibit]) *):has(
-      > lf-option:where([label]),
-      > :where([data-lf-form="card"])
-    ) {
-    /* The seat below, past the card's inset, and a gap before the words. */
-    --lf-card-state-room: calc(var(--lf-key-badge-size) + var(--lf-sp-2));
-    --lf-card-state-height: 22px;
-  }
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):not(:where([data-lf-exhibit]) *):has(
         > lf-option:where([label]),
@@ -317,7 +310,7 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         padding-inline-start: var(--lf-sp-3);
         padding-bottom: var(--lf-option-pad-block);
-        min-block-size: var(--lf-card-state-height);
+        min-block-size: var(--lf-option-line);
       }
     }
   }
@@ -354,7 +347,6 @@ lf-option > [part~="mark"] {
 lf-option > [part~="mark"] + * {
   margin-block-start: 0;
 }
-/* An 11px box (`--lf-option-mark`) with a 1.5px border. */
 lf-option > [part~="mark"]::before {
   content: "";
   width: var(--lf-option-mark);
@@ -428,7 +420,7 @@ lf-option[selected] > [part~="mark"]::before {
   background: var(--lf-ok);
   mask:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
-      center / 9px no-repeat,
+      center / 82% no-repeat,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
@@ -510,12 +502,6 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
       var(--lf-option-line) + 2 * (var(--lf-option-pad-block) + var(--lf-cell-edge))
     );
     --lf-done-cell-height: max(var(--lf-line), var(--lf-aim-floor));
-    &:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
-      --lf-add-cell-height: calc(
-        max(var(--lf-option-line), var(--lf-card-state-height)) + 2 *
-          (var(--lf-option-pad-block) + var(--lf-cell-edge))
-      );
-    }
   }
   @scope (lf-options) to ([data-lf-authored]) {
     :scope:not([settled]):not(:where([data-lf-exhibit]) *) {
@@ -575,11 +561,15 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
           --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
         }
       }
-      /* The pick fills the cell with the user's green wash and rings it inside its edge
-       * (above). */
+      /* A pick keeps its wash and check. When the keyboard moves through
+       * the group, the ring belongs only to what takes the next key. */
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-fill: var(--lf-ok-wash);
-        box-shadow: inset 0 0 0 1.5px var(--lf-ok);
+      }
+      &:not([data-lf-focus-visible-within]) {
+        :is(&, & :where([data-lf-authored])) > lf-option[selected] {
+          box-shadow: inset 0 0 0 1.5px var(--lf-ok);
+        }
       }
       /* The control owns focus at row scale: the mark's ring stays off and the row
        * draws an inset ring (below). */
@@ -869,7 +859,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
     lf-option[label] > .lf-tag:has(~ strong),
     lf-option[label][recommended]:has(> strong)::before {
       float: inline-start;
-      margin-block-end: calc(var(--lf-card-state-height) - 1lh);
+      margin-block: calc((var(--lf-option-line) - 1lh) / 2);
     }
     :where(lf-options, [data-lf-authored]):has(> lf-option[label][recommended])
       > lf-option
@@ -936,7 +926,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
  * its top and foot; and flex, whose items would split the label at each inline element
  * and trim its spaces.
  *
- * The mark's own 17px column, after the binding badge's, then the row's gap before the
+ * The mark's column, after the binding badge's, then the row's gap before the
  * words, and the gap again at the row's end: a row is one line, so the badge and the
  * mark cannot share a gutter as they do on a card. Every child opens after it, the add
  * cell included. The live group sets --lf-key-badge-col on every child, so the live
@@ -950,14 +940,13 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
       display: flow-root;
       padding-block: var(--lf-option-pad-block);
       --lf-block-frame: 1;
-      --lf-pick-col: 17px;
       --lf-row-gap: var(--lf-sp-2);
-      padding-inline: calc(var(--lf-pick-col) + var(--lf-row-gap)) var(--lf-row-gap);
+      padding-inline: calc(var(--lf-option-mark) + var(--lf-row-gap)) var(--lf-row-gap);
     }
     &:not(:where([data-lf-exhibit]) *) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         padding-inline-start: calc(
-          var(--lf-key-badge-col) + var(--lf-pick-col) + var(--lf-row-gap)
+          var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
         );
       }
     }
@@ -974,13 +963,12 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
       :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
     ) {
     & [part~="another"] {
-      --lf-pick-col: 17px;
       --lf-row-gap: var(--lf-sp-2);
-      padding-inline: calc(var(--lf-pick-col) + var(--lf-row-gap)) var(--lf-row-gap);
+      padding-inline: calc(var(--lf-option-mark) + var(--lf-row-gap)) var(--lf-row-gap);
     }
     &:not(:where([data-lf-exhibit]) *) [part~="another"] {
       padding-inline-start: calc(
-        var(--lf-key-badge-col) + var(--lf-pick-col) + var(--lf-row-gap)
+        var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
       );
     }
     /* The add field takes the option's vertical inset, so the draft and the option it

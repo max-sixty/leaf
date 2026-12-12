@@ -46,11 +46,20 @@ lf-playground:has(> .lf-playground-split) {
   min-block-size: 0;
 }
 
-/* The stage draws nothing of its own: the preview's well is its surface. */
+/* A page that provides its own layout and actions gets the full surface.
+ * Leaf frames the preview when it draws the controls alongside it. */
 .lf-playground-preview-region {
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+.lf-playground-stage {
+  padding: 0;
+  --lf-top-start: 0px;
+  display: grid;
+  align-content: start;
+  min-width: 0;
 }
 
 .lf-playground-controls-region {
@@ -82,6 +91,17 @@ lf-playground:has(> .lf-playground-split) {
  * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`. Narrower than `43.5rem`,
  * its panes stack: sticky controls, stage, actions. */
 lf-playground:not([controls="toolbar"]) > .lf-playground-split {
+  &:has(> .lf-playground-rail, > .lf-playground-controls-region)
+    > .lf-playground-preview-region
+    > .lf-playground-stage {
+    --lf-ground: var(--lf-field);
+    --lf-top-start: calc(-1 * var(--lf-sp-4));
+    padding: var(--lf-sp-4);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-ground);
+  }
+
   &
     > .lf-playground-rail
     > .lf-playground-controls-region
@@ -495,14 +515,6 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     border: 1px solid var(--lf-playground-choice-border);
     border-block-start: 0;
     border-radius: 0 0 var(--lf-r) var(--lf-r);
-  }
-
-  & > .lf-playground-preview-region > .lf-playground-stage {
-    --lf-top-start: 0px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
   }
 
   &:has(> .lf-playground-rail > .lf-playground-choice-head)
@@ -1109,21 +1121,6 @@ lf-playground-preset {
 
 lf-playground-setting {
   display: none;
-}
-
-/* The stage fits its artifacts in document flow; a rail or full-height workspace can
- * stretch it. */
-.lf-playground-stage {
-  --lf-ground: var(--lf-field);
-  --lf-block-frame: 1;
-  --lf-top-start: calc(-1 * var(--lf-sp-4));
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  padding: var(--lf-sp-4);
-  border: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r);
-  background: var(--lf-ground);
 }
 
 /* Keep bare text nodes in row 1 so page-authored plain-text submit buttons share the

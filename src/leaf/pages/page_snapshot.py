@@ -248,10 +248,4 @@ def _artifact_of(
     page_registry = read_page_registry(page_dir)
     if page_registry is None:
         raise ValueError(f"no registry.json in {page_dir}; run `leaf page init` first")
-    return capture_artifact(
-        page_dir,
-        document,
-        page_registry.registry,
-        declaration_sources=page_registry.declaration_sources,
-        widget_sources=page_registry.widget_sources,
-    )
+    return capture_artifact(page_dir, document, page_registry.registry)

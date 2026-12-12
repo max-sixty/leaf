@@ -253,12 +253,12 @@ def dynamic_request_preview(page: Page) -> None:
 def tab_by_keyboard(page: Page) -> None:
     """The selected tab's focus beside its persistent selection mark."""
     keyboard_modality(page)
-    page.locator(".lf-tab-btn").first.focus()
+    page.get_by_role("tab").first.focus()
 
 
 def tab_by_pointer(page: Page) -> None:
     """The pointer's preview of an unselected tab beside the selected one."""
-    page.locator(".lf-tab-btn").nth(1).hover()
+    page.get_by_role("tab").nth(1).hover()
 
 
 def boxed_tab_by_keyboard(page: Page) -> None:

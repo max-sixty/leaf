@@ -405,7 +405,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         inset-inline-start: 0;
         /* The labels' measure, a short label to a line and a long one in two. */
         inline-size: 320px;
-        background: color-mix(in srgb, var(--lf-ground) 92%, transparent);
+        background: var(--lf-ground);
         opacity: 0;
         pointer-events: none;
         transition: opacity var(--lf-motion-fold) ease-out;

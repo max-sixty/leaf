@@ -92,9 +92,8 @@ class OptionAddition {
   show(args: AdditionArgs) {
     const chose =
       args.chose !== null && args.chose.join(" ") !== this.args.chose?.join(" ");
+    if (args.digit !== this.args.digit) this.digit.textContent = args.digit ?? "";
     this.args = args;
-    if (this.digit.textContent !== (args.digit ?? ""))
-      this.digit.textContent = args.digit ?? "";
     if (chose && args.chose !== null) this.remember(args.chose);
     this.sync();
   }

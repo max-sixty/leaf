@@ -1,6 +1,6 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `InputReading`, `datumMarks`, `WidgetReveal`, `Contribute`, `declare`, `HoldReading`,
-   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`, `declare`,
+   `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {

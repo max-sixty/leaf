@@ -693,7 +693,8 @@ export const Options = Html.component({
                     undefined,
                     { key: "lf-done" },
                     (press) =>
-                      press
+                      keys
+                        .control(press, "option.done")
                         .attr(
                           "aria-label",
                           answered

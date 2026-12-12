@@ -935,6 +935,44 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
     assert "web" in anchor.get("prefix", "") + anchor.get("suffix", "")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_viewer_s_keys_stand_at_its_own_scope(request, serve, engine):
+    """Enter on an image opens the viewer, whose own keys answer inside it: Right steps
+    to the next image, which its button names as its key, a page letter reaches nothing
+    behind the modal, and Escape closes it back on the image the user opened."""
+    shot, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Viewer keys",
+                f"""
+                <h1>Viewer keys</h1>
+                <p><img id="first" src="{shot}" width="120" height="60" alt="First"></p>
+                <p><img id="second" src="{after}" width="120" height="60" alt="Second"></p>
+                """,
+            ),
+            media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+        ),
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    first = page.locator("#first")
+    first.focus()
+    page.keyboard.press("Enter")
+    expect(viewer).to_be_visible()
+    expect(viewer.locator(".lf-media-viewer-place")).to_have_text("1/2")
+    expect(
+        viewer.get_by_role("button", name="Next image", exact=True)
+    ).to_have_attribute("aria-keyshortcuts", "ArrowRight")
+    page.keyboard.press("ArrowRight")
+    expect(viewer.locator(".lf-media-viewer-place")).to_have_text("2/2")
+    page.keyboard.press("w")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#second")).to_be_focused()
+
+
 def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
     """Standalone authored `/media/…` images open the media viewer on click, Enter, and
     Go-to with `cursor: zoom-in` and native `img` role, keeping figure/table captions and

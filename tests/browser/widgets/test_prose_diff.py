@@ -298,6 +298,22 @@ A formula <code class="language-math"><a id="install">x</a></code> beside words.
 
 IDS_AFTER = IDS_BEFORE.replace('id="first"', 'id="second"')
 
+ATTRS_BEFORE = """<p>Greet them with <span lang="ar" dir="rtl">مرحبا</span> on arrival.</p>
+
+<table>
+<tr><th scope="col" class="word">Word</th><th scope="col">Use</th></tr>
+<tr valign="top"><td lang="fr" align="center">bonjour</td><td>on arrival</td></tr>
+</table>
+"""
+
+ATTRS_AFTER = (
+    ATTRS_BEFORE.replace("on arrival", "at the door").replace(
+        "</table>",
+        '<tr valign="top"><td lang="fr">salut</td><td>to friends</td></tr>\n</table>',
+    )
+    + f"\nPictures ![Twin](/media/{NEW_PICTURE})![Twin](/media/{NEW_PICTURE})\n"
+)
+
 
 def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
     browser, serve, subtests
@@ -308,6 +324,7 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
             '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
             '<lf-prose-diff id="ids-diff" before="ids-before" after="ids-after"></lf-prose-diff>'
+            '<lf-prose-diff id="attrs-diff" before="attrs-before" after="attrs-after"></lf-prose-diff>'
             '<p id="install">The page\'s own install notes.</p>',
         )
     )
@@ -318,6 +335,8 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ("html-after", HTML_AFTER),
         ("ids-before", IDS_BEFORE),
         ("ids-after", IDS_AFTER),
+        ("attrs-before", ATTRS_BEFORE),
+        ("attrs-after", ATTRS_AFTER),
     ]:
         page_data_model.cmd_data_set(
             serve.page_dir, name, {"name": "notes.md", "text": text}
@@ -410,6 +429,25 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         expect(page.locator("[id='install']")).to_have_text(
             "The page's own install notes."
         )
+
+    with subtests.test("what a change rebuilds keeps the attributes its file wrote"):
+        body = page.locator("#attrs-diff .lf-prose-diff-body")
+        greeting = body.locator("p > span")
+        expect(greeting).to_have_text("مرحبا")
+        expect(greeting).to_have_attribute("lang", "ar")
+        expect(greeting).to_have_attribute("dir", "rtl")
+        expect(body.locator("th.word[scope=col]")).to_have_text("Word")
+        expect(body.locator("tr[valign=top] > td[lang=fr][align=center]")).to_have_text(
+            "bonjour"
+        )
+        expect(
+            body.locator("tr.lf-prose-diff-row-ins[valign=top] > td[lang=fr]")
+        ).to_have_text("salut")
+
+    with subtests.test("two pictures alike, side by side, each open on their own"):
+        openers = page.locator("#attrs-diff button.lf-media-open")
+        expect(openers).to_have_count(2)
+        expect(openers.locator("img")).to_have_count(2)
 
 
 def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):

@@ -3,8 +3,7 @@
    body's (`content: markdown`), as the page's own Source data (`markdownSource`), which
    the authored tree draws as it draws what the author wrote. The dialect itself reads
    nothing of the page's. */
-import { hasExternalMarkContent, opensElsewhere } from "../base/links.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { opensElsewhere } from "../base/links.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
@@ -17,21 +16,13 @@ import type { SourceNode } from "../state/page-source.js";
  * (media.js, `scopedMediaUrl`), and its picture is a press that opens the media viewer.
  * Markdown can't say where a link opens, so a link that leaves the page opens in a new
  * tab, and the page, and the thread the reader followed the link from, stay open where
- * they were. External links with non-media content (`hasExternalMarkContent`) carry
- * `data-lf-external` in the rendered HTML rather than waiting for `watchNativeContent`, so
- * Chromium shapes trailing text beside the `::after` mark on first layout instead of
- * keeping stale kerning across it. */
+ * they were. */
 export const pageLinks: MarkdownLinks = {
-  link: (href, children) =>
+  link: (href) =>
     isCanonicalMediaUrl(href)
       ? { href: scopedMediaUrl(href) }
       : opensElsewhere(href)
-        ? {
-            target: "_blank",
-            ...(children === undefined || hasExternalMarkContent(children)
-              ? { [RUNTIME_PAINT_ATTRIBUTE.external]: "" }
-              : {}),
-          }
+        ? { target: "_blank" }
         : undefined,
   picture: (image) => {
     const href = image.getAttribute("src");

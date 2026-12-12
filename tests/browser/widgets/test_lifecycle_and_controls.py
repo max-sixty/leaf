@@ -1,5 +1,5 @@
-"""What every widget shares: its fallback face before it renders, detaching and
-reconnecting, and the controls it offers."""
+"""What every widget shares: its fallback face before it renders, and the controls it
+offers."""
 
 import pytest
 from playwright.sync_api import expect

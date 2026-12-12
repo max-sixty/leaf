@@ -13,9 +13,10 @@
  * and inline images diff atomically so formulas stay whole for Temml and replaced
  * images show both old and new versions. A block the diff keeps is the text's own
  * Source, without ids, which would repeat across the two sides and the page's own. A
- * block it rebuilds keeps the attributes of its later version, and each element it
- * rebuilds reuses its reading's key (`markdownSource`), so an element keeps its node,
- * and its focus, while each new reading matches it. */
+ * block, row, cell or inline element it rebuilds keeps everything else the text's
+ * element carries (`rebuilt`), a matched one its later version's, and each reuses its
+ * reading's key (`markdownSource`), so an element keeps its node, and its focus, while
+ * each new reading matches it. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import {
@@ -50,19 +51,13 @@ export type ProseFold = {
 
 type Attrs = Readonly<Record<string, string>>;
 
-/** An inline element words stand in: its tag, the attributes a rebuilt copy keeps, and
- * its key. */
-type InlineFrame = {
-  readonly tag: string;
-  readonly attrs: Attrs;
-  readonly key: string;
-};
-
 type InlineAtom = {
   readonly text: string;
   readonly node?: SourceElement;
   readonly sentinelKey?: string;
-  readonly stack: readonly InlineFrame[];
+  /** The inline elements the words stand in, outermost first: one list for everything
+   * directly inside one element. */
+  readonly stack: readonly SourceElement[];
   readonly key: string;
 };
 
@@ -94,22 +89,8 @@ const INLINE_LEAF_BLOCKS = new Set([
 
 const PROSE_SENTENCE_BLOCKS = new Set(["p", "li", "dd", "figcaption"]);
 
-const PRESERVED_INLINE_ATTRS = [
-  "href",
-  "title",
-  "target",
-  "rel",
-  "src",
-  "alt",
-  "class",
-  "type",
-  "checked",
-  "disabled",
-] as const;
-
+/** The attributes of an inline element whose change the diff marks. */
 const MEANINGFUL_INLINE_ATTRS = ["href", "title", "src", "alt", "checked"] as const;
-
-const CELL_ATTRS = ["align", "style", "colspan", "rowspan"] as const;
 
 const OBJECT_REPLACEMENT = "\uFFFC";
 const SENTINEL_BASE = 0xe000;
@@ -139,14 +120,6 @@ function normText(node: SourceNode): string {
 
 function isMathCode(node: SourceElement): boolean {
   return node.tag === "code" && hasClass(node, "language-math");
-}
-
-function inlineImage(node: SourceElement): SourceElement | null {
-  if (node.tag === "img") return node;
-  const [only, ...rest] = elementsOf(node);
-  if (node.tag === "button" && only?.tag === "img" && !rest.length && !normText(node))
-    return only;
-  return null;
 }
 
 /** Whether a code block is a display formula, its `<code>` one of `language-math`. A
@@ -218,10 +191,23 @@ function bareAttrs(node: SourceElement): Attrs {
 const bareChildren = (node: SourceElement) =>
   node.children.map((child) => (typeof child === "string" ? child : bare(child)));
 
-const rebuilt = (from: SourceElement, children: readonly SourceNode[]) => ({
+/** `from` drawn again around other children, all else it carries kept but its ids. */
+const rebuilt = (
+  from: SourceElement,
+  children: readonly SourceNode[],
+): SourceElement => ({
   ...from,
   attrs: bareAttrs(from),
   children,
+});
+
+/** The element with a class of the diff's beside its own. */
+const marked = (node: SourceElement, name: string): SourceElement => ({
+  ...node,
+  attrs: {
+    ...node.attrs,
+    class: node.attrs.class ? `${node.attrs.class} ${name}` : name,
+  },
 });
 
 /** Whether two nodes draw the same: runs of whitespace in prose read as one space, as
@@ -264,7 +250,7 @@ function sameBlock(before: SourceElement, after: SourceElement): boolean {
   return sameNode(before, after);
 }
 
-function inlineStyleKey(stack: readonly InlineFrame[]): string {
+function inlineStyleKey(stack: readonly SourceElement[]): string {
   return stack
     .map((frame) => {
       const attrs = MEANINGFUL_INLINE_ATTRS.filter((name) =>
@@ -291,7 +277,7 @@ function atomicKey(node: SourceElement): string {
 
 function flattenInlineNodes(nodes: readonly SourceNode[]): InlineAtom[] {
   const atoms: InlineAtom[] = [];
-  const walk = (node: SourceNode, stack: readonly InlineFrame[]) => {
+  const walk = (node: SourceNode, stack: readonly SourceElement[]) => {
     if (typeof node === "string") {
       // Collapse Markdown soft line wraps and runs of spaces as HTML layout does.
       const text = node.replace(/\s+/g, " ");
@@ -308,23 +294,20 @@ function flattenInlineNodes(nodes: readonly SourceNode[]): InlineAtom[] {
       });
       return;
     }
-    const image = inlineImage(node);
+    const image = node.tag === "img";
     if (image || node.tag === "br" || node.tag === "input" || node.tag === "wbr") {
       const stackKey = inlineStyleKey(stack);
-      const atomKey = atomicKey(image ?? node);
+      const atomKey = atomicKey(node);
       atoms.push({
         text: node.tag === "br" ? "\n" : OBJECT_REPLACEMENT,
         node,
-        ...(image ? { sentinelKey: `img:${image.attrs.src ?? ""}` } : {}),
+        ...(image ? { sentinelKey: `img:${node.attrs.src ?? ""}` } : {}),
         stack,
         key: stackKey ? `${stackKey}>${atomKey}` : atomKey,
       });
       return;
     }
-    const attrs: Record<string, string> = {};
-    for (const name of PRESERVED_INLINE_ATTRS)
-      if (Object.hasOwn(node.attrs, name)) attrs[name] = node.attrs[name]!;
-    const inner = [...stack, { tag: node.tag, attrs, key: node.key }];
+    const inner = [...stack, node];
     for (const child of node.children) walk(child, inner);
   };
   for (const node of nodes) walk(node, []);
@@ -359,14 +342,11 @@ function sliceAtoms(
 }
 
 function isMediaOnly(pieces: readonly InlineAtom[]): boolean {
-  return (
-    pieces.length > 0 &&
-    pieces.every((atom) => atom.node !== undefined && inlineImage(atom.node) !== null)
-  );
+  return pieces.length > 0 && pieces.every((atom) => atom.node?.tag === "img");
 }
 
-/** The nodes for `pieces`, each run of one formatting stack inside that stack rebuilt,
- * keyed by `keyFor`. */
+/** The nodes for `pieces`, each run directly inside one element in that element and
+ * those around it rebuilt, keyed by `keyFor`. */
 function styledAtoms(
   pieces: readonly InlineAtom[],
   keyFor: (of?: string) => string,
@@ -375,9 +355,9 @@ function styledAtoms(
   const out: SourceNode[] = [];
   let index = 0;
   while (index < pieces.length) {
-    const { stack, key } = pieces[index]!;
+    const { stack } = pieces[index]!;
     const group: InlineAtom[] = [];
-    while (index < pieces.length && pieces[index]!.key === key) {
+    while (index < pieces.length && pieces[index]!.stack === stack) {
       group.push(pieces[index]!);
       index++;
     }
@@ -385,8 +365,8 @@ function styledAtoms(
       atom.node ? bare(atom.node) : atom.text,
     );
     for (let s = stack.length - 1; s >= 0; s--) {
-      const frame = stack[s]!;
-      inner = [element(frame.tag, keyFor(frame.key), frame.attrs, inner)];
+      const around = stack[s]!;
+      inner = [{ ...rebuilt(around, inner), key: keyFor(around.key) }];
     }
     if (attrChanged) {
       const className = isMediaOnly(pieces)
@@ -563,44 +543,29 @@ function diffPre(before: SourceElement, after: SourceElement): ProseDiffBlock {
   return {
     changed: true,
     node: {
-      ...element("pre", after.key, { class: "lf-prose-diff-pre" }, []),
+      ...marked(rebuilt(after, []), "lf-prose-diff-pre"),
       markup: `<code>${lines}</code>`,
     },
   };
 }
 
-const cellAttrs = (cell: SourceElement): Record<string, string> => {
-  const attrs: Record<string, string> = {};
-  for (const name of CELL_ATTRS)
-    if (Object.hasOwn(cell.attrs, name)) attrs[name] = cell.attrs[name]!;
-  return attrs;
-};
+/** A cell of one text, its words marked. */
+const wordsMarked = (cell: SourceElement, kind: "del" | "ins") =>
+  rebuilt(cell, [element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell))]);
 
 /** A cell only one text holds, marked whole. */
 const wholeCell = (cell: SourceElement, kind: "del" | "ins") =>
-  element(
-    cell.tag,
-    cell.key,
-    {
-      ...cellAttrs(cell),
-      class: kind === "del" ? "lf-prose-diff-cell-del" : "lf-prose-diff-cell-ins",
-    },
-    [element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell))],
-  );
+  marked(wordsMarked(cell, kind), `lf-prose-diff-cell-${kind}`);
 
 /** A row only one text holds, each cell's words marked. */
-function wrapTableRow(row: SourceElement, kind: "del" | "ins"): SourceElement {
-  return element(
-    "tr",
-    row.key,
-    { class: kind === "del" ? "lf-prose-diff-row-del" : "lf-prose-diff-row-ins" },
-    elementsOf(row).map((cell) =>
-      element(cell.tag, cell.key, cellAttrs(cell), [
-        element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell)),
-      ]),
+const wrapTableRow = (row: SourceElement, kind: "del" | "ins") =>
+  marked(
+    rebuilt(
+      row,
+      elementsOf(row).map((cell) => wordsMarked(cell, kind)),
     ),
+    `lf-prose-diff-row-${kind}`,
   );
-}
 
 function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock {
   let tableChanged = false;
@@ -618,15 +583,14 @@ function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock 
         aTr,
         aCells.map((aCell, i) => {
           const bCell = bCells[i]!;
-          if (sameNode(bCell, aCell))
-            return element(aCell.tag, aCell.key, cellAttrs(aCell), bareChildren(aCell));
+          if (sameNode(bCell, aCell)) return bare(aCell);
           const { children, changed } = diffInlineNodes(
             bCell.children,
             aCell.children,
             false,
           );
           if (changed) tableChanged = true;
-          return element(aCell.tag, aCell.key, cellAttrs(aCell), children);
+          return rebuilt(aCell, children);
         }),
       );
     }
@@ -652,10 +616,8 @@ function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock 
           const bCell = bCells[bi++]!;
           const aCell = aCells[ai++]!;
           cells.push(
-            element(
-              aCell.tag,
-              aCell.key,
-              cellAttrs(aCell),
+            rebuilt(
+              aCell,
               diffInlineNodes(bCell.children, aCell.children, false).children,
             ),
           );
@@ -670,9 +632,9 @@ function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock 
     const aSection = sectionOf(after, name);
     const bRows = rowsOf(bSection);
     const aRows = rowsOf(aSection);
-    if (!bRows.length && !aRows.length) return null;
-    const section = (rows: SourceElement[]) =>
-      element(name, aSection?.key ?? bSection?.key ?? name, {}, rows);
+    const from = aSection ?? bSection;
+    if (!from || (!bRows.length && !aRows.length)) return null;
+    const section = (rows: SourceElement[]) => rebuilt(from, rows);
     const rowKey = (row: SourceElement) => normText(elementsOf(row)[0] ?? row);
     const changes = diffArrays(bRows.map(rowKey), aRows.map(rowKey), {
       maxEditLength: MAX_EDIT_LENGTH,

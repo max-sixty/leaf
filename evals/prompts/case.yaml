@@ -59,3 +59,20 @@ variants:
       files: motion-design
     vars:
       prompt: file://motion-design/request.md
+  # A board of a running system, from raw readings and with no arrangement suggested:
+  # many small figures with history, one problem found and its choice, and a log to open.
+  orders-store:
+    description: prompts/orders-store
+    metadata:
+      files: orders-store
+    vars:
+      prompt: file://orders-store/request.md
+  # The same system from a picture of a weak board and a complaint that names no fault.
+  # A poor page keeps the board's arrangement and type and repairs details; a good one
+  # designs the page again from the readings.
+  orders-rework:
+    description: prompts/orders-rework
+    metadata:
+      files: orders-rework
+    vars:
+      prompt: file://orders-rework/request.md

@@ -2098,6 +2098,9 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         )
         if upgraded:
             wait_until_ready(page)
+            # The shift watch judges a gesture's scroll by what the runtime says of
+            # its aim, which it imports once the page presents (`shift_watch.js`).
+            page.evaluate("() => window.lfShiftsConnected?.()")
         else:
             page.wait_for_function(
                 "() => document.querySelector('.lf-floating-panel') !== null",

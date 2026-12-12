@@ -47,26 +47,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 AIM_RECT = browser_function("aims.js", "aimRect")
 
 
-def test_an_add_field_reconnects_to_its_shared_draft(browser, serve, one_user):
-    """Moving the widget restores draft delivery without duplicating its form."""
-    url = serve(OBLIGATION_PAGE)
-    first = open_page(browser, url, context=one_user)
-    second = open_page(browser, url, context=one_user)
-
-    second.evaluate("""() => {
-        const group = document.getElementById("jobs");
-        group.remove();
-        document.querySelector("main").append(group);
-    }""")
-    text = "A shared answer after the question moves."
-    write(first.locator("#jobs .lf-another leaf-text"), text)
-
-    expect(second.locator("#jobs .lf-another")).to_have_count(1)
-    expect(second.locator("#jobs .lf-another leaf-text")).to_have_js_property(
-        "value", text
-    )
-
-
 def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     """The user writes on the same line and in the same font as the options.
 

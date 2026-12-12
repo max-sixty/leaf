@@ -40,12 +40,6 @@ interface DocumentInputs {
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
 
-/** Attributes and custom properties an element wears as one set (`dom/dress.js`). */
-interface LeafDress {
-  attributes: Record<string, string | null>;
-  properties: Record<string, string>;
-}
-
 /** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
 interface LeafStore {
   read(key: string): { available: boolean; value: string | null };
@@ -87,7 +81,6 @@ interface LeafRootState {
     priority?: string,
   ): void;
   removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  wear(node: HTMLElement, dress: LeafDress): void;
   attributes(node: Element): Set<string>;
   styles(node: ElementCSSInlineStyle): Set<string>;
 }

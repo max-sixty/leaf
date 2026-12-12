@@ -7,10 +7,19 @@
  * port's `image` answers with it. */
 
 
+/** Root attributes and CSS custom properties supplied by the embedding widget. */
+
+
+
+
+
+
+
 
 
 
 /** A block's height, or `null` while its document has no width to lay out at. */
+
 
 
 

@@ -186,7 +186,8 @@
       import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
       const playground = () => document.getElementById("alert-playground");
-      const setting = (name) => playground().getAttribute(`data-playground-${name}`);
+      const setting = (name) =>
+        playground().getAttribute(`data-lf-playground-field-${name}`);
       const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
       // Read each alert's replay table at the threshold and route the user has set, say

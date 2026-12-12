@@ -551,7 +551,8 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
         CONTRIBUTOR_PAGE[:start]
         + '<label id="stream">Event stream <select name="stream">'
         '<option value="checkout" selected>Checkout</option>'
-        '<option value="billing">Billing</option></select></label>\n'
+        '<option value="billing">Billing</option>'
+        '<option value="audit; display: none">Audit</option></select></label>\n'
         + CONTRIBUTOR_PAGE[end:]
     )
     page = open_page(browser, _serve_contributor(serve, source))
@@ -572,7 +573,12 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     expect(stream).to_have_value("billing")
     playground.get_by_role("button", name="Checkout stream").click()
     expect(stream).to_have_value("checkout")
-    stream.select_option("billing")
+    # The option is one field value, even when it looks like a CSS declaration.
+    stream.select_option("audit; display: none")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-stream", "audit; display: none"
+    )
+    expect(playground).to_be_visible()
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(stream).to_have_value("checkout")
     stream.select_option("billing")
@@ -616,7 +622,9 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     expect(playground.locator("lf-playground-output")).to_have_text(
         "Roll out to eu-west, ap-south."
     )
-    expect(playground).to_have_attribute("data-playground-regions", "eu-west ap-south")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-regions", "eu-west ap-south"
+    )
     with sending(page, "the chosen regions"):
         playground.get_by_role("button", name="Use these settings").click()
     choice = next(
@@ -657,7 +665,7 @@ def test_playground_preview_stays_readable_until_its_controls_load(browser, serv
     expect(card).to_have_css("border-radius", "12px")
     expect(card).to_have_css("border-top-color", "rgb(79, 118, 111)")
     expect(page.locator("#card-playground")).to_have_attribute(
-        "data-playground-tone", "quiet"
+        "data-lf-playground-field-tone", "quiet"
     )
     assert (
         card.evaluate("e => getComputedStyle(e, '::before').content") == '"Field note"'
@@ -707,7 +715,9 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "title": "Ridge note; alert",
         "tone": "bold",
     }
-    expect(playground).to_have_attribute("data-playground-title", "Ridge note; alert")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-title", "Ridge note; alert"
+    )
     expect(page.locator("#playground-card")).to_have_css("border-radius", "17px")
     expect(page.locator("#playground-card")).to_have_css("padding", "8px")
     assert (
@@ -1238,7 +1248,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     )
     playground.get_by_role("button", name="Needs attention").click()
     expect(pressure).to_have_value("4")
-    expect(playground).to_have_attribute("data-playground-compact", "true")
+    expect(playground).to_have_attribute("data-lf-playground-field-compact", "true")
     compact_strip_padding = page.locator(
         ".notification-demo-card-status-strip"
     ).first.evaluate("card => getComputedStyle(card).paddingTop")
@@ -1931,6 +1941,7 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.get_by_role("slider", name="Corner radius")).to_have_value("12")
     expect(playground.locator("lf-playground-preset:visible")).to_have_count(0)
     expect(playground.locator("#playground-card")).to_be_visible()
+    expect(playground.locator("#playground-card")).to_have_css("border-radius", "12px")
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
     assert _field_values(playground)["compact"] is False
     assert playground.evaluate(

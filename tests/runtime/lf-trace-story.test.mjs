@@ -9,7 +9,7 @@ import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
+import { Busy, Kept } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -198,7 +198,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(kept(s)).cursorTime, 1110);
   });
 
-  // In Scene, HoldPresentation holds until `CommittedPicture` clears the pending image.
+  // In Scene, Busy holds until `CommittedPicture` clears the pending image.
   const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
     Effect.succeed(Component.noop),
   );
@@ -210,14 +210,14 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     })),
   };
   const scene = Scene.start(Trace, { ...props, value: read(withUrls) });
-  assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+  assert.equal(Scene.children(scene.view, Busy).length, 1);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",
     id: "i1",
     viewed: true,
     focused: false,
   });
-  assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+  assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>

@@ -94,10 +94,9 @@ export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
-// `whenNear` for the reader to near a node, then each runs its callback (and Effect UI
-// components can hold arrival declaratively via `HoldPresentation(h, { props: { until: "arrived" } })`
-// in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
-// already started, which it counts from its call.
+// `whenNear` for the reader to near a node, then each runs its callback.
+// `afterPresentation`'s callback may return work the widget has already started, which
+// it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value.
 export function PresentCopy({

@@ -13,7 +13,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-dressing.js";
-import { HoldPresentation, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { Busy, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
@@ -320,7 +320,7 @@ test("a delivery that leaves a source as its widget shows it still presents the 
 
 // A widget bound by `input` that draws the first row's value it has finished drawing,
 // which trails the value it is given while its drawing is under way, as a diff's rows
-// trail the patch it is given, with a `HoldPresentation` while the two differ.
+// trail the patch it is given, with a `Busy` while the two differ.
 function drawingWidget(input) {
   const drawn = createStateAtom("Running");
   const Drawn = UiAtom.share(drawn.atom, { name: `Drawn-${++seq}` });
@@ -343,7 +343,7 @@ function drawingWidget(input) {
         const given = h.props.value?.value?.[0]?.value ?? null;
         return h.span.children(
           h.reads.drawn,
-          given === h.reads.drawn ? null : HoldPresentation(h, {}),
+          given === h.reads.drawn ? null : Busy(h, {}),
         );
       },
     }),

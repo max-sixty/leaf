@@ -2,7 +2,7 @@
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
-   `HoldPresentation`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
+   `Busy`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -25,7 +25,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
-  HoldPresentation,
+  Busy,
   InputReading,
   Kept,
   MarkHost,
@@ -1458,7 +1458,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
     view: (h) =>
       h.div.children(
         h.span.class("note").children(h.props.note?.value ?? ""),
-        h.reads.drawing ? HoldPresentation(h, {}) : null,
+        h.reads.drawing ? Busy(h, {}) : null,
       ),
   });
   const producerTag = registerWidget(
@@ -1949,7 +1949,7 @@ const Marked = Html.component({
   update: {},
   view: (h) =>
     contents(h, [
-      HoldPresentation(h, { key: "hold" }),
+      Busy(h, { key: "hold" }),
       MarkHost(h, {
         key: "host",
         props: { attrs: h.props.value?.value === "bad" ? { "data-custom": "1" } : {} },
@@ -3509,7 +3509,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
   }
 });
 
-test("HoldPresentation holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
+test("Busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
     props: Schema.Struct({
@@ -3524,11 +3524,11 @@ test("HoldPresentation holds presentation per key and releases when its key disa
     view: (h) =>
       h.div.children(
         h.output.children((h.props.keys?.value ?? []).join(",")),
-        (h.props.keys?.value ?? []).map((key) => HoldPresentation(h, { key })),
+        (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
       ),
   });
 
-  // Through Seat, HoldPresentation holds `whenApplicationPresented()` until all keys
+  // Through Seat, Busy holds `whenApplicationPresented()` until all keys
   // clear or the Seat unmounts.
   const tag = registerWidget(`lf-effect-${++tags}`, HoldWidget, {
     decl: {
@@ -4228,11 +4228,9 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   ]);
 });
 
-test("HoldPresentation supports until: 'arrived' alongside 'presented' in one view", async () => {
-  const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
-
-  const DualHoldWidget = Html.component({
-    name: "DualHoldWidget",
+test("a widget is aria-busy, and holds presentation, while its view places a Busy", async () => {
+  const BusyWidget = Html.component({
+    name: "BusyWidget",
     props: Schema.Struct({
       ...widgetProps,
       flags: Schema.optional(InputReading()),
@@ -4245,28 +4243,19 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     view: (h) =>
       h.div.children(
         h.span.children("ok"),
-        h.props.flags?.value?.holdPresented
-          ? HoldPresentation(h, { key: "presented" })
-          : null,
-        h.props.flags?.value?.holdArrived
-          ? HoldPresentation(h, {
-              key: "arrived",
-              props: { until: "arrived" },
-            })
-          : null,
+        h.props.flags?.value?.busy ? Busy(h, {}) : null,
       ),
   });
 
-  const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
+  const tag = registerWidget(`lf-effect-${++tags}`, BusyWidget, {
     decl: {
       inputs: {
         flags: { source: "source", property: "flags", contract: "json/v1" },
       },
     },
   });
-  const src = `dual-${tags}`;
-  await pushData({ [src]: { holdPresented: true, holdArrived: true } });
-  const before = arrivalsOutstanding();
+  const src = `busy-${tags}`;
+  await pushData({ [src]: { busy: true } });
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
@@ -4274,28 +4263,16 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
       presented = true;
     });
     await settled();
-    // `presented` holds `whenApplicationPresented()`; `arrived` holds `deferredArrival`.
+    const host = document.querySelector(tag);
     assert.equal(presented, false);
-    assert.equal(arrivalsOutstanding(), before + 1);
+    assert.equal(host?.textContent, "ok");
+    assert.equal(host?.getAttribute("aria-busy"), "true");
 
-    // Releasing `presented` resolves presentation while leaving `arrived` outstanding.
-    void pushData({ [src]: { holdPresented: false, holdArrived: true } });
+    void pushData({ [src]: { busy: false } });
     await waitPresented;
+    await settled();
     assert.equal(presented, true);
-    assert.equal(arrivalsOutstanding(), before + 1);
-
-    // Releasing `arrived` settles the deferred arrival.
-    await pushData({ [src]: { holdPresented: false, holdArrived: false } });
-    await settled();
-    assert.equal(arrivalsOutstanding(), before);
-
-    // Re-enabling `arrived` and unmounting the widget settles on root close.
-    await pushData({ [src]: { holdPresented: false, holdArrived: true } });
-    await settled();
-    assert.equal(arrivalsOutstanding(), before + 1);
-    mountedTree.close();
-    await settled();
-    assert.equal(arrivalsOutstanding(), before);
+    assert.equal(host?.hasAttribute("aria-busy"), false);
   } finally {
     mountedTree.close();
   }
@@ -4856,7 +4833,7 @@ const heldReader = (/** @type {string} */ name, holding) =>
     view: (h) =>
       h.div.children(
         h.output.children(h.props.value?.value ?? ""),
-        h.reads.holding ? HoldPresentation(h, {}) : null,
+        h.reads.holding ? Busy(h, {}) : null,
       ),
   });
 
@@ -4984,7 +4961,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
         .class("face")
         .children(
           Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? HoldPresentation(h, { key: "still-loading" })
+            ? Busy(h, { key: "still-loading" })
             : null,
           h.props.id,
         ),
@@ -5096,7 +5073,7 @@ test("the render check's replay draws every widget's state again and waits for w
     view: (h, { drawn }) =>
       h.output
         .onMount(DrawState({ state: h.props.state }))
-        .children("drawn", drawn !== h.props.state ? HoldPresentation(h, {}) : null),
+        .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, Slow, {
     decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
@@ -5136,7 +5113,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
         .class("face")
         .children(
           Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? HoldPresentation(h, { key: "still-loading" })
+            ? Busy(h, { key: "still-loading" })
             : null,
           h.props.id,
         ),
@@ -5181,7 +5158,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
   }
 });
 
-test("HoldPresentation runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
+test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
   class DelayedService extends Context.Service()("DelayedService") {}
   const ready = Promise.withResolvers();
   const Inner = Html.component({
@@ -5197,7 +5174,7 @@ test("HoldPresentation runs in view on Flush 1 behind an unresolved Component.pr
         .class("face")
         .children(
           Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? HoldPresentation(h, {})
+            ? Busy(h, {})
             : null,
           h.props.id,
         ),

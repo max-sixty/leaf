@@ -65,14 +65,14 @@ export const FailureRef = Schema.Struct({
 /** What a seated widget's subtree reports to its `Seat`: `mounted` while the seat
  *  places the widget, with the readings of its inputs it places it with, `"loading"`
  *  while the loading view stands in the widget's place, the `failed` failure while the
- *  failure view stands there, `"arrived"` and each `"presented"` hold of a
- *  `HoldPresentation`. A `"presented"` hold carries the id of the `HoldPresentation`
- *  that reports it, so the seat gives each its own rendering hold and one producer's
- *  landing is never credited to the input that began another's. */
+ *  failure view stands there, and each `busy` report of a `Busy` the widget's view
+ *  places while its work draws. A `busy` report carries the id of the `Busy` that
+ *  reports it, so the seat gives each its own rendering hold and one producer's landing
+ *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literals(["arrived", "loading"]),
+  Schema.Literal("loading"),
   Schema.Struct({ mounted: Schema.Record(Schema.String, Schema.Unknown) }),
-  Schema.Struct({ presented: Schema.Number }),
+  Schema.Struct({ busy: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
 ]);
 
@@ -84,10 +84,10 @@ export const mountedWith = (reports                               ) =>
       typeof report === "object" && "mounted" in report,
   )?.mounted;
 
-/** The ids of the `HoldPresentation`s holding first drawing among `reports`. */
-export const presentedHolds = (reports                               ) =>
+/** The ids of the `Busy`s standing among `reports`. */
+export const busyReports = (reports                               ) =>
   reports.flatMap((report) =>
-    typeof report === "object" && "presented" in report ? [report.presented] : [],
+    typeof report === "object" && "busy" in report ? [report.busy] : [],
   );
 
 /** The failure the failure view stands for, where one stands in the widget's place. */

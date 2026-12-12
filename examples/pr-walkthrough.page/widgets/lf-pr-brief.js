@@ -13,7 +13,7 @@ import {
 import {
   datumMarks,
   defineWidget,
-  HoldPresentation,
+  Busy,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -100,7 +100,7 @@ const PrBrief = Html.component({
         )
         .attrs(datumMarks(identity, origin, { identity }))
         .children(
-          dressed !== value && HoldPresentation(h, {}),
+          dressed !== value && Busy(h, {}),
           h.header.children(
             h.p.children(`${value.repository} · PR #${value.number} · ${value.status}`),
             h.h3.children(value.title),

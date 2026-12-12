@@ -1182,8 +1182,8 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     browser, serve, shown
 ):
     """Words typed into a field that has held a password stay out of what a reload
-    carries, though a show-password control made it a text field before the user typed
-    or while they did."""
+    carries, though a show-password control made it a text field before the user typed,
+    and it still is one, or while they typed."""
     page = open_page(
         browser,
         live_url(
@@ -1209,7 +1209,8 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     page.get_by_role("button", name="Show").click()
     secret.press("End")
     page.keyboard.type("2")
-    page.get_by_role("button", name="Show").click()
+    if shown == "while they type":
+        page.get_by_role("button", name="Show").click()
     page.reload()
     wait_until_ready(page)
     expect(page.get_by_label("Secret")).to_have_value("")

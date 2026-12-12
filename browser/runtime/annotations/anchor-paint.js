@@ -34,7 +34,7 @@ import { elementFromPointAcross, pageWords } from "../readings/passages.js";
 import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
 import {
-  anchorPlacement,
+  hearPlacements,
 
 
 
@@ -48,7 +48,6 @@ import { pointerAt } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 
-import { readAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { aimableAt } from "../dom/widget-elements.js";
 
@@ -140,9 +139,10 @@ export function createAnchorPaint({
   // cover there and, read as the hit test first asks, their tree (`piecesAt`); and the
   // shadow trees holding a passage's text, which the caret lookup looks into. It is read
   // from anchor placement's segments, the one record of where a passage stands, which
-  // placement reads again for the anchors a change to the page's words touches
-  // (records/thread/anchor-placement.js, `settle`); the index then reads again only those threads'
-  // pieces, in the text nodes they left and the ones they stand in (`replace`).
+  // placement places again for the anchors a change to the page's words touches and
+  // tells (records/thread/anchor-placement.js, `changes`); the index then reads again
+  // only those threads' pieces, in the text nodes they left and the ones they stand in
+  // (`replace`).
 
 
   const inText                                                                =
@@ -372,8 +372,6 @@ export function createAnchorPaint({
     under                 = elementFromPointAcross(x, y),
   )                                                                  {
     if (annotationsHidden() || !under || !pageWords(under)) return null;
-    // Changes to the page's words not yet placed are placed now, ahead of the reading.
-    anchorPlacement.settle();
     if (!inText.size) return null;
     const caret = document.caretPositionFromPoint(x, y, {
       shadowRoots: [...markedRoots],
@@ -433,25 +431,27 @@ export function createAnchorPaint({
       Object.assign(new Highlight(...ranges), { priority: 3 }),
     );
   }
-  // Placement read again the threads `ids` a change to the page's words touched
-  // (records/thread/anchor-placement.js, `settle`): their passages' marks are its new ranges, painted
-  // in place of the old ones, and the index reads again only the text nodes they left
-  // and stand in, each once, however many of their pieces it holds. A thread whose
-  // anchor now stands on an element, or on nothing it marks, is painted again whole, and
-  // so is one placed where the last paint marked nothing for it and chose not to mark it
-  // for nothing, as a resolved thread, since only a paint of the page knows where it
-  // falls among the marks. The index drops a passage's old pieces before that paint, so
-  // a press in the same task finds no mark where the passage stood (`markHit`).
-  function replace({ threads: ids, pending }        ) {
+  // Placement placed again the threads a change to the page's words touched, and says
+  // where each now stands (records/thread/anchor-placement.js, `changes`): their
+  // passages' marks are its new ranges, painted in place of the old ones, and the index
+  // reads again only the text nodes they left and stand in, each once, however many of
+  // their pieces it holds. A thread whose anchor now stands on an element, or on nothing
+  // it marks, is painted again whole, and so is one placed where the last paint marked
+  // nothing for it and chose not to mark it for nothing, as a resolved thread, since only
+  // a paint of the page knows where it falls among the marks. Placement tells it after
+  // the script that made the change, so a press in a later task finds the marks where
+  // the passages stand (`markHit`).
+  function replace({ threads: placed, pending }        ) {
     if (pending) {
       const before = outlined();
-      paintPending(anchorPlacement.pendingAt(readAtom));
+      paintPending(pending.placement);
       paintOutlines(before);
       paintVisualStates();
     }
+    const ids = [...placed.keys()];
     const arrived = ids.some((id) => {
       if (passages.has(id) || unmarked.has(id)) return false;
-      const found = anchorPlacement.placedAt(readAtom, id);
+      const found = placed.get(id);
       return Boolean(found && found.status !== "outdated");
     });
     if (arrived) return void presentDocument();
@@ -462,7 +462,7 @@ export function createAnchorPaint({
     const nodes = new Set      ();
     let whole = false;
     for (const id of affected) {
-      const found = anchorPlacement.placedAt(readAtom, id);
+      const found = placed.get(id);
       const segments = targetSegments(found);
       const ranges =
         found?.kind === "passage" && found.status !== "outdated" ? found.ranges : null;
@@ -558,15 +558,12 @@ export function createAnchorPaint({
 
   // Hover reads the pointer, and the rows and margin entries it is on, inside the
   // scheduled frame. Capturing a node at event time would leave reconciliation able to
-  // replace it before paint. The frame asks first where the marks stand, so a change to
-  // the page's words placement has yet to place, which may have made the page's only
-  // mark or taken it, is placed before the hover reads them, once a frame however many
-  // moves it holds.
+  // replace it before paint. The marks stand where placement last told them, and a
+  // change that moves one has the hover read again once it is told (`replace`).
   function refreshHover() {
     if (hoverFrame) return;
     hoverFrame = nextRender(() => {
       hoverFrame = 0;
-      anchorPlacement.settle();
       // The user's aim is this frame's alone, whether or not anything is marked to read
       // it: a mark that comes under the pointer later is under a still pointer.
       const userAimed = aimed;
@@ -675,14 +672,12 @@ export function createAnchorPaint({
     refreshHover();
   }
 
-  let stopHearing                      = null;
   function mount() {
     if (mounted) return;
     mounted = true;
     document.addEventListener("pointermove", pointerAimed);
     document.addEventListener("pointerdown", pointerAimed);
     document.addEventListener("scroll", heardScroll, { capture: true, passive: true });
-    stopHearing = anchorPlacement.hearPlaced(replace);
   }
 
   function destroy() {
@@ -691,9 +686,6 @@ export function createAnchorPaint({
       document.removeEventListener("pointerdown", pointerAimed);
       document.removeEventListener("scroll", heardScroll, { capture: true });
     }
-    stopHearing?.();
-    stopHearing = null;
-
     mounted = false;
     if (told) pointedWords(null);
     told = null;
@@ -725,6 +717,10 @@ export function createAnchorPaint({
   return {
     mount,
     destroy,
+    // Its hearing of the threads placement places again while it is mounted.
+    layer: hearPlacements("anchor paint", (placed) => {
+      if (mounted) replace(placed);
+    }),
     paint,
     paintCurrentLocation,
     refreshHover,

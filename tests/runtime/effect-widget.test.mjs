@@ -38,7 +38,8 @@ import {
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {

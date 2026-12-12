@@ -26,7 +26,8 @@ import { mountTree } from "./mount-tree.mjs";
 import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
-const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
+const { acceptData } = await import("/runtime/host/data.js");
+const { notifyDataSubscribers } = await import("./data-delivery.mjs");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { markdownSource } = await import("/runtime/records/page-markdown.js");

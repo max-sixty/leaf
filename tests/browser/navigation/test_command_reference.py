@@ -1577,20 +1577,14 @@ def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, ser
     expect(search).to_have_value("Pushed act")
 
 
-@pytest.mark.parametrize("dialog", ["Page Map", "About this page"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_going_back_leaves_page_map_and_about_standing(request, serve, engine, dialog):
-    """A step back with Page Map or About open goes through and leaves the dialog as it
-    stands."""
+def test_going_back_leaves_about_standing(request, serve, engine):
+    """A step back with About open goes through and leaves About as it stands."""
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
     page.wait_for_url(re.compile(r"#second$"))
-    if dialog == "Page Map":
-        page.keyboard.press("g")
-        page.keyboard.press("Shift+p")
-    else:
-        panel_control(page, "inspection").click()
-    shown = page.get_by_role("dialog", name=dialog, exact=True)
+    panel_control(page, "inspection").click()
+    shown = page.get_by_role("dialog", name="About this page", exact=True)
     expect(shown).to_be_visible()
     page.evaluate(
         """() => {

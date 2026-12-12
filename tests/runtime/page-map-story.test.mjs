@@ -1,12 +1,12 @@
 /* The Page Map's update as a story (`Story`, effect/ui/testing): where an opening, the
    search's Down and the walk over the rows put the user, with no dialog, inventory or
    page behind it. The drawing, the keys' scopes, what the search's Enter presses and
-   the owner's acts are the browser suite's (tests/browser/margin/test_page_map.py). */
+   the acts a row runs are the browser suite's (tests/browser/margin/test_page_map.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { PageMap } from "/runtime/panel/page-map-dialog.js";
+import { CaptureMap, PageMap, PageMapSheet } from "/runtime/panel/page-map-dialog.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 const item = (key) => ({ kind: "item", key });
@@ -17,45 +17,61 @@ const groups = [
   { key: "plan", search: "plan thread", actions: [item("thread")] },
 ];
 
-/** @param {(s: any) => void} steps */
-const story = (steps) =>
-  Effect.gen(function* () {
-    steps(
-      yield* Story.make(PageMap, { groups, headings: new Map(), hasEntries: true }),
-    );
-  }).pipe(Effect.scoped, Effect.runSync);
-
-const opened = (fields) => ({
-  _tag: "Opened",
-  fresh: true,
-  group: null,
-  row: null,
+const opening = (fields) => ({
+  key: 1,
+  entry: null,
+  invoker: null,
+  focusSpill: false,
   coarse: false,
+  place: { key: null, url: null },
+  query: "",
+  caret: null,
+  ended: false,
   ...fields,
 });
 
-test("a fresh opening empties the search and puts a keyboard there, a finger on the first row", () =>
-  story((s) => {
-    s.send({ _tag: "Searched", query: "plan" }).send(opened());
-    assert.equal(s.model.query, "");
-    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
-    s.send(opened({ coarse: true }));
-    assert.deepEqual(settleHtmlCommands(s), [
-      ["HtmlCommand.focus", "PageMap.row[ask]"],
-    ]);
-  }));
+// The map as it opens: it reads where the user stands, and draws.
+/** @param {(s: any) => void} steps @param {object} [fields] */
+const story = (steps, fields = {}) =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(PageMap, { opening: opening(fields) });
+    s.shared(PageMapSheet, { located: [], groups, headings: new Map() });
+    s.resolve(CaptureMap, { _tag: "Captured", returnTo: null, spilled: null });
+    steps(s);
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("an opening starts on its words, a keyboard in the search and a finger on the first row it shows", () => {
+  story(
+    (s) => {
+      assert.equal(s.model.query, "plan");
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "PageMap.search"],
+      ]);
+    },
+    { query: "plan" },
+  );
+  story(
+    (s) =>
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "PageMap.row[ask]"],
+      ]),
+    { coarse: true },
+  );
+});
 
 test("an opening on an entry brings its group into view and puts the user on its row", () =>
-  story((s) => {
-    s.send(opened({ group: "plan", row: "thread" }));
-    assert.deepEqual(settleHtmlCommands(s), [
-      ["HtmlCommand.scrollIntoView", "PageMap.group[plan]"],
-      ["HtmlCommand.focus", "PageMap.row[thread]"],
-    ]);
-  }));
+  story(
+    (s) =>
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.scrollIntoView", "PageMap.group[plan]"],
+        ["HtmlCommand.focus", "PageMap.row[thread]"],
+      ]),
+    { entry: "plan" },
+  ));
 
 test("Down in the search puts the user on the first row it shows", () =>
   story((s) => {
+    settleHtmlCommands(s);
     s.send({ _tag: "SteppedIntoRows" });
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "PageMap.row[ask]"],
@@ -73,6 +89,7 @@ test("Down in the search puts the user on the first row it shows", () =>
 
 test("the walk steps over the rows the search shows, passing a status by", () =>
   story((s) => {
+    settleHtmlCommands(s);
     // Where each step lands, which the list's walk lands the user on (`Walk`).
     const walk = (binding, from) =>
       s.send({ _tag: "Walked", binding, from }).model.walk?.key;
@@ -103,6 +120,7 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
 
 test("clearing the search empties the query and returns focus to the search input", () =>
   story((s) => {
+    settleHtmlCommands(s);
     s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "ClearedSearch" });
     assert.equal(s.model.query, "");
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);

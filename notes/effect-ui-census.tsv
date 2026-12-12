@@ -36,7 +36,7 @@ atom-read	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	4
 atom-read	browser/runtime/annotations/annotation-overlay/composing/drawing-paint.ts	postedDrawings	1
 atom-read	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatingEditor	1
-atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	60
+atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	59
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
 atom-read	browser/runtime/annotations/composing/aim.ts	createAim	7
@@ -156,8 +156,9 @@ atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	2
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	6
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	place	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	placeStanceExit	1
-atom-read	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	2
 atom-read	browser/runtime/panel/page-map-dialog.ts	focusedStop	1
+atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapActions	1
+atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapDialogContains	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	11
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createVersionsCommands	1
 atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	21
@@ -310,7 +311,9 @@ atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 atom-write	browser/runtime/features/version.ts	createVersionController	2
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
-atom-write	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
+atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
+atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
+atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
@@ -337,7 +340,6 @@ chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	cre
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/annotations/preview.ts	mountFace	1
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	10
@@ -564,7 +566,6 @@ draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	1
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	handlePendingTask	2
 draw-wait	browser/runtime/host/widget-seat.ts	makeSeatLayer	2
-draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
@@ -1095,7 +1096,6 @@ module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	presses	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	stance	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	stanceRegistered	1
-module-state	browser/runtime/panel/page-map-dialog.ts	dialog	1
 module-state	browser/runtime/panel/page-status.ts	holdBlocked	1
 module-state	browser/runtime/panel/page-status.ts	iconMark	1
 module-state	browser/runtime/panel/page-status.ts	iconUrls	1

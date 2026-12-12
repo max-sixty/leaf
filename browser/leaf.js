@@ -105,6 +105,7 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
+import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
@@ -345,7 +346,6 @@ async function boot() {
         reactions,
         targets,
         drawing,
-        pageMapDialog,
         items,
         commandHints,
         goToSequence,
@@ -362,7 +362,6 @@ async function boot() {
       anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
-      pageMapDialog.mount(chromeForeground);
       items.mount();
       commandHints.mount();
       app.mountAnnotations();
@@ -377,6 +376,7 @@ async function boot() {
       );
       app.mountRead();
       goToSequence.mountGoToSequence();
+      declarePageMap();
       declareCommandReference({
         beforeOpening: () => {
           goToSequence.setGoToSequence(false);

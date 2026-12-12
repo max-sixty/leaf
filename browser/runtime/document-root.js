@@ -57,6 +57,12 @@ import {
   referenceOpening,
 
 } from "./panel/page-keys/command-reference.js";
+import {
+  PageMap,
+  mapOpening,
+
+
+} from "./panel/page-map-dialog.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -74,6 +80,7 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
 });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
+const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef                                     ();
@@ -89,6 +96,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
   ClosedReference: { key: Schema.Number },
+  // The Page Map opened as `key` has closed.
+  ClosedMap: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service                  ()(
@@ -154,6 +163,17 @@ const referenceView = (h                                   , opening            
       })
     : null;
 
+// The Page Map stands open while an opening stands, each opening a new instance
+// (panel/page-map-dialog.js).
+const mapView = (h                                   , opening                ) =>
+  opening && !opening.ended
+    ? PageMap(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
+      })
+    : null;
+
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -162,6 +182,7 @@ export const ChromeRoot = Html.component({
     hidden: AnnotationsHidden,
     about: AboutOpening,
     reference: ReferenceOpening,
+    map: MapOpening,
   },
 }).make({
   init: () => null,
@@ -170,6 +191,10 @@ export const ChromeRoot = Html.component({
     ClosedReference: ($, { key }) =>
       $.reads.reference?.key === key && !$.reads.reference.ended
         ? $.run(ReferenceOpening.set(null))
+        : $.model,
+    ClosedMap: ($, { key }) =>
+      $.reads.map?.key === key && !$.reads.map.ended
+        ? $.run(MapOpening.set(null))
         : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
@@ -212,6 +237,7 @@ export const ChromeRoot = Html.component({
             })
           : null,
         referenceView(h, h.reads.reference),
+        mapView(h, h.reads.map),
       ),
 });
 
@@ -285,7 +311,7 @@ export async function acquireEnvironment                        (
  *  complete context once before removing the body the document parsed, and reloading if
  *  the root fails. */
 export async function mountDocument   (
-  rootLayer                                                           ,
+  rootLayer                                                                          ,
   scope                  = Scope.makeUnsafe(),
   memoMap                = Layer.makeMemoMapUnsafe(),
 )                               {

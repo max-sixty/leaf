@@ -150,21 +150,34 @@ class _FailedTurn:
             },
         )
 
-    def expect_response(self, predicate):
+    @property
+    def context(self):
+        return self
+
+    def on(self, event: str, handler) -> None:
+        pass
+
+    def remove_listener(self, event: str, handler) -> None:
+        pass
+
+    def wait_for_timeout(self, timeout: float) -> None:
+        pass
+
+    def expect_request(self, predicate):
         owner = self
 
-        class ResponseInfo:
+        class RequestInfo:
             def __enter__(self):
                 return self
 
             def __exit__(self, *_):
-                assert predicate(owner.last_response)
+                assert predicate(owner.last_response.request)
 
             @property
             def value(self):
-                return owner.last_response
+                return owner.last_response.request
 
-        return ResponseInfo()
+        return RequestInfo()
 
     def post(self, url: str, data: dict, **kwargs) -> _Read:
         comment = {
@@ -175,7 +188,7 @@ class _FailedTurn:
             "revision": data["revision"],
         }
         self.comments.append(comment)
-        request = SimpleNamespace(method="POST", post_data_json=data)
+        request = SimpleNamespace(url=url, method="POST", post_data_json=data)
         return _PostedHeaders(
             {"state": {"events": [comment]}},
             url=url,

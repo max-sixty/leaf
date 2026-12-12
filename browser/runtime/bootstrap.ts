@@ -182,13 +182,13 @@ import type {
   // takes `data-lf-interactive` off the root for each such fault, the first or a
   // later one): it lacks that however far it gets, so the notice stands until a load
   // brings it. The load may have failed on its way from a server that is still
-  // there, as when the machine's network changes under the request, and the browser
-  // keeps a failed module for the document's life, so once that server answers the
-  // page asks it for the document once more, marked. One that comes back incomplete
-  // from it waits for a server that can start the page to replace this one. A page
-  // that only met an uncaught error in code that did load waits for that server
-  // alone: the same server would serve the same bytes, so if the page upgrades it has
-  // started with everything it is going to get. A fault that is the page's own
+  // there, as when the machine's network changes under the request, and WebKit keeps an
+  // entry whose dependency failed to load failed for the document's life, so once that
+  // server answers the page asks it for the document once more, marked. One that comes
+  // back incomplete from it waits for a server that can start the page to replace this
+  // one. A page that only met an uncaught error in code that did load waits for that
+  // server alone: the same server would serve the same bytes, so if the page upgrades it
+  // has started with everything it is going to get. A fault that is the page's own
   // (`page`) is answered by no server: the page holds what its author wrote, so the
   // notice says the page has a problem and waits for nothing.
   function recover(page: boolean) {
@@ -211,6 +211,14 @@ import type {
     status.textContent = page
       ? "Leaf couldn't start: this page has a problem its author needs to fix."
       : "Leaf couldn't start. Waiting for Leaf to update.";
+    // Reload asks for the page now, rather than when a server that can start it answers.
+    if (!page) {
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.textContent = "Reload";
+      reload.addEventListener("click", () => location.reload());
+      status.append(" ", reload);
+    }
     const show = () => {
       if (!started) document.body.prepend(status);
     };

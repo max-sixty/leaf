@@ -27,21 +27,31 @@
   let entered = 0;
   const inputReaders: Set<(event: Event) => void> = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
-  // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`): a field or
-  // box a trusted `input` came from, and a disclosure whose summary took a trusted
+  // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`), and
+  // whose words a reload or a revision carries (records/carry.js, `captureTyped`): a field
+  // or box a trusted `beforeinput` or `input` came from, seen as it starts, whatever the
+  // page's own handlers do with it, and a disclosure whose summary took a trusted
   // `click`, which the browser fires for a press, a tap or a key that activates it, and
   // for no right-click or cancelled press. A control in an exclusive group counts as
   // changed where the user changed any member, since HTML keeps the group to one
   // choice and restoring one member would undo theirs: radios of one name in one form,
   // or in one tree where they have none, and disclosures of one name in one tree. A
-  // page's own script makes no trusted input, so a value it writes reads as its own,
-  // even one written in answer to the user, as a script that takes their paste and
-  // writes it itself does, and so does a disclosure find-in-page opens. Two more
-  // readings stand by what they cost: a click on a control inside a summary marks its
-  // disclosure, and its group, though nothing toggled, which needs such a control and a
-  // press during a start; and a form's native Reset is no change, so the arrival puts
-  // back words in the fields the user didn't touch, where they see them come back.
+  // page's own script makes no trusted input, so a disclosure find-in-page opens reads
+  // as the page's. Two more readings stand by what they cost: a click on a control
+  // inside a summary marks its disclosure, and its group, though nothing toggled, which
+  // needs such a control and a press during a start; and a form's native Reset is no
+  // change, so the arrival puts back words in the fields the user didn't touch, where
+  // they see them come back. A carry lets a control go once its words have gone
+  // elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`).
   const changed: WeakSet<Element> = new WeakSet();
+  // The fields that have held a password, which keep the words typed in them out of
+  // everything Leaf carries or records, though a show-password control has made them
+  // text fields since (`secret`; transport/interaction-log.js).
+  const secrets: WeakSet<Element> = new WeakSet();
+  const secret: DocumentInputs["secret"] = (node) => {
+    if (node instanceof HTMLInputElement && node.type === "password") secrets.add(node);
+    return node instanceof Element && secrets.has(node);
+  };
   const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
   // The exclusive group `node` stands in, as its scope and its kind and name.
   const groupOf = (node: Element): [Node, string] | null => {
@@ -60,7 +70,7 @@
   const change = (event: Event) => {
     if (!(event instanceof Event) || !event.isTrusted) return;
     const path = event.composedPath();
-    if (event.type === "input") {
+    if (event.type !== "click") {
       if (path[0] instanceof Element) noteChange(path[0]);
       return;
     }
@@ -85,7 +95,7 @@
     (node.matches(textBox) ||
       (node instanceof HTMLInputElement &&
         node.type !== "file" &&
-        node.type !== "password" &&
+        !secret(node) &&
         !holdsTick(node)));
   const controlState: DocumentInputs["controlState"] = (node) => {
     if (node instanceof HTMLDetailsElement) return { open: node.open };
@@ -110,6 +120,15 @@
     get entered() {
       return entered;
     },
+    changed,
+    secret,
+    // The words records carry, each after the label of the control they were typed in.
+    wordsOf: (records) =>
+      records
+        .flatMap(({ words, label }) =>
+          words?.trim() ? [label ? `${label}: ${words}` : words] : [],
+        )
+        .join("\n\n"),
     edited(node) {
       if (changed.has(node)) return true;
       const group = groupOf(node);
@@ -131,11 +150,12 @@
       return;
     inputs++;
     if (event.type === "blur") away++;
+    secret(event.target);
     for (const read of inputReaders) read(event);
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
     window.addEventListener(type, input, { capture: true, passive: true });
-  for (const type of ["input", "click"])
+  for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,

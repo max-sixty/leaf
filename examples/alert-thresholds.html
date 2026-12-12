@@ -9,7 +9,7 @@
     <style>
       /* The stage holds the totals and one pair per alert: its evidence, and beside it
          the controls that change only that alert. */
-      lf-alert-board {
+      #alert-board {
         display: grid;
         gap: var(--lf-sp-4);
         min-width: 0;
@@ -181,6 +181,77 @@
         color: var(--lf-ok-ink);
       }
     </style>
+    <script type="module">
+      // These write only what changed, so a screen reader hears only the totals that moved.
+      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+
+      const playground = () => document.getElementById("alert-playground");
+      const setting = (name) => playground().getAttribute(`data-playground-${name}`);
+      const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+      // Read each alert's replay table at the threshold and route the user has set, say
+      // what the alert would have done, and add it to the totals.
+      function draw() {
+        const totals = { oncall: 0, false: 0, finance: 0, tickets: 0, missed: 0 };
+
+        for (const pair of playground().querySelectorAll(".alert-pair")) {
+          const { alert, rotation = "payments on-call" } = pair.dataset;
+          const threshold = setting(`${alert}-threshold`);
+          const route = setting(`${alert}-route`);
+          const rows = [...pair.querySelectorAll("[data-threshold]")].map((row) => ({
+            row,
+            chosen: row.dataset.threshold === threshold,
+            fired: Number(row.cells[1].textContent),
+            real: Number(row.cells[2].textContent),
+          }));
+          for (const { row, chosen } of rows) row.classList.toggle("chosen", chosen);
+
+          const { fired, real } = rows.find((row) => row.chosen);
+          const happened = Math.max(...rows.map((row) => row.real));
+          const missed = happened - (route === "off" ? 0 : real);
+          const counts = `${real} real, ${fired - real} false`;
+          const does = {
+            page: `${plural(fired, "page")} to ${rotation}: ${counts}`,
+            ticket: `${plural(fired, "ticket")}: ${counts}`,
+            off: "Off: nothing fires",
+          }[route];
+          const catches = missed
+            ? `misses ${plural(missed, "real incident")}`
+            : `catches ${happened === 1 ? "the" : `all ${happened}`} real`;
+          const outcome = pair.querySelector(".alert-outcome");
+          keepsText(outcome, `${does} · ${catches}`);
+          const noisy = route === "page" && fired > real;
+          keeps(outcome, "data-tone", missed ? "danger" : noisy ? "warn" : "ok");
+
+          const finance = rotation === "finance-ops";
+          totals.missed += missed;
+          if (route === "ticket") totals.tickets += fired;
+          if (route === "page" && finance) totals.finance += fired;
+          if (route === "page" && (!finance || setting("finance-counts") === "true")) {
+            totals.oncall += fired;
+            totals.false += fired - real;
+          }
+        }
+
+        const allowed = { oncall: Number(setting("budget")), false: 0, missed: 0 };
+        for (const total of playground().querySelectorAll("[data-total]")) {
+          const key = total.dataset.total;
+          keepsText(total.querySelector("strong"), totals[key]);
+          if (key in allowed)
+            keeps(total, "data-tone", totals[key] > allowed[key] ? "danger" : "ok");
+        }
+      }
+
+      // The playground keeps its settings in its own attributes, so this hears a change
+      // by the user, Reset or another tab.
+      const settings = new MutationObserver(draw);
+
+      // Leaf sends this once it has drawn the page, and again after each revision.
+      document.addEventListener("lf-page-interface", () => {
+        settings.observe(playground(), { attributes: true });
+        draw();
+      });
+    </script>
   </head>
   <body>
     <main class="layout-column">
@@ -214,31 +285,34 @@
               finance-ops pages in the budget</label
             >
           </aside>
-          <lf-alert-board id="alert-board" class="alert-board">
+          <div id="alert-board">
             <dl
               class="alert-totals"
               aria-label="Last 30 days with these settings"
               aria-live="polite"
             >
-              <div class="alert-total" data-total="oncall" data-tone="danger">
+              <div class="alert-total" id="alert-total-oncall" data-total="oncall">
                 <dt>Pages toward budget</dt>
-                <dd><strong>37</strong> <span>of 10 allowed · today 37</span></dd>
+                <dd>
+                  <strong></strong> of <output for="budget">10</output> allowed · today
+                  37
+                </dd>
               </div>
-              <div class="alert-total" data-total="false" data-tone="danger">
+              <div class="alert-total" id="alert-total-false" data-total="false">
                 <dt>False pages toward budget</dt>
-                <dd><strong>31</strong> <span>today 31</span></dd>
+                <dd><strong></strong> today 31</dd>
               </div>
-              <div class="alert-total" data-total="finance" data-tone="">
+              <div class="alert-total" id="alert-total-finance" data-total="finance">
                 <dt>Finance-ops pages</dt>
-                <dd><strong>0</strong> <span>today 0</span></dd>
+                <dd><strong></strong> today 0</dd>
               </div>
-              <div class="alert-total" data-total="tickets" data-tone="">
+              <div class="alert-total" id="alert-total-tickets" data-total="tickets">
                 <dt>Tickets</dt>
-                <dd><strong>4</strong> <span>today 4</span></dd>
+                <dd><strong></strong> today 4</dd>
               </div>
-              <div class="alert-total" data-total="missed" data-tone="danger">
+              <div class="alert-total" id="alert-total-missed" data-total="missed">
                 <dt>Real incidents missed</dt>
-                <dd><strong>2</strong> <span>today 2</span></dd>
+                <dd><strong></strong> today 2</dd>
               </div>
             </dl>
             <div class="alert-pair" id="alert-rate" data-alert="rate">
@@ -264,7 +338,7 @@
                       <td align="right">31</td>
                       <td align="right">3</td>
                     </tr>
-                    <tr data-threshold="1%" class="chosen">
+                    <tr data-threshold="1%">
                       <th scope="row">over 1% <span class="lf-tag">today</span></th>
                       <td align="right">12</td>
                       <td align="right">3</td>
@@ -285,9 +359,7 @@
                   Over 5% would have missed the 19 September partial outage and the 26
                   September card-network incident.
                 </p>
-                <p class="alert-outcome" data-outcome data-tone="warn">
-                  12 pages to payments on-call: 3 real, 9 false · catches all 3 real
-                </p>
+                <p class="alert-outcome" id="alert-rate-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -345,7 +417,7 @@
                       <td align="right">44</td>
                       <td align="right">2</td>
                     </tr>
-                    <tr data-threshold="800ms" class="chosen">
+                    <tr data-threshold="800ms">
                       <th scope="row">over 800 ms <span class="lf-tag">today</span></th>
                       <td align="right">19</td>
                       <td align="right">2</td>
@@ -362,9 +434,7 @@
                     </tr>
                   </tbody>
                 </table>
-                <p class="alert-outcome" data-outcome data-tone="warn">
-                  19 pages to payments on-call: 2 real, 17 false · catches all 2 real
-                </p>
+                <p class="alert-outcome" id="alert-latency-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -430,7 +500,7 @@
                       <td align="right">9</td>
                       <td align="right">1</td>
                     </tr>
-                    <tr data-threshold="2x" class="chosen">
+                    <tr data-threshold="2x">
                       <th scope="row">over 2× <span class="lf-tag">today</span></th>
                       <td align="right">3</td>
                       <td align="right">1</td>
@@ -442,9 +512,7 @@
                     </tr>
                   </tbody>
                 </table>
-                <p class="alert-outcome" data-outcome data-tone="ok">
-                  3 tickets: 1 real, 2 false · catches the real
-                </p>
+                <p class="alert-outcome" id="alert-declines-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -499,7 +567,7 @@
                       <td align="right">22</td>
                       <td align="right">0</td>
                     </tr>
-                    <tr data-threshold="5000" class="chosen">
+                    <tr data-threshold="5000">
                       <th scope="row">over 5,000 <span class="lf-tag">today</span></th>
                       <td align="right">6</td>
                       <td align="right">1</td>
@@ -511,9 +579,7 @@
                     </tr>
                   </tbody>
                 </table>
-                <p class="alert-outcome" data-outcome data-tone="warn">
-                  6 pages to payments on-call: 1 real, 5 false · catches the real
-                </p>
+                <p class="alert-outcome" id="alert-webhooks-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -552,7 +618,12 @@
                 </fieldset>
               </section>
             </div>
-            <div class="alert-pair" id="alert-ledger" data-alert="ledger">
+            <div
+              class="alert-pair"
+              id="alert-ledger"
+              data-alert="ledger"
+              data-rotation="finance-ops"
+            >
               <article class="alert-evidence" id="alert-ledger-evidence">
                 <hgroup class="alert-head">
                   <h3><code>ledger-reconciliation-lag</code></h3>
@@ -575,7 +646,7 @@
                       <td align="right">14</td>
                       <td align="right">2</td>
                     </tr>
-                    <tr data-threshold="90min" class="chosen">
+                    <tr data-threshold="90min">
                       <th scope="row">over 90 min <span class="lf-tag">today</span></th>
                       <td align="right">7</td>
                       <td align="right">2</td>
@@ -592,9 +663,7 @@
                   reconciliation runs that silently stopped; finance found them two days
                   later.
                 </p>
-                <p class="alert-outcome" data-outcome data-tone="danger">
-                  Off: nothing fires · misses 2 real incidents
-                </p>
+                <p class="alert-outcome" id="alert-ledger-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -660,7 +729,7 @@
                       <td align="right">1</td>
                       <td align="right">1</td>
                     </tr>
-                    <tr data-threshold="14d" class="chosen">
+                    <tr data-threshold="14d">
                       <th scope="row">
                         under 14 days <span class="lf-tag">today</span>
                       </th>
@@ -678,9 +747,7 @@
                   It fires once per renewal whatever the threshold; only the warning
                   time changes.
                 </p>
-                <p class="alert-outcome" data-outcome data-tone="ok">
-                  1 ticket: 1 real, 0 false · catches the real
-                </p>
+                <p class="alert-outcome" id="alert-cert-outcome"></p>
               </article>
               <section
                 class="alert-settings"
@@ -713,9 +780,24 @@
                 </fieldset>
               </section>
             </div>
-          </lf-alert-board>
+          </div>
           <lf-playground-output id="alert-instruction">
-            Apply these alert settings to payments-api's monitoring config and show me
+            Apply these settings to payments-api's alerts in the monitoring config:
+            payments-5xx-rate over <output for="rate-threshold"></output>, route
+            <output for="rate-route"></output>; payments-p99-latency over
+            <output for="latency-threshold"></output>, route
+            <output for="latency-route"></output>; card-auth-decline-spike over
+            <output for="declines-threshold"></output>, route
+            <output for="declines-route"></output>; webhook-backlog over
+            <output for="webhooks-threshold"></output>, route
+            <output for="webhooks-route"></output>; ledger-reconciliation-lag over
+            <output for="ledger-threshold"></output>, route
+            <output for="ledger-route"></output>; gateway-cert-expiry under
+            <output for="cert-threshold"></output>, route
+            <output for="cert-route"></output>. Pages go to payments on-call, except
+            those from ledger-reconciliation-lag, which go to finance-ops. Hold payments
+            on-call to <output for="budget"></output> pages per 30 days, with counting
+            finance-ops pages set to <output for="finance-counts"></output>, and show me
             the config diff.
           </lf-playground-output>
         </lf-playground>

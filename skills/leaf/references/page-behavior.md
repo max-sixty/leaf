@@ -53,8 +53,10 @@ Leaf asks four things of page code:
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
   boxes. Declared page widgets register shortcuts in Leaf's command reference with
   `Contribute` (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body`, which survives revisions,
-  or re-bind when `lf-page-interface` fires on `document`.
+- **Survive in-place revisions**: attach listeners on `body`, which survives revisions.
+  Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
+  after each in-place revision, so one listener for it can draw and bind to new elements
+  both times.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 
@@ -63,7 +65,9 @@ properties (such as `.values`, `.instruction`, or `.renderFrame`), synthetic wid
 events, or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs`
 and `outputs`, or HTML attributes instead.
 
-Avoid depending on Leaf's `data-lf-*` attributes on page elements in page CSS or scripts.
+Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
+document. The others are Leaf's own and change without notice.
+
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
 obligations in its own layout reads them with `readObligations(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).

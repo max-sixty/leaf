@@ -144,14 +144,14 @@ exempts a boundary only where the census would otherwise count it.
 
 - **A failed entry and the earliest input** (`prepaint.ts`, `bootstrap.ts`,
   `base/document-inputs.ts`): when the entry module fails to load, delivery shows the
-  authored content and a failure notice. Before the root starts, it records the user's
-  input. It must keep edits to a revealed fallback through recovery; today recovery
-  keeps only the values of inputs with an `id`, losing a name-only input's words, a
-  `contenteditable`'s edits and the caret, and every edit when the replacement entry
-  also fails. The running app's code in these scripts (the storage bus, root styling,
-  focus predicates, the sample message queue, input fan-out) moves with the composition
-  root. _Ends:_ delivering readable HTML directly retires the reveal; the root keeping
-  or adopting the live controls retires the edit handoff.
+  authored content and a failure notice. The content reads, selects and opens but takes
+  no typing until the page starts, since recovery reloads it: WebKit keeps an entry
+  whose dependency failed to load failed for the document's life. Recovery's reload hands
+  on what an earlier reload carried, which the failed page shows where the reader can
+  copy it. Before the root starts, it records the user's input. The running app's code
+  in these scripts (the storage bus, root styling, focus predicates, the sample message
+  queue, input fan-out) moves with the composition root. _Ends:_ delivering readable
+  HTML directly retires the reveal.
 - **Facts that expire during dispatch** (`dom/press.ts`, `dom/scrolling.ts`,
   `dom/motion.ts`, `dom/geometry.ts`): a scoped native handler captures an event's
   composed path, which is empty once dispatch ends, or suppresses a claimed release

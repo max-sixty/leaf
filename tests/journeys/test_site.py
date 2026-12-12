@@ -490,21 +490,19 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     # A captured page widget's import of a public runtime module is bound to the
     # page's release address, as every module it loads from the layer is.
-    notification_root = assets / "examples" / "notification-playground"
-    notification = manifest["pages"]["/examples/notification-playground"]
-    notification_revision = active_revision_directory(
-        site / "examples" / "notification-playground"
-    )
-    notification_widget = (
-        notification_root
-        / notification_revision
+    explorer_root = assets / "examples" / "data-explorer"
+    explorer = manifest["pages"]["/examples/data-explorer"]
+    explorer_revision = active_revision_directory(site / "examples" / "data-explorer")
+    explorer_widget = (
+        explorer_root
+        / explorer_revision
         / "page"
         / "widgets"
-        / "lf-notification-candidate.js"
+        / "lf-release-query-explorer.js"
     ).read_text()
     assert (
-        f'from "{notification["assets"]}/{notification_revision}/runtime/effect-widget.js"'
-        in notification_widget
+        f'from "{explorer["assets"]}/{explorer_revision}/runtime/effect-widget.js"'
+        in explorer_widget
     )
 
     # Public paths remain page-scoped, but repeated immutable payload bytes occupy one
@@ -768,7 +766,7 @@ def test_a_nested_page_keeps_one_draft_across_its_version_addresses(
     expect(page_comment(page)).to_have_js_property("value", "Kept across addresses")
 
 
-def test_the_published_notification_example_runs_its_authored_module(
+def test_published_examples_run_their_page_script_and_page_widget(
     served_example, browser
 ):
     _, url = served_example("notification-playground")
@@ -781,6 +779,12 @@ def test_the_published_notification_example_runs_its_authored_module(
 
     expect(page.locator(".notification-demo-card-banner")).to_have_count(4)
     expect(page.locator(".notification-demo-card-status-strip")).to_have_count(4)
+
+    _, url = served_example("data-explorer")
+    page = open_page(browser, url)
+    expect(page.locator(".query-row")).to_have_count(2)
+    page.get_by_role("button", name="Add filter").click()
+    expect(page.locator(".query-row")).to_have_count(3)
 
 
 def test_published_typed_media_loads_from_its_page(served_example, browser):

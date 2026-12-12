@@ -59,46 +59,48 @@ point to return to.
 
 ## Stateful previews
 
-Write stateful preview logic as a declared page widget (`page/registry.json` +
-`page/widgets/<tag>.js`, `references/page-behavior.md`) placed inside `<lf-playground>`.
-Import `PlaygroundShare` and `PlaygroundMessage` from `/widgets/lf-playground.js`:
+A preview that computes its results from the fields needs only a page script
+(`references/page-behavior.md`). The script reads each field from its
+`data-playground-NAME` attribute, and a `MutationObserver` on the playground hears every
+change to them, including a preset, Reset and another tab:
+
+```html
+<p id="fired"></p>
+<script type="module">
+  const FIRED = { 0.5: 31, 1: 12, 2: 4 };
+  const playground = () => document.getElementById("alert-playground");
+
+  function draw() {
+    const threshold = playground().getAttribute("data-playground-5xx-threshold");
+    document.getElementById("fired").textContent =
+      `Would have fired ${FIRED[threshold]} times`;
+  }
+
+  const fields = new MutationObserver(draw);
+  document.addEventListener("lf-page-interface", () => {
+    fields.observe(playground(), { attributes: true });
+    draw();
+  });
+</script>
+```
+
+Where the user edits something a field can't hold, such as filter rows or a graph, write a
+declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,
+`references/extending-leaf.md`) inside `<lf-playground>`. It submits that data as a
+structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported from
+`/widgets/lf-playground.js`:
 
 - Read `{ values, instruction }` reactively through
   `reads: { playground: { provider: PlaygroundShare, optional: true } }`; the widget can
   mount before its playground does, so a required read fails the widget there.
-- Declare structured slices by reporting `{ slices: { filters: { default: DEFAULT_FILTERS } } }`
-  (add `editor: "query-editor"` when a slice has an interactive editor whose focus should
-  stay independent of visual candidates, keep slice names distinct from field names, and
-  leave `name` off slice editor controls).
+- Declare structured slices in that read, with
+  `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Add
+  `editor: "query-editor"` when a slice has an interactive editor whose focus should stay
+  independent of visual candidates, keep slice names distinct from field names, and leave
+  `name` off slice editor controls.
 - Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`
   and set the submitted instruction with
-  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ instruction }))`.
-
-```js
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const FIRED = { 0.5: 31, 1: 12, 2: 4 };
-
-const AlertOutcome = Html.component({
-  name: "page/AlertOutcome",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { playground: { provider: PlaygroundShare, optional: true } },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const threshold = h.reads.playground?.values?.["5xx-threshold"] ?? 1;
-    const count = FIRED[threshold] ?? 0;
-    return h.p.text(`Would have fired ${count} times`);
-  },
-});
-
-export default defineWidget("lf-alert-outcome", AlertOutcome);
-```
+  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`.
 
 `<lf-playground-preset>` targets declared slices alongside form fields. For structured
 values, point `contract` on `lf-playground` at a `$data.contracts` entry in

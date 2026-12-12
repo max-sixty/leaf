@@ -211,7 +211,7 @@ import { LayerClient } from "../transport/layer-client.js";
 
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey } from "./carry.js";
+import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
@@ -247,7 +247,7 @@ type EntryRecord = {
   selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
-  controls?: readonly CarryRecord[] | null;
+  controls?: readonly (CarryRecord | TypedWords)[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -799,7 +799,7 @@ let draftReturn:
       intent: ReturnType<typeof retainUserIntent>,
     ) => unknown)
   | null = null;
-let readControls: (() => readonly CarryRecord[] | null) | null = null;
+let readControls: (() => readonly (CarryRecord | TypedWords)[] | null) | null = null;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -962,7 +962,7 @@ export function mountHistory({
     key: NonNullable<ReturnType<typeof draftFocus>>,
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
-  controls?: () => readonly CarryRecord[] | null;
+  controls?: () => readonly (CarryRecord | TypedWords)[] | null;
 }) {
   if (mounted) return;
   mounted = true;

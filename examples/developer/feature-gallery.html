@@ -62,6 +62,10 @@
         max-width: 30rem;
       }
 
+      #bg-panel-views:has([value="20rem"]:checked) #bg-panel-sample {
+        max-width: 20rem;
+      }
+
       #bg-metrics,
       #bg-compare {
         display: grid;
@@ -261,10 +265,25 @@
                 <code>answer.value</code> contains option ids, and
                 <code>prompt.target</code> names the surrounding context.
               </p>
-              <lf-obligation-reader
-                id="bg-obligation-reader"
-                target="widget:bg-choice"
-              ></lf-obligation-reader>
+              <button id="bg-read-question" type="button">
+                Read current obligation
+              </button>
+              <pre id="bg-question-reading" hidden></pre>
+              <script type="module">
+                import { readAtom, readObligations } from "/runtime/widget-api.js";
+
+                document.body.addEventListener("click", (event) => {
+                  if (!event.target.closest("#bg-read-question")) return;
+                  const { all } = readObligations(readAtom);
+                  const reading = document.getElementById("bg-question-reading");
+                  reading.textContent = JSON.stringify(
+                    all.find(({ id }) => id === "widget:bg-choice"),
+                    null,
+                    2,
+                  );
+                  reading.hidden = false;
+                });
+              </script>
             </details>
             <section id="bg-widget-shortcut-hints">
               <h3>Inline hints outside a question</h3>
@@ -950,42 +969,122 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               controls, messages, search, and unread state are live. Reset restores the
               seeded discussion after trying a reply or changing a thread.
             </p>
-            <lf-panel-presets id="bg-panel-views-controls">
-              <p id="bg-focus-cues">
-                Click a Sample width choice, then use Tab and the arrow keys: the
-                keyboard cue encloses the label, while pointer selection keeps the
-                native radio mark. Text-entry fields retain their focus cue.
-              </p>
-              <lf-sample id="bg-panel-sample" label="workshop threads" window>
-                <template
-                  id="bg-panel-sample-page"
-                  data-sample
-                  data-sample-threads="72e031c5bf0d485ba9054628e09869d4 2be2443f0bb6cc49fc86b52f340e6073 bab3cdfcfb8c02aacbb27da731de947a 9ee465bb3f9c1fa309ea9cb1767fa365 bg-progress-question"
+            <div id="bg-panel-presets" role="group" aria-label="Threads in the panel">
+              <button
+                type="button"
+                data-view="overview"
+                aria-pressed="false"
+                commandfor="bg-panel-sample"
+                command="--show-thread"
+                value="panel:72e031c5bf0d485ba9054628e09869d4"
+              >
+                Open threads
+              </button>
+              <button
+                type="button"
+                data-view="you"
+                aria-pressed="false"
+                commandfor="bg-panel-sample"
+                command="--show-thread"
+                value="panel:2be2443f0bb6cc49fc86b52f340e6073"
+              >
+                On Me
+              </button>
+              <button
+                type="button"
+                data-view="resolved"
+                aria-pressed="false"
+                commandfor="bg-panel-sample"
+                command="--show-thread"
+                value="panel:bab3cdfcfb8c02aacbb27da731de947a"
+              >
+                Resolved
+              </button>
+              <button
+                type="button"
+                data-view="summary"
+                aria-pressed="false"
+                commandfor="bg-panel-sample"
+                command="--show-thread"
+                value="panel:9ee465bb3f9c1fa309ea9cb1767fa365"
+              >
+                Long discussion
+              </button>
+              <button
+                type="button"
+                data-view="progress"
+                aria-pressed="false"
+                commandfor="bg-panel-sample"
+                command="--show-thread"
+                value="panel:bg-progress-question"
+              >
+                Progress messages
+              </button>
+              <span id="bg-panel-width-label">Sample width</span>
+              <div
+                id="bg-panel-width"
+                role="radiogroup"
+                aria-labelledby="bg-panel-width-label"
+              >
+                <label
+                  ><input
+                    type="radio"
+                    name="panel-width"
+                    value="30rem"
+                    checked
+                  />Wide</label
+                ><label
+                  ><input type="radio" name="panel-width" value="20rem" />Narrow</label
                 >
-                  <h1>Workshop agenda</h1>
-                  <p id="bg-thread-pending">
-                    <strong>A title still pending.</strong> The workshop schedule leaves
-                    lunch open. Open Threads to view it.
-                  </p>
-                  <p id="bg-thread-text">
-                    <strong>An existing thread.</strong> The sample agenda has room for
-                    one more topic. Open the speech-bubble button to read the question.
-                  </p>
-                  <p id="bg-resolved-text">
-                    <strong>A resolved thread.</strong> The room has a projector. Its
-                    earlier question is resolved.
-                  </p>
-                  <p id="bg-thread-checkpoint">
-                    <strong>A summarized discussion.</strong> The workshop planning
-                    thread keeps its earlier decisions in a summary.
-                  </p>
-                  <p id="bg-thread-progress">
-                    <strong>Progress messages.</strong> The answered checks leave
-                    nothing above the answer.
-                  </p>
-                </template>
-              </lf-sample>
-            </lf-panel-presets>
+              </div>
+            </div>
+            <script type="module">
+              // Each button opens its own thread; mark the one last pressed.
+              document.body.addEventListener("click", (event) => {
+                const pressed = event.target.closest(
+                  "#bg-panel-presets [aria-pressed=false]",
+                );
+                if (!pressed) return;
+                document
+                  .querySelector("#bg-panel-presets [aria-pressed=true]")
+                  ?.setAttribute("aria-pressed", "false");
+                pressed.setAttribute("aria-pressed", "true");
+              });
+            </script>
+            <p id="bg-focus-cues">
+              Click a Sample width choice, then use Tab and the arrow keys: the keyboard
+              cue encloses the label, while pointer selection keeps the native radio
+              mark. Text-entry fields retain their focus cue.
+            </p>
+            <lf-sample id="bg-panel-sample" label="workshop threads" window>
+              <template
+                id="bg-panel-sample-page"
+                data-sample
+                data-sample-threads="72e031c5bf0d485ba9054628e09869d4 2be2443f0bb6cc49fc86b52f340e6073 bab3cdfcfb8c02aacbb27da731de947a 9ee465bb3f9c1fa309ea9cb1767fa365 bg-progress-question"
+              >
+                <h1>Workshop agenda</h1>
+                <p id="bg-thread-pending">
+                  <strong>A title still pending.</strong> The workshop schedule leaves
+                  lunch open. Open Threads to view it.
+                </p>
+                <p id="bg-thread-text">
+                  <strong>An existing thread.</strong> The sample agenda has room for
+                  one more topic. Open the speech-bubble button to read the question.
+                </p>
+                <p id="bg-resolved-text">
+                  <strong>A resolved thread.</strong> The room has a projector. Its
+                  earlier question is resolved.
+                </p>
+                <p id="bg-thread-checkpoint">
+                  <strong>A summarized discussion.</strong> The workshop planning thread
+                  keeps its earlier decisions in a summary.
+                </p>
+                <p id="bg-thread-progress">
+                  <strong>Progress messages.</strong> The answered checks leave nothing
+                  above the answer.
+                </p>
+              </template>
+            </lf-sample>
           </section>
 
           <section id="bg-threads">
@@ -2915,18 +3014,57 @@ gallery/
                   </template>
                 </lf-sample>
               </section>
-              <lf-durable-embed id="bg-durable-embed">
-                <section id="bg-durable-embedding" hidden>
-                  <h3>Stamped page in a frame</h3>
-                  <p id="bg-durable-frame-guide">
-                    Open the earlier map decision, then open its Threads. This is the
-                    gallery's ordinary stamped v2, with its durable history and original
-                    text. Reloading the frame keeps that version; it is not a temporary
-                    practice copy. Its scheme, hostname, and port match this page;
-                    another origin cannot frame it.
-                  </p>
-                </section>
-              </lf-durable-embed>
+              <section id="bg-durable-embedding" hidden>
+                <h3>Stamped page in a frame</h3>
+                <p id="bg-durable-frame-guide">
+                  Open the earlier map decision, then open its Threads. This is the
+                  gallery's ordinary stamped v2, with its durable history and original
+                  text. Reloading the frame keeps that version; it is not a temporary
+                  practice copy. Its scheme, hostname, and port match this page; another
+                  origin cannot frame it.
+                </p>
+                <button id="bg-durable-frame-open" type="button">
+                  Open the earlier map decision
+                </button>
+                <iframe
+                  id="bg-durable-frame"
+                  src="about:blank"
+                  title="The gallery's stamped v2 map decision"
+                  loading="lazy"
+                  hidden
+                  style="width: 100%; height: 460px; border: 1px solid var(--lf-border)"
+                ></iframe>
+              </section>
+              <script type="module">
+                import { afterPresentation } from "/runtime/widget-api.js";
+
+                const pageRoot = document.querySelector(
+                  'link[rel="canonical"][data-lf-runtime]',
+                )?.href;
+
+                // Show the section where this page's history holds v2. Composing this markup into
+                // another page does not copy its stamped history.
+                if (pageRoot)
+                  void afterPresentation(async () => {
+                    const response = await fetch(new URL("api/state", pageRoot));
+                    if (!response.ok)
+                      throw new Error(`Page history: HTTP ${response.status}`);
+                    const { versions } = await response.json();
+                    if (versions.some(({ version }) => version === 2))
+                      document.getElementById("bg-durable-embedding").hidden = false;
+                  });
+
+                document.body.addEventListener("click", (event) => {
+                  const opener = event.target.closest("#bg-durable-frame-open");
+                  if (!opener) return;
+                  opener.disabled = true;
+                  const frame = document.getElementById("bg-durable-frame");
+                  frame.src = new URL("versions/v2.html?pin", pageRoot).href;
+                  frame.hidden = false;
+                  // Only as far as the frame needs, so the press leaves its button where it was.
+                  frame.scrollIntoView({ block: "nearest" });
+                });
+              </script>
               <section id="bg-window-practice">
                 <h3>Window sample</h3>
                 <p id="bg-window-sample-guide">
@@ -3588,13 +3726,67 @@ flag or command it touches, such as `--config`.
         </lf-sample>
       </section>
       <section id="bg-generated-sample-section">
-        <h2>A sample created by a page module</h2>
+        <h2>A sample created by a page script</h2>
         <p>
           Press Create sample, choose a delivery, then use Undo in the sample. Remove
           sample releases its temporary history; creating it again starts fresh. This
           fixture supplies fixed source and makes no model request.
         </p>
-        <lf-generated-sample id="bg-generated-sample"></lf-generated-sample>
+        <div>
+          <button id="bg-create-sample" type="button">Create sample</button>
+          <button id="bg-remove-sample" type="button" disabled>Remove sample</button>
+        </div>
+        <p id="bg-generated-sample-status" role="status"></p>
+        <div id="bg-generated-sample-preview"></div>
+        <script type="module">
+          import { mountSample } from "/runtime/widget-api.js";
+
+          const SOURCE = `<!doctype html><html lang="en"><head><title>Generated delivery choice</title></head>
+<body><main><h1>Delivery</h1>
+<lf-group id="delivery-ask" label="Which delivery?">
+<h2>Which delivery?</h2>
+<lf-options id="delivery">
+  <lf-option id="standard">Standard delivery</lf-option>
+  <lf-option id="express">Express delivery</lf-option>
+</lf-options></lf-group></main></body></html>`;
+
+          const part = (name) => document.getElementById(`bg-${name}`);
+          const say = (words) => (part("generated-sample-status").textContent = words);
+          const { signal } = new AbortController();
+          let sample;
+
+          async function create() {
+            part("create-sample").disabled = true;
+            say("Opening sample…");
+            const frame = document.createElement("iframe");
+            frame.title = "Generated delivery choice";
+            frame.style.cssText = "display: block; width: 100%; border: 0";
+            part("generated-sample-preview").append(frame);
+            try {
+              sample = await mountSample(frame, { source: SOURCE, signal });
+              await sample.ready;
+              say("Choose a delivery in the sample.");
+              part("remove-sample").disabled = false;
+            } catch (error) {
+              frame.remove();
+              say(error.message);
+              part("create-sample").disabled = false;
+            }
+          }
+
+          async function remove() {
+            part("remove-sample").disabled = true;
+            await sample.destroy();
+            part("generated-sample-preview").replaceChildren();
+            say("Sample removed.");
+            part("create-sample").disabled = false;
+          }
+
+          document.body.addEventListener("click", (event) => {
+            if (event.target.closest("#bg-create-sample")) void create();
+            if (event.target.closest("#bg-remove-sample")) void remove();
+          });
+        </script>
       </section>
     </main>
   </body>

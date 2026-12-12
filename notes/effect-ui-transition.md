@@ -64,10 +64,12 @@ December, one from the guides down and one from the code up.
 - **Threads**: one owner binds every thread with `Component.childMany` and places each in
   the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
   Model.
-- **Keys, focus and layers**: each scope's `keySequences` lists only the keys it wins,
-  gated on its Model; components take `focusin` and `focusout` payloads and move focus
-  with `HtmlCommand.focus`; the kit's `Dialog`, `Tooltip`, `PreviewCard` and `Dismissal`
-  run layers.
+- **Keys, focus and layers**: each place reports the commands it offers to a provider on
+  the root, one fold of the reports picks the command each key runs, and a child of the
+  provider subscribes to those keys with `keySequences`. Components take `focusin` and
+  `focusout` payloads and move focus with `HtmlCommand.focus`; the kit's `Dialog`,
+  `Tooltip` and `PreviewCard` run layers, and Escape and a platform close request ask
+  for the same next step.
 - **Browser APIs** run in Mounts on the component's own nodes, and history uses the
   Router's `restore`.
 - **Props, Models and messages are Schema data**, never callbacks or elements, so the
@@ -236,26 +238,55 @@ change no module in common.
    `document.body.innerHTML` deletes Leaf's chrome until a reload.
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
-2. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
-   and focus returns to where it was opened. `?` lists only what works where it was
-   pressed (the maintainer's pick): each key shown is one whose press there runs its
-   row. The document root draws one keyed reference per opening. Item 2 remains open
-   until a provider collects the reference and preview's active rows, the catalog and
-   input handling agree on the winning bindings at the opening location, and keyboard
-   and platform dismissal use the same layer state. Move the remaining declarations
-   through their shared entry points (`pageScope`, `keys`, `setContributedCommands`)
-   and retire `dom/keyboard/dispatch.ts` and the old focus and layer paths
-   (`dom/layer-stack.ts`, `dom/focus-layers.ts`, `dom/keyboard/scopes.ts`,
-   `register.ts`, `control-keys.ts`) with their last consumers. Fall-through lives in
-   which keys each scope's `keySequences` lists, gated on its Model: an element's
-   `keydown` handler takes a key even when it declines it
-   (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
-   state would keep the old register. Chrome, widgets and the shared controls of the UI
-   kit that follows this item declare their keys through the same scopes. Each dialog the
-   root draws belongs to the place it opened on: a committed move elsewhere ends the
-   opening and the destination owns focus. Until the opening place's commands are state,
-   each dialog hears that move itself (`records/dialog-opening.ts`).
-   _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
+2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
+   reference per opening, listing only what works where it was pressed (the maintainer's
+   pick). The rest of the keyboard moves in one cutover of its state and every reader of
+   it, after item 3's previews, whose modules it shares. A proof comes first, on one
+   journey through the real page in three engines: a reply box, its thread, `?`, and
+   Escape or a platform close, plus one command from an owner outside Effect UI.
+
+   _The form._ A place that offers commands, such as a thread, the panel or the page,
+   reports them from its own state through `reads`. Each is data: its keys, its title,
+   whether it can run now, and the address of the owner that runs it, never a callback
+   or an element. A provider on the root folds the reports, from the place the reader is
+   in outward, into the one command each key runs and the one step Escape takes next. A
+   command that can't run now still keeps its key from the places around it. The
+   provider passes the result to a child that subscribes with `keySequences`, since
+   `subscriptions` receives no `reads`. A press returns to the owner through
+   `reads.onChange` and runs the same message as the control's click. `?`, tooltips, key
+   badges, announcements and `aria-keyshortcuts` all draw from the same result. `?`
+   keeps the result as it stood at opening, and the owner checks that it still offers a
+   command picked there. The platform's close request asks for the same step as Escape,
+   so the kit's `Dismissal` never picks an order of its own.
+
+   Only the places the reader is in report, so moving focus doesn't redraw every thread.
+   A field keeps its keys from the document so that a page's own shortcuts don't take
+   them (`base/field-keys.ts`), so the field itself answers the keys it owns, such as
+   Escape in a reply. Go-to keeps a Model of its own and its current rows, since a timed
+   key sequence would change how it works.
+
+   _The cutover_ moves the state, every reader and every declaration together, the close
+   order included, and deletes `dom/keyboard/register.ts`, `dispatch.ts`, `scopes.ts`,
+   `control-keys.ts` and `close-requests.ts`, with the keyboard's part of
+   `dom/layer-stack.ts` and `dom/focus-layers.ts`. An owner still outside Effect UI, a
+   widget's imperative code included, declares through one scoped adapter that carries
+   its commands in and a press back out, and decides nothing. Each such owner drops the
+   adapter with the item that moves it. `page-keys/page.ts`, `panel/navigation.ts`,
+   `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
+   they move here, after the cutover.
+
+   _Stop and return to the maintainer_ if the proof or the cutover needs a second place
+   that decides which command wins, a table of callbacks read at a press, every thread
+   reporting on each focus move, or a second order for what closes next. Each would
+   rebuild the register this item removes. What observes popups and dialogs a page's own
+   script opens stays (`dom/layer-stack.ts`).
+
+   Each dialog the root draws belongs to the place it opened on: a committed move
+   elsewhere ends the opening and the destination owns focus. Until the opening place's
+   commands are state, each dialog hears that move itself (`records/dialog-opening.ts`).
+   _Guides:_ `05_state/10_who-owns-the-state.ts`, `05_state/30_popups-and-modals.ts`,
+   `07_browser/20_document-events.ts`.
+
 3. **Previews.** The Page Map and the media viewer are done: the root draws each, one
    dialog per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
    `records/dialog-opening.ts` for what the dialogs share). Previews remain
@@ -331,7 +362,8 @@ change no module in common.
     continues a run presses no control the panel drew since the run began.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
-    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), margin bars,
+    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
+    (`annotations/reactions.ts`), margin bars,
     the version picker, floating placement (`annotation-overlay/floating.ts`,
     `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
@@ -356,7 +388,8 @@ change no module in common.
     outstanding work, tasks included. Withdrawing either wait is the maintainer's call.
     _Test first:_ startup's landing waits for late geometry.
 13. **History, views and the thread address** (`records/history.ts`,
-    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`). The
+    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`) and the
+    version comparison's walk through changes (`panel/change-walk.ts`). The
     maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s

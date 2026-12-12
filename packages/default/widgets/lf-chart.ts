@@ -601,9 +601,9 @@ export const Chart = Html.component({
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,
     Presented: ($, { said }) => $.evolve({ said }),
     // Escape lets go of the point the ring stands on, with its tooltip, and so does a
-    // press elsewhere on the page, which puts a standing tooltip away with an Escape
-    // (annotations/previews.js, `declarePreviewDismissal`). The keys step on from it, and
-    // the pointer reads it again once it has been to another.
+    // press, which puts a standing tooltip away as Escape does (dom/tooltip-keys.js).
+    // The keys step on from it, and the pointer reads it again once it has been to
+    // another.
     Dismissed: ($) => {
       const { at, by, over, place } = $.model;
       return choose($, null, "pointer", {

@@ -178,6 +178,7 @@ const WorkPlan = Html.component({
       if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
       const { id, title, act, owner, status, detail, state, voice, next } = line.row;
       const icon = marks[state];
+      const preview = detail ? h.span.class("lf-plan-detail").children(detail) : null;
       const element = act
         ? h.button
             .attrs(pressAttributes("row", "lf-plan-line"))
@@ -194,26 +195,22 @@ const WorkPlan = Html.component({
             .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
           h.span.class("lf-plan-body").children(
             h.span.class("lf-plan-title").children(title),
-            detail || next
-              ? h.span
-                  .class(next ? "lf-plan-detail lf-plan-transfer" : "lf-plan-detail")
-                  .children(
-                    detail,
-                    next
-                      ? h.span
-                          .class("lf-plan-delivery")
-                          .attr("data-lf-voice", next.voice)
-                          .children(
-                            h.span
-                              .attr("role", "img")
-                              .attr("aria-label", `Handed to ${agent}`)
-                              .children(" → "),
-                            next.voice === "agent" ? `${agent} · ` : null,
-                            next.text,
-                          )
-                      : null,
-                  )
-              : null,
+            next
+              ? h.span.class("lf-plan-transfer").children(
+                  preview,
+                  h.span
+                    .class("lf-plan-delivery")
+                    .attr("data-lf-voice", next.voice)
+                    .children(
+                      h.span
+                        .attr("role", "img")
+                        .attr("aria-label", `Handed to ${agent}`)
+                        .children("→ "),
+                      next.voice === "agent" ? `${agent} · ` : null,
+                      next.text,
+                    ),
+                )
+              : preview,
           ),
           h.span.class("lf-plan-owner").children(owner),
           h.span

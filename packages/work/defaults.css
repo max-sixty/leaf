@@ -25,6 +25,7 @@ lf-agent-work {
   font-style: italic;
 }
 
+.lf-plan-detail,
 .lf-agent-title,
 .lf-agent-detail {
   display: -webkit-box;

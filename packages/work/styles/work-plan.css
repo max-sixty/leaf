@@ -89,8 +89,13 @@ lf-work-plan button.lf-plan-line {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.lf-plan-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--lf-sp-1);
+  font: var(--lf-font-small);
+}
 .lf-plan-detail {
-  display: block;
   color: var(--lf-muted);
   font: var(--lf-font-small);
 }

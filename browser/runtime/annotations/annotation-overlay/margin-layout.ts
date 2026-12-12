@@ -232,6 +232,7 @@ type PassContext = {
   shell: number;
   stands: boolean;
   pinInset: number;
+  ringRoom: number;
   railInner: number;
   bands: ClipCache;
 };
@@ -1006,6 +1007,7 @@ function createPassContext(layer: Layer): PassContext {
   const rootStyle = getComputedStyle(document.documentElement);
   const hang = parseFloat(rootStyle.getPropertyValue("--lf-rail-hang")) || 0;
   const pinInset = parseFloat(rootStyle.getPropertyValue("--lf-pin-inset")) || 0;
+  const ringRoom = parseFloat(rootStyle.getPropertyValue("--lf-focus-ring-room")) || 0;
   const railInner = columnRect.right + hang;
   return {
     windowX,
@@ -1019,6 +1021,7 @@ function createPassContext(layer: Layer): PassContext {
     shell,
     stands,
     pinInset,
+    ringRoom,
     railInner,
     bands: new Map(),
   };
@@ -1273,6 +1276,7 @@ function solveSeating(
     bands,
     shell,
     pinInset,
+    ringRoom,
     railInner,
     documentScrolls,
   } = context;
@@ -1318,7 +1322,7 @@ function solveSeating(
       read,
     };
   });
-  pinSeating(placed, { bands, shell, pinInset, documentScrolls });
+  pinSeating(placed, { bands, shell, pinInset, ringRoom, documentScrolls });
   // A record no row of this pass seats is dropped with its row's seat.
   const taken = new Set(placed.map(({ key }) => key));
   for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);

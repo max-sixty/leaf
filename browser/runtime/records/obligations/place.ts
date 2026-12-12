@@ -28,8 +28,7 @@
    - `all` and `unanswered` hold the region's live widget obligations — those whose widget
      source is the region or stands under it, shadow trees included, less withdrawn ones —
      so widget progress denominators (`"2 of 3 answered"`) never shift when a conversation
-     opens or closes. `obligationsByRegion` files a caller-supplied list of widget
-     obligations the same way.
+     opens or closes.
    - `user` holds the leading obligations of the region's actionable On Me queue rows
      (`queuesAtom`'s `on_user`), filed once by each row's canonical place: its widget's
      Source for a page widget, its subject's Source for a page-widget resend, and its
@@ -76,7 +75,6 @@ import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
 import {
-  filedAbove,
   filedForRegions,
   hasRegion,
   lookupRegion,
@@ -87,7 +85,7 @@ import {
 } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
-import { live, type ObligationContexts } from "../../state/obligations/source.js";
+import type { ObligationContexts } from "../../state/obligations/source.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
@@ -118,9 +116,8 @@ export function readObligations(
   const page = get(obligationsAtom);
   if (region === undefined) return page;
   const key = regionKey(region);
-  const root = regionNode(region);
-  const all = heldBy(get, region, key, page, root);
-  const { items: user, livePlaces } = userBy(get, region, key, root);
+  const all = heldBy(get, region, key, page);
+  const { items: user, livePlaces } = userBy(get, region, key);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
@@ -144,7 +141,7 @@ export function readObligations(
         if (scoped.has(item.id)) continue;
         const at =
           item.thread !== null
-            ? messageElementIn(item.source.id, region, root)
+            ? messageElementIn(item.source.id, region)
             : obligationSource(item);
         if (at) scoped.set(item.id, at);
       }
@@ -153,7 +150,7 @@ export function readObligations(
     // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
     // widgets change.
     get asks() {
-      return asks(get, region, key, root);
+      return asks(get, region, key);
     },
   };
 }
@@ -202,33 +199,6 @@ export function obligationPlace(
 export const subjectPlace = (subject: ServedSubject) =>
   subject.kind === "page" || subject.kind === "thread" ? null : elementById(subject.id);
 
-// The obligations each of `regions` holds, in the order `items` lists them, filed in
-// one pass over the list rather than one per region.
-export function obligationsByRegion(
-  regions: readonly Node[],
-  items: readonly ObligationRecord[],
-) {
-  const liveItems = items.filter(live);
-  const filed = filedAbove(
-    liveItems.filter((item) => item.thread === null),
-    obligationSource,
-  );
-  const inMessages = liveItems.filter((item) => item.thread !== null);
-  return new Map(
-    regions.map((region) => {
-      const onPage = filed.get(region) ?? [];
-      if (!inMessages.length) return [region, onPage];
-      const root = regionNode(region);
-      const msgs = inMessages.filter((item) =>
-        Boolean(messageElementIn(item.source.id, region, root)),
-      );
-      if (!msgs.length) return [region, onPage];
-      const held = new Set([...onPage, ...msgs]);
-      return [region, liveItems.filter((item) => held.has(item))];
-    }),
-  );
-}
-
 // The page's filing of its obligations, once for every region: the inventory's live page
 // widgets (`widgets`), filed under the Source elements and ids over each widget's own
 // Source, and the actionable On Me obligations of the authored page (`regions`), filed
@@ -238,7 +208,9 @@ export function obligationsByRegion(
 // (`threadPlaces`). So it follows the page's Source, the inventory, the queues and
 // placement, and reads nothing of the page but where placement stands a thread.
 // Unanchored threads and page-wide to-dos stand in no region, and a widget an agent's
-// message holds stands where the page draws it (`drawnInMessages`).
+// message holds stands where the page draws it (`drawnInMessages`). The one walk of the
+// queue here also keeps its rows' obligations in order (`rows`) and those a message's
+// widget stands for (`inMessages`), so a region's reading walks the queue no further.
 const filedObligations = Atom.make((get) => {
   const sourceIndex = readPageSourceIndex(get);
   const sourceParents = sourceParentsOf(sourceIndex);
@@ -253,9 +225,13 @@ const filedObligations = Atom.make((get) => {
   const threadPlaces = new Map<string, Element>();
   const sources = new Map<string, SourceElement>();
   const placedItems: ObligationRecord[] = [];
+  const rows: ObligationRecord[] = [];
+  const inMessages: ObligationRecord[] = [];
   for (const item of get(queuesAtom).on_user) {
     const { obligation } = item;
+    rows.push(obligation);
     if (item.thread !== null) {
+      if (item.kind === "widget") inMessages.push(obligation);
       const place = resolveThreadPlace(
         get,
         threadNamed(item.thread, get(threadStateAtom)),
@@ -278,7 +254,7 @@ const filedObligations = Atom.make((get) => {
     (item) => sources.get(item.id) ?? null,
     sourceParents,
   );
-  return { widgets, regions, threadPlaces };
+  return { widgets, regions, threadPlaces, rows, inMessages };
 }).pipe(Atom.keepAlive);
 
 // The id of what an On Me row of the authored page is about, where an element of the
@@ -331,13 +307,12 @@ function drawnInMessages<T>(
   items: readonly T[],
   idOf: (item: T) => string,
   region: ThreadRegion,
-  root: Element | Document | null,
 ): [T, Element][] {
   if (!items.length) return [];
   get(documentChangesAtom);
   const drawn: [T, Element][] = [];
   for (const item of items) {
-    const at = messageElementIn(idOf(item), region, root);
+    const at = messageElementIn(idOf(item), region);
     if (at) drawn.push([item, at]);
   }
   return drawn;
@@ -349,14 +324,14 @@ const regionNode = (region: ThreadRegion): Element | Document | null => {
   return region instanceof Element || region instanceof Document ? region : null;
 };
 
-const messageElementIn = (
-  id: string,
-  region: ThreadRegion,
-  root: Element | Document | null,
-) => {
+// The element a message's widget `id` the page draws in `region`: the first the page
+// holds where it stands there, else the copy a drawing of the message inside the region
+// holds.
+const messageElementIn = (id: string, region: ThreadRegion) => {
   const first = elementById(id);
   if (!first) return null;
   if (nodeInRegion(first, region)) return first;
+  const root = regionNode(region);
   if (root instanceof Element && root.closest(MESSAGE_BODY)) {
     const found = elementById(id, root);
     return found && nodeInRegion(found, region) ? found : null;
@@ -377,38 +352,28 @@ function userBy(
   get: AtomRead,
   region: ThreadRegion,
   key: SourceElement | string | null,
-  root: Element | Document | null,
 ): {
   readonly items: readonly ObligationRecord[];
   readonly livePlaces: ReadonlyMap<string, Element> | null;
 } {
-  const { regions, threadPlaces } = get(filedObligations);
-  const queue = get(queuesAtom).on_user;
+  const { regions, threadPlaces, rows, inMessages } = get(filedObligations);
   const onPage = heldUnder(
     region,
     key,
     regions,
-    queue.map(({ obligation }) => obligation),
+    rows,
     (item) => threadPlaces.get(item.id) ?? onPagePlace(item),
   );
-  const inMessages = drawnInMessages(
-    get,
-    queue.filter((item) => item.kind === "widget" && item.thread !== null),
-    (item) => item.obligation.source.id,
-    region,
-    root,
-  );
-  if (!inMessages.length) return { items: onPage, livePlaces: null };
+  const drawn = drawnInMessages(get, inMessages, (item) => item.source.id, region);
+  if (!drawn.length) return { items: onPage, livePlaces: null };
   const held = new Set<ObligationRecord>(onPage);
   const livePlaces = new Map<string, Element>();
-  for (const [{ obligation }, place] of inMessages) {
+  for (const [obligation, place] of drawn) {
     held.add(obligation);
     livePlaces.set(obligation.id, place);
   }
   return {
-    items: queue
-      .map(({ obligation }) => obligation)
-      .filter((obligation) => held.has(obligation)),
+    items: rows.filter((obligation) => held.has(obligation)),
     livePlaces,
   };
 }
@@ -419,7 +384,6 @@ function heldBy(
   region: ThreadRegion,
   key: SourceElement | string | null,
   page: PageObligations,
-  root: Element | Document | null,
 ) {
   const { all, liveWidgets } = page;
   const onPage = heldUnder(
@@ -434,7 +398,6 @@ function heldBy(
     liveWidgets.inMessages,
     (item) => item.source.id,
     region,
-    root,
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages.map(([item]) => item)]);
@@ -460,12 +423,11 @@ const asks = (
   get: AtomRead,
   region: ThreadRegion,
   key: SourceElement | string | null,
-  root: Element | Document | null,
 ) => {
   const { onPage, inMessages } = get(askingAtom);
   const held =
     key !== null
       ? hasRegion(get(askingOnPage), key)
       : onPage.some((id) => nodeInRegion(elementById(id), region));
-  return held || drawnInMessages(get, inMessages, (id) => id, region, root).length > 0;
+  return held || drawnInMessages(get, inMessages, (id) => id, region).length > 0;
 };

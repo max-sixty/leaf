@@ -5,7 +5,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
-  obligationsByRegion,
   obligationPlace,
   readObligations,
   subjectPlace,
@@ -39,15 +38,12 @@ const indexed = (items) => ({
 // (records/thread/placement.js, `followPlacements`).
 const placedAgain = () =>
   new Promise((resolve) => {
-    let heard = 0;
     const stop = documentRuntime.registry.subscribe(
       Atom.make((get) => followPlacements(get)),
       () => {
-        if (heard++ === 0) return;
         stop();
         resolve(undefined);
       },
-      { immediate: true },
     );
   });
 
@@ -156,50 +152,6 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
   };
   try {
     assert.equal(writes(64), writes(8));
-  } finally {
-    document.body.replaceChildren();
-  }
-});
-
-test("a region holds the live widget obligations whose source is it or stands under it", () => {
-  document.body.innerHTML =
-    '<section id="queue"><div id="item"><div id="first"></div><div id="gone"></div></div></section><div id="outside"></div>';
-  // Where each stands (`standing.py`): open, withdrawn, or answered.
-  const OPEN = { state: "waiting", outcome: null };
-  const WITHDRAWN = { state: "done", outcome: "dropped" };
-  const ANSWERED = { state: "done", outcome: "done" };
-  const item = (id, standing = OPEN, kind = "widget") => ({
-    id: `${kind}:${id}`,
-    thread: null,
-    message: null,
-    ...standing,
-    source: { kind, id },
-    prompt: { target: id },
-  });
-  const items = [
-    item("first"),
-    item("gone", WITHDRAWN),
-    item("outside", ANSWERED),
-    item("missing"),
-    item("item", ANSWERED),
-    item("first", OPEN, "reply"),
-  ];
-  const regions = ["queue", "item", "first", "outside"].map((id) =>
-    document.getElementById(id),
-  );
-  try {
-    const held = obligationsByRegion(regions, items);
-    assert.deepEqual(
-      Object.fromEntries(
-        regions.map((region) => [region.id, held.get(region).map((item) => item.id)]),
-      ),
-      {
-        queue: ["widget:first", "widget:item"],
-        item: ["widget:first", "widget:item"],
-        first: ["widget:first"],
-        outside: ["widget:outside"],
-      },
-    );
   } finally {
     document.body.replaceChildren();
   }
@@ -1021,7 +973,11 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   assert.equal(initialViewId("holder", probeNodes, "section"), "chosen");
   assert.equal(constructed, 0);
 
-  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region).
+  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
+  // counted in the ids the reads look up on the page and the On Me rows they visit, which
+  // the filing walks once for every region.
+  const { queuesAtom } = await import("/runtime/state/queue-api.js");
+  const ITERATIONS = ["map", "filter", "forEach", "some", "every", "find", "findLast"];
   const sourceLookups = (/** @type {number} */ n) => {
     const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
     const html = ids
@@ -1039,20 +995,34 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     documentRuntime.registry.set(pageSourceAtom, nodes);
     publish(ids.map((id) => served(`${id}-ask`)));
     const regions = ids.map((id) => byId.get(id));
+    const rows = readAtom(queuesAtom).on_user;
+    assert.equal(rows.length, n);
     const lookup = document.getElementById;
     let count = 0;
     document.getElementById = function (id) {
       count++;
       return lookup.call(this, id);
     };
+    // Each walk of the On Me rows counts each row it visits.
+    const iterations = Object.fromEntries(
+      [...ITERATIONS, Symbol.iterator].map((name) => [name, Array.prototype[name]]),
+    );
+    for (const name of [...ITERATIONS, Symbol.iterator])
+      Array.prototype[name] = function (...args) {
+        if (this === rows) count += this.length;
+        return iterations[name].apply(this, args);
+      };
     try {
       assert.deepEqual(
-        regions.map((region) =>
-          readObligations(readAtom, region).all.map((item) => item.id),
-        ),
-        ids.map((id) => [`widget:${id}-ask`]),
+        regions.map((region) => {
+          const held = readObligations(readAtom, region);
+          return [...held.all, ...held.user].map((item) => item.id);
+        }),
+        ids.map((id) => [`widget:${id}-ask`, `widget:${id}-ask`]),
       );
     } finally {
+      for (const name of [...ITERATIONS, Symbol.iterator])
+        Array.prototype[name] = iterations[name];
       document.getElementById = lookup;
       documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
       document.body.replaceChildren();
@@ -1088,9 +1058,6 @@ test("multi-copy message obligations require an explicit scope and resolve per r
     assert.equal(obligationPlace(record, items, surfaceA).source, copyA);
     assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
     assert.equal(obligationHolding(items, btnB), record);
-    const byRegion = obligationsByRegion([surfaceA, surfaceB], [record]);
-    assert.deepEqual(byRegion.get(surfaceA), [record]);
-    assert.deepEqual(byRegion.get(surfaceB), [record]);
   } finally {
     document.body.replaceChildren();
   }

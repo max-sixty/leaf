@@ -16,9 +16,10 @@
 
    `authoredTitle()` is what other readers of "this page's title" use, and
    `authoredTitleAtom` what one reading through `get` follows, as packages do through
-   `nameOf(document)` (panel/names.js); `document.title` now says the tab's. A revision
-   replaces the authored title node (features/version.js, `activateHead`), which the head
-   observers follow: their work is one head's, not the page's size. */
+   `nameOf(document)` (panel/names.js) and the tab's counted title does
+   (panel/page-status.js); `document.title` now says the tab's. A revision replaces the
+   authored title node (features/version.js, `activateHead`), which the atom's head
+   observer follows: its work is one head's, not the page's size. */
 
 import { Atom } from "/vendor/effect-ui.js";
 import { labelWords } from "../lib/words.js";
@@ -39,29 +40,18 @@ export const authoredTitleAtom = Atom.make((get) => {
   return authoredTitle();
 });
 
-let counted = 0;
-let watch: MutationObserver | null = null;
+/** The tab's title for `count` items waiting on the user and the authored `title`: the
+ *  count, then the title, or null at zero, where the authored title is the tab's. */
+export const countedTitle = (count: number, title: string) =>
+  count > 0 ? `(${count}) ${title}`.trim() : null;
 
-function draw() {
-  if (counted <= 0) {
+/** Show `title` as the tab's, first in the head, or the authored title alone where it is
+ *  null; a repeated title writes nothing. */
+export function paintTabTitle(title: string | null) {
+  if (title === null) {
     if (TAB.isConnected) TAB.remove();
     return;
   }
-  const text = `(${counted}) ${authoredTitle()}`.trim();
-  if (TAB.textContent !== text) TAB.textContent = text;
+  if (TAB.textContent !== title) TAB.textContent = title;
   if (document.head.firstChild !== TAB) document.head.prepend(TAB);
-}
-
-/** Show `count` in the tab's title; a repeated reading writes nothing. */
-export function paintTabTitle(count: number) {
-  counted = count;
-  if (!watch) {
-    watch = new MutationObserver(draw);
-    watch.observe(document.head, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  }
-  draw();
 }

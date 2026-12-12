@@ -732,8 +732,6 @@ module-state	browser/runtime/base/rendering.ts	settling	1
 module-state	browser/runtime/base/rendering.ts	updateChecking	1
 module-state	browser/runtime/base/snapshot.ts	secured	1
 module-state	browser/runtime/base/tab-title.ts	TAB	1
-module-state	browser/runtime/base/tab-title.ts	counted	1
-module-state	browser/runtime/base/tab-title.ts	watch	1
 module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1

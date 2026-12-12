@@ -297,19 +297,6 @@ export function nodeInRegion(node             , region              )          {
   return false;
 }
 
-// `items` filed under each node above where each stands (`at`), in their order: each
-// climbs once to the top of the page, shadow trees included.
-export function filedAbove   (items              , at                          ) {
-  const filed = new Map           ();
-  for (const item of items)
-    for (let node = at(item); node; node = composedParentNode(node)) {
-      const held = filed.get(node);
-      if (held) held.push(item);
-      else filed.set(node, [item]);
-    }
-  return filed;
-}
-
 
 
 

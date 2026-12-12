@@ -25,7 +25,6 @@ import { hearKey } from "../../dom/keyboard/key-events.js";
 import { declarePageKeys } from "./page.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
-import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
   takesLetters,
@@ -145,17 +144,18 @@ export function mountKeyboard({
     press(ev);
   });
   // Turning the page's printed keys off rests both. Go-to rests itself as focus moves
-  // into a box (go-to-sequence.ts, `mountGoToSequence`). Reactions rest here: focus
-  // entering a box, or a control that claims Escape, disarms them, since a chip left
-  // blooming would promise a cancel the control would consume. A chrome placement
-  // handing the user straight back to the node it moved moves no one, so it publishes
-  // nothing to disarm (dom/focus.js, `onCurrentLocation`).
+  // into a box (go-to-sequence.ts, `mountGoToSequence`). Reactions rest here as focus
+  // enters a box, whose typing their digits would otherwise take. A control with an
+  // Escape step of its own leaves them standing: the list stands over it, so Escape
+  // cancels the list first and takes the control's step next (dom/keyboard/
+  // key-reading.ts, `PLACES`). A chrome placement handing the user straight back to the
+  // node it moved moves no one, so it publishes nothing to disarm (dom/focus.js,
+  // `onCurrentLocation`).
   documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
     if (!on) disarm();
   });
   onCurrentLocation(() => {
     const active = focused(readAtom);
-    if (reactArmed() && (takesLetters(active) || claimsEsc(readAtom, active)))
-      setReact(false);
+    if (reactArmed() && takesLetters(active)) setReact(false);
   });
 }

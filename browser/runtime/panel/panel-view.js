@@ -61,12 +61,11 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import {
   landInThread,
-  leaveBox,
   PANEL_THREAD_SCOPE,
   PANEL_THREAD_SCOPES,
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
-import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
+import { threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { arrowsFor } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -138,9 +137,6 @@ const OnPageControl = Schema.Struct({
 const PanelHeadProps = Schema.Struct({
   threadHead: Schema.NullOr(DrawnThreadHead),
   threadId: Schema.NullOr(Schema.String),
-  // The question the user in the thread is in (records/thread/thread-keys.ts,
-  // `threadQuestion`).
-  question: Schema.NullOr(Schema.String),
   backLabel: Schema.NullOr(Schema.String),
   title: Schema.String,
   threadHeading: Schema.NullOr(ThreadHeadingWords),
@@ -225,9 +221,6 @@ const PanelStageProps = Schema.Struct({
   nomination: Schema.optional(Schema.NullOr(Schema.String)),
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
-  // The question the user in the thread is in (records/thread/thread-keys.ts,
-  // `threadQuestion`).
-  question: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
   landingGen: Schema.optional(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
@@ -566,7 +559,8 @@ const activeSearchKey = (
 
 // The caret in the field is the innermost thing open, so while a view is open Escape
 // leaves the field first and leaves the view standing; the next Escape puts the view
-// away. It stands on `.lf-fp-editors` only while a view stands open.
+// away. It stands on `.lf-fp-editors` only while a view other than a thread stands
+// open: a thread's reply is a box in the thread, which leaves for it by its own Escape.
 const FIELD_SCOPE = "panel.field";
 const fieldScope           = {
   scope: FIELD_SCOPE,
@@ -586,11 +580,9 @@ const fieldScope           = {
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
 // `r` settles it and `Shift+r` reopens it, `p` presses Show on page, and its held news
 // shows from `?`. The thread stands in two places, its view and the head line that holds
-// its controls, which both carry the scope's name, and its reply in a third, the field,
-// whose Escape hands the user back to the view. An unavailable one stays declared, so
-// `R` on an open thread runs no outer command. Its messages' copy keys are its
+// its controls, which both carry the scope's name. An unavailable one stays declared,
+// so `R` on an open thread runs no outer command. Its messages' copy keys are its
 // transcript's, under the second name those places carry (records/thread/thread-keys.ts).
-const REPLY_SCOPE = "panel.reply";
 const threadScope = ({
   head,
   stage,
@@ -612,36 +604,14 @@ const threadScope = ({
     }),
   };
 };
-const replyScope = (thread          )           => ({
-  scope: REPLY_SCOPE,
-  ...(thread.of !== undefined && { of: thread.of }),
-  title: "In a text box",
-  stands: "around",
-  rows: [
-    {
-      command: "text.leave",
-      title: "back to thread",
-      description: "Keeps what is typed",
-      keys: ["Escape"],
-      does: "runs",
-    },
-  ],
-});
-
 const EditorsRef = Html.ref("FloatingPanel.editors", "div");
-// Enter on the thread, and Escape from its reply: each lands the user as a card's does
+// Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
     landInThread(editors?.querySelector(TEXT_FIELD) ?? null);
-    return Component.noop;
-  }),
-);
-const LeaveReply = Command.make("FloatingPanel.leaveReply", {}, () =>
-  Effect.sync(() => {
-    leaveBox();
     return Component.noop;
   }),
 );
@@ -1285,12 +1255,7 @@ const stageView = (
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
-    .attr(
-      KEY_SCOPE,
-      stage.threadId !== null
-        ? drawingScopes(PANEL_THREAD_SCOPES, stage.question)
-        : undefined,
-    )
+    .attr(KEY_SCOPE, stage.threadId !== null ? PANEL_THREAD_SCOPES : undefined)
     .attr("data-lf-rises", stage.rises ? "" : undefined)
     .onMount(
       PresentView({
@@ -1584,8 +1549,6 @@ export const FloatingPanelView = Html.component({
       switch (command) {
         case "thread.primary":
           return $.run(EnterReply.make({}));
-        case "text.leave":
-          return $.run(LeaveReply.make({}));
         case "thread.resolution.already-resolved":
           return $.props.stage?.threadId
             ? $.run(SayResolved.make({ thread: $.props.stage.threadId }))
@@ -1690,14 +1653,7 @@ export const FloatingPanelView = Html.component({
     const editors = h.div
       .class("lf-fp-editors")
       .ref(EditorsRef)
-      .attr(
-        KEY_SCOPE,
-        thread
-          ? drawingScopes(REPLY_SCOPE, stage?.question ?? null)
-          : stage !== null
-            ? FIELD_SCOPE
-            : undefined,
-      )
+      .attr(KEY_SCOPE, stage !== null && !thread ? FIELD_SCOPE : undefined)
       .children(
         props.activeEditor
           ? h.div
@@ -1754,9 +1710,7 @@ export const FloatingPanelView = Html.component({
                     .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
                     .attr(
                       KEY_SCOPE,
-                      headThreadId !== null
-                        ? drawingScopes(PANEL_THREAD_SCOPES, head?.question ?? null)
-                        : undefined,
+                      headThreadId !== null ? PANEL_THREAD_SCOPES : undefined,
                     )
                     .children(
                       head ? headView(h, head, expanded) : [],
@@ -1958,13 +1912,6 @@ export const FloatingPanelView = Html.component({
           ? KeyScopeRows(h, {
               key: "keys:thread",
               props: { scope: thread },
-              onEmit: asked,
-            })
-          : null,
-        thread
-          ? KeyScopeRows(h, {
-              key: "keys:reply",
-              props: { scope: replyScope(thread) },
               onEmit: asked,
             })
           : null,

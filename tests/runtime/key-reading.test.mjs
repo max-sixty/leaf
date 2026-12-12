@@ -6,6 +6,7 @@ import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
 
 const NOTHING = {
   types: false,
+  yields: [],
   names: false,
   steps: [],
   presses: [],
@@ -109,6 +110,13 @@ test("what the focused control answers is withheld from every scope around it", 
   });
 });
 
+test("a box hands the scopes around it the keys it yields, and keeps the rest", () => {
+  const undo = page(row("undo", ["Mod+z"]), row("walk", ["t"]));
+  assert.deepEqual(runs(read(at([null], TYPING), [undo])), {});
+  const reopened = { ...TYPING, yields: ["Mod+z"] };
+  assert.deepEqual(runs(read(at([null], reopened), [undo])), { "Mod+z": "undo" });
+});
+
 test("past a modal only `?` answers, and past any layer Escape is the browser's", () => {
   const inside = around("menu", [row("pick", ["x"])]);
   assert.deepEqual(
@@ -128,6 +136,37 @@ test("past a modal only `?` answers, and past any layer Escape is the browser's"
       "?": "help",
     },
   );
+});
+
+test("inside a modal, only what stands within it stands over the user", () => {
+  const tooltip = { ...around("hint", [row("hide", ["Escape"])]), stands: "over" };
+  const list = {
+    ...around("reactions", [row("choose", ["1"]), row("cancel", ["Escape"])]),
+    stands: "over",
+    claims: "all",
+  };
+  const inside = around("menu", [row("pick", ["x"])]);
+  const scopes = [shared, panel, inside, list, tooltip];
+  /** @param {string[]} within */
+  const inModal = (within) => ({
+    on: ["menu"],
+    control: NOTHING,
+    around: [{ layer: "modal", within }, { scope: "panel" }],
+  });
+  // A list standing over the page beneath the modal takes nothing from inside it, and
+  // Escape is the modal's own, which the browser takes.
+  const beneath = read(inModal([]), scopes);
+  assert.deepEqual(runs(beneath), { x: "pick", "?": "help" });
+  assert.equal(beneath.closes, null);
+  // A tooltip over one of the modal's controls still comes first.
+  const held = read(inModal(["hint"]), scopes);
+  assert.deepEqual(runs(held), { x: "pick", "?": "help", Escape: "hide" });
+  // With no modal, the list stands over everything and claims its keys.
+  assert.deepEqual(runs(read(at(["menu", "panel"]), scopes)), {
+    1: "choose",
+    "?": "help",
+    Escape: "hide",
+  });
 });
 
 test("Escape takes what stands over the user, then their own scopes, then what is open beside them", () => {

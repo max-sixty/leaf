@@ -130,7 +130,7 @@
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between versions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, text entry yields ⌘Z to undo
-   (`restoresDiscardIn`, records/thread/landing.js), so clicking back into a box whose
+   (dom/keyboard/text-entry.js, `yieldKeysWith`), so clicking back into a box whose
    words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
@@ -190,11 +190,8 @@ import {
 } from "./drafts.js";
 import { readEditorForField } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
-import {
-  checkRestoresDiscardWith,
-  giveBackWords,
-  keepDiscardsWith,
-} from "./draft-delivery.js";
+import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
+import { yieldKeysWith } from "../dom/keyboard/text-entry.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -805,11 +802,11 @@ export function createUndo({
     getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);
-  checkRestoresDiscardWith((get, node) => {
+  yieldKeysWith((get, box) => {
     const held = newestDiscard(get);
-    if (!held || !node) return false;
-    const editor = readEditorForField(get, node);
-    return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx);
+    if (!held) return [];
+    const editor = readEditorForField(get, box);
+    return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx) ? UNDO_KEYS : [];
   });
 
   // The last thing the user did to this page, put back, on the platform's undo chord

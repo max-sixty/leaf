@@ -91,9 +91,8 @@ import {
   spell,
 } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 
-import { askKey } from "../../dom/keyboard/outside-keys.js";
-import { restoresDiscardIn } from "../../records/draft-delivery.js";
 import {
   readAttachedMedia,
   scopedMediaUrl,
@@ -511,13 +510,14 @@ export function wireInput(
       ? sharedDictationAtom(dictationKey)
       : makeDictationAtom();
   const dictationPhase = () => readAtom(dictationAtom).phase;
-  // What the box's keys say (`boxKeys`): Send's word, whether ⌘Z would take back the
-  // discard this box was reopened on, and the caller's rows. A caller's row may read
-  // the box itself, which every paint's ask moves (`boxMoved`), so only a change to
-  // what they say asks for another.
+  // The name of the scope the box's words stand in, which the frame reports (`boxKeys`).
+  const boxScope = `text-box:${randomId()}`;
+  ta.setAttribute(KEY_SCOPE, boxScope);
+  // What the box's keys say (`boxKeys`): Send's word and the caller's rows. A caller's
+  // row may read the box itself, which every paint's ask moves (`boxMoved`), so only a
+  // change to what they say asks for another.
   const keyInputsAtom = Atom.make((get) => ({
     sends: typeof sends === "function" ? sends(get) : sends,
-    restoresDiscard: restoresDiscardIn(get, ta),
     rows: callerKeys?.rows(get, sync) ?? [],
   })).pipe(Atom.withEquality(Equal.equals));
   const boxInputsAtom = Atom.make((get) => {
@@ -529,6 +529,9 @@ export function wireInput(
       enteringHint: get(enteringHintAtom),
       inputError: get(inputErrorAtom),
       keys: get(keyInputsAtom),
+      // The keys that run the box's commands where the user is now, which its editor
+      // names (`aria-keyshortcuts`) as a control names its own (shown-keys.js).
+      shortcuts: get(ScopeBindings.family({ scope: boxScope })),
     };
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
@@ -887,6 +890,8 @@ export function wireInput(
     ta.readOnly = shut || uploading;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
+    const shortcuts = Object.values(inputs.shortcuts).flat().flatMap(ariaBindings);
+    keeps(ta, "aria-keyshortcuts", shortcuts.join(" ") || null);
     const parts = status ? null : hintParts?.();
     const lead = status ? "" : hintLead();
     const richHint = ((suffix || shown) && !status) || parts != null || lead;
@@ -951,7 +956,11 @@ export function wireInput(
       alternate: altWord ? { word: altWord, disabled: !canSend(), composing } : null,
       drawing: drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
       media: attachedMedia.map((path) => scopedMediaUrl(path)),
-      keys: { box: boxKeys(inputs.keys), leaves: handsBack },
+      // Whether the box stands in a thread, which Escape leaves it for (records/thread/
+      // landing.js, `leaveBox`), read where the box stands as it paints, since its owner
+      // may place it in a thread after wiring it, as the floating panel's field holds the
+      // reply of the thread its view shows.
+      keys: { box: boxKeys(inputs.keys), leaves: threadIn(seat) !== null },
     };
     // A drawing taken off lets its thumbnail go.
     if (!props.drawing) thumbnail = null;
@@ -975,9 +984,6 @@ export function wireInput(
   // hints or errors change, and `refresh` asks for caller, dictation or draft changes.
   // The box subscribes only while it is in the document, and paints as it comes back.
   let connected = false;
-  // Whether the box stands in a thread, which Escape leaves it for (records/thread/
-  // landing.js, `leaveBox`), as it stands where its owner placed it.
-  let handsBack = false;
   let asked = false;
   let painting = false;
   let following                      = null;
@@ -1077,10 +1083,11 @@ export function wireInput(
   // of them. The sentence is the same in every box, so the reference names the key once
   // however many boxes the page holds; the word is this box's, because what the press
   // does here is what the line is for: a composer in suggestion mode and a thread's
-  // reply are one key doing two things. ⌘Z stays the field's own undo, but in a box
-  // reopened on words a Discard just threw away, untouched since, where it takes the
-  // discard back as the page's undo does (records/undo.js). Then come the caller's rows,
-  // as a reply's ↑ from an empty box to the user's last message.
+  // reply are one key doing two things. Then come the caller's rows, as a reply's ↑ from
+  // an empty box to the user's last message. ⌘Z stays the field's own undo, but in a box
+  // reopened on words a Discard just threw away, untouched since, where the field yields
+  // it to the page's undo, which takes the discard back (dom/keyboard/text-entry.js,
+  // `yieldedKeys`).
   //
   // The frame itself answers while the user stands on it rather than in its words, as a
   // walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
@@ -1092,14 +1099,10 @@ export function wireInput(
   // one-line comment's does in a wide window; the key in the panel's walk status, away
   // from the box the user is reading; and the words greyed until the caret enters,
   // which reads as a placeholder.
-  const boxScope = `text-box:${randomId()}`;
-  ta.setAttribute(KEY_SCOPE, boxScope);
   const boxKeys = ({
     sends: word,
-    restoresDiscard,
     rows,
   }
-
 
 
    ) => ({
@@ -1115,19 +1118,10 @@ export function wireInput(
         does: "runs"         ,
       },
       ...rows,
-      {
-        command: "text.discard.undo",
-        title: "undo discard",
-        keys: ["Mod+z"],
-        does: restoresDiscard ? ("runs"         ) : ("unavailable"         ),
-      },
     ],
   });
   const pressedKey = (command        ) => {
     if (command === "text.send") return pressed();
-    // The same undo the page's ⌘Z runs, which takes the newest discard back.
-    if (command === "text.discard.undo")
-      return askKey({ scope: "page", command: "history.undo" });
     callerKeys?.press(command);
   };
   // While a dictation finishes, a send or an upload runs or the box is held, a press
@@ -1338,7 +1332,6 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
-    handsBack = threadIn(seat) !== null;
     repaint();
     // The readings of the box read the field its paint has drawn, and read it gone.
     invalidate(boxMoved);

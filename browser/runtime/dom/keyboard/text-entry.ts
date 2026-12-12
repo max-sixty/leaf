@@ -1,5 +1,6 @@
 /* The platform's own keys at the focused control, shared by core and element scopes:
    text entry, a widget's typeahead, a choice's arrow navigation, and native activation. */
+import type { AtomRead } from "../../base/state-atom.js";
 import { controlNavigationKeys, takesLetters } from "../focus-targets.js";
 import { parsed } from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
@@ -24,6 +25,17 @@ const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
 export function TEXT_ENTRY(binding: string) {
   return CHARACTER(binding) || EDITING.has(parsed(binding).key);
 }
+
+// The keys a box gives up to the scopes around it while it has none of the user's typing
+// to take back: an editor reopened on the edit a Discard just threw away, untouched since,
+// yields ⌘Z to the page's undo, which takes the discard back (records/undo.js sets this as
+// the application mounts).
+let yielded: (get: AtomRead, box: Element) => readonly string[] = () => [];
+export const yieldKeysWith = (keys: typeof yielded) => {
+  yielded = keys;
+};
+export const yieldedKeys = (get: AtomRead, box: Element | null) =>
+  box ? yielded(get, box) : [];
 
 // A widget whose ARIA pattern types ahead moves to the item whose name starts with the
 // letter or digit typed: a menu, a tree, a listbox or a select-only combobox, whether

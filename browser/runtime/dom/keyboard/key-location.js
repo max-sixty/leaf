@@ -13,24 +13,41 @@
 
    A page's own controls carry no name, so what a focused one keeps for itself, and
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
-   the platform gives it. Between focus moves, only a change to what the climb read can
-   move the reading, so while it stands it watches those elements' attributes and no
-   others, the <details> a focused summary opens among them.
+   the platform gives it, apart from the keys a box yields while it has nothing of the
+   user's to take back, which the page's undo reads through `get`. Between focus moves,
+   only a change to what the climb read can move the reading, so while it stands it
+   watches those elements' attributes and no others, the <details> a focused summary
+   opens among them.
 
    A native layer the climb passes through, a popover or a modal dialog the user is in,
    is around them where it stands, as the browser holds it, whoever opened it. One they
    aren't in stands over everything around them where it keeps keys from the page: a
    modal, or a popover the browser closes on Escape (`auto`); a manual one, such as a
    hover card, is no layer of theirs. Those are the layers the roots Leaf hears report
-   (../layer-stack.ts, `nativeLayers`), and the reading moves as they open and close. */
+   (../layer-stack.ts, `nativeLayers`), and the reading moves as they open and close.
+
+   A modal makes everything outside it inert, so a surface standing over the user, such
+   as a tooltip or a list of reactions, stands over a user inside the modal only where the
+   surface stands within the modal, as a tooltip over one of its controls does. Such a
+   surface's layer carries its place's name (`KEY_SCOPE`), and a modal names the places
+   standing within it (`within`); any other stands beneath it (key-reading.ts). */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeLayers } from "../layer-stack.js";
-import { nativeLayerKind, renderedParent } from "../../lib/shadow-tree.js";
+import {
+  nativeLayerKind,
+  renderedParent,
+  renderedUnder,
+} from "../../lib/shadow-tree.js";
 
 import { KeyLocation } from "./key-reading.js";
-import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
+import {
+  disclosureOpen,
+  nativeActivationKeys,
+  typesAhead,
+  yieldedKeys,
+} from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
@@ -47,8 +64,9 @@ export const nameKeyScopes = (names       ) => {
   unportedNames = names;
 };
 
-const controlOf = (control                )                         => ({
+const controlOf = (get          , control                )                         => ({
   types: takesLetters(control),
+  yields: yieldedKeys(get, control),
   names: typesAhead(control),
   steps: controlNavigationKeys(control),
   presses: nativeActivationKeys(control),
@@ -70,6 +88,18 @@ export const keyLocation                         = Atom.make((get)              
   // A summary's <details> holds whether it stands open.
   const details = on?.matches("details > summary") ? on.parentElement : null;
   const reported = nativeLayers(get);
+  // A modal names the places whose surfaces stand within it (see the header).
+  const layerOf = (root         , layer                     ) =>
+    layer === "modal"
+      ? {
+          layer,
+          within: reported
+            .filter((held) => held.root !== root && renderedUnder(held.root, root))
+            .flatMap(
+              ({ root: held }) => held.getAttribute(KEY_SCOPE)?.split(" ") ?? [],
+            ),
+        }
+      : { layer };
   const around                                  = [];
   const climbed = new Set         ();
   for (let at = on; at; at = renderedParent(at)) {
@@ -82,7 +112,7 @@ export const keyLocation                         = Atom.make((get)              
     if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
     const layer = nativeLayerKind(at);
     if (!layer || at.getAttribute("popover") === "hint") continue;
-    around.push({ layer });
+    around.push(layerOf(at, layer));
     climbed.add(at);
   }
   // The document is the last thing around a user who is on something in it.
@@ -94,10 +124,10 @@ export const keyLocation                         = Atom.make((get)              
       ({ root, kind }) =>
         !climbed.has(root) && (kind === "modal" || root.popover !== "manual"),
     )
-    .map(({ kind }) => ({ layer: kind }));
+    .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here.filter((scope) => !scope.endsWith(ALIASES)),
-    control: controlOf(on),
+    control: controlOf(get, on),
     around: [
       ...apart,
       ...here.filter((scope) => scope.endsWith(ALIASES)).map((scope) => ({ scope })),

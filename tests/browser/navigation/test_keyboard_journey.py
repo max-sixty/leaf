@@ -671,8 +671,9 @@ def test_escape_closes_the_panel_before_letting_go_of_a_page_control(
 
 @ENGINES
 def test_escape_in_a_page_search_box_takes_one_step_a_press(request, serve, engine):
-    """A page search box holding words: the first Escape is the browser's, which clears
-    the box and leaves the user in it, and the next lets go of the box."""
+    """A page search box holding words: where the browser clears the box on Escape, the
+    first Escape is the browser's, leaving the user in it, and the next lets go of the
+    box. WebKit leaves the words, so there the first lets go, words and all."""
     page = escape_page(request, serve, engine)
     box = page.locator("#find")
     box.focus()
@@ -680,12 +681,18 @@ def test_escape_in_a_page_search_box_takes_one_step_a_press(request, serve, engi
     was = page.evaluate(STANDING)
     assert (was["on"], was["words"]) == ("find", "words")
     was = escape(page, was)
-    assert (was["on"], was["words"]) == ("find", "")
-    # The browser cleared the box on the user's Escape, which the words watch reads as
-    # words gone under a key that typed.
-    consume_browser_errors(page, {"code": "words-left-screen", "words": "words"})
-    was = escape(page, was)
-    assert (was["on"], was["words"]) == ("page", "")
+    if engine == "webkit_browser":
+        assert (was["on"], was["words"]) == ("page", "words")
+    else:
+        assert (was["on"], was["words"]) == ("find", "")
+        # Chromium clears the box with an `input` and no `beforeinput`, which the words
+        # watch reads as words gone under no edit; Firefox says the key replaced them.
+        if engine == "browser":
+            consume_browser_errors(
+                page, {"code": "words-left-screen", "words": "words"}
+            )
+        was = escape(page, was)
+        assert (was["on"], was["words"]) == ("page", "")
     assert commands(page) == [["navigation.release", None]]
 
 

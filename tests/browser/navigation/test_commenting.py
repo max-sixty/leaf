@@ -463,7 +463,8 @@ def test_c_on_the_element_holding_a_drafted_passage_comments_on_the_element(
 
 
 def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser, serve):
-    """The composer sends with Enter; the draft saves with its advertised Mod+Enter."""
+    """The composer sends with Enter, which its box advertises as its own keys, and the
+    draft saves with its advertised Mod+Enter."""
     html = TARGETS_PAGE.replace(
         "</main>", '<lf-draft id="plan"><pre>Ship it.</pre></lf-draft></main>'
     )
@@ -486,7 +487,7 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
     page.keyboard.press("Shift+Enter")
     expect(field).to_have_js_property("value", "Send through the compact control.\n")
     expect(field).to_have_attribute(
-        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Tab"
+        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
     with sending(page, "the composer shortcut"):
         page.keyboard.press("Enter")

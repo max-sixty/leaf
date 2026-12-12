@@ -97,7 +97,7 @@ export function createObligationView({
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   focusForNavigation: typeof focusDestination;
   // The controls that act for a widget where a surface shows them, as the margin shows
-  // a suggestion's (features/contributions.ts).
+  // a suggestion's; a widget that draws no box is answered at these (`arrivalFocus`).
   sourceControls: (source: Element) => readonly Element[];
 }) {
   const obligationNode = (item: Obligation | null, scope?: Element | null) =>

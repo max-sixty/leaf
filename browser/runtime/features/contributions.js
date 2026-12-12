@@ -103,19 +103,6 @@ function settle() {
 }
 
 export const contributionEntries = () => contributions.values();
-/** The controls that act for `source` where a surface shows them now: each action its
- *  contributions offer, in the order each reads its entries. A widget that draws no box
- *  is answered at these (records/obligations/view.ts, `arrivalFocus`). */
-export const sourceControls = (source         ) =>
-  [...contributions].flatMap((offered) =>
-    offered.source() === source
-      ? offered.reading.entries.flatMap((entry) =>
-          entry.behavior === "status"
-            ? []
-            : (offered.registration.control(entry.key, null, true) ?? []),
-        )
-      : [],
-  );
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
   owed = false;

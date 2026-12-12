@@ -9,7 +9,7 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
-   `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
+   `AtomRead`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
@@ -46,6 +46,7 @@ import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
+import { anchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
@@ -219,7 +220,10 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  createDataProjection({ invalidateDom, refuse: refuseData });
+  const dataProjectionLayer = createDataProjection({
+    invalidateDom,
+    refuse: refuseData,
+  });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -1055,6 +1059,8 @@ function createApplication({
 
   const layer = Layer.mergeAll(
     trafficWatchLayer,
+    dataProjectionLayer,
+    anchorPlacement.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

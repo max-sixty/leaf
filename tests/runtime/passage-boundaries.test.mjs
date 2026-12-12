@@ -24,22 +24,17 @@ import vm from "node:vm";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
-import { kept } from "/runtime/state/kept.js";
 import {
   blockAt,
-  documentOutline,
-  elementById,
   elementReading,
   findEach,
   findQuote,
   named,
-  pageReadingVersion,
   pageText,
   pageRuns,
   pageWords,
   quoteFrom,
   quotesChanged,
-  readsDocument,
   refuseBareText,
   says,
   segmentsIn,
@@ -379,7 +374,7 @@ test("a declared shadow tree's words are read, and its changes are seen", () => 
   assert.match(pageText().raw, /Alpha.*Gamma/s);
 });
 
-test("each document's reading is forgotten alone: the page's and a reply's", () => {
+test("a reply's changes leave the page's reading as it was", () => {
   Object.assign(registry, {
     "lf-staged": {
       shadow: true,
@@ -402,77 +397,29 @@ test("each document's reading is forgotten alone: the page's and a reply's", () 
     // A reply is a document of its own, so its widget redrawing is no change to the page.
     root.querySelector("p").textContent = "Reply changed.";
     assert.equal(pageText(), page);
-    // A root the watcher already sees reports its own changes, as a reply's diff is
+    // A root the walk already watches reports its own changes, as a reply's diff is
     // adopted again when its module loads.
     adoptShadowStage(root);
     assert.equal(pageText(), page);
-    // And the page changing is no change to the reply, whose own change is.
-    const body = chrome.querySelector(".lf-msg-body");
-    const outline = documentOutline(body);
-    document.querySelector("main p").textContent = "Beta";
-    assert.equal(documentOutline(body), outline);
-    root.querySelector("p").textContent = "Reply changed again.";
-    assert.notEqual(documentOutline(body), outline);
   } finally {
     chrome.remove();
   }
 });
 
-// A key naming a reading, and what a reader kept about an element still on the page,
-// outlive the reading they were taken under, so they hold nothing of it: a session that
-// reads its page again and again would otherwise keep every reading it forgot.
-test("a forgotten reading is held by no key or kept answer that outlives it", async () => {
+// What the walk keeps beside a reading outlives the reading it was made from, so it holds
+// nothing of it: a session that reads its page again and again would otherwise keep
+// every reading it forgot.
+test("a forgotten reading is held by nothing the walk keeps", async () => {
   v8.setFlagsFromString("--expose-gc");
   const collect = vm.runInNewContext("gc");
   document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
-  const version = pageReadingVersion();
   assert.equal(elementReading(readAtom, document.getElementById("kept")), "Alpha");
   /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
-  assert.notEqual(pageReadingVersion(), version);
+  assert.match(pageText().raw, /Gamma/);
   await new Promise((done) => setTimeout(done));
   collect();
   assert.equal(forgotten.deref(), undefined);
-});
-
-// A reading of the page's nodes finds an element by its id and names a part by its
-// label, though neither changes the page's words, so a reading kept from the page
-// (state/kept.js) is made again at either, in the task that made it. What is kept with the
-// words, as their layout on screen is, stays. A class that isn't Leaf's moves neither.
-test("a reading kept from the page is made again when an id or a part's name changes", () => {
-  document.body.innerHTML =
-    '<main><section id="part"><p id="words">Alpha</p></section></main>';
-  const withWords = kept(() => {
-    readsDocument(document.body);
-    return {};
-  });
-  let made = 0;
-  const reading = kept(() => {
-    made += 1;
-    return elementById("words")?.textContent;
-  });
-  reading();
-  const answer = withWords();
-  const part = /** @type {HTMLElement} */ (document.getElementById("part"));
-  for (const change of [
-    () => part.setAttribute("aria-label", "Pricing"),
-    () => part.setAttribute("label", "Terms"),
-    () => (part.id = "renamed"),
-  ]) {
-    const before = made;
-    change();
-    reading();
-    assert.equal(made, before + 1, String(change));
-    assert.equal(withWords(), answer, String(change));
-  }
-  const before = made;
-  part.classList.add("plain");
-  reading();
-  assert.equal(made, before);
-  /** @type {HTMLElement} */ (document.getElementById("words")).textContent = "Beta";
-  assert.equal(reading(), "Beta");
-  assert.notEqual(withWords(), answer);
-  document.body.replaceChildren();
 });
 
 // Startup refuses a module's bare text before anything reads the page, so it has to

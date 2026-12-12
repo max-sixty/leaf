@@ -23,11 +23,9 @@ import {
   elementReading,
   HEADING,
   named,
-  readsElement,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { keptEach } from "../state/kept.js";
 import { PAGE_OUTPUT_SCOPE, sourceParentsOf } from "../state/page-source.js";
 import { readSourceIndex } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
@@ -119,14 +117,9 @@ const isGroup = (tag        ) =>
 /** The caption that names plain markup or a `reading-role: group` element by that
  * rule, or null: a disclosure's first <summary>, an hgroup's heading, or the heading a
  * section, article, or group opens with, alone or in an <hgroup>. Finding it reads the
- * element's children, so a drawn element's answer is kept as long as the piece of the
- * page reading the element stands in (passages.js, `readsElement`), as an element's
- * words are: a label asked again on every pass, or a preview climbing past a long run of
- * paragraphs, reads them once. */
-export const leadingTitle = keptEach((container         ) => {
-  readsElement(container);
-  return openingTitle(container)                  ;
-});
+ * element's children as they stand. */
+export const leadingTitle = (container         ) =>
+  openingTitle(container)                  ;
 function openingTitle(node          )                  {
   const tag = tagOf(node);
   if (tag === "details") return childOf(node, SUMMARY_TAGS);
@@ -206,11 +199,9 @@ export const addressableName = (node                             ) =>
 // nothing: empty, and the caller says the element's word (`addressableWord`), which it
 // usually shows beside this anyway.
 export const LABEL_WORDS = 60;
-// A drawn element's own caption, kept as its words are (passages.js, `readsElement`).
-const captionOf = keptEach((element         ) => {
-  readsElement(element);
-  return childOf(element, CAPTION_TAGS)                  ;
-});
+// A drawn element's own caption.
+const captionOf = (element         ) =>
+  childOf(element, CAPTION_TAGS)                  ;
 // The elements whose `alt` HTML says stands for them.
 const PICTURED = new Set(["area", "img", "input"]);
 // A form control's caption is its <label>.

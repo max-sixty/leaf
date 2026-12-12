@@ -97,6 +97,20 @@ def seated_sections(_n: int) -> str:
     )
 
 
+def long_patch(n: int) -> str:
+    """One file's patch of `n` unchanged lines in one widget, whose lines the threads
+    `long_line_comment` opens all stand on, so the threads on one widget's data grow
+    with `n` as its rows do."""
+    return page(
+        "One patch",
+        '<section id="s1"><h2>Patch</h2><lf-diff id="lines"><pre>\n'
+        "diff --git a/steps.py b/steps.py\n--- a/steps.py\n+++ b/steps.py\n"
+        f"@@ -1,{n} +1,{n} @@\n"
+        + "".join(f" step_{g} = {g}\n" for g in range(n))
+        + "</pre></lf-diff></section>",
+    )
+
+
 def ask_sections(n: int) -> str:
     """`PATCH`, then `n` sections, each an `ask`, so widgets, obligations on the user,
     headings and margin pins all grow with `n`. A comment box opened on a line of the
@@ -617,6 +631,23 @@ def crowd_comment(t: int) -> dict:
 CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
 
 
+def long_line_comment(t: int) -> dict:
+    """The user opening thread `t` on line `t + 1` of `long_patch`'s one widget."""
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "id": f"l{t}",
+        "text": f"A question {t} about this line?",
+        "anchor": {
+            "section": "lines",
+            "datum": json.dumps(
+                ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
+            ),
+        },
+    }
+
+
 def line_comment(t: int) -> dict:
     """The user opening thread `t` on a line of one of `seated_sections`' patches, which
     the patch seats under that line, each thread on a line of its own."""
@@ -951,6 +982,9 @@ COLLECTIONS: dict[str, Collection] = {
         lambda _: prose_sections(64),
         lambda n: [event for t in range(n) for event in (comment(t), answer(t))],
     ),
+    # One widget's rows and a thread on each, so placing them reads one widget's data
+    # as often as the threads ask.
+    "lines": Collection(long_patch, lambda n: [long_line_comment(t) for t in range(n)]),
     "seated": Collection(
         seated_sections,
         lambda n: [event for t in range(n) for event in (line_comment(t), answer(t))],

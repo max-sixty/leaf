@@ -65,7 +65,6 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
-import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
@@ -291,8 +290,8 @@ const shown = (/** @type {Element | null} */ el) =>
   el?.querySelector("output")?.textContent;
 
 /** Makes `el` a visual whose parts are the outputs it draws, named by their words, and
- *  returns a reading of them kept as Leaf's readers keep one (state/visual-parts.js). */
-function keptOutputs(/** @type {HTMLElement} */ el) {
+ *  returns a reader of them as Leaf reads them (state/visual-parts.js). */
+function outputParts(/** @type {HTMLElement} */ el) {
   el.lfParts = {
     read: () =>
       [...el.querySelectorAll("output")].map((output) => ({
@@ -301,10 +300,10 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return kept(() => registeredVisualParts(el).map((part) => part.id));
+  return () => registeredVisualParts(el).map((part) => part.id);
 }
 
-test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and notifies kept visual parts", async () => {
+test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -318,7 +317,7 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(el), "none");
-    const parts = keptOutputs(el);
+    const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
     let layouts = 0;

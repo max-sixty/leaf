@@ -52,17 +52,15 @@
    answer through both.
    Every obligation, On Me row, and asking widget of the page's markup is filed under each
    node above it once for the inventory, queue and captured widgets: the obligations for
-   the inventory and the page's reading (state/kept.js), and the On Me rows and asking
-   widgets as the page is presented (records/thread/placement.js, `pageFiling`). So a
+   the inventory, and the On Me rows and asking widgets, as the page is presented
+   (records/thread/placement.js, `pageFiling`). So a
    widget that reads every panel or card of its own pays one climb per item for the
    page, a region's reading costs a lookup, and no region's elements are searched: a
    panel holding a 96,000-line text document has about 97,000. A
    message's markup is a document of its own, drawn and moved by Leaf's surfaces and
-   package readers, and nothing versions where it stands (readings/passages.js,
-   `pageReadingVersion`, versions only the page's), so each widget in a message's
-   markup is looked up and climbs on every read: reading every panel of a side list
-   costs the panels times those widgets. Keeping that too would take a version every
-   drawing of a message moves.
+   package readers, which no presentation of the page follows, so each widget in a
+   message's markup is looked up and climbs on every read: reading every panel of a side
+   list costs the panels times those widgets.
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
@@ -73,7 +71,6 @@ import { queuesAtom,                       } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 
 
-import { keptEach } from "../../state/kept.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
 import {
   filedAbove,
@@ -249,26 +246,23 @@ function queueItemPagePlace(get          , item                  )              
   return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
-// Each region's live page-widget list is handed to every reader of the region, frozen,
-// filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
-const filedOnPage = keptEach(
-  (onPage                             , sourceIndex                              ) =>
-    filedForRegions(
-      onPage,
-      obligationSource,
-      (item) =>
-        item.source.kind === "widget"
-          ? ((sourceIndex.get(item.source.id)                             ) ?? null)
-          : null,
-      sourceParentsOf(sourceIndex),
-    ),
-);
 const NONE                              = Object.freeze([]);
 
-// Each region's authored-page actionable On Me obligations and one page-wide `places`
-// map (O(items) map entries), derived from the queue's `on_user` once per reading.
-const filedOnUser = pageFiling((get) => {
+// The page's filing of its obligations, once per presentation for every region: the
+// inventory's live page widgets (`widgets`), filed across DOM Nodes, SourceElements and
+// ids, and the authored-page actionable On Me obligations (`regions`) with one page-wide
+// `places` map (O(items) map entries), derived from the queue's `on_user`.
+const filedObligations = pageFiling((get) => {
   const sourceIndex = readPageSourceIndex(get);
+  const widgets = filedForRegions(
+    get(obligationsAtom).liveWidgets.onPage,
+    obligationSource,
+    (item) =>
+      item.source.kind === "widget"
+        ? ((sourceIndex.get(item.source.id)                             ) ?? null)
+        : null,
+    sourceParentsOf(sourceIndex),
+  );
   const places = new Map                 ();
   const sourceIds = new Map                ();
   const placedItems                     = [];
@@ -303,7 +297,7 @@ const filedOnUser = pageFiling((get) => {
     },
     sourceParentsOf(sourceIndex),
   );
-  return { regions, places };
+  return { widgets, regions, places };
 });
 
 const regionNode = (region              )                            => {
@@ -345,7 +339,7 @@ function userBy(
 
 
   {
-  const { regions, places: pagePlaces } = get(filedOnUser);
+  const { regions, places: pagePlaces } = get(filedObligations);
   const onPage = lookupRegion(regions, region, NONE);
   const queue = get(queuesAtom).on_user;
   const inMessages                                                     = [];
@@ -378,11 +372,7 @@ function heldBy(
   root                           ,
 ) {
   const { all, liveWidgets } = page;
-  const onPage = lookupRegion(
-    filedOnPage(liveWidgets.onPage, readPageSourceIndex(get)),
-    region,
-    NONE,
-  );
+  const onPage = lookupRegion(get(filedObligations).widgets, region, NONE);
   const inMessages = liveWidgets.inMessages.filter((item) =>
     Boolean(messageElementIn(item.source.id, region, root)),
   );

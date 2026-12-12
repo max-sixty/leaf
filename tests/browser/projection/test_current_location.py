@@ -590,7 +590,9 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     group holding two questions (`records/obligations/place.js`), gives its location ring up to
     the row as a group's question does. If the choice kept its ring, a Tab in would
     draw the choice's ring on its frame and the row's just inside it, two accent lines
-    for one fact."""
+    for one fact. The options are bare labels, the form that joins its rows in one
+    frame for the ring to stand on; titled cards draw no group frame, so the ring
+    stands outside them."""
     page = open_page(
         browser,
         serve(
@@ -600,12 +602,12 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
 <lf-group id="release" label="When and where does it ship?">
 <h2 id="release-h">When and where does it ship?</h2>
 <lf-options id="ship">
-  <lf-option id="ship-monday" label="Ship Monday"><strong>Ship Monday</strong></lf-option>
-  <lf-option id="ship-thursday" label="Ship Thursday"><strong>Ship Thursday</strong></lf-option>
+  <lf-option id="ship-monday">Ship Monday</lf-option>
+  <lf-option id="ship-thursday">Ship Thursday</lf-option>
 </lf-options>
 <lf-options id="region">
-  <lf-option id="region-eu" label="EU first"><strong>EU first</strong></lf-option>
-  <lf-option id="region-us" label="US first"><strong>US first</strong></lf-option>
+  <lf-option id="region-eu">EU first</lf-option>
+  <lf-option id="region-us">US first</lf-option>
 </lf-options>
 </lf-group>""",
             )

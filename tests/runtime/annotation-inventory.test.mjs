@@ -104,10 +104,10 @@ test("a kept item acts through the capabilities of the latest reading", () => {
   }
 });
 
-// A passage's row is keyed from a reading of its target's words, which a change to
-// another part of the page leaves as they were, as a closed tab's document drawing does:
-// the collection that follows reads none of the target's elements.
-test("a quoted passage is keyed once while its target's words are unchanged", () => {
+// A passage's row is keyed from a reading of its target's words: which copy of its words
+// it is, which a change to another part of the page leaves as it was, as a closed tab's
+// document drawing does, and a change to the words it stands in moves.
+test("a quoted passage is keyed by which copy of its target's words it is", () => {
   applicationState.identify(1);
   document.body.innerHTML =
     '<main><p id="other">Other words</p><div id="doc" data-lf-projection ' +
@@ -140,31 +140,16 @@ test("a quoted passage is keyed once while its target's words are unchanged", ()
     openThread() {},
     goToObligation() {},
   });
-  const { matches } = Element.prototype;
-  let asked = 0;
-  Element.prototype.matches = function (selector) {
-    if (doc.contains(this) && this !== doc) asked += 1;
-    return matches.call(this, selector);
-  };
-  const collected = () => {
-    asked = 0;
-    const entry = inventory
-      .collect(readingWith())
-      .find((each) => each.targetId === "doc");
-    return { asked, key: entry.key };
-  };
+  const collected = () =>
+    inventory.collect(readingWith()).find((each) => each.targetId === "doc").key;
   try {
     const first = collected();
-    assert.match(first.key, /\["beta",1\]$/, "the second copy of its words");
+    assert.match(first, /\["beta",1\]$/, "the second copy of its words");
     document.getElementById("other").firstChild.data = "Other words edited";
-    assert.deepEqual(collected(), { asked: 0, key: first.key });
-    // A change to the words it stands in reads them again.
+    assert.equal(collected(), first);
     doc.querySelector("b").firstChild.data = "delta";
-    const moved = collected();
-    assert.ok(moved.asked > 0);
-    assert.match(moved.key, /\["beta",0\]$/, "now the first copy of its words");
+    assert.match(collected(), /\["beta",0\]$/, "now the first copy of its words");
   } finally {
-    Element.prototype.matches = matches;
     document.body.replaceChildren();
   }
 });

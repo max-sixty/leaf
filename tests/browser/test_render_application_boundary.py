@@ -58,7 +58,7 @@ const ThreadsReading = UiAtom.share(
     const collection = readThreads(get);
     return {
       collection,
-      sameReading: collection === readThreads(get),
+      sameReading: collection.threads === readThreads(get).threads,
       topic: collection.threads[0] && nameOf(get, collection.threads[0]),
       text: collection.threads.map(thread =>
         thread.turns.map(message => message.body.text).join('\n')
@@ -122,7 +122,7 @@ const FilterReading = UiAtom.share(
     const collection = readThreads(get);
     return {
       collection,
-      sameReading: collection === readThreads(get),
+      sameReading: collection.threads === readThreads(get).threads,
       threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(get, thread) })),
     };
   }),
@@ -1929,13 +1929,13 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
-    # `/runtime/threads.js`: `readThreads(get)` keeps stable object identity across
-    # repeated reads through one `get`, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
+    # `/runtime/threads.js`: repeated `readThreads(get)` reads through one `get` hold the
+    # same threads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
     # refusing a stale `base` after an intervening edit and preserving the newer words.
     same_identity = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
       const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom) === readThreads(readAtom);
+      return readThreads(readAtom).threads === readThreads(readAtom).threads;
     }""")
     assert same_identity is True
     # Empty region `places` are isolated across distinct regions, and an open composer's

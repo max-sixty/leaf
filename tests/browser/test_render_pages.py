@@ -3246,28 +3246,34 @@ def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
     page.locator("#c40").click(position={"x": 4, "y": 4})
     window = page.evaluate("scrollY")
 
-    def steps_up(*keys):
-        for key in keys:
+    def goes_up(*acts):
+        for act in acts:
             stood = aside.evaluate("node => node.scrollTop")
-            page.keyboard.press(key)
-            scroll_settled(page)
-            assert aside.evaluate("node => node.scrollTop") < stood, key
+            act()
+            page.wait_for_function(
+                "stood => document.getElementById('checks').scrollTop < stood",
+                arg=stood,
+            )
+            scroll_settled(page, "#checks")
         assert page.evaluate("scrollY") == window
 
-    steps_up("k")
-    page.locator("#c40 button").click()
-    steps_up("k", "u", "u")
-    page.mouse.wheel(0, -40)
-    scroll_settled(page)
-    steps_up("k")
+    def k():
+        page.keyboard.press("k")
 
+    def u():
+        page.keyboard.press("u")
+
+    goes_up(k)
+    page.locator("#c40 button").click()
+    goes_up(k, u, u, lambda: page.mouse.wheel(0, -40), k)
+
+    kept = aside.evaluate("node => node.scrollTop")
     page.mouse.move(100, 300)
-    page.mouse.wheel(0, 100)
-    scroll_settled(page)
-    kept, window = aside.evaluate("node => node.scrollTop"), page.evaluate("scrollY")
-    page.keyboard.press("j")
-    scroll_settled(page)
-    assert page.evaluate("scrollY") > window
+    for act in (lambda: page.mouse.wheel(0, 100), lambda: page.keyboard.press("j")):
+        window = page.evaluate("scrollY")
+        act()
+        page.wait_for_function("window => scrollY > window", arg=window)
+        scroll_settled(page)
     assert aside.evaluate("node => node.scrollTop") == kept
 
 
@@ -3291,8 +3297,10 @@ def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve
     for key in ("j", "d"):
         stood = page.locator("#checks").evaluate("node => node.scrollTop")
         page.keyboard.press(key)
-        scroll_settled(page)
-        assert page.locator("#checks").evaluate("node => node.scrollTop") > stood, key
+        page.wait_for_function(
+            "stood => document.getElementById('checks').scrollTop > stood", arg=stood
+        )
+        scroll_settled(page, "#checks")
     assert page.locator("#log").evaluate("node => node.scrollTop") == 0
 
 

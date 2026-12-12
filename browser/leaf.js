@@ -162,11 +162,7 @@ async function boot() {
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-    if (
-      !(await Effect.runPromise(
-        prepareDocument(initialDocument).pipe(Effect.provideContext(coreContext)),
-      ))
-    )
+    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
       return;
 
     // A published shell may bundle the entry without publishing its source modules beside
@@ -587,8 +583,8 @@ async function boot() {
         }),
         offlineInteractive
           ? Promise.resolve()
-          : Effect.runPromise(loadIcon.pipe(Effect.provideContext(coreContext))).catch(
-              (error) => layerClient.reportPageError(error, "tab icon failed to load"),
+          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
+              layerClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);
       if (!upgraded) return;

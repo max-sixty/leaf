@@ -370,21 +370,16 @@ export function createDocumentPass({
         void settled.promise.catch(() => undefined);
         // A stage that paints with an Effect runs it as a fiber of its own, which the
         // stage's next claim interrupts.
-        const fiber = Effect.runFork(
-          (painted                                   ).pipe(
-            Effect.onExit((exit) =>
-              Effect.sync(() => {
-                done = true;
-                if (cancel && activeCancel === cancel) activeCancel = null;
-                if (Exit.isSuccess(exit)) settled.resolve(exit.value);
-                else if (Cause.hasInterruptsOnly(exit.cause) && claimed !== generation)
-                  settled.resolve(undefined);
-                else settled.reject(Cause.squash(exit.cause));
-              }),
-            ),
-          ),
-        );
-        cancel = () => fiber.interruptUnsafe();
+        cancel = Effect.runCallback(painted                                   , {
+          onExit: (exit) => {
+            done = true;
+            if (cancel && activeCancel === cancel) activeCancel = null;
+            if (Exit.isSuccess(exit)) settled.resolve(exit.value);
+            else if (Cause.hasInterruptsOnly(exit.cause) && claimed !== generation)
+              settled.resolve(undefined);
+            else settled.reject(Cause.squash(exit.cause));
+          },
+        });
         commit.resolve();
         if (!done) {
           if (claimed === generation) activeCancel = cancel;

@@ -17,13 +17,13 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { documentRuntime, reportFault } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
-const { failSoft, reportFault } = await import("/runtime/lib/failure.js");
+const { failSoft } = await import("/runtime/lib/failure.js");
 
 let flushReports;
 let layerClient;
@@ -71,23 +71,53 @@ test("a carried fault no producer saw is reported by its consumer", () => {
   );
 });
 
-test("a fault Leaf names reaches LayerClient once, under that name", () => {
+test("a fault Leaf names reaches LayerClient once, under that name, and no window listener", async () => {
   const painted = new Error("paint failed");
   const crashed = new Error("fiber crashed");
+  const heard = [];
+  const hear = (event) => heard.push(event);
+  window.addEventListener("error", hear);
+  const lines = [];
+  const original = console.error;
+  console.error = (line) => {
+    const first = String(line).split("\n")[0];
+    if (first.startsWith("leaf:")) lines.push(first);
+  };
+  try {
+    reportFault("Presentation failed", painted);
+    reportFault("Presentation failed", painted);
+    Effect.runSync(
+      Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }).pipe(
+        Effect.provide(documentRuntime.layer),
+      ),
+    );
+    // The logger waits a task, and LayerClient takes each fault from the queue.
+    while (lines.length < 2) {
+      flushReports();
+      await setImmediate();
+    }
+  } finally {
+    console.error = original;
+    window.removeEventListener("error", hear);
+  }
+  assert.deepEqual(lines, [
+    "leaf: Presentation failed: paint failed",
+    "leaf: runtime fiber failed: fiber crashed",
+  ]);
+  assert.deepEqual(heard, []);
+});
+
+test("a page's own errors reach the agent each as thrown, whatever cause they carry", () => {
+  const event = (error) =>
+    Object.assign(new Event("error"), { error, message: error.message });
+  const first = new TypeError("first button broke", { cause: "chart: invalid JSON" });
+  const second = new TypeError("second button broke", { cause: "chart: invalid JSON" });
   assert.deepEqual(
     reported(() => {
-      reportFault("Presentation failed", painted);
-      reportFault("Presentation failed", painted);
-      Effect.runSync(
-        Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }).pipe(
-          Effect.provide(documentRuntime.layer),
-        ),
-      );
+      window.dispatchEvent(event(first));
+      window.dispatchEvent(event(second));
     }),
-    [
-      "leaf: Presentation failed: paint failed",
-      "leaf: runtime fiber failed: fiber crashed",
-    ],
+    ["leaf: TypeError: first button broke", "leaf: TypeError: second button broke"],
   );
 });
 

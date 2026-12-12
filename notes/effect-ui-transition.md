@@ -151,9 +151,12 @@ exempts a boundary only where the census would otherwise count it.
   no typing until the page starts, since recovery reloads it: WebKit keeps an entry
   whose dependency failed to load failed for the document's life. Recovery's reload hands
   on what an earlier reload carried, which the failed page shows where the reader can
-  copy it. Before the root starts, it records the user's input. Prepaint's storage bus,
-  which `state/tab-store.ts` and `state/storage.ts` read, and its ownership of the root
+  copy it. Before the root starts, it records the user's input. Prepaint's stores, which
+  `state/tab-store.ts` and `state/storage.ts` read, and its ownership of the root
   elements' attributes and styles stay with it, since they act at first paint. The
+  `lf-stored` event it announces a write by, which only `state/storage.ts`'s
+  `userChoice` hears, goes with item 10, and the document-input fan-out's runtime
+  readers with item 7. The
   root's `head` could own only part of those attributes: `HtmlHead` writes a class,
   `data-` attributes, `lang` and `dir` on `<html>` and `<body>`
   (`effect/src/ui/html/HtmlHead.ts:466-522`), and no authored `style` or other
@@ -352,7 +355,9 @@ change no module in common.
    `SeatFlush` and `dom/focus.ts`'s reader sets and suppression counters.
    A completion compares an input count a root-hosted provider keeps, in place of the
    closure `retainUserIntent` returns (`dom/user-intent.ts:55`), and the news a card
-   holds back lives in its Model (`HeldNews#shown` goes).
+   holds back lives in its Model (`HeldNews#shown` goes). The runtime's readers of the
+   document-input fan-out (`base/document-inputs.ts`'s `observe`) take those events in
+   Subscriptions (`07_browser/20_document-events.ts`), leaving prepaint its only reader.
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
@@ -378,12 +383,14 @@ change no module in common.
     rows (`base/page-controls.ts`) as reports to a provider on the root, and
     `host/sample-child.ts`'s `commands` as a root Subscription on the sample port's
     messages (`07_browser/20_document-events.ts`) once item 8 opens a thread from state.
+    The panel's stored choices (`state/storage.ts`'s `userChoice`) become shared atoms
+    their writer sets, which retires the `lf-stored` event.
     A click that continues a run presses no control the panel drew since the run began.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`), margin bars,
-    the version picker, floating placement (`annotation-overlay/floating.ts`,
+    floating placement (`annotation-overlay/floating.ts`,
     `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
     `annotations/composing/target-picker.ts`), with search highlights painted from a
@@ -392,8 +399,8 @@ change no module in common.
     surfaces. _Test first:_ a window resize places chrome in the same frame;
     badge and legend work stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer:
-    `base/presentation.ts` (with the `Effect.runFork` at its edge that runs a stage's
-    Effect), `state/semantic-state.ts`'s stages and whole-page waits,
+    `base/presentation.ts` (with the `Effect.runCallback` at its edge that runs a
+    stage's Effect), `state/semantic-state.ts`'s stages and whole-page waits,
     `readings/anchor-resolution.ts`'s `anchoringReady`,
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
     `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
@@ -409,13 +416,21 @@ change no module in common.
     (`pending-task`). Leaf publishes new bound data at once and sets the page's
     data-version mark only once every widget whose tag declares inputs has finished its
     outstanding work, tasks included. Withdrawing either wait is the maintainer's call.
+    Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
+    launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
 13. **History, views and the thread address** (`records/history.ts`,
-    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`) and the
-    version comparison's walk through changes (`panel/change-walk.ts`), whose two reads
-    (`features/version-comparison.ts`'s `baseReading`, `features/version.ts`'s
-    `authoredDocument`) become Effects over the entry's `HttpClient` when this owner
-    moves. The
+    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`), and the
+    version comparison whole: its state and `comparisonLoad` in `features/version.ts`,
+    `features/version-comparison.ts`, the version picker and the walk through changes
+    (`panel/change-walk.ts`), as a `Command.Service` the root owns with `mode: "switch"`
+    (`effect/src/ui/Command.ts:215`), once the picker, the return notice
+    (`host/since-seen.ts`) and revision activation share its owner. Its fetches, the
+    comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
+    which thread messages also load, item 8), become Effects over the entry's
+    `HttpClient` then. With the return notice and held news (item 7) in components,
+    reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
+    shared with the components that read it. The
     maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the
     URL, its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
@@ -586,7 +601,9 @@ change no module in common.
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
       starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
       `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
-      widget's `failure` alone, under a name that says so. Cases: CSS precedence, direct-child selectors, an
+      widget's `failure` alone, under a name that says so. `state/tab-store.ts`'s maps
+      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
+      to the tag the seat passes in `Kept`'s argument. Cases: CSS precedence, direct-child selectors, an
       event's target, and which widget a nested widget's event belongs to.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
@@ -614,10 +631,7 @@ change no module in common.
     `state/widget-reading.ts`, and `state/context.ts`'s `runtime` and `runtimeAtoms`,
     which are folds of the server's reading. The feed's source stream waits for this
     item: its re-read rule compares against readings from every source, POST answers
-    included, so it needs the gesture Commands' order. Revision documents' fetch
-    (`features/version.ts`'s `revisionDocument`) and the shadow rules' (`dom/shadow.ts`,
-    which thread messages also load, item 8) become Effects over the entry's
-    `HttpClient` when their owners move. The folds, tail
+    included, so it needs the gesture Commands' order. The folds, tail
     completion, revision install, the drafts store and ⌘Z history stay. Root `AGENTS.md`
     ("The document starts state; the log changes it") and `browser/runtime/AGENTS.md`
     ("One writer for each fact") change with it. Branch `agent-a7d882d5fd25a19c4`

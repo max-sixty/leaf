@@ -4,68 +4,40 @@
    still see a page beside another window. Returning reveals the current reading and
    the first refreshed reading, even though both are geometrically on screen. The
    state feed closes that return after presentation (or an unchanged freshness answer).
-   Each absence has a number, so an older request can't close a later absence. This is
-   disposable browser view state, never an application fact or a logged gesture.
+   This is disposable browser view state, never an application fact or a logged gesture.
 
-   One atom in the document's registry holds it, fed by `visibilitychange` as Effect's
-   own `windowFocusSignal` is; the functions below read and write it for code outside
-   Effect UI's tree. */
+   One atom in the document's registry holds the return the reader is making: a token
+   each absence takes, which only the close that names it clears, and only while the
+   page shows, so an older request can't close a later absence. The atom keeps its
+   value with no reader, and the document's `visibilitychange` gives it a fresh token. */
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
 
-
-
-
-
-
-
-
 const hidden = () => document.visibilityState === "hidden";
-const continuous = ({ absence, hidden }                   ) =>
-  !hidden && absence === null;
 
-const continuityAtom = Atom.writable(
-  (get)                    => {
-    const onVisibility = () => {
-      const now = get.self                   ();
-      if (now._tag === "None") return;
-      const absences = now.value.absences + (hidden() ? 1 : 0);
-      get.setSelf                   ({
-        absence: hidden() ? absences : now.value.absence,
-        absences,
-        hidden: hidden(),
-      });
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    get.addFinalizer(() =>
-      document.removeEventListener("visibilitychange", onVisibility),
-    );
-    return { absence: hidden() ? 0 : null, absences: 0, hidden: hidden() };
-  },
-  (ctx, value                   ) => ctx.setSelf(value),
-).pipe(Atom.keepAlive);
-const continuousAtom = Atom.make((get) => continuous(get(continuityAtom)));
+const returnAtom = Atom.make               (hidden() ? Symbol() : null).pipe(
+  Atom.keepAlive,
+);
+const continuousAtom = Atom.make((get) => get(returnAtom) === null);
+const setReturn = (token               ) =>
+  documentRuntime.registry.set(returnAtom, token);
 
-// Mounted with the module, so an absence before anything reads it still counts.
-documentRuntime.registry.mount(continuityAtom);
-const continuity = () => documentRuntime.registry.get(continuityAtom);
+document.addEventListener("visibilitychange", () => {
+  if (hidden()) setReturn(Symbol());
+});
 
-export const readingIsContinuous = () => continuous(continuity());
+/** The return the reader is making, or null where the reading is continuous. */
+export const readingReturn = () => documentRuntime.registry.get(returnAtom);
+
+export const readingIsContinuous = () => readingReturn() === null;
 
 /** Subscribe to changes in whether the reader has continuously seen the current layout. */
 export const watchReadingContinuity = (listener                               ) =>
   documentRuntime.registry.subscribe(continuousAtom, listener);
 
-/** The absence a return from it closes, or null where the reading is continuous. */
-export const readingReturn = () => continuity().absence;
-
 /** Close the return `returned` names, unless the page is hidden or a later absence has
  *  begun since. */
 export function completeReadingReturn(returned               ) {
-  documentRuntime.registry.update(continuityAtom, (now) =>
-    returned === null || returned !== now.absence || now.hidden
-      ? now
-      : { ...now, absence: null },
-  );
+  if (returned !== null && returned === readingReturn() && !hidden()) setReturn(null);
 }

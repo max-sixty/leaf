@@ -151,16 +151,16 @@ test("failed showComparison aborts the sibling fetch, clears selection, releases
   }
 });
 
-test("defect in showComparison clears selection, releases hold, and reports to the window", async (t) => {
+test("defect in showComparison clears selection, releases hold, and reports it to the agent", async (t) => {
   clearErrors();
-  /** @type {unknown[]} */
+  /** @type {string[]} */
   const reported = [];
-  const hear = (/** @type {ErrorEvent} */ event) => {
-    reported.push(event.error);
-    event.preventDefault();
+  const original = console.error;
+  console.error = (/** @type {unknown} */ line) => {
+    const first = String(line).split("\n")[0];
+    if (first.startsWith("leaf:")) reported.push(first);
   };
-  window.addEventListener("error", hear);
-  t.after(() => window.removeEventListener("error", hear));
+  t.after(() => (console.error = original));
   const restore = mockComparisonFetch((url) => {
     if (url.includes("api/view"))
       return Promise.resolve(
@@ -183,11 +183,10 @@ test("defect in showComparison clears selection, releases hold, and reports to t
     assert.equal(readAtom(selectedBaseAtom), null);
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readAtom(errorsAtom), []);
+    // LayerClient takes the fault from the document's queue.
+    while (!reported.length) await setImmediate();
     assert.equal(reported.length, 1);
-    assert.equal(
-      /** @type {Error} */ (reported[0]).message,
-      "Version comparison failed",
-    );
+    assert.match(reported[0], /^leaf: Version comparison failed: /);
   } finally {
     restore();
   }

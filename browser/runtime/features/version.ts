@@ -45,7 +45,7 @@
  * discarded.
  */
 import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
@@ -57,7 +57,6 @@ import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import type { UserIntent } from "../dom/user-intent.js";
-import { reportFault } from "../lib/failure.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
@@ -471,7 +470,6 @@ const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
     ),
   );
 }).pipe(Atom.keepAlive);
-documentRuntime.registry.mount(comparisonLoad);
 const comparing = (base: ComparisonBase | null) =>
   documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
 

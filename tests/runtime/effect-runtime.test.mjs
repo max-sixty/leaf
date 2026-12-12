@@ -14,6 +14,7 @@ import {
   FiberSet,
   Html,
   Layer,
+  Queue,
   Scheduler,
   Schema,
   Scope,
@@ -21,7 +22,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import {
   completeReadingReturn,
   readingReturn,
@@ -60,18 +61,8 @@ import {
   presentDocument,
 } from "/runtime/state/semantic-state.js";
 
-test("an Effect UI instance that fails is reported to the window, which a blank child would otherwise hide", async (t) => {
+test("an Effect UI instance that fails is offered to the document's faults, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
-  const defects = [];
-  const hear = (event) => {
-    defects.push({
-      error: event.error.cause ?? event.error,
-      label: event.error.message,
-    });
-    event.preventDefault();
-  };
-  window.addEventListener("error", hear);
-  t.after(() => window.removeEventListener("error", hear));
   const thrown = new Error("the subscription called what isn't there");
   const Broken = Html.component({
     name: "Broken",
@@ -106,9 +97,10 @@ test("an Effect UI instance that fails is reported to the window, which a blank 
   );
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(box.querySelector("span"), null);
+  const faults = Effect.runSync(Queue.takeAll(documentRuntimeFor(doc).faults));
   assert.ok(
-    defects.some(({ error }) => error === thrown),
-    `reported: ${defects.map(({ label }) => label).join("; ")}`,
+    faults.some(({ reason }) => reason === thrown),
+    `reported: ${faults.map(({ label }) => label).join("; ")}`,
   );
 });
 

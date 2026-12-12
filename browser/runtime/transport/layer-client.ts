@@ -54,9 +54,10 @@ import {
   FiberSet,
   HttpClient,
   Layer,
+  Queue,
   Schema,
 } from "/vendor/effect-ui.js";
-import { unhandledRunner } from "../base/effect-runtime.js";
+import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
@@ -797,19 +798,10 @@ export class LayerClient extends Context.Service<LayerClient, LayerClientService
         // render gate and test navigation take one complete confirming reading and
         // report a notice that recurs there.
         if (e.message?.startsWith("ResizeObserver loop")) return;
-        // An error that carries its fault as its `cause` names what failed, as Leaf's
-        // logger and presentation report one (base/effect-runtime.ts,
-        // state/semantic-state.ts): the agent reads the fault under that name, once,
-        // however many carriers it reached.
-        const reason = e.error ?? e.message;
-        if (reason instanceof Error && reason.cause !== undefined) {
-          service.reportCarried(reason.cause, reason.message);
-          return;
-        }
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.
-        service.reportCarried(
-          reason,
+        service.reportPageError(
+          e.error ?? e.message,
           e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : "",
         );
       };
@@ -818,6 +810,16 @@ export class LayerClient extends Context.Service<LayerClient, LayerClientService
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
+      // The faults Leaf's own code meets (base/effect-runtime.js, `Faults`), each under
+      // the name of what failed, once however many carriers reached it.
+      const faults = yield* Faults;
+      yield* Queue.take(faults).pipe(
+        Effect.flatMap(({ label, reason }) =>
+          Effect.sync(() => service.reportCarried(reason, label)),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {

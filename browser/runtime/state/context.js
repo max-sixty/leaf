@@ -2,7 +2,14 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { Context, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
+import {
+  Context,
+  Effect,
+  HttpClient,
+  HttpClientResponse,
+  Layer,
+  Option,
+} from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom,               } from "../base/state-atom.js";
 
@@ -98,13 +105,14 @@ export function readDocumentConfig(doc           = document)                    
   // taking its value from the gzipped data the export carries.
   const offlineState = Effect.gen(function* () {
     if (!offlineInteractive) return null;
-    const answer = yield* HttpClient.get(offlinePayload.data);
-    const bytes = yield* answer.arrayBuffer;
+    const answer = Option.getOrThrow(
+      HttpClientResponse.toWeb(yield* HttpClient.get(offlinePayload.data)),
+    );
     const values = yield* Effect.tryPromise(() =>
       new Response(
-        new Blob([bytes])
-          .stream()
-          .pipeThrough(new globalThis.DecompressionStream("gzip")),
+        (answer.body                                ).pipeThrough(
+          new globalThis.DecompressionStream("gzip"),
+        ),
       ).json(),
     );
     const state = structuredClone(offlinePayload.state);

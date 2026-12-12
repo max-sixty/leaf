@@ -317,7 +317,25 @@ change no module in common.
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
    changed. A reading derived from the server's state is a fold of the reading's value,
    which item 18's query readers call unchanged, never a new atom over
-   `applicationState`.
+   `applicationState`. The page's words split by who answers them:
+   - What the authored page and the widgets' data settle, such as names, which region
+     holds an obligation or a thread, headings and version facts, is a fold of
+     `pageSourceAtom`, the server's reading and the tab's gestures. Nothing reads it
+     back from the page.
+   - The composed text is one walk, which a Mount of the root's browser integration
+     owns and which selection, search, quote resolution and geometry share. It holds
+     the words widgets and page scripts draw, which Source doesn't, and the nodes a
+     selection, a highlight or a box needs. It tells the components that draw a
+     passage what changed, such as its place, status or label, so placement follows
+     its inputs and no reader catches the walk up. Only the walk may take the page
+     watcher's pending records, for a caller in the same task as a change.
+   - Item 15 C's association of each drawn occurrence with its source joins the two,
+     so this item builds it first.
+
+   No piece of the page becomes an atom. `kept.ts` and its versions, the catch-ups,
+   settle-on-read, the counters and the frame, stretch and part caches go; quote search
+   keeps an index only where `leaf-dev bench` growth needs one.
+
 5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
    news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
    where the user chose or Leaf forces, and which outlet draws it is state one owner
@@ -545,7 +563,8 @@ change no module in common.
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
     names and deletes the code whose last consumer it moves. B can start at once,
-    C waits on item 7, and D waits on B and C, though not on the retirement of the
+    C waits on item 7 apart from its association of each drawn occurrence with its
+    source, which item 4 builds, and D waits on B and C, though not on the retirement of the
     datum index read from the page (`drawnData`), which follows item 4.
 
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the

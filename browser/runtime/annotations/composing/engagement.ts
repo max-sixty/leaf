@@ -1,7 +1,7 @@
 /* User gestures and drafts that a document replacement would discard. */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { inputs } from "../../base/inputs.js";
-import { userCaret } from "../../dom/native-selection.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -30,9 +30,9 @@ export function createEngagement({
 
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
-  // preserving a paragraph alone can still leave its durable quote ambiguous. A box of
-  // the page the user is writing in needs kept the element their caret stands in, whose
-  // words a revision would otherwise rewrite under them.
+  // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
+  // of the page the user has written in and stands in needs kept whole, as the one unit
+  // a carry keeps or moves their words by (records/carry.js, `keepTyped`).
   function midComposition(
     retains: (node: Element | null | undefined) => boolean = () => false,
   ) {
@@ -42,8 +42,6 @@ export function createEngagement({
     const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(
       (anchor) => anchor !== null,
     );
-    const caret = userCaret()?.element;
-    const writing = caret && active?.contains(caret) ? caret : active;
     const keptPassages =
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
@@ -57,10 +55,7 @@ export function createEngagement({
         (replyDraft === true ||
           draftOf(active) !== "" ||
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
-      (active instanceof HTMLElement &&
-        active.isContentEditable &&
-        inputs.typed(active) !== null &&
-        !retains(writing))
+      (active !== null && typesText(active) && inputs.edited(active) && !retains(active))
     );
   }
 

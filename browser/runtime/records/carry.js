@@ -11,11 +11,13 @@
  * widget's own tree does. Only focus and caret cross: their widget owns their values
  * and drawing. Other unnamed elements and changed tags carry nothing.
  *
- * Words the user typed in an editor cross as words beside its state (`captureTyped`).
- * Where the replacement leaves no control holding them, neither the one they typed
- * them in nor, for a field with an id, the one the id names now, they join the page's
- * own draft, once (base/document-inputs.js, `keep`): an id names where words go back,
- * and gives no reason to lose them where that place goes.
+ * The words in each editor the user wrote in, a field that takes typing or a box the
+ * page made editable (dom/focus-targets.js, `typesText`), cross beside its state, read
+ * from the editor itself (`captureTyped`). The editor is their one unit: where a
+ * replacement leaves no editor holding them, neither the one they were typed in nor,
+ * for a field with an id, the one the id names now, they join the page's own draft,
+ * once, and the editor is no longer theirs (`keepTyped`). A field that has ever held a
+ * password carries nothing (base/document-inputs.js, `secret`).
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -46,21 +48,23 @@
  * owner's and its `data-lf-carry` key; or a part of a drawn thread by the thread's id,
  * its reply or a message by the message it draws, or the drawing itself; with the
  * caret. Inside a message, as on the page, a name comes first: an element by its id,
- * and a generated control by its owner's id and its key. Inside a message, whose words
- * are the log's, an element nothing names is named by its place among the elements like
- * it (dom/focus-targets.js, `likeSelector`) in the nearest holder something names, light
- * tree then shadow root, as an option's mark in the option, or else in the message. On
- * the page, whose own scripts may reorder or draw anew what the author wrote, a place
- * names nothing, so such an element stands for its named holder, or for nothing. The floating
+ * and a generated control by its owner's id and its key. An element nothing names is
+ * named by its place among the elements like it (dom/focus-targets.js, `likeSelector`) in the
+ * nearest holder something names, light tree then shadow root, as an option's mark in
+ * the option, or else in the message or the page. That place names it only where the
+ * holder is drawn from the same words: a message, whose words are the log's, or the page
+ * in the revision the key was read in. A revision's handoff of page elements takes no
+ * such place, since it names nothing the arriving revision must hold; the floating
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { likeSelector, readCaret } from "../dom/focus-targets.js";
+import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
+import { accessibleName } from "../readings/addressable-names.js";
 import {
   closestAcross,
   hostIn,
@@ -73,6 +77,7 @@ import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import { runtime } from "../state/context.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 
 
@@ -109,8 +114,9 @@ function putControlState(
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
-// drawing. `at` is an unnamed element's place in its holder inside a message (the
-// header).
+// drawing. `at` is an unnamed element's place in its holder, and `revision` the page's
+// as the key was read, which a place in the page needs (the header).
+
 
 
 
@@ -181,14 +187,22 @@ export function focusKey(active                )                  {
     return withCaret({ thread, on: "message", message, ...named });
   }
   if (!inPage(active)) return null;
-  const { at, ...named } = nameIn(pageDocument(), active);
-  return at ? (named.id ? named : null) : withCaret(named);
+  const key = nameIn(pageDocument(), active);
+  // A place names no field a key would type into, since a page's own script may have
+  // put another field there: the field stands for its named holder.
+  if (key.at && typesText(active)) {
+    const { at: _place, ...holder } = key;
+    return key.id ? holder : null;
+  }
+  return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
 }
 
 // The element a focus key names now, or null: a thread's part in the drawing of the
 // thread `drawing` finds, its reply, else in the message the key names, or in the
 // drawing where the key names none, the element named there, else at its place there,
-// else the message, else the drawing; a page element by its id or its owner's key.
+// else the message, else the drawing; a page
+// element by its id or its owner's key, else at its place in its holder while the page
+// shows the key's revision, else that holder.
 function focusedBy(
   key          ,
   drawing                                    ,
@@ -216,7 +230,9 @@ function focusedBy(
   const owner = key.id ? elementById(key.id, page) : page;
   if (!owner || (key.name && owner.localName !== key.name)) return null;
   if (key.part !== undefined) return keyedFocus(owner, key);
-  return owner === page ? null : owner;
+  const placed = key.revision === runtime.currentRevision;
+  const target = (placed && key.at && placesIn(owner, key.at[0])[key.at[1]]) || owner;
+  return target === page ? null : target;
 }
 
 // The element `key` names inside `holder` (`nameIn`), as a message or a draft's box:
@@ -259,8 +275,8 @@ function keyedFocus(
   );
 }
 
-// Words the user typed, after the label of the control they typed them in, and its id
-// where it has one (`captureTyped`).
+// The words in an editor the user wrote in, after its label, with its id where it has
+// one (`captureTyped`).
 
 
 
@@ -319,37 +335,50 @@ export const documentState = (
   (records ?? []).map((record) =>
     "words" in record
       ? record
-      : {
-          id: record.id,
-          name: record.name,
-          ...(record.state && { state: record.state }),
-        },
+      : { id: record.id, name: record.name, ...(record.state && { state: record.state }) },
   );
 
-// What names a control to the reader, so words it held read as the answer to its
-// question wherever they are kept: its label, else its name for assistive technology,
-// else its `name`.
-const labelOf = (node         ) =>
-  (
-    (node                    ).labels?.[0]?.textContent ??
-    node.getAttribute("aria-label") ??
-    node.getAttribute("name")
-  )
-    ?.replace(/\s+/g, " ")
-    .trim() || undefined;
+// Whether an editor takes the user's words: one that takes typing and has never held a
+// password.
+const takesWords = (node         ) => typesText(node) && !inputs.secret(node);
+// The words an editor holds as the user reads them: a field's value, or a box's text,
+// line by line where it is drawn.
+const said = (node         ) =>
+  holdsValue(node)
+    ? node.value
+    : node.checkVisibility()
+      ? (node               ).innerText
+      : (node.textContent ?? "");
 
-// The editors of the page under `root` the user typed words in, with the words.
+// The page's editors under `root` the user wrote in, with their words.
 export const captureTyped = (root         )                          =>
-  [root, ...root.querySelectorAll("input, textarea, [contenteditable]")].flatMap(
+  [root, ...root.querySelectorAll("input, textarea, [contenteditable], [role]")].flatMap(
     (node) => {
-      const words = inputs.typed(node);
-      if (!words || !inPage(node) || !authorWrote(node)) return [];
-      const label = labelOf(node);
-      return [
-        [node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }],
-      ];
+      if (!inputs.edited(node) || !takesWords(node)) return [];
+      if (!inPage(node) || !authorWrote(node)) return [];
+      const words = said(node);
+      const label = accessibleName(node) || node.getAttribute("name");
+      return words.trim()
+        ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
+        : [];
     },
   );
+
+// What a reload carries of the page: its controls' states and the user's words.
+export const carriedAcross = (root         , authored            ) => [
+  ...captureCarry(root, authored).records,
+  ...captureTyped(root).map(([, words]) => words),
+];
+
+// Whether `now`, standing where the user typed `words` (`from`, where known, as it
+// stood then), holds them as an editor; they stay the user's there, and the editor they
+// were typed in is theirs no longer (the header).
+export const keepTyped = (words        , now                , from          ) => {
+  const held = now !== null && now.isConnected && takesWords(now) && said(now) === words;
+  if (from && (!held || from !== now)) inputs.changed.delete(from);
+  if (held) inputs.changed.add(now);
+  return held;
+};
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after

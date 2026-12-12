@@ -43,6 +43,10 @@ import type { Command } from "../dom/keyboard/bindings.js";
 import type { WritingPlace } from "./drafts.js";
 import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
 
+// The page's own draft with `words` after the words it already holds.
+const onPage = (words: string) =>
+  [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+
 // Words nothing on the active document holds a box for, as when a version removes the
 // content an edit was for, join the page's own draft after the words it already holds,
 // and Resume writing moves with them (`moveDraft`): one copy, sent or put away like
@@ -50,7 +54,7 @@ import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors
 // about no particular place is written.
 function moveToPage(ctx: string) {
   const words = loadDraft(ctx)?.text ?? "";
-  const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+  const text = onPage(words);
   const place = currentWritingPlace();
   const editor = firstEditorForContext(ctx) ?? firstEditorForContext(PAGE_DRAFT);
   const selection =
@@ -74,7 +78,7 @@ function moveToPage(ctx: string) {
 // `captureTyped`).
 export function keepOnPage(words: string) {
   if (!words) return;
-  const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+  const text = onPage(words);
   saveDraft(PAGE_DRAFT, text);
   tellDraft(PAGE_DRAFT, text);
   noticeDraftKept();

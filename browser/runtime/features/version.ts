@@ -74,7 +74,9 @@ import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js
 import {
   captureCarry,
   captureTyped,
+  carriedAcross,
   documentState,
+  keepTyped,
   restoreCarry,
 } from "../records/carry.js";
 import { keepOnPage } from "../records/draft-resume.js";
@@ -915,7 +917,7 @@ export function createVersionController({
             : words.id === undefined
               ? null
               : elementById(words.id, pageDocument());
-          return inputs.keep(words.words, now, node) ? [] : [words];
+          return keepTyped(words.words, now, node) ? [] : [words];
         });
         keepOnPage(inputs.wordsOf(displaced));
         pruneScopedElements();
@@ -1085,10 +1087,8 @@ export function createVersionController({
     PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () => [
-      ...documentState(captureCarry(pageDocument(), authoredSource).records),
-      ...captureTyped(pageDocument()).map(([, words]) => words),
-    ],
+    captureControls: () =>
+      documentState(carriedAcross(pageDocument(), authoredSource)),
     mount,
   };
 }

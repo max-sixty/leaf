@@ -99,16 +99,28 @@
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     // The page takes no typing or choices until it starts, since none would reach the
-    // page that does; its links, disclosures and selection still work.
+    // page that does, a document a frame draws included; its links, disclosures and
+    // selection still work.
     for (const field of fragment.querySelectorAll("input, textarea, select"))
       field.toggleAttribute("disabled", true);
+    for (const frame of fragment.querySelectorAll("iframe, object, embed"))
+      frame.toggleAttribute("inert", true);
     for (const box of [
+      root,
       document.body,
       ...fragment.querySelectorAll("[contenteditable]"),
     ])
       if (box.hasAttribute("contenteditable"))
         box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);
+    // What the document before this one carried: the handoff's, or where a reload hands
+    // none, as the user's own does, the record its entry keeps (records/history.js,
+    // `controls`).
+    const carried =
+      handoff?.carry ??
+      (window.navigation?.currentEntry?.getState()                                        )
+        ?.controls ??
+      [];
     keepWords(inputs.wordsOf(carried));
   };
   const fault = (
@@ -290,13 +302,6 @@
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
 
-
-
-
-
-
-
-
   const handoff                                                = (() => {
     const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
@@ -312,20 +317,10 @@
   const handedFocus = Boolean(
     handoff?.carry?.some((record) => record.focus && record.part === undefined),
   );
-  // What the document before this one carried: the handoff's, or where a reload hands
-  // none, as the user's own does, the record its entry keeps (records/history.js,
-  // `controls`). A page whose runtime never starts hands it on as it came, apart from
+  // A page whose runtime never starts hands on what came before as it came, apart from
   // where the user was, once they have acted here (`entry`), until the runtime says what
   // it hands on (`handOnWith`), and shows the words in it where the user can copy them
   // (`keepWords`); a page that starts puts them back.
-  const carried            =
-    handoff?.carry ??
-    (
-      window.navigation?.currentEntry?.getState()
-
-
-    )?.controls ??
-    [];
   let handingOn                      = () =>
     handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };
   // The words a reload carried into a page that couldn't start, after the notice that

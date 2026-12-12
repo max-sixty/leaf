@@ -13,11 +13,10 @@ interface DocumentInputs {
   holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
-  /** The words the user left in a field or editable box they typed in, or null. */
-  typed(node: Element): string | null;
-  /** Keeps words the user typed with the control now standing where they typed them,
-   * where it holds them, answering whether it does (base/document-inputs.js). */
-  keep(said: string, now: Element | null, from?: Element): boolean;
+  /** The controls the user has changed in this document (base/document-inputs.js). */
+  readonly changed: WeakSet<Element>;
+  /** Whether a field has held a password, whose words nothing carries or records. */
+  secret(node: Element): boolean;
   /** The words `records` carry, each after its control's label. */
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;

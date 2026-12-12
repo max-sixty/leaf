@@ -881,16 +881,24 @@ def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
     expect(page.locator("#notes")).to_have_js_property("isContentEditable", True)
 
 
-def test_the_failure_notice_of_an_editable_page_takes_no_words(browser, serve):
-    """A page whose body is editable takes no words once its entry module failed, its
-    failure notice included."""
-    source = leaf_page("Restarted", "<h1>Notes</h1><p>One</p>").replace(
-        "<body", '<body contenteditable="true"', 1
-    )
+@pytest.mark.parametrize("editable", ["<body", "<html"])
+def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve, editable):
+    """A page whose entry module failed takes no words where its body or its root is
+    editable, its failure notice and a frame's document included, and its notice offers
+    the reload that would start it."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Notes</h1><p>One</p><iframe srcdoc="<input aria-label=Inner>"></iframe>',
+    ).replace(editable, f'{editable} contenteditable="true"', 1)
     page = open_page(browser, live_url(serve(source)))
     page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
     page.reload(wait_until="commit")
-    expect(page.get_by_text(WAITING)).to_have_js_property("isContentEditable", False)
+    notice = page.get_by_text(WAITING)
+    expect(notice).to_have_js_property("isContentEditable", False)
+    expect(page.locator("body")).to_have_js_property("isContentEditable", False)
+    expect(page.locator("iframe")).to_have_attribute("inert", "")
+    with page.expect_navigation(wait_until="commit"):
+        notice.get_by_role("button", name="Reload").click()
     page.close()
     take_browser_errors(page)
 
@@ -1037,9 +1045,9 @@ def test_a_live_revision_that_draws_a_box_anew_shows_the_author_s_words(
 def test_a_revision_around_where_the_user_writes_keeps_their_words_and_caret(
     browser, serve
 ):
-    """A live revision that changes the box the user writes in elsewhere than where they
-    write, and the page around it, applies while they write, and leaves their words and
-    caret where they are and nothing in the page's own draft."""
+    """A live revision that changes the page around the box the user writes in applies
+    while they write, and leaves their words and caret where they are and nothing in
+    the page's own draft."""
     source = leaf_page(
         "Restarted",
         '<h1>Notes</h1><div id="notes" contenteditable="true"><p>Notes</p>'
@@ -1050,13 +1058,11 @@ def test_a_revision_around_where_the_user_writes_keeps_their_words_and_caret(
     page.keyboard.press("End")
     page.keyboard.type(" for Monday")
     (serve.page_dir / "index.html").write_text(
-        source.replace("<p>Two</p>", "<p>Two, revised</p>").replace(
-            "After.", "After, revised."
-        )
+        source.replace("After.", "After, revised.")
     )
     told(page)
     expect(page.locator("#after")).to_have_text("After, revised.")
-    expect(page.locator("#notes p")).to_have_text(["Notes for Monday", "Two, revised"])
+    expect(page.locator("#notes p")).to_have_text(["Notes for Monday", "Two"])
     expect(page.locator("#notes")).to_be_focused()
     assert page.evaluate("getSelection().anchorOffset") == len("Notes for Monday")
     page.keyboard.type("!")
@@ -1127,6 +1133,10 @@ REVISIONS = {
     "makes it a date input": lambda source: source.replace(
         'id="plan"', 'id="plan" type="date"'
     ),
+    "makes it a checkbox": lambda source: source.replace(
+        'id="plan"', 'id="plan" type="checkbox"'
+    ),
+    "hides it": lambda source: source.replace('id="plan"', 'id="plan" type="hidden"'),
 }
 
 
@@ -1137,8 +1147,8 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
 ):
     """Words typed into a field the page names by its id join the page's own draft
     where a revision, live or met by the user's reload, takes the field away or makes it
-    one that can't hold them: an id names where words go back, not a reason to lose
-    them where that place goes."""
+    one that takes no words: an id names where words go back, not a reason to lose them
+    where that place goes."""
     source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
     page = open_page(browser, live_url(serve(source)))
     page.get_by_label("Plan").fill("Paris trip")
@@ -1160,6 +1170,218 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
         or error.values.get("words") == "Paris trip"
         for error in errors
     ), errors
+
+
+def test_words_typed_into_a_field_that_held_a_password_go_nowhere(browser, serve):
+    """Words typed into a field that has held a password stay out of what a reload
+    carries, though a show-password control made it a text field while the user typed."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Sign in</h1><p><label>Secret <input name="secret" '
+                    'type="password" autocomplete="off"></label>'
+                    '<button type="button" id="show">Show</button></p>'
+                    "<script>0</script><script>"
+                    "document.getElementById('show').onclick = () => {"
+                    " const field = document.querySelector('[name=secret]');"
+                    " field.type = field.type === 'password' ? 'text' : 'password'; };"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    secret = page.get_by_label("Secret")
+    secret.fill("hunter")
+    page.get_by_role("button", name="Show").click()
+    secret.press("End")
+    page.keyboard.type("2")
+    page.get_by_role("button", name="Show").click()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Secret")).to_have_value("")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
+@pytest.mark.parametrize("stops", ["input", "beforeinput and input"])
+def test_words_a_page_handler_keeps_to_itself_still_reach_the_draft(
+    browser, serve, stops
+):
+    """Words typed into a field whose page handlers stop the edit's events from going
+    further, as an editor isolating its input does, are still the user's: their reload
+    puts them in the page's own draft whole."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><label>Name <input name="who" autocomplete="off">'
+                    "</label></p><script>0</script><script>"
+                    f"for (const type of {stops.split(' and ')!r})"
+                    " document.querySelector('[name=who]')"
+                    ".addEventListener(type, (event) => event.stopPropagation());"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    page.get_by_label("Name").click()
+    page.keyboard.type("Abc")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Name: Abc")
+
+
+def test_a_slider_the_user_moved_puts_nothing_in_the_draft(browser, serve):
+    """A slider the user moved takes no words, so a reload puts nothing of it in the
+    page's own draft."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><label>Count <input type="range" name="count" '
+                    'min="0" max="100" value="50"></label></p>',
+                )
+            )
+        ),
+    )
+    page.get_by_label("Count").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_label("Count")).to_have_value("51")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
+def test_words_in_a_field_inside_an_editable_box_are_its_own(browser, serve):
+    """Words typed into a field that stands inside a box the page made editable are the
+    field's: the user's reload puts them in the page's own draft."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><div contenteditable="true"><p>Notes</p>'
+                    '<p><label>Name <input name="who" autocomplete="off"></label></p>'
+                    "</div>",
+                )
+            )
+        ),
+    )
+    page.get_by_label("Name").click()
+    page.keyboard.type("Abc")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Name: Abc")
+
+
+def test_words_typed_before_a_startup_script_loads_ride_a_reload(browser, serve):
+    """Words typed into a page whose startup script still loads, before its words can
+    be anchored, ride the user's reload: a field's with an id back in place, and one only
+    a name names in the page's own draft."""
+    held, hold = [], {"script": True}
+
+    def script(route):
+        if hold["script"]:
+            held.append(route)
+        else:
+            route.fulfill(content_type="text/javascript", body="0")
+
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route("**/slow.js", script)
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted", EVERY_EDITABLE + '<script src="page/slow.js"></script>'
+                ),
+                page_files={"slow.js": "0"},
+            )
+        ),
+        context=context,
+        upgraded=False,
+    )
+    holding(page, held, 1, "the page's startup script")
+    page.locator("#town").fill("Paris")
+    page.locator('[name="who"]').fill("Grace")
+    page.evaluate("document.activeElement.blur()")
+    hold["script"] = False
+    page.reload(wait_until="commit")
+    for route in held:
+        route.fulfill(content_type="text/javascript", body="0")
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", "Name: Grace")
+
+
+def test_a_revision_that_rewrites_a_script_edited_box_moves_its_words_once(
+    browser, serve
+):
+    """A live revision that rewrites a box whose page script makes each edit itself, and
+    leaves the caret on the paragraph rather than in its words, moves the box's words to
+    the page's own draft, once."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Form</h1><div id="editor" contenteditable="true"><p>Draft</p></div>'
+        '<p id="after">After.</p><script>0</script><script>'
+        "const editor = document.getElementById('editor');"
+        "editor.addEventListener('beforeinput', (event) => {"
+        " event.preventDefault(); const p = editor.querySelector('p');"
+        " p.append(event.data.toUpperCase());"
+        " getSelection().collapse(p, p.childNodes.length); });"
+        "</script>",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.locator("#editor p").click()
+    page.keyboard.type("abc")
+    expect(page.locator("#editor p")).to_have_text("DraftABC")
+    page.evaluate("document.activeElement.blur()")
+    revised = source.replace("<p>Draft</p>", "<p>New</p>")
+    (serve.page_dir / "index.html").write_text(revised)
+    told(page)
+    expect(page.locator("#editor p")).to_have_text("New")
+    expect(panel_field(page)).to_have_js_property("value", "DraftABC")
+    (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
+    told(page)
+    expect(page.locator("#after")).to_have_text("Later.")
+    expect(panel_field(page)).to_have_js_property("value", "DraftABC")
+
+
+def test_a_revision_that_would_take_away_the_field_the_user_types_in_waits(
+    browser, serve
+):
+    """A live revision that would take away the field the user is typing in, one only a
+    name names, waits while they type, and once they leave it takes the field away and
+    puts their words in the page's own draft."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Trip</h1><p><label>Plan <input name="plan" autocomplete="off"></label></p>'
+        '<p id="after">After.</p>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").click()
+    page.keyboard.type("Paris")
+    (serve.page_dir / "index.html").write_text(
+        source.replace(
+            '<p><label>Plan <input name="plan" autocomplete="off"></label></p>', ""
+        )
+    )
+    told(page)
+    page.keyboard.type(" trip")
+    expect(page.get_by_label("Plan")).to_have_value("Paris trip")
+    page.evaluate("document.activeElement.blur()")
+    expect(page.get_by_label("Plan")).to_have_count(0)
+    expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+    take_browser_errors(page)
 
 
 def test_a_reload_into_a_revision_takes_its_defaults_where_the_body_is_named(

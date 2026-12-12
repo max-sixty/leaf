@@ -121,9 +121,9 @@ import {
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
 import {
-  captureCarry,
-  captureTyped,
+  carriedAcross,
   documentState,
+  keepTyped,
   restoreCarry,
 } from "../records/carry.js";
 
@@ -267,10 +267,7 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const records = [
-      ...captureCarry(pageDocument(), getAuthoredSource()).records,
-      ...captureTyped(pageDocument()).map(([, typed]) => typed),
-    ];
+    const records = carriedAcross(pageDocument(), getAuthoredSource());
     const content = {
       obligationCurrentLocation: null,
       comparison: selectedBase(),
@@ -1048,9 +1045,7 @@ export function createVersionContinuity({
     // old document's pixels.
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
-    // a revision no newer than this one. One from a document whose runtime never
-    // started, which no handoff had come to, names no revision: it carries only the
-    // controls the user changed there.
+    // a revision no newer than this one.
 
 
 
@@ -1279,7 +1274,7 @@ export function createVersionContinuity({
             unchanged(initialCarry ?? []).filter(
               (record)                       =>
                 "words" in record &&
-                !inputs.keep(
+                !keepTyped(
                   record.words,
                   record.id === undefined
                     ? null

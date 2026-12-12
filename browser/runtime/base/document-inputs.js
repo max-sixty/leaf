@@ -27,29 +27,27 @@
   let entered = 0;
   const inputReaders                              = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
-  // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`): a field or
-  // box a trusted `beforeinput` or `input` came from, the first even where the page's
-  // script cancels the browser's edit to make its own, as a mask or an editor does, and a
-  // disclosure whose summary took a trusted
+  // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`), and
+  // whose words a reload or a revision carries (records/carry.js, `captureTyped`): a field
+  // or box a trusted `beforeinput` or `input` came from, seen as it starts, whatever the
+  // page's own handlers do with it, and a disclosure whose summary took a trusted
   // `click`, which the browser fires for a press, a tap or a key that activates it, and
   // for no right-click or cancelled press. A control in an exclusive group counts as
   // changed where the user changed any member, since HTML keeps the group to one
   // choice and restoring one member would undo theirs: radios of one name in one form,
   // or in one tree where they have none, and disclosures of one name in one tree. A
-  // page's own script makes no trusted input, so a value it writes reads as its own,
-  // even one written in answer to the user, as a script that takes their paste and
-  // writes it itself does, and so does a disclosure find-in-page opens. Two more
-  // readings stand by what they cost: a click on a control inside a summary marks its
-  // disclosure, and its group, though nothing toggled, which needs such a control and a
-  // press during a start; and a form's native Reset is no change, so the arrival puts
-  // back words in the fields the user didn't touch, where they see them come back.
-  // Each holds the words the user left in it (`typed`), read as their edit reaches the
-  // window, once the page's own handlers have answered it: a field's value, and an editable
-  // box's text as it reads, line by line, with the text each of its text nodes held then
-  // (`nodes`), so a change to those nodes that no edit of theirs made tells their words
-  // have gone from where they put them (`keep`).
-  const changed                                                               =
-    new WeakMap();
+  // page's own script makes no trusted input, so a disclosure find-in-page opens reads
+  // as the page's. Two more readings stand by what they cost: a click on a control
+  // inside a summary marks its disclosure, and its group, though nothing toggled, which
+  // needs such a control and a press during a start; and a form's native Reset is no
+  // change, so the arrival puts back words in the fields the user didn't touch, where
+  // they see them come back. A carry lets a control go once its words have gone
+  // elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`).
+  const changed                   = new WeakSet();
+  // The fields that have held a password, which keep the words typed in them out of
+  // everything Leaf carries or records, though a show-password control has made them
+  // text fields since (`secret`; transport/interaction-log.js).
+  const secrets                   = new WeakSet();
   const changedGroups                             = new WeakMap();
   // The exclusive group `node` stands in, as its scope and its kind and name.
   const groupOf = (node         )                        => {
@@ -59,7 +57,7 @@
     return name ? [node.getRootNode(), `details ${name}`] : null;
   };
   const noteChange = (node         ) => {
-    if (!changed.has(node)) changed.set(node, { said: "", nodes: new Map() });
+    changed.add(node);
     const group = groupOf(node);
     if (!group) return;
     const [scope, name] = group;
@@ -69,9 +67,7 @@
     if (!(event instanceof Event) || !event.isTrusted) return;
     const path = event.composedPath();
     if (event.type !== "click") {
-      const node = path[0];
-      if (!(node instanceof Element)) return;
-      noteChange(node);
+      if (path[0] instanceof Element) noteChange(path[0]);
       return;
     }
     const summary = path.find(
@@ -96,6 +92,7 @@
       (node instanceof HTMLInputElement &&
         node.type !== "file" &&
         node.type !== "password" &&
+        !secrets.has(node) &&
         !holdsTick(node)));
   const controlState                                 = (node) => {
     if (node instanceof HTMLDetailsElement) return { open: node.open };
@@ -104,19 +101,6 @@
     if (holdsTick(node)) return { checked: node.checked };
     if (holdsValue(node)) return { value: node.value };
     return null;
-  };
-  const noteWords = (node         ) => {
-    const box = node instanceof HTMLElement && node.isContentEditable;
-    const said = box ? node.innerText : holdsValue(node) ? node.value : null;
-    const words = changed.get(node);
-    if (said === null || !words) return;
-    words.said = said;
-    if (!box) return;
-    for (const [text] of words.nodes)
-      if (text.isConnected) words.nodes.set(text, text.data);
-      else words.nodes.delete(text);
-    const at = node.ownerDocument.getSelection()?.focusNode;
-    if (at instanceof Text && node.contains(at)) words.nodes.set(at, at.data);
   };
   const state                 = {
     textField,
@@ -133,28 +117,8 @@
     get entered() {
       return entered;
     },
-    typed: (node) => changed.get(node)?.said || null,
-    // Keeps words the user typed (`said`) as theirs in the control now standing where
-    // they typed them (`now`), where it holds them, answering whether it does: a field
-    // whose value they are, or the box they typed them in, whose text nodes hold what
-    // the user left there. The control they typed them in (`from`), where known, gives
-    // them up, to `now` or, where it doesn't hold them, altogether.
-    keep(said, now, from) {
-      const words = from && changed.get(from);
-      const holds =
-        now !== null &&
-        now.isConnected &&
-        (holdsValue(now)
-          ? now.value === said
-          : now === from &&
-            Boolean(words) &&
-            [...words .nodes].every(
-              ([text, data]) => text.isConnected && text.data === data,
-            ));
-      if (from && (from !== now || !holds)) changed.delete(from);
-      if (holds && now !== from) changed.set(now, { said, nodes: new Map() });
-      return holds;
-    },
+    changed,
+    secret: (node) => secrets.has(node) || (node                    ).type === "password",
     // The words records carry, each after the label of the control they were typed in.
     wordsOf: (records) =>
       records
@@ -183,17 +147,14 @@
       return;
     inputs++;
     if (event.type === "blur") away++;
+    if (event.target instanceof HTMLInputElement && event.target.type === "password")
+      secrets.add(event.target);
     for (const read of inputReaders) read(event);
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
     window.addEventListener(type, input, { capture: true, passive: true });
   for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
-  for (const type of ["beforeinput", "input"])
-    window.addEventListener(type, (event) => {
-      const node = event.composedPath()[0];
-      if (event.isTrusted && node instanceof Element) noteWords(node);
-    });
   // Going Back or Forward is the user's word too, though the browser's own buttons send
   // the page no input. Where the Navigation API runs, the step counts as it begins,
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has

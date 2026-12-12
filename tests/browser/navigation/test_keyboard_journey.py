@@ -133,7 +133,7 @@ def test_the_panel_takes_the_escape_the_thread_leaves(request, serve, engine):
     ran(page)
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
-    assert commands(page) == [["navigation.back", "Escape"]]
+    assert commands(page) == [["panel.view.close", "Escape"]]
 
 
 @ENGINES

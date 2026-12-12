@@ -233,7 +233,8 @@ export function createPanelKeyboardController({
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
   // taken wherever focus has fallen once the field has been left
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
-  // the user from the panel back onto the page.
+  // the user from the panel back onto the page. Each step is a command of its own, so a
+  // press names the step it was read for.
   const closes = (get          ) => {
     const trail = getTrail(get);
     const top = trail.at(-1);
@@ -242,9 +243,16 @@ export function createPanelKeyboardController({
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
     if (top.view === "menu" || (top.view === "threads" && threadsSearching(get))) {
-      if (getQuery(get)) return { root: host, title: "clear search", out: clearQuery };
+      if (getQuery(get))
+        return {
+          id: "panel.search.clear",
+          root: host,
+          title: "clear search",
+          out: clearQuery,
+        };
       return top.view === "menu"
         ? {
+            id: "panel.menu.close",
             root: host,
             title: "close menu",
             out: () => {
@@ -252,17 +260,28 @@ export function createPanelKeyboardController({
               focusDestination(leaf, "return");
             },
           }
-        : { root: host, title: "close search", out: closeThreadSearch };
+        : {
+            id: "panel.search.close",
+            root: host,
+            title: "close search",
+            out: closeThreadSearch,
+          };
     }
     if (trail.at(-2)?.view === "menu")
-      return { root: host, title: "back to menu", out: back };
+      return { id: "panel.menu.back", root: host, title: "back to menu", out: back };
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
     const openItem = getOpenItem(get);
     if (top.view === "queue" && currentLocationIn(get, host) && openItem)
-      return { root: host, title: "collapse card", out: () => foldItem(openItem) };
+      return {
+        id: "panel.item.collapse",
+        root: host,
+        title: "collapse card",
+        out: () => foldItem(openItem),
+      };
     return {
+      id: "panel.view.close",
       root: host,
       title: `close ${titleOf(top, get)}`,
       // Putting a view away returns the user to the page, where the view's thread or
@@ -288,7 +307,7 @@ export function createPanelKeyboardController({
               stands: "open",
               rows: [
                 {
-                  command: "navigation.back",
+                  command: step.id,
                   title: step.title,
                   keys: ["Escape"],
                   does: "runs",
@@ -298,8 +317,11 @@ export function createPanelKeyboardController({
           ]
         : [];
     }).pipe(Atom.withEquality(Equal.equals)),
+    // The step the press was read for, while the panel still offers it.
     (row, _scope, binding) => {
-      closes(readAtom)?.out();
+      const step = closes(readAtom);
+      if (step?.id !== row.command) return;
+      step.out();
       sayRan(row, binding);
     },
   );

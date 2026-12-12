@@ -520,7 +520,8 @@ def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, se
 # neither dead nor absent.
 KEYBOARD_REGISTER = """async () => {
     const {availableCommandRoutes, stack, allBindings, commandPresentations, live,
-      pageScopes, commandDeclarationsWithin, readAtom} = await window.__lfCheckApi();
+      pageScopes, commandDeclarationsWithin, readAtom, keyReading} =
+      await window.__lfCheckApi();
     const running = (options) => {
         const ids = new Set();
         for (const keys of availableCommandRoutes(readAtom, options).values())
@@ -538,6 +539,10 @@ KEYBOARD_REGISTER = """async () => {
     const openRows = open.flatMap((scope) => scope.rows);
     const inForce = new Set(declared(openRows));
     const runs = running(), runsAny = running({commands: true});
+    // Where the keyboard on Effect UI answers, a command its owner reports runs where a
+    // key of it runs.
+    for (const {to} of keyReading(readAtom)?.reading.bindings ?? [])
+        runsAny.add(to.command);
     const dead = declared(openRows.filter((row) =>
         !(row.commandReferenceWhen ? row.commandReferenceWhen() : live(readAtom, row))));
     const elsewhere = declared(scopes.filter((scope) => !open.includes(scope))

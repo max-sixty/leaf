@@ -135,15 +135,16 @@
     return null;
   };
   // Delivery sends the body inside the source template (`#lf-source`), which shows
-  // nothing. The page shows once something stands after the template: the page Leaf's
-  // root draws, which then removes the template (document-root.js, `mountDocument`), or
-  // the copy a startup fault reveals (prepaint.js, `revealSource`). Subscribers hear
-  // every input all the same, so a key on a blank page still tells prepaint the user
-  // stayed.
-  const showsPage = () => {
-    const last = document.body?.lastElementChild;
-    return last != null && last.id !== "lf-source";
-  };
+  // nothing. The page shows once it has parsed and either Leaf's root has drawn it,
+  // removing the template (document-root.js, `mountDocument`), or a startup fault, which
+  // names itself on the root, has shown a copy of the source (prepaint.js,
+  // `revealSource`). Elements a browser extension adds to the body show neither.
+  // Subscribers hear every input all the same, so a key on a blank page still tells
+  // prepaint the user stayed.
+  const showsPage = () =>
+    document.readyState !== "loading" &&
+    (!document.getElementById("lf-source") ||
+      document.documentElement.hasAttribute("data-lf-startup-error"));
   const state                 = {
     textField,
     textBox,
@@ -161,7 +162,6 @@
     },
     changed,
     secret,
-    showsPage,
     // The words records carry, each after the label of the control they were typed in.
     wordsOf: (records) =>
       records

@@ -104,13 +104,13 @@
     for (const box of scope.querySelectorAll(editable))
       box.setAttribute("contenteditable", "false");
   };
-  // A fault while the page shows nothing shows a copy of the page's source, after the
-  // template that holds the source. The copy takes no typing either. A page that starts
-  // after all draws from the template and then removes the copy, which would take any
-  // words typed into it along (document-root.js, `mountDocument`).
+  // The first fault shows a copy of the page's source after the template that holds the
+  // source, where the root has yet to draw the page. The copy takes no typing either. A
+  // page that starts after all draws from the template and then removes the copy, which
+  // would take any words typed into it along (document-root.js, `mountDocument`).
   const revealSource = () => {
     const source = document.getElementById("lf-source");
-    if (!(source instanceof HTMLTemplateElement) || inputs.showsPage()) return;
+    if (!(source instanceof HTMLTemplateElement)) return;
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     lock(fragment);
@@ -144,7 +144,8 @@
     page: boolean = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
-      onceParsed(revealSource);
+      const first = !root.hasAttribute("data-lf-startup-error");
+      if (first) onceParsed(revealSource);
       if (incomplete) {
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
@@ -152,7 +153,7 @@
         for (const member of document.querySelectorAll("[data-lf-view]"))
           member.removeAttribute("hidden");
       }
-      if (root.hasAttribute("data-lf-startup-error")) return;
+      if (!first) return;
       root.dataset.lfStartupError = reason;
       // The attribute is the short display reason; this record retains the actual
       // exception before modules load, including for an opaque sample's private port.

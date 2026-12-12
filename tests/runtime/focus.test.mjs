@@ -372,11 +372,13 @@ test("early input ignores inaccessible foreign events, counts none before the pa
     assert.doesNotThrow(() => wheel(foreign));
     assert.equal(inputs.count, 0);
     assert.deepEqual(heard, []);
-    // A body holding only the source template shows nothing, so a wheel there moves
-    // no count, though subscribers hear it; the page Leaf draws after the template does.
+    // A body holding the source template shows nothing, whatever an extension adds, so
+    // a wheel there moves no count, though subscribers hear it; the page Leaf draws in
+    // the template's place does.
+    page.document.body.append(page.document.createElement("extension-host"));
     wheel(new page.WheelEvent("wheel"));
     assert.equal(inputs.count, 0);
-    page.document.body.append(page.document.createElement("p"));
+    page.document.body.innerHTML = "<p>Words.</p>";
     wheel(new page.WheelEvent("wheel"));
     // Bootstrap holds startup shortcuts at window capture. The user's key must
     // count before that handler stops it from reaching the document.

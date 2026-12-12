@@ -505,8 +505,7 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
 
     The state a breaking Leaf update leaves a page in: an earlier `page init`
     wrote an older format this Leaf no longer speaks, or with `newer`, a later
-    Leaf wrote a higher one. The file is replaced rather than written through,
-    as every file a lent page may share with its template has to be.
+    Leaf wrote a higher one.
     """
     from leaf.source.registry.storage import LAYER, layer_record
 
@@ -514,7 +513,6 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     record = layer_record(page_dir)
     assert record is not None
     foreign = LAYER.since + (1 if newer else -1)
-    path.unlink()
     cleanup_model.write_json(path, {"format": f"leaf-layer/{foreign}", **record})
     return foreign
 
@@ -1800,7 +1798,7 @@ def retire_test_services(tmp_path, isolated_session):
     Detached adapters hold session leases outside any subprocess group. Their
     lifecycle must end while its state directory still exists, so they can
     retire normally rather than retry a deleted startup lock forever.
-    In-process title workers also finish before page loans or state disappear.
+    In-process title workers finish before the test’s isolated state goes away.
     """
     while HELD_LEASES:
         leases_model.release_lease(HELD_LEASES.pop())

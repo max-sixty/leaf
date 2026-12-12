@@ -18,7 +18,6 @@ import contextlib
 import functools
 import html as html_module
 import json
-import os
 import re
 import shutil
 import urllib.error
@@ -30,7 +29,6 @@ import pytest
 
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
-from conftest import LENT_LINKED_DIRS
 from interact_support import (
     running_http_server,
     stored_file,
@@ -1243,31 +1241,6 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         overflow = root_overflow(page)
         assert overflow == 0, f"{name} scrolls {overflow}px sideways on a phone"
         assert not failed, f"{name}: {failed[:3]}"
-
-
-@pytest.fixture(name="staged_site")
-def staged_site(site, tmp_path):
-    """The module's built site, copied for one test to break files in.
-
-    `build` links the vendored layer into every page it publishes rather than writing it
-    again. A plain `copytree` copies bytes and breaks every one of those links, so each
-    copy holds the layer again for every page. Sharing the layer the way `build` does,
-    and the way a lent page shares it, keeps the links. It saves disk rather than time,
-    since the cost can lie in the directory entry rather than the bytes, and everything
-    outside the layer is still copied, so a test rewrites the file it is here to break
-    without that write reaching the build the rest of the module reads.
-    """
-    staged = tmp_path / "staged"
-
-    def share_layer(source, target):
-        relative = Path(source).relative_to(site).parts
-        if LENT_LINKED_DIRS.isdisjoint(relative):
-            shutil.copy2(source, target)
-        else:
-            os.link(source, target)
-
-    shutil.copytree(site, staged, copy_function=share_layer)
-    return staged
 
 
 def test_the_public_catalog_is_a_visual_index_of_full_page_routes(

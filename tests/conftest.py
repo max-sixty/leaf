@@ -17,7 +17,6 @@ import threading
 import traceback
 from functools import cache
 from pathlib import Path
-from typing import NamedTuple
 
 import greenlet
 import psutil
@@ -30,7 +29,6 @@ from leaf.base import machine as machine_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.commands import cli as cli_model
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
 from leaf.serving import handover_pass as handover_pass_model
@@ -39,7 +37,7 @@ from leaf.source.registry.schema import schema_error, with_leaf_resources
 from leaf_dev import LEAF_COMMAND as SOURCE_LEAF_COMMAND
 from leaf_dev import ensure_typescript
 from leaf_dev.browser import FIREFOX_PREFS, linux_font_environment, shell_executable
-from leaf_dev.page_fixtures import package_selection_args
+from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
@@ -177,190 +175,24 @@ Frame.wait_for_function = _refusing_async_predicates(Frame.wait_for_function)
 pytest_plugins = ("interact_support", "render_harness")
 
 
-# The layer a page carries is the same bytes in every fixture, and the file it is made
-# of is what a copy costs. Copying an initialized page's files per test fills a complete
-# run with directory entries, which is the number a filesystem event watcher charges for
-# — hard links share the bytes but not the entry. So the layer is written once per shape
-# and lent, and only what a test actually changed is put back. A stamped revision's
-# bundle is immutable too, so a shape's revisions are linked like its layer.
-LENT_LINKED_DIRS = frozenset({"runtime", "vendor", "revisions"})
-
-
-class PagePool:
-    """One initialized page per shape, lent to a test and reset for the next.
-
-    A page directory is leaf's deployment unit, and the server enforces that:
-    `http` serves a file only where `path_is_within` puts it inside the page it
-    is serving, and `path_location` resolves symlinks first, so a layer symlinked
-    to a shared copy is a page that 404s its own runtime. `page init` refuses one
-    outright. The layer therefore has to be real files in the page, and the only
-    way to stop paying for them per test is to stop making a page per test.
-
-    What a test leaves behind is small: a served page differs from the shape it
-    was made from in `index.html`, `events.jsonl`, `user-views.json`,
-    the revision it stamped. `reset` reads the
-    difference off the filesystem rather than a list — every file whose identity,
-    size or modification time moved is put back from the shape, every file and
-    directory the test added is removed — so a page a test changed in some way
-    nobody anticipated still comes back as the shape, and a new page-owned file
-    needs nothing here.
-
-    The lent page is moved to the caller's own path, not handed over where it
-    lies: a test that selects a fixture package beside its page reaches it as
-    `page_dir.parent / ".leaf"`, and `_no_page_outlives_its_test` sweeps
-    `tmp_path` for a server still running. It is left there when the test ends
-    and moved again on the next loan, so the sweep runs while the page is still
-    under the root it walks.
-    """
-
-    def __init__(self, root):
-        self.root = root
-        self.shapes = {}  # key -> PageShape
-        self.free = {}  # key -> [page]
-        self.stamps = {}  # page -> {relative path: identity}
-
-    def _shape(self, key, initialize):
-        if key not in self.shapes:
-            template = self.root / str(len(self.shapes))
-            initialize(template)
-            self.shapes[key] = PageShape(
-                template,
-                directories=frozenset(
-                    path.relative_to(template).as_posix()
-                    for path in template.rglob("*")
-                    if path.is_dir()
-                ),
-                files=_stamp(template),
-            )
-            self.free[key] = []
-        return self.shapes[key]
-
-    def _reset(self, shape, page):
-        """Make the page the shape again, from what the filesystem says moved."""
-        stamp = self.stamps[page]
-        kept = {}
-        for path in sorted(page.rglob("*"), key=lambda p: len(p.parts), reverse=True):
-            relative = path.relative_to(page).as_posix()
-            # A symlink is whatever a test made it; it is never one of the shape's
-            # own files, so it goes as a file rather than as the tree it points at.
-            if path.is_dir() and not path.is_symlink():
-                if relative not in shape.directories:
-                    shutil.rmtree(path)
-            elif relative not in stamp:
-                path.unlink()
-            elif (identity := _identity(path)) == stamp[relative]:
-                kept[relative] = identity
-            else:
-                path.unlink()
-        # A test may remove the page itself, and an initialized page may hold no
-        # directory that would make it again.
-        page.mkdir(exist_ok=True)
-        for relative in shape.directories:
-            (page / relative).mkdir(parents=True, exist_ok=True)
-        for relative in stamp:
-            if relative not in kept:
-                kept[relative] = shape.restore(page, relative)
-        return kept
-
-    def lend(self, key, destination, initialize):
-        shape = self._shape(key, initialize)
-        if self.free[key]:
-            page = self.free[key].pop()
-            stamp = self._reset(shape, page)
-            os.rename(page, destination)
-            del self.stamps[page]
-        else:
-            shutil.copytree(shape.template, destination, copy_function=shape.compose)
-            stamp = _stamp(destination)
-        self.stamps[destination] = stamp
-        return destination
-
-    def give_back(self, key, page):
-        self.free[key].append(page)
-
-
-class PageShape(NamedTuple):
-    """A composed layer, what a page holding it looks like, and how one is made."""
-
-    template: Path
-    directories: frozenset[str]
-    files: dict[str, tuple[int, int, int]]
-
-    def compose(self, source, target):
-        if Path(source).relative_to(self.template).parts[0] in LENT_LINKED_DIRS:
-            os.link(source, target)
-            return target
-        return shutil.copy2(source, target)
-
-    def restore(self, page, relative):
-        source = self.template / relative
-        if relative.split("/", 1)[0] in LENT_LINKED_DIRS:
-            # A linked file and its source are one inode, so a test that wrote
-            # through the link changed the shape itself, and every page made from
-            # it after would carry that. Nothing writes a page's layer in place —
-            # vendoring replaces — so a mismatch here is the sharing rule broken.
-            assert _identity(source) == self.files[relative], (
-                f"{relative} was written through the hard link it shares with "
-                f"{self.template}"
-            )
-            os.link(source, page / relative)
-        else:
-            shutil.copy2(source, page / relative)
-        return _identity(page / relative)
-
-
-def _identity(path):
-    """What tells one state of a file from the next, without reading it.
-
-    `lstat`, so a symlink a test left where a file belongs answers as itself —
-    a different inode from the file it replaced, and an answer at all where it
-    points nowhere."""
-    info = path.lstat()
-    return (info.st_ino, info.st_size, info.st_mtime_ns)
-
-
-def _stamp(page):
-    """Every file in a page as it stands, which is what the next reset asks it."""
-    return {
-        path.relative_to(page).as_posix(): _identity(path)
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-
 @pytest.fixture(scope="session")
-def _page_pool(tmp_path_factory):
-    return PagePool(tmp_path_factory.mktemp("page-templates"))
+def _page_templates(tmp_path_factory):
+    return tmp_path_factory.mktemp("page-templates"), {}
 
 
 @pytest.fixture
-def initialized_page(_page_pool, tmp_path):
-    """Put a page initialized with `packages` at `destination`, from the pool. The
-    page lists Leaf's `reading` theme ahead of them, as an author's page does, or
-    leaves it out with `reading=False`.
+def initialized_page(_page_templates, tmp_path):
+    """Give each test a private copy of a page prepared once per worker.
 
-    `prepared`, a `(key, step)` pair, runs `step` on the page after `page init`, and
-    `key` tells its shape from the bare initialized one: an example's stamped
-    versions, or a fixed document. The pool keys a shape by what makes it: the
-    selection as recorded, the package directories it resolves to as `page init`
-    resolves them, and that key. So no caller names a shape, and two callers that
-    make the same page share it.
-
-    A package the test wrote under its own `tmp_path` has new contents under the
-    same path in every test, so a selection resolving into it is initialized in
-    place rather than pooled. A bundled package, a checkout path, and an installed
-    snapshot, which is immutable, hold still for the run.
-    A test whose subject is initialization, re-vendoring or an overlay runs
-    `page init` itself.
-
-    Runtime and vendor files are hard links shared with the shape, so a test never
-    writes through one in place: re-vendoring replaces those files, and the next loan
-    rejects an in-place write by name.
+    A template includes the selected packages and any preparation after `page init`,
+    such as stamping an example's versions. The key in `prepared=(key, step)`
+    identifies that work across calls. Packages under the test's own directory
+    can change in place, so initialize those pages directly.
     """
-    lent = []
+    directory, templates = _page_templates
     own = tmp_path.resolve()
 
-    def lend(destination, packages, prepared=None, *, reading=True):
+    def make(destination, packages, prepared=None, *, reading=True):
         destination = Path(destination)
         packages = (
             *(("reading",) if reading else ()),
@@ -369,11 +201,9 @@ def initialized_page(_page_pool, tmp_path):
         key, step = prepared or (None, None)
 
         def initialize(target):
-            made = CliRunner().invoke(
-                cli_model.cli,
-                ["page", "init", *package_selection_args(packages), str(target)],
+            leaf_in_process(
+                "page", "init", *package_selection_args(packages), str(target)
             )
-            assert made.exit_code == 0, made.output
             if step:
                 step(target)
 
@@ -385,13 +215,13 @@ def initialized_page(_page_pool, tmp_path):
             initialize(destination)
             return destination
         shape = (layer_model.ASSETS, packages, resolved, key)
-        page = _page_pool.lend(shape, destination, initialize)
-        lent.append((shape, page))
-        return page
+        if shape not in templates:
+            template = directory / str(len(templates))
+            initialize(template)
+            templates[shape] = template
+        return shutil.copytree(templates[shape], destination)
 
-    yield lend
-    for key, page in lent:
-        _page_pool.give_back(key, page)
+    return make
 
 
 def pytest_addoption(parser):

@@ -1662,12 +1662,12 @@ def test_hidden_code_arrivals_do_not_read_skipped_blocks(browser, serve):
     expect(page.locator(".lf-code-copy")).to_have_count(1)
     page.locator("#slots summary").click()
     expect(page.locator(".lf-code-copy")).to_have_count(2)
-    # The revealed block names its Copy key once its control has drawn its button.
+    page.keyboard.press("Tab")
+    expect(page.locator("#slots details pre")).to_be_focused()
+    # The revealed block names its Copy key while the user is on it.
     expect(page.locator("#slots details pre")).to_have_attribute(
         "aria-keyshortcuts", re.compile(r"\bEnter\b")
     )
-    page.keyboard.press("Tab")
-    expect(page.locator("#slots details pre")).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator(".lf-code-copy").nth(1)).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "details"

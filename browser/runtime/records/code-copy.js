@@ -32,7 +32,6 @@
    room, since room made for it would move the page's content (`../../AGENTS.md`,
    "Nothing Leaf draws moves the page's content"). */
 import { capitalized } from "../lib/words.js";
-import { keeps } from "../lib/keeps.js";
 import { copyControl } from "../transport/copy-control.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -55,10 +54,14 @@ import { move } from "../dom/dom-move.js";
 import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
+import { ariaKeys } from "../dom/keyboard/bindings.js";
+import { keeps } from "../lib/keeps.js";
 import { DATA_BODY } from "../readings/syntax.js";
 
 const controls = new WeakMap                                         ();
@@ -185,6 +188,17 @@ const copyKeys = Atom.make((get) => {
     : [];
 });
 
+// The block the user is on names the keys that copy it, as the keyboard reads them there.
+const copyNamed = Atom.make((get) => {
+  const on = focused(get);
+  const block = on && get(copyable.atom).get(on);
+  if (!block) return null;
+  const keys = (keyReading(get)?.reading.bindings ?? [])
+    .filter(({ to }) => to.scope === DOCUMENT && to.of === block.of)
+    .map(({ binding }) => binding);
+  return { pre: on, keys: ariaKeys(keys) };
+});
+
 // A declared block's control stands after it, in the widget's tree, as a toolbar of its
 // own (`data-lf-bar`), until the block leaves or stops declaring. Standing it there is a
 // sibling arriving beside the block, which asks again, so a block whose control already
@@ -260,6 +274,27 @@ function prepareDeclaredBlocks(blocks           ) {
 }
 
 export function watchCodeBlocks() {
+  // Written in the frame's pass, from where the user stands once the task that moved
+  // them has ended: a copy without the clipboard API takes focus away and back within
+  // one task, which would take the name off the block and put it back.
+  let named                 = null;
+  let latest                              = null;
+  let queued = false;
+  const name = () => {
+    queued = false;
+    if (named !== latest?.pre) keeps(named, "aria-keyshortcuts", null);
+    named = latest?.pre ?? null;
+    keeps(named, "aria-keyshortcuts", latest?.keys);
+  };
+  documentRuntime.registry.subscribe(
+    copyNamed,
+    (now) => {
+      latest = now;
+      if (!queued) nextRender(name);
+      queued = true;
+    },
+    { immediate: true },
+  );
   declareKeys(copyKeys, (row, { of }, binding) => {
     const block = [...copyable.peek()].find(([, copy]) => copy.of === of)?.[0];
     const copy = block && controls.get(block);

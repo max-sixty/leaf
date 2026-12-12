@@ -99,7 +99,12 @@ const RowsMessage = UiSchema.TaggedEnum({
 const KeyScopeProps = Schema.Struct({ scope: KeyScope });
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of
- *  one. It draws nothing. */
+ *  one. It draws nothing.
+ *
+ *  The scope is checked as the owner gives it (key-reading.ts, `checkedScope`), once for
+ *  each value: one that can't be read fails this reporter alone. The keyboard asks every
+ *  reporter for its report again whenever one changes, so the report is the scope as it
+ *  stands. */
 export const KeyScopeRows = Html.component({
   name: "KeyScopeRows",
   props: KeyScopeProps,
@@ -107,17 +112,18 @@ export const KeyScopeRows = Html.component({
   message: RowsMessage,
   events: KeyScopeEvents,
   reads: {
-    reports: {
-      provider: KeyReports,
-      report: (_model, { scope }) => checkedScope(scope),
-    },
+    reports: { provider: KeyReports, report: (_model, { scope }) => scope },
     pressed: {
       provider: KeyPresses,
       onChange: (press) => (press ? RowsMessage.HeardPress({ press }) : undefined),
     },
   },
 }).make({
-  init: () => null,
+  init: ($) => {
+    checkedScope($.props.scope);
+    return null;
+  },
+  onPropsChange: ({ scope }) => void checkedScope(scope),
   update: {
     HeardPress: ($, { press }) => {
       const row = pressedRow(press, $.props.scope);

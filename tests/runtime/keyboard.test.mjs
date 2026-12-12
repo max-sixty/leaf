@@ -27,9 +27,10 @@ import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
-/** A page whose own commands are the rows `rowsOf` gives for the presses so far.
- * @param {(ran: readonly string[]) => any[]} rowsOf */
-async function drawn(rowsOf) {
+/** A page whose own commands are the rows `rowsOf` gives for the presses so far, beside
+ * any scope `other` another owner reports.
+ * @param {(ran: readonly string[]) => any[]} rowsOf @param {object} [other] */
+async function drawn(rowsOf, other) {
   const Owner = Html.component({
     name: "Owner",
     model: Schema.Array(Schema.String),
@@ -52,6 +53,7 @@ async function drawn(rowsOf) {
           },
           onEmit: { Pressed: ({ command }) => Pressed.Pressed({ command }) },
         }),
+        other && KeyScopeRows(h, { key: "other", props: { scope: other } }),
         Keys(h, { key: "keys" }),
       ]),
   });
@@ -138,4 +140,19 @@ test("an announcement names the keys of a command whose place several owners sha
   });
   after(() => delete coarsePointer.matches);
   assert.equal(said(), "");
+});
+
+test("a scope that can't be read fails its own reporter and leaves the others", async () => {
+  // A key spelled as no key is, which `?` couldn't list or the listener hear.
+  await drawn(() => [row("page.fold", ["."])], {
+    scope: "page",
+    title: "Broken",
+    stands: "page",
+    rows: [row("page.copy", ["R"])],
+  });
+  const said = sayKeys(
+    (atom) => documentRuntime.registry.get(atom),
+    ({ command }) => command === "page.fold" || command === "page.copy",
+  );
+  assert.equal(said, ". page.fold");
 });

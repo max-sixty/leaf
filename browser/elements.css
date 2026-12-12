@@ -1,10 +1,11 @@
 /* The document's rules for elements Leaf draws or declares, rather than the author's:
  * the facts of Leaf's own surfaces, a region's label, a suggestion's slots, and the box
- * of a pane or a group, whatever element declares that role. They stand in `lf-base` with the faces of Leaf's controls and every widget package's rules,
- * above the page's `base` layer and below its other layers (layer.py,
- * `composed_sheets`), so a framework's reset leaves them whole. The tokens,
- * the page shell and the rules that keep a guarantee for the author's own elements stay
- * in base.css, below the page's `base`. A declared tree doesn't read this sheet. */
+ * of a pane or a group, whatever element declares that role. They stand in `lf-base`
+ * with the faces of Leaf's controls and every widget package's rules, above the page's
+ * `base` layer and below its other layers (layer.py, `composed_sheets`), so a
+ * framework's reset leaves them whole. The tokens, the page shell and the rules that
+ * keep a guarantee for the author's own elements stay in base.css, below the page's
+ * `base`. A declared tree doesn't read this sheet. */
 
 /* A list of facts on a surface Leaf draws for its interface, the chrome (`.lf-ui`, as
    About's counts) or a popover a control opens (`.lf-popover`, as a capture's details),

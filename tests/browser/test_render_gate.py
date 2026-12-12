@@ -2638,7 +2638,7 @@ def unshown_key_findings(page, source):
         where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
         findings += [
             f"<{command['tag']} id={command['id']!r}> {command['command']} declares "
-            f"context keys and no bindingBadge{where}"
+            f"context keys and draws no key for it{where}"
             for command in render_checks_model.evaluate_probe(
                 frame, "unshownContextKeys", tags
             )

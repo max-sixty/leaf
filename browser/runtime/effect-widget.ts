@@ -237,7 +237,8 @@ export type DrawnKeys<Msg> = {
 /** The parts a view draws its keys with (`withKeys`): `scope` marks the element where
  *  they work, `control` puts the keys that run its commands on a control as
  *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
- *  runs a command now in Leaf's key face, or nothing where none does. `name` is the
+ *  runs a command now in Leaf's key face, or nothing where none does, naming the command
+ *  (`data-lf-key-for`). `name` is the
  *  scope's own name, for an element the view doesn't draw, such as the content of an
  *  editor its mount creates, to carry as `data-lf-key-scope`. */
 export type WidgetKeys = ScopeKeysParts & {
@@ -361,12 +362,17 @@ export function withKeys<Msg>(
           name,
           badge: (element, command) => {
             const [binding] = keys.keys(command);
-            return element
-              .class("lf-key-badge", "lf-binding-seat")
-              .attr("aria-hidden", "true")
-              .children(
-                binding === undefined ? null : spell(binding),
-              ) as typeof element;
+            return (
+              element
+                .class("lf-key-badge", "lf-binding-seat")
+                .attr("aria-hidden", "true")
+                // Which command's key it shows, for the render check that every answer
+                // a question takes from elsewhere is shown (`unshownContextKeys`).
+                .attr("data-lf-key-for", command)
+                .children(
+                  binding === undefined ? null : spell(binding),
+                ) as typeof element
+            );
           },
         }),
       ]),

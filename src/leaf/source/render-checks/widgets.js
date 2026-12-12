@@ -3,8 +3,7 @@ import {
   DIRECT_PRESSES,
   inChrome,
   textNodesUnder,
-  commandDeclarationsWithin,
-  commandRoutes,
+  keyReading,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -363,36 +362,35 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each command in one of `tags`' widgets that declares context keys and no
-// `bindingBadge`. Context keys are the widget's aliases for pressing a control from
-// elsewhere, as an obligation forwards its digits; a key the page never shows works only
-// for a user who already knows it (extending-leaf.md, "Commands and keyboard
-// routes"). A route without its own `bindingBadge` takes its row's. The reading is the
-// declaration, not the keys reachable now, so a command whose keys depend on state is
-// read the same in every state. A command belongs to the nearest Leaf widget holding
-// the element that declared it, as a box does in `heldScrollers`, so a dependency's
-// widget nested in one of `tags`' answers for its own commands.
+// Each answer of a question one of `tags`' widgets asks whose keys answer it from
+// elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
+// the widget draws no key face for (`withKeys`' `badge`, which names the command it shows
+// a key of, effect-widget.ts). A key the page never shows works only for a user who
+// already knows it (extending-leaf.md, "Commands and keyboard routes"). The question's
+// scope is reported whatever the user is on, and its name stands on the asking widget
+// (records/obligations/view-elements.ts, `questionScope`), so the reading is the same
+// wherever the user is. A dependency's widget nested in one of `tags`' answers for its
+// own questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
   const found = [];
   const seen = new Set();
-  for (const { source, scope } of commandDeclarationsWithin(document.body)) {
-    /** @type {Element | null} */
-    let owner = source;
-    while (owner && !owner.localName.startsWith("lf-")) owner = upFrom(owner);
+  for (const scope of keyReading(readAtom)?.input.scopes ?? []) {
+    if (!scope.scope.startsWith("question:")) continue;
+    const owner = document.querySelector(
+      `[data-lf-key-scope~="${CSS.escape(scope.scope)}"]`,
+    );
     if (!owner || !own.has(owner.localName)) continue;
-    for (const row of scope.rows)
-      for (const command of [row, ...commandRoutes(readAtom, row)]) {
-        if (command.contextKeys === undefined) continue;
-        const badge =
-          command.bindingBadge !== undefined ? command.bindingBadge : row.bindingBadge;
-        if (badge !== undefined) continue;
-        const key = `${owner.localName}#${owner.id}#${command.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        found.push({ tag: owner.localName, id: owner.id, command: command.id });
-      }
+    for (const row of scope.rows) {
+      if (!row.keys.length || row.does === "browser") continue;
+      if (owner.querySelector(`[data-lf-key-for="${CSS.escape(row.command)}"]`))
+        continue;
+      const key = `${owner.localName}#${owner.id}#${row.command}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ tag: owner.localName, id: owner.id, command: row.command });
+    }
   }
   return found;
 }

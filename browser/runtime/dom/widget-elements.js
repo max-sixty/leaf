@@ -1,5 +1,4 @@
-/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ import { offerAction } from "../lib/controls.js";
-export { generatedElement } from "../base/element-markers.js";
+/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
    A module builds the chrome it injects with the library's control constructors
@@ -469,17 +468,6 @@ document.addEventListener(
   },
   true,
 );
-
-// Every surface that closes wears one control for it: the cross, named for what it
-// closes, since the glyph alone says only "close". `name` is the accessible name, such
-// as "Close threads", which its preview says with the keys the register gives it.
-export const closeControl = ({
-  name,
-  className = "",
-}
-
-
- ) => offerAction("symbol", className, name, { action: "close" });
 
 // The anchored response bar has one control grammar of its own. Its buttons share the
 // field's type, border, height, and floating elevation without claiming to be target-

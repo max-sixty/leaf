@@ -559,14 +559,17 @@ const panelKeys =
           id: "panel.floating.rows",
           noun: "Row",
           plural: "rows of the open view",
-          step: (binding) =>
+        }).map((row) => ({
+          ...row,
+          when: inList,
+          runKey: (binding        ) =>
             send(
               FloatingPanelMessage.Walked({
                 binding,
                 from: focusedWalkKey(readAtom, host),
               }),
             ),
-        }).map((row) => ({ ...row, when: inList })),
+        })),
         {
           id: "panel.floating.tabs",
           keys: ["ArrowLeft", "ArrowRight"],

@@ -1,4 +1,3 @@
-import { offerAction } from "../lib/controls.js";
 export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
@@ -469,17 +468,6 @@ document.addEventListener(
   },
   true,
 );
-
-// Every surface that closes wears one control for it: the cross, named for what it
-// closes, since the glyph alone says only "close". `name` is the accessible name, such
-// as "Close threads", which its preview says with the keys the register gives it.
-export const closeControl = ({
-  name,
-  className = "",
-}: {
-  name: string;
-  className?: string;
-}) => offerAction("symbol", className, name, { action: "close" });
 
 // The anchored response bar has one control grammar of its own. Its buttons share the
 // field's type, border, height, and floating elevation without claiming to be target-

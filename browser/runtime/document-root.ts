@@ -57,6 +57,17 @@ import {
   referenceOpening,
   type ReferenceOpening as Opening,
 } from "./panel/page-keys/command-reference.js";
+import {
+  PageMap,
+  mapOpening,
+  type MapOpening as Mapping,
+  type PressMapItem,
+} from "./panel/page-map-dialog.js";
+import {
+  MediaViewer,
+  viewerOpening,
+  type ViewerOpening as Viewing,
+} from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -74,6 +85,8 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
 });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
+const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
+const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
@@ -89,6 +102,10 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
   ClosedReference: { key: Schema.Number },
+  // The Page Map opened as `key` has closed.
+  ClosedMap: { key: Schema.Number },
+  // The image viewer opened as `key` has closed.
+  ClosedViewer: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service<ReportAboutError>()(
@@ -154,6 +171,30 @@ const referenceView = (h: Html.H<typeof ChromeMessage.Type>, opening: Opening | 
       })
     : null;
 
+// The Page Map stands open while an opening stands, each opening a new instance
+// (panel/page-map-dialog.js).
+const mapView = (h: Html.H<typeof ChromeMessage.Type>, opening: Mapping | null) =>
+  opening && !opening.ended
+    ? PageMap(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
+      })
+    : null;
+
+// The image viewer stands open while an opening stands, each opening a new instance
+// (records/media.js).
+const viewerView = (h: Html.H<typeof ChromeMessage.Type>, opening: Viewing | null) =>
+  opening
+    ? MediaViewer(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () => ChromeMessage.ClosedViewer({ key: opening.key }),
+        },
+      })
+    : null;
+
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -162,6 +203,8 @@ export const ChromeRoot = Html.component({
     hidden: AnnotationsHidden,
     about: AboutOpening,
     reference: ReferenceOpening,
+    map: MapOpening,
+    viewer: ViewerOpening,
   },
 }).make({
   init: () => null,
@@ -171,6 +214,12 @@ export const ChromeRoot = Html.component({
       $.reads.reference?.key === key && !$.reads.reference.ended
         ? $.run(ReferenceOpening.set(null))
         : $.model,
+    ClosedMap: ($, { key }) =>
+      $.reads.map?.key === key && !$.reads.map.ended
+        ? $.run(MapOpening.set(null))
+        : $.model,
+    ClosedViewer: ($, { key }) =>
+      $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -212,6 +261,8 @@ export const ChromeRoot = Html.component({
             })
           : null,
         referenceView(h, h.reads.reference),
+        mapView(h, h.reads.map),
+        viewerView(h, h.reads.viewer),
       ),
 });
 
@@ -285,7 +336,7 @@ export async function acquireEnvironment<Env = never, E = never>(
  *  complete context once before removing the body the document parsed, and reloading if
  *  the root fails. */
 export async function mountDocument<A>(
-  rootLayer: Layer.Layer<Errors | A, never, AtomRegistry.AtomRegistry>,
+  rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {

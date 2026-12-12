@@ -59,6 +59,9 @@ export const KeyRow = Schema.Struct({
   // In a scope that claims every key, it runs for a printed key no row of the scope
   // binds, as Go-to says that no target answers the letter.
   misses: Schema.optional(Schema.Boolean),
+  // The words of its row among the page's controls, which the menu lists for a finger
+  // that no key reaches (panel/page-keys/touch-controls.ts).
+  touch: Schema.optional(Schema.String),
   // The command whose press opens the scope where `binding` runs this one, as `g` opens
   // Go-to's for `g T`, for a command no key of its own reaches.
   through: Schema.optional(
@@ -234,6 +237,10 @@ export const KeyReading = Schema.Struct({
   closes: Schema.NullOr(KeyAddress),
   // What a printed key no binding runs asks for, where a scope claims every key.
   misses: Schema.NullOr(KeyAddress),
+  // The rows a finger reaches from the page's controls, innermost first, each command once.
+  touch: Schema.Array(
+    Schema.Struct({ at: KeyAddress, words: Schema.String, runs: Schema.Boolean }),
+  ),
 });
 export type KeyReading = typeof KeyReading.Type;
 
@@ -336,6 +343,33 @@ function closing({ location, scopes }: KeyInput, steps: readonly Step[]): Offer 
   }
   return null;
 }
+
+// The rows the page's controls list for a finger, from every scope the user is in or the
+// page answers, the nearer first, each command once: no key decides whether a finger
+// reaches it, so no scope keeps one from another.
+const touchRows = (steps: readonly Step[]) => {
+  const seen = new Set<string>();
+  return steps.flatMap((step) =>
+    "offers" in step
+      ? step.offers.flatMap(({ from, row }) => {
+          if (
+            row.touch === undefined ||
+            row.does === "browser" ||
+            seen.has(row.command)
+          )
+            return [];
+          seen.add(row.command);
+          return [
+            {
+              at: addressOf({ from, row }),
+              words: row.touch,
+              runs: row.does === "runs",
+            },
+          ];
+        })
+      : [],
+  );
+};
 
 /** What each key does, read from where the user is and the scopes reported, with the
  *  printed keys on or off (`quick`, bindings.ts, `QuickShortcuts`). */
@@ -440,5 +474,6 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
+    touch: touchRows(steps),
   };
 }

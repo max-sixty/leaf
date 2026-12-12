@@ -81,6 +81,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
+import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
@@ -248,6 +249,8 @@ let chromeMounts = 0;
 
 
 
+
+
 /** Mounts a chrome view whose runtime requirements live in the shared document context
  *  (`AtomRegistry` plus entry layers) into `container`, an empty node the caller owns,
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
@@ -263,8 +266,9 @@ export function mountChrome                           (
   const keeper = keepAcross(container, keep, latest);
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
+  const hosted = Component.provide(component, relayedKeyboard());
   const root = Effect.runSync(
-    mountRoot(component, Effect.succeed(initial), container, {
+    mountRoot(hosted, Effect.succeed(initial), container, {
       onEmit:
         onEmit &&
         ((event) => {

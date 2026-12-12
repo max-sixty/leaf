@@ -26,6 +26,10 @@ import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.
 import {               isCharacterBinding } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
+
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { overlaps } from "../lib/rect.js";
 import {
   comparable,
@@ -230,7 +234,7 @@ export function createPanelKeyboardController({
   // taken wherever focus has fallen once the field has been left
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
   // the user from the panel back onto the page.
-  pageRung("floating panel", (get) => {
+  const closes = (get          ) => {
     const trail = getTrail(get);
     const top = trail.at(-1);
     if (!top) return null;
@@ -269,7 +273,37 @@ export function createPanelKeyboardController({
         close();
       },
     };
-  });
+  };
+  pageRung("floating panel", closes);
+  // The same step, as the panel reports it where the new keyboard answers: open from
+  // anywhere on the page, and the panel's own from inside it.
+  declareKeys(
+    Atom.make((get)                      => {
+      const step = closes(get);
+      return step
+        ? [
+            {
+              scope: "panel",
+              title: "In the floating panel",
+              stands: "around",
+              open: true,
+              rows: [
+                {
+                  command: "navigation.back",
+                  title: step.title,
+                  keys: ["Escape"],
+                  does: "runs",
+                },
+              ],
+            },
+          ]
+        : [];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      closes(readAtom)?.out();
+      sayRan(row, binding);
+    },
+  );
 
   // A key the page has acts on the view standing open where the view has that act of
   // its own (`VIEWS`, `keys` and `claims`), as d and u already page the view the user is

@@ -113,6 +113,8 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
+export { keyReading } from "./dom/keyboard/outside-keys.js";
+export { keyboardAnswers } from "./dom/keyboard/unported-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";

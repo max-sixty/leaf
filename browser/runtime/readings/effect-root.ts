@@ -81,6 +81,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
+import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
@@ -234,7 +235,9 @@ type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
   Model,
   Msg,
   Events,
-  AtomRegistry.AtomRegistry,
+  | AtomRegistry.AtomRegistry
+  | Component.Shared<"KeyReports">
+  | Component.Shared<"KeyPresses">,
   Html.Elements,
   unknown
 >;
@@ -263,8 +266,9 @@ export function mountChrome<Props, Model, Msg, Events>(
   const keeper = keepAcross(container, keep, latest);
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
+  const hosted = Component.provide(component, relayedKeyboard());
   const root = Effect.runSync(
-    mountRoot(component, Effect.succeed(initial), container, {
+    mountRoot(hosted, Effect.succeed(initial), container, {
       onEmit:
         onEmit &&
         ((event) => {

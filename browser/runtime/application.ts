@@ -130,6 +130,7 @@ import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
+import { readUnportedKeys } from "./dom/keyboard/unported-keys.js";
 import { LayerClient, type CompletedState } from "./transport/layer-client.js";
 import type { Anchor, ContentVersion } from "../types/domain.js";
 import type { DeliveryHandle } from "./records/pending/state.js";
@@ -1036,6 +1037,7 @@ function createApplication({
     const liveRepaintPainters = [
       // Head: reflect newly registered scopes before any register reader runs.
       reflectFirstScopes,
+      readUnportedKeys,
       // Current location, margin selection, touch stand-ins, close requests and status.
       items.markHere,
       () => anchorPaint.paintCurrentLocation(),

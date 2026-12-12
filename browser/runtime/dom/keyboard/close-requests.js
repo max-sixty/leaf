@@ -25,6 +25,7 @@
 import { answerCloseRequest, escapeTakesAStep } from "./dispatch.js";
 import { nativeLayers, watchLayerChanges } from "../layer-stack.js";
 import { repaint } from "../repaint.js";
+import { keyboardAnswers } from "./unported-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 
 let watcher                      = null;
@@ -36,7 +37,8 @@ watchLayerChanges(() => repaint());
 export function paintCloseRequests() {
   // Safari lacks CloseWatcher.
   if (!("CloseWatcher" in window)) return;
-  const step = escapeTakesAStep(readAtom);
+  // The new keyboard holds the watcher where it answers (keyboard.ts).
+  const step = !readAtom(keyboardAnswers) && escapeTakesAStep(readAtom);
   const top = nativeLayers().at(-1);
   const coveredOver = Boolean(watcher) && top !== undefined && !under.includes(top);
   if (step === Boolean(watcher) && !coveredOver) return;

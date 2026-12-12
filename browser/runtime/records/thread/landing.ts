@@ -53,6 +53,12 @@ import {
   threadReplyInput,
 } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import type { Command } from "../../dom/keyboard/bindings.js";
+import { keyLocation } from "../../dom/keyboard/key-location.js";
+import type { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { changesUnder, declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { rowsNow, runRow } from "../../dom/keyboard/unported-keys.js";
 
 type ReturnRoute = { target: Element; line: string };
 
@@ -128,15 +134,17 @@ pageScope("text entry", {
       // row dead and the page's rung in place, which is the honest answer: nothing
       // there to go back to.
       when: leavesBox,
-      run: () => {
-        const back = backFromBox(readAtom);
-        dismissReplyAt(focused(readAtom));
-        blurFocused();
-        if (back) goBack(back);
-      },
+      run: () => leaveBox(),
     },
   ],
 });
+/** Leave the box the user types in for the thread it belongs to, keeping its words. */
+export function leaveBox() {
+  const back = backFromBox(readAtom);
+  dismissReplyAt(focused(readAtom));
+  blurFocused();
+  if (back) goBack(back);
+}
 
 // Coming back out of a thread's box onto the thread, by Escape or by a send, is no
 // arrival but a `return`, which previews nothing (annotations/preview.js). A thread too tall to show
@@ -277,106 +285,144 @@ export function declareThreadKeys(threadHere: (get: AtomRead) => Element | null)
         title: "resolve",
         runFromCommandReference: false,
         commandReferenceWhen: () => false,
-        run: () => {
-          const thread = threadHere(readAtom);
-          const reopen = reopenControl(thread);
-          if (!reopen) return;
-          const stands = (get: AtomRead) => {
-            get(threadStateAtom);
-            return Boolean(
-              reopen.isConnected && reopenControl(threadHere(get)) === reopen,
-            );
-          };
-          getService(Notifications).notice("Already resolved", {
-            stands,
-            press: {
-              action: "reopen",
-              command: "thread.resolution.reopen",
-              stands,
-            },
-          });
-        },
+        run: () => sayAlreadyResolved(threadHere),
       },
     ],
   });
+  const rows: Command[] = [
+    {
+      id: "thread.primary",
+      touch: false,
+      keys: ["Enter"],
+      title: (get) =>
+        !threadInput(cardThread(get)) &&
+        resolutionControl(cardThread(get))?.matches(".lf-reopen")
+          ? "reopen"
+          : "reply",
+      when: (get) =>
+        Boolean(threadInput(cardThread(get))) ||
+        Boolean(
+          resolutionControl(cardThread(get))?.matches(
+            '.lf-reopen:not(:disabled, [aria-disabled="true"])',
+          ),
+        ),
+      // Find the thread's own compose row rather than a widget editor inside it.
+      run: () => {
+        const thread = cardThread(readAtom);
+        const box = threadInput(thread);
+        if (box) landInThread(box);
+        else resolutionControl(thread)?.click();
+      },
+    },
+    // `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a
+    // resolved one, so each button's preview and `aria-keyshortcuts` name its own key
+    // (control-keys.js).
+    {
+      id: "thread.resolution.resolve",
+      touch: false,
+      keys: ["r"],
+      title: "resolve",
+      control: (get) => resolveControl(threadHere(get)),
+    },
+    {
+      id: "thread.resolution.reopen",
+      touch: false,
+      keys: ["Shift+r"],
+      title: "reopen",
+      control: (get) => reopenControl(threadHere(get)),
+    },
+    // `p` presses the thread's press that moves it to Leaf's other place for it, a
+    // card's Open in panel or the panel's Show on page, each of which also chooses
+    // where the threads after it open (threads-in-panel.js), whose notice offers `p`
+    // to take the choice back.
+    {
+      id: "thread.move",
+      touch: false,
+      keys: ["p"],
+      travels: true,
+      title: (get) =>
+        (
+          movingControl(threadHere(get))?.getAttribute("aria-label") ?? "Open in panel"
+        ).toLowerCase(),
+      control: (get) => movingControl(threadHere(get)),
+    },
+    {
+      id: "message.copy",
+      touch: false,
+      keys: ["Mod+c"],
+      title: "copy message as Markdown",
+      when: (get) => selectionCollapsed(get),
+      control: (get) => messageCopy(get, threadHere(get)),
+    },
+    {
+      id: "message.link",
+      touch: false,
+      keys: ["y"],
+      title: "copy link",
+      control: (get) => messageLinkCopy(get, threadHere(get)),
+    },
+  ];
   pageScope("thread", {
     title: "In a thread",
     root: (get) => focused(get),
     when: (get) => get(threadCollectionAtom).threads.length > 0,
     at: (get) => Boolean(threadHere(get)),
-    rows: [
-      {
-        id: "thread.primary",
-        touch: false,
-        keys: ["Enter"],
-        title: (get) =>
-          !threadInput(cardThread(get)) &&
-          resolutionControl(cardThread(get))?.matches(".lf-reopen")
-            ? "reopen"
-            : "reply",
-        when: (get) =>
-          Boolean(threadInput(cardThread(get))) ||
-          Boolean(
-            resolutionControl(cardThread(get))?.matches(
-              '.lf-reopen:not(:disabled, [aria-disabled="true"])',
-            ),
-          ),
-        // Find the thread's own compose row rather than a widget editor inside it.
-        run: () => {
-          const thread = cardThread(readAtom);
-          const box = threadInput(thread);
-          if (box) landInThread(box);
-          else resolutionControl(thread)?.click();
+    rows,
+  });
+  // The thread open in the panel offers its own replies and Resolve (panel/panel-view.ts).
+  // These three press a control another owner drew, the panel's head and the thread's
+  // transcript, so what moves them is the panel drawing.
+  const drawnRows = rows.filter(({ id }) =>
+    ["thread.move", "message.copy", "message.link"].includes(id),
+  );
+  const drawing = new WeakMap<Element, Atom.Atom<number>>();
+  const drawn = (get: AtomRead, panel: Element) => {
+    const changes = drawing.get(panel) ?? changesUnder(panel);
+    drawing.set(panel, changes);
+    get(changes);
+  };
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      const thread = get(inPanelThread) ? threadHere(get) : null;
+      const panel = closestAcross(thread, "leaf-floating-panel");
+      if (!thread || !panel) return [];
+      drawn(get, panel);
+      return [
+        {
+          scope: PANEL_CONTROLS_SCOPE,
+          of: drawnThreadId(thread) ?? undefined,
+          title: "In a thread",
+          stands: "around",
+          rows: rowsNow(get, drawnRows),
         },
-      },
-      // `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a
-      // resolved one, so each button's preview and `aria-keyshortcuts` name its own key
-      // (control-keys.js).
-      {
-        id: "thread.resolution.resolve",
-        touch: false,
-        keys: ["r"],
-        title: "resolve",
-        control: (get) => resolveControl(threadHere(get)),
-      },
-      {
-        id: "thread.resolution.reopen",
-        touch: false,
-        keys: ["Shift+r"],
-        title: "reopen",
-        control: (get) => reopenControl(threadHere(get)),
-      },
-      // `p` presses the thread's press that moves it to Leaf's other place for it, a
-      // card's Open in panel or the panel's Show on page, each of which also chooses
-      // where the threads after it open (threads-in-panel.js), whose notice offers `p`
-      // to take the choice back.
-      {
-        id: "thread.move",
-        touch: false,
-        keys: ["p"],
-        travels: true,
-        title: (get) =>
-          (
-            movingControl(threadHere(get))?.getAttribute("aria-label") ??
-            "Open in panel"
-          ).toLowerCase(),
-        control: (get) => movingControl(threadHere(get)),
-      },
-      {
-        id: "message.copy",
-        touch: false,
-        keys: ["Mod+c"],
-        title: "copy message as Markdown",
-        when: (get) => selectionCollapsed(get),
-        control: (get) => messageCopy(get, threadHere(get)),
-      },
-      {
-        id: "message.link",
-        touch: false,
-        keys: ["y"],
-        title: "copy link",
-        control: (get) => messageLinkCopy(get, threadHere(get)),
-      },
-    ],
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    ({ command }, _scope, binding) => runRow(drawnRows, command, binding),
+  );
+}
+/** The thread open in the panel, as its view and its head name it to the keyboard, the
+ *  panel's own commands for it ahead of the controls other owners draw in it. */
+export const PANEL_THREAD_SCOPE = "panel.thread";
+const PANEL_CONTROLS_SCOPE = "panel.thread.controls";
+export const PANEL_THREAD_SCOPES = `${PANEL_THREAD_SCOPE} ${PANEL_CONTROLS_SCOPE}`;
+const inPanelThread = Atom.make((get) => {
+  const { on, around } = get(keyLocation);
+  return (
+    on.includes(PANEL_THREAD_SCOPE) ||
+    around.some((at) => "scope" in at && at.scope === PANEL_THREAD_SCOPE)
+  );
+});
+
+/** Say that the thread at `threadHere` is settled already, and offer Reopen. */
+export function sayAlreadyResolved(threadHere: (get: AtomRead) => Element | null) {
+  const reopen = reopenControl(threadHere(readAtom));
+  if (!reopen) return;
+  const stands = (get: AtomRead) => {
+    get(threadStateAtom);
+    return Boolean(reopen.isConnected && reopenControl(threadHere(get)) === reopen);
+  };
+  getService(Notifications).notice("Already resolved", {
+    stands,
+    press: { action: "reopen", command: "thread.resolution.reopen", stands },
   });
 }

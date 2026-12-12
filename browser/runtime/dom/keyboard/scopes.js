@@ -39,7 +39,12 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 import {
   bindDrawnScope,
   drawnControls,
@@ -692,6 +697,10 @@ function forgetScopedElement(el         ) {
 // Stand a declaration on `where` in place of whatever stood there, owed its first
 // reading. A scope is never changed once it stands: its contextual aliases are built
 // from it once (`localContext`), so a new reading is a new scope.
+
+// Moves as a scope is attached, withdrawn or projected, for the keyboard's reading of the
+// scopes around the user (unported-keys.ts).
+export const scopesMoved = invalidation();
 function attachScope(where         , declaration       , stated         ) {
   const scope = { ...declaration, el: where, validated: false, stated };
   if (stated !== undefined && declarationOf(where) !== stated)
@@ -702,6 +711,7 @@ function attachScope(where         , declaration       , stated         ) {
   rememberScopedElement(where);
   stand(where);
   reread(where);
+  invalidate(scopesMoved);
   return scope;
 }
 
@@ -716,6 +726,7 @@ function detachScope(element         , scope                          ) {
   forgetScopedElement(element);
   mark(element);
   reflectReported(element);
+  invalidate(scopesMoved);
   return true;
 }
 
@@ -1053,6 +1064,7 @@ export function projectCommandScope(
     rememberScopedElement(control);
     stand(control);
   }
+  invalidate(scopesMoved);
   // Its shortcuts are read at once, and availability readers run in the pass
   // running now or by the frame this asks for, so a projector outside the frame needs
   // none of its own.

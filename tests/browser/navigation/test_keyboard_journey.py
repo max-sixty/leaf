@@ -53,6 +53,13 @@ def journey(request, serve, engine):
     view = open_panel_thread(page, roots[0])
     view.focus()
     expect(view).to_be_focused()
+    # The thread's keys have moved onto Effect UI, so its keyboard answers here.
+    assert page.evaluate(
+        """async () => {
+          const {keyboardAnswers, readAtom} = await window.__lfCheckApi();
+          return readAtom(keyboardAnswers);
+        }"""
+    )
     return page, view, roots
 
 
@@ -132,7 +139,7 @@ def test_the_panel_takes_the_escape_the_thread_leaves(request, serve, engine):
 def test_the_reference_lists_the_thread_first_and_resolves_it(request, serve, engine):
     """`?` on a thread lists the thread's commands first, and Resolve chosen there
     settles that thread."""
-    page, view, roots = journey(request, serve, engine)
+    page, _, roots = journey(request, serve, engine)
     page.keyboard.press("?")
     reference = page.locator(REFERENCE)
     expect(reference).to_be_visible()
@@ -161,7 +168,11 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
 
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    issue(page, "ThreadAction", {"kind": "resolve", "thread": roots[0]})
+    issue(
+        page,
+        "ThreadAction",
+        {"action": {"kind": "resolve", "thread": roots[0], "resolved": True}},
+    )
     expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
     ran(page)
     resolve.click()

@@ -1,6 +1,8 @@
 /* A thread's settlement, held news and next unread reply. The card and floating
    panel place these controls on their own head lines, from the thread actually shown. */
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { ariaBindings, spell } from "../../dom/keyboard/bindings.js";
+import { CommandKeys } from "../../dom/keyboard/outside-keys.js";
 import { DeclareKeys, type DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -69,17 +71,20 @@ export type DrawnThreadHead = typeof DrawnThreadHead.Type;
 export const headNewsView = <M>(h: Html.H<M>, news: NewsNotice) =>
   newsNoticeView(h, { news, primary: false, reflows: false }).key("news");
 
-export const settlementView = <M>(
-  h: Html.H<M>,
-  { reopen, label, press }: SettlementProps,
-) =>
+const settlementButton = <M>(h: Html.H<M>, reopen: boolean, label: string) =>
   actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
     action: reopen ? "reopen" : "resolve",
   })
     .key("settlement")
     .attr("data-lf-carry", "settlement")
     .attr("data-lf-disc", "")
-    .attr("data-lf-tone", reopen ? "positive" : "ink")
+    .attr("data-lf-tone", reopen ? "positive" : "ink");
+
+export const settlementView = <M>(
+  h: Html.H<M>,
+  { reopen, label, press }: SettlementProps,
+) =>
+  settlementButton(h, reopen, label)
     .on("click", () => {
       press();
       return undefined;
@@ -89,6 +94,38 @@ export const settlementView = <M>(
         declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
       }),
     );
+
+const SettlementEvents = UiSchema.TaggedEnum({ Pressed: {} });
+/** Resolve or Reopen on the panel's head line. Its key is the panel's to run
+ *  (panel-view.ts, `threadScope`); this says which key that is now, to a screen reader and
+ *  in its preview. */
+export const Settlement = Html.component({
+  name: "ThreadSettlement",
+  props: Schema.Struct({ reopen: Schema.Boolean, label: Schema.String }),
+  model: Schema.Null,
+  message: SettlementEvents,
+  events: SettlementEvents,
+  reads: {
+    keys: {
+      provider: CommandKeys,
+      select: (_model, { reopen }) =>
+        reopen ? "thread.resolution.reopen" : "thread.resolution.resolve",
+    },
+  },
+}).make({
+  init: () => null,
+  update: ($, pressed) => $.emit(pressed),
+  view: (h) => {
+    const { reopen, label } = h.props;
+    const keys = h.reads.keys;
+    return settlementButton(h, reopen, label)
+      .attr("aria-keyshortcuts", keys.flatMap(ariaBindings).join(" ") || undefined)
+      .prop("lfPreview", () =>
+        keys.length ? { keys: keys.map((key) => [spell(key)]) } : null,
+      )
+      .on("click", SettlementEvents.Pressed());
+  },
+});
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
 // unoffered once no reply is left unread, so reading moves nothing beside it.

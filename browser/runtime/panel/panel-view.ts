@@ -17,7 +17,7 @@
    history in an `Adopt` seat. */
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
-  settlementView,
+  Settlement,
   nextUnreadView,
   headNewsView,
   DrawnThreadHead,
@@ -55,7 +55,18 @@ import {
   standKeys,
 } from "../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { noop, strictRef } from "../lib/effect-helpers.js";
+import { callbackRef, noop, strictRef } from "../lib/effect-helpers.js";
+import { TEXT_FIELD } from "../dom/control-selectors.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import {
+  landInThread,
+  leaveBox,
+  PANEL_THREAD_SCOPE,
+  PANEL_THREAD_SCOPES,
+  sayAlreadyResolved,
+} from "../records/thread/landing.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -352,6 +363,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   },
   SteppedSearch: { direction: Schema.Literals([-1, 1]) },
   LeftField: {},
+  // A command of the open thread, by its key, its button or a pick from `?`.
+  AskedOfThread: { command: Schema.String },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -519,6 +532,111 @@ export const EDITOR_LEAVE_KEYS: DrawnScope<FloatingPanelMessage> = {
     },
   ],
 };
+
+// The open thread's commands, from what the panel draws of it: Enter goes to its reply,
+// `r` settles it and `Shift+r` reopens it. The thread stands in two places, its view and
+// the head line that holds its controls, which both carry the scope's name, and its reply
+// in a third, the field, whose Escape hands the user back to the view. An unavailable one
+// stays declared, so `R` on an open thread runs no outer command. The presses of controls
+// another owner draws, Copy and Show on page, are that owner's (records/thread/landing.ts).
+const REPLY_SCOPE = "panel.reply";
+const threadScope = ({
+  head,
+  stage,
+  activeEditor,
+}: FloatingPanelProps): KeyScope | null => {
+  const settlement = head?.threadHead?.settlement ?? null;
+  if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
+  const resolved = settlement?.reopen ?? false;
+  return {
+    scope: PANEL_THREAD_SCOPE,
+    of: stage.threadId,
+    title: "In a thread",
+    stands: "around",
+    rows: [
+      {
+        command: "thread.primary",
+        title: "reply",
+        keys: ["Enter"],
+        does: activeEditor ? "runs" : "unavailable",
+        itself: true,
+      },
+      resolved
+        ? {
+            command: "thread.resolution.already-resolved",
+            title: "resolve",
+            keys: ["r"],
+            does: "runs",
+            unlisted: true,
+          }
+        : {
+            command: "thread.resolution.resolve",
+            title: "resolve",
+            keys: ["r"],
+            does: settlement ? "runs" : "unavailable",
+          },
+      {
+        command: "thread.resolution.reopen",
+        title: "reopen",
+        keys: ["Shift+r"],
+        does: resolved ? "runs" : "unavailable",
+      },
+    ],
+  };
+};
+const replyScope = (thread: KeyScope): KeyScope => ({
+  scope: REPLY_SCOPE,
+  ...(thread.of !== undefined && { of: thread.of }),
+  title: "In a text box",
+  stands: "around",
+  rows: [
+    {
+      command: "text.leave",
+      title: "back to thread",
+      description: "Keeps what is typed",
+      keys: ["Escape"],
+      does: "runs",
+    },
+  ],
+});
+
+const EditorsRef = Html.ref("FloatingPanel.editors", "div");
+// Enter on the thread, and Escape from its reply: each lands the user as a card's does
+// (records/thread/landing.ts).
+const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
+    landInThread(editors?.querySelector(TEXT_FIELD) ?? null);
+    return Component.noop;
+  }),
+);
+const LeaveReply = Command.make("FloatingPanel.leaveReply", {}, () =>
+  Effect.sync(() => {
+    leaveBox();
+    return Component.noop;
+  }),
+);
+const PressSettlement = Command.make(
+  "FloatingPanel.pressSettlement",
+  { args: { press: callbackRef<() => void>() } },
+  ({ press }) =>
+    Effect.sync(() => {
+      press();
+      return Component.noop;
+    }),
+);
+const SayResolved = Command.make("FloatingPanel.sayResolved", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
+    const view = editors
+      ?.closest("leaf-floating-panel")
+      ?.querySelector(".lf-fp-view[data-lf-thread-view]");
+    sayAlreadyResolved(() => view ?? null);
+    return Component.noop;
+  }),
+);
 
 // What the panel's own scope reads of the drawn view: whether the open view lists a
 // stop, whether the On tabs stand, and the stops that switch between a version and its
@@ -1005,9 +1123,21 @@ const headView = (
                   .on("click", emit(FloatingPanelEvents.ToggledExpand()))
               : null,
             head.threadHead?.settlement
-              ? settlementView(h, head.threadHead.settlement).key(
-                  `settlement:${head.threadKey}`,
-                )
+              ? Settlement(h, {
+                  key: `settlement:${head.threadKey}`,
+                  props: {
+                    reopen: head.threadHead.settlement.reopen,
+                    label: head.threadHead.settlement.label,
+                  },
+                  onEmit: {
+                    Pressed: () =>
+                      FloatingPanelMessage.AskedOfThread({
+                        command: head.threadHead?.settlement?.reopen
+                          ? "thread.resolution.reopen"
+                          : "thread.resolution.resolve",
+                      }),
+                  },
+                })
               : null,
             head.showClose ? viewCloseButton(h, head.closeUnoffered) : null,
           )
@@ -1033,6 +1163,7 @@ const stageView = (
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
+    .attr(KEY_SCOPE, stage.threadId !== null ? PANEL_THREAD_SCOPES : undefined)
     .attr("data-lf-rises", stage.rises ? "" : undefined)
     .onMount(
       PresentView({
@@ -1280,6 +1411,21 @@ export const FloatingPanelView = Html.component({
       );
     },
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
+    AskedOfThread: ($, { command }) => {
+      const settlement = $.props.head?.threadHead?.settlement;
+      switch (command) {
+        case "thread.primary":
+          return $.run(EnterReply.make({}));
+        case "text.leave":
+          return $.run(LeaveReply.make({}));
+        case "thread.resolution.already-resolved":
+          return $.run(SayResolved.make({}));
+        default:
+          return settlement
+            ? $.run(PressSettlement.make({ press: settlement.press }))
+            : $.model;
+      }
+    },
   },
   view: (h, model) => {
     const props = h.props;
@@ -1363,14 +1509,23 @@ export const FloatingPanelView = Html.component({
           })
         : null,
     );
-    const editors = h.div.class("lf-fp-editors").children(
-      props.activeEditor
-        ? h.div
-            .key("live")
-            .style({ display: "contents" })
-            .onMount(Adopt({ nodes: [props.activeEditor] }))
-        : h.div.key("live").style({ display: "contents" }),
-    );
+    const thread = threadScope(props);
+    const asked = {
+      Pressed: ({ command }: { command: string }) =>
+        FloatingPanelMessage.AskedOfThread({ command }),
+    };
+    const editors = h.div
+      .class("lf-fp-editors")
+      .ref(EditorsRef)
+      .attr(KEY_SCOPE, thread ? REPLY_SCOPE : undefined)
+      .children(
+        props.activeEditor
+          ? h.div
+              .key("live")
+              .style({ display: "contents" })
+              .onMount(Adopt({ nodes: [props.activeEditor] }))
+          : h.div.key("live").style({ display: "contents" }),
+      );
     return h
       .el("leaf-floating-panel")
       .attrs({
@@ -1388,6 +1543,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-asks": props.asks ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
+        [KEY_SCOPE]: "panel",
       })
       .onMount(
         PanelKeys({
@@ -1421,6 +1577,10 @@ export const FloatingPanelView = Html.component({
                     .class("lf-fp-head")
                     .attr("data-lf-thread", headThreadId ?? undefined)
                     .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
+                    .attr(
+                      KEY_SCOPE,
+                      headThreadId !== null ? PANEL_THREAD_SCOPES : undefined,
+                    )
                     .children(
                       head ? headView(h, head, expanded, callbacks) : [],
                       props.joinedNotice
@@ -1448,7 +1608,7 @@ export const FloatingPanelView = Html.component({
                   .key("field")
                   .class("lf-fp-field")
                   .children(
-                    stage !== null
+                    stage !== null && !thread
                       ? editors.onMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }))
                       : editors,
                     h.div
@@ -1555,6 +1715,20 @@ export const FloatingPanelView = Html.component({
           .attr("data-lf-corner", "")
           .attr("tabindex", "-1")
           .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+        thread
+          ? KeyScopeRows(h, {
+              key: "keys:thread",
+              props: { scope: thread },
+              onEmit: asked,
+            })
+          : null,
+        thread
+          ? KeyScopeRows(h, {
+              key: "keys:reply",
+              props: { scope: replyScope(thread) },
+              onEmit: asked,
+            })
+          : null,
       );
   },
 });

@@ -311,6 +311,16 @@ export function pageScopes(get           = readAtom)                            
 }
 const namedScopes = () =>
   STACK.flatMap((name) => (typeof name === "string" ? (scopes.get(name) ?? []) : []));
+/** The page's own commands in their order, and the scopes declared at one place, for the
+ * keyboard's reading of both (unported-keys.ts). */
+export const pageCommandRows = (get          )                     => {
+  pageScopes(get);
+  return PAGE_COMMANDS.flatMap((id) => commands.get(id) ?? []);
+};
+export const scopesAtPlace = (get          , name        )                   => {
+  get(registered);
+  return scopes.get(name) ?? [];
+};
 const exitOf = (scope       ) => scope.rows.find((row) => row.exit) ?? null;
 // The presses a finger reaches through a row of the page's menu rather than a key
 // (AGENTS.md, "Touch routes"): each a page command declares, in line order.

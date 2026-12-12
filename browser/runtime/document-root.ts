@@ -35,6 +35,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
+import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { scrollBehavior } from "./dom/motion.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
@@ -263,6 +264,7 @@ export const ChromeRoot = Html.component({
         referenceView(h, h.reads.reference),
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
+        Keys(h, {}),
       ),
 });
 
@@ -284,6 +286,9 @@ const LeafDocument = Html.component({
       ChromeRoot(h, {}),
     ]),
 });
+
+// The document's root and the state it hosts for every view it draws.
+const LeafRoot = Component.provide(LeafDocument, keyboardProviders);
 
 const coreFoundationLayer = Layer.mergeAll(
   DocumentConfig.layer,
@@ -352,7 +357,7 @@ export async function mountDocument<A>(
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafDocument, {}, document.documentElement, {
+      mountRoot(LeafRoot, {}, document.documentElement, {
         key: "document",
         fallback: (_failure, h) => {
           queueMicrotask(() => reloadAt(new URL(location.href)));

@@ -1,0 +1,170 @@
+/* What each key does, what `?` lists and what Escape closes, read from the scopes owners
+   report and where the user is (dom/keyboard/key-reading.js). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
+
+const NOTHING = { types: false, names: false, steps: [], presses: [] };
+const TYPING = { ...NOTHING, types: true };
+const BUTTON = { ...NOTHING, presses: ["Enter", " "] };
+/** @param {string} command @param {string[]} keys @param {object} [facts] */
+const row = (command, keys, facts = {}) => ({
+  command,
+  title: command,
+  keys,
+  does: "runs",
+  ...facts,
+});
+/** @param {string} scope @param {any[]} rows @param {object} [facts] @returns {any} */
+const around = (scope, rows, facts = {}) => ({
+  scope,
+  title: scope,
+  stands: "around",
+  rows,
+  ...facts,
+});
+const page = (/** @type {any[]} */ ...rows) => ({
+  ...around("page", rows),
+  title: null,
+  stands: "page",
+});
+/** Where the user is: on the first scope named, inside the rest.
+ * @param {(string | null)[]} scopes @param {object} [control] */
+const at = ([on, ...outer], control = NOTHING) => ({
+  on: on ? [on] : [],
+  control,
+  around: outer.map((scope) =>
+    scope === "modal" || scope === "popover" ? { layer: scope } : { scope },
+  ),
+});
+/** @param {any} location @param {any[]} scopes @param {boolean} [quick] @returns {any} */
+const read = (location, scopes, quick = true) => readKeys({ location, scopes }, quick);
+/** @param {any} reading */
+const runs = (reading) =>
+  Object.fromEntries(
+    reading.bindings.map((/** @type {any} */ { binding, to }) => [binding, to.command]),
+  );
+
+const thread = around("thread", [
+  row("reply", ["Enter"], { itself: true }),
+  row("resolve", ["r"]),
+  row("reopen", ["Shift+r"], { does: "unavailable" }),
+]);
+const reply = around("reply", [row("leave", ["Escape"])]);
+const panel = around("panel", [row("close", ["Escape"])], { open: true });
+const shared = page(
+  row("walk", ["t"], { repeat: true }),
+  row("refresh", ["r"]),
+  row("redo", ["Shift+r"]),
+  row("help", ["?"], { everywhere: true }),
+);
+
+test("a nearer scope's key is its own, even while its command is unavailable", () => {
+  const reading = read(at(["thread", "panel"]), [shared, panel, thread]);
+  assert.deepEqual(runs(reading), {
+    Enter: "reply",
+    r: "resolve",
+    t: "walk",
+    "?": "help",
+    Escape: "close",
+  });
+  assert.deepEqual(
+    reading.bindings.filter((/** @type {any} */ { repeat }) => repeat),
+    [{ binding: "t", repeat: true, to: { scope: "page", command: "walk" } }],
+  );
+  // From inside the thread, Enter is whatever the user is on.
+  assert.equal(
+    runs(read(at([null, "thread", "panel"]), [shared, panel, thread])).Enter,
+    undefined,
+  );
+});
+
+test("what the focused control answers is withheld from every scope around it", () => {
+  const typing = read(at([null, "reply", "panel"], TYPING), [shared, panel, reply]);
+  assert.deepEqual(runs(typing), { Escape: "leave" });
+  // A box's own scope keeps the keys it gives another use, such as Enter to send.
+  const box = around("box", [row("send", ["Enter"])]);
+  assert.deepEqual(runs(read(at(["box", "reply"], TYPING), [box, reply])), {
+    Enter: "send",
+    Escape: "leave",
+  });
+  const outer = around("list", [row("open", ["Enter"]), row("next", ["ArrowDown"])]);
+  assert.deepEqual(runs(read(at([null, "list"], BUTTON), [outer])), {
+    ArrowDown: "next",
+  });
+});
+
+test("past a modal only `?` answers, and past any layer Escape is the browser's", () => {
+  const inside = around("menu", [row("pick", ["x"])]);
+  assert.deepEqual(
+    runs(read(at(["menu", "modal", "panel"]), [shared, panel, inside])),
+    {
+      x: "pick",
+      "?": "help",
+    },
+  );
+  assert.deepEqual(
+    runs(read(at(["menu", "popover", "panel"]), [shared, panel, inside])),
+    {
+      x: "pick",
+      t: "walk",
+      r: "refresh",
+      "Shift+r": "redo",
+      "?": "help",
+    },
+  );
+});
+
+test("Escape takes what stands over the user, then their own scopes, then what is open beside them", () => {
+  const hint = { ...around("hint", [row("hide", ["Escape"])]), stands: "over" };
+  const closes = (/** @type {any} */ location, /** @type {any[]} */ scopes) =>
+    read(location, scopes).closes?.command ?? null;
+  const inReply = at([null, "reply", "panel"], TYPING);
+  assert.equal(closes(inReply, [panel, reply, hint]), "hide");
+  assert.equal(closes(inReply, [panel, reply]), "leave");
+  // An unavailable step is passed, and one waiting for its input holds the rest.
+  /** @param {string} does */
+  const unready = (does) => around("reply", [row("leave", ["Escape"], { does })]);
+  assert.equal(closes(inReply, [panel, unready("unavailable")]), "close");
+  assert.equal(closes(inReply, [panel, unready("waits")]), null);
+  // From the page, the panel standing open.
+  assert.equal(closes(at([null]), [panel, shared]), "close");
+  assert.equal(closes(at([null]), [{ ...panel, open: false }, shared]), null);
+});
+
+test("the list is what works here, each command once, innermost scope first", () => {
+  const goTo = page(
+    row("go", ["g"]),
+    row("go.threads", [], { through: { command: "go", binding: "Shift+t" } }),
+    row("resolve", ["q"]),
+    row("back", ["Mod+["], { does: "browser" }),
+    row("quiet", ["z"], { unlisted: true }),
+  );
+  const listed = read(at(["thread", "panel"]), [goTo, panel, thread]).commands.map(
+    (/** @type {any} */ { at: { command }, keys, through, runs: can }) => [
+      command,
+      keys.join(" ") || through.join(" "),
+      can,
+    ],
+  );
+  assert.deepEqual(listed, [
+    ["reply", "Enter", true],
+    ["resolve", "r", true],
+    ["close", "Escape", true],
+    ["go", "g", true],
+    ["go.threads", "g Shift+t", true],
+    ["back", "Mod+[", false],
+  ]);
+  // With printed keys off, their commands stay in the list without them.
+  const quiet = read(at(["thread"]), [goTo, thread], false);
+  assert.deepEqual(runs(quiet), { Enter: "reply" });
+  assert.deepEqual(
+    quiet.commands.map((/** @type {any} */ { at: { command } }) => command),
+    ["reply", "resolve", "go", "go.threads", "back"],
+  );
+});
+
+test("one scope can't give a key two live meanings", () => {
+  const twice = around("twice", [row("one", ["x"]), row("other", ["x"])]);
+  assert.throws(() => read(at(["twice"]), [twice]), /two live meanings for x/);
+});

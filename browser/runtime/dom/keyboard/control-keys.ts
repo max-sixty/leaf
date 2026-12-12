@@ -71,6 +71,7 @@ import {
   settleKeys,
 } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
+import { readingBinding, readingRoutes, readingRuns } from "./unported-keys.js";
 import { focused } from "../focus.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -127,7 +128,8 @@ export function commandSteps(id: string): string[] {
  * door opens. Null where no key would make it, as with the caret in a box, where each
  * is a letter typed. */
 function pressNow(get: AtomRead, id: string): string[] | null {
-  const own = activeCommandBinding(get, [id]);
+  const read = readingBinding(get, [id]);
+  const own = read === undefined ? activeCommandBinding(get, [id]) : read;
   return own !== null ? [own] : pressThroughDoors(get, id);
 }
 /** The bindings that make a command's press through a door (`pressNow`), or null: what
@@ -172,7 +174,7 @@ export const commandKeysNow = (get: AtomRead, id: string) => {
  * (dispatch.js, `availableCommandRoutes`), and as Go-to reads the keys that put it away
  * and keep their meaning (panel/page-keys/go-to-sequence.js, `pageKeys`). */
 function readReaching(get: AtomRead) {
-  const available = availableCommandRoutes(get);
+  const available = readingRoutes(get) ?? availableCommandRoutes(get);
   // On a control, its own Enter and Space are the platform's press, which every
   // control of its kind takes, and no shortcut of its own.
   const on = focused(get);
@@ -345,8 +347,9 @@ export const saying = (rows: readonly Command[]) => {
   const said = new Map<string, string[]>();
   for (const row of rows) {
     if (!live(readAtom, row)) continue;
-    const reached = bindings(readAtom, row).filter((binding) =>
-      pressRuns(readAtom, binding, row),
+    const reached = bindings(readAtom, row).filter(
+      (binding) =>
+        readingRuns(readAtom, binding, row) ?? pressRuns(readAtom, binding, row),
     );
     if (!reached.length) continue;
     const title = titleOf(readAtom, row);

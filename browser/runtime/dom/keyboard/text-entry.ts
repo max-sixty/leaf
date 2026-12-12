@@ -46,6 +46,9 @@ const TYPES_AHEAD = [
   .concat('[role="application"] *')
   .join(", ");
 
+export const typesAhead = (control: Element | null) =>
+  Boolean(control?.matches(TYPES_AHEAD));
+
 function NAME_CHARACTER(binding: string) {
   const { key, mods } = parsed(binding);
   return /^[\p{L}\p{N}]$/u.test(key) && mods.every((mod) => mod === "Shift");
@@ -56,11 +59,10 @@ function NAME_CHARACTER(binding: string) {
 export function nativeClaimAt(control: Element | null) {
   if (takesLetters(control)) return TEXT_ENTRY;
   const navigation = controlNavigationKeys(control);
-  const typesAhead = Boolean(control?.matches(TYPES_AHEAD));
-  return navigation.length || typesAhead
+  const names = typesAhead(control);
+  return navigation.length || names
     ? (binding: string) =>
-        (typesAhead && NAME_CHARACTER(binding)) ||
-        navigation.includes(parsed(binding).key)
+        (names && NAME_CHARACTER(binding)) || navigation.includes(parsed(binding).key)
     : null;
 }
 
@@ -85,7 +87,9 @@ const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
   ],
   ['input:is([type="checkbox"], [type="radio"])', [" "]],
 ];
+export const nativeActivationKeys = (control: Element | null): readonly string[] =>
+  ACTIVATION.find(([selector]) => control?.matches(selector))?.[1] ?? [];
 export function nativeActivationAt(control: Element | null) {
-  const presses = ACTIVATION.find(([selector]) => control?.matches(selector))?.[1];
-  return presses ? (binding: string) => presses.includes(binding) : null;
+  const presses = nativeActivationKeys(control);
+  return presses.length ? (binding: string) => presses.includes(binding) : null;
 }

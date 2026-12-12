@@ -21,6 +21,11 @@
    they choose an option the user can't see. */
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
+import { hearKey } from "../../dom/keyboard/key-events.js";
+import {
+  keyboardAnswers,
+  mountUnportedKeys,
+} from "../../dom/keyboard/unported-keys.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
@@ -49,12 +54,17 @@ export function mountKeyboard({
   setReact: (on: boolean) => void;
 }) {
   const run = (event: KeyboardEvent, waiting = false) => {
-    const handled = dispatchKey(event, waiting);
+    // One keyboard answers: the new one where the user's scope has moved to it, else the
+    // register's (dom/keyboard/unported-keys.ts).
+    const handled = readAtom(keyboardAnswers)
+      ? !waiting && hearKey(event)
+      : dispatchKey(event, waiting);
     // A Leaf command that ran keeps its key from the listeners after it, the page's
     // on the document and the window. Native activation is left to the focused control.
     if (handled && event.defaultPrevented) event.stopPropagation();
     return handled;
   };
+  mountUnportedKeys();
   const armed = () => goToSequenceActive() || reactArmed();
   const disarm = () => {
     setGoToSequence(false);

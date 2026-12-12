@@ -6,7 +6,6 @@ import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
 
 const NOTHING = {
   types: false,
-  yields: [],
   names: false,
   steps: [],
   presses: [],
@@ -110,11 +109,13 @@ test("what the focused control answers is withheld from every scope around it", 
   });
 });
 
-test("a box hands the scopes around it the keys it yields, and keeps the rest", () => {
+test("a box keeps its typing's chords, except one a scope on the box itself takes", () => {
   const undo = page(row("undo", ["Mod+z"]), row("walk", ["t"]));
   assert.deepEqual(runs(read(at([null], TYPING), [undo])), {});
-  const reopened = { ...TYPING, yields: ["Mod+z"] };
-  assert.deepEqual(runs(read(at([null], reopened), [undo])), { "Mod+z": "undo" });
+  const reopened = around("box", [row("undo", ["Mod+z"])]);
+  assert.deepEqual(runs(read(at(["box"], TYPING), [undo, reopened])), {
+    "Mod+z": "undo",
+  });
 });
 
 test("past a modal only `?` answers, and past any layer Escape is the browser's", () => {

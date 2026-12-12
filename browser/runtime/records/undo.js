@@ -129,9 +129,9 @@
    was on its way from this page then. So a newer gesture, in this tab or another, takes
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between versions, is ordered the same way, and no clock decides. Inside a freshly
-   reopened, untouched editor for that same draft, text entry yields ⌘Z to undo
-   (dom/keyboard/text-entry.js, `yieldKeysWith`), so clicking back into a box whose
-   words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
+   reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
+   (`reopenedBoxes`), so clicking back into a box whose words just vanished and pressing
+   ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
@@ -149,7 +149,13 @@ import {
 } from "../state/semantic-state.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { sameAddress,               } from "../dom/keyboard/key-reading.js";
+import {
+  sameAddress,
+
+
+
+} from "../dom/keyboard/key-reading.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -188,10 +194,9 @@ import {
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorForField } from "./draft-editors.js";
+import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
-import { yieldKeysWith } from "../dom/keyboard/text-entry.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -802,12 +807,17 @@ export function createUndo({
     getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);
-  yieldKeysWith((get, box) => {
+  // The boxes reopened on the edit the newest discard threw away, untouched since (the
+  // header): each by the scope its own element names, with the discard ⌘Z there takes
+  // back.
+  const reopenedBoxes = (get          )                             => {
     const held = newestDiscard(get);
-    if (!held) return [];
-    const editor = readEditorForField(get, box);
-    return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx) ? UNDO_KEYS : [];
-  });
+    if (!held || readActiveDraft(get, held.ctx)) return [];
+    return readEditorsForContext(get, held.ctx).flatMap(({ input }) => {
+      const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
+      return scope ? [{ scope, of: held.attempt }] : [];
+    });
+  };
 
   // The last thing the user did to this page, put back, on the platform's undo chord
   // rather than a letter, the user's decision: an undo can change what is out of view,
@@ -832,32 +842,33 @@ export function createUndo({
       : !unaccountedGesture(get) && Boolean(undoable(get));
   };
   const UNDO = { scope: "page", command: "history.undo" }         ;
+  // The command stands on the page, and on each reopened box itself, which the keyboard
+  // reads before the keys a box keeps for its typing (dom/keyboard/key-reading.ts), so
+  // ⌘Z in one takes the discard back.
   declareKeys(
     Atom.make((get)                      => {
       // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
       // reading being applied leaves the words standing while it holds the press back.
       const event = next(get);
+      const row         = {
+        command: UNDO.command,
+        title: "undo",
+        description: event ? `Undo: ${takes(get, event)}` : "Undo the latest update",
+        keys: UNDO_KEYS,
+        does: !savedReadingSettled(get)
+          ? "pending"
+          : available(get)
+            ? "runs"
+            : "unavailable",
+      };
       return [
-        {
-          scope: UNDO.scope,
-          stands: "page",
+        { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
+        ...reopenedBoxes(get).map((box) => ({
+          ...box,
+          stands: "around"         ,
           title: null,
-          rows: [
-            {
-              command: UNDO.command,
-              title: "undo",
-              description: event
-                ? `Undo: ${takes(get, event)}`
-                : "Undo the latest update",
-              keys: UNDO_KEYS,
-              does: !savedReadingSettled(get)
-                ? "pending"
-                : available(get)
-                  ? "runs"
-                  : "unavailable",
-            },
-          ],
-        },
+          rows: [row],
+        })),
       ];
     }).pipe(Atom.withEquality(Equal.equals)),
     (row, _scope, binding) => {

@@ -24,7 +24,7 @@ import {
   WireSearch,
 } from "/runtime/panel/page-keys/command-reference.js";
 
-const NOWHERE = { types: false, yields: [], names: false, steps: [], presses: [] };
+const NOWHERE = { types: false, names: false, steps: [], presses: [] };
 // Where `?` was pressed: the page offers Next section by F2, Align by `a`, a printed key
 // the quick shortcuts preference turns off, and Caret browsing, which the browser answers.
 const PAGE = {

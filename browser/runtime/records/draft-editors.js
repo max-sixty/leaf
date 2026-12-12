@@ -174,11 +174,11 @@ function editorForField(node                    )                     {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
-/** `editorForField`, read through `get`, so a reading follows an editor registering for
- *  the field after it first read none, as a box's keys read it as the box is wired. */
-export const readEditorForField = (get          , node                    ) => {
+/** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
+ *  and closing. */
+export const readEditorsForContext = (get          , ctx        ) => {
   get(boxesMoved);
-  return editorForField(node);
+  return [...editorsForContext(ctx)];
 };
 
 // The box on screen that shows `ctx`'s words, or null where none does.

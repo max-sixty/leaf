@@ -768,7 +768,6 @@ module-state	browser/runtime/dom/keyboard/outside-keys.ts	declared	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	pressed	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	relayed	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	roots	1
-module-state	browser/runtime/dom/keyboard/text-entry.ts	yielded	1
 module-state	browser/runtime/dom/layer-stack.ts	changeListeners	1
 module-state	browser/runtime/dom/layer-stack.ts	pressing	1
 module-state	browser/runtime/dom/layer-stack.ts	reported	1
@@ -1384,7 +1383,6 @@ setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1
 setter	browser/runtime/dom/focus-layers.ts	declareRelease	1
 setter	browser/runtime/dom/focus.ts	declareFocusPlace	1
-setter	browser/runtime/dom/keyboard/text-entry.ts	yieldKeysWith	1
 setter	browser/runtime/dom/repaint.ts	mountRepaint	1
 setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1

@@ -30,16 +30,12 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser, serve):
-    """Authored `html` and `body` attributes both revisions write stay where they are.
+    """A revision writes on `html` and `body` only what its author changed there.
 
-    `<html>` merges attribute deltas (`replaceAuthoredAttributes`), while `<body>`
-    reconciles through Effect UI like every other drawn element. A revision that changes
-    only the page's words writes nothing to either root and keeps script classes and
-    styles on `<body>`; an empty custom property reads back as "" and stays declared.
-    When a revision rewrites `<body>`'s authored `class` or `style`, the new attribute
-    replaces what was there (dropping script-added classes and `var()` shorthand
-    inline styles), and an unclosed `calc(` still closes at the end of the author's
-    text."""
+    One that changes only the page's words writes to neither and keeps what a script
+    set; an empty custom property reads back as "" and stays declared. One that rewrites
+    `<body>`'s `style` puts the author's text in, with its empty custom properties, its
+    `var()` shorthand and an unclosed `calc(`, beside the properties a script set."""
     empty = '<body class="live-second" data-live-body="second" style="--live-body: 2'
     page = open_page(
         browser, live_url(serve(LIVE_V2.replace(empty, f"{empty}; --live-empty: ")))
@@ -90,6 +86,61 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     assert page.evaluate("[...document.body.style].includes('--live-added')")
     assert page.evaluate("getComputedStyle(document.body).outlineWidth") == "5px"
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
+
+
+ROOTS = """() => [document.documentElement, document.body].map((root) => ({
+  class: [...root.classList].filter((name) => name !== "from-script").join(" "),
+  script: root.classList.contains("from-script"),
+  view: root.getAttribute("data-view"),
+}))"""
+
+
+def test_a_revision_keeps_what_a_script_changed_on_the_roots(browser, serve):
+    """A page script may take an authored class off `html` or `body`, or change an
+    authored attribute, as a view switch does. A revision that leaves those as written
+    leaves the script's change standing, however the author spaces the class list, and
+    one that changes them takes the author's."""
+
+    def revision(title, words, attributes):
+        doc = leaf_page(title, f'<h1 id="title">Release</h1><p id="plan">{words}</p>')
+        assert doc.count("<body>") == 1 and doc.count("<html") == 1
+        return doc.replace("<html", f"<html {attributes}").replace(
+            "<body>", f"<body {attributes}>"
+        )
+
+    def publish(title, words, attributes):
+        (serve.page_dir / "index.html").write_text(revision(title, words, attributes))
+        told(page)
+        expect(page).to_have_title(title)
+        expect(page.locator("#plan")).to_have_text(words)
+
+    written = 'class="compact  wide" data-view="summary"'
+    page = open_page(
+        browser, live_url(serve(revision("First", "Ship Monday.", written)))
+    )
+    page.evaluate("""() => {
+      for (const root of [document.documentElement, document.body]) {
+        root.classList.remove("compact");
+        root.classList.add("from-script");
+        root.dataset.view = "full";
+      }
+    }""")
+    kept = {"class": "wide", "script": True, "view": "full"}
+    publish("Second", "Ship Tuesday.", written)
+    assert page.evaluate(ROOTS) == [kept, kept]
+    publish(
+        "Third",
+        "Ship Wednesday.",
+        'class="compact\n  wide\n  tall" data-view="summary"',
+    )
+    taller = kept | {"class": "wide tall"}
+    assert page.evaluate(ROOTS) == [taller, taller]
+    publish("Fourth", "Ship Thursday.", 'class="" data-view="detail"')
+    bare = {"class": "", "script": True, "view": "detail"}
+    assert page.evaluate(ROOTS) == [bare, bare]
+    publish("Fifth", "Ship Friday.", 'class="compact"')
+    again = {"class": "compact", "script": True, "view": None}
+    assert page.evaluate(ROOTS) == [again, again]
 
 
 def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(

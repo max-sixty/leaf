@@ -146,12 +146,12 @@ html[data-lf-draw-mode] {
      z-index there is. A box the page draws can at most tie with it, and a tie paints in
      tree order, where none of them follows it; so it paints over every page box, whatever
      stacking contexts the page makes, and the page rises over Leaf only through the top
-     layer (the ladder, styles/tokens.css). */
+     layer (the ladder, styles/tokens.css) or a box a script adds to `body` after Leaf
+     starts. */
   body > div:scope {
     all: initial;
     color-scheme: inherit;
     -webkit-locale: inherit;
-    display: block;
     position: absolute;
     inset: 0 auto auto 0;
     z-index: calc(infinity);

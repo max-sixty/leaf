@@ -11,8 +11,9 @@
  * controller keeps travel and activation, which do. `features/version-picker.js` owns
  * the picker commands and immutable presentation model, `features/version-comparison.js`
  * owns the pure block-level diffing, painted-source construction, and redline engine,
- * this module captures authored baselines (`captureInitialDocument`) and replaces the
- * authored share of the document's roots and head (`activateHead`), `records/leaf-root.js` draws each revision's body, and
+ * this module captures what the author wrote (`captureInitialDocument`) and writes what
+ * a revision changes of it on `<html>` and `<body>` (`reviseAttributes`) and in the head
+ * (`activateHead`), `records/leaf-root.js` draws each revision's body, and
  * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
@@ -145,14 +146,6 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
-// What the author wrote on `<html>` or `<body>`, beside the marks Leaf writes there.
-const authoredAttributes = (root         ) =>
-  new Map(
-    [...root.attributes]
-      .filter(({ name }) => !name.startsWith("data-lf-"))
-      .map(({ name, value }) => [name, value]),
-  );
-
 const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
   (node.localName === "title" ||
@@ -167,10 +160,18 @@ const versionedHeadNode = (node         ) =>
 function captureInitialDocument() {
   const body = pageDocument();
   const tpl = body.querySelector                     (":scope > template#lf-source");
+  // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
-  const source              = inert.createElement("body");
-  for (const [name, value] of authoredAttributes(body))
-    source.setAttribute(name, value);
+  const source = inert.body;
+  for (const [live, copy] of [
+    [document.documentElement, inert.documentElement],
+    [body, source],
+  ]         ) {
+    for (const { name, value } of live.attributes)
+      if (!name.startsWith("data-lf-")) copy.setAttribute(name, value);
+    for (const property of runtimeRootState(live).styles)
+      copy.style.removeProperty(property);
+  }
   const scripts = tpl
     ? extractExecutableScripts(tpl.content)
     : extractExecutableScripts(body);
@@ -203,8 +204,6 @@ function captureInitialDocument() {
   }
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
-    authoredHtmlAttributes: authoredAttributes(document.documentElement),
-    authoredBodyAttributes: authoredAttributes(body),
     source,
     fragment,
     scripts,
@@ -274,40 +273,38 @@ function dropRevisionDocument(revision        ) {
   revisionDocuments.delete(revision);
 }
 
-function replaceAuthoredAttributes(
-  target             ,
-  source             ,
-  prior                     ,
-) {
+/** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
+ *  what they write in `next`, writing only what differs between the two. What a page
+ *  script or Leaf set there stands until the author changes that class, attribute or
+ *  style. */
+function reviseAttributes(target             , prior             , next             ) {
   const runtimeState = runtimeRootState(target);
-  const next = authoredAttributes(source);
-  const tokens = (value                    ) => new Set(value?.split(" "));
-  const nextTokens = tokens(next.get("class"));
-  for (const token of tokens(prior.get("class")))
-    if (!nextTokens.has(token)) target.classList.remove(token);
-  for (const token of nextTokens)
-    if (!target.classList.contains(token)) target.classList.add(token);
-  const heldStyle = prior.get("style") ?? "";
-  const nextStyle = next.get("style") ?? "";
-  if (heldStyle !== nextStyle) {
-    const parse = (text        ) => {
-      const parsed = document.createElement(target.localName).style;
-      parsed.cssText = text;
-      return parsed;
-    };
-    const carried = parse(target.getAttribute("style") ?? "");
-    for (const property of [...parse(heldStyle), ...parse(nextStyle)])
+  for (const token of prior.classList)
+    if (!next.classList.contains(token)) target.classList.remove(token);
+  for (const token of next.classList)
+    if (!prior.classList.contains(token)) target.classList.add(token);
+  if (prior.style.cssText !== next.style.cssText) {
+    // The new version's style goes in as its author's text, since a property read back
+    // by itself loses an empty custom property and a shorthand's `var()`.
+    const carried = (target.cloneNode(false)               ).style;
+    for (const property of [...prior.style, ...next.style])
       if (!runtimeState.styles.has(property)) carried.removeProperty(property);
-    const text = [carried.cssText, nextStyle.trim()].filter(Boolean).join(" ");
-    if (text) target.setAttribute("style", text);
-    else target.removeAttribute("style");
+    const written = next.getAttribute("style")?.trim();
+    keeps(
+      target,
+      "style",
+      [carried.cssText, written].filter(Boolean).join(" ") || null,
+    );
   }
-  const plain = (name        ) =>
-    name !== "class" && name !== "style" && !runtimeState.attributes.has(name);
-  for (const name of prior.keys())
-    if (plain(name) && !next.has(name)) target.removeAttribute(name);
-  for (const [name, value] of next) if (plain(name)) keeps(target, name, value);
-  return next;
+  for (const name of new Set([
+    ...prior.getAttributeNames(),
+    ...next.getAttributeNames(),
+  ])) {
+    if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
+    if (runtimeState.attributes.has(name)) continue;
+    const value = next.getAttribute(name);
+    if (value !== prior.getAttribute(name)) keeps(target, name, value);
+  }
 }
 
 function activateHead(
@@ -734,12 +731,9 @@ export function createVersionController({
 
  ) {
   bindVersionsShown(versions.shows);
-  let {
-    authoredHeadNodes,
-    authoredHtmlAttributes,
-    authoredBodyAttributes,
-    source: authoredSource,
-  } = initialDocument;
+  // `authoredSource` is the showing version's `<body>` as authored, in a document of its
+  // own whose `<html>` holds that version's attributes too.
+  let { authoredHeadNodes, source: authoredSource } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
   const seenAssetRoots           = authoredRoot ? [authoredRoot] : [];
@@ -870,16 +864,12 @@ export function createVersionController({
       draw: async () => {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
-        authoredHtmlAttributes = replaceAuthoredAttributes(
+        reviseAttributes(
           document.documentElement,
+          outgoing.ownerDocument.documentElement,
           doc.documentElement,
-          authoredHtmlAttributes,
         );
-        authoredBodyAttributes = replaceAuthoredAttributes(
-          document.body,
-          source,
-          authoredBodyAttributes,
-        );
+        reviseAttributes(document.body, outgoing, source);
         keeps(
           document.documentElement,
           "data-lf-layout",

@@ -22,13 +22,22 @@ export const KeyboardMirror = UiAtom.share(keyboardWritable, {
 /** The keyboard's reading, or null before the document's root stands. */
 export const keyReading = (get: AtomRead) => get(keyboardWritable);
 
-/** The keys that run each command of a scope where the user is now, by the command. */
+/** The keys that run each command of a scope where the user is now, by the command, and
+ *  of the question its owner asks (`answers`). */
 type ScopeBindings = Readonly<Record<string, readonly string[]>>;
-const scopeBindings = Atom.family(({ scope, of }: KeyScopeAddress) =>
+const ScopeAt = Schema.Struct({
+  ...KeyScopeAddress.fields,
+  answers: Schema.optional(KeyScopeAddress),
+});
+type ScopeAt = typeof ScopeAt.Type;
+const scopeBindings = Atom.family(({ scope, of, answers }: ScopeAt) =>
   Atom.make((get): ScopeBindings => {
     const keys: Record<string, string[]> = {};
+    const at = (to: KeyScopeAddress, address: KeyScopeAddress) =>
+      to.scope === address.scope && to.of === address.of;
     for (const { binding, to } of keyReading(get)?.reading.bindings ?? [])
-      if (to.scope === scope && to.of === of) (keys[to.command] ??= []).push(binding);
+      if (at(to, { scope, of }) || (answers && at(to, answers)))
+        (keys[to.command] ??= []).push(binding);
     return keys;
   }).pipe(Atom.withEquality(Equal.equals)),
 );
@@ -37,10 +46,12 @@ export const ScopeBindings = UiAtom.family(scopeBindings, { name: "ScopeBindings
 
 /** The keys a scope's elements show. `scope` names the scope on the element its commands
  *  work in; `control` says on an element which keys run `commands` there, or any of the
- *  scope's where it names none; `keys` gives a command's keys for a badge or a tooltip. */
+ *  scope's where it names none; `keys` gives a command's keys for a badge or a tooltip.
+ *  `answers` is the address of the question its owner asks, whose commands' keys these
+ *  give too (records/obligations/view-elements.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
   name: "ScopeKeys",
-  props: KeyScopeAddress,
+  props: ScopeAt,
   model: Schema.Null,
   message: Schema.Never,
   reads: { bindings: { provider: ScopeBindings, select: (_model, at) => at } },

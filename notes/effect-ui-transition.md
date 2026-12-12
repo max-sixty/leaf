@@ -66,10 +66,10 @@ form it would have to take apart.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and
-  `focusout` payloads and move focus with `HtmlCommand.focus`. The kit's `Dialog`,
-  `Popover`, `Tooltip` and `PreviewCard` run Leaf's layers, one Mount on each root Leaf
-  enrolls hears the page's own, and Escape and a platform close request ask for the
-  same next step.
+  `focusout` payloads and move focus with `HtmlCommand.focus`. Native modal dialogs
+  (`h.dialog.modal(open)`) and the kit's `Popover`, `Tooltip` and `PreviewCard` run
+  Leaf's layers, one Mount on each root Leaf enrolls hears the page's own, and Escape
+  and a platform close request ask for the same next step.
 - **Browser APIs** run in Mounts on the component's own nodes. A native listener there
   reads what expires with its event, such as the composed path, as the kit's
   `Dismissal` does (`effect/src/ui/kit/Dismissal.ts:190-250`). `Renderer.onFlush` reads
@@ -199,8 +199,9 @@ custom-element promise:
 - Each view draws its own Copy controls and spoken prefixes, so the page-wide
   discovery of them goes (items 11, 14 and 15).
 - Leaf hears native keys and layers in the document and in the shadow roots it
-  enrolls. Its own layers are the kit's `Dialog` and `Popover`, one Mount per root
-  hears the page's layers, and the `showModal` and `showPopover` wrappers go (item 2).
+  enrolls. Its own layers are native modal dialogs and the kit's `Popover`, one Mount
+  per root hears the page's layers, and the `showModal` and `showPopover` wrappers go
+  (item 2).
 - A page script that writes code calls `dressCode` itself, so the dressing pass after
   head scripts goes (item 12).
 - A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
@@ -275,8 +276,12 @@ change no module in common.
    _The cutover_ moves the state, every reader and every declaration together, in one
    pull request, the close order included, and deletes `dom/keyboard/register.ts`,
    `dispatch.ts`, `scopes.ts`, `control-keys.ts` and `close-requests.ts`, with the
-   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own layers
-   become the kit's `Dialog` and `Popover`. One Mount on each root, the document's and
+   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own
+   dialogs (`?`, the Page Map, the image viewer and About) are native modals drawn with
+   `h.dialog.modal(open)`, the guide's form where the browser owns modality, and its
+   popovers become the kit's `Popover`. The kit's `Dialog` is a manual popover, which
+   every engine makes inert while a page's own modal is open, so a dialog drawn with it
+   couldn't be used over one. One Mount on each root, the document's and
    each shadow root Leaf enrolls, hears the page's own layers and reports them to the
    same provider, and `dom/layer-stack.ts`'s `showModal` and `showPopover` wrappers go
    (the maintainer's 12 Dec choice). The old register's

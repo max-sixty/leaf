@@ -215,7 +215,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
     checkOutputs(outputs, scratch),
     /Stale browser output.*\n.*effect-ui\.js/s,
   );
-  assert.deepEqual(await readFile(module), stale);
+  assert.ok((await readFile(module)).equals(stale), module);
   await rm(module);
   await assert.rejects(checkOutputs(outputs, scratch), /effect-ui\.js/);
   await writeFile(module, outputs.get(`${vendor}/effect-ui.js`));

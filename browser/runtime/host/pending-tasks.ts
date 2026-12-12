@@ -18,7 +18,7 @@
    in their place, since a view may have drawn them and will patch them. A task the
    element began before its latest shows nothing, since the element has moved on, and
    neither does one an element that is no custom element announced, whose children are
-   its drawer's. Every failure is reported to the agent. */
+   its drawer's. The agent hears of each failure of an element still in the page. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
@@ -66,22 +66,21 @@ const hearTasks = () => {
       ? joinDataDelivery(name)
       : null;
     let standing = true;
+    // Whether the task still stood, and its element with it.
     const end = () => {
+      if (!standing) return false;
       standing = false;
+      stopWatch();
+      const landed = element.isConnected;
       ticket.resolve();
-      rendered(element.isConnected ? "settle" : "cancel");
+      rendered(landed ? "settle" : "cancel");
       leaveData?.();
       region.disconnect();
+      return landed;
     };
-    const stopWatch = watchOwner(element, { disconnect: () => standing && end() });
-    const landed = () => {
-      if (!standing) return false;
-      end();
-      stopWatch();
-      return element.isConnected;
-    };
-    complete.then(landed, (reason: unknown) => {
-      if (!landed()) return;
+    const stopWatch = watchOwner(element, { disconnect: end });
+    complete.then(end, (reason: unknown) => {
+      if (!end()) return;
       if (drawsItself && latest.get(element) === task) {
         task.box = failureBox(failureMessage(element.localName, reason));
         (element.shadowRoot ?? element).append(task.box);

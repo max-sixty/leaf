@@ -14,9 +14,9 @@
    (browser/browser-support.md), so those are withheld, and that arrow scrolls nothing. The
    key stops at the document once it lets go, so no listener on the control or a widget
    around it hears it, and a page's own listener on the document or window hears it only
-   in capture. Leaf's command for the key where the let-go leaves the user runs
-   (`actHere`), and the browser's default runs from where focus landed unless that
-   command prevents it. Escape takes its own
+   in capture. Leaf hears the key as it hears one pressed where the let-go leaves the
+   user, and the browser's default runs from where focus landed unless Leaf's command
+   for it prevents it. Escape takes its own
    step, a key typed into a text field keeps the field, since typing brings its box back
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
@@ -25,9 +25,7 @@ import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
-import { answers, quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
-import { keysHere } from "../../dom/keyboard/shown-keys.js";
+import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import {
   controlNavigationKeys,
   takesLetters,
@@ -77,17 +75,6 @@ export function mountKeyboard({
       run(ev);
     }
   };
-  // A key that let go acts from where that leaves the user, as the keyboard reads it once
-  // the move has drawn: the listener still holds the reading from before it.
-  const actHere = (ev: KeyboardEvent) => {
-    if (ev.repeat) return;
-    const bound = keysHere(readAtom)?.reading.bindings.find(
-      ({ binding, last }) => !last && answers(binding, ev),
-    );
-    if (!bound) return;
-    if (!bound.native) ev.preventDefault();
-    askKey(bound.to, bound.binding);
-  };
   // Whether `ev` lets go of focus the user can't see (see the header).
   const letsGo = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
@@ -99,10 +86,25 @@ export function mountKeyboard({
     if (controlNavigationKeys(at).includes(ev.key)) ev.preventDefault();
     return true;
   };
+  // A key lets go where it first arrives, on the window, and is heard on the document
+  // after it. Between the two the browser runs the microtasks the let-go queued, the
+  // root's draw among them (readings/effect-root.ts), so the keyboard hears the key with
+  // the reading of where the let-go left the user, as it hears a key pressed there. A
+  // key a script dispatches runs no microtasks between listeners, so it is heard with
+  // the reading from before the let-go.
+  let wentFrom: KeyboardEvent | null = null;
+  window.addEventListener(
+    "keydown",
+    (ev) => {
+      wentFrom = letsGo(ev) ? ev : null;
+      if (wentFrom) letGo();
+    },
+    { capture: true },
+  );
   // Outside its own fields, which read their keys themselves (below), Leaf hears a key
   // in three places.
   //
-  // In capture, ahead of every listener of the page's: a key that lets go, which stops
+  // In capture, ahead of every listener of the page's: a key that let go, which stops
   // there so every key reads from where the user is; a key aimed at the page itself,
   // `body` with nothing focused, since no element of the page's has the user's focus to
   // answer it, so Leaf's command for it runs first and keeps it from a page listener
@@ -112,19 +114,13 @@ export function mountKeyboard({
   document.addEventListener(
     "keydown",
     (ev) => {
-      const away = letsGo(ev);
-      if (away) {
-        letGo();
-        ev.stopPropagation();
-      }
+      const away = wentFrom === ev;
+      if (away) ev.stopPropagation();
       // Tab and the paging keys go on to the browser, which moves focus or scrolls from
       // where the page stands, so the glides under way land first (dom/scrolling.js,
       // `landForKey`), once the let-go has read where they were headed.
       landForKey(ev);
-      if (away) {
-        if (armed() && !MODIFIER_KEYS.includes(ev.key)) disarm();
-        actHere(ev);
-      } else if (ev.target === document.body) press(ev);
+      if (away || ev.target === document.body) press(ev);
       else if (armed() && !ev.isComposing) {
         if (run(ev)) ev.stopPropagation();
         else if (!MODIFIER_KEYS.includes(ev.key)) disarm();

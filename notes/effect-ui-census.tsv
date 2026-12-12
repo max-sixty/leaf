@@ -103,7 +103,7 @@ atom-read	browser/runtime/panel/navigation.ts	createNavigation	5
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
-atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	3
+atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	2
 atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	10
 atom-read	browser/runtime/panel/page-keys/page.ts	declarePageKeys	1
 atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1

@@ -35,16 +35,6 @@ export const KeyboardMirror = UiAtom.share(keyboardWritable, {
 /** The keyboard's reading, or null before the document's root stands. */
 export const keyReading = (get: AtomRead) => get(keyboardWritable);
 
-/** What the keys do where the user is now, read again from where they are and the scopes
- *  reported: a move made in this task, such as letting go of a control the user can't
- *  see (panel/page-keys/controller.ts), leads to a reading the root has not drawn yet. */
-export function keysHere(get: AtomRead) {
-  const mirrored = keyReading(get);
-  if (!mirrored) return null;
-  const input = { location: get(keyLocation), scopes: mirrored.input.scopes };
-  return { input, reading: readKeys(input, get(quickShortcutsAtom)) };
-}
-
 /** What a listener hears of the keys that run the commands `said` names, where the user is
  *  now, read through `get`, which an announcement is given as it is said
  *  (transport/notifications.ts, `announce`): "w or Escape exit Draw mode". A key a nearer scope, a focused field or an earlier
@@ -57,8 +47,12 @@ export function sayKeys(
   get: AtomRead,
   said: readonly KeyAddress[] | ((to: KeyAddress) => boolean),
 ) {
-  const current = keysHere(get);
-  if (!current || !advertisesKeys(get)) return "";
+  const mirrored = keyReading(get);
+  if (!mirrored || !advertisesKeys(get)) return "";
+  // Read again from where the user is as it is said, since what a gesture says follows
+  // the move it made: the root's reading of that move may not have drawn yet.
+  const input = { location: get(keyLocation), scopes: mirrored.input.scopes };
+  const current = { input, reading: readKeys(input, get(quickShortcutsAtom)) };
   const wanted = Array.isArray(said)
     ? (to: KeyAddress) => said.some((at) => sameAddress(at, to))
     : (said as (to: KeyAddress) => boolean);

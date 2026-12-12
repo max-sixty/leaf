@@ -1683,10 +1683,10 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
 ):
     """Focus stays on a control the user scrolls away from, but a key they press there
     lets go of it first and acts from what they read: Enter follows no link, an arrow
-    moves no radio's choice, End steps no select, Space checks no radio and pages on,
-    and Tab goes on from the paragraph on screen, from a text field too, which keeps
-    only the keys that type. Chromium would move the radio's choice at the control the
-    arrow was aimed at (browser/browser-support.md)."""
+    moves no radio's choice, End steps no select, a digit answers no question, Space
+    checks no radio and pages on, and Tab goes on from the paragraph on screen, from a
+    text field too, which keeps only the keys that type. Chromium would move the radio's
+    choice at the control the arrow was aimed at (browser/browser-support.md)."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -1699,6 +1699,9 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
                 '</fieldset><select id="pick" size="3"><option selected>One</option>'
                 "<option>Two</option><option>Three</option></select>"
                 '<textarea id="notes"></textarea>'
+                '<lf-group id="apply" label="Which apply?"><h2>Which apply?</h2>'
+                '<lf-options id="choices" multiple><lf-option id="one">One</lf-option>'
+                '<lf-option id="two">Two</lf-option></lf-options></lf-group>'
                 '<div style="height:2400px"></div><p id="reading">The '
                 "paragraph the reader scrolls to and reads, with words enough to name a "
                 'place on the page.</p><p><button id="next">Next</button></p>'
@@ -1730,6 +1733,8 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
     expect(left).to_be_checked()
     away("#pick", "End")
     expect(page.locator("#pick")).to_have_value("One")
+    away("#one [role=checkbox]", "2")
+    expect(page.locator("#two")).not_to_have_attribute("selected", "")
     scrolled = away("#right", " ")
     expect(left).to_be_checked()
     page.wait_for_function("(at) => scrollY > at", arg=scrolled)

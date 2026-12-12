@@ -4227,11 +4227,13 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     The listeners are read from each parsed module (tests/js_facts.mjs), so one wrapped
     across lines or registered for several types in a loop counts as written.
 
-    Each allowed one is named here. The keyboard hears keys through the controller's
-    three listeners (panel/page-keys/controller.js): in capture, a key that lets go of
-    focus the user can't see, a key aimed at `body`, and an armed Go-to's keys; on
-    Leaf's chrome; and on the root element for every other key, after controls' own
-    handling and before the page's listeners on the document and the window. Escape's
+    Each allowed one is named here. The controller (panel/page-keys/controller.js)
+    lets go of focus the user can't see in a capture listener on the window, the first
+    place a key arrives, so the key is heard from where the user lands. It hears keys in
+    three places: in capture on the document, a key that let go, a key aimed at `body`,
+    and an armed Go-to's keys; on Leaf's chrome; and on the root element for every other
+    key, after controls' own handling and before the page's listeners on the document
+    and the window. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
     modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
@@ -4267,7 +4269,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         name = line.split(":")[0]
         by_file[name] = by_file.get(name, 0) + 1
     assert by_file == {
-        "controller.js": 3,
+        "controller.js": 4,
         "keyboard.js": 1,
         "keys.js": 1,
         "bootstrap.js": 1,

@@ -99,17 +99,10 @@
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     // The page takes no typing or choices until it starts, since none would reach the
-    // page that does, a document a frame draws included; its links, disclosures and
-    // selection still work.
+    // page that does; its links, disclosures and selection still work.
     for (const field of fragment.querySelectorAll("input, textarea, select"))
       field.toggleAttribute("disabled", true);
-    for (const frame of fragment.querySelectorAll("iframe, object, embed"))
-      frame.toggleAttribute("inert", true);
-    for (const box of [
-      root,
-      document.body,
-      ...fragment.querySelectorAll("[contenteditable]"),
-    ])
+    for (const box of [document.body, ...fragment.querySelectorAll("[contenteditable]")])
       if (box.hasAttribute("contenteditable"))
         box.setAttribute("contenteditable", "false");
     source.replaceWith(fragment);

@@ -374,7 +374,7 @@ def pre_body(element) -> str | None:
     child: for `<pre>`, its `textContent` so a `<code>` naming its language is read
     through; for `<script type="text/plain">`, its raw text with one optional leading
     newline dropped to match HTML's `<pre>` rule. Delivery rewrites `<script>` bodies to
-    `<pre>` (`revision_delivery.rewrite_plain_text_bodies`) so the browser reads one `<pre>` form.
+    `<pre>` (`revision_delivery.rebase_document`) so the browser reads one `<pre>` form.
     The body a Markdown-bodied element renders, a written Markdown file first paints and
     a `body` state record reads, or None where it has none."""
     body = next(

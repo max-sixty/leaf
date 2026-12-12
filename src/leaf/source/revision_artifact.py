@@ -43,7 +43,7 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import cached_property, partial
+from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from urllib.parse import urlsplit
@@ -782,40 +782,15 @@ def read_artifact(page_dir: Path, revision: int) -> RevisionArtifact:
     and a server answering a page's few hundred resource requests reads none of its
     files again."""
     path = revision_path(page_dir, revision).absolute()
-    held = memo(page_dir, _Artifacts)
-    if (artifact := held.get(path)) is None:
-        artifact = _materialize(path, path.with_suffix(""))
-        held.hold(path, artifact)
-    return artifact
+    return memo(page_dir, _Artifacts).read(path)
 
 
 class _Artifacts:
-    """A page's last immutable bundle descriptors, least recently read first.
-
-    A bundle is a couple of hundred files and several megabytes. A server answers
-    each resource request from the revision a tab shows, which is the active one and
-    a few others at most, while publishing a page to leaf.page walks every revision
-    once."""
-
-    LIMIT = 4
+    """The four most recently served bundles of this page. A tab can keep showing an
+    earlier revision while a publication reads the whole history."""
 
     def __init__(self) -> None:
-        self.held: dict[Path, RevisionArtifact] = {}
-        self.lock = threading.Lock()
-
-    def get(self, path: Path) -> RevisionArtifact | None:
-        with self.lock:
-            artifact = self.held.pop(path, None)
-            if artifact is not None:
-                self.held[path] = artifact
-            return artifact
-
-    def hold(self, path: Path, artifact: RevisionArtifact) -> None:
-        with self.lock:
-            self.held.pop(path, None)
-            self.held[path] = artifact
-            while len(self.held) > self.LIMIT:
-                self.held.pop(next(iter(self.held)))
+        self.read = lru_cache(maxsize=4)(_materialize)
 
 
 class RevisionReading(SourceReading):
@@ -830,11 +805,9 @@ class RevisionReading(SourceReading):
     registry opens two apiece. The source bytes are not kept beside the parse: the
     document holds its own (`SourceDocument.data`).
 
-    The complete bundle is not held here. It is a couple of hundred files, several
-    megabytes, and publishing a page to leaf.page asks for every revision's, so
-    `read_artifact` holds its manifest and immutable resource paths under its own
-    small bound. What the bundle's
-    identity answers, its `digest`, is the manifest's and needs none of it.
+    Each artifact can retain the composition that executes it. Publishing a page
+    to leaf.page reads every revision, so `read_artifact` holds artifacts under a
+    separate, small bound. This reading needs only the manifest for its `digest`.
 
     `document` and `registry` are what `SourceReading` reads: here they are read from
     the revision on first use rather than handed in, so this reading does not run
@@ -1124,8 +1097,9 @@ def _bundle_declarations(bundle: Path) -> bytes | None:
     return declarations.read_bytes() if declarations.is_file() else None
 
 
-def _materialize(path: Path, bundle: Path) -> RevisionArtifact:
+def _materialize(path: Path) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
+    bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
     resources = {

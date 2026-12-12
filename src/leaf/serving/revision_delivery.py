@@ -24,7 +24,7 @@ document's import map sends to where its revision's resources answer
 A document is delivered once, by `compose_document`, whoever delivers it: the HTTP
 server and the static live shell, and a standalone export. A host states what it adds
 as a `Delivery` value, and the composer writes every document the same way, rewriting
-inline `<script type="text/plain">` data bodies to `<pre>` (`rewrite_plain_text_bodies`).
+inline `<script type="text/plain">` data bodies to `<pre>` (`rebase_document`).
 The browser runtime paints registry and layout marks (`declared-marks.ts`) when it
 mounts the page.
 """
@@ -42,10 +42,7 @@ import turbohtml
 
 from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_CHECKS_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
-from leaf.source.registry.contract import (
-    body_is_data,
-    is_element_name,
-)
+from leaf.source.registry.contract import body_is_data
 from leaf.source.resource_urls import authored_imports, dependency_reference
 from leaf.source.revision_artifact import Resource, RevisionArtifact, bind_imports
 from leaf.source.structure import (
@@ -196,9 +193,10 @@ def rebase_document(
     source: str,
     address: Address,
     *,
+    registry: Mapping | None = None,
     inline_stylesheet: Callable[[str], str] | None = None,
 ) -> str:
-    """Re-address every reference an HTML document makes, and nothing else in it.
+    """Deliver the widget bodies and resource references of an HTML document.
 
     An unavailable address removes the attribute; unavailable executable delivery
     removes script elements. CSS omits only declarations that load unavailable assets.
@@ -231,6 +229,24 @@ def rebase_document(
             continue
         attrs = element_attrs(element)
         tag = element.tag
+        if (
+            tag == "script"
+            and registry
+            and location.end_tag is not None
+            and is_plain_text_script_attrs(attrs)
+            and isinstance(parent := element.parent, turbohtml.Element)
+            and body_is_data(registry.get(parent.tag, {}))
+            # Samples deliver their own documents. Leave inert templates and shadow
+            # roots as the author wrote them.
+            and element.closest("template") is None
+            and element.closest("html") is not None
+        ):
+            # HTML drops the first newline in <pre>. Keep every newline in the data.
+            start = span(location.start_tag)[0]
+            end = span(location.end_tag)[1]
+            text = html.escape(data_body_text(element), quote=False)
+            edits.append((start, end, f"<pre>\n{text}</pre>"))
+            continue
         if tag == "script" and address("/leaf.js") is None:
             start = span(location.start_tag)[0]
             end = span(location.end_tag or location.start_tag)[1]
@@ -302,54 +318,7 @@ def rebase_document(
     return splice(source, edits)
 
 
-def _plain_text_body_edit(
-    element, declaration: Mapping, index
-) -> tuple[int, int, str] | None:
-    """Rewrite a `content: data` / `content: markdown` widget's inline
-    `<script type="text/plain">` child into `<pre>` holding the same text, escaped,
-    so first paint, package stylesheets, print, failure fallbacks, and every browser
-    reader see one canonical `<pre>`. HTML parsing drops the newline right after `<pre>`,
-    preserving any intentional leading blank lines in `data_body_text`."""
-    if not body_is_data(declaration):
-        return None
-    for child in element.children:
-        if (
-            isinstance(child, turbohtml.Element)
-            and child.tag == "script"
-            and is_plain_text_script_attrs(element_attrs(child))
-            and (child_loc := child.source_location) is not None
-            and child_loc.end_tag is not None
-        ):
-            start = index(child_loc.start_tag.start_line, child_loc.start_tag.start_col)
-            end = index(child_loc.end_tag.end_line, child_loc.end_tag.end_col)
-            return (
-                start,
-                end,
-                f"<pre>\n{html.escape(data_body_text(child), quote=False)}</pre>",
-            )
-    return None
-
-
-def rewrite_plain_text_bodies(source: str, registry: Mapping) -> str:
-    """Rewrite inline `<script type="text/plain">` bodies inside `body_is_data` widgets
-    into canonical `<pre>` elements so every browser reader sees one form."""
-    tree = turbohtml.parse(source, scripting=True, source_locations=True)
-    index = source_index(source)
-    edits: list[tuple[int, int, str]] = []
-    for element in tree.find_all(True):
-        if (
-            element.source_location is None
-            or element.closest("template") is not None
-            or not is_element_name(element.tag)
-        ):
-            continue
-        declaration = registry.get(element.tag, {})
-        if (edit := _plain_text_body_edit(element, declaration, index)) is not None:
-            edits.append(edit)
-    return splice(source, edits) if edits else source
-
-
-def wrap_source_template(source: str, document: SourceDocument | None = None) -> str:
+def wrap_source_template(doc: SourceDocument) -> str:
     """Wrap authored body markup and executable head scripts inside `<template id="lf-source">`.
 
     The runtime mounts one Effect UI tree from `<template id="lf-source">.content` and
@@ -357,9 +326,8 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
     Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
     and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched.
     """
-    doc = document or SourceDocument(source)
+    source = doc.html
     tree = doc.tree
-    index = source_index(source)
     wrapper_tags = doc.authoring.wrapper_tags
     moved_scripts: list[str] = []
     edits: list[tuple[int, int, str]] = []
@@ -378,44 +346,23 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
             or script_kind(attrs) not in {"module", "classic"}
         ):
             continue
-        start = index(location.start_tag.start_line, location.start_tag.start_col)
-        end = (
-            index(location.end_tag.end_line, location.end_tag.end_col)
-            if location.end_tag is not None
-            else index(location.start_tag.end_line, location.start_tag.end_col)
-        )
+        start = doc.offsets(location.start_tag)[0]
+        end = doc.offsets(location.end_tag or location.start_tag)[1]
         moved_scripts.append(source[start:end])
         edits.append((start, end, ""))
-    body_el = tree.find("body")
-    html_el = tree.find("html")
     open_at = wrapper_tags["body"][1]
-    open_prefix = '<template id="lf-source">' + "".join(moved_scripts)
-    close_suffix = "</template>"
-    if (
-        body_el is not None
-        and body_el.source_location
-        and body_el.source_location.end_tag
-    ):
-        close_at = index(
-            body_el.source_location.end_tag.start_line,
-            body_el.source_location.end_tag.start_col,
-        )
-    elif (
-        html_el is not None
-        and html_el.source_location
-        and html_el.source_location.end_tag
-    ):
-        close_at = index(
-            html_el.source_location.end_tag.start_line,
-            html_el.source_location.end_tag.start_col,
-        )
-    else:
-        close_at = len(source)
+    close_at = len(source)
+    for tag in ("body", "html"):
+        element = tree.find(tag)
+        if element and (location := element.source_location) and location.end_tag:
+            close_at = doc.offsets(location.end_tag)[0]
+            break
+    opening = '<template id="lf-source">' + "".join(moved_scripts)
     if open_at == close_at:
-        edits.append((open_at, open_at, open_prefix + close_suffix))
+        edits.append((open_at, open_at, opening + "</template>"))
     else:
-        edits.append((open_at, open_at, open_prefix))
-        edits.append((close_at, close_at, close_suffix))
+        edits.append((open_at, open_at, opening))
+        edits.append((close_at, close_at, "</template>"))
     return splice(source, edits)
 
 
@@ -423,27 +370,17 @@ def unwrap_source_template(source: str) -> str:
     """Remove the `<template id="lf-source">...</template>` wrapper added by
     `wrap_source_template` so HTML parsers (such as `SourceDocument`) index the
     authored body directly."""
-    tree = SourceDocument(source).tree
-    template = tree.find("template", id="lf-source")
+    doc = SourceDocument(source)
+    template = doc.tree.find("template", id="lf-source")
     if template is None or template.source_location is None:
         return source
     location = template.source_location
     if location.end_tag is None:
         return source
-    index = source_index(source)
-    edits = [
-        (
-            index(location.start_tag.start_line, location.start_tag.start_col),
-            index(location.start_tag.end_line, location.start_tag.end_col),
-            "",
-        ),
-        (
-            index(location.end_tag.start_line, location.end_tag.start_col),
-            index(location.end_tag.end_line, location.end_tag.end_col),
-            "",
-        ),
-    ]
-    return splice(source, edits)
+    return splice(
+        source,
+        [(*doc.offsets(tag), "") for tag in (location.start_tag, location.end_tag)],
+    )
 
 
 @dataclass(frozen=True)
@@ -687,7 +624,7 @@ def compose_document(
     """Deliver one authored document under a host's `delivery`.
 
     Rewrites inline `<script type="text/plain">` data bodies to `<pre>`
-    (`rewrite_plain_text_bodies`) and re-addresses the document (`rebase_document`).
+    and re-addresses the document (`rebase_document`).
     Runtime-backed deliveries wrap authored body markup and executable head scripts
     inside `<template id="lf-source">` (`wrap_source_template`), letting the single-tree
     runtime paint declared marks (`declared-marks.ts`) and draw the body on boot.
@@ -697,17 +634,17 @@ def compose_document(
     and the page's Layout (`data-lf-layout`).
     """
     import_map = delivery.import_map
-    source = rewrite_plain_text_bodies(source, registry)
     source = rebase_document(
         source,
         delivery.address,
+        registry=registry,
         inline_stylesheet=delivery.inline_stylesheet,
     )
     document = SourceDocument(source)
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")
     if delivery.runtime is not None:
-        source = wrap_source_template(source, document)
+        source = wrap_source_template(document)
     theme_css = (
         delivery.inline_stylesheet("/theme.css") if delivery.inline_stylesheet else None
     )

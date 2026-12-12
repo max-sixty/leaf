@@ -679,10 +679,9 @@ class SampleEndpoint(PageEndpoint):
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         # Every child arrives inert, so its startup cannot take focus from the page;
-        # the host releases it once it presents. The root carries it, since Leaf's
-        # chrome stands after the body. Whether the child lays out as a block or a
-        # window is its frame's to say (host/sample.js), which its bootstrap asks before it
-        # paints.
+        # the host releases it once it presents. Whether the child lays out as a block or
+        # a window is its frame's to say (host/sample.js), which its bootstrap asks before
+        # it paints.
         delivery = super()._delivery(artifact, revision)
         return replace(
             delivery,

@@ -398,7 +398,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert b"data-lf-share-url" not in document
     served = structure_model.SourceDocument(document.decode()).tree
     assert f'data-lf-page-root="{child.removeprefix(server)}"'.encode() in document
-    # The root, so Leaf's chrome after the body is inert too until the sample presents.
+    # The whole document is inert, Leaf's chrome included, until the sample presents.
     find_result = served.find("html")
     assert find_result is not None
     assert "inert" in find_result.attrs

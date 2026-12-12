@@ -155,15 +155,21 @@
    `hangColumns`: two past its indent, up to 24), and the first of those two columns
    holds the mark on each of them (code-face.css, `pre`, says why). The hang indents the
    rows after the first, and so leaves the first row's tab stops where the block's are.
-   The mark stands past the line's own padding, which the owner states as
-   `--lf-pre-line-inset` across it and `--lf-pre-line-above` and `-below` along it. It
-   is here because this sheet reaches every root that draws such a line, and in
-   lf-base, so a page's own rules still outrank it. */
+   The hang is at most the line's width, `min(<hang>, 100%)`. CSS Text 3 counts a
+   percentage indent as 0 when it measures how wide a line needs to be, so the hang
+   adds nothing to the width that a grid or flex item or a table cell holding the line
+   asks for. Without the `min()`, Firefox counts the hang once for each row the line
+   last wrapped into, and the box grows past its column (browser-support.md, "A
+   hanging indent in a box sized to its content in Firefox"). Every hanging indent
+   Leaf draws takes the same `min()`. The mark stands past the line's own padding,
+   which the owner states as `--lf-pre-line-inset` across it and `--lf-pre-line-above`
+   and `-below` along it. It is here because this sheet reaches every root that draws
+   such a line, and in lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
   [data-lf-pre-line] {
     display: block;
     position: relative;
-    text-indent: calc(var(--lf-code-hang) * 1ch) hanging;
+    text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
   }
   [data-lf-pre-line]::before {
     content: "";

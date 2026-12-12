@@ -106,8 +106,11 @@ SELECT = (
 }"""
 )
 
-SHOWS = """(pattern) => [...document.body.children].some(
-  (el) => !el.matches(".lf-chrome") && new RegExp(pattern).test(el.innerText))"""
+SHOWS = """(pattern) => new RegExp(pattern).test(
+  [...document.body.children]
+    .filter((el) => !el.matches(".lf-chrome") && el.checkVisibility())
+    .map((el) => el.innerText)
+    .join("\\n"))"""
 
 # Whether an opener already says its item is open or selected, as ARIA and a
 # disclosure's own state report it, so clicking it again would close it.

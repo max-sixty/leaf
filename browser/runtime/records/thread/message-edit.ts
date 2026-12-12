@@ -333,8 +333,8 @@ export function threadRewrites({
   home: (node?: Element) => Element;
   opening?: () => void;
 }) {
-  // Moves as the reader presents the thread (`drawn`), so the reply box's ↑ row reads
-  // this to reflect when the user's editable messages change (dom/keyboard/scopes.js).
+  // Moves as the reader presents the thread (`drawn`), so the reply box's ↑ row, which
+  // reads it through `get`, moves when the user's editable messages change.
   const drawn = invalidation();
   // The user's latest words the reader draws, or the latest before message `before`,
   // which ↑ opens: from the empty reply box, or from the start of a rewrite already

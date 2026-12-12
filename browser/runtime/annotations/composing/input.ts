@@ -374,8 +374,8 @@ export const standsAtItsBox = (error: RaisedError) => {
 const hintedBox = createStateAtom<Element | null>(null);
 const hintLabel = createStateAtom("");
 // A box's press stands only while a key of its would make it
-// (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
-// focus and the keys' liveness rather than from anything a box reads, so this frame
+// (panel/page-keys/touch-controls.ts, `pressesOf`), which the keyboard's reading decides
+// from where the user is and the scopes reported rather than from anything a box reads, so this frame
 // reads each offered press again, as it gives every box the comment key's
 // destination, and repaints a box whose press now reads otherwise than it drew.
 const pressing: Map<Element, { moved: () => boolean; refresh: () => void }> = new Map();

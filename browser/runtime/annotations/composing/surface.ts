@@ -239,8 +239,8 @@ type ResponseOptions = Pick<
   responseHome: HTMLElement;
   revealResponseHome?: (() => unknown) | null;
   createPlacement?: typeof createFloatingResponsePlacement | null | undefined;
-  // What the comment box's bar answers, a state atom since its rows' availability reads
-  // it (dom/keyboard/scopes.js), and so do the page's threads, which outline a target
+  // What the comment box's bar answers, a state atom since the keys it reports read it
+  // through `get`, and so do the page's threads, which outline a target
   // the bar stands on and seat an open box in a widget (`fabAnchorAt`). The bar stood
   // again on the same target compares by content (`alike`), so it changes nothing.
   fabAnchor: StateAtom<Anchor | null>;

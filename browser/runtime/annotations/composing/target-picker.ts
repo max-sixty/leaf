@@ -160,9 +160,9 @@ export function createTargetPicker({
   const pickerMode = createStateAtom("closed");
   const targetPickerOpen = (get: AtomRead) => get(pickerMode.atom) !== "closed";
   const pageSearchOpen = (get: AtomRead) => get(pickerMode.atom) === "search";
-  // The search's matches are a state atom because the walk's rows read them for the arrows'
-  // availability, which follows what it reads (dom/keyboard/scopes.js): a query
-  // that arrives with no key, as a paste does, offers the arrows all the same.
+  // The search's matches are a state atom because the walk's rows read them through `get`
+  // for the arrows' availability: a query that arrives with no key, as a paste does,
+  // offers the arrows all the same.
   const matches = createStateAtom<Match[]>([]);
   let matchesIn: number | null = null; // the page reading `matches` were found in (`pageReadingVersion`)
   let matchesFor = ""; // the query they match

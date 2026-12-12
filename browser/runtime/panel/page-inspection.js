@@ -10,7 +10,9 @@
    while `aboutOpening` holds an opening (`{ key, intent }`). At init it runs
    `CaptureOpening` before drawing `<dialog>`, so page measurement finishes before modal
    inertness starts, and `Captured` runs `HtmlCommand.focus(CloseRef, noop)`
-   (native `[autofocus]` is blocked by Chromium inside cross-origin `<lf-sample>` frames). `InspectSource` reads `/api/inspect?revision=...` with
+   (native `[autofocus]` is blocked by Chromium inside cross-origin `<lf-sample>` frames).
+   Escape, a row of its own scope on the dialog (`about.close`), and Close hand the user
+   back to whoever opened About. `InspectSource` reads `/api/inspect?revision=...` with
    `staleTime: "Infinity"` and `idleTimeToLive: 0`, holding source reads steady while
    open and fetching afresh on reopen. When a press on Show on page finds its element
    still stands, it closes the modal inside the click's user activation (`CheckShowTarget`)
@@ -41,6 +43,9 @@ import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.j
 import { focusDestination } from "../dom/focus.js";
 import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
 import { LayerClient } from "../transport/layer-client.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+
 import { retainUserIntent } from "../dom/user-intent.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -146,6 +151,21 @@ const inspectSource = InspectSource.toLayer(
         );
   }),
 );
+
+// About's own keys, on its dialog: Escape closes it, as Close does.
+const ABOUT_SCOPE           = {
+  scope: "about",
+  title: "In About this page",
+  stands: "around",
+  rows: [
+    {
+      command: "about.close",
+      title: "close About this page",
+      keys: ["Escape"],
+      does: "runs",
+    },
+  ],
+};
 
 const UNAVAILABLE =
   "Source inspection is unavailable in this export or public preview. Browser context is shown below.";
@@ -736,7 +756,13 @@ export const PageInspectionNoDeps = Html.component({
       .on("cancel", PageInspectionMessage.Dismissed(), { preventDefault: "always" })
       .on("close", PageInspectionMessage.Closed())
       .onMount(StandLayer({}))
+      .attr(KEY_SCOPE, ABOUT_SCOPE.scope)
       .children(
+        KeyScopeRows(h, {
+          key: "keys",
+          props: { scope: ABOUT_SCOPE },
+          onEmit: { Pressed: () => PageInspectionMessage.Dismissed() },
+        }),
         h.div.class("lf-inspection-view").children(
           h.div.class("lf-dialog-head").children(
             h.strong.class("lf-dialog-title").children("About this page"),

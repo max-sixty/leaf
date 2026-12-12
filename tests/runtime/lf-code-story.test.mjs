@@ -5,7 +5,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
 import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -112,6 +112,7 @@ test("a block naming a language holds the page via HoldPresentation until its co
   const s = Scene.start(Code, pythonProps);
   s.shared(InKeyScope, false);
   s.shared(ScopeBindings, {});
+  s.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(s.view, HoldPresentation).length, 1);
   s.expect(Locator.tag("pre")).toBeAbsent();
   s.loaded("colored", [

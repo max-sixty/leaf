@@ -443,7 +443,7 @@ dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
 dom-write	packages/default/widgets/lf-chart.ts	ChartSurface	3
 dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
-dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	9
+dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	5
 dom-write	packages/default/widgets/lf-sample.ts	Modal	3
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
 dom-write	packages/default/widgets/lf-text-document.ts	addressPlaces	3
@@ -1105,7 +1105,7 @@ module-state	packages/default/widgets/lf-chart.ts	plotReady	1
 module-state	packages/default/widgets/lf-code.ts	gestures	1
 module-state	packages/default/widgets/lf-code.ts	hands	1
 module-state	packages/default/widgets/lf-draft.ts	DraftEditing	13
-module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	2
+module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 module-state	packages/default/widgets/lf-options.ts	GroupLight	1
 module-state	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
 module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1

@@ -7,7 +7,7 @@
  * enters while that box's words cover its placeholder (the composer's `commentBadge`),
  * and the key of `text.enter` in the frame the user stands on rather than in its words,
  * as a walk's stop at a kept comment leaves them. A widget draws its own keys in its
- * view (effect-widget.ts, `withKeys`' `badge`).
+ * view (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`).
  *
  * The seat keeps the face out of flow, so filling it resizes nothing. A seat its view
  * leaves no box (`display: none`, over the inline `block` this presenter writes) hands

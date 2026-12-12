@@ -664,9 +664,10 @@ export const Options = Html.component({
                 .attr("part", "cell another")
                 .attr("data-lf-form", form)
                 .attr("hidden", collapsed ? "" : undefined)
+                // The field's digit, ahead of the editor its mount appends.
+                .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
                 .onMount(
                   AddField({
-                    digit: keys.keys("option.write")[0] ?? null,
                     picked: [...picked],
                     chose: model.chose,
                     added: added.map(({ id }) => id),

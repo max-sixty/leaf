@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -213,6 +213,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   const scene = Scene.start(Trace, { ...props, value: read(withUrls) });
   scene.shared(InKeyScope, false);
   scene.shared(ScopeBindings, {});
+  scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",

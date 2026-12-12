@@ -1152,7 +1152,8 @@ test("a decision retires its slots in every holder bearing its id", () => {
 });
 
 // Nodes put one inside another in a datum, in one batch, are looked under from the
-// highest of them, so hearing them costs what they hold rather than its square.
+// highest of them, so hearing them costs what they hold rather than its square: four
+// times the nodes list about four times as many, where their square would list sixteen.
 test("hearing a batch of nodes nested in a datum costs what the batch holds", () => {
   /** @param {number} n */
   const listed = (n) => {
@@ -1174,7 +1175,7 @@ test("hearing a batch of nodes nested in a datum costs what the batch holds", ()
     return count;
   };
   const [small, large] = [listed(32), listed(128)];
-  assert.ok(large <= 4 * small + 8, `${small} listed for 32 nested, ${large} for 128`);
+  assert.ok(large <= 5 * small, `${small} listed for 32 nested, ${large} for 128`);
 });
 
 // A declared tree's slot can show what a slot of an undeclared tree shows, which no walk

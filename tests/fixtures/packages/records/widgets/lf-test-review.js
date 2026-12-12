@@ -13,48 +13,24 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { keepsHidden } from "/runtime/lib/keeps.js";
 
-const CaseItem = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-});
-
-const RunValue = Schema.NullOr(
-  Schema.Struct({
-    cases: Schema.Array(CaseItem),
-  }),
-);
-const RunIdentity = RunValue.pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
-
-const ReportDrawn = Mount.makeStream(
-  "ReportTestReviewDrawn",
-  {
-    args: {
-      value: RunIdentity,
-      target: Schema.NullOr(Schema.String),
-    },
-  },
-  (node, _args, changes) => {
-    const host = node.closest("lf-test-review");
-    /** @type {unknown} */
-    let lastValue = Symbol("unset");
-    return changes.pipe(
-      Stream.tap(({ value }) =>
-        Effect.sync(() => {
-          if (value === lastValue) return;
-          lastValue = value;
-          host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-        }),
-      ),
+// Shows the first case once the shown one leaves the run.
+const ShowTarget = Mount.makeStream(
+  "TestReviewShowTarget",
+  { args: { target: Schema.NullOr(Schema.String) } },
+  (_node, _args, changes) =>
+    changes.pipe(
       Stream.map(({ target }) => target),
       Stream.filter((target) => target !== null),
-    );
-  },
+    ),
 );
 
 // Own `hidden="until-found"` in one place so `beforematch` hides leaving siblings
@@ -101,7 +77,7 @@ const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(RunValue),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),
@@ -114,7 +90,8 @@ const TestReview = Html.component({
       $.model.shown === id ? $.model : { ...$.model, shown: id },
   },
   view: (h, model) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const cases = value?.cases ?? [];
     const shown = cases.some(({ id }) => id === model.shown)
       ? model.shown
@@ -122,21 +99,20 @@ const TestReview = Html.component({
     const target = shown !== model.shown ? shown : null;
     return h.div
       .style({ display: "contents" })
-      .onMount(
-        ReportDrawn({ value, target }).pipe(
-          Mount.map((id) => Message.ShowCase({ id })),
-        ),
-      )
+      .onMount(ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))))
       .children(
         cases.map(({ id, title }, index) => {
           const active = id === shown;
           return h.article
             .key(id)
             .class("test-case")
-            .attr("data-lf-datum", id)
-            .attr("data-lf-identity", id)
-            .attr("data-lf-datum-label", title)
-            .attr("data-lf-origin-path", JSON.stringify(["cases", index]))
+            .attrs(
+              datumMarks(id, origin, {
+                identity: id,
+                label: title,
+                place: ["cases", index],
+              }),
+            )
             .onMount(
               CaseVisibility({ id, active }).pipe(
                 Mount.map((matched) => Message.ShowCase({ id: matched })),

@@ -17,19 +17,12 @@
  * it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
  * change makes or brings back arrives closed. */
 
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
   defineWidget,
   drawSource,
+  InputReading,
   markdownSource,
   widgetProps,
 
@@ -50,11 +43,6 @@ function textOf(doc                  )         {
 function nameOf(doc                  )                {
   return typeof doc === "string" ? null : doc.name;
 }
-
-const TextDocument = strictRef(
-  (value         )                            =>
-    typeof value === "string" || (typeof value === "object" && value !== null),
-);
 
 /** A text and its reading as Source. */
 
@@ -198,31 +186,12 @@ export const FoldedProse = Html.component({
   },
 });
 
-// The text a seat's stamp names (host/widget-seat.js, `handleDrawn`), reported on this
-// widget's element as the view draws it, as lf-diff does, so the report reaches this
-// widget's seat and no seat around it.
-const ReportDrawn = Mount.make(
-  "ReportProseDiffDrawn",
-  { args: { afterText: Schema.NullOr(TextDocument) } },
-  (node             , _args, changes) =>
-    Stream.runForEach(changes, ({ afterText }) =>
-      Effect.sync(() =>
-        node
-          .closest("lf-prose-diff")
-          .dispatchEvent(new CustomEvent("drawn", { detail: { afterText } })),
-      ),
-    ).pipe(Effect.as(Component.noop)),
-);
-
 const drawProseDiff = (
   h                          ,
   before                ,
   after                ,
 ) => {
-  const frame = h.div
-    .class("lf-prose-diff-frame")
-    .attr("data-lf-gen", "1")
-    .onMount(ReportDrawn({ afterText: before && after && after.doc }));
+  const frame = h.div.class("lf-prose-diff-frame").attr("data-lf-gen", "1");
   if (before === null || after === null)
     return frame.children(
       h.div
@@ -255,8 +224,8 @@ export const ProseDiff = Html.component({
   name: "ProseDiff",
   props: Schema.Struct({
     ...widgetProps,
-    beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-    afterText: Schema.optional(Schema.NullOr(TextDocument)),
+    beforeText: Schema.optional(InputReading                  ()),
+    afterText: Schema.optional(InputReading                  ()),
   }),
   model: Schema.Struct({
     before: Schema.NullOr(ReadingRef),
@@ -265,8 +234,8 @@ export const ProseDiff = Html.component({
   message: ProseDiffMessage,
 }).make({
   init: ({ props }) => ({
-    before: readingOf(props.beforeText ?? null, "before", null),
-    after: readingOf(props.afterText ?? null, "after", null),
+    before: readingOf(props.beforeText?.value ?? null, "before", null),
+    after: readingOf(props.afterText?.value ?? null, "after", null),
   }),
   onPropsChange: (props, previous) =>
     props.beforeText === previous.beforeText && props.afterText === previous.afterText
@@ -275,8 +244,8 @@ export const ProseDiff = Html.component({
   update: {
     ChangedTexts: ($) =>
       $.evolve({
-        before: readingOf($.props.beforeText ?? null, "before", $.model.before),
-        after: readingOf($.props.afterText ?? null, "after", $.model.after),
+        before: readingOf($.props.beforeText?.value ?? null, "before", $.model.before),
+        after: readingOf($.props.afterText?.value ?? null, "after", $.model.after),
       }),
   },
   view: (h, { before, after }) => h.lazy(drawProseDiff, before, after),

@@ -6,7 +6,8 @@ import "/runtime/stage-integration.js";
    both sides of the round trip.
 
    The datum is a block of a widget's projection (`data-lf-projection`, `data-lf-datum`)
-   standing between prose paragraphs, which share no fence with it. */
+   standing between prose paragraphs, which share no fence with it. Its widget is
+   `<lf-w>`, whose tag declares bound data, so the data it draws are its own. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -21,11 +22,15 @@ import { findQuote, pageText, readingPart } from "/runtime/readings/passages.js"
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 
+Object.assign(registry, {
+  "lf-w": { inputs: { text: { contract: "text-document", source: "source" } } },
+});
+
 /** @param {string} lines the datum's rows, as markup */
 const page = (lines, prose = "<p>Words before the data</p>") => {
   document.body.innerHTML =
-    `<main>${prose}<div id="w"><div id="doc" data-lf-projection="w" ` +
-    `data-lf-datum="doc">${lines}</div></div><p>Words after the data</p></main>`;
+    `<main>${prose}<lf-w id="w"><div id="doc" data-lf-projection ` +
+    `data-lf-datum="doc">${lines}</div></lf-w><p>Words after the data</p></main>`;
   return document.querySelector("#doc");
 };
 
@@ -81,9 +86,9 @@ test("a datum's quote is never found outside its datum", () => {
 test("a quote naming no datum stands in the one datum its section shows", () => {
   Object.assign(registry, { $layer: { generation: "datum-quote-unnamed" } });
   document.body.innerHTML =
-    '<main><p>Words before the data</p><div id="w"><details><summary>Source</summary>' +
-    '<div data-lf-projection="w" data-lf-datum="source"><p>Shared line</p></div>' +
-    "</details></div></main>";
+    '<main><p>Words before the data</p><lf-w id="w"><details><summary>Source</summary>' +
+    '<div data-lf-projection data-lf-datum="source"><p>Shared line</p></div>' +
+    "</details></lf-w></main>";
   const hidden = document.querySelector('[data-lf-datum="source"]');
   const quote = { section: "w", quote: "Shared line" };
   const foundIn = (datum, copy) => {
@@ -102,13 +107,13 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
     .closest("details")
     .insertAdjacentHTML(
       "beforebegin",
-      '<div data-lf-projection="w" data-lf-datum="preview"><p>Shared line</p></div>',
+      '<div data-lf-projection data-lf-datum="preview"><p>Shared line</p></div>',
     );
   const open = document.querySelector('[data-lf-datum="preview"]');
   foundIn(open, "an open copy beside the hidden one");
   open.insertAdjacentHTML(
     "afterend",
-    '<div data-lf-projection="w" data-lf-datum="again"><p>Shared line</p></div>',
+    '<div data-lf-projection data-lf-datum="again"><p>Shared line</p></div>',
   );
   const twice = resolveAnchor(quote);
   assert.equal(twice?.kind, "element");
@@ -125,16 +130,16 @@ test("a quote naming no datum in a generated view holder stays on its first view
   document.body.innerHTML =
     '<main><lf-tabs id="parts" data-lf-views="">' +
     '<lf-tab id="part-essay" data-lf-view="" hidden="">' +
-    '<div id="essay-doc">' +
+    '<lf-w id="essay-doc">' +
     '<lf-tabs id="lf-views-essay-doc" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
     '<div role="tablist"></div>' +
     '<lf-tab id="essay-doc--preview" data-lf-view="">' +
-    '<div data-lf-projection="essay-doc" data-lf-datum="preview"><p>Shared line with code.</p></div>' +
+    '<div data-lf-projection data-lf-datum="preview"><p>Shared line with code.</p></div>' +
     "</lf-tab>" +
     '<lf-tab id="essay-doc--source" data-lf-view="" hidden="">' +
-    '<pre data-lf-projection="essay-doc" data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
+    '<pre data-lf-projection data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
     "</lf-tab>" +
-    "</lf-tabs></div></lf-tab></lf-tabs></main>";
+    "</lf-tabs></lf-w></lf-tab></lf-tabs></main>";
   const preview = document.querySelector('[data-lf-datum="preview"]');
   const source = document.querySelector('[data-lf-datum="source"]');
   const previewTab = document.querySelector("#essay-doc--preview");
@@ -257,14 +262,13 @@ test("a selection from the space before a datum into its line is captured on the
 /** @param {string[]} lines */
 const linesPage = (lines) => {
   document.body.innerHTML =
-    '<main><p>Words before the data</p><div id="w">' +
+    '<main><p>Words before the data</p><lf-w id="w">' +
     lines
       .map(
-        (line, at) =>
-          `<div data-lf-projection="w" data-lf-datum="${at + 1}">${line}</div>`,
+        (line, at) => `<div data-lf-projection data-lf-datum="${at + 1}">${line}</div>`,
       )
       .join("") +
-    "</div><p>Words after the data</p></main>";
+    "</lf-w><p>Words after the data</p></main>";
   return lines.map(
     (_, at) =>
       /** @type {Text} */ (
@@ -413,11 +417,11 @@ test("a datum's quote counts no copy among the words its slot shows from outside
     $layer: { generation: "datum-quote-slot" },
   });
   document.body.innerHTML =
-    '<main><div id="w"><lf-slotted-datum><p>MARK two</p></lf-slotted-datum></div></main>';
+    '<main><lf-w id="w"><lf-slotted-datum><p>MARK two</p></lf-slotted-datum></lf-w></main>';
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-slotted-datum"));
   const tree = document.createElement("template");
   tree.innerHTML =
-    '<div data-lf-projection="w" data-lf-datum="doc"><p>MARK one</p><slot></slot></div>';
+    '<div data-lf-projection data-lf-datum="doc"><p>MARK one</p><slot></slot></div>';
   const light = host.innerHTML;
   shadowStage(host, [...tree.content.childNodes]);
   host.innerHTML = light;
@@ -428,4 +432,33 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   assert.match(pageText(datum).raw, /MARK one.*MARK two/s);
   const [first] = findQuote(pageText(datum), "MARK", {}, datum);
   assert.equal(first?.node, datum.querySelector("p")?.firstChild);
+});
+
+// A selection across data names its ends by their keys, so where one end's row has an
+// empty key there is no range to name, and the words stand detached, whichever end it is.
+test("a selection between a row with no key and a keyed row stands detached", () => {
+  Object.assign(registry, { $layer: { generation: "datum-quote-unkeyed" } });
+  const rows = {
+    unkeyed: '<div data-lf-projection data-lf-datum="">Unkeyed row</div>',
+    keyed: '<div data-lf-projection data-lf-datum="b">Keyed row</div>',
+  };
+  for (const order of [
+    ["unkeyed", "keyed"],
+    ["keyed", "unkeyed"],
+  ]) {
+    document.body.innerHTML =
+      '<main><p>Words before the data</p><lf-w id="w">' +
+      order.map((row) => rows[row]).join("") +
+      "</lf-w><p>Words after the data</p></main>";
+    const [from, to] = document.querySelectorAll("[data-lf-datum]");
+    const range = document.createRange();
+    range.setStart(from.firstChild, 0);
+    range.setEnd(to.firstChild, to.firstChild.data.length);
+    const anchor = anchorForRange(range);
+    assert.deepEqual(
+      [anchor?.detached, anchor?.datum, anchor?.from],
+      [true, undefined, undefined],
+      order.join(" then "),
+    );
+  }
 });

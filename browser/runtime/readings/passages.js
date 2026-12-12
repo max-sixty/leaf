@@ -156,7 +156,7 @@ import {
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { liveStages } from "../dom/arrivals.js";
+import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
   declaredRoot,
@@ -1492,13 +1492,22 @@ const READING_MARKERS = [
   "id",
   ...NAMING_ATTRIBUTES,
 ];
+// The marks a widget draws on an item of its data besides its key, which name the item
+// and where its value came from rather than move its words (records/projection/data.js,
+// `datumMarks`).
+const DATA_MARKS = [
+  "data-lf-identity",
+  "data-lf-datum-label",
+  "data-lf-source",
+  "data-lf-source-revision",
+];
 const WATCH_READING = {
   subtree: true,
   childList: true,
   characterData: true,
   attributes: true,
   attributeOldValue: true,
-  attributeFilter: READING_MARKERS,
+  attributeFilter: [...READING_MARKERS, ...DATA_MARKS],
 };
 let readingVocabulary                    ;
 let readingSettled                    ;
@@ -1590,7 +1599,12 @@ const namesSettlement = (record                ) => {
 // walk that reached the element, such as a tab list holding a document, still stands.
 const markerMoves = (record                )               => {
   const { target } = record;
-  if (!isElement(target) || renames(record)) return null;
+  if (
+    !isElement(target) ||
+    renames(record) ||
+    DATA_MARKS.includes(record.attributeName ?? "")
+  )
+    return null;
   const holdsSource = () => target.querySelector(":scope > pre") !== null;
   if (record.attributeName === "class") {
     const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
@@ -1968,6 +1982,58 @@ const renames = (record                ) =>
 // nodes may read any of them, so the version moves with them. `type` is among the
 // attributes because it decides whether a control takes a `<label>`'s name (`labels`).
 const pageVersion = version(catchUpReading);
+// A widget's data items change where one of an item's marks does, or where an item
+// comes or goes, as itself or among what came or went, the declared shadow stages
+// there included (`dataUnder`).
+const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
+// Where `node`, come or gone, changed a widget's data, found in one visit of its tree
+// and the declared stages under it: the widgets under it, itself included, whose tags
+// declare bound data, every place it came or went, and every place anything under it
+// came from (`moved`), since where that now stands the visit covers; null where it
+// holds no item and nothing under it was one as the batch began, as an item whose
+// marks the batch changed (`marked`) may have been.
+function dataUnder(
+  node         ,
+  moved                                       ,
+  marked                   ,
+) {
+  let holds = false;
+  const places         = [];
+  treesUnder(node, (element) => {
+    holds ||=
+      marked.has(element) ||
+      (element.hasAttribute("data-lf-datum") &&
+        element.hasAttribute("data-lf-projection"));
+    if (registry[element.localName]?.inputs) places.push(element);
+    const { parentNode } = element;
+    const here =
+      element === node
+        ? null
+        : parentNode && isShadowRoot(parentNode)
+          ? parentNode.host
+          : parentNode;
+    for (const place of moved.get(element) ?? [])
+      if (place !== here) places.push(place);
+    return stageOf(element);
+  });
+  return holds ? places : null;
+}
+// What holds `node` in the trees the data walk enters: its parent, or the host of the
+// declared stage it tops.
+const dataParent = (node      ) =>
+  isShadowRoot(node)
+    ? stageOf(node.host) === node
+      ? node.host
+      : null
+    : node.parentNode;
+// Which reading of the page's data items stands, moved as the watcher hears one change
+// (`hear`), in the light tree or a declared shadow stage.
+const dataVersion = version(drainReading);
+/** Says that the reading being made (state/kept.js) is derived from widgets' data items:
+ *  their keys, identities, labels and the values they came from. It is kept until an
+ *  item changes, and a reader in the task that changed one reads after it, since the
+ *  watcher's changes are taken first (`drainReading`). */
+export const readsData = () => void dataVersion.read();
 /** Which reading of the page stands: a new count each time the page's is forgotten, or
  * an id or a part's name changes. A reader of the page as a whole reads it (state/kept.js,
  * `version`) as it catches up (`catchUpReading`), as `pageText`, `readingParts` and
@@ -2007,8 +2073,29 @@ function hear(records                           ) {
   let renaming = false;
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
+  // Where a widget's data items changed, the items whose marks changed, and the
+  // elements that came or went with each place they came or went, a move both, which
+  // may hold some (`dataUnder`).
+  const data = new Set      ();
+  const marked = new Set      ();
+  const cameOrWent = new Map                 ();
   for (const record of records) {
     const { target } = record;
+    const at = isShadowRoot(target) ? target.host : target;
+    if (
+      record.type === "attributes" &&
+      DATA_ATTRIBUTES.includes(record.attributeName ?? "")
+    ) {
+      data.add(at);
+      marked.add(at);
+    }
+    if (record.type === "childList")
+      for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (!isElement(node)) continue;
+        const places = cameOrWent.get(node);
+        if (places) places.push(at);
+        else cameOrWent.set(node, [at]);
+      }
     if (renames(record) && !leafSurface(target)) renaming = true;
     if (
       renames(record) &&
@@ -2071,6 +2158,15 @@ function hear(records                           ) {
         walk(declaredRoot(node) ?? node, (text) => written.add(text));
   }
   markSlots(arrived);
+  // Looked under from the highest of them, across the stages the walk enters, so a
+  // batch of nodes put one inside another costs what it holds rather than its square.
+  // The widgets under the highest, and the places what it covers came or went, changed
+  // too.
+  const within = overOneOf(new Set(cameOrWent.keys()), dataParent);
+  for (const node of cameOrWent.keys()) {
+    const places = within(node) ? null : dataUnder(node, cameOrWent, marked);
+    for (const place of places ?? []) data.add(place);
+  }
   for (const batch of [addedIds, removedIds]) {
     if (!batch.size) continue;
     const covered = overOneOf(batch, (at) => {
@@ -2082,7 +2178,9 @@ function hear(records                           ) {
   forgetPartsBeneath(beneath);
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();
-  if (moved.has(page) || ids.size) tellHearers({ written, ids, renamed });
+  if (data.size) dataVersion.move();
+  if (moved.has(page) || ids.size || data.size)
+    tellHearers({ written, ids, renamed, data });
   // The page changed what its filings read: every reader of the document reads it again
   // in the next pass, once however many changes that pass takes, a presentation already
   // claimed included. The claim writes nothing a reading reads until the pass paints, so
@@ -2142,6 +2240,7 @@ function watchReading() {
 
 
 
+
 // What keeps a record of where things stand in the page's words, as anchor placement
 // keeps where each anchor stands (records/thread/anchor-placement.js), hears that the page's reading
 // changed, as it happens (`hearPageWords`, `hear`), and reads what changed off the two readings
@@ -2152,7 +2251,8 @@ function watchReading() {
 // ranges the DOM moved or left in a tree no longer the page's, and which may have moved
 // into or out of a section, even where the page then says just what it said before;
 // and the ids the page's elements gained or lost (`ids`), with the elements whose own
-// id changed (`renamed`), since an anchor's section is found by its id. Ids are read
+// id changed (`renamed`), since an anchor's section is found by its id; and where a
+// widget's data items changed (`data`): an item's marks, or an item coming or going. Ids are read
 // where `elementById` looks for one, the light tree and the declared stages on it
 // (`shadowRootsIn`), which is not the walk's reach: the walk passes over a declared
 // host's light children no slot shows, and an id among them is still found. A reader
@@ -2163,6 +2263,7 @@ const NOTHING_CHANGED              = Object.freeze({
   written: new Set      (),
   ids: new Set        (),
   renamed: new Set         (),
+  data: new Set      (),
 });
 function tellHearers(change             ) {
   quoteIndex.markRewritten(change.written);

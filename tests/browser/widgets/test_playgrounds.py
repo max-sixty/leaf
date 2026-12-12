@@ -2483,9 +2483,7 @@ export default defineWidget("lf-lab-stage", LabStage);
 def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     browser, serve
 ):
-    """After presentation, a field-only playground reports an unknown preset `for`
-    (such as a typo) and a playground missing both `<lf-playground-output>` and
-    `playground.instruction` reports that refusal through `reportFailure`."""
+    """The author learns about a misspelled preset and a missing instruction at load."""
     page = open_page(
         browser,
         serve(
@@ -2508,7 +2506,7 @@ def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     consume_browser_errors(
         page,
         "preset Strict names no field or slice cutoff",
-        "lf-playground needs an <lf-playground-output> or playground.instruction",
+        "lf-playground needs an <lf-playground-output>",
     )
 
 

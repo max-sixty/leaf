@@ -5,7 +5,12 @@
 // `RecordAction`, and each choice carries `data-lf-part`, making it a comment target.
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  InputReading,
+  RecordAction,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const CHOICES = [
   ["ship", "Ship"],
@@ -20,7 +25,7 @@ const Verdict = Html.component({
   name: "FixtureVerdict",
   props: Schema.Struct({
     ...widgetProps,
-    notes: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+    notes: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Message,
@@ -40,7 +45,7 @@ const Verdict = Html.component({
   },
   view: (h) => {
     const decide = h.props.state?.decide;
-    const notes = h.props.notes ?? null;
+    const notes = h.props.notes?.value ?? null;
     return h.div.style({ display: "contents" }).children(
       CHOICES.map(([value, label]) =>
         h.button

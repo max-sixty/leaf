@@ -111,14 +111,10 @@ export function awaitsDataAttrs(
 
 
 
-/** Which value an input's value came from: the revision of its source, or the widgets
- *  whose output it is. Its binding (`inputBinding`) says the rest. */
-
-
-
-
-/** What an input reads: the value, `null` where there is none, and where it came from,
- *  `null` where no source or output supplied it. */
+/** What an input reads, and what a widget receives under the input's property: the
+ *  value, `null` where there is none, and where it came from (`DataOrigin`), `null`
+ *  where no source or output supplied it. One reading is one object, so a widget can
+ *  compare readings as themselves. */
 
 
 
@@ -126,7 +122,11 @@ export function awaitsDataAttrs(
 
 
 
-const NO_READING               = immutable({ value: null, snapshot: null });
+/** The reading of an input no source or output supplies. */
+export const NO_READING               = immutable({ value: null, origin: null });
+
+// The place a binding names, as an origin carries it.
+const at = (path          ) => (path.length > 0 ? { path } : {});
 
 const valueAt = (value         , path          ) => {
   let at = value;
@@ -141,7 +141,7 @@ const valueAt = (value         , path          ) => {
 // and a reading from a source equals none from a source that holds no value.
 const sameReading = (a               , b               ) => {
   if (!AsyncResult.isSuccess(a) || !AsyncResult.isSuccess(b)) return Equal.equals(a, b);
-  const [was, now] = [a.value.snapshot, b.value.snapshot];
+  const [was, now] = [a.value.origin, b.value.origin];
   return (
     a.waiting === b.waiting &&
     (was === null || now === null
@@ -177,7 +177,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
     return Effect.succeed(
       immutable({
         value: valueAt(reading.value, path),
-        snapshot: { revision: reading.revision },
+        origin: { source, contract, revision: reading.revision, ...at(path) },
       }),
     );
   }).pipe(Atom.withEquality(sameReading)),
@@ -228,7 +228,7 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
         );
       }
       read = value;
-      copied = immutable({ value: copy, snapshot: { derived: [{ widget }] } });
+      copied = immutable({ value: copy, origin: { derived: [{ widget }] } });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
@@ -238,9 +238,9 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
 const outputPlaceAtom = Atom.family(
   ({ path, ...output }                                         ) =>
     Atom.map(outputAtom(output), (result) =>
-      AsyncResult.map(result, ({ value, snapshot }) => ({
+      AsyncResult.map(result, ({ value, origin }) => ({
         value: valueAt(value, path),
-        snapshot,
+        origin: origin && { ...origin, ...at(path) },
       })),
     ).pipe(Atom.withEquality(Equal.equals)),
 );

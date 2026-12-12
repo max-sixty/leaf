@@ -31,7 +31,6 @@ import {
   MarginLayout,
   PageNavigation,
   ThreadActions,
-  WidgetProjection,
 
 
 
@@ -218,7 +217,7 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  const { projectMarked } = createDataProjection({ invalidateDom });
+  createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -1124,10 +1123,6 @@ function createApplication({
           ? queueWalk.nextWithin({ within: region })
           : Promise.resolve(false);
       },
-    }),
-    Layer.succeed(WidgetProjection, {
-      projectMarked,
-      invalidateDom,
     }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );

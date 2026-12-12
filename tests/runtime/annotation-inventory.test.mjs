@@ -110,7 +110,7 @@ test("a kept item acts through the capabilities of the latest reading", () => {
 test("a quoted passage is keyed once while its target's words are unchanged", () => {
   applicationState.identify(1);
   document.body.innerHTML =
-    '<main><p id="other">Other words</p><div id="doc" data-lf-projection="w" ' +
+    '<main><p id="other">Other words</p><div id="doc" data-lf-projection ' +
     'data-lf-datum="doc"><p>Alpha <b>beta</b> gamma <b>beta</b></p></div></main>';
   const doc = document.getElementById("doc");
   const second = doc.querySelectorAll("b")[1].firstChild;

@@ -23,8 +23,11 @@ const config = {
   name: "config.toml",
   text: "a = 1\nb = 2\nc = 3\nd = 4\n",
 };
+// Each file as the reading Leaf hands the view, which it compares as itself.
+const readmeReading = Object.freeze({ value: readme, origin: null });
+const configReading = Object.freeze({ value: config, origin: null });
 const props = {
-  value: readme,
+  value: readmeReading,
   id: "readme-view",
   attrs: {
     for: "editor",
@@ -125,16 +128,16 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.tag("button"))
         .toHaveText(`Show all ${count} lines`);
-    s.expectMount(readings(readme, undefined));
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readme }));
-    s.expectMount(readings(readme, readme));
+    s.expectMount(readings(readmeReading, undefined));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
+    s.expectMount(readings(readmeReading, readmeReading));
     named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
-    s.props({ ...props, value: config });
-    s.expectMount(readings(config, readme));
+    s.props({ ...props, value: configReading });
+    s.expectMount(readings(configReading, readmeReading));
     named(readme, "3");
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: config }));
-    s.expectMount(readings(config, config));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
+    s.expectMount(readings(configReading, configReading));
     named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));

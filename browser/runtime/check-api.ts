@@ -194,12 +194,7 @@ export { leavesOffered } from "./host/live-leaves.js";
 // The mounted application's Effect services, with every option they take: the render
 // gate opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export {
-  CommandDispatch,
-  PageNavigation,
-  ThreadActions,
-  WidgetProjection,
-} from "./host/app-services.js";
+export { CommandDispatch, PageNavigation, ThreadActions } from "./host/app-services.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { CommandDispatch } from "./host/app-services.js";

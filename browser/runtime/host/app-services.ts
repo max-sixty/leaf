@@ -4,7 +4,6 @@ import { Context } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
-import type { createDataProjection } from "../records/projection/data.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
 import type {
   PresentationSpec,
@@ -17,7 +16,6 @@ import type { Anchor } from "../../types/domain.js";
 
 type ThreadActionMethods = ReturnType<typeof createThreadActions>;
 type DispatchMethods = ReturnType<typeof createCommandDispatch>;
-type ProjectionMethods = ReturnType<typeof createDataProjection>;
 
 export type ActiveComposition = Readonly<{
   anchor: Anchor;
@@ -85,14 +83,6 @@ export class PageNavigation extends Context.Service<
     }) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
-
-export class WidgetProjection extends Context.Service<
-  WidgetProjection,
-  Readonly<{
-    projectMarked: ProjectionMethods["projectMarked"];
-    invalidateDom: () => Promise<void>;
-  }>
->()("leaf/WidgetProjection") {}
 
 export class MarginLayout extends Context.Service<MarginLayout, () => void>()(
   "leaf/MarginLayout",

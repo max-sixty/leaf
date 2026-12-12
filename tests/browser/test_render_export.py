@@ -28,7 +28,6 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
@@ -711,21 +710,9 @@ body { --export-tone: rgb(12, 34, 56); }
 """,
         },
     )
-    # Replacing, not writing through the initialized fixture's immutable hardlinks.
-    files_model.replace_files(
-        [
-            (
-                serve.page_dir / "page/styles/nested/palette.css",
-                b"body { --export-tone: red; }",
-                False,
-            ),
-            (
-                serve.page_dir / "page/icon.svg",
-                icon.replace('"24"', '"48"').encode(),
-                False,
-            ),
-        ]
-    )
+    files = serve.page_dir / "page"
+    (files / "styles/nested/palette.css").write_text("body { --export-tone: red; }")
+    (files / "icon.svg").write_text(icon.replace('"24"', '"48"'))
     out = tmp_path / "captured.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     page = browser.new_page()

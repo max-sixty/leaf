@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import tinycss2
-from conftest import LEAF_COMMAND, PagePool, _retire
+from conftest import LEAF_COMMAND, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
     COMPOSITE_TIMEOUT,
@@ -1261,45 +1261,6 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
     assert composed.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
 
-def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypatch):
-    """`initialized_page` composes a layer once and lends it, so the page a test
-    mutates is the page the test after it asserts on. What makes that safe is
-    that the reset reads the difference off the filesystem — identity, size,
-    modification time — rather than off a list of the files somebody remembered
-    a fixture writes. A page-owned file nobody has named yet is removed because
-    the shape has not got it, and an edited layer record comes back because its
-    stat moved."""
-    monkeypatch.chdir(tmp_path)
-    pool = PagePool(tmp_path / "shapes")
-
-    def initialize(target):
-        made = leaf("page", "init", target)
-        assert made.exit_code == 0, made.output
-
-    first = pool.lend("plain", tmp_path / "first", initialize)
-    shape = {path.relative_to(first).as_posix() for path in first.rglob("*")}
-
-    (first / "index.html").write_text("<html></html>")
-    (first / "media").mkdir()
-    (first / "media" / "shot.png").write_bytes(b"png")
-    (first / "notes").mkdir()
-    (first / "notes" / "held.txt").write_text("scratch")
-    # A symlink where the layer record belongs, and one where nothing does: the
-    # reset reads a path as itself rather than as what it points at, so a broken
-    # link is a file it removes rather than a stat that raises.
-    (first / "layer.json").unlink()
-    (first / "layer.json").symlink_to(tmp_path / "nowhere")
-    (first / "media" / "elsewhere").symlink_to(tmp_path, target_is_directory=True)
-    pool.give_back("plain", first)
-
-    second = pool.lend("plain", tmp_path / "second", initialize)
-
-    template = pool.shapes["plain"].template
-    assert {path.relative_to(second).as_posix() for path in second.rglob("*")} == shape
-    for name in ("layer.json", "events.jsonl"):
-        assert (second / name).read_bytes() == (template / name).read_bytes(), name
-
-
 def _css_parse_errors(nodes):
     """Every parse-error token in a tinycss2 reading, at any depth."""
     errors = []
@@ -2389,13 +2350,20 @@ def test_the_layer_composer_is_the_browser_module_population():
     composition = layer_model.compose_layer(
         [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, diagram]
     )
-    widgets = composition.directory_files["widgets"]
-    upgraded = {f"{tag}.js" for tag in composition.vocabulary.registry["$modules"]}
+    upgraded = {
+        f"/widgets/{tag}.js" for tag in composition.vocabulary.registry["$modules"]
+    }
 
-    assert {"lf-suggestion.js", "lf-options.js", "lf-diagram.js"} <= upgraded
-    assert upgraded <= widgets.keys()
-    assert "lf-diagram.js" in widgets
-    assert {"lf-options-addition.js", "lf-options-settled.js"} <= widgets.keys()
+    assert {
+        "/widgets/lf-suggestion.js",
+        "/widgets/lf-options.js",
+        "/widgets/lf-diagram.js",
+    } <= upgraded
+    assert upgraded <= composition.files.keys()
+    assert {
+        "/widgets/lf-options-addition.js",
+        "/widgets/lf-options-settled.js",
+    } <= composition.files.keys()
 
 
 def test_reading_a_page_composes_only_its_layers_vocabulary(

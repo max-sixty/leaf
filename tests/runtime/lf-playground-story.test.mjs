@@ -302,7 +302,7 @@ test("SettledSetup refuses unknown preset targets on field-only playgrounds and 
       .map(({ command }) => command.args.words);
     assert.deepEqual(refusals, [
       "preset Typo names no field or slice cutoff",
-      "lf-playground needs an <lf-playground-output> or playground.instruction",
+      "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
     ]);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));

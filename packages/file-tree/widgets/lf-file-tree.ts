@@ -67,6 +67,7 @@ import { keeps } from "/runtime/lib/keeps.js";
 import {
   Contribute,
   defineWidget,
+  InputReading,
   Kept,
   Navigate,
   widgetProps,
@@ -81,14 +82,15 @@ const Files = Schema.Array(
   }),
 );
 
+const FileList = Schema.Struct({
+  files: Files,
+  current: Schema.optional(Schema.String),
+});
 const FileTreeProps = Schema.Struct({
   ...widgetProps,
-  // The file list Leaf sets from the bound source or widget, null while it has none.
-  value: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({ files: Files, current: Schema.optional(Schema.String) }),
-    ),
-  ),
+  // The reading of the file list Leaf sets from the bound source or widget, its value
+  // null while it has none.
+  value: Schema.optional(InputReading<typeof FileList.Type>()),
 });
 const Folders = Schema.Array(Schema.String);
 // `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
@@ -398,7 +400,7 @@ export const FileTree = Html.component({
     },
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");
-      const key = $.props.value?.files.find((file) => file.path === path)?.key;
+      const key = $.props.value?.value?.files.find((file) => file.path === path)?.key;
       return linked && key
         ? $.run(
             Navigate.make({
@@ -414,7 +416,8 @@ export const FileTree = Html.component({
     },
   },
   view: (h, model) => {
-    const { value, attrs } = h.props;
+    const { attrs } = h.props;
+    const value = h.props.value?.value ?? null;
     const label = attrs?.["aria-label"] ?? "";
     const files = value?.files ?? [];
     const empty = !value

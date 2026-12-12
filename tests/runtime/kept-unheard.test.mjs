@@ -17,12 +17,17 @@ import { kept } from "/runtime/state/kept.js";
 import { registry } from "/runtime/state/registry.js";
 import { presentDocument } from "/runtime/state/semantic-state.js";
 
+// `<lf-w>`'s tag declares bound data, so the data it draws are its own.
+Object.assign(registry, {
+  "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
+});
+
 test("a kept datum's place follows its source's revision once the document is presented", async () => {
   Object.assign(registry, { $layer: { generation: "kept-unheard-datum" } });
   document.body.innerHTML =
-    '<main><div id="w" data-lf-source="feed"><div id="row" data-lf-projection="w" ' +
+    '<main><lf-w id="w"><div id="row" data-lf-projection ' +
     'data-lf-datum="row" data-lf-source="feed" data-lf-identity="i1" ' +
-    'data-lf-source-revision="r1">Row words</div></div></main>';
+    'data-lf-source-revision="r1">Row words</div></lf-w></main>';
   const anchor = {
     section: "w",
     datum: "row",
@@ -68,15 +73,15 @@ test("placing and naming threads on a widget's data searches it once per present
   Object.assign(registry, { $layer: { generation: "kept-unheard-datum-index" } });
   const rows = ["a", "b", "c", "d"];
   document.body.innerHTML =
-    '<main><div id="w">' +
+    '<main><lf-w id="w">' +
     rows
       .map(
         (row) =>
-          `<div data-lf-projection="w" data-lf-datum="${row}" ` +
+          `<div data-lf-projection data-lf-datum="${row}" ` +
           `data-lf-datum-label="Row ${row}">Row ${row} words</div>`,
       )
       .join("") +
-    "</div></main>";
+    "</lf-w></main>";
   const anchors = rows.map((row) => ({ section: "w", datum: row }));
   const read = () => {
     for (const anchor of anchors)

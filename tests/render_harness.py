@@ -651,7 +651,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             reading=reading if fixture is None else "reading" in selected_packages,
         )
         if fixture:
-            # The page pool can lend a copy hours after it stamped the template.
+            # The template may have been stamped hours ago.
             # Its current publication is new to this test, so keep the timestamp
             # used by worker freshness readings new too. Earlier notes and seeded
             # history retain their fixture times.

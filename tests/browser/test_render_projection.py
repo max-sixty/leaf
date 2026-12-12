@@ -179,7 +179,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         "data-lf-datum-label", "gateway/limits.py · file"
     )
     expect(lines.nth(1)).to_have_attribute("data-lf-root", "")
-    expect(lines.nth(1)).to_have_attribute("data-lf-projection", "request-calls")
+    expect(lines.nth(1)).to_have_attribute("data-lf-projection", "")
     expect(lines.nth(1)).to_have_attribute("data-lf-datum", re.compile(r".+"))
     expect(lines.nth(2)).to_have_attribute("data-lf-status", "added")
     expect(lines.nth(2).locator(".lf-call-marker")).to_have_text("+")

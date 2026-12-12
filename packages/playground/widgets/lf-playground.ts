@@ -2069,9 +2069,7 @@ export const Playground = Html.component({
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
-    // After page scripts finish initial setup, report any preset target that still
-    // matches no field or declared slice, and any playground missing both an authored
-    // `<lf-playground-output>` and a script-supplied `instruction`.
+    // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
       if (model.settled) return $;
@@ -2084,7 +2082,7 @@ export const Playground = Html.component({
               refused.push(`preset ${preset.label} names no field or slice ${name}`);
       if (parsed.output === null && !instructionOf(model))
         refused.push(
-          "lf-playground needs an <lf-playground-output> or playground.instruction",
+          "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
         );
       const step = $.evolve({ settled: true });
       return refused.length

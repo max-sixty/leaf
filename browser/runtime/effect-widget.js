@@ -1,6 +1,7 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`, `PageSearch`, and Leaf
+   Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
 
@@ -61,6 +62,7 @@ import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
 
+
 export {
   Announce,
   FetchFromConnection,
@@ -81,6 +83,9 @@ export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef,                    } from "./readings/seat.js";
 export {                                     } from "./state/page-source.js";
+
+
+export { datumMarks } from "./records/projection/data.js";
 export { sourceDataBody, sourceText };
 
 
@@ -107,6 +112,16 @@ export const widgetProps = {
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
 };
+
+/** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
+ *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
+ *  item it shows from the value (`datumMarks`). */
+
+export const InputReading =              () =>
+  strictRef(
+    (reading         )                        =>
+      isRecord(reading) && "value" in reading && "origin" in reading,
+  );
 
 /** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
  *  widgets do not repeat `data-lf-authored` wrappers by hand. */

@@ -85,7 +85,7 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -93,14 +93,13 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const SurfaceControl = Mount.makeStream(
-  'ReportTestSurfaceDrawn',
+  'TestSurfaceControl',
   { args: {} },
   (node) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const host = node.closest('lf-test-surface');
         if (!host) return;
-        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
         Object.defineProperty(host, 'seated', {
           configurable: true,
           set(seated) {
@@ -130,7 +129,7 @@ const TestSurface = Html.component({
         ['first', 'second'].map((key) =>
           h.section
             .key(key)
-            .attr('data-lf-datum', key)
+            .attrs(datumMarks(key, null))
             .children(
               h.p.key('words').children(`${h.props.id ?? ''} ${key} datum`),
               model.seated
@@ -234,12 +233,10 @@ export default defineWidget('lf-test-surface', TestSurface);
           } else if (phase === 'moved') {
             const main = document.querySelector('main');
             for (const [, outlet] of widget.savedOutlets) main.append(outlet);
-            const { getService, WidgetProjection } = await window.__lfCheckApi();
-            await getService(WidgetProjection).invalidateDom();
+            await (await window.__lfCheckApi()).presentDocument();
           } else if (phase === 'detached') {
             for (const [, outlet] of widget.savedOutlets) outlet.remove();
-            const { getService, WidgetProjection } = await window.__lfCheckApi();
-            await getService(WidgetProjection).invalidateDom();
+            await (await window.__lfCheckApi()).presentDocument();
           }
         }""",
         failure,
@@ -556,7 +553,7 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -564,12 +561,11 @@ const Message = UiSchema.TaggedEnum({
   Compose: {},
 });
 
-const MoveSeatControl = Mount.makeStream('ReportMoveSeatDrawn', { args: {} }, (node) =>
+const MoveSeatControl = Mount.makeStream('MoveSeatControl', { args: {} }, (node) =>
   Stream.callback((queue) =>
     Effect.gen(function* () {
       const host = node.closest('lf-test-seat');
       if (!host) return;
-      host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
       Object.defineProperty(host, 'side', {
         configurable: true,
         set(side) {
@@ -594,7 +590,7 @@ const MoveSeat = Html.component({
   },
   view: (h, model) =>
     h.section
-      .attr('data-lf-datum', 'row')
+      .attrs(datumMarks('row', null))
       .style({ display: 'block', height: '360px', overflow: 'auto' })
       .onMount(MoveSeatControl({}))
       .children(

@@ -741,7 +741,11 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     expect(preview).to_be_visible()
     assert said(page) == ["week w2", "kind fixes", "hours 14"]
     tip, at = preview.bounding_box(), ring.bounding_box()
-    assert tip["y"] >= at["y"] + at["height"], (tip, at)
+    # It stands clear of the point it tells of.
+    assert tip["y"] >= at["y"] + at["height"] or tip["y"] + tip["height"] <= at["y"], (
+        tip,
+        at,
+    )
     expect(preview).to_have_css("pointer-events", "none")
     page.mouse.move(*column(page, "hours", "w1", 0.85))
     expect(preview.locator(".lf-preview-detail")).to_have_text(

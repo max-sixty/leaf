@@ -224,17 +224,18 @@ Resting the pointer on a control or value, or Tabbing onto a control, says what 
 it opens, or the fact it stands for, so the user can judge before going.
 
 - **A tooltip reads and never acts.** Every one wears one face, its name and key chips
-  over its detail, and stands over the page beside its target, inside the window, below
-  it unless the view that draws a column of controls passes another `side`. It moves
-  nothing and holds no control, and the pointer can cross onto one a control or link
-  opens (WCAG 1.4.13). While it stands, it is Escape's first step, and Escape does
-  nothing else. Revealing a block's own controls, as Copy on a code block, is no
-  tooltip.
-- **A resting pointer reads it after a short wait, and Tab at once.** Focus a command
-  placed, such as a walk's landing, an arrow key's or a closing dialog's, opens none,
-  since that place is what the user asked for; Go-to's landing on an age stands in for a
-  Tab. A finger reads none, so what a task needs stands on the page rather than in a
-  tooltip alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
+  over its detail, and stands over the page beside its target, inside the window, on the
+  kit's own side unless the view passes another, as one that draws a column of rows
+  does. It moves nothing and holds no control, and the pointer can cross onto one a
+  control, a phrase or a link opens (WCAG 1.4.13). While it stands, it is Escape's first
+  step, and Escape does nothing else. Revealing a block's own controls, as Copy on a code
+  block, is no tooltip.
+- **A resting pointer reads it after a short wait, and Tab at once**, but for a link's
+  card, which waits as for the pointer. Focus a command placed, such as a walk's
+  landing, an arrow key's or a closing dialog's, opens none, since that place is what
+  the user asked for; Go-to's landing on an age or a message's time stands in for a Tab.
+  A finger reads none, so what a task needs stands on the page rather than in a tooltip
+  alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
 - **It says what its target doesn't**: where a link or mark leads, the fact behind a
   compact face, a symbol's name and keys, and words a box cut short. It never repeats
   what the target or its neighbours show whole, and a figure or drawing says no name of

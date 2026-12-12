@@ -480,10 +480,18 @@ const stillPublished = (node: Element | null) =>
   !departed && node === (published?.node.deref() ?? null);
 /** Whether a Tab or Shift+Tab, or a placement standing in for one (`step`), put the user
  * on `node`: what a keyboard points with, where every other arrival is a command's
- * landing or a layer handing the user back. A `focus` handler on the node runs before
- * the move is published, so it asks in a later task. */
-export const steppedOnto = (node: Element) =>
-  published?.cause === "step" && stillPublished(node);
+ * landing or a layer handing the user back. A move onto it the readers have yet to hear
+ * is answered once they hear it. */
+export function steppedOnto(node: Element): Promise<boolean> {
+  if (deepFocus() !== node || stillPublished(node))
+    return Promise.resolve(published?.cause === "step" && stillPublished(node));
+  return new Promise((resolve) => {
+    const stop = onCurrentLocation((at, cause) => {
+      stop();
+      resolve(at === node && cause === "step");
+    });
+  });
+}
 
 // The press the user last made, as weak readings of the nodes under it, until a
 // key follows it. Remembering the input modality does not own the old markup.

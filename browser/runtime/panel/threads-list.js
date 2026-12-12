@@ -19,6 +19,7 @@ import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   AgeProps,
   BandedGroups,
+  holdsSearch,
   keepsFocus,
   ListboxRef,
   optionAttrs,
@@ -92,6 +93,7 @@ const DraftRowView =      (
       .ref(PanelRowRef.at(key))
       .attrs(pressAttributes("row", "lf-fp-draft"))
       .attrs(optionAttrs(combobox, selected))
+      .on("mousedown", () => undefined, holdsSearch(combobox))
       .attr("data-lf-walk-key", key)
       .attr("data-lf-key", key)
       .attr("data-lf-draft", context)
@@ -134,6 +136,7 @@ const ThreadRowView =      (
       .ref(PanelRowRef.at(key))
       .attrs(pressAttributes("row", "lf-fp-thread"))
       .attrs(optionAttrs(combobox, selected))
+      .on("mousedown", () => undefined, holdsSearch(combobox))
       .attr("data-lf-walk-key", key)
       .attr("data-lf-key", key)
       .attr("data-lf-unread", unread ? "" : undefined)

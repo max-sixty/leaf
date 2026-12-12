@@ -299,15 +299,19 @@ const LeafDocument = Html.component({
     ]),
 });
 
-// What a tooltip asks of the page as it opens (lib/tooltip.js): a control the pointer is
-// on or a Tab reached says the keys that press it now, and those of the command it names
-// (`data-lf-command`), less those its face or the hints beside it already draw.
+// What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
+// control opens it, and so does focus a Tab put there; focus a command placed, or a
+// closing layer handed back, doesn't, and a pointer still where the user pressed points
+// at nothing new as focus comes back there, so it counts only where it moved since
+// (`recentPlaceInput`). Its keys are those that press the control now, and those of the
+// command it names (`data-lf-command`), less those its face or the hints beside it
+// already draw.
 const tooltipReadingLayer = Layer.succeed(TooltipReading, {
-  read: (control) => {
-    // A pointer still resting where the user pressed points at nothing new as focus
-    // comes back there, so it counts only where it moved since (`recentPlaceInput`).
-    const pointed = control.matches(":hover") && recentPlaceInput() === "pointer";
-    if (!pointed && !steppedOnto(control)) return null;
+  opens: (control) =>
+    control.matches(":hover") && recentPlaceInput() === "pointer"
+      ? Promise.resolve(true)
+      : steppedOnto(control),
+  keys: (control) => {
     if (!advertisesKeys(readAtom)) return [];
     const reaching = reachingNow();
     const drawn = new Set([

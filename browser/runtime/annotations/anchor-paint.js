@@ -505,28 +505,42 @@ export function createAnchorPaint({
   // shows nothing. It is told again only when the threads under the pointer change, so it
   // stands once, by the line first pointed at, as the pointer crosses the pieces an
   // inline element or a shadow root splits a passage into.
+
   let told                     = null;
-  function pointMark(
-    hit                                                                 ,
-    at                          ,
-  ) {
-    if (!resting || !hit) {
-      if (told) pointedWords(null);
-      told = null;
-      return;
-    }
-    const { alike } = hit;
-    if (told?.size === alike.length && alike.every((mark) => told?.has(mark.id)))
-      return;
+  const tells = (hit            )             =>
+    told?.size === hit?.alike.length &&
+    Boolean(hit?.alike.every((mark) => told?.has(mark.id)));
+  const pointAt = (hit     , at                          ) => {
     const lines = [...hit.where.getClientRects()];
     const line = lines.find((box) => at.y >= box.top && at.y <= box.bottom) ?? lines[0];
     if (!line) return;
-    told = new Set(alike.map((mark) => mark.id));
+    told = new Set(hit.alike.map((mark) => mark.id));
     pointedWords({
-      threads: [...alike].sort((a, b) => a.order - b.order).map((mark) => mark.id),
+      threads: [...hit.alike].sort((a, b) => a.order - b.order).map((mark) => mark.id),
       at: { x: line.x, y: line.y, width: line.width, height: line.height },
     });
+  };
+  function pointMark(hit            , at                          ) {
+    if (!resting || !hit) {
+      if (told) pointedWords(null);
+      told = null;
+    } else if (!tells(hit)) pointAt(hit, at);
   }
+  // A scroll under the still pointer: the words told of stay told, by their line, while
+  // they stay under it, and are let go once the scroll carries them away. No other mark
+  // opens under the pointer until it moves.
+  let scrolled = false;
+  function carryMark(hit            , at                          ) {
+    if (!told) return;
+    if (tells(hit)) return pointAt(hit, at);
+    told = null;
+    pointedWords(null, { carried: true });
+  }
+  const heardScroll = () => {
+    if (!told) return;
+    scrolled = true;
+    refreshHover();
+  };
   // The user moved the pointer, or pressed it, which may rest on a mark.
   function pointerAimed(event              ) {
     aimed = true;
@@ -556,7 +570,9 @@ export function createAnchorPaint({
       // The user's aim is this frame's alone, whether or not anything is marked to read
       // it: a mark that comes under the pointer later is under a still pointer.
       const userAimed = aimed;
+      const userScrolled = scrolled;
       aimed = false;
+      scrolled = false;
       if (!marked.size && !hovering && !hoveredRow && !told) return;
       const at = pointerAt();
       const under = elementFromPointAcross(at.x, at.y);
@@ -564,6 +580,7 @@ export function createAnchorPaint({
       const onMark = hit?.id ?? null;
       // Words a control or a titled element holds are that element's to read.
       if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
+      else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
       const presses = onMark && !closestAcross(under, WORKS);
       paintHand(presses ? document.elementFromPoint(at.x, at.y) : null);
       const row = rowThread(under);
@@ -664,6 +681,7 @@ export function createAnchorPaint({
     mounted = true;
     document.addEventListener("pointermove", pointerAimed);
     document.addEventListener("pointerdown", pointerAimed);
+    document.addEventListener("scroll", heardScroll, { capture: true, passive: true });
     stopHearing = anchorPlacement.hearPlaced(replace);
   }
 
@@ -671,6 +689,7 @@ export function createAnchorPaint({
     if (mounted) {
       document.removeEventListener("pointermove", pointerAimed);
       document.removeEventListener("pointerdown", pointerAimed);
+      document.removeEventListener("scroll", heardScroll, { capture: true });
     }
     stopHearing?.();
     stopHearing = null;

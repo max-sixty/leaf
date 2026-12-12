@@ -7714,7 +7714,9 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     below = 0 <= box["y"] - line["bottom"] <= 12
     above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
-    assert abs(box["x"] - line["left"]) <= 12, (box, line)
+    # It stands over the line, wherever along it the kit centres it.
+    assert box["x"] <= line["left"] + line["width"], (box, line)
+    assert box["x"] + box["width"] >= line["left"], (box, line)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

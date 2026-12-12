@@ -20,7 +20,7 @@ import {
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
-import { hearRest, placedTip, readPointedAt } from "../lib/tooltip.js";
+import { hearRest, placedTip, TooltipReading } from "../lib/tooltip.js";
 import { keeps } from "../lib/keeps.js";
 import { clockTime } from "../lib/clock-time.js";
 
@@ -35,9 +35,13 @@ const ReadStep = Command.make("ClockWords.readStep", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const node = Option.getOrNull(yield* refs.lookup(Time));
-    return node && (yield* readPointedAt(aimedAt(node)))
-      ? ClockMessage.Opened()
-      : Component.noop;
+    if (!node) return Component.noop;
+    // Focus a Tab, or Go-to standing in for one, put on the time shows it.
+    const reading = yield* Effect.serviceOption(TooltipReading);
+    const opens =
+      Option.isNone(reading) ||
+      (yield* Effect.promise(() => reading.value.opens(aimedAt(node))));
+    return opens ? ClockMessage.Opened() : Component.noop;
   }),
 );
 /** Hears the aim on the time, and describes it by `says` to a listener while that shows. */

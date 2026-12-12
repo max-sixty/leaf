@@ -43,6 +43,10 @@ export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 export const keepsFocus = { preventDefault: "always" }         ;
+// What a press on a row of a list its search field drives (`combobox`) keeps: the caret
+// in the field. The row's tooltip hears the press before the list round it could, so
+// the row keeps it itself.
+export const holdsSearch = (combobox         ) => (combobox ? keepsFocus : {});
 
 /** Combobox option attributes shared across Menu and Threads rows. */
 export const optionAttrs = (

@@ -21,6 +21,7 @@ import {
 import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
+  holdsSearch,
   keepsFocus,
   ListboxRef,
   ObserveFeedbackFnSchema,
@@ -234,6 +235,7 @@ const renderRow = <Msg>(
         )
           .ref(PanelRowRef.at(item.key))
           .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
           .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
           .attr("data-lf-row", "errors")
           .attr("data-lf-opens", "")
@@ -250,6 +252,7 @@ const renderRow = <Msg>(
         ])
           .ref(PanelRowRef.at(item.key))
           .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
           .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
           .attr("data-lf-row", `group:${item.name}`)
           .attr("data-lf-opens", "")
@@ -282,6 +285,7 @@ const renderRow = <Msg>(
         ])
           .ref(PanelRowRef.at(item.key))
           .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
           .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
           .attr("data-lf-row", item.row)
           .attr("data-lf-command", item.command ?? undefined)
@@ -297,6 +301,7 @@ const renderRow = <Msg>(
         menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
           .ref(PanelRowRef.at(item.key))
           .attrs(option())
+          .on("mousedown", () => undefined, holdsSearch(combobox))
           .attr("data-lf-walk-key", item.key)
           .attr("data-lf-row", `thread:${item.threadKey}`)
           .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey }))),
@@ -314,6 +319,7 @@ const renderRow = <Msg>(
         )
           .ref(PanelRowRef.at(item.key))
           .attrs(option())
+          .on("mousedown", () => undefined, holdsSearch(combobox))
           .attr("data-lf-walk-key", item.key)
           .on(
             "click",
@@ -371,6 +377,7 @@ export const menuView = <Msg>(
           menuRow(h, `Search commands for “${searchQuery}”`)
             .ref(PanelRowRef.at("find-commands"))
             .attrs(optionAttrs(combobox, combobox && selectedKey === "find-commands"))
+            .on("mousedown", () => undefined, holdsSearch(combobox))
             .attr("data-lf-walk-key", "find-commands")
             .on(
               "click",

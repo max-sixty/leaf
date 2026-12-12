@@ -87,6 +87,18 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     viewport = page.evaluate("() => ({ width: innerWidth, height: innerHeight })")
     assert rect["left"] >= 0 and rect["right"] <= viewport["width"]
     assert rect["top"] >= 0 and rect["bottom"] <= viewport["height"]
+    # The pointer can move from the phrase onto its explanation, which stays (WCAG
+    # 1.4.13), and leaving both puts it away.
+    face = preview.locator(".lf-preview-face").bounding_box()
+    page.mouse.move(
+        face["x"] + face["width"] / 2, face["y"] + face["height"] / 2, steps=40
+    )
+    page.wait_for_timeout(700)
+    expect(preview).to_be_visible()
+    page.mouse.move(0, 0)
+    expect(preview).to_be_hidden()
+    gloss.hover()
+    expect(preview).to_be_visible()
     # WCAG's hover-content route: Escape dismisses it without the pointer moving or
     # focus going to a control the user never used.
     page.keyboard.press("Escape")

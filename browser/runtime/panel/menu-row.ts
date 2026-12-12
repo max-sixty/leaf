@@ -11,7 +11,7 @@ import { tooltip } from "../lib/tooltip.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
-import { optionAttrs, PanelRowRef } from "./panel-helpers.js";
+import { holdsSearch, optionAttrs, PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow = <Msg>(
   h: Html.H<Msg>,
@@ -60,6 +60,7 @@ export const CopyMenuRow = <Msg>(
     menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
       .ref(PanelRowRef.at(key))
       .attrs(optionAttrs(combobox, selected, disabled))
+      .on("mousedown", () => undefined, holdsSearch(combobox))
       .attr("data-lf-walk-key", disabled ? undefined : key)
       .attr("data-lf-row", row)
       .disabled(disabled)

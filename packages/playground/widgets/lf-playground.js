@@ -1736,9 +1736,8 @@ const drawDetailTrigger = (
     {
       action: "details",
       key: `trigger:${cardId}`,
-      // The control it explains reads it too, and the next one stands below.
+      // The control it explains reads it too.
       forParent: true,
-      side: "inline-end",
       name: title || "Details",
       detail: [sourceText(card).replace(/\s+/g, " ").trim()],
     },

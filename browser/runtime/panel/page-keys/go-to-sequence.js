@@ -242,19 +242,19 @@ export function createGoToSequence({
   // means a different section the moment one of them opens.
   const disclosures = ()                =>
     pageQueryAll             ("details > summary");
-  // The ages an author wrote in the page's own content: the `lf-age` elements in the
+  // The ages an author wrote in the page's own content, the `lf-age` elements in the
   // page outside what a widget wrote, which is words a module marks as its own
   // (`generatedOver`) and the body of a widget that draws all its content
-  // (dom/widget-elements.js, `drawnByWidget`). An age takes no focus, so in Safari, which
-  // has no caret browsing, this is the keyboard's way to when it was. A row the panel
-  // or an activity list draws says its age's time in its own tooltip instead
-  // (panel/threads-controller.js, `ageLine`), so a list of rows adds no hints, and so does a
-  // message's head. Arriving stands in for Tab (`step`), so the age shows its clock
-  // time at once, which is what the user went there for.
-  const pageAges = ()            =>
-    pageQueryAll("lf-age").filter(
+  // (dom/widget-elements.js, `drawnByWidget`), and the time in each message's head. Neither
+  // takes focus, so this is the keyboard's way to when it was. A row the panel or an
+  // activity list draws adds no hints. Arriving stands in for Tab (`step`), so the time
+  // shows its clock time at once, which is what the user went there for.
+  const pageAges = ()            => [
+    ...pageQueryAll("lf-age").filter(
       (age) => inPage(age) && !generatedOver(age, null) && !drawnByWidget(age),
-    );
+    ),
+    ...pageQueryAll(".lf-msg-meta > time"),
+  ];
   // Controls across the page, widgets and Leaf chrome share the canonical native/ARIA
   // press vocabulary (`DIRECT_PRESSES`) beside declared `PRESSABLE` hosts, excluding text
   // fields (owned by `Field`, so read-only text boxes never fall through here) and gutter

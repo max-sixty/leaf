@@ -1041,6 +1041,29 @@ function shotViewport(
             }),
           ),
       );
+  const open = h.a
+    .class("lf-shotimage lf-shot-open")
+    .attrs({
+      ...generated,
+      "data-lf-shot-open": side,
+      "data-lf-media-caption": `${side}: ${alt}`,
+      "aria-label": `Open ${side} image — ${alt}`,
+      href: pair ? source : undefined,
+      tabindex: pair ? undefined : "-1",
+    })
+    .children(
+      h.div
+        .class("lf-shotplane")
+        .attrs(generated)
+        .children(
+          h.img.attrs({
+            crossorigin: "anonymous",
+            alt: `${side}: ${alt}`,
+            src: source,
+          }),
+          marks ?? undefined,
+        ),
+    );
   return h.div
     .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
@@ -1051,33 +1074,11 @@ function shotViewport(
       "aria-label": `${labels[side]} — ${alt}`,
     })
     .children(
-      tooltip(
-        h,
-        h.a
-          .class("lf-shotimage lf-shot-open")
-          .attrs({
-            ...generated,
-            "data-lf-shot-open": side,
-            "data-lf-media-caption": `${side}: ${alt}`,
-            "aria-label": `Open ${side} image — ${alt}`,
-            href: pair ? source : undefined,
-            tabindex: pair ? undefined : "-1",
-          })
-          .children(
-            h.div
-              .class("lf-shotplane")
-              .attrs(generated)
-              .children(
-                h.img.attrs({
-                  crossorigin: "anonymous",
-                  alt: `${side}: ${alt}`,
-                  src: source,
-                }),
-                marks ?? undefined,
-              ),
-          ),
-        { key: `open:${side}`, name: pair ? `Open ${side} image` : undefined },
-      ),
+      // Only a pair's picture is a link to open; in the slider, the press is the
+      // frame's, which a tooltip's own press would take first.
+      pair
+        ? tooltip(h, open, { key: `open:${side}`, name: `Open ${side} image` })
+        : open,
     );
 }
 

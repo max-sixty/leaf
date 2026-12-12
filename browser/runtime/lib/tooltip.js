@@ -19,12 +19,12 @@
    that reads a control's siblings or its parent meets the control itself; while it
    stands, its box is the control's next sibling.
 
-   What the page knows of a control is asked as its tooltip opens (`TooltipReading`): the
-   keys that press it now, and whether the user is pointing at it at all. The kit opens a
-   tooltip on any focus that shows its ring, but focus a command placed, or a closing
-   layer handed back, is where the user asked to be, so a tooltip there would cover what
-   they came to and take their next Escape. A document that provides no reading refuses
-   none and shows no keys. */
+   What the page knows of a control is asked as its tooltip opens (`TooltipReading`):
+   whether it may, and the keys that press it now. The kit opens a tooltip on any focus
+   that shows its ring, but focus a command placed, or a closing layer handed back, is
+   where the user asked to be, so a tooltip there would cover what they came to and take
+   their next Escape. A document that provides no reading refuses none and shows no
+   keys. */
 import {
   Command,
   Component,
@@ -51,23 +51,17 @@ import { labelWords } from "./words.js";
 const Keys = Schema.Array(Schema.Array(Schema.String));
 
 
-/** What the page knows of `control` as its tooltip asks to open: the keys that press it
- *  now and that it doesn't already show, each as its chip spells it, or null where the
- *  user isn't pointing at it, with the pointer or by a Tab, so it stays closed. */
+/** What the page knows of `control` as its tooltip asks to open, which the document
+ *  root provides: whether it may open, since focus a command placed opens none, and the
+ *  keys that press the control now and that it doesn't already show, each as its chip
+ *  spells it. The library can't read the page itself, so it asks through this. */
 export class TooltipReading extends Context.Service
 
 
+
+
+
  ()("leaf/TooltipReading") {}
-/** `TooltipReading` of `control`, or no keys where the document provides none. It is read
- *  in a task after the one that asks: the kit asks inside a `focus` event, which comes
- *  before the page has read what moved the user, and may be inside another layer's
- *  opening, where the browser refuses to show a second. */
-export const readPointedAt = (control         ) =>
-  Effect.gen(function* () {
-    yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve)));
-    const reading = yield* Effect.serviceOption(TooltipReading);
-    return Option.isSome(reading) ? reading.value.read(control) : [];
-  });
 
 // Whether `box` shows a line of its own words ending in an ellipsis.
 const cuts = (box         ) => {
@@ -99,8 +93,10 @@ export const TitleWhereCut = Mount.makeStream("TitleWhereCut", {}, (node        
   listenEvents       ((_send, signal) => titleWhereCut(node, signal)),
 );
 
-/** The kit's own wait before a resting pointer opens a tooltip. */
+/** The kit's own waits: before a resting pointer opens a tooltip or card, and before one
+ *  closes once the pointer has left what it stands for, so it can cross onto it. */
 export const REST = 600;
+export const LEAVE = 300;
 /** Tells `rests` once a pointer has rested on `node` for the kit's own wait, and `left`
  *  as it leaves or presses, where the kit's trigger can't hear it: on a thing that is no
  *  button or link. A finger rests on nothing. */
@@ -129,12 +125,9 @@ export function hearRest(
   signal.addEventListener("abort", () => clearTimeout(wait));
 }
 
-/** Where every tooltip stands where it fits: under what it is about, from its start. */
-export const TOOLTIP_PLACE = {
-  side: "bottom",
-  align: "start",
-  sideOffset: 6,
-}         ;
+/** How far a tooltip or card stands from what it is about, clear of its focus ring. It
+ *  stands on the kit's own side unless its view passes another. */
+export const TOOLTIP_GAP = 6;
 
 /** The one card a link to a place on the page opens (annotations/previews.js), as its
  *  triggers name it. */
@@ -155,9 +148,7 @@ export const placeLink =                 (
     props: { open: false, popupId: LINK_PREVIEW },
   });
 
-/** What a tooltip says: a name, and lines of detail under it, or `face`, a component that
- *  draws both with `tooltipFace`, reading what they say only while the tooltip stands. */
-
+/** What a tooltip says: a name, and lines of detail under it. */
 
 
 
@@ -172,7 +163,10 @@ export const tooltipFace =                 (
     detail = [],
     face,
     keys = [],
-  }                                                           ,
+  }
+
+
+   ,
 )                        => [
   name || keys.length
     ? h.span
@@ -208,55 +202,47 @@ const ControlTooltipMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Read: { keys: Keys, cut: Schema.String },
-  LeftParent: {},
-  Pressed: {},
-  LeftControl: {},
 });
 
-/** Asks the page about the control, and opens its tooltip in the answer, so one refused
+/** Asks the page whether the tooltip may open, and opens it in the answer, so one refused
  *  shows for no frame. */
 const ReadControl = Command.make("Tooltip.readControl", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const control = Option.getOrNull(yield* refs.lookup(Control));
     if (!control) return Component.noop;
-    const keys = yield* readPointedAt(control);
-    return keys
-      ? ControlTooltipMessage.Read({ keys, cut: cutWords(control) })
+    const reading = yield* Effect.serviceOption(TooltipReading);
+    const cut = cutWords(control);
+    if (Option.isNone(reading)) return ControlTooltipMessage.Read({ keys: [], cut });
+    const opens = yield* Effect.promise(() => reading.value.opens(control));
+    return opens
+      ? ControlTooltipMessage.Read({ keys: reading.value.keys(control), cut })
       : Component.noop;
   }),
 );
 
-// Hears the control pressed, which puts its tooltip away, as a press with Enter or Space
-// does, and keeps the one a resting pointer was waiting for closed until the pointer
-// leaves. The kit's trigger would hear presses with handlers of its own (`closeOnClick`),
-// which take a click from any box around the control that handles one, as a picture's
-// frame does. With `forParent`, it opens the tooltip as the pointer rests on the
-// control's parent, which the control stands for, unless what the control opens stands
-// open already.
-const HearControl = Mount.makeStream(
-  "Tooltip.hearControl",
-  { args: { forParent: Schema.Boolean } },
-  (control         , { forParent }) =>
-    listenEvents                                   ((send, signal) => {
-      const options = { signal, passive: true };
-      const on = (type        , message                                   ) =>
-        control.addEventListener(type, () => send(message), options);
-      on("pointerdown", ControlTooltipMessage.Pressed());
-      on("pointerleave", ControlTooltipMessage.LeftControl());
-      on("click", ControlTooltipMessage.RequestedClose());
-      const parent = control.parentElement;
-      if (!forParent || !parent) return;
-      const rests = () => {
-        if (control.getAttribute("aria-expanded") !== "true")
-          send(ControlTooltipMessage.Read({ keys: [], cut: "" }));
-      };
-      hearRest(
-        parent,
-        { rests, left: () => send(ControlTooltipMessage.LeftParent()) },
-        signal,
-      );
-    }),
+// Opens the tooltip of a control as the pointer rests on its parent, which the control
+// stands for, unless what the control opens stands open already, and puts it away as
+// the pointer presses the parent or leaves it, given time to cross onto the tooltip,
+// whose box stands in the parent, so the two are one area to point at.
+const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control         ) =>
+  listenEvents                                   ((send, signal) => {
+    const parent = control.parentElement;
+    if (!parent) return;
+    const rests = () => {
+      if (control.getAttribute("aria-expanded") !== "true")
+        send(ControlTooltipMessage.Read({ keys: [], cut: "" }));
+    };
+    let wait                                           ;
+    const close = () => send(ControlTooltipMessage.RequestedClose());
+    const left = () => {
+      clearTimeout(wait);
+      wait = setTimeout(() => parent.matches(":hover") || close(), LEAVE);
+    };
+    hearRest(parent, { rests, left }, signal);
+    parent.addEventListener("pointerdown", close, { signal, passive: true });
+    signal.addEventListener("abort", () => clearTimeout(wait));
+  }),
 );
 
 const ControlTooltip = Html.component({
@@ -269,36 +255,27 @@ const ControlTooltip = Html.component({
     disabled: Schema.Boolean,
   }),
   // The keys the standing tooltip shows and the words its control cuts, or null while it
-  // is closed, and whether the pointer on the control has pressed it.
+  // is closed.
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
-    pressed: Schema.Boolean,
   }),
   message: ControlTooltipMessage,
   restore: false,
 }).make({
-  init: () => ({ shown: null, pressed: false }),
+  init: () => ({ shown: null }),
   update: {
-    RequestedOpen: ($) => ($.model.pressed ? $ : $.run(ReadControl.make())),
-    RequestedClose: ($) => $.evolve({ shown: null }),
+    RequestedOpen: ($) => $.run(ReadControl.make()),
+    RequestedClose: ($) => ($.model.shown ? $.evolve({ shown: null }) : $),
     Read: ($, { keys, cut }) => $.evolve({ shown: { keys, cut } }),
-    LeftParent: ($) => ($.model.shown ? $.evolve({ shown: null }) : $),
-    Pressed: ($) => $.evolve({ shown: null, pressed: true }),
-    LeftControl: ($) => ($.model.pressed ? $.evolve({ pressed: false }) : $),
   },
   parts: (p, { shown }) =>
     p.child(Tooltip, {
       props: {
         open: shown !== null,
-        ...TOOLTIP_PLACE,
+        sideOffset: TOOLTIP_GAP,
         ...(p.props.side && { side: p.props.side }),
         describesTrigger: shown !== null && p.props.describes,
         disabled: p.props.disabled,
-        // One a parent opens describes what pressing the control pins, as a phrase's
-        // explanation, and the pointer goes on to the parent's neighbours through it.
-        disableHoverablePopup: p.props.forParent,
-        // The control hears its own presses (`HearControl`).
-        closeOnClick: false,
       },
       onEmit: {
         RequestedOpen: () => ControlTooltipMessage.RequestedOpen(),
@@ -309,38 +286,48 @@ const ControlTooltip = Html.component({
         keys: shown?.keys ?? [],
         cut: shown?.cut ?? "",
         trigger: p.part(tooltip.trigger, (b) =>
-          b.ref(Control).onMount(HearControl({ forParent: p.props.forParent })),
+          p.props.forParent ? b.ref(Control).onMount(RestOnParent({})) : b.ref(Control),
         ),
       }),
     }),
 });
 
 
+/** What a view says of a control's tooltip: its `key` among the tooltips the view draws,
+ *  as any child's, and the `side` it stands on first, where the kit's own would cover
+ *  what the user reaches for next, as a row's next row in a column. `forParent` opens it
+ *  as the pointer rests anywhere on the control's parent, which the control stands for,
+ *  as a phrase stands for its explanation. */
+
+
+
+
+
+/** What the runtime's own controls say besides: `keys` a control's own field answers,
+ *  which the page's reading can't find; `face`, a component that draws the whole face
+ *  with `tooltipFace`, reading what it says only while the tooltip stands; and
+ *  `disabled`, as the kit's, while what the tooltip says stands beside it already. A
+ *  package's tooltip states none of these. */
+
+
+
+
+
 /** `control`, a button or a link, with a tooltip saying `name`, or the words its own box
  *  cuts, with the keys that press it, then each line of `detail`, which describe it to a
- *  listener too unless it names its own description. One with nothing to say draws none.
- *  `key` tells the tooltips of one component's view apart, as any child's does. `side` is
- *  where it stands first: below, unless the control stands in a column, as a list's row
- *  does, whose next one a tooltip below would cover. With `forParent`, it opens as the
- *  pointer rests anywhere on the control's parent, which the control stands for, as a
- *  phrase its explanation's. One `disabled` shows nothing, as the kit's does. */
+ *  listener too unless it names its own description. One with nothing to say draws none. */
 export const tooltip =                                                            (
   h             ,
   control   ,
   {
     key = "",
-    keys = [],
     side,
     forParent = false,
+    face,
+    keys = [],
     disabled = false,
     ...words
-  }
-
-
-
-
-
-   ,
+  }                              ,
 )                     =>
   ControlTooltip(h, {
     key,
@@ -349,7 +336,7 @@ export const tooltip =                                                          
       forParent,
       disabled,
       describes:
-        Boolean(words.face || words.detail?.some(Boolean)) &&
+        Boolean(face || words.detail?.some(Boolean)) &&
         !Object.hasOwn((control                 ).elementAttrs, "aria-describedby"),
     },
     view: (tip) => {
@@ -359,7 +346,7 @@ export const tooltip =                                                          
         ).values(),
       ];
       const name = words.name || tip.cut;
-      const says = name || words.face || words.detail?.some(Boolean) || chips.length;
+      const says = name || face || words.detail?.some(Boolean) || chips.length;
       return contents(h, [
         tip.trigger(control),
         tip.open && says
@@ -368,7 +355,7 @@ export const tooltip =                                                          
               .children(
                 tip
                   .popup(h.div.class("lf-preview-face"))
-                  .children(tooltipFace(h, { ...words, name, keys: chips })),
+                  .children(tooltipFace(h, { ...words, name, face, keys: chips })),
               )
           : null,
       ]);
@@ -409,10 +396,11 @@ const PlacedTooltip = Html.component({
         .onMount(
           Positioning.TrackPosition(
             Positioning.trackArgs(
-              { ...TOOLTIP_PLACE, positionMethod: "fixed" },
+              { sideOffset: TOOLTIP_GAP, positionMethod: "fixed" },
+              // The side the kit's own tooltip takes.
               typeof at === "string"
-                ? { side: TOOLTIP_PLACE.side, anchorSelector: at }
-                : { side: TOOLTIP_PLACE.side, anchorSelector: ":root", anchorRect: at },
+                ? { side: "top", anchorSelector: at }
+                : { side: "top", anchorSelector: ":root", anchorRect: at },
             ),
           ).pipe(Mount.map(() => Component.noop)),
         )
@@ -432,18 +420,12 @@ const PlacedTooltip = Html.component({
 export const placedTip =                 (
   h             ,
   {
-    key = "",
     at,
     dismissed,
     ...words
-  }
-
-
-
-   ,
+  }                                                                          ,
 )                     =>
   PlacedTooltip(h, {
-    key,
     props: { at },
     onEmit: { Dismissed: () => dismissed },
     slots: { face: tooltipFace(h, words) },

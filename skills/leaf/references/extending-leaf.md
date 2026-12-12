@@ -279,7 +279,9 @@ a symbol, the keys that press it, and its `detail` lines. `tooltip.js` draws the
 elsewhere. Wrap another button or link in `tooltip`. For a part of a drawing, such as a
 chart's point, keep the part under the pointer in your Model and draw `placedTip` while
 it is set: `at` is a selector or a box in the window, and `dismissed` is the message an
-Escape sends. Name a shortened label's whole words in its `title`.
+Escape sends. Name a shortened label's whole words in its `title`. A box round a control
+with a tooltip doesn't hear a click on the control, since Effect UI hands a press to the
+nearest handler and the tooltip's control has one, so give the press to the control.
 
 ### Focus, step landings, and popovers
 

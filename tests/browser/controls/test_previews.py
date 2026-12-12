@@ -29,6 +29,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.source.render_checks import rendered
+from leaf_dev.browser import PANEL_THREAD
 
 NAME = f"{PREVIEW} .lf-preview-word"
 # Every box a thread in the panel draws, where the page stands them.
@@ -269,12 +270,12 @@ MARK_LINE = """(words) => {
 }"""
 
 
-def _thread_on_a_passage(serve):
+def _thread_on_a_passage(serve, more=12):
     """A page whose passage holds a thread the agent answered three hours ago with a
-    question back, and the page's URL."""
+    question back, and `more` lines after it, and the page's URL."""
     url = serve(
         leaf_page(
-            "Passages", f'<p id="passage">{PASSAGE}</p>' + "<p>More words.</p>" * 12
+            "Passages", f'<p id="passage">{PASSAGE}</p>' + "<p>More words.</p>" * more
         )
     )
     then = (datetime.now(UTC) - timedelta(hours=3)).isoformat()
@@ -344,7 +345,9 @@ def test_commented_words_say_their_thread_beside_the_line_pointed_at(
     _says_where_the_thread_stands(tip)
     box = tip.bounding_box()
     assert box["y"] >= line["bottom"] - 1, (box, line)
-    assert box["x"] == pytest.approx(line["left"], abs=1), (box, line)
+    assert box["x"] + box["width"] / 2 == pytest.approx(
+        line["left"] + line["width"] / 2, abs=1
+    ), (box, line)
     page.mouse.move(box["x"] + 10, box["y"] + box["height"] / 2, steps=3)
     dwelt(page)
     expect(tip).to_be_visible()
@@ -360,6 +363,29 @@ def test_commented_words_say_their_thread_beside_the_line_pointed_at(
     expect(page.locator(CARD)).to_be_visible()
     expect(tip).to_have_count(0)
     page.mouse.move(x + 20, y, steps=3)
+    dwelt(page)
+    expect(tip).to_have_count(0)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_scroll_that_carries_the_words_away_puts_their_thread_away(
+    engine, request, serve
+):
+    """The thread a resting pointer reads goes once a scroll carries its words from
+    under the pointer, and the words the scroll brings there open nothing until the
+    pointer moves."""
+    page = open_page(
+        clocked(request.getfixturevalue(engine)), _thread_on_a_passage(serve, more=80)
+    )
+    tip = page.locator(PREVIEW)
+    line = page.evaluate(MARK_LINE, MARKED)
+    rendered(page)
+    x, y = line["left"] + 10, line["top"] + line["height"] / 2
+    page.mouse.move(x, y, steps=3)
+    dwelt(page)
+    expect(tip).to_be_visible()
+    page.mouse.wheel(0, 400)
+    expect(tip).to_have_count(0)
     dwelt(page)
     expect(tip).to_have_count(0)
 
@@ -527,9 +553,10 @@ def test_an_age_says_its_clock_time_in_the_reader_s_zone(engine, request, serve)
 
 
 def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
-    """Without a caret, as in Safari, an age an author wrote in the page takes a Go-to
-    hint, which lands on it and shows its clock time at once, and leaving it puts the time
-    away. An activity row's age takes none: the row's target says when the row happened."""
+    """Without a caret, as in Safari, an age an author wrote in the page, or a message's
+    time, takes a Go-to hint, which lands on it and shows its clock time at once, and
+    leaving it puts the time away. An activity row's age takes none: the row's target
+    says when the row happened."""
     url = serve(
         leaf_page(
             "Ages",
@@ -539,7 +566,7 @@ def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
             '<lf-activity id="feed"></lf-activity></section>',
         )
     )
-    append_carried_log_record(
+    thread = append_carried_log_record(
         serve.page_dir,
         {
             "kind": "comment",
@@ -549,7 +576,7 @@ def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
             "text": "What failed last week?",
             "anchor": {"section": "ran"},
         },
-    )
+    )["id"]
     page = open_page(browser, url, context=_reader(browser))
     preview = page.locator(PREVIEW)
     page.locator("#feed .lf-activity-news").click()
@@ -567,6 +594,31 @@ def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
     expect(preview).to_have_text("Thu, Nov 19, 2026, 6:10 PM PT")
     page.locator("#ran lf-age").blur()
     expect(preview).to_have_count(0)
+
+    # A message's time takes a hint too, as its head is the one place it says it.
+    open_panel_thread(page, thread)
+    message_time = page.locator(f"{PANEL_THREAD} .lf-msg-meta > time").first
+    expect(message_time).to_be_visible()
+    page.mouse.move(2, 2)
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    expect(ages).to_have_count(2)
+    # The hint beside the message's time.
+    page.keyboard.type(
+        message_time.evaluate(
+            """time => {
+              const at = time.getBoundingClientRect();
+              const far = (chip) => {
+                const box = chip.getBoundingClientRect();
+                return Math.hypot(box.x - at.x, box.y - at.y);
+              };
+              return [...document.querySelectorAll('[data-lf-go-to-kind="Time"]')]
+                .sort((a, b) => far(a) - far(b))[0].dataset.lfHintCode;
+            }"""
+        )
+    )
+    expect(message_time).to_be_focused()
+    expect(preview).to_have_text("Sat, Nov 21, 2026, 9:05 AM PT")
 
     assert preview_parts(target, route="focus")[-1] == "Sat, Nov 21, 2026, 9:05 AM PT"
 

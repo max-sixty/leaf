@@ -27,10 +27,11 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { LINK_PREVIEW, readPointedAt, REST, TOOLTIP_PLACE } from "../lib/tooltip.js";
+import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../lib/tooltip.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { ThreadsSay } from "../records/thread/messages.js";
+import { steppedOnto } from "../dom/focus.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { onPress } from "../dom/press.js";
@@ -69,19 +70,20 @@ const Place = strictRef              (
   (value)                        => typeof value === "object" && value !== null,
 );
 const LinkPreviewMessage = UiSchema.TaggedEnum({
-  RequestedOpen: { link: Schema.NullOr(Schema.String) },
+  RequestedOpen: { link: Schema.NullOr(Schema.String), focused: Schema.Boolean },
   Read: { link: Schema.String, place: Schema.NullOr(Place) },
   RequestedClose: {},
 });
-/** Reads the place `link` names, where the user is pointing at the link (lib/tooltip.js,
- *  `readPointedAt`), and opens the card in the answer. */
+/** Reads the place `link` names, and opens the card in the answer: on a resting pointer,
+ *  or on focus a Tab put on the link (`focused`), never on focus a command placed. */
 const ReadLinkedPlace = Command.make(
   "LinkPreview.readPlace",
-  { args: { link: Schema.String } },
-  ({ link }) =>
+  { args: { link: Schema.String, focused: Schema.Boolean } },
+  ({ link, focused }) =>
     Effect.gen(function* () {
       const node = document.getElementById(link);
-      if (!node || !(yield* readPointedAt(node))) return Component.noop;
+      if (!node || (focused && !(yield* Effect.promise(() => steppedOnto(node)))))
+        return Component.noop;
       const place = linkedPlace(node);
       return LinkPreviewMessage.Read({ link, place: place && readPlace(place) });
     }),
@@ -97,8 +99,8 @@ export const LinkPreview = Html.component({
 }).make({
   init: () => ({ link: null, place: null }),
   update: {
-    RequestedOpen: ($, { link }) =>
-      link === null ? $.model : $.run(ReadLinkedPlace.make({ link })),
+    RequestedOpen: ($, { link, focused }) =>
+      link === null ? $.model : $.run(ReadLinkedPlace.make({ link, focused })),
     Read: ($, read) => $.evolve(read),
     // The card keeps its place by the link through its close.
     RequestedClose: ($) => $.evolve({ place: null }),
@@ -106,14 +108,17 @@ export const LinkPreview = Html.component({
   view: (h, { link, place }) =>
     PreviewCard(h, {
       props: {
-        ...TOOLTIP_PLACE,
+        sideOffset: TOOLTIP_GAP,
         id: LINK_PREVIEW,
         open: place !== null,
         triggerId: link,
       },
       onEmit: {
-        RequestedOpen: ({ triggerId }) =>
-          LinkPreviewMessage.RequestedOpen({ link: triggerId }),
+        RequestedOpen: ({ triggerId, reason }) =>
+          LinkPreviewMessage.RequestedOpen({
+            link: triggerId,
+            focused: reason === "trigger-focus",
+          }),
         RequestedClose: () => LinkPreviewMessage.RequestedClose(),
         Settled: () => undefined,
       },
@@ -128,20 +133,20 @@ const WordsSchema = Schema.Struct({
 });
 
 const sameThreads = Schema.toEquivalence(WordsSchema.fields.threads);
-const pointed = createStateAtom                     (null);
+
+const pointed = createStateAtom          ({ words: null, carried: false });
 /** The threads on the commented words the pointer rests on, in reading order, and the
- *  box of the line it is on, or null where it rests on none. */
-export const pointedWords = (words                     ) => {
+ *  box of the line it is on, or null where it rests on none; `carried` where a scroll
+ *  carried the words from under the still pointer, so no one is on the way to the card. */
+export const pointedWords = (words                     , { carried = false } = {}) => {
   const here = words && currentLocationThreadId();
   // A thread the user is in is in front of them already.
-  pointed.set(here && words.threads.includes(here) ? null : words);
+  pointed.set({ words: here && words.threads.includes(here) ? null : words, carried });
 };
 const Pointed = UiAtom.share(pointed.atom, { name: "PointedWords" });
 
-// The kit's own wait once a pointer has left a trigger.
-const LEAVE = 300;
 const WordsPreviewMessage = UiSchema.TaggedEnum({
-  Pointed: { words: Schema.NullOr(WordsSchema) },
+  Pointed: { words: Schema.NullOr(WordsSchema), carried: Schema.Boolean },
   Rested: {},
   Left: {},
   EnteredCard: {},
@@ -160,39 +165,42 @@ export const WordsPreview = Html.component({
   reads: {
     words: {
       provider: Pointed,
-      onChange: (words                     ) => WordsPreviewMessage.Pointed({ words }),
+      onChange: ({ words, carried }          ) =>
+        WordsPreviewMessage.Pointed({ words, carried }),
     },
   },
   restore: false,
 }).make({
   init: () => ({ shown: null, onCard: false }),
   update: {
-    Pointed: ($, { words }) => {
+    // The card stands by the line of the words it tells of, as a scroll moves them too.
+    Pointed: ($, { words, carried }) => {
       const { shown, onCard } = $.model;
       if (words)
         return shown && sameThreads(shown.threads, words.threads)
-          ? $.run(Command.interrupt(Wait))
+          ? $.evolve({ shown: words }).run(Command.interrupt(Wait))
           : $.evolve({ shown: null, onCard: false }).run(
               Wait.make({ ms: REST, then: WordsPreviewMessage.Rested() }),
             );
-      return shown && !onCard
-        ? $.run(Wait.make({ ms: LEAVE, then: WordsPreviewMessage.Left() }))
-        : $.run(Command.interrupt(Wait));
+      if (!shown || onCard) return $.run(Command.interrupt(Wait));
+      return carried
+        ? $.evolve({ shown: null }).run(Command.interrupt(Wait))
+        : $.run(Wait.make({ ms: LEAVE, then: WordsPreviewMessage.Left() }));
     },
-    Rested: ($) => $.evolve({ shown: $.reads.words }),
+    Rested: ($) => $.evolve({ shown: $.reads.words.words }),
     Left: ($) => $.evolve({ shown: null }),
     EnteredCard: ($) => $.evolve({ onCard: true }).run(Command.interrupt(Wait)),
     // The kit asks to close once the pointer has left the card, which it may have done
     // back onto the words.
     RequestedClose: ($, { leftCard }) =>
-      leftCard && $.reads.words
+      leftCard && $.reads.words.words
         ? $.evolve({ onCard: false })
         : $.evolve({ shown: null, onCard: false }).run(Command.interrupt(Wait)),
   },
   view: (h, { shown }) =>
     PreviewCard(h, {
       props: {
-        ...TOOLTIP_PLACE,
+        sideOffset: TOOLTIP_GAP,
         positionMethod: "fixed",
         open: shown !== null,
         ...(shown && { anchor: shown.at }),

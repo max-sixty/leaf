@@ -391,7 +391,7 @@ test("each document's reading is forgotten alone: the page's and a reply's", () 
   chrome.className = "lf-chrome";
   chrome.innerHTML = `<div class="lf-msg lf-ui" data-lf-gen="1"><div class="lf-msg-body">
     <lf-staged></lf-staged></div></div>`;
-  document.documentElement.append(chrome);
+  document.body.append(chrome);
   try {
     const root = shadowStage(chrome.querySelector("lf-staged"), [
       Object.assign(document.createElement("p"), {

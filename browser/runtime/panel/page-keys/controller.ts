@@ -128,7 +128,8 @@ export function mountKeyboard({
   // On the root element, where every other key is read, printed letters among them:
   // after the listeners on the control and on every element around it, the page's and
   // Leaf's own, and before the page's listeners on the document and the window, which
-  // hear only a key Leaf leaves. So a key keeps the order a widget's own listener would
+  // hear only a key Leaf leaves. `body` is around every control, Leaf's own included, so
+  // a page listener there that prevents ↓ also stops the walk through Threads. So a key keeps the order a widget's own listener would
   // give it: the focused element's handling comes first, then Leaf's command there, then
   // a page-wide shortcut. Any key whose default is already prevented by then stays with
   // the handler that prevented it. A key aimed at `body` itself was read in capture.

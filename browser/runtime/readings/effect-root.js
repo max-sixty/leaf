@@ -13,7 +13,7 @@
    (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container` (an empty chrome container or `<html>` for the
+   `component` into `container` (an empty chrome container or `<body>` for the
    document root, paired with `head: false`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
@@ -102,8 +102,9 @@ const leafHost = Layer.succeed(Html.Host, {
     scrollIntoView(element, { behavior, block }),
 });
 
-/** Preserve an Effect UI DevTools overlay iframe across initial `document.body` replacement
- *  by moving it directly under `<html>` when `devToolsLayer` builds. */
+/** Keep the Effect UI DevTools overlay iframe outside `<body>`, the document root's
+ *  container, by moving it directly under `<html>` when `devToolsLayer` builds: a pause
+ *  hides the container (`display: none`) and would hide the overlay that resumes it. */
 export const withDevToolsFrame =    (
   doc          ,
   layer                                                  ,

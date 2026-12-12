@@ -288,7 +288,7 @@ atom-read	packages/default/widgets/option-face.ts	Reference	1
 atom-read	packages/default/widgets/option-face.ts	activeGroup	1
 atom-read	packages/detail/widgets/dial.ts	openAwaitingDom	2
 atom-read	packages/playground/widgets/lf-playground.ts	previewLocation	1
-atom-write	browser/leaf.ts	boot	2
+atom-write	browser/leaf.ts	boot	1
 atom-write	browser/runtime/annotations/composing/input.ts	wireInput	2
 atom-write	browser/runtime/annotations/preview.ts	drawFace	1
 atom-write	browser/runtime/base/reading-continuity.ts	sync	1
@@ -301,7 +301,7 @@ atom-write	browser/runtime/dom/keyboard/scopes.ts	reflect	1
 atom-write	browser/runtime/features/contributions.ts	<module>	1
 atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
-atom-write	browser/runtime/features/version.ts	createVersionController	2
+atom-write	browser/runtime/features/version.ts	createVersionController	1
 atom-write	browser/runtime/host/widget-seat.ts	replayWidgets	1
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
@@ -408,7 +408,7 @@ dom-read	packages/default/widgets/lf-toc.ts	Toc	2
 dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
-dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	4
+dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	5
 dom-read	packages/default/widgets/option-face.ts	ReadGroupThread	1
 dom-read	packages/default/widgets/option-face.ts	activeGroup	3
 dom-read	packages/default/widgets/option-face.ts	groupOf	2
@@ -515,7 +515,7 @@ dom-write	packages/default/widgets/lf-text-document.ts	row	2
 dom-write	packages/default/widgets/lf-text-document.ts	run	3
 dom-write	packages/default/widgets/lf-text-document.ts	sizeRuns	4
 dom-write	packages/default/widgets/lf-toc.ts	MapFit	13
-dom-write	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
+dom-write	packages/default/widgets/markdown-file.ts	markdownFileFragment	7
 dom-write	packages/default/widgets/shot-component.ts	loadImage	1
 dom-write	packages/default/widgets/shot-component.ts	shotQueries	1
 dom-write	packages/diagram/widgets/lf-diagram.ts	installDrawing	3
@@ -529,7 +529,7 @@ dom-write	packages/diff/widgets/prose-diff.ts	markupOf	2
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	Details	5
-dom-write	packages/playground/widgets/lf-playground.ts	Show	22
+dom-write	packages/playground/widgets/lf-playground.ts	Show	23
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playwright/widgets/lf-trace.ts	<module>	3
 dom-write	packages/playwright/widgets/lf-trace.ts	ViewPicture	5

@@ -10,9 +10,11 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    consume_browser_errors,
     example_media,
     leaf_page,
     open_page,
+    panel_field,
     select_words,
     sending,
     write,
@@ -691,3 +693,51 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             [catalog(("charlie", ""), ("bravo", " notes"))],
         )
         expect(diff).to_be_focused()
+
+
+def test_words_typed_in_a_diff_s_form_join_the_draft_where_a_new_text_redraws_it(
+    browser, serve
+):
+    """Words typed in a form a Markdown file's own HTML draws in the diff stay there as
+    the text changes around them, and join the page's own draft, once, when a new text
+    draws their field anew."""
+    url = serve(
+        leaf_page(
+            "Prose diff form",
+            '<lf-prose-diff id="form-diff" before="form-before" after="form-after">'
+            "</lf-prose-diff>",
+        )
+    )
+
+    def write_text(name, text):
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+
+    def asking(label, words):
+        return (
+            f"{words}\n\n<form><label>{label} "
+            f'<input name="{label}" autocomplete="off"></label></form>\n'
+        )
+
+    write_text("form-before", "Opening words.\n")
+    write_text("form-after", asking("City", "Opening words."))
+    page = open_page(browser, live_url(url))
+    diff = page.locator("#form-diff")
+    draft = panel_field(page)
+    diff.get_by_label("City").click()
+    page.keyboard.type("Paris")
+    write_text("form-after", asking("City", "Closing words."))
+    expect(diff).to_contain_text("Closing")
+    expect(diff.get_by_label("City")).to_have_value("Paris")
+    expect(draft).to_have_js_property("value", "")
+    page.evaluate("document.activeElement.blur()")
+    write_text("form-after", asking("Town", "Closing words."))
+    expect(diff.get_by_label("Town")).to_have_value("")
+    expect(draft).to_have_js_property("value", "City: Paris")
+    write_text("form-after", asking("Town", "Last words."))
+    expect(diff).to_contain_text("Last")
+    expect(draft).to_have_js_property("value", "City: Paris")
+    # The draft holds the words after the field's label, where the words watch doesn't
+    # follow them.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Paris"})

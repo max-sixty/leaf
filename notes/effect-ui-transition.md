@@ -231,58 +231,76 @@ change no module in common.
    `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
    `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
    `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces. The
-   maintainer chose (11 Dec) to mount the root on the parsed `<body>`, with Leaf's chrome
-   as its last child, rather than on `<html>`: Leaf stops drawing its own `<body>` in
-   place of the parsed one, a revision updates `<body>`'s attributes as it does
-   `<html>`'s, Effect UI DevTools' Pause works, and Backspace works in Firefox in an
-   editable field inside Leaf's chrome. An element a page script adds to the body after
-   startup at the top z-index then paints over Leaf's panel, and a script that sets
-   `document.body.innerHTML` deletes Leaf's chrome until a reload.
+   feed and delivery become services the root provides, which item 18 replaces. The root
+   mounts on the parsed `<body>` (`document-root.ts`).
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
-   it, after item 3's previews, whose modules it shares. A proof comes first, on one
-   journey through the real page in three engines: a reply box, its thread, `?`, and
-   Escape or a platform close, plus one command from an owner outside Effect UI.
+   it, after item 3's previews, whose modules it shares, and the chrome's move into
+   `<body>` (item 1). The form below held on one journey through the real page in
+   Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
+   thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
 
    _The form._ A place that offers commands, such as a thread, the panel or the page,
    reports them from its own state through `reads`. Each is data: its keys, its title,
    whether it can run now, and the address of the owner that runs it, never a callback
    or an element. A provider on the root folds the reports, from the place the reader is
    in outward, into the one command each key runs and the one step Escape takes next. A
-   command that can't run now still keeps its key from the places around it. The
-   provider passes the result to a child that subscribes with `keySequences`, since
-   `subscriptions` receives no `reads`. A press returns to the owner through
-   `reads.onChange` and runs the same message as the control's click. `?`, tooltips, key
-   badges, announcements and `aria-keyshortcuts` all draw from the same result. `?`
-   keeps the result as it stood at opening, and the owner checks that it still offers a
-   command picked there. The platform's close request asks for the same step as Escape,
-   so the kit's `Dismissal` never picks an order of its own.
+   command that can't run now still keeps its key from the places around it.
 
-   Only the places the reader is in report, so moving focus doesn't redraw every thread.
-   A field keeps its keys from the document so that a page's own shortcuts don't take
-   them (`base/field-keys.ts`), so the field itself answers the keys it owns, such as
-   Escape in a reply. Go-to keeps a Model of its own and its current rows, since a timed
-   key sequence would change how it works.
+   Where the reader is comes from Leaf's focus owner and one climb through the drawn
+   ancestors' scope names: Effect UI collects reports in no stated order, and a thread
+   drawn in a card stands elsewhere than the component that declares it. Only the places
+   the reader is in report, and the few that answer from outside them: an open surface,
+   the page, and a question whose keys work from the thread around it. So moving focus
+   doesn't redraw every thread.
 
-   _The cutover_ moves the state, every reader and every declaration together, the close
-   order included, and deletes `dom/keyboard/register.ts`, `dispatch.ts`, `scopes.ts`,
-   `control-keys.ts` and `close-requests.ts`, with the keyboard's part of
-   `dom/layer-stack.ts` and `dom/focus-layers.ts`. An owner still outside Effect UI, a
-   widget's imperative code included, declares through one scoped adapter that carries
-   its commands in and a press back out, and decides nothing. Each such owner drops the
-   adapter with the item that moves it. `page-keys/page.ts`, `panel/navigation.ts`,
+   A child subscribes to the folded keys with `HtmlKeyboard.shortcuts`, since
+   `subscriptions` receives no `reads`. A press is a shared value apart from the
+   reading, or each focus move would send the last press again. It returns to the owner
+   through `reads.onChange`; the owner checks that it still offers the command and runs
+   the same message as the control's click. `?`, tooltips, key badges, announcements and
+   `aria-keyshortcuts` draw from the same result, so a control shows only a key that
+   runs it. `?` keeps the result as it stood at opening, and the owner checks a command
+   picked there too. The platform's close request asks for the same step as Escape, so
+   the kit's `Dismissal` never picks an order of its own. Go-to keeps a Model of its own
+   and its current rows, since a timed key sequence would change how it works.
+
+   Leaf supplies Effect UI's `GlobalEvents`, which decides when Leaf hears a key. The
+   focused control and the elements around it handle it first, then Leaf, then the
+   page's listeners on the document and window, and one taker ends it. `<body>` holds
+   Leaf's chrome, so for a key pressed there the source listens on the chrome. A field
+   hands the shared keys on to the same listener once its editor has had them, since a
+   field that answered Escape itself would be a second close order. Leaf's last Escape,
+   which lets go of a control of the page's, waits until the page's listeners have had
+   the key, so a popup open on that control closes first.
+
+   A command whose availability can be read only from drawn elements gets it from the
+   state that draws them: a thread's resolve, reopen, move, copy, reply and reactions
+   from what draws their buttons, the margin cards' Tab order from their placement, and
+   `comment.create` over a chart from the one target its badge, title and action share.
+
+   _The cutover_ moves the state, every reader and every declaration together, in one
+   pull request, the close order included, and deletes `dom/keyboard/register.ts`,
+   `dispatch.ts`, `scopes.ts`, `control-keys.ts` and `close-requests.ts`, with the
+   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. The old register's
+   declarations never feed the new fold: their closures would be read ahead of a press
+   and looked up again at it, and the two readings can differ. An owner still outside
+   Effect UI, a widget's imperative code included, declares through one scoped adapter
+   that carries its commands in and a press back out, and decides nothing. Each such
+   owner drops the adapter with the item that moves it. A part of the chrome on a root
+   of its own passes its reports and presses through one relay on that root, until the
+   document root draws the part (item 1). `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
    they move here, after the cutover.
 
-   _Stop and return to the maintainer_ if the proof or the cutover needs a second place
-   that decides which command wins, a table of callbacks read at a press, every thread
-   reporting on each focus move, or a second order for what closes next. Each would
-   rebuild the register this item removes. What observes popups and dialogs a page's own
-   script opens stays (`dom/layer-stack.ts`).
+   _Stop and return to the maintainer_ if the cutover needs a second place that decides
+   which command wins, a table of callbacks read at a press, every thread reporting on
+   each focus move, or a second order for what closes next. Each would rebuild the
+   register this item removes. What observes popups and dialogs a page's own script
+   opens stays (`dom/layer-stack.ts`).
 
    Each dialog the root draws belongs to the place it opened on: a committed move
    elsewhere ends the opening and the destination owns focus. Until the opening place's
@@ -405,7 +423,8 @@ change no module in common.
     holds the checkpoint's values, since only it works before the root starts. The
     maintainer chose (11 Dec) how far typed words carry. A failed page is readable but
     takes no typing until it recovers by reloading; links, disclosures and the
-    selection still work. After a reload or a revision, typed words go back in place only
+    selection still work. After a reload, or a draw that replaces the field they are in
+    (`records/typed-words.ts`), typed words go back in place only
     into a field with an `id` or into Leaf's own editors, and other words move once to
     the page's draft, recorded with their line breaks as the reader types. A revision
     that would overwrite active writing waits, through `records/leaf-root.ts`'s
@@ -433,8 +452,8 @@ change no module in common.
     scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
     watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
     in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
-    `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor` callers in
-    `packages/` are item 15's. _Test first:_ words drawn from data name the snapshot
+    `makeSeatLayer`'s `let bound` and the `frameFor` callers in `packages/` are
+    item 15's. _Test first:_ words drawn from data name the snapshot
     they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
@@ -451,12 +470,9 @@ change no module in common.
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) go as those widgets measure from their views' Mounts. The
-    maintainer chose (11 Dec) that a widget lives exactly as long as Leaf's view draws
-    it: `whileConnected` leaves the widget interface, and `lf-playground`, `lf-sample`
-    and `lf-options-addition` stop watching their host's connection, so a widget a page
-    script takes out of the page keeps running while it is out, as the scripting guide
-    implies. The seat holds readiness in its own lifecycle and places the module's own component as
+    `shot-component`) go as those widgets measure from their views' Mounts. A
+    widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
+    "Connection and Effect lifetimes"). The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`

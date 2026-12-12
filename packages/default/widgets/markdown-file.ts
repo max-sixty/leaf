@@ -41,6 +41,10 @@ export function markdownFileFragment(
   parsed.innerHTML = tokens.some(holdsHtml)
     ? DOMPurify.sanitize(markup, { ALLOW_DATA_ATTR: false })
     : markup;
+  // The words a reader types in the file's own fields are theirs to keep, as in the
+  // page's (`captureTyped`, /runtime/records/carry.js), though a widget draws the file.
+  for (const field of parsed.content.querySelectorAll("input, textarea"))
+    field.setAttribute("data-lf-authored", "");
   for (const link of parsed.content.querySelectorAll("a[href]"))
     for (const [name, value] of Object.entries(
       links.link?.(link.getAttribute("href") as string) ?? {},

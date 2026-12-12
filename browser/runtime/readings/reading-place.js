@@ -102,6 +102,7 @@ import {
 import { inUi, inChrome } from "../base/ui-marks.js";
 import {
   blockAt,
+  inPage,
   layoutBox,
   pageDocument,
   readsDocument,
@@ -926,7 +927,8 @@ export function sectionsInView() {
     if (!bounds) continue;
     const clips = new Map();
     for (const drawing of body.querySelectorAll(DRAWING)) {
-      if (!region && effectiveScroller(drawing) !== pageScroller) continue;
+      if (!region && (!inPage(drawing) || effectiveScroller(drawing) !== pageScroller))
+        continue;
       const seen = drawing.checkVisibility() && seenRect(drawing, clips);
       if (seen && seen.bottom > bounds.top && seen.top < bounds.bottom) add(drawing);
     }

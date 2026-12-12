@@ -242,9 +242,9 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
 def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width):
     """On Me stands over the page without moving its coordinate plane.
 
-    The page positions its status against the body. The chrome beside the body
-    keeps the document origin even when the page positions divs. Keep the whole
-    comment route on the item the user pointed at as the view opens over it.
+    The page positions its root, its body and its divs, and its status against the
+    body. Keep the whole comment route on the item the user pointed at as the view opens
+    over it.
     """
     source = OBLIGATIONS_PAGE.replace(
         "</head>",
@@ -270,18 +270,12 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
         """() => {
-          const chrome = document.querySelector('.lf-chrome');
-          const origin = chrome.getBoundingClientRect();
           const status = document.querySelector('body > footer').getBoundingClientRect();
           return { statusLeft: status.left,
-                   bodyLeft: document.body.getBoundingClientRect().left,
-                   chromeOrigin: [origin.left + scrollX, origin.top + scrollY] };
+                   bodyLeft: document.body.getBoundingClientRect().left };
         }"""
     )
     assert aligned["statusLeft"] == aligned["bodyLeft"] > 0, aligned
-    assert aligned["chromeOrigin"] == [0, 0], (
-        "authored div positioning captured the chrome's document coordinate plane"
-    )
 
     # The press lands on the obligation's start, clear of the panel at the window's foot.
     target.click(position={"x": 12, "y": 12})

@@ -212,9 +212,9 @@ export function createRegionSelector({
     keepsText(status, "Capturing…");
     moved();
     try {
-      // Leaf's chrome, the capture's own overlay and the panel included, stands after
-      // the body the capture draws from, so the photo holds what the region shows of
-      // the page, threads drawn inline in it included.
+      // The photo leaves out Leaf's chrome, the capture's own overlay and the panel
+      // included, so it holds what the region shows of the page, threads drawn inline
+      // in it included.
       const { blob, warnings } = await pageImage(clip);
       if (ticket !== attempt) return;
       if (revision !== runtime.currentRevision)

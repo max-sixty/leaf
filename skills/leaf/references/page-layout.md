@@ -253,8 +253,10 @@ inside; for side-by-side blocks inside a card or playground preview, set
 `--lf-holds-edge: 1` on the flex or grid container so top margins stay level.
 
 On themed pages, plain HTML controls (`button`, `input`, `select`) take Leaf's faces,
-which any page rule can override (`page-authoring.md`, "Style the page"). Leaf's panel,
-thread cards, and markers draw above everything in `body`: open page modals/menus in the
+which any page rule can override (`page-authoring.md`, "Style the page"). Put an
+`opacity`, `filter`, `transform` or `zoom` for the whole page on `main`, since on `body` it
+changes Leaf's panel too, and can move it to the page's foot. Leaf's panel,
+thread cards, and markers draw above everything else on the page: open page modals/menus in the
 top layer (`<dialog>` with `showModal()`, or `[popover]`), and call `requestFullscreen()`
 on `document.documentElement` so Leaf's panel stays visible.
 

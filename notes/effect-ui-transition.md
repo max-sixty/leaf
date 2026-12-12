@@ -430,7 +430,8 @@ change no module in common.
     which thread messages also load, item 8), become Effects over the entry's
     `HttpClient` then. With the return notice and held news (item 7) in components,
     reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
-    shared with the components that read it. With the presentation coordinator (item 12) and the comparison offering their faults from Effect, `reportFault` has no
+    shared with the components that read it. Once the presentation coordinator
+    (item 12) and the comparison offer their faults from Effect, `reportFault` has no
     caller outside a Layer, so the runtime's Layer builds the `Faults` queue itself
     (`base/effect-runtime.ts`) in place of `documentRuntimeFor`'s `Effect.runSync`. The
     maintainer chose (10 Dec) for Back and Forward to take Effect UI's Router restore: the

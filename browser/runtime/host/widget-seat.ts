@@ -169,13 +169,11 @@ type SeatBoxPhase = "loading" | "settled" | "failed";
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 type SeatStatus = typeof SeatStatusSchema.Type;
 // What a reader of the page asks or tells a seat, by its widget's element: the focus hook
-// (`createSeatFocusHook`), the reader of the rows it drew (`refuseData`), and an
-// arrival waiting for its draw (`onceDrawn`).
+// (`createSeatFocusHook`), and the reader of the rows it drew (`refuseData`).
 type LiveSeat = {
   readonly externalChanged: () => boolean;
   readonly isRendered: () => boolean;
   readonly refuseData: (reason: string | null) => void;
-  readonly onDrawn: (land: () => unknown) => void;
 };
 
 const liveSeats = new WeakMap<Element, LiveSeat>();
@@ -185,25 +183,6 @@ let seatRegions = 0;
  *  or, with null, that each can be named (records/projection/data.ts). */
 export const refuseData = (widget: Element, reason: string | null) =>
   liveSeats.get(widget)?.refuseData(reason);
-
-/** Run `land` once the nearest seat at or around `node` that hasn't drawn its widget yet
- *  draws it, in place of what an earlier call left it, and answer whether one will. A
- *  widget's `<tag>` stands inert while its loading view stands, so nothing in it takes
- *  focus until then (features/anchor-travel.js, `arrive`). A seat that fails or leaves
- *  the page first runs nothing. */
-export function onceDrawn(node: Element, land: () => unknown) {
-  for (
-    let w = isWidgetHost(node) ? node : drawingWidget(node);
-    w;
-    w = drawingWidget(w)
-  ) {
-    const seat = liveSeats.get(w);
-    if (!seat || seat.isRendered()) continue;
-    seat.onDrawn(land);
-    return true;
-  }
-  return false;
-}
 
 // Moved by each replay (`replayWidgets`).
 const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
@@ -743,8 +722,6 @@ const SeatHostMount = Mount.makeStream(
         const host = hostNode as Element;
         const visual = Boolean(registry[initial.ext.node.tag]?.visual);
         let seen = initial;
-        // What waits for the widget's first draw (`onceDrawn`).
-        let landing: (() => unknown) | null = null;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             liveSeats.set(host, {
@@ -755,9 +732,6 @@ const SeatHostMount = Mount.makeStream(
               isRendered: () => seen.status === "rendered",
               refuseData: (refused) =>
                 void Queue.offerUnsafe(queue, SeatMsg.ReadData({ refused })),
-              onDrawn: (land) => {
-                landing = land;
-              },
             });
             return seatHost.attach(host);
           }),
@@ -768,20 +742,14 @@ const SeatHostMount = Mount.makeStream(
               clearHighlights(host);
             }),
         );
-        // Notify layout, presentation and what waits for the draw once the seat reaches
-        // `rendered`, since initially held widgets mount `settled` while still showing
-        // placeholders.
+        // Notify layout and presentation once the seat reaches `rendered`, since initially
+        // held widgets mount `settled` while still showing placeholders.
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             const before = seen;
             seen = next;
             const drawn = before.status !== "rendered" && next.status === "rendered";
-            if (drawn) {
-              void presentDocument();
-              const land = landing;
-              landing = null;
-              land?.();
-            }
+            if (drawn) void presentDocument();
             if (visual && host.isConnected && (drawn || next.ext !== before.ext))
               layoutChanged(host);
           }),

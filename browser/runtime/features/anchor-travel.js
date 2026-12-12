@@ -50,6 +50,7 @@ import { focusElement } from "../dom/focus-targets.js";
 import {
   drawnWidget,
   referencedElement,
+  widgetAround,
   referencedWidget,
   requireReference,
 } from "../readings/references.js";
@@ -82,6 +83,7 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { reveal } from "../dom/widget-elements.js";
+import { askWidget } from "../readings/widget-reveals.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -246,14 +248,11 @@ export function scrollToPassage(
 
 
 
-
-
 export function createAnchorTravel({
   refreshThread,
   focusForNavigation,
   threadFocusTarget,
   clearFor,
-  onceDrawn,
 }               ) {
   let travelIntent = 0;
   const retainTravel = (retained = retainUserIntent()) => {
@@ -301,17 +300,19 @@ export function createAnchorTravel({
       ...(first.reveal ?? []),
     ].map((target) => reveal(target, intent));
     const replacedView = disclosures.some((disclosure) => disclosure.replacedView);
-    // A widget's `<tag>` takes no focus while its loading view stands, so where the
-    // destination stands in one, its seat puts the user there once the widget draws
-    // (host/widget-seat.js, `onceDrawn`), while the gesture is still theirs.
-    const focusOn = ({ focus, caret }         ) => {
+    // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
+    // destination's focus stands in one, the arrival asks for the whole widget and puts
+    // the user there once its trip ends, while the gesture is still theirs.
+    const focusOn = ({ focus, caret }         , drawn = false) => {
       if (!focus) return;
       if (focusForNavigation(focus, "move", caret === undefined ? {} : { caret }))
         return;
-      onceDrawn(focusElement(focus), () =>
+      const widget = drawn ? null : widgetAround(focusElement(focus));
+      if (!widget) return;
+      void askWidget(widget, null).then(() =>
         intent.handoff(() => {
-          const drawn = resolve();
-          if (drawn?.where) focusOn(drawn);
+          const destination = resolve();
+          if (destination?.where) focusOn(destination, true);
         }),
       );
     };

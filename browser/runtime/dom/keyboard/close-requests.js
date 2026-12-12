@@ -34,7 +34,7 @@ let under                                  = [];
 watchLayerChanges(() => repaint());
 
 export function paintCloseRequests() {
-  // Safari lacks CloseWatcher.
+  // Shipping Safari has no CloseWatcher, though Playwright's WebKit does.
   if (!("CloseWatcher" in window)) return;
   const step = escapeTakesAStep(readAtom);
   const top = nativeLayers().at(-1);

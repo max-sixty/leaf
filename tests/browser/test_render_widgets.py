@@ -28,14 +28,14 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 def test_a_moved_card_keeps_its_title_its_sentence_and_its_open_detail(browser, serve):
     """A card the user moved says so to a screen reader with a word written before its
-    title, and the title still stands where it stood, level with the grip, rather than
-    dropping below the grip's room and pushing every card under it down. A bold word in
+    face, and its chips and title still stand where they stood rather than dropping
+    below the grip's room and pushing every card under it down. A bold word in
     the card's prose stays in its sentence rather than taking the title's line. The
     card's history waits in a closed `<details>`; once the user opens it, it stays open
     while the agent rewrites the card and while the user moves it."""
     source = BOARD_PAGE.replace(
         "<strong>Heated perch</strong></lf-card>",
-        '<strong>Heated perch</strong> <small class="lf-tag">M</small>'
+        '<small class="lf-tag">M</small> <strong>Heated perch</strong>'
         " Wiring the south feeder. <strong>Blocked:</strong> the outlet is outdoors."
         '<details id="heater-why"><summary>Why the south feeder</summary>'
         "<p>It gets the morning sun.</p></details></lf-card>",

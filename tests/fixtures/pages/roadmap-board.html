@@ -20,11 +20,11 @@
         <lf-board id="rb-board">
           <lf-column id="rb-landed" label="Landed" tone="ok">
             <lf-card id="rb-schema" label="Dual-write schema">
-              <strong>Dual-write schema</strong> <small class="lf-tag">S</small>
+              <small class="lf-tag">S</small> <strong>Dual-write schema</strong>
               <p>Both indexes take every write since 2 December.</p>
             </lf-card>
             <lf-card id="rb-backfill" label="Backfill job">
-              <strong>Backfill job</strong> <small class="lf-tag">M</small>
+              <small class="lf-tag">M</small> <strong>Backfill job</strong>
               <p>All 41 million documents copied; counts match.</p>
               <details id="rb-backfill-history">
                 <summary>History</summary>
@@ -38,9 +38,9 @@
           </lf-column>
           <lf-column id="rb-building" label="Being built">
             <lf-card id="rb-reindex" label="Reindex with the new analyzer">
-              <strong>Reindex with the new analyzer</strong>
               <small class="lf-tag">L</small>
               <small class="lf-tag warn">blocked</small>
+              <strong>Reindex with the new analyzer</strong>
               Waiting on a storage quota raise. <strong>Owner:</strong> the platform
               team.
               <details id="rb-reindex-history">
@@ -55,13 +55,13 @@
           </lf-column>
           <lf-column id="rb-next" label="Not started">
             <lf-card id="rb-shadow" label="Shadow reads">
-              <strong>Shadow reads</strong> <small class="lf-tag">M</small>
+              <small class="lf-tag">M</small> <strong>Shadow reads</strong>
             </lf-card>
             <lf-card id="rb-cutover" label="Cut reads over">
-              <strong>Cut reads over</strong> <small class="lf-tag">S</small>
+              <small class="lf-tag">S</small> <strong>Cut reads over</strong>
             </lf-card>
             <lf-card id="rb-retire" label="Retire the old index">
-              <strong>Retire the old index</strong> <small class="lf-tag">S</small>
+              <small class="lf-tag">S</small> <strong>Retire the old index</strong>
             </lf-card>
           </lf-column>
         </lf-board>

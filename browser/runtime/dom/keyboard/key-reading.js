@@ -64,6 +64,13 @@ export const KeyRow = Schema.Struct({
   through: Schema.optional(
     Schema.Struct({ command: Schema.String, binding: Schema.String }),
   ),
+  // In a question's scope, where each row is one of its answers (records/obligations):
+  // the answer the page advises, the one the user has given, and the press that commits
+  // the answer the user has composed, as a group's Done does. A surface that answers the
+  // question away from its widget, as On Me does, says so beside the answer.
+  recommended: Schema.optional(Schema.Boolean),
+  chosen: Schema.optional(Schema.Boolean),
+  commits: Schema.optional(Schema.Boolean),
 });
 
 

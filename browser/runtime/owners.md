@@ -158,7 +158,7 @@ where a package answers with the browser's own call instead.
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                   | `features/margin-model.js` `threadMarks`                                               |
 | A tooltip's face, place and waits, and the words a control's box cuts short                           | `lib/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
-| What a tooltip asks of the page: whether the user points at its control, and the keys                 | `document-root.js` `tooltipReadingLayer`                                               |
+| What a tooltip asks of the page: whether the user points at its control, and the keys                 | `lib/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                | `annotations/place-preview.js` `linkedPlace`, `readPlace`                              |
 | What a thread says when pointed at, on its commented words and its rows                               | `records/thread/messages.js` `ThreadsSay`                                              |
 | The clock time behind an age                                                                          | `lib/clock-time.js` `clockTime`                                                        |

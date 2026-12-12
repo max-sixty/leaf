@@ -63,8 +63,8 @@ const hearTasks = () => {
     // with the task.
     const region = attachApplicationPresentation(name);
     const rendered = holdRendering();
-    const leaveData = path.some((around) => declarationFor(around)?.inputs)
-      ? joinDataDelivery(name)
+    const data = path.some((around) => declarationFor(around)?.inputs)
+      ? joinDataDelivery()
       : null;
     let standing = true;
     // Whether the task still stood, and its element with it.
@@ -74,7 +74,7 @@ const hearTasks = () => {
       stopWatch();
       const landed = element.isConnected;
       rendered(landed ? "settle" : "cancel");
-      leaveData?.();
+      data?.leave();
       region.disconnect();
       return landed;
     };

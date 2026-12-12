@@ -539,7 +539,6 @@ draw-wait	browser/runtime/features/anchor-travel.ts	scrollToRange	1
 draw-wait	browser/runtime/features/inline-contributions.ts	createInlineContributions	1
 draw-wait	browser/runtime/features/version.ts	comparisonLoad	1
 draw-wait	browser/runtime/features/version.ts	createVersionController	1
-draw-wait	browser/runtime/host/data.ts	notifyDataSubscribers	1
 draw-wait	browser/runtime/host/pending-tasks.ts	hearTasks	1
 draw-wait	browser/runtime/host/presentation-claims.ts	presentationClaims	1
 draw-wait	browser/runtime/host/since-seen.ts	sinceSeenLayer	1
@@ -965,7 +964,7 @@ module-state	browser/runtime/features/version.ts	diffWordsOf	1
 module-state	browser/runtime/features/version.ts	initialTaken	1
 module-state	browser/runtime/features/version.ts	revisionDocuments	1
 module-state	browser/runtime/host/data.ts	deliveredData	1
-module-state	browser/runtime/host/data.ts	joined	1
+module-state	browser/runtime/host/data.ts	members	1
 module-state	browser/runtime/host/live-leaves.ts	neighbours	1
 module-state	browser/runtime/host/sample-child.ts	<module>	4
 module-state	browser/runtime/host/sample-child.ts	child	1

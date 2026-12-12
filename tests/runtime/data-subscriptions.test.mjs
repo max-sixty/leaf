@@ -2,10 +2,20 @@
    `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-ui.js";
-import { WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  Effect,
+  Component,
+  UiAtom,
+} from "/vendor/effect-ui.js";
+import { HoldPresentation, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -300,6 +310,147 @@ test("a delivery that leaves a source as its widget shows it still presents the 
     assert.equal(presented, true, "the delivery is presented");
     assert.equal(document.body.dataset.lfDataVersion, "absent-taken");
     assert.deepEqual(drawn, [null], "the widget draws nothing new");
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// A widget bound by `input` that draws the first row's value it has finished drawing,
+// which trails the value it is given while its drawing is under way, as a diff's rows
+// trail the patch it is given, with a `HoldPresentation` while the two differ.
+function drawingWidget(input) {
+  const drawn = createStateAtom("Running");
+  const Drawn = UiAtom.share(drawn.atom, { name: `Drawn-${++seq}` });
+  return {
+    tag: `lf-drawing-${seq}`,
+    drawn,
+    declaration: {
+      inputs: { rows: { ...input, contract: "rows", property: "value" } },
+    },
+    component: Html.component({
+      name: `Drawing-${seq}`,
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: { drawn: Drawn },
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => {
+        const given = h.props.value?.value?.[0]?.value ?? null;
+        return h.span.children(
+          h.reads.drawn,
+          given === h.reads.drawn ? null : HoldPresentation(h, {}),
+        );
+      },
+    }),
+  };
+}
+
+// A widget that publishes the rows its source gives it as its `rows` output.
+function rowsProducer() {
+  return {
+    tag: `lf-rows-producer-${++seq}`,
+    declaration: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      outputs: { rows: { contract: "rows" } },
+    },
+    component: Html.component({
+      name: `RowsProducer-${seq}`,
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: {
+        output: {
+          provider: WidgetOutput,
+          optional: true,
+          report: (_model, props) => ({ rows: props.value?.value ?? null }),
+        },
+      },
+    }).make({ init: () => null, update: {}, view: (h) => h.span.children("rows") }),
+  };
+}
+
+const defineWidgets = (...widgets) => {
+  adopt(Object.fromEntries(widgets.map(({ tag, declaration }) => [tag, declaration])));
+  for (const { tag, component } of widgets) defineTestWidget(tag, component);
+};
+
+// Delivers the deployments source with `value` as its one row, and reads the mark once
+// the page has drawn what it can, while a widget may still hold its presentation:
+// whether the delivery has ended and the version shown.
+async function deliverRow(value) {
+  const { runtime } = await import("/runtime/state/context.js");
+  const next = structuredClone(runtime.data);
+  next.version = `row-${++fixtureSequence}`;
+  next.sources.deployments.revision = `rev-${fixtureSequence}`;
+  next.sources.deployments.value = [{ key: "api", value }];
+  acceptData(next, 1);
+  const before = document.body.dataset.lfDataVersion;
+  let marked = false;
+  const delivered = notifyDataSubscribers().then(() => (marked = true));
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+  return {
+    version: next.version,
+    delivered,
+    waiting: () => ({ marked, version: document.body.dataset.lfDataVersion }),
+    unmarked: { marked: false, version: before },
+  };
+}
+
+test("the data version waits for a widget that starts drawing its new data", async () => {
+  await scene();
+  const drawing = drawingWidget({ source: "source" });
+  defineWidgets(drawing);
+  const { tag, drawn } = drawing;
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="drawing" source="deployments"></${tag}>`),
+  );
+  try {
+    await settle();
+    const delivery = await deliverRow("Updated");
+    assert.equal(host.querySelector(tag)?.textContent, "Running");
+    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    drawn.set("Updated");
+    await delivery.delivered;
+    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// The consumer falls behind only as its producer publishes, so this holds only while a
+// producer publishes no later than the task in which it stands drawn (host/data.ts).
+test("the data version waits for a consumer that starts drawing what its producer published", async () => {
+  await scene();
+  const producer = rowsProducer();
+  const consumer = drawingWidget({ reference: "for" });
+  defineWidgets(producer, consumer);
+  const { tag, drawn } = consumer;
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(
+      `<${producer.tag} id="feed" source="deployments"></${producer.tag}>` +
+        `<${tag} id="consumer" for="feed"></${tag}>`,
+    ),
+  );
+  try {
+    await settle();
+    const delivery = await deliverRow("Published");
+    assert.equal(host.querySelector(tag)?.textContent, "Running");
+    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    drawn.set("Published");
+    await delivery.delivered;
+    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
   } finally {
     tree.close();
     host.remove();

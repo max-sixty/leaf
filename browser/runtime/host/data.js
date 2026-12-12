@@ -2,9 +2,16 @@
    inputs read.
 
    The browser orders data readings by when the server took them, independently of
-   the log sequence. Readings of page sources read the data `notifyDataSubscribers()`
-   delivers, not the accepted data in `applicationState`, and hold
-   `data-lf-data-version` until subscribed `Seat` regions commit (`joinDataDelivery`).
+   the log sequence. Readings of page sources read the data `deliverData` delivers, not
+   the accepted data in `applicationState`. A delivery sets `data-lf-data-version` once
+   every member that joined it stands drawn at what it reads (`joinDataDelivery`):
+   every seat whose tag declares inputs, which records the readings it placed its
+   widget with once it owes nothing, and every task announced in such a widget, which
+   never stands drawn and leaves as it ends. A seat falls behind in the step that
+   changes its readings, so however late it says what it drew, the mark never names
+   data the page hasn't drawn. A consumer of a widget's output falls behind only as the
+   producer publishes, so the wait rests on a producer publishing no later than the
+   task in which it stands drawn, which `data-subscriptions.test.mjs` guards.
 
    An input reads the binding `inputBinding` resolves (`state/registry.ts`): one place in
    its value, which the widget's `select` names from the element's attributes, or the
@@ -15,12 +22,20 @@
    the producer's `Output(scopedId)` atoms (`state/widget-output.ts`), message-local
    first and page-level second. Readers share each value, frozen, rather than copy it
    for each. */
-import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
+import {
+  AsyncResult,
+  Atom,
+  Effect,
+  Equal,
+  HashSet,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
-import { createStateAtom,               } from "../base/state-atom.js";
+import { createStateAtom,                               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
-import { runtime } from "../state/context.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
 import {
   inputBinding,
   registry,
@@ -28,24 +43,11 @@ import {
 
 } from "../state/registry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
-import {
-  applicationState,
-  whenApplicationRegionsPresented,
-} from "../state/semantic-state.js";
+import { applicationState } from "../state/semantic-state.js";
 import {                  } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
 
 
-// The regions that hold the data version until they have drawn a delivery, one entry
-// for each registration, so one that retires as another of the same region joins
-// leaves the other standing. A delivery waits on the regions standing at each step of its
-// wait, so it takes in work that begins as the delivery is drawn.
-const joined = new Set                             ();
-const joinedRegions = {
-  *[Symbol.iterator]() {
-    for (const { region } of joined) yield region;
-  },
-};
 // Single writer-owned atom for the last delivered data; every reading and
 // `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom                     (runtime.data);
@@ -57,25 +59,92 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-export function joinDataDelivery(region        ) {
-  const registration = { region };
-  joined.add(registration);
-  return () => {
-    joined.delete(registration);
+/** What a seat stands drawn at: the readings it placed its widget with, and its reading
+ *  of its inputs (`external`, host/widget-seat.js), through which the delivery tells
+ *  whether they are still the ones it reads. */
+
+
+
+
+
+/** Whether two sets of readings are one: the same reading under each property. */
+export const sameReadings = (
+  a                                   ,
+  b                                   ,
+) => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
+  );
+};
+
+const sameDrawn = (a                      , b                      ) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.external === b.external &&
+    sameReadings(a.readings, b.readings));
+
+
+
+// The members the data version waits on, each one's own state in an atom of its own,
+// so a member that says what it drew changes no other.
+const members = createStateAtom(HashSet.empty        ());
+
+// Whether every member stands drawn at the readings it now reads. A seat whose readings
+// a delivery or a publication changes falls behind in the step that changes them.
+const settled = Atom.make((get) => {
+  for (const member of get(members.atom)) {
+    const drawn = get(member.atom);
+    if (!drawn || !sameReadings(get(drawn.external).inputProps, drawn.readings))
+      return false;
+  }
+  return true;
+});
+
+/** What one member of the data delivery says of its drawing, until it leaves. */
+
+
+
+
+
+
+/** Joins the members each delivery waits on, standing drawn at nothing yet. */
+export function joinDataDelivery()             {
+  const member         = Equal.byReferenceUnsafe(
+    createStateAtom                      (null, { equals: sameDrawn }),
+  );
+  members.set(HashSet.add(members.peek(), member));
+  return {
+    drew: (drawn) => void member.set(drawn),
+    leave: () => {
+      members.set(HashSet.remove(members.peek(), member));
+      member.dispose();
+    },
   };
 }
 
-export async function notifyDataSubscribers() {
+/** Delivers the accepted data to its readings, and marks its version once every member
+ *  stands drawn at what it then reads, unless the page has accepted newer data by then. */
+export const deliverData = Effect.gen(function* () {
   const snapshot = runtime.data;
-  const version = snapshot.version;
+  const { version } = snapshot;
   deliveredData.set(snapshot);
-  await whenApplicationRegionsPresented(
-    joinedRegions,
-    () => runtime.data.version === version,
+  if (version === null) return;
+  const ended = Atom.make(
+    (get) => get(runtimeAtoms.data).version !== version || get(settled),
   );
-  if (version !== null && runtime.data.version === version)
+  // Each change wakes the wait, which reads `ended` again as it resumes, after the task
+  // that made the change, so a moment within that task never ends it.
+  yield* Atom.toStream(ended).pipe(
+    Stream.mapEffect(() => Atom.get(ended)),
+    Stream.takeUntil((now) => now),
+    Stream.runDrain,
+  );
+  if (runtime.data.version === version)
     setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
-}
+});
 
 const pageOffline = applicationState.select((root) => root.phase === "offline");
 const deliveredDataRead = Atom.make(

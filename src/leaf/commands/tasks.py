@@ -18,11 +18,13 @@ from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
-from leaf.records.todos import PAGE_SUBJECT, start_event
+from leaf.records.todos import PAGE_SUBJECT, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
-from leaf.source.passages import fitted
-from leaf.source.registry.kernel import wait_limit
+
+
+def _state(status: str) -> str:
+    return {"active": "waiting", "on-hold": "on_hold"}.get(status, status)
 
 
 @contract_writer
@@ -46,16 +48,6 @@ def cmd_create(
     names widget obligations (`widget:<id>`) gated off On Me until this to-do ends.
     A thread attachment supplies discussion context without making a reply complete
     the task. A long title or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
-    if status not in {"active", "running", "later", "on-hold"}:
-        raise ValueError(f"unknown status {status!r}")
-    if status in {"running", "on-hold"} and text is None:
-        raise ValueError(f"status {status!r} requires text")
-    if status in {"active", "later"} and text is not None:
-        raise ValueError(f"status {status!r} does not take text")
-    durable_state = (
-        "later" if status == "later" else ("on_hold" if status == "on-hold" else None)
-    )
-    gated_ids = list(gates) if gates else None
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -73,18 +65,13 @@ def cmd_create(
                     )
                 ]
             )
+        state = None if status in {"active", "running"} else _state(status)
         todo_event = {
             "kind": "todo",
             "author": "agent",
             "subject": named,
             "title": agent_title(title),
-            **({"state": durable_state} if durable_state is not None else {}),
-            **(
-                {"waiting_on": fitted(text, wait_limit())}
-                if status == "on-hold" and text is not None
-                else {}
-            ),
-            **({"gates": gated_ids} if gated_ids else {}),
+            **task_fields(state, None if status == "running" else text, gates),
         }
         if status == "running":
             assert text is not None
@@ -141,58 +128,22 @@ def cmd_status(
     - `done` / `failed` / `dropped`: end an open to-do (`task_status`), or — with
       `done` — settle an owed page action, with optional `text` as `detail`.
     """
-    gated_ids = list(gates) if gates else None
-    if gated_ids is not None and status not in {"active", "later", "on-hold"}:
-        raise ValueError(f"status {status!r} does not take gates")
     target = item.removeprefix("update:")
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         if status == "running":
-            if text is None:
-                raise ValueError("status 'running' requires text")
+            assert text is not None
             return take_in_hand(page, target, text, message_identity())
-        if status in {"active", "later"}:
-            if text is not None:
-                raise ValueError(f"status {status!r} does not take text")
-            record, _ = append_admitted(
-                page,
-                {
-                    "kind": "task_status",
-                    "author": "agent",
-                    "item": target,
-                    "state": "waiting" if status == "active" else "later",
-                    **({"gates": gated_ids} if gated_ids is not None else {}),
-                },
-            )
-            return record
-        if status == "on-hold":
-            if text is None:
-                raise ValueError("status 'on-hold' requires text")
-            record, _ = append_admitted(
-                page,
-                {
-                    "kind": "task_status",
-                    "author": "agent",
-                    "item": target,
-                    "state": "on_hold",
-                    "waiting_on": fitted(text, wait_limit()),
-                    **({"gates": gated_ids} if gated_ids is not None else {}),
-                },
-            )
-            return record
-        if status in {"done", "failed", "dropped"}:
-            record, _ = append_admitted(
-                page,
-                {
-                    "kind": "task_status",
-                    "author": "agent",
-                    "item": target,
-                    "state": status,
-                    **({"detail": text} if text is not None else {}),
-                },
-            )
-            return record
-        raise ValueError(f"unknown status {status!r}")
+        record, _ = append_admitted(
+            page,
+            {
+                "kind": "task_status",
+                "author": "agent",
+                "item": target,
+                **task_fields(_state(status), text, gates),
+            },
+        )
+        return record
 
 
 @contract_writer

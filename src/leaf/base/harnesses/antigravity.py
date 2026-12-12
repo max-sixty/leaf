@@ -10,11 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.harnesses.base import (
-    NUDGE_WORDS,
-    REGISTRY_READ_S,
-    EnvironmentHarness,
-)
+from leaf.base.harnesses.base import REGISTRY_READ_S, EnvironmentHarness
 from leaf.base.machine import ancestry, pid_alive, sandbox_remedy
 from leaf.base.page_memory import Slot, once
 from leaf.base.refusals import Refused
@@ -247,27 +243,24 @@ class AntigravityHarness(EnvironmentHarness):
 
     def nudge(
         self,
-        page_dir: Path,
-        quoted: Callable[[], str],
+        line: Callable[[], str],
         *,
-        kind: str = "input",
+        title: str,
         on_failure: Callable[[int, str], None] | None = None,
     ) -> bool:
-        if kind == "owed":
-            title = "Leaf: unanswered update"
-            text = f"leaf: {page_dir} has an update still owed an answer."
-        elif kind == "due":
-            title = "Leaf: active to-do"
-            text = (
-                f"leaf: {page_dir} has an active to-do waiting to be picked up "
-                "or finished."
-            )
-        else:
-            title = "Leaf: new input"
-            text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))
         return antigravity_send_message(
-            self.session, text, title=title, on_failure=on_failure
+            self.session, line(), title=title, on_failure=on_failure
         )
+
+    def background_runs(self, payload: dict) -> bool | None:
+        """Antigravity's Stop hook says in `fullyIdle` whether every background
+        command and subagent of the conversation has ended. Each one's end opens a
+        turn (measured at 1.5.11), though a subagent that reports and then ends leaves
+        the turn its report opened to close while it still runs. `live_turn` says when
+        such work has ended."""
+        if "fullyIdle" not in payload:
+            return None
+        return not payload["fullyIdle"]
 
     def _busy_turn(self, fallback_updated: str | None) -> dict | None:
         record = session_record(self.session)
@@ -282,7 +275,7 @@ class AntigravityHarness(EnvironmentHarness):
         return {"state": "busy", "since": since, "command": False}
 
     @staticmethod
-    def _idle_turn(updated: object, *, command: bool = False) -> dict | None:
+    def _idle_turn(updated: object, *, command: bool | None = False) -> dict | None:
         if not isinstance(updated, str) or aware_instant(updated) is None:
             return None
         return {"state": "idle", "since": updated, "command": command}
@@ -292,7 +285,8 @@ class AntigravityHarness(EnvironmentHarness):
             if summary["has_active_child"]:
                 return self._busy_turn(updated if isinstance(updated, str) else None)
             return self._idle_turn(updated, command=True)
-        return self._idle_turn(updated)
+        # With no summary to read, its silence says nothing of background work.
+        return self._idle_turn(updated, command=False if summary else None)
 
     def live_turn(self) -> dict | None:
         """Live run state from `ConversationService/GetConversation` and
@@ -566,7 +560,7 @@ def antigravity_send_message(
     session_id: str,
     text: str,
     *,
-    title: str = "Leaf: new input",
+    title: str,
     on_failure: Callable[[int, str], None] | None = None,
 ) -> bool:
     """Wake or message `session_id` via `agentapi send-message`, returning True once

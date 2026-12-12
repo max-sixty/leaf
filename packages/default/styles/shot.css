@@ -539,8 +539,11 @@ lf-shot {
 }
 @container style(--lf-full-height:1) {
   lf-shot {
+    /* Claims the height a question's group has left (layouts.css). */
+    --lf-full-height: inherit;
     --lf-holds-height: 1;
     block-size: 100%;
+    margin-block: 0;
     overflow: clip;
   }
 }

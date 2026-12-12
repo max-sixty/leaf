@@ -453,7 +453,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
 
     # A Stop hook closed the turn; its watch makes one pass, its harness process then

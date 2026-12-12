@@ -10,8 +10,9 @@
    only where they are its own.
 
    The words are the ones the author wrote, so the server names an obligation's element
-   by the same rule off the document; `tests/name_cases.json` holds both runtimes to
-   one set of cases. Each case states its vocabulary rather than loading it, so the
+   by the same rule off the document, and a widget names one by it off the authored
+   Source before the page draws it; `tests/name_cases.json` holds all three to one set
+   of cases. Each case states its vocabulary rather than loading it, so the
    attribute route is caused by that declaration and by nothing a page might have
    vendored. */
 
@@ -20,7 +21,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 
 import {
-  addressableLabel,
+  addressableLabelWith,
   addressableName,
   sectionLabel,
   titledElement,
@@ -28,6 +29,11 @@ import {
 } from "/runtime/readings/addressable-names.js";
 import { tagWord } from "/runtime/lib/element-word.js";
 import { registry } from "/runtime/state/registry.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { pageSourceAtom } from "/runtime/state/page-source.js";
+import { sourceNodeById } from "/runtime/state/widget-output.js";
 import "../../browser/widgets/lf-suggestion.js";
 
 // The cases the server's `passages.element_name` answers too.
@@ -40,10 +46,19 @@ const declare = (vocabulary = {}) => {
   Object.assign(registry, vocabulary);
 };
 
-const named = (markup) => {
+// The element `#it` as the page draws it, and as its author's Source holds it.
+const both = (markup) => {
   document.body.innerHTML = `<main>${markup}</main>`;
-  return addressableName(document.querySelector("#it"));
+  documentRuntime.registry.set(pageSourceAtom, walkSource(document.body));
+  return [document.querySelector("#it"), sourceNodeById(readAtom, "it")];
 };
+// What `read` answers for `#it` in either shape, which must agree.
+const alike = (markup, read) => {
+  const [drawn, source] = both(markup).map(read);
+  assert.equal(source, drawn, "the Source and the drawn page name it differently");
+  return drawn;
+};
+const named = (markup) => alike(markup, addressableName);
 
 for (const { id, registry: vocabulary, markup, name } of CASES)
   test(`name: ${id}`, () => {
@@ -56,25 +71,26 @@ test("no element has no name", () => {
   assert.equal(addressableName(null), "");
 });
 
+// Leaf draws its chrome on the page, so no Source holds it.
+const drawnName = (markup) => addressableName(both(markup)[0]);
+
 test("generated chrome names nothing, and does not hide the title behind it", () => {
   assert.equal(
-    named(
+    drawnName(
       '<section id="it"><h2>Title<span class="lf-ui"> · 3 open</span></h2></section>',
     ),
     "Title",
   );
   assert.equal(
-    named(
+    drawnName(
       '<section id="it"><strong class="lf-ui">6 · 🎯</strong><h2>Real title</h2></section>',
     ),
     "Real title",
   );
 });
 
-const labelled = (markup) => {
-  document.body.innerHTML = `<main>${markup}</main>`;
-  return addressableLabel(document.querySelector("#it"));
-};
+const labelled = (markup) =>
+  alike(markup, (node) => addressableLabelWith(readAtom, node));
 
 test("the chrome names an element by its name before its words", () => {
   // A question is its heading, not its heading run into its options and their chips.
@@ -101,10 +117,9 @@ test("a caption or label names its element without a gloss's explanation", () =>
   const gloss = '<lf-gloss>p99<span popover="hint">the slowest 1%</span></lf-gloss>';
   const figure = `<figure id="it"><img alt=""><figcaption>${gloss} by hour</figcaption></figure>`;
   assert.equal(labelled(figure), "p99 by hour");
-  assert.equal(
-    labelled(`<label for="it">${gloss} budget</label><input id="it">`),
-    "p99 budget",
-  );
+  // A control's <label> is read off the page, which lists it for the control.
+  const [control] = both(`<label for="it">${gloss} budget</label><input id="it">`);
+  assert.equal(addressableLabelWith(readAtom, control), "p99 budget");
 });
 
 test("a drawing's part is a figure, named by its aria-label", () => {
@@ -119,6 +134,7 @@ test("an element whose words are its own is named by them, cut short", () => {
     labelled('<p id="it">Some <em>plain</em> words.</p>'),
     "Some plain words.",
   );
+  assert.equal(labelled('<pre id="it">cart:{user_id}\n</pre>'), "cart:{user_id}");
   const label = labelled(`<li id="it">${"word ".repeat(40)}</li>`);
   assert.ok(label.length <= 60 && label.endsWith("…"), label);
 });
@@ -135,7 +151,7 @@ test("an element whose words are its members' takes the nearest enclosing name",
     labelled('<section><h3>Export lag</h3><div id="it"><svg></svg></div></section>'),
     "Export lag",
   );
-  assert.equal(addressableLabel(null), "");
+  assert.equal(addressableLabelWith(readAtom, null), "");
 });
 
 test("past every name, plain markup is its words and a widget is its word", () => {

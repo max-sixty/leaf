@@ -112,19 +112,20 @@ through the failure answer `thread.fail_answer` writes, which leaves the update
 Each consumer selects its own obligations. `leaf page close` refuses over
 `activity.blocking_obligations`, and the Stop hook holds the turn over
 `activity.turn_obligations`, the blocking ones no start holds. A start is the agent's
-answer for now. It holds its update while the
-turn that wrote it runs, and after that turn while the harness says the session has
-worked without a break since the start, in the background (`activity.start_holds`):
-its record says so between turns, and across later turns' openings where it has
-kept one status since the start; failing that, its word as each turn since closed
-(`working_since`).
-A harness that says nothing of the session (`Harness.live_turn`) never does, so
-there a start lapses with its turn. At Stop, where the harness says no background
-work runs on past the turn (`Harness.background_runs` False, as on leaf.page), a
-start the turn wrote holds nothing, so Stop holds the turn once for the answer.
-The page reads the update in hand, and no prompt or wake reminds the agent of it,
-for exactly that long. Only the records the agent owes enter activity counts. Pickup never declares a status, and
-ending a turn settles none of its input.
+answer for now. It holds its update while the turn that wrote it runs, and after that
+for as long as the session's run of work goes on (`activity.start_holds`). The run is
+one fact on the session's record (`working_since`, `sessions.advance_turn`): it begins
+as a turn opens, and ends at the first close at which the harness doesn't say background
+work runs on past the turn (`Harness.background_runs`). So a start holds through every
+turn a report of that work opens, and through a turn that ended with no close, as Escape
+or a failed request ends one, into the next. The harness's live record adds two things a
+close can't say (`Harness.live_turn`): that such a turn has ended with nothing running,
+and, where the record is proof of it, that work a close said runs on has since ended. At
+Stop, where the harness says no background work runs on, no start holds, so Stop holds
+the turn once over what it started where no watch follows it. The page reads the update
+in hand, and no prompt or wake reminds the agent of it, for exactly that long. Only the
+records the agent owes enter activity counts. Pickup never declares a status, and ending
+a turn settles none of its input.
 
 A start names one item and has to be renewed: it is a lease on the item, held by the
 turn that wrote it. Work that outlives that turn, such as a delegate, a background
@@ -204,8 +205,12 @@ tool-boundary and Stop hooks hand into a turn:
   holds pending input or isn't a preview, and, where no watch follows the turn, for each
   owed update no start holds (`activity.turn_obligations`) or active to-do not currently
   running (`activity.due_todos`). Where a watch follows the turn, the turn ends on its
-  answer, and the watch wakes a turn of its own that names an owed update or due active
-  to-do once per progress point (`wake.left_owed_page`).
+  answer, and the watch wakes a turn of its own for what it left.
+- A wake for an owed update or an active to-do is a reminder, given once since the item
+  last moved (`wake.left_owed`). The wake's own words name the item and what the agent
+  can do about it, and whatever gives the reminder records it, so no disagreement
+  between the watch and the turn it opens can wake the session again. What the agent
+  says of the item in that turn, `running` included, stands as the turn closes.
 - A page carrying `preview.json` owes no watcher for its status, since only a page
   handed to a user does.
 - A hook hands a delivery over inline only where the harness will show the model all
@@ -217,8 +222,8 @@ tool-boundary and Stop hooks hand into a turn:
   queued for the session's next step in `sessions/<session>.agent_queue`, and take each
   off the queue once printed (`agent_queue.py`). Only `vendoring.follow_copy` queues a
   line that wakes the session: what the follow noted, such as what held back a page's
-  renewal, a server it left stopped, or why it refused the page. The watch wakes the session for such a line once the turn has
-  closed, whether or not a page the session holds reads, and follows the queue's file
+  renewal, a server it left stopped, or why it refused the page. The watch wakes the
+  session with such a line once the turn has closed, whether or not a page the session holds reads, and follows the queue's file
   itself, since no page's reading stamps it.
 
 `delivery.py` owns receipt: when each harness's hook output counts as read, and how a

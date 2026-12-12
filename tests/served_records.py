@@ -380,6 +380,7 @@ HELD = {
     "session_alive": True,
     "claim_session": "served-records",
     "turn": "turn-1",
+    "working_since": NOW,
 }
 QUIET = "2026-09-19T11:30:00+00:00"
 

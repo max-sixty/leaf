@@ -9,6 +9,7 @@
 import { freshKey } from "../readings/authored-tree.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../base/state-atom.js";
+import { matchSiblings,              } from "../lib/sibling-match.js";
 import { sealed,                                     } from "../state/page-source.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import {
@@ -207,21 +208,20 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
-/** Match incoming sibling `SourceElement`s (`after`) against previous siblings (`before`):
- *  1. Compatible authored `id` + tag
- *  2. Unique identical unrooted markup signature (forms anchor boundaries)
- *  3. Within each interval bounded by monotonically increasing anchors: duplicate
- *     identical signatures, first at the interval's two ends and then in order, then,
- *     within the gaps those leave, same-`name`
- *     form controls, then positional same-tag pairing. Interval bounding ensures
- *     removing an earlier unnamed control never steals the DOM node (or typed words) of
- *     a later surviving control across unchanged siblings, and that no pairing inside
- *     an interval crosses another, which would move nodes whose order never changed.
+// What an edit leaves equal in an element it rewrites: its tag, and first its `name`
+// where it has one. An `id` tells its element from every other, so one pairs by nothing
+// else.
+const byTag = ({ tag, attrs }               ) => (attrs.id ? null : tag);
+const byName = ({ tag, attrs }               ) =>
+  attrs.id || !attrs.name ? null : `${tag}\0${attrs.name}`;
+
+/** Each incoming sibling element (`after`) with the held one (`before`) it stands for
+ *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by identical markup read past the
+ *  delivery roots, and then, among siblings of its kind, by `name` and by place.
  *
- *  The `name` and place steps are guesses, which a page's own revision makes to keep
- *  the words a user typed into the fields it rewrites. With `guess` false they don't
- *  run, so only an element's identity, its `id` or its identical markup, keeps its
- *  node, and a changed element is drawn anew rather than kept while it turns into
+ *  The last two are guesses, which a page's own revision makes to keep the words a user
+ *  typed into the fields it rewrites. With `guess` false only an element's identity keeps
+ *  its node, and a changed element is drawn anew rather than kept while it turns into
  *  another, such as a focused link or button that now leads elsewhere
  *  (records/page-markdown.js, `markdownSource`). */
 export function matchSourceElements(
@@ -230,180 +230,23 @@ export function matchSourceElements(
   roots       ,
   guess = true,
 )                                    {
-  const prevEls = before.filter((n)                     => typeof n !== "string");
-  const nextEls = after.filter((n)                     => typeof n !== "string");
-  const matched = new Map                              ();
-  const used = new Set               ();
-  const prevIndex = new Map                       ();
-  prevEls.forEach((el, i) => prevIndex.set(el, i));
-
-  // 1. Authored id + same tag.
-  const byId = new Map                       ();
-  for (const el of prevEls) if (el.attrs.id) byId.set(el.attrs.id, el);
-  for (const el of nextEls) {
-    const id = el.attrs.id;
-    if (!id) continue;
-    const prior = byId.get(id);
-    if (prior && prior.tag === el.tag && !used.has(prior)) {
-      matched.set(el, prior);
-      used.add(prior);
-    }
-  }
-
-  // 2. Unique identical unrooted markup signature among remaining unnamed elements.
-  const prevSig = new Map                       ();
-  const prevSigCounts = new Map                         ();
-  for (const el of prevEls) {
-    if (used.has(el) || el.attrs.id) continue;
-    const sig = signatureOf(el, heldRoots(roots), roots.pageRoot);
-    prevSig.set(el, sig);
-    let bucket = prevSigCounts.get(sig);
-    if (!bucket) prevSigCounts.set(sig, (bucket = []));
-    bucket.push(el);
-  }
-  const nextSig = new Map                       ();
-  const nextSigCounts = new Map                ();
-  for (const el of nextEls) {
-    if (matched.has(el) || el.attrs.id) continue;
-    const sig = signatureOf(el, roots.arriving, roots.pageRoot);
-    nextSig.set(el, sig);
-    nextSigCounts.set(sig, (nextSigCounts.get(sig) ?? 0) + 1);
-  }
-  for (const el of nextEls) {
-    if (matched.has(el) || el.attrs.id) continue;
-    const sig = nextSig.get(el) ;
-    const bucket = prevSigCounts.get(sig);
-    if (bucket?.length === 1 && nextSigCounts.get(sig) === 1) {
-      const prior = bucket[0] ;
-      if (!used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
-      }
-    }
-  }
-
-  // Build monotonic anchor intervals from matched pairs so unmatched runs only pair
-  // within corresponding between-anchor segments.
-  const anchors                                       = [];
-  let lastPrev = -1;
-  for (let ni = 0; ni < nextEls.length; ni++) {
-    const prior = matched.get(nextEls[ni] );
-    if (!prior) continue;
-    const pi = prevIndex.get(prior) ;
-    if (pi > lastPrev) {
-      anchors.push([pi, ni]);
-      lastPrev = pi;
-    }
-  }
-  anchors.push([prevEls.length, nextEls.length]);
-
-  const pairBy = (
-    segPrev                          ,
-    segNext                          ,
-    keyOf                                      ,
-  ) => {
-    const buckets = new Map                         ();
-    for (const el of segPrev) {
-      if (used.has(el)) continue;
-      const key = keyOf(el);
-      if (key === null) continue;
-      let bucket = buckets.get(key);
-      if (!bucket) buckets.set(key, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el)) continue;
-      const key = keyOf(el);
-      if (key === null) continue;
-      const prior = buckets.get(key)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
-      }
-    }
-  };
-
-  const matchSegment = (pStart        , pEnd        , nStart        , nEnd        ) => {
-    const segPrev = prevEls
-      .slice(pStart, pEnd)
-      .filter((el) => !used.has(el) && !el.attrs.id);
-    const segNext = nextEls
-      .slice(nStart, nEnd)
-      .filter((el) => !matched.has(el) && !el.attrs.id);
-    if (!segPrev.length || !segNext.length) return;
-
-    // 3a. Identical unrooted signature within segment. The identical siblings at the
-    // segment's two ends pair first, as a text diff trims its common ends, so an edit
-    // to one of several identical siblings leaves the others on their own nodes.
-    const sameAt = (p        , n        ) =>
-      prevSig.get(segPrev[p] ) === nextSig.get(segNext[n] );
-    let lead = 0;
-    while (lead < segPrev.length && lead < segNext.length && sameAt(lead, lead)) lead++;
-    let trail = 0;
-    while (
-      trail < Math.min(segPrev.length, segNext.length) - lead &&
-      sameAt(segPrev.length - 1 - trail, segNext.length - 1 - trail)
-    )
-      trail++;
-    const pair = (p        , n        ) => {
-      matched.set(segNext[n] , segPrev[p] );
-      used.add(segPrev[p] );
-    };
-    for (let i = 0; i < lead; i++) pair(i, i);
-    for (let i = 1; i <= trail; i++) pair(segPrev.length - i, segNext.length - i);
-    const midPrev = segPrev.slice(lead, segPrev.length - trail);
-    const midNext = segNext.slice(lead, segNext.length - trail);
-
-    // Between the ends, in order: each incoming element takes the first identical one
-    // after the last taken, and the pairs bound the gaps 3b and 3c pair within.
-    const atBySig = new Map                                         ();
-    midPrev.forEach((el, i) => {
-      const sig = prevSig.get(el) ;
-      let same = atBySig.get(sig);
-      if (!same) atBySig.set(sig, (same = { at: [], taken: 0 }));
-      same.at.push(i);
-    });
-    const gaps                                                   = [];
-    let prevAt = 0;
-    let gapNext                  = [];
-    for (const el of midNext) {
-      const same = atBySig.get(nextSig.get(el) );
-      while (same && same.taken < same.at.length && same.at[same.taken]  < prevAt)
-        same.taken++;
-      const found = same?.at[same.taken++];
-      if (found === undefined) {
-        gapNext.push(el);
-        continue;
-      }
-      gaps.push([midPrev.slice(prevAt, found), gapNext]);
-      matched.set(el, midPrev[found] );
-      used.add(midPrev[found] );
-      prevAt = found + 1;
-      gapNext = [];
-    }
-    gaps.push([midPrev.slice(prevAt), gapNext]);
-
-    if (!guess) return;
-    for (const [gapPrev, next] of gaps) {
-      if (!gapPrev.length || !next.length) continue;
-      // 3b. Same tag + `name` attribute (named form controls without `id`), then
-      // 3c. positional same-tag pairing.
-      pairBy(gapPrev, next, (el) =>
-        el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
-      );
-      pairBy(gapPrev, next, (el) => el.tag);
-    }
-  };
-
-  let pStart = 0;
-  let nStart = 0;
-  for (const [pEnd, nEnd] of anchors) {
-    matchSegment(pStart, pEnd, nStart, nEnd);
-    pStart = pEnd + 1;
-    nStart = nEnd + 1;
-  }
-
-  return matched;
+  const siblings = (
+    nodes                       ,
+    assetRoots                                            ,
+  )                           =>
+    nodes
+      .filter((node)                        => typeof node !== "string")
+      .map((node) => ({
+        node,
+        key: node.attrs.id
+          ? `${node.tag}#${node.attrs.id}`
+          : signatureOf(node, assetRoots, roots.pageRoot),
+      }));
+  return matchSiblings(
+    siblings(before, heldRoots(roots)),
+    siblings(after, roots.arriving),
+    guess ? [byName, byTag] : [],
+  );
 }
 
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on

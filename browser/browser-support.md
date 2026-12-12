@@ -1091,23 +1091,6 @@ fold/unfold journey with a stationary fixed marker, native screenshots and a
 native-window recording when available; filtering missing frames would conceal
 the unresolved gap.
 
-### A short body's colour stops above the window's foot in Firefox
-
-A live page with no Layout whose body the page coloured, and which is shorter
-than the window, ends above a band of the root's colour in Firefox: the body is
-a size container (`lf-shell`), containment keeps its background off the canvas,
-and base.css fills the window with `min-height: stretch`, which subtracts the
-body's own margins. Playwright Firefox 157 (build 1555) rejected `stretch`
-and treated `-moz-available` as `auto` in the block axis on 2026-10-29;
-Chromium 156 (build 1248) and WebKit 27.2 (build 2370) filled the window less
-the default 8px margin with no scroll. A
-Layout's body has no margin, so its `min-height: 100%` (layouts.css) fills the
-window there too; 100% would make a body that keeps the browser's margin scroll
-by it. Recheck with `leaf-dev probe --browser firefox` on a short page that
-colours `body` and keeps its margin, reading the body's bottom against
-`innerHeight` and the root's scroll height; once Firefox fills it, the Layout
-rule can go.
-
 ### A subgrid scroller's `auto` scrollbar
 
 Chromium (156 on macOS, 153 on Linux) and Firefox 155 on Linux lay a subgrid's
@@ -1242,9 +1225,9 @@ Playwright Chromium 158.0.8127.18 (build 1254) answers `getComputedStyle` for an
 element whose style is out of date inside a size container by laying out everything out
 of date in that container, once a size query is evaluated against the container,
 whether it matches or not; a style query doesn't do it. Playwright Firefox 159 does it
-for the size container alone. Leaf's `body` is the `lf-shell` inline-size container
-(base.css), and `@container lf-shell (width < 640px)` queries it (`layouts.css`,
-`packages/default/styles/tabs.css`), so on a Leaf page a script's style read inside
+for the size container alone. Under a page Layout, `body` is the `lf-shell` inline-size
+container, and `@container lf-shell (width >= 44rem)` queries it (`layouts.css`), so on
+such a page a script's style read inside
 `body` pays for layout too, inside a `hidden="until-found"` fold as well, which the
 read unlocks. On 2026-11-16, 20,000 `div` rows in such a fold, shown again
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
@@ -1252,7 +1235,7 @@ Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole r
 with no Leaf sheets. Page search's first read inside a fold pays it for the
 whole fold (`readings/passage-search.ts`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
-the two `lf-shell` size queries would cost less than giving up the container and may
+its `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
 `cqi` lengths read the same container. Recheck on a plain page of 20,000 `div` rows
 under `body { container-type: inline-size }`, timing `getComputedStyle(lastRow).color`

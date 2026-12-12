@@ -55,16 +55,16 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.todos import TodoReading, start_event
+from leaf.records.todos import TodoReading, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.obligation_sources import local_obligation_entry
-from leaf.source.passages import drawn_markup, fitted
+from leaf.source.passages import drawn_markup
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
-from leaf.source.registry.kernel import kinds_declaring, title_limit, wait_limit
+from leaf.source.registry.kernel import kinds_declaring, title_limit
 from leaf.source.revision_artifact import (
     RevisionArtifact,
     active_enclosing,
@@ -731,28 +731,8 @@ def post_reply(
     """
     if running is not None and todo is None:
         raise ValueError("running requires todo")
-    # The to-do's fields the reply carries, nested under `todo`. Admission refuses a
-    # blank title, a state or wait with no title, or a wait with a non-on_hold state.
-    effective_state = (
-        todo_state
-        if todo_state is not None
-        else ("on_hold" if todo is not None and waiting_on is not None else None)
-    )
-    gated_ids = list(gates) if gates else None
-    todo_spec = {
-        field: value
-        for field, value in (
-            ("title", agent_title(todo)),
-            ("state", effective_state),
-            (
-                "waiting_on",
-                None if waiting_on is None else fitted(waiting_on, wait_limit()),
-            ),
-            ("gates", gated_ids),
-        )
-        if value is not None
-    }
-    promise = {"todo": todo_spec} if todo_spec else {}
+    promise = {"title": agent_title(todo)} if todo is not None else {}
+    promise.update(task_fields(todo_state, waiting_on, gates))
     if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
         if check is not None and (markup := drawn_markup(text)):
@@ -1104,7 +1084,7 @@ def _compose_and_append(
     revision; detaching still checks saved source. Return the appended record and any checked
     publication for `_revision_advice` to read.
 
-    `promise` holds the fields of the to-do the reply opens, its `todo` title and any
+    `promise` holds the fields of the to-do the reply opens, its `title` and any
     `waiting_on`, which the event carries as they are. When `running` is set, a `start`
     event taking the newly opened to-do in hand lands atomically with the reply; when
     `resolve` is True, a `resolve` event closes the thread atomically with the reply.
@@ -1306,7 +1286,7 @@ def _compose_and_append(
     if effective_obligation:
         event["obligation"] = effective_obligation
     if promise:
-        event.update(promise)
+        event["todo"] = promise
     if attempt is not None:
         event["attempt"] = attempt
     if failure is not None:

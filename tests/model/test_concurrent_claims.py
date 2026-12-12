@@ -5,13 +5,11 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from click.testing import CliRunner
-from interact_support import STATED_TIMEOUT, record_claim
+from interact_support import STATED_TIMEOUT, leaf, record_claim
 
 from leaf.base import claims, state
 from leaf.base.claims import claim_path, held_claims
 from leaf.base.service import claim_records, page_claim
-from leaf.commands import cli as cli_model
 from leaf.records.transaction import PageTransaction
 
 
@@ -150,7 +148,7 @@ def test_initializing_a_recreated_page_releases_its_old_claimant(tmp_path):
     record_claim(page, id="prior")
     page.mkdir()
     assert held_claims("prior")
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
+    result = leaf("page", "init", page)
     assert result.exit_code == 0, result.output
     assert page_claim(page) is None
     assert not held_claims("prior")

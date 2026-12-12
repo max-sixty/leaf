@@ -1059,18 +1059,39 @@ def pickup_receipts(
     ]
 
 
-def reminded(events: list[dict], item_id: str, *, since_seq: int = 0) -> bool:
-    """Whether a prompt has named `item_id` to the agent since its newest progress
-    (`since_seq`, or its newest delivery with an `answer.ref` for an update): an
-    opened pickup without a ref (`hook_transport.pick_up_acknowledged`), after
-    `max(delivered, since_seq)`."""
-    delivered = named = 0
-    for pickup in pickup_receipts(events, phase="opened", input_id=item_id):
-        if item_id in pickup.get("refs", {}):
-            delivered = pickup["seq"]
-        else:
-            named = pickup["seq"]
-    return named > max(delivered, since_seq)
+def reminded(
+    events: list[dict],
+    items: set[str],
+    session: str | None,
+    *,
+    ended: str | None = None,
+) -> bool:
+    """Whether `session` has been reminded of an update or to-do it owes since the
+    item last moved: an opened pickup of its own without a ref names one of `items`,
+    the ids the work is written under (`activity.item_ids`), after the newest of its
+    delivery with an `answer.ref`, its status changes and its starts.
+
+    A start of `ended`, a turn that closed with none of its work running on, doesn't
+    count as a move. The agent, reminded of the item already, said there how it stands,
+    and that word stands as the turn closes: counted, each turn that said the work goes
+    on somewhere Leaf can't see would wake another to ask again."""
+    from leaf.records.todos import start_reading
+
+    named = moved = 0
+    for event in events:
+        if event["kind"] == "pickup":
+            if event["phase"] == "opened" and items.intersection(event["events"]):
+                if items.intersection(event.get("refs", {})):
+                    moved = event["seq"]
+                elif event["session"] == session:
+                    named = event["seq"]
+        elif event["kind"] == "task_status":
+            if event["item"] in items:
+                moved = event["seq"]
+        elif start := start_reading(event):
+            if start["item"] in items and not (ended and start.get("turn") == ended):
+                moved = event["seq"]
+    return named > moved
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
@@ -1094,8 +1115,9 @@ def record_pickup(
     reminder: bool = False,
 ) -> dict | None:
     """Durably record one delivery transition for exact attention-bearing inputs,
-    or (`reminder=True`) a ref-less `opened` reminder for owed updates and due active
-    to-dos (`hook_transport.pick_up_acknowledged`).
+    or (`reminder=True`) a ref-less `opened` reminder of owed updates and due active
+    to-dos (`reminded`), which whatever gives the agent the reminder records: the wake
+    (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
     ``opened``, which the page shows as Delivered, means the batch was handed into
@@ -1128,14 +1150,17 @@ def record_pickup(
         event["id"] for event in events if reminder or requires_agent_attention(event)
     ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
-    # Match `reminded()`: a reminder is a ref-less `opened` pickup, so an earlier
-    # ref-bearing delivery in the same turn does not suppress it, while normal
-    # (non-reminder) retries deduplicate across any pickup for the same turn.
+    # An item that has moved since its last reminder, or had none, takes a new one
+    # whatever the turn's earlier pickups name.
+    unreminded = {
+        event_id
+        for event_id in wanted
+        if reminder and not reminded(page.events, {event_id}, session)
+    }
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
         for event in pickups
         for event_id in event["events"]
-        if not reminder or event_id not in event.get("refs", {})
     }
     # The newest ref recorded for each input under each claim, the one `workflows`
     # binds.
@@ -1158,7 +1183,8 @@ def record_pickup(
         dict.fromkeys(
             event_id
             for event_id in wanted
-            if (event_id, phase, session, turn) not in picked
+            if event_id in unreminded
+            or (event_id, phase, session, turn) not in picked
             or (event_id in refs and not usable(event_id))
         )
     )

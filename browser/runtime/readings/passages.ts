@@ -574,7 +574,7 @@ const ISLAND = "[data-lf-markdown-words]";
 const POPOVER = "[popover]";
 const OWN = `[${AUTHORED}]`;
 const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
-const BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
+export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
 const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
@@ -652,7 +652,7 @@ function enter(
   const markedGen =
     (!explicitOwn && ctx.markedGen) || (marked && inFrame && el.matches(GENERATED));
   const hostGen = !markedGen && ctx.host !== null && !sourced && !explicitOwn;
-  const textBlock = BLOCK_TAGS.has(el.localName);
+  const textBlock = TEXT_BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
   const editing = editingBoundary(el);
   const cell = opaque(el) || editing || (marked && el.matches(GEN)) || hostGen;
@@ -1364,7 +1364,16 @@ const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 const EDGE_MARK = "\u0000";
 const EDGES = new RegExp(`${EDGE_MARK}+`, "g");
 
+// The same words of an element whose Source keeps its insides as markup, as a code block's
+// does.
+function markupNamedText(node: SourceElement): string {
+  const scratch = document.createElement(node.tag);
+  scratch.innerHTML = node.markup ?? "";
+  return quoteFrom(textNodesUnder(scratch, "named"));
+}
+
 function sourceNamedText(node: SourceElement, settled: Settlements): string {
+  if (node.markup !== undefined) return markupNamedText(node);
   const parts: string[] = [];
   const visit = (
     child: SourceNode,
@@ -1390,22 +1399,18 @@ function sourceNamedText(node: SourceElement, settled: Settlements): string {
     const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
     const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
     parts.push(edge);
-    if (child.markup !== undefined) {
-      const scratch = document.createElement(child.tag);
-      scratch.innerHTML = child.markup;
-      for (const tmpl of scratch.querySelectorAll("template")) tmpl.remove();
-      parts.push(scratch.textContent ?? "");
-    } else {
+    if (child.markup !== undefined) parts.push(markupNamedText(child));
+    else {
       const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
       const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      const within = inTextBlock || BLOCK_TAGS.has(child.tag);
+      const within = inTextBlock || TEXT_BLOCK_TAGS.has(child.tag);
       for (const grand of child.children) visit(grand, nextRetired, within);
     }
     parts.push(edge);
   };
   const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
   const startRetired = own && own.tag === node.tag ? own.retires : null;
-  const inTextBlock = BLOCK_TAGS.has(node.tag);
+  const inTextBlock = TEXT_BLOCK_TAGS.has(node.tag);
   for (const child of node.children) visit(child, startRetired, inTextBlock);
   return parts
     .join("")

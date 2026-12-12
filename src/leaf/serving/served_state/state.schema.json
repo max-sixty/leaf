@@ -149,7 +149,7 @@
               "properties": {
                 "state": { "enum": ["busy", "waiting", "idle"] },
                 "since": { "type": "string" },
-                "command": { "type": "boolean" }
+                "command": { "type": ["boolean", "null"] }
               },
               "required": ["state", "since", "command"],
               "additionalProperties": false

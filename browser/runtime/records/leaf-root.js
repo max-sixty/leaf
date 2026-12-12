@@ -7,8 +7,7 @@
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
-   `retains` locate live elements via `.lfSourceNode` rather than maintaining
-   `SourcePairs` or `bind` walks. */
+   `retains` locate live elements via `.lfSourceNode`. */
 import { walkSource,                      } from "../readings/authored-tree.js";
 import { readAtom } from "../base/state-atom.js";
 import { afterDraw } from "../readings/effect-root.js";

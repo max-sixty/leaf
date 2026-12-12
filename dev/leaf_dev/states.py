@@ -1846,7 +1846,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
     ).to_have_count(1)
 
 

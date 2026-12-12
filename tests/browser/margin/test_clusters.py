@@ -59,7 +59,7 @@ COMMENT_ON_SECOND_SUGGESTION = {
 def test_obligation_binding_badges_follow_the_visible_margin_entries(
     browser, serve, width
 ):
-    """Obligation travel shows hoisted answers above fixed chrome, with binding badges."""
+    """Obligation travel shows hoisted answers above fixed chrome, each wearing its digit."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, reduced_motion="reduce"
     )
@@ -73,34 +73,32 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
     )
     page.keyboard.press("m")
     expect(page.locator("#s-replace")).to_be_focused()
+    # Each answer wears the digit that runs it in its own face (contribution-controls.js,
+    # `paintFace`).
     expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+        page.locator(
+            '[data-lf-margin-for="s-replace"] .lf-margin-entry .lf-key-badge:not(:empty)'
+        )
     ).to_have_text(["1", "2"])
     geometry = page.evaluate(
         """() => {
           const item = document.querySelector('[data-lf-margin-for="s-replace"]');
-          const boxes = (nodes) => nodes.map((node) => {
-            const box = node.getBoundingClientRect();
-            return {x: box.left + box.width / 2, y: box.top + box.height / 2,
-                    half: box.width / 2};
-          });
           const controls = [...item.querySelectorAll('.lf-margin-entry')].filter((button) => {
             const box = button.getBoundingClientRect();
             return box.width && /^(Accept|Reject) the /.test(button.ariaLabel);
           });
           return {
-            folded: Boolean(
-              item.closest('[data-lf-folded]') || item.querySelector('[data-lf-folded]')
-            ),
             controls: controls.map((control) => {
               const box = control.getBoundingClientRect();
-              return {x: box.left, right: box.right, y: box.top, bottom: box.bottom};
+              const face = control.querySelector('.lf-key-badge').getBoundingClientRect();
+              return {
+                x: box.left, right: box.right, y: box.top, bottom: box.bottom,
+                face: {x: face.left + face.width / 2, y: face.top + face.height / 2,
+                       half: face.height / 2},
+              };
             }),
             foot: innerHeight,
             panel: document.querySelector('.lf-floating-panel').getBoundingClientRect().toJSON(),
-            chips: boxes([...document.querySelectorAll(
-              '.lf-command-binding-badges .lf-command-binding-badge'
-            )]),
           };
         }"""
     )
@@ -118,25 +116,12 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
             or control["right"] <= panel["left"]
             or control["x"] >= panel["right"]
         ), geometry
-    assert len(geometry["chips"]) == 2, geometry
-
-    # Each chip hangs off its own control's upper corner, the left one unless that would
-    # lay it over the control beside it: the pair stand 4px apart, so the second's digit
-    # takes its right corner. A folded pin opens with its toggle right of Reject, so
-    # every corner of Reject lays its digit over a control and the digit keeps the first
-    # (key-badge-placement.js, `paint`). Whether the pin at 390px finds room for its pair
-    # or folds depends on the line's width in the platform's fonts, so the case reads it.
-    # A chip is pulled inside the window, which moves one whose corner stands under half
-    # its width in.
-    def hangs(corner, chip):
-        return abs(max(corner, chip["half"]) - chip["x"]) <= 2
-
-    first, second = geometry["chips"]
-    accept, reject = geometry["controls"]
-    for control, chip in zip(geometry["controls"], geometry["chips"], strict=True):
-        assert abs(control["y"] - chip["y"]) <= 2, geometry
-    assert hangs(accept["x"], first), geometry
-    assert hangs(reject["x" if geometry["folded"] else "right"], second), geometry
+    # Each digit stands on its own control's top edge, its centre over that control, so
+    # it reads as that control's, though the pair stand closer than a digit is wide.
+    for control in geometry["controls"]:
+        face = control["face"]
+        assert control["x"] <= face["x"] <= control["right"], geometry
+        assert abs(face["y"] - control["y"]) <= face["half"], geometry
 
 
 # Where the margin's rows stand: in the rail (1440), as pins over the page (700), and as

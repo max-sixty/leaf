@@ -158,7 +158,6 @@ export function createCommandHints({
     else inlineStyle(bindingBadge).removeProperty(name);
   }
   function restoreBindingBadge(bindingBadge: BindingBadge, face: LentFace) {
-    bindingBadge.removeAttribute("data-lf-binding-badge");
     keepsText(bindingBadge, face.text);
     for (const name of LENT_PROPERTIES) restoreStyle(bindingBadge, face, name);
     wornBindingBadges.delete(bindingBadge);
@@ -275,7 +274,6 @@ export function createCommandHints({
     const worn = new Set<BindingBadge>();
     const faceBoxes = new Map<BindingBadge, DOMRect>();
     for (const { bindingBadge, said, exposed, face } of faces) {
-      bindingBadge.toggleAttribute("data-lf-binding-badge", exposed);
       if (exposed) {
         restoreStyle(bindingBadge, said, "opacity");
         worn.add(bindingBadge);

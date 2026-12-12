@@ -487,9 +487,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     page.locator("#br-steel").tap()
     round_trip(page)
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
-    faces = page.locator(
-        ".lf-key-badge[data-lf-binding-badge], .lf-command-binding-badge"
-    )
+    faces = page.locator(".lf-key-badge:not(:empty), .lf-command-binding-badge")
     expect(faces).to_have_count(0)
     # A control names the keys that run where the user is, so a keyboard someone
     # attaches hears them once it reaches the group.

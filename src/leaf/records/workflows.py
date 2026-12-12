@@ -46,7 +46,7 @@ one obligation record addressed to the newest of them, so one `leaf task status 
 it too, while a late `done` after removal is still admitted cleanly. A widget action that answers no obligation, such as an edit to a
 user-owned draft or a moved card, owes nothing and publishes none. The log goes on
 applying it to later readings of the document. Its receipt shows until the page takes it
-in: on the page, until a later version's note (`versioned`) or the widget leaves the
+in: on the page, until a later version's note or the widget leaves the
 page; in thread markup, which no version rewrites, until the agent's next message in
 that thread or a resolution after it. A settled page action leaves the inventory: its
 widget's own record carries its ending. A turn or an owed
@@ -73,16 +73,14 @@ in a thread settles every input waiting there with the update, and each of them 
 handed-back workflow naming the update's record.
 """
 
-from bisect import bisect_right
-from itertools import accumulate
 from operator import itemgetter
 from typing import NamedTuple
 
 from leaf.base import standing
 from leaf.log.events import (
+    event_coordinate,
     exchange,
     is_answer,
-    owed_turns,
     retractions,
     settle,
     turn_message,
@@ -180,44 +178,35 @@ def _page_action_clocks(
     settled_widget_seq: dict[str, int] = {}
     for event in events:
         kind = event["kind"]
+        if kind == "task_status" and event["state"] == "done":
+            action = by_id.get(event["item"])
+            if (
+                action
+                and action["kind"] == "action"
+                and action["meaning"]["scope"] == "page"
+            ):
+                settled_widget_seq[action["widget"]] = event["seq"]
+            continue
+        action = by_id.get(event["undoes"]) if kind == "undo" else event
         if (
-            kind == "action"
-            and event["author"] == "user"
-            and event["meaning"]["scope"] == "page"
+            action
+            and action["kind"] == "action"
+            and action["author"] == "user"
+            and action["meaning"]["scope"] == "page"
         ):
-            coord = (event["widget"], event["meaning"]["unit"], event["action"])
-            coord_seq[coord] = event["seq"]
-        elif kind == "undo":
-            gone = by_id.get(event["undoes"])
-            if (
-                gone is not None
-                and gone["kind"] == "action"
-                and gone["author"] == "user"
-                and gone["meaning"]["scope"] == "page"
-            ):
-                coord = (gone["widget"], gone["meaning"]["unit"], gone["action"])
-                coord_seq[coord] = event["seq"]
-        elif kind == "task_status" and event["state"] == "done":
-            target = by_id.get(event["item"])
-            if (
-                target is not None
-                and target["kind"] == "action"
-                and target["meaning"]["scope"] == "page"
-            ):
-                settled_widget_seq[target["widget"]] = event["seq"]
+            coord_seq[event_coordinate(action)] = event["seq"]
     return coord_seq, settled_widget_seq
 
 
 def _page_action_unsettled(
-    coordinate: tuple[str, str, str],
     source: dict,
     coord_seq: dict[tuple[str, str, str], int],
     settled_widget_seq: dict[str, int],
 ) -> bool:
-    """Whether an owed page action at `coordinate` has changed since its widget's
+    """Whether an owed page action has changed since its widget's
     latest `task_status` `done`."""
-    return coord_seq.get(coordinate, source["seq"]) > settled_widget_seq.get(
-        coordinate[0], 0
+    return coord_seq[event_coordinate(source)] > settled_widget_seq.get(
+        source["widget"], 0
     )
 
 
@@ -264,8 +253,7 @@ def _removed_page_action_unsettled(
         ):
             return False
     coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
-    coordinate = (widget, action["meaning"]["unit"], action["action"])
-    return _page_action_unsettled(coordinate, action, coord_seq, settled_widget_seq)
+    return _page_action_unsettled(action, coord_seq, settled_widget_seq)
 
 
 def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]:
@@ -282,8 +270,6 @@ def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]
         for wf in work.workflows
         if wf["obligation"] in page_records
     }
-    for settle_id in page_records.values():
-        batches.setdefault(settle_id, settle_id)
     if (
         done_item is not None
         and done_item not in batches
@@ -296,16 +282,6 @@ def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]
     ):
         batches[done_item] = done_item
     return batches
-
-
-class _Walk(NamedTuple):
-    """One thread's history walked (`events.settle`): the place each input last
-    entered its waiting list, the inputs still waiting, each by its position in the
-    walk's order, and each agent turn that settled some."""
-
-    places: dict[str, int]
-    waiting: dict[str, int]
-    settlements: list
 
 
 class Handover(NamedTuple):
@@ -351,18 +327,6 @@ def handed_over(
     each of them names.
     """
     deliveries: dict[str, dict[str, dict]] = {}
-    responses = {
-        event["responds"]: event
-        for event in events
-        if event["kind"] == "reply"
-        and event["author"] == "agent"
-        and event.get("responds")
-    }
-    failed_responses = {
-        input_id: response
-        for input_id, response in responses.items()
-        if response.get("failure")
-    }
     # The newest `answer.ref` receipts recorded for each input (`record_pickup`)
     # under each claim its deliveries were captured under.
     refs: dict[str, dict[str | None, str]] = {}
@@ -374,65 +338,65 @@ def handed_over(
         for event_id, ref in event.get("refs", {}).items():
             refs.setdefault(event_id, {})[ref["claim"]] = ref["ref"]
 
-    log = todo_reading
-    starts = log.starts
-    widget_starts: dict[str, list[dict]] = {}
-    for todo in log.owed:
+    # If the latest start on a widget predates an update's delivery, all the
+    # earlier starts do too.
+    widget_starts = {}
+    for todo in todo_reading.owed:
         subject = todo["source"]["subject"]
-        if todo["start"] and subject["kind"] == "widget":
-            widget_starts.setdefault(subject["id"], []).append(todo["start"])
+        if (start := todo["start"]) and subject["kind"] == "widget":
+            widget = subject["id"]
+            if (
+                widget not in widget_starts
+                or start["seq"] > widget_starts[widget]["seq"]
+            ):
+                widget_starts[widget] = start
 
-    def delivered_at(source: dict) -> int:
-        delivery = deliveries.get(source["id"], {})
-        return max(
-            (
-                entry["seq"]
-                for entry in (delivery.get("opened"), delivery.get("queued"))
-                if entry
-            ),
-            default=source["seq"],
-        )
-
-    def holding(source: dict, target: dict, delivered: int) -> dict | None:
-        """The start that holds this update: its own, or the newest start on a to-do over
-        its widget written once the update was delivered."""
-        if source["id"] in starts:
-            return starts[source["id"]]
-        if target["kind"] != "widget":
-            return None
-        return max(
-            (
-                start
-                for start in widget_starts.get(target["id"], [])
-                if start["seq"] >= delivered
-            ),
-            key=itemgetter("seq"),
-            default=None,
-        )
-
+    by_id = {event["id"]: event for event in events}
+    holding_message = (
+        widget_messages(thread_reading.structure) if thread_reading is not None else {}
+    )
     records: dict[str, dict] = {}
+    workflows = []
 
-    def publish(record: dict) -> str:
-        records[record["id"]] = record
+    def subject_of(source: dict, thread: str | None) -> dict:
+        if source["kind"] in verb_writers():
+            return {"kind": "widget", "id": source["widget"]}
+        return {"kind": "thread", "id": thread}
+
+    def publish(
+        source: dict, thread: str | None, actor: str | None, answer=None
+    ) -> str:
+        subject = subject_of(source, thread)
+        message = (
+            turn_message(source)
+            if subject["kind"] == "thread"
+            else holding_message.get(subject["id"])
+            if thread is not None
+            else None
+        )
+        record = update_obligation(
+            source["id"], subject, thread, message, next_actor=actor, answer=answer
+        )
+        records[source["id"]] = record
         return record["id"]
 
-    def workflow(
-        source: dict,
-        target: dict,
-        coordinate: list[str],
-        *,
-        obligation: str | None,
-        covering: list[dict],
-    ) -> dict:
-        """One update's workflow. `covering` are the starts that take it in hand, from
-        which `activity.in_hand` tells whether a start holds it now: the one holding
-        it, and in a thread or answered page widget every start on an input the batch's
-        one settlement answers."""
+    def workflow(source: dict, thread=None, obligation=None, failure=None) -> dict:
+        target = subject_of(source, thread)
         delivery = deliveries.get(source["id"], {})
         opened = delivery.get("opened")
         queued = delivery.get("queued")
-        start = holding(source, target, delivered_at(source))
         pickup = opened or queued
+        start = todo_reading.starts.get(source["id"])
+        if start is None and target["kind"] == "widget":
+            held = widget_starts.get(target["id"])
+            delivered = max(
+                (p["seq"] for p in (opened, queued) if p), default=source["seq"]
+            )
+            if held and held["seq"] >= delivered:
+                start = held
+        if failure:
+            start = None
+        author = failure or start or {}
         return {
             "id": source["id"],
             "input": source["id"],
@@ -440,392 +404,179 @@ def handed_over(
             "seq": source["seq"],
             "revision": source.get("revision"),
             "subject": target,
-            "coordinate": coordinate,
+            "coordinate": list(event_coordinate(source))
+            if target["kind"] == "widget"
+            else ["thread", thread],
             "obligation": obligation,
             "pickup": "opened" if opened else "queued" if queued else None,
-            "ts": (pickup or source).get("ts"),
+            "ts": (failure or pickup or source).get("ts"),
             "delivery_seq": pickup["seq"] if pickup else None,
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "receipt_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
-            "agent": start.get("agent") if start else None,
-            "session": start.get("session") if start else None,
-            "response": None,
-            "handed_back": False,
+            "agent": author.get("agent"),
+            "session": author.get("session"),
+            "response": {"id": failure["id"], "attempt": failure.get("attempt")}
+            if failure
+            else None,
+            "handed_back": bool(failure),
             "start": start,
             "started_by": [
                 {
-                    "item": held["item"],
-                    "session": held.get("session"),
-                    "turn": held.get("turn"),
-                    "seq": held["seq"],
-                    "ts": held["ts"],
+                    key: start.get(key)
+                    for key in ("item", "session", "turn", "seq", "ts")
                 }
-                for held in covering
-            ],
+            ]
+            if start
+            else [],
         }
 
-    def failed(
-        source: dict, target: dict, coordinate: list[str], record: dict, obligation: str
-    ) -> dict:
-        """The update a harness failure record returned to the user, with the failed
-        response, serving the record that is now the user's to send again."""
-        returned = workflow(
-            source, target, coordinate, obligation=obligation, covering=[]
+    def batch(sources: list[dict], thread=None, failure=None) -> None:
+        """One answer covers the batch. Its address carries all starts that hold
+        any of the inputs, and each other input retains its own."""
+        address = (
+            by_id[failure["responds"]]
+            if failure and thread is not None
+            else sources[-1]
         )
-        returned.update(
-            {
-                "ts": record["ts"],
-                "detail": None,
-                "detail_seq": None,
-                "agent": record.get("agent"),
-                "session": record.get("session"),
-                "response": {"id": record["id"], "attempt": record.get("attempt")},
-                "handed_back": True,
-                "start": None,
-            }
-        )
-        return returned
+        obligation = publish(address, thread, "user" if failure else "agent")
+        rows = [workflow(source, thread, obligation, failure) for source in sources]
+        if not failure:
+            rows[-1]["started_by"] = [
+                start for row in rows for start in row["started_by"]
+            ]
+        workflows.extend(rows)
 
-    by_id = {event["id"]: event for event in events}
-
-    # Each thread's history walked (`events.settle`).
-    walks: dict[str, _Walk] = {}
-
-    def walk(thread_id: str) -> _Walk:
-        if thread_id not in walks:
-            thread = threads[thread_id]
-            settled = settle(thread)
-            walks[thread_id] = _Walk(
-                settled.places,
-                {turn["id"]: at for at, turn in enumerate(settled.waiting)},
-                settled.settlements,
-            )
-        return walks[thread_id]
-
-    # Every widget action the user has handed over keeps its delivery receipt until
-    # it settles, whether the widget stands in the page or in thread
-    # markup, and only an action in an answered obligation is owed an answer. An action on an
-    # obligation the user is still answering has not been handed over, so it has no receipt
-    # until the finishing action carries one. The two documents differ only in what
-    # settles an action and which operation answers an owed one.
-    notes = sorted(
-        (event["seq"], event["revision"]) for event in events if event["kind"] == "note"
-    )
-    note_seqs = [seq for seq, _revision in notes]
-    # The greatest revision any note from each position on stamped.
-    newest_after = list(
-        accumulate(reversed([revision for _seq, revision in notes]), max)
-    )[::-1]
-
-    def versioned(source: dict) -> bool:
-        """Whether a version's note follows `source` in the log and stamps a revision
-        after the one it was made on."""
-        later = bisect_right(note_seqs, source["seq"])
-        return later < len(note_seqs) and newest_after[later] > source["revision"]
-
-    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
-
-    def page_action(coordinate: tuple, source: dict, spec: dict, owed: bool) -> bool:
-        assert page is not None
-        widget, unit, _verb = coordinate
-        byid = page.document.by_id
-        if owed:
-            if spec.get("creates") and unit not in byid:
-                return False
-            return _page_action_unsettled(
-                coordinate, source, coord_seq, settled_widget_seq
-            )
-        if widget not in byid or (
-            (spec.get("record") or spec.get("creates")) and unit not in byid
-        ):
-            return False
-        return not versioned(source)
-
-    # Each thread's newest agent turn, which takes in the actions there that owe
-    # nothing.
-    newest_turn: dict[str, int] = {}
-
-    def thread_action(_coordinate: tuple, source: dict, _spec: dict, owed: bool):
-        # No later authored document absorbs thread markup, so the thread's agent
-        # turns settle an action there. An owed action waits in the thread's history
-        # beside the user's turns, and the answer that settles them settles it
-        # (`events.settle`). An action that owes nothing is taken in by any agent turn
-        # after it, as a later version takes in a page action, and a harness's failure
-        # reply says no answer is coming rather than answering. The closing in force on the thread takes in the actions made
-        # before it that owe nothing. An owed one it settles only where it answers
-        # for the thread (`events.owed_turns`): the user's own resolve leaves it owed,
-        # as it leaves a message. An action that comes into force after the closing
-        # is delivered like any other and keeps its receipt.
-        thread_id = thread_reading.thread_by_widget.get(source["widget"])
-        thread = threads.get(thread_id)
-        if not thread:
-            return False
-        if owed:
-            walked = walk(thread_id)
-            closing = thread["answered_by"]
-            return source["id"] in walked.waiting and not (
-                closing and closing["seq"] >= walked.places[source["id"]]
-            )
-        closing = thread["resolved"]
-        if closing and closing["seq"] >= source["seq"]:
-            return False
-        if thread_id not in newest_turn:
-            newest_turn[thread_id] = max(
-                (
-                    message["seq"]
-                    for message in thread["turns"]
-                    if message["kind"] in ("comment", "reply")
-                    and message["author"] == "agent"
-                    and not message.get("failure")
-                ),
-                default=0,
-            )
-        return newest_turn[thread_id] <= source["seq"]
-
-    holding_message = (
-        widget_messages(thread_reading.structure) if thread_reading is not None else {}
-    )
-    obligation_by_source = {
+    # One receipt per widget and unit. A tick and the Done press that follows
+    # name different verbs on one unit. Only the later one can carry a receipt,
+    # even if it has since settled. Two moved cards keep separate receipts.
+    obligations = {
         item["source"]["id"]: item
         for item in items["all"]
         if item["source"]["kind"] == "widget"
     }
-    documents = []
-    if page is not None:
-        documents.append((page.projection, page_action))
-    if thread_reading is not None:
-        documents.append(
-            (
-                thread_reading.projection,
-                thread_action,
-            )
-        )
-    actions = []
-    for projection, settlement in documents:
-        for coordinate, (source, spec) in projection.actions.items():
-            # Work the user hasn't sent is no update (`$verbs.unsent`).
+    actions = {}
+    for document in (page, thread_reading):
+        if document is None:
+            continue
+        for coordinate, (source, spec) in document.projection.actions.items():
             if source["author"] != "user" or spec.get("unsent"):
                 continue
-            item = obligation_by_source.get(source["widget"])
-            if item is not None and standing.is_open(item):
-                continue
-            owed = item is not None and standing.answered(item)
-            actions.append(
-                (
-                    source,
-                    {"kind": "widget", "id": source["widget"]},
-                    list(coordinate),
-                    settlement(coordinate, source, spec, owed),
-                    owed,
-                    settlement is page_action,
-                )
-            )
+            key = coordinate[:2]
+            if key not in actions or source["seq"] > actions[key][0]["seq"]:
+                actions[key] = source, spec, document is page
 
-    # One receipt per widget and unit, for the user's newest action on it. A tick and
-    # the Done press that follows are two verbs on one unit, and each would mint a
-    # line, showing "✓ Sent · just now" twice under one question. The later action
-    # supersedes the earlier for what the user is owed — that the press landed.
-    # Units stay apart: two moved cards, two reviewed files, are two subjects with a
-    # margin entry each in the margin.
-    newest: dict[tuple[str, str], tuple] = {}
-    for action in actions:
-        source, target, coordinate = action[:3]
-        key = (target["id"], coordinate[1])
-        if key not in newest or source["seq"] > newest[key][0]["seq"]:
-            newest[key] = action
-    pending = {
-        (target["id"], coordinate[1])
-        for source, target, coordinate, unsettled, _owed, _on_page in actions
-        if unsettled and newest[(target["id"], coordinate[1])][0] is source
-    }
-    workflows = []
-    # Each thread's owed actions in its markup, by thread, each with the place it
-    # came into force; the ones still waiting on the agent join the user's turns
-    # waiting there.
-    owed_in: dict[str, dict[str, tuple]] = {}
-    waiting_in: dict[str, list[tuple]] = {}
-    # Each answered page widget's unsettled owed actions, coalesced onto one obligation
-    # record addressed to the newest action on that widget.
-    owed_page: dict[str, list[tuple]] = {}
-    for source, target, coordinate, unsettled, owed, on_page in actions:
-        key = (target["id"], coordinate[1])
-        if newest[key][0] is not source:
+    # A version takes in earlier page actions that owe nothing, provided
+    # it stamps a revision after the one the action was made on.
+    stamped = set()
+    revision = 0
+    for event in reversed(events):
+        if event["kind"] == "note":
+            revision = max(revision, event["revision"])
+        elif event["kind"] == "action" and revision > event["revision"]:
+            stamped.add(event["id"])
+
+    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
+    owed_page: dict[str, list[dict]] = {}
+    in_thread: dict[str, list[tuple]] = {}
+    for source, spec, on_page in actions.values():
+        widget = source["widget"]
+        item = obligations.get(widget)
+        if item is not None and standing.is_open(item):
             continue
-        if owed and not on_page:
-            thread_id = thread_reading.thread_by_widget[target["id"]]
-            entry = (source, target, coordinate, walk(thread_id).places[source["id"]])
-            owed_in.setdefault(thread_id, {})[source["id"]] = entry
-            if unsettled:
-                waiting_in.setdefault(thread_id, []).append(entry)
+        owed = item is not None and standing.answered(item)
+        if not on_page:
+            thread = thread_reading.thread_by_widget.get(widget)
+            in_thread.setdefault(thread, []).append((source, owed))
             continue
-        if key not in pending:
+        assert page is not None
+        unit = source["meaning"]["unit"]
+        byid = page.document.by_id
+        if unit not in byid and (
+            spec.get("creates") or (not owed and spec.get("record"))
+        ):
             continue
         if owed:
-            owed_page.setdefault(target["id"], []).append((source, target, coordinate))
-            continue
-        workflows.append(
-            workflow(
-                source,
-                target,
-                coordinate,
-                obligation=None,
-                covering=[held]
-                if (held := holding(source, target, delivered_at(source)))
-                else [],
-            )
-        )
-
-    def batch_workflows(
-        waiting: list[tuple[dict, dict, list[str]]], obligation: str
-    ) -> None:
-        address = waiting[-1][0]
-        starts_on = {
-            source["id"]: held
-            for source, on, _at in waiting
-            if (held := holding(source, on, delivered_at(source)))
-        }
-        for source, on, at in waiting:
-            workflows.append(
-                workflow(
-                    source,
-                    on,
-                    at,
-                    obligation=obligation,
-                    covering=list(starts_on.values())
-                    if source is address
-                    else [starts_on[source["id"]]]
-                    if source["id"] in starts_on
-                    else [],
-                )
-            )
+            if _page_action_unsettled(source, coord_seq, settled_widget_seq):
+                owed_page.setdefault(widget, []).append(source)
+        elif widget in byid and source["id"] not in stamped:
+            workflows.append(workflow(source))
 
     for waiting in owed_page.values():
-        waiting.sort(key=lambda entry: entry[0]["seq"])
-        address, target, coordinate = waiting[-1]
-        # A harness that gave up on an owed page action recorded a failed pickup,
-        # which hands the widget's batch back to the user until `task_status` `done`
-        # settles it or a newer action replaces it.
-        gave_up = deliveries.get(address["id"], {}).get(
-            "failed"
-        ) or failed_responses.get(address["id"])
-        if gave_up and gave_up["seq"] < coord_seq.get(
-            tuple(coordinate), address["seq"]
-        ):
+        waiting.sort(key=itemgetter("seq"))
+        address = waiting[-1]
+        # A failed pickup hands the batch back until the widget is answered
+        # again. An undo can restore a pick after that pickup.
+        gave_up = deliveries.get(address["id"], {}).get("failed")
+        if gave_up and gave_up["seq"] < coord_seq[event_coordinate(address)]:
             gave_up = None
-        obligation = publish(
-            update_obligation(
-                address["id"],
-                target,
-                None,
-                None,
-                next_actor="user" if gave_up else "agent",
-            )
-        )
-        if gave_up:
-            for source, on, at in waiting:
-                workflows.append(failed(source, on, at, gave_up, obligation))
-            continue
-        batch_workflows(waiting, obligation)
+        batch(waiting, failure=gave_up)
 
     newest: dict[str, int] = {}
     for thread_id, thread in threads.items():
-        turns = exchange(thread)
-        target = {"kind": "thread", "id": thread_id}
-        coordinate = ["thread", thread_id]
-        walked = walk(thread_id)
-        owed_here = owed_in.get(thread_id, {})
-        # The inputs a failure reply can hand back: the user's turns still standing
-        # and their owed actions on widgets sent here.
+        walked = settle(thread)
         inputs = {
-            **{
-                turn["id"]: (turn, target, coordinate)
-                for turn in turns
-                if turn["author"] != "agent"
-            },
-            **{
-                identity: (source, on, at)
-                for identity, (source, on, at, _place) in owed_here.items()
-            },
+            turn["id"]: turn for turn in exchange(thread) if turn["author"] != "agent"
         }
-        if inputs:
-            newest[thread_id] = max(walked.places[identity] for identity in inputs)
-        # A failure reply gives up on the input it names and settles every input
-        # waiting before it (`events.settle`), so it hands them back to the user as
-        # one, on one record. It stands until the user acts in the thread again by
-        # anything that still stands, a turn or an owed action, or the agent writes
-        # at a reference there since, whatever became of it. It waits on the user, so closing
-        # the thread over it retires it. One that fails in a thread already closed
-        # still stands: the user's resolve left the request owed, and nothing else
-        # would tell them no answer is coming.
-        superseded = max(
-            [
+        # Any agent message other than a failure takes in actions owing
+        # nothing. An action owing an answer joins the user's turns instead.
+        closing = thread["resolved"]
+        closed = closing["seq"] if closing else 0
+        agents = [turn for turn in thread["turns"] if turn["author"] == "agent"]
+        last_message = max(
+            (
                 turn["seq"]
-                for turn in thread["turns"]
-                if turn["author"] == "agent" and turn.get("responds")
-            ]
-            + [turn["seq"] for turn in turns if turn["author"] != "agent"]
-            + [place for *_entry, place in owed_here.values()]
-            + ([thread["resolved"]["seq"]] if thread["resolved"] else []),
+                for turn in agents
+                if turn["kind"] in ("comment", "reply") and not turn.get("failure")
+            ),
             default=0,
+        )
+        for source, owed in in_thread.get(thread_id, ()):
+            if owed:
+                inputs[source["id"]] = source
+            elif source["seq"] > closed and source["seq"] >= last_message:
+                workflows.append(workflow(source))
+
+        if not inputs:
+            continue
+        newest[thread_id] = max(walked.places[identity] for identity in inputs)
+        # A failure stands until the next input, addressed reply or closing.
+        # The user's resolve before the failure leaves the request owed.
+        superseded = max(
+            closed,
+            newest[thread_id],
+            max((turn["seq"] for turn in agents if turn.get("responds")), default=0),
         )
         for each in walked.settlements:
             response = each.answer
             if (
-                not response.get("failure")
-                or superseded > response["seq"]
-                or response["responds"] not in inputs
+                response.get("failure")
+                and superseded <= response["seq"]
+                and response["responds"] in inputs
             ):
-                continue
-            named, subject, _at = inputs[response["responds"]]
-            handed_back = publish(
-                update_obligation(
-                    named["id"],
-                    subject,
+                batch(
+                    [inputs[t["id"]] for t in each.turns if t["id"] in inputs],
                     thread_id,
-                    turn_message(named)
-                    if subject["kind"] == "thread"
-                    else holding_message[subject["id"]],
-                    next_actor="user",
+                    response,
                 )
+
+        # The walk already orders the inputs by when they came into force,
+        # including actions restored by undo. The original update carries
+        # the delivery evidence. A closing that answers for the thread ends
+        # all its turns and actions except actions made or restored since.
+        answering = thread["answered_by"]
+        waiting = [
+            inputs[t["id"]]
+            for t in walked.waiting
+            if t["id"] in inputs
+            and (
+                not answering or (t["kind"] == "action" and t["seq"] > answering["seq"])
             )
-            for identity in dict.fromkeys(turn["id"] for turn in each.turns):
-                if identity in inputs:
-                    source, on, at = inputs[identity]
-                    workflows.append(failed(source, on, at, response, handed_back))
-        # The user's turns the agent owes and their owed actions on widgets sent
-        # here wait as one batch. Every exact input keeps its own transport/work
-        # evidence, and the response contract coalesces the batch onto the newest
-        # input's address, so only that input publishes a record, and each workflow
-        # names it. The newest is the one `settle` holds last, which an answer to it
-        # settles with the rest. The record's workflow carries every start on the
-        # batch, which `activity.in_hand` reads.
-        order = walk(thread_id).waiting
-        waiting = sorted(
-            [
-                (source, target, coordinate, source["seq"])
-                for source in owed_turns(thread)
-            ]
-            + waiting_in.get(thread_id, []),
-            key=lambda entry: order[entry[0]["id"]],
-        )
-        if not waiting:
-            continue
-        address, subject, _coordinate, _place = waiting[-1]
-        owed = publish(
-            update_obligation(
-                address["id"],
-                subject,
-                thread_id,
-                turn_message(address)
-                if subject["kind"] == "thread"
-                else holding_message[subject["id"]],
-                next_actor="agent",
-            )
-        )
-        batch_workflows([(source, on, at) for source, on, at, _place in waiting], owed)
+        ]
+        if waiting:
+            batch(waiting, thread_id)
 
     # Every input a reply answered keeps its record, answered by its first answer in
     # the log, in the thread that answer stands in, whether or not the thread is
@@ -844,26 +595,10 @@ def handed_over(
             or reply.get("no_reply")
             or "todo" in reply
             or reply["id"] not in thread_of
-            or f"update:{reply['responds']}" in records
+            or reply["responds"] in records
         ):
             continue
-        source = by_id[reply["responds"]]
-        thread_id = thread_of[reply["id"]]
-        on_widget = source["kind"] in verb_writers()
-        publish(
-            update_obligation(
-                source["id"],
-                {"kind": "widget", "id": source["widget"]}
-                if on_widget
-                else {"kind": "thread", "id": thread_id},
-                thread_id,
-                holding_message.get(source["widget"])
-                if on_widget
-                else turn_message(source),
-                next_actor=None,
-                answer=reply,
-            )
-        )
+        publish(by_id[reply["responds"]], thread_of[reply["id"]], None, answer=reply)
 
     return Handover(
         collection(

@@ -182,6 +182,12 @@ def captured_source_by_keyboard(page: Page) -> None:
     page.locator("#bg-source-live .lf-text-document-listing > pre").focus()
 
 
+def captured_source_copy_by_keyboard(page: Page) -> None:
+    """The captured source's Copy, one Tab past its scroller, wearing its own ring."""
+    captured_source_by_keyboard(page)
+    page.keyboard.press("Tab")
+
+
 def native_code(page: Page) -> None:
     """Native fenced code using short language labels."""
     page.locator("#bg-gallery-tabs").get_by_role(
@@ -3921,6 +3927,12 @@ STATES = (
         "captured-source-keyboard",
         "feature-gallery",
         captured_source_by_keyboard,
+        region="#bg-source-live",
+    ),
+    State(
+        "captured-source-copy-keyboard",
+        "feature-gallery",
+        captured_source_copy_by_keyboard,
         region="#bg-source-live",
     ),
     State(

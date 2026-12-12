@@ -5,7 +5,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pytest
 import tinycss2
-from interact_support import PAGE, package_path, page_packages
+from interact_support import PAGE, leaf, package_path, page_packages
 
 from leaf.base.files import revision_path
 from leaf.base.schema import ASSETS
@@ -32,6 +32,7 @@ from leaf.source.revision_artifact import (
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
 from leaf.source.styles import rewrite_css
+from leaf_dev.page_fixtures import package_selection_args
 
 PAGE_ROOT = "/p/user"
 ROOT = PAGE_ROOT + "/revisions/r1-0123456789abcdef"
@@ -414,9 +415,6 @@ def test_authored_lazy_positioning_import_uses_the_runtimes_public_provider(page
 def test_a_package_replacement_of_a_public_provider_is_served(page_dir):
     """A package may replace a public vendor module, and the page then runs its own:
     the layer's file wins over the runtime's, and the revision captures neither."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
 
     provider = "/vendor/floating-ui.esm.js"
     own = b"export const computePosition = () => 'the package\\'s own';"
@@ -424,11 +422,7 @@ def test_a_package_replacement_of_a_public_provider_is_served(page_dir):
     (package / "vendor").mkdir(parents=True)
     (package / provider[1:]).write_bytes(own)
     selection = (*page_packages(), package_path(package))
-    initialized = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", str(page_dir)]
-        + [arg for name in selection for arg in ("--package", name)],
-    )
+    initialized = leaf("page", "init", page_dir, *package_selection_args(selection))
     assert initialized.exit_code == 0, initialized.output
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None, activated.error
@@ -636,10 +630,8 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     """A save a read activates appends an `activation` naming its bundle, after every
     event before it, however old a revision a message names; a save a reply publishes
     takes the reply's place, the end of the wait it answers."""
-    from click.testing import CliRunner
     from interact_support import append_command, response_reference
 
-    from leaf.commands import cli as cli_model
     from leaf.log import event_log as event_log_model
     from leaf.records.revisioning import activate_source
 
@@ -676,16 +668,13 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(activate_source(page_dir).revision) > asked["seq"]
 
     save("Ship dark, behind the rollout flag, off by default.")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, asked),
-            "--text",
-            "The rollout flag, off by default.",
-        ],
+    replied = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, asked),
+        "--text",
+        "The rollout flag, off by default.",
         catch_exceptions=False,
     )
     assert replied.exit_code == 0, replied.output

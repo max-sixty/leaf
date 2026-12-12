@@ -24,7 +24,6 @@ from leaf.base.claims import (
     drop_locator,
     held_claims,
     session_claims,
-    standing_claims,
 )
 from leaf.base.files import read_json
 from leaf.base.machine import pid_alive, sandbox_remedy
@@ -44,7 +43,6 @@ from leaf.base.state import (
     flocked,
     fsync_parents,
     now_iso,
-    page_stands,
     session_file,
 )
 
@@ -83,13 +81,11 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
     with flocked(claims_lock()):
         locator.parent.mkdir(parents=True, exist_ok=True)
         previous = CLAIM.read(path)
-        staged = locator.with_name(f".{secrets.token_hex(8)}.tmp")
-        try:
-            staged.symlink_to(Path("..") / name)
-            os.replace(staged, locator)
-            fsync_parents([locator])
-        finally:
-            staged.unlink(missing_ok=True)
+        # The locator names the same payload across every acquisition and wake.
+        # A symlink appears whole, even before its target exists.
+        if not locator.is_symlink():
+            locator.symlink_to(Path("..") / name)
+        fsync_parents([locator])
         CLAIM.write(path, claim)
         displaced = {other: other.read_bytes() for other in CLAIM.others(path)}
         for other in displaced:
@@ -295,26 +291,8 @@ def same_claim(left: dict | None, right: dict | None) -> bool:
 
 
 def claim_records(session_id: str | None = None) -> list:
-    """Readable claims for pages still on this machine.
-
-    Payloads are canonical by page. A named lookup reads only through the
-    locators whose payloads name that session (`claims.held_claims`), and opens no
-    unrelated claim file; the unnamed scan reads every payload
-    (`claims.standing_claims`). Each retires the claims it finds on pages that are
-    gone."""
-    paths = held_claims(session_id) if session_id else standing_claims()
-    claims = []
-    for path in paths:
-        claim = claim_reading(CLAIM.read(path))
-        if (
-            claim is not None
-            and CLAIM.file(claim_path(Path(claim["page"])))
-            == CLAIM.file(path).resolve()
-            and (session_id is None or claim["id"] == session_id)
-            and page_stands(Path(claim["page"]))
-        ):
-            claims.append(claim)
-    return claims
+    """Claims on this machine with each claimant's current lifetime and turn."""
+    return [claim_reading(claim) for claim in held_claims(session_id)]
 
 
 def prepare_claim(harness: Claimant, page_dir: Path) -> dict:

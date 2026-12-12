@@ -26,7 +26,7 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import replace
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -54,8 +54,6 @@ from leaf.serving.http_routes import (
     POST_ROUTES,
     PostRoute,
     handle_get,
-    handle_post,
-    match_post_route,
     named_revision,
     revision_layer,
 )
@@ -64,8 +62,6 @@ from leaf.serving.http_security import (
     MAX_POSTED_BYTES,
     check_key_authorization,
     delivery_headers,
-    parse_posted_json,
-    parse_uploaded_media,
     sample_cors_headers,
 )
 from leaf.serving.revision_delivery import Delivery
@@ -165,9 +161,6 @@ class PageEndpoint:
         # that still answers in the route's shape.
         self.posted: Any = {}
         self.posted_error: str | None = None
-        self._matched_post: (
-            tuple[str, tuple[PostRoute, dict[str, str]] | None] | None
-        ) = None
         self.retained_samples: list[Any] = []
 
     @property
@@ -438,19 +431,16 @@ class PageEndpoint:
         `_answer`, where the event outbox treats it as retryable. A path no route
         serves is never read, since `_post` answers it 404.
         """
-        selected = self._post_route()
-        if selected is None:
+        if self._post_route is None:
             return {}, None
-        body = self.read_body(MAX_POSTED_BYTES)
-        if selected[0].body == "media":
-            return parse_uploaded_media(body)
-        return parse_posted_json(body)
+        route, _ = self._post_route
+        return route.decode(self.read_body(MAX_POSTED_BYTES))
 
     def _speaks_events(self) -> bool:
         """Whether this request's route answers in the event door's shape."""
         if self.method != "POST":
             return False
-        selected = self._post_route()
+        selected = self._post_route
         return selected is not None and selected[0].events
 
     def _fault(self, error: str) -> Response:
@@ -628,16 +618,19 @@ class PageEndpoint:
     def _get(self) -> Response:
         return handle_get(self)
 
-    def _post(self) -> Response:
-        return handle_post(self, self._post_route())
-
+    @cached_property
     def _post_route(self) -> tuple[PostRoute, dict[str, str]] | None:
-        if self._matched_post is None or self._matched_post[0] != self.path:
-            self._matched_post = (
-                self.path,
-                match_post_route(self.POST_ROUTES, self.path),
-            )
-        return self._matched_post[1]
+        """Match the path once after page selection, or to shape a selection fault."""
+        for pattern, route in self.POST_ROUTES.items():
+            if match := re.fullmatch(pattern, self.path):
+                return route, match.groupdict()
+        return None
+
+    def _post(self) -> Response:
+        if self._post_route is None:
+            return self.not_found()
+        route, arguments = self._post_route
+        return route.answer(self, arguments)
 
 
 class SampleEndpoint(PageEndpoint):

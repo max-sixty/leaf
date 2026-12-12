@@ -767,7 +767,7 @@ def discard_preview(page: Path) -> None:
     Called with the slot's lease held, so no preview is serving it. A durable
     service a `--user` preview left behind when it was killed outright is stopped
     first, since its record goes with the page. Its claim then goes as any claim
-    on a page that is gone does (`claims.standing_claims`), so a page made again
+    on a page that is gone does (`claims.held_claims`), so a page made again
     at the path meanwhile keeps its own.
     """
     from leaf.base.claims import CLAIM, claim_path, retire_claim

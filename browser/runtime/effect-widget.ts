@@ -194,7 +194,7 @@ export type DrawnRow<Msg> = {
    *  and the section's heading leave out. */
   readonly description?: string | undefined;
   readonly keys?: readonly string[] | undefined;
-  /** What `?` writes for the keys where their own spelling says less, as `1–3` does. */
+  /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
   readonly label?: string | undefined;
   /** What a press sends: the message the command's control sends on a click, or, where
    *  the key says which, a function of the key (null for a pick from `?` or On Me). A

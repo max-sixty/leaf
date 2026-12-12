@@ -121,9 +121,7 @@ const PressedKeys = Component.define({
     // A view's command says it ran here, from its row as the view reported it.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      const row = [...$.reads.reported, ...$.reads.relayed]
-        .map((scope) => pressedRow(press, scope))
-        .find((found) => found !== undefined);
+      const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
       const told = $.set(press).run(TellOutside.make({ press }));
       return row ? told.run(SayRan.make({ row, binding })) : told;
     },

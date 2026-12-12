@@ -18,6 +18,7 @@ import {
   applicationState,
   readApplicationPresentation,
   whenApplicationPresented,
+  whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { renderingState } from "/runtime/base/rendering.js";
@@ -782,6 +783,45 @@ test("the page presents once code drawn outside every widget, a custom element's
     }
     await settled();
     assert.equal(renderingState().preparationsSettled, true);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("code a widget draws holds that widget's drawing until it is dressed", async () => {
+  adoptRegistry({
+    "lf-holds-code": {},
+    $modules: { "lf-holds-code": "widgets/lf-holds-code.js" },
+  });
+  defineTestWidget(
+    "lf-holds-code",
+    Html.component({
+      name: "HoldsCode",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+    }),
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(
+    host,
+    parseNodes(
+      '<lf-holds-code id="holds"><pre style="--lf-code-block: 1">' +
+        '<code class="language-json">{"a": 1}\n</code></pre></lf-holds-code>',
+    ),
+  );
+  try {
+    await whenApplicationRegionsPresented(["widget:holds:render"]);
+    const widget = host.querySelector("lf-holds-code");
+    assert.equal(widget?.hasAttribute("data-lf-rendered"), true);
+    const code = widget.querySelector("div code");
+    assert.equal(code?.getAttribute("data-lf-syntax"), "json");
   } finally {
     tree.close();
     host.remove();

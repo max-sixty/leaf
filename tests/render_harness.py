@@ -1349,61 +1349,127 @@ def ticked(page):
     page.wait_for_function("() => window.__lfTicked")
 
 
-# ⌘Z is the one press whose subject is read rather than pointed at, so the dispatcher
-# holds it dead while the page holds a gesture no log read has accounted for — this
-# press's own trip included (unrecordedGesture). Every other press acts on what is under
-# the user and can be made the moment the paint is there; the paint arrives a turn
-# before the trip it was made on is over, so a ⌘Z made on it is a press the dispatcher
-# refuses, and what the refusal leaves behind is the page an assertion on the un-undone
-# state would find anyway. A test cannot tell that from an undo that did the wrong thing:
-# it reads the no-op as the wrong answer, or waits its budget out and calls it a hang.
+# ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
+# can't run while the page holds a gesture no log read has accounted for — this press's
+# own trip included (records/undo.ts, `available`). Every other press acts on what is
+# under the user and can be made the moment the paint is there; the paint arrives a turn
+# before the trip it was made on is over, so a ⌘Z made on it runs nothing, and what that
+# leaves behind is the page an assertion on the un-undone state would find anyway. A test
+# cannot tell that from an undo that did the wrong thing: it reads the no-op as the wrong
+# answer, or waits its budget out and calls it a hang.
 #
 # So the press waits on the fact the page states rather than on the gesture before it
-# having painted: the dispatcher's own reading of which commands a key reaches where the
-# user is located (`available_commands`), the predicate (`live`) the leaf's menu also
-# greys its Undo row by. Then the trip: the press's own send is not counted at the
-# moment it is made, and a `round_trip` that reads the counters before the browser has
-# reported the request is a wait on a page that has not started moving.
+# having painted: the keyboard's reading of what ⌘Z runs where the user is
+# (`undo_offered`), which the leaf's menu greys its Undo row by too. Then the trip: the
+# press's own send is not counted at the moment it is made, and a `round_trip` that reads
+# the counters before the browser has reported the request is a wait on a page that has
+# not started moving.
 def undo(page):
-    """Take the last gesture back, from the moment the dispatcher would take ⌘Z."""
-    page.evaluate(AVAILABLE_COMMANDS)
-    page.wait_for_function(
-        "() => window.__lfAvailableCommands()['history.undo']?.includes('Mod+z') ?? false"
-    )
+    """Take the last gesture back, from the moment ⌘Z would run Undo."""
+    undo_offered(page)
     with sending(page, "the withdrawal"):
         page.keyboard.press("ControlOrMeta+z")
 
 
-# Each command the dispatcher would run from the current location, by its id, with the
-# keys that reach it there; a command no key reaches (one only a control presses) lists
-# none. The dispatcher's own reading (dom/keyboard/dispatch.js, `availableCommandRoutes`),
-# which the leaf's menu greys its rows by too. Evaluating it also leaves the reading on
-# the page as `window.__lfAvailableCommands`, synchronous, for `wait_for_function`, which
-# takes an async predicate's promise as a truthy answer and returns at once.
+def undo_offered(page, offered=True):
+    """Wait until ⌘Z would, or would not, run Undo where the user is."""
+    wait_for_check_api(
+        page,
+        """(api, offered) => (api.keyReading(api.readAtom)?.reading.bindings ?? [])
+          .some(({binding, to}) => binding === 'Mod+z' && to.command === 'history.undo')
+          === offered""",
+        offered,
+    )
+
+
+# Each command a key runs where the user is, by its id, with those keys, and each command
+# `?` would run there that no key reaches, with none: the keyboard's reading
+# (dom/keyboard/key-reading.ts, `KeyReading`), which the listener, `?` and the leaf's
+# menu all read. A command several scopes offer, such as each thread's own, lists the
+# keys of all of them.
 AVAILABLE_COMMANDS = """async () => {
-  const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
-  // A command can stand in more than one scope, such as a widget's own and the Ask's
-  // digit for it, so the keys of every row with its id are the keys that reach it.
-  window.__lfAvailableCommands = () => {
-    const reached = {};
-    for (const [row, keys] of availableCommandRoutes(readAtom))
-      reached[row.id] = [...new Set([...(reached[row.id] ?? []),
-        ...[...keys.keys()].filter((key) => typeof key === 'string')])].sort();
-    return reached;
-  };
-  return window.__lfAvailableCommands();
+  const {keyReading, readAtom} = await window.__lfCheckApi();
+  const reading = keyReading(readAtom)?.reading;
+  const reached = {};
+  for (const {at, keys, runs} of reading?.commands ?? [])
+    if (runs && !keys.length) reached[at.command] ??= [];
+  for (const {binding, to} of reading?.bindings ?? [])
+    reached[to.command] = [...new Set([...(reached[to.command] ?? []), binding])].sort();
+  return reached;
 }"""
 
 
 def available_commands(page):
-    """What the dispatcher would run from the current location now, read once after
-    every repaint the input so far queued: `{command id: [keys]}`.
+    """What a key runs where the user is now, read once after every repaint the input so
+    far queued: `{command id: [keys]}`, with no keys for a command only `?` or a control
+    runs there.
 
     The panel says this nowhere but in a command's effect, so prefer pressing the key
     and asserting what it did. Read this where the subject is that a command is
     withheld, such as Undo while a gesture is unaccounted for."""
     rendered(page)
     return page.evaluate(AVAILABLE_COMMANDS)
+
+
+# Leaves `window.__lfKeys(element, scope)` on the page: an owner outside Effect UI giving
+# `element` the commands of `scope`, `{title, rows, claims?}`, as the runtime's own
+# imperative owners do (dom/keyboard/outside-keys.ts, `declareKeys`), and with `null`
+# taking them back. `element` carries the scope's name (`data-lf-key-scope`), so its
+# keys work while the user is in it. Each row is a `KeyRow` (dom/keyboard/key-reading.ts)
+# whose `does` is "runs" unless it says otherwise, with `run(binding)` for what a press
+# does (null for a pick from `?`), which runs only while the row as reported runs.
+TEST_KEYS = """async () => {
+  if (window.__lfKeys) return;
+  const { Atom } = await import('/vendor/effect-ui.js');
+  const { declareKeys } = await import('/runtime/dom/keyboard/outside-keys.js');
+  const owners = new Map();
+  let made = 0;
+  const named = (element, name, on) => {
+    const names = (element.getAttribute('data-lf-key-scope') ?? '')
+      .split(' ').filter((one) => one && one !== name);
+    if (on) names.unshift(name);
+    const value = names.join(' ');
+    if (value === (element.getAttribute('data-lf-key-scope') ?? '')) return;
+    if (value) element.setAttribute('data-lf-key-scope', value);
+    else element.removeAttribute('data-lf-key-scope');
+  };
+  window.__lfKeys = (element, scope) => {
+    const held = owners.get(element);
+    held?.withdraw();
+    const name = held?.name ?? `test:${(made += 1)}`;
+    if (!scope) {
+      owners.delete(element);
+      return named(element, name, false);
+    }
+    const rows = scope.rows.map(({ run, ...row }) => ({ does: 'runs', ...row }));
+    const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
+    const withdraw = declareKeys(
+      Atom.make(() => [{ ...scope, scope: name, stands: 'around', rows }]),
+      ({ command, does }, _scope, binding) => {
+        if (does === 'runs') runs.get(command)?.(binding);
+      },
+    );
+    owners.set(element, { name, withdraw });
+    named(element, name, true);
+  };
+}"""
+
+
+# Leaves `window.__lfAsk(id)` on the page: a press of the command `id` where the user is,
+# as a pick from `?` asks for it (check-api.ts, `askKey`), for a test that runs a command
+# at an instant no key reaches, such as inside a trip's first frame. It throws where
+# nothing runs the command there.
+ASK_COMMAND = """async () => {
+  const api = await window.__lfCheckApi();
+  window.__lfAsk = (id) => {
+    const reading = api.keyReading(api.readAtom)?.reading;
+    const at =
+      reading?.bindings.find(({to}) => to.command === id)?.to ??
+      reading?.commands.find(({at, runs}) => runs && at.command === id)?.at;
+    if (!at) throw new Error(`leaf: nothing runs ${id} where the user is`);
+    api.askKey(at);
+  };
+}"""
 
 
 def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
@@ -2163,11 +2229,8 @@ def confirming_resize_notices(page, attempt, again=None):
 
 
 def active_digit_bindings(page):
-    """Read reachable digits without inventing a page-owned aggregate obligation command.
-
-    Widgets assign their contextual aliases. The dispatcher is the canonical reader of
-    which declared keys can execute where focus stands, including native shadowing.
-    """
+    """The digits that run a command where the user is, as `1–3` for a run of them: a
+    question's answers, which work wherever the user is in it."""
     digits = sorted(
         {
             key

@@ -2532,19 +2532,18 @@ SCROLL_ALL_BACK = """() => {
 
 
 def into_the_page(page):
-    """Tab to a page control where `c` reaches Leaf's comment, by the dispatcher's own
+    """Tab to a page control where `c` reaches Leaf's comment, by the keyboard's own
     reading, rather than the control's text or typeahead."""
     for _ in range(12):
         page.keyboard.press("Tab")
+        rendered(page)
         if page.evaluate("""async () => {
-            const {focused, readAtom} = await window.__lfCheckApi();
-            const {availableCommandRoutes} = await window.__lfCheckApi();
+            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
             const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
             const at = focused(readAtom);
             if (!at || !closestAcross(at, 'main')) return false;
-            for (const [row, keys] of availableCommandRoutes(readAtom))
-              if (row.id === 'comment.create' && keys.has('c')) return true;
-            return false;
+            return (keyReading(readAtom)?.reading.bindings ?? []).some(
+              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
         }"""):
             return True
     return False

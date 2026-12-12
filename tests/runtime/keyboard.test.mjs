@@ -13,6 +13,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { coarsePointer } from "/runtime/base/pointer.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   hearKey,
@@ -124,8 +125,14 @@ test("an announcement names the keys of a command whose place several owners sha
   );
   after(stop);
   await settled();
-  assert.equal(
-    sayKeys(({ command }) => command === "page.walk" || command === "page.fold"),
-    ". page.fold, t walk",
-  );
+  const said = () =>
+    sayKeys(({ command }) => command === "page.walk" || command === "page.fold");
+  assert.equal(said(), ". page.fold, t walk");
+  // A touchscreen hears no keys, as it is shown none.
+  Object.defineProperty(coarsePointer, "matches", {
+    configurable: true,
+    get: () => true,
+  });
+  after(() => delete coarsePointer.matches);
+  assert.equal(said(), "");
 });

@@ -31,7 +31,6 @@ from render_cases_navigation import (
     pending_text,
 )
 from render_harness import (
-    AVAILABLE_COMMANDS,
     BOARD_PAGE,
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
@@ -79,6 +78,7 @@ from render_harness import (
     take_browser_errors,
     told,
     undo,
+    undo_offered,
     wait_for_check_api,
     wait_for_revision,
     write,
@@ -118,17 +118,6 @@ def fail_reading_commit(page, reading, fault):
           };
         }""",
         {"reading": reading, "fault": fault},
-    )
-
-
-def undo_offered(page, offered=True):
-    """Wait until the dispatcher would, or would not, take ⌘Z for Undo where focus
-    stands: the reading the leaf's menu greys its Undo row by."""
-    page.evaluate(AVAILABLE_COMMANDS)
-    page.wait_for_function(
-        "offered => (window.__lfAvailableCommands()['history.undo']?.includes('Mod+z')"
-        " ?? false) === offered",
-        arg=offered,
     )
 
 
@@ -2922,13 +2911,13 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
     # assertion that re-decisions passes on the poll and says nothing about the edge.
     assert "Mod+z" not in available_commands(page).get("history.undo", []), (
-        "the line offered a press the dispatcher refuses for the length of a drag"
+        "⌘Z ran Undo for the length of a drag, which takes nothing back"
     )
 
     page.mouse.up()
     assert not page.evaluate(DRAG_HELD)
     assert "Mod+z" in available_commands(page).get("history.undo", []), (
-        "the drop that sent nothing left the line refusing a press that is live"
+        "the drop that sent nothing left ⌘Z running no Undo"
     )
     assert _traffic(page).sends == sent, "the drop that moved nothing sent a move"
     expect(page.locator("#col-done #card-heater")).to_have_count(1)

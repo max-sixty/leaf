@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_obligations
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
+    TEST_KEYS,
     expect_open_threads,
     expect_panel_says,
     open_page,
@@ -27,23 +28,6 @@ from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-# The opening of a page function whose `declared(scope)` declares a scope on `body` and
-# answers `'declared'`, or the words of the failure Leaf reports there for a declaration
-# it refuses, which the listener keeps from the page's own error report.
-DECLARED = """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const declared = (scope) => {
-            let said = 'declared';
-            const refused = (event) => {
-              said = event.error.message;
-              event.stopPropagation();
-            };
-            document.body.addEventListener('error', refused);
-            setContributedCommands(document.body, scope);
-            document.body.removeEventListener('error', refused);
-            return said;
-          };"""
 
 
 def test_overlapping_identical_live_announcements_are_fresh_changes(browser, serve):
@@ -120,16 +104,13 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
 
 
 def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
-    """One declaration per binding, and every surface is a projection of it. A runtime
-    key must be visible wherever the keyboard vocabulary is projected.
-
-    Where it is projected is the reference, which is read for the words — a key named on
-    no surface at all is what this refuses.
-
-    It is refused where a scope is declared, so the next binding written without a
-    word fails on the page that introduces it rather than going quiet on every page after
-    it. A row that presses nothing needs none — F7 is the browser's caret browsing, real
-    and worth knowing and not what the next press does."""
+    """A key Leaf binds is named where the keyboard's words are shown, the command
+    reference, with the words of its row; a row that presses nothing, as F7 is the
+    browser's caret browsing, is listed for its key alone. A row the browser answers too
+    runs and leaves the browser its own answer, as the versions menu's Tab closes it
+    before the browser moves focus past its door. A binding written in a spelling the
+    keyboard would read as another key is refused where it is reported
+    (key-reading.ts, `checkedScope`)."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Page down")
@@ -137,102 +118,35 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     expect(page.locator(".lf-command-reference")).to_contain_text("Caret browsing")
     page.keyboard.press("Escape")
 
-    refused = page.evaluate(
-        DECLARED
-        + """
-          return declared({ title: 'A project scope', rows: [
-            { id: 'test.no-line', keys: ['F2'],
-              run: () => {} },
-          ] });
-        }"""
-    )
-    assert "title" in refused, refused
-
-    # The other half of what this gate is for, and the quieter failure. `answers` asks
-    # after Mod, Alt and Shift by name and reads every other prefix as absent, so a
-    # binding written `Ctrl+k` is not a key that never fires — it is `k`, which fires on
-    # a bare press while both surfaces spell the chip "Ctrl+k" and the press the chip
-    # names does nothing. A declaration that means a different key than it says is the
-    # one thing no surface can project, so it is refused where declarations enter.
-    modified = page.evaluate(
-        DECLARED
-        + """
-          return declared({ title: 'A project scope', rows: [
-            { id: 'test.bad-modifier', keys: ['Ctrl+k'],
-              title: 'a modifier the matcher never asks about',
-              line: 'a key that is really just k', run: () => {} },
-          ] });
-        }"""
-    )
-    assert "Ctrl is no modifier" in modified, modified
-    assert "Mod, Alt, Shift" in modified, modified
-
-    # Routes split one compact row into separately addressable commands. Every declared
-    # binding therefore needs exactly one route: otherwise dispatch can gain a press that
-    # the reference omits from its presentation projection.
-    routed = page.evaluate(
-        DECLARED
-        + """
-          const declare = row =>
-            declared({ title: 'A routed project scope', rows: [row] });
-          return {
-            missing: declare({
-              id: 'test.missing-route', keys: ['F2', 'F3'],
-              title: 'Move either way', line: 'move either way', run: () => {},
-              routes: [{
-                id: 'test.missing-route.first', binding: 'F2',
-                title: 'Move one way', line: 'move one way',
-              }],
-            }),
-            duplicate: declare({
-              id: 'test.duplicate-route', keys: ['F4'],
-              title: 'Move once', line: 'move once', run: () => {},
-              routes: [
-                {
-                  id: 'test.duplicate-route.first', binding: 'F4',
-                  title: 'Move first', line: 'move first',
-                },
-                {
-                  id: 'test.duplicate-route.second', binding: 'F4',
-                  title: 'Move second', line: 'move second',
-                },
-              ],
-            }),
-          };
-        }"""
-    )
-    assert "has no route for F3" in routed["missing"], routed
-    assert "routes F4 twice" in routed["duplicate"], routed
-
-    # A registered result may deliberately precede the platform's own half of a press.
-    # It still enters through the same register — and therefore the same surfaces and
-    # scoping — but the dispatcher must not cancel that native result. The versions menu
-    # uses this for the Tab that closes it before the browser moves focus past its door.
-    native = page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+    page.evaluate(TEST_KEYS)
+    page.evaluate(
+        """() => {
           const owner = document.createElement('div');
+          owner.id = 'native-companion';
           owner.tabIndex = -1;
           // In view, where a key acts at the control it is pressed on.
           owner.style.cssText = 'position:fixed;top:0;left:0;width:20px;height:20px';
           document.body.append(owner);
-          owner.focus();
-          let ran = 0;
-          setContributedCommands(owner, { title: 'A native companion', rows: [
-            { id: 'test.native-companion', keys: ['F2'],
-              title: 'Run before the browser', line: 'run first',
-              native: true, run: () => ran++ },
+          window.native = {ran: 0, prevented: null};
+          window.__lfKeys(owner, { title: 'A native companion', rows: [
+            { command: 'test.native-companion', keys: ['F2'],
+              title: 'Run before the browser', native: true,
+              run: () => { window.native.ran += 1; } },
           ] });
+          owner.focus();
+        }"""
+    )
+    page.locator("#native-companion").evaluate(
+        """owner => {
           const event = new KeyboardEvent(
             'keydown', {key: 'F2', bubbles: true, cancelable: true}
           );
           owner.dispatchEvent(event);
-          setContributedCommands(owner, null);
-          owner.remove();
-          return {ran, prevented: event.defaultPrevented};
+          window.native.prevented = event.defaultPrevented;
         }"""
     )
-    assert native == {"ran": 1, "prevented": False}, native
+    page.wait_for_function("() => window.native.ran > 0")
+    assert page.evaluate("() => window.native") == {"ran": 1, "prevented": False}
 
 
 def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, serve):
@@ -509,57 +423,24 @@ def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, se
     )
 
 
-# The register's own answer to which commands a press can run, read with focus where
-# the user stands, since the command reference is a modal scope that shadows the page
-# once open: `runs`, what the page's enabled keys run from here; `runs_any`, what the
-# reference can run from here, a command whose shortcut the user turned off included;
-# `dead`, the commands of the scopes the user stands in that cannot run now, by the
-# liveness each row declares for the reference (`commandReferenceWhen`, else `when`);
-# and `absent`, the commands of every other scope, which the reference lists nowhere
-# here. A command id a scope the user stands in also declares, where it runs, is
-# neither dead nor absent.
-KEYBOARD_REGISTER = """async () => {
-    const {availableCommandRoutes, stack, allBindings, commandPresentations, live,
-      pageScopes, commandDeclarationsWithin, readAtom, keyReading} =
-      await window.__lfCheckApi();
-    const running = (options) => {
-        const ids = new Set();
-        for (const keys of availableCommandRoutes(readAtom, options).values())
-            for (const entries of keys.values())
-                for (const {id} of entries) ids.add(id);
-        return ids;
-    };
-    const declared = (rows) => rows.flatMap((row) => commandPresentations(readAtom,
-        row, allBindings(readAtom, row), {includeUnavailable: true}).map(({id}) => id));
-    const scopes = [
-        ...pageScopes().flat().filter((scope) => typeof scope === 'object'),
-        ...commandDeclarationsWithin(document.body).map(({scope}) => scope),
-    ];
-    const open = stack(readAtom);
-    const openRows = open.flatMap((scope) => scope.rows);
-    const inForce = new Set(declared(openRows));
-    const runs = running(), runsAny = running({commands: true});
-    // Where the keyboard on Effect UI answers, a command its owner reports runs where a
-    // key of it runs.
-    for (const {to} of keyReading(readAtom)?.reading.bindings ?? [])
-        runsAny.add(to.command);
-    const dead = declared(openRows.filter((row) =>
-        !(row.commandReferenceWhen ? row.commandReferenceWhen() : live(readAtom, row))));
-    const elsewhere = declared(scopes.filter((scope) => !open.includes(scope))
-        .flatMap((scope) => scope.rows));
-    return {
-        runs: [...runs],
-        runs_any: [...runsAny],
-        dead: [...new Set(dead)].filter((id) => !runsAny.has(id)),
-        absent: [...new Set(elsewhere)].filter((id) => !inForce.has(id)),
-    };
+# What the keyboard's reading says runs where the user is (check-api.js, `keyReading`),
+# read before `?` opens, since the reference is a scope that claims every key once
+# open: `runs`, the commands a key runs; `runs_any`, those and the commands `?` would
+# run with no key, a command whose printed key the user turned off included.
+KEYS_HERE = """async () => {
+    const {keyReading, readAtom} = await window.__lfCheckApi();
+    const reading = keyReading(readAtom)?.reading;
+    const runs = new Set((reading?.bindings ?? []).map(({to}) => to.command));
+    const runsAny = new Set([...runs, ...(reading?.commands ?? [])
+        .filter(({runs}) => runs).map(({at}) => at.command)]);
+    return {runs: [...runs], runs_any: [...runsAny]};
 }"""
 
 
 def shown_commands(page):
-    """What the register says can run, and the command ids the command reference names,
-    read in that order and through the reference's `?` route."""
-    register = page.evaluate(KEYBOARD_REGISTER)
+    """What the keyboard's reading says runs, and the command ids the command reference
+    names, read in that order and through the reference's `?` route."""
+    register = page.evaluate(KEYS_HERE)
     help_el = page.locator(".lf-command-reference")
     page.keyboard.press("?")
     expect(help_el).to_be_visible()
@@ -579,15 +460,11 @@ def shown_commands(page):
 
 
 def test_a_key_on_screen_is_a_key_that_works(browser, serve):
-    """Every command a keyboard surface names is one the dispatcher will run.
-
-    The command reference names no command of a scope the user doesn't stand in, and
-    none of one they do that cannot run; every row it runs runs. Liveness is one
-    declaration the dispatcher and the reference ask, so the test holds the reference
-    to the register by command id rather than by its words, in the states that change
-    what is live: the thread walk with no threads, where it says so, and over resolved
-    ones; a thread's own commands only once the user stands in one; and the versions
-    open from the page."""
+    """Every command the command reference offers to run is one a press runs where it
+    opened, and it names a scope's commands only where the user stands in it, in the
+    states that change what runs: the thread walk with no threads, where it says so,
+    and over resolved ones; a thread's own commands only once the user stands in one;
+    and the versions open from the page."""
     url = serve(NOTED_PAGE)
     d = serve.page_dir
     page = open_page(browser, live_url(url))
@@ -598,23 +475,14 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
             f"the command reference offers {runnable - register['runs_any']} "
             "as runnable, which would not run"
         )
-        assert not reference & register["dead"], (
-            f"the command reference names {reference & register['dead']}, "
-            "which cannot run where it applies"
-        )
-        assert not reference & register["absent"], (
-            f"the command reference names {reference & register['absent']}, "
-            "from a scope the user doesn't stand in"
-        )
         return register, reference
 
     # No threads and one version: the thread walk still runs, as every page walk does
     # (dom/keyboard/AGENTS.md, "Page grammar"), and the page has no thread scope and no link.
     register, reference = surfaces_name_what_runs()
     assert {"thread.next", "thread.previous"} <= register["runs"]
-    assert {"thread.primary", "link.follow"} <= register["absent"]
-    # The dispatcher asks the same declaration: the press says there is nothing to walk
-    # and opens no thread.
+    assert not {"thread.primary", "link.follow"} & reference
+    # The press says there is nothing to walk and opens no thread.
     page.keyboard.press("t")
     expect_panel_says(page, "No open threads")
     page.keyboard.press("Shift+t")
@@ -647,7 +515,8 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     stamp_page(d, NOTED_PAGE, "two")
     wait_for_revision(page, 2)
     register, reference = surfaces_name_what_runs()
-    assert "version.open" in register["runs"]
+    # It is reached through Go-to (`g V`), so `?` runs it where no key of its own does.
+    assert "version.open" in register["runs_any"]
     assert "panel.floating.versions.pick" not in reference
 
     # With every thread resolved and a resolved one open, the reference still names

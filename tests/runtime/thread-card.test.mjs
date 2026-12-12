@@ -7,7 +7,7 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
-import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
+import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
 // The card's view draws a microtask after it is presented (thread-view.js), so a task
@@ -251,7 +251,7 @@ const previewThread = (id, attempt = id) => ({
   workflows: [],
 });
 
-test("a thread preview registers its keyboard routes before any conversation is selected", async (t) => {
+test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
@@ -283,10 +283,13 @@ test("a thread preview registers its keyboard routes before any conversation is 
     chromeForeground.remove();
     chromeRoot.replaceChildren();
   });
+  // With no thread selected, no thread's command stands.
+  t.after(documentRuntime.registry.mount(OutsideScopes.atom));
   assert.deepEqual(
-    commandDeclarationsWithin(preview.element).flatMap(({ scope }) =>
-      scope.rows.map(({ id }) => id),
-    ),
+    documentRuntime.registry
+      .get(OutsideScopes.atom)
+      .flatMap(({ rows }) => rows.map(({ command }) => command))
+      .filter((command) => command.startsWith("thread.")),
     [],
   );
 });

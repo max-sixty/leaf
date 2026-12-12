@@ -1,5 +1,5 @@
-"""Keyboard routes to commands: inline hints, contextual aliases and their forwarding,
-disabled and overridden routes, and the targets offered native controls get."""
+"""Keyboard routes to a widget's commands: the corner chip a question's answer wears on
+its control, and the probe widgets the journeys of these routes share."""
 
 import pytest
 from playwright.sync_api import expect
@@ -27,282 +27,116 @@ KEYBOARD_HINT_REGISTRY = {
 }
 
 
+# A widget that asks a question with twelve answers, each a button: the first nine answer
+# by their digit wherever the user is in the question, the tenth by F10, the eleventh by
+# no key, and the twelfth by F12 where the widget's own keys stand. Replace answers swaps
+# them for one answer by 2.
 CONTEXT_COMMAND_MODULE = """\
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { offer } from '/runtime/lib/controls.js';
-import { keepsText } from '/runtime/lib/keeps.js';
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
 
-const { setContributedCommands } = await window.__lfCheckApi();
-
-const ContextCommandMount = Mount.make('test/ContextCommand', { args: {} }, (node) =>
-  Effect.suspend(() => {
-    const host = node.closest('lf-keyboard-probe');
-    if (!host) return Effect.succeed(Component.noop);
-    const result = offer('output', '', 'No action');
-    const rows = [];
-    for (let index = 1; index <= 12; index++) {
-      const control = offer('button', '', `Action ${index}`);
-      control.onclick = () => keepsText(result, `Action ${index} applied`);
-      node.append(control);
-      rows.push({id: `probe.action-${index}`, title: `Action ${index}`, decision: true,
-        contextKeys: index <= 9 ? [String(index)] : index === 10 ? ['F10'] : [],
-        keys: index === 12 ? ['F12'] : [], control});
-    }
-    node.append(result);
-    setContributedCommands(host, { title: 'In explicit actions', rows: rows });
-    const replace = offer('button', '', 'Replace declaration');
-    replace.onclick = () => {
-      const replacement = { title: 'In explicit actions', rows: [{id: 'probe.replacement', title: 'Replacement',
-        contextKeys: ['2'], run: () => keepsText(result, 'Replacement applied')}] };
-      setContributedCommands(host, replacement);
-      setContributedCommands(host, replacement);
-    };
-    node.append(replace);
-    return Effect.acquireRelease(Effect.succeed(Component.noop), () =>
-      Effect.sync(() => setContributedCommands(host, null)),
-    );
-  }),
-);
+const Message = UiSchema.TaggedEnum({
+  Applied: { action: Schema.String },
+  Replaced: {},
+});
+const ACTIONS = Array.from({ length: 12 }, (_, at) => at + 1);
 
 const ContextCommandProbe = Html.component({
   name: 'ContextCommandProbe',
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ output: Schema.String, replaced: Schema.Boolean }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => h.div.style({ display: 'contents' }).onMount(ContextCommandMount({})),
+  init: () => ({ output: 'No action', replaced: false }),
+  update: {
+    Applied: ($, { action }) => $.evolve({ output: `${action} applied` }),
+    Replaced: ($) => $.evolve({ replaced: true }),
+  },
+  view: (h, model) =>
+    withKeys(
+      h,
+      {
+        title: 'In explicit actions',
+        rows: model.replaced
+          ? [{ id: 'probe.replacement', title: 'Replacement', decision: true,
+              contextKeys: ['2'], message: Message.Applied({ action: 'Replacement' }) }]
+          : ACTIONS.map((index) => ({
+              id: `probe.action-${index}`,
+              title: `Action ${index}`,
+              decision: true,
+              ...(index <= 9 && { contextKeys: [String(index)] }),
+              ...(index === 10 && { contextKeys: ['F10'] }),
+              ...(index === 12 && { keys: ['F12'] }),
+              message: Message.Applied({ action: `Action ${index}` }),
+            })),
+      },
+      (keys) =>
+        keys.scope(h.div.style({ display: 'contents' })).children(
+          ...ACTIONS.map((index) =>
+            h.button
+              .attrs(offerAttributes('button', ''))
+              .on('click', Message.Applied({ action: `Action ${index}` }))
+              .children(`Action ${index}`),
+          ),
+          h.output.attrs(offerAttributes('output', '')).children(model.output),
+          h.button
+            .attrs(offerAttributes('button', ''))
+            .on('click', Message.Replaced())
+            .children('Replace answers'),
+        ),
+    ),
 });
 
 export default defineWidget('lf-keyboard-probe', ContextCommandProbe);
 """
 
 
-def test_context_forwarding_preserves_reference_activation_opt_out(browser, serve):
-    """A contextual alias cannot turn a reading-only reference row into an action."""
-    module = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { Contribute, defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Msg = UiSchema.TaggedEnum({ Run: {} });
-
-const GuardedProbe = Html.component({
-  name: 'GuardedProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ count: Schema.Number }),
-  message: Msg,
-}).make({
-  init: () => ({ count: 0 }),
-  update: {
-    Run: ($) => $.evolve({ count: $.model.count + 1 }),
-  },
-  view: (h, model) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(
-        Contribute({
-          keys: {
-            title: 'In guarded operation',
-            rows: [
-              {
-                id: 'probe.guarded',
-                title: 'Guarded operation',
-                contextKeys: ['F8'],
-                runFromCommandReference: false,
-                message: Msg.Run(),
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        h.output
-          .attrs(offerAttributes('output', ''))
-          .children(model.count ? `Applied ${model.count}` : 'No action'),
-      ),
-});
-
-export default defineWidget('lf-keyboard-probe', GuardedProbe);
-"""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "contextual reference policy",
-                '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
-                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
-            ),
-            layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": module},
-        ),
-    )
-    result = page.locator("#probe output")
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    page.keyboard.press("F8")
-    expect(result).to_have_text("Applied 1")
-    page.keyboard.press("?")
-    reference_row = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="probe.guarded"]'
-    )
-    expect(reference_row).to_contain_text("Guarded operation")
-    expect(reference_row).to_have_attribute("aria-disabled", "true")
-    reference_row.click(force=True)
-    rendered(page)
-    expect(result).to_have_text("Applied 1")
-    page.keyboard.press("Escape")
-    expect(page.locator("#question")).to_be_focused()
-    page.keyboard.press("F8")
-    expect(result).to_have_text("Applied 2")
-
-
-ROUTE_HINT_OVERRIDE_MODULE = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { Contribute, defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Msg = UiSchema.TaggedEnum({ Inspect: { binding: Schema.String } });
-
-const RouteHintOverride = Html.component({
-  name: 'RouteHintOverride',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ count: Schema.Number, last: Schema.String }),
-  message: Msg,
-}).make({
-  init: () => ({ count: 0, last: '' }),
-  update: {
-    Inspect: ($, { binding }) =>
-      $.evolve({ count: $.model.count + 1, last: binding }),
-  },
-  view: (h, model) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(
-        Contribute({
-          keys: {
-            title: 'In the inspection',
-            rows: [
-              {
-                id: 'probe.inspect',
-                keys: ['x'],
-                title: 'Inspect the proposal',
-                bindingBadge: 'kbd',
-                routes: [
-                  {
-                    id: 'probe.inspect-proposal',
-                    binding: 'x',
-                    contextKeys: ['1'],
-                    decision: true,
-                    control: 'button',
-                    bindingBadge: null,
-                    title: 'Inspect the proposal',
-                  },
-                ],
-                message: (binding) => Msg.Inspect({ binding }),
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        h.button.attrs(offerAttributes('button', '')).children('Inspect'),
-        h.kbd.attrs(offerAttributes('kbd', 'lf-key-badge')).attr('aria-hidden', 'true'),
-        h.output
-          .attrs(offerAttributes('output', ''))
-          .children(model.count ? `${model.last}:${model.count}` : '0'),
-      ),
-});
-
-export default defineWidget('lf-verdict', RouteHintOverride);
-"""
-
-
-def test_route_corner_hint_overrides_the_rows_face_in_obligation_and_widget(
-    browser, serve
-):
-    """Explicit null chooses a corner hint instead of inheriting the row's face.
-
-    Obligation forwarding and the intrinsic route must preserve that choice and merge into
-    one hint when both bindings reach the same original command.
-    """
-    registry = {"lf-verdict": dict(SEATED_OBLIGATION_LAYER["lf-verdict"])}
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "route hint override",
-                '<h1>Inspection</h1><lf-group id="question" label="Inspect this?"><h2 id="question-h">Inspect this?</h2>'
-                '<lf-verdict id="probe" asks>The proposal.</lf-verdict></lf-group>',
-            ),
-            layer_registry=registry,
-            layer_widgets={"lf-verdict.js": ROUTE_HINT_OVERRIDE_MODULE},
-        ),
-    )
-    control = page.get_by_role("button", name="Inspect", exact=True)
-    inherited = page.locator("#probe kbd")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    result = page.locator("#probe output")
-
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    expect(chip).to_have_text("1")
-    expect(chip).to_be_visible()
-    expect(inherited).to_be_hidden()
-    page.keyboard.press("1")
-    expect(result).to_have_text("x:1")
-
-    page.keyboard.press("Tab")
-    expect(control).to_be_focused()
-    rendered(page)
-    expect(chip).to_have_count(1)
-    expect(chip).to_have_text("1")
-    expect(inherited).to_be_hidden()
-    assert set(control.get_attribute("aria-keyshortcuts").split()) == {"1", "x"}
-    page.keyboard.press("x")
-    expect(result).to_have_text("x:2")
-    expect(chip).to_have_count(1)
-
-
+# A widget whose question has one answer, Apply, by 1, beside a neighbouring button; a
+# click on its hidden Shift button moves Apply sideways, or back.
 SHIFTING_CONTROL_MODULE = """\
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { offer } from '/runtime/lib/controls.js';
-import { keepsText } from '/runtime/lib/keeps.js';
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
 
-const { setContributedCommands } = await window.__lfCheckApi();
-
-const ShiftingMount = Mount.make('test/ShiftingControl', { args: {} }, (node) =>
-  Effect.suspend(() => {
-    const host = node.closest('lf-keyboard-probe');
-    if (!host) return Effect.succeed(Component.noop);
-    const neighbour = offer('button', '', 'Neighbour');
-    const control = offer('button', '', 'Apply');
-    const result = offer('output', '', '0');
-    node.append(neighbour, control, result);
-    const scope = { title: 'In the probe', rows: [{
-      id: 'probe.apply', title: 'Apply', contextKeys: ['1'], control,
-      bindingBadge: null, run: () => keepsText(result, 'Applied'),
-    }] };
-    host.shift = (by) => { control.style.translate = by; setContributedCommands(host, scope); };
-    setContributedCommands(host, scope);
-    return Effect.acquireRelease(Effect.succeed(Component.noop), () =>
-      Effect.sync(() => setContributedCommands(host, null)),
-    );
-  }),
-);
+const Message = UiSchema.TaggedEnum({ Applied: {}, Shifted: {} });
 
 const ShiftingProbe = Html.component({
   name: 'ShiftingProbe',
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ applied: Schema.Boolean, shifted: Schema.Boolean }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => h.div.style({ display: 'contents' }).onMount(ShiftingMount({})),
+  init: () => ({ applied: false, shifted: false }),
+  update: {
+    Applied: ($) => $.evolve({ applied: true }),
+    Shifted: ($) => $.evolve({ shifted: !$.model.shifted }),
+  },
+  view: (h, model) =>
+    withKeys(
+      h,
+      {
+        title: 'In the probe',
+        rows: [{ id: 'probe.apply', title: 'Apply', decision: true, contextKeys: ['1'],
+          message: Message.Applied() }],
+      },
+      (keys) =>
+        h.div.style({ display: 'contents' }).children(
+          h.button.attrs(offerAttributes('button', '')).children('Neighbour'),
+          keys.control(
+            h.button
+              .attrs(offerAttributes('button', ''))
+              .style({ translate: model.shifted ? '80px 0' : 'none' })
+              .on('click', Message.Applied()),
+            'probe.apply',
+          ).children('Apply'),
+          h.output.attrs(offerAttributes('output', '')).children(model.applied ? 'Applied' : '0'),
+          h.button
+            .attrs(offerAttributes('button', 'shift-btn'))
+            .attr('hidden', '')
+            .on('click', Message.Shifted()),
+        ),
+    ),
 });
 
 export default defineWidget('lf-keyboard-probe', ShiftingProbe);
@@ -344,7 +178,7 @@ def test_a_key_chip_keeps_its_corner_while_that_corner_serves(browser, serve):
     expect(chip).to_have_text("1")
     expect(chip).to_be_visible()
     assert side() == "right"
-    page.locator("#probe").evaluate("probe => probe.shift('80px 0')")
+    page.locator("#probe .shift-btn").evaluate("button => button.click()")
     assert side() == "right"
     # Leaving the group or blurring the window tears down the chip seat (`seats.place([])`);
     # returning still keeps the control's seated corner while that corner serves.
@@ -370,13 +204,15 @@ def test_a_key_chip_keeps_its_corner_while_that_corner_serves(browser, serve):
     expect(chip).to_have_text("1")
     expect(chip).to_be_visible()
     assert side() == "right"
-    page.locator("#probe").evaluate("probe => probe.shift('')")
+    page.locator("#probe .shift-btn").evaluate("button => button.click()")
     assert side() == "right"
 
 
+# A widget whose question has one answer, Build this spacing, by 1, beside a neighbouring
+# commit button the same size.
 PRESSED_CONTROL_MODULE = """\
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { Contribute, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Msg = UiSchema.TaggedEnum({ Apply: {} });
@@ -390,35 +226,27 @@ const PressedProbe = Html.component({
   init: () => ({ applied: false }),
   update: { Apply: () => ({ applied: true }) },
   view: (h, model) =>
-    h.div
-      .style({ display: 'flex', gap: 'var(--lf-sp-2)' })
-      .onMount(
-        Contribute({
-          keys: {
-            title: 'In the probe',
-            rows: [
-              {
-                id: 'probe.apply',
-                title: 'Build this spacing',
-                contextKeys: ['1'],
-                control: '[data-probe-apply]',
-                bindingBadge: null,
-                message: Msg.Apply(),
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        h.button.attrs(offerAttributes('button', 'lf-btn lf-commit')).children('Reset all defaults'),
-        h.button
-          .attrs(offerAttributes('button', 'lf-btn lf-commit'))
-          .attr('data-probe-apply', '')
-          .children('Build this spacing'),
-        h.output
-          .attrs(offerAttributes('output', ''))
-          .children(model.applied ? 'Applied' : '0'),
-      ),
+    withKeys(
+      h,
+      {
+        title: 'In the probe',
+        rows: [{ id: 'probe.apply', title: 'Build this spacing', decision: true,
+          contextKeys: ['1'], message: Msg.Apply() }],
+      },
+      (keys) =>
+        h.div.style({ display: 'flex', gap: 'var(--lf-sp-2)' }).children(
+          h.button.attrs(offerAttributes('button', 'lf-btn lf-commit')).children('Reset all defaults'),
+          keys.control(
+            h.button
+              .attrs(offerAttributes('button', 'lf-btn lf-commit'))
+              .on('click', Msg.Apply()),
+            'probe.apply',
+          ).children('Build this spacing'),
+          h.output
+            .attrs(offerAttributes('output', ''))
+            .children(model.applied ? 'Applied' : '0'),
+        ),
+    ),
 });
 
 export default defineWidget('lf-keyboard-probe', PressedProbe);

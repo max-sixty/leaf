@@ -11,6 +11,7 @@ from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_c
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    ASK_COMMAND,
     INLINE_PAGE,
     LONG_PAGE,
     before_landing_frame,
@@ -61,9 +62,10 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
     card = page.locator(f'.lf-margin-preview [data-lf-thread="{nearby}"]')
     page.keyboard.press("t")
     expect(card).to_be_focused()
+    page.evaluate(ASK_COMMAND)
     before_landing_frame(
         page,
-        """window.__lfCheckApi().then(({executeCommand}) => {
+        """(() => {
       const paragraph = document.querySelector('#p3');
       const range = document.createRange();
       range.selectNodeContents(paragraph);
@@ -71,13 +73,13 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
       return route => {
         window.returnSubject = paragraph.getBoundingClientRect().toJSON();
         queueMicrotask(() => {
-          if (route === 'walk') executeCommand('thread.previous');
+          if (route === 'walk') window.__lfAsk('thread.previous');
           else paragraph.dispatchEvent(new MouseEvent('click', {
             bubbles: true, button: 0, clientX: line.left + 8, clientY: line.top + 8,
           }));
         });
       };
-    })""",
+    })()""",
         return_route,
     )
     page.keyboard.press("t")

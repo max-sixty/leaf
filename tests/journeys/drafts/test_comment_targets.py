@@ -9,6 +9,7 @@ from browser.drafts import (
 from browser.drafts.test_comment_targets import _draft_attachment_boxes
 from playwright.sync_api import expect
 from render_harness import (
+    ASK_COMMAND,
     LONG_PAGE,
     before_landing_frame,
     open_page,
@@ -60,13 +61,14 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         # Resume runs before the trip's first frame, while both destinations still
         # look readable. The real landing runs, so a Resume that does not cancel it
         # loses them.
+        page.evaluate(ASK_COMMAND)
         before_landing_frame(
             page,
-            """window.__lfCheckApi().then(({executeCommand}) => () => {
+            """() => {
               window.earlyResumeBoxes = ['#p3', '.lf-fab-input'].map(selector =>
                 document.querySelector(selector).getBoundingClientRect().toJSON());
-              queueMicrotask(() => executeCommand('writing.resume'));
-            })""",
+              queueMicrotask(() => window.__lfAsk('writing.resume'));
+            }""",
         )
     # The thread walk's first stop is the comment kept at Paragraph 3, so walking back
     # from it wraps to the thread in one trip.

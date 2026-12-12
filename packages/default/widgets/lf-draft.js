@@ -311,8 +311,8 @@ class DraftEditing {
     host.addEventListener("pointerenter", hover, { signal });
     host.addEventListener("pointermove", hover, { signal });
     host.addEventListener("pointerleave", () => this.#stopArming(), { signal });
-    // While typing has put the toolbar away, the pointer coming onto it, inside the
-    // box's corner, brings it back.
+    // While typing has put the toolbar away, the pointer coming onto it, which stands
+    // inside the box, brings it back.
     const point = (event              ) => {
       if (this.#editor && this.#args.typing) this.#arming.move(event);
     };

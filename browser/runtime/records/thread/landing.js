@@ -23,7 +23,7 @@ import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 
-import { takesLetters, blurFocused } from "../../dom/focus-targets.js";
+import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import {
   THREAD,
@@ -33,7 +33,7 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { pageScope } from "../../dom/keyboard/register.js";
-import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
+import { beginReplyAt, dismissReplyAt } from "./replies.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
@@ -77,7 +77,6 @@ function backFrom(box                )                     {
   const held = threadIn(box);
   return held ? { target: wholeThread(held), line: "back to thread" } : null;
 }
-const backFromBox = (get          ) => backFrom(focused(get));
 // Put the user where a box hands them back: its thread, or the element a reader
 // declares as its whole (selectors.js, `wholeThread`).
 function goBack({ target }             ) {
@@ -88,16 +87,6 @@ function goBack({ target }             ) {
   }
   returnToThread(target);
 }
-// Whether the box the user is typing in has somewhere to hand them back: the
-// thread it belongs to.
-const boxHandsBack = (get          ) => Boolean(backFromBox(get));
-// The box, or the reply's composition row around it, which takes its Send control too.
-const inBox = (get          ) =>
-  takesLetters(focused(get)) || replyDraftContext(focused(get)) !== null;
-// Whether Escape here leaves a box for the place it hands back to. The page's let-go
-// defers to it from the box and from every control in its row; a box with nowhere to
-// hand back to is a control the user is on, theirs to let go of.
-export const leavesBox = (get          ) => inBox(get) && boxHandsBack(get);
 
 /** Leave `box`, the box the user types in, for the thread it belongs to, keeping its
  *  words: Escape's way out of every box that stands in a thread (annotations/composing/

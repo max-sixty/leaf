@@ -93,23 +93,19 @@ doesn't withhold approval.
 ## Visual changes and questions
 
 A reader judging a visible change or UI question needs the rendered states, not only
-the diff.
+the diff. `uv run leaf-dev probe SOURCE --shot` screenshots a page, such as an example
+or fixture by name, in the state a `--journey` file brings it to, and `--state NAME` in
+place of SOURCE opens a state `dev/leaf_dev/states.py` names.
+`uv run leaf-dev stills --state NAME` captures a named state on the merge base and on
+this tree, and crops the pair where they differ. Each command's `--help` covers scheme
+and viewport, and the `states.py` header says when to add a state.
 
 - **In review.** A CI repair that changes what a page draws (CSS, layout, or widget
   rendering) names the affected states in its description. Before giving a verdict,
-  capture base and head with `uv run leaf-dev stills --state NAME` (see `--help` for
-  scheme and viewport, and `dev/leaf_dev/states.py`'s header for when to add a state),
-  inspect the crops, and weigh the gain against every state that pays for it. Withhold
-  approval without readable captures.
-- **In descriptions and replies.** Include before-and-after screenshots for UI changes
-  and one image per alternative for design questions (`/developing-leaf`, **Prove and
-  hand off a visible change**). Upload local images with `gh pr edit` or
-  `gh pr comment` using `--attach`, reference the local paths in Markdown so `gh`
-  rewrites them to asset URLs, then read back the posted body and verify the URLs:
-
-```bash
-gh pr edit NUMBER --body-file .tmp/pr-body.md --attach .tmp/before.png --attach .tmp/after.png
-```
+  capture base and head with `stills`, inspect the crops, and weigh the gain against
+  every state that pays for it. Withhold approval without readable captures.
+- **In posts.** Attach the states a post is about, issue comments included, as
+  **Images and video** in `/tend-ci-runner:post-to-github` says.
 
 ## Issue queues
 

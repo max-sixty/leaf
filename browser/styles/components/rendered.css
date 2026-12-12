@@ -92,7 +92,7 @@ leaf-text.lf-fab-input,
 .lf-msg-body > :last-child,
 .lf-msg-text > :last-child,
 .lf-msg-text > :last-child > :last-child,
-.lf-msg-media > :last-child {
+.lf-msg-media > :nth-last-child(1 of :not(.lf-preview)) {
   margin-bottom: 0;
 }
 .lf-msg-body :is(p, ul, ol, pre, blockquote, table, hr) {

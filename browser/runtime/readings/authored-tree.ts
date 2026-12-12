@@ -41,6 +41,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -644,6 +645,9 @@ const drawPlainElement = (
       : node.markup !== undefined && node.tag !== "template"
         ? CodeBlock({ markup: node.markup })
         : undefined;
+  // A link to a place on the page opens the card that shows it (annotations/previews.js).
+  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
+    return placeLink(h, drawn as never, node.key);
   if (!dressing)
     return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {

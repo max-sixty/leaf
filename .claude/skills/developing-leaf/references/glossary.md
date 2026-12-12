@@ -211,7 +211,7 @@ In a reading column with room in its start margin, it shows the **contents spine
 instead, which spreads the headings over the document's height. Each row's **section marks** say whether its
 section holds On Me items (widget questions and anchored threads waiting on the user),
 other open threads and, while the changes view is on, changes; On Me outranks threads,
-and the row's link preview counts them in that order.
+and the row's tooltip counts them in that order.
 
 ## Keyboard interactions
 
@@ -245,7 +245,8 @@ and the row's link preview counts them in that order.
 | **Focus ring** | The one ring on whatever takes the user's next press: a focused control, a bounded decision, an obligation the user is at. It shows the current location as well as DOM focus (`--lf-focus-ring` in `styles/tokens.css`) |
 | **Key badge** | A keycap-shaped label for a binding or a hint code |
 | **Binding badge** | A key badge showing a command's current binding |
-| **Preview** | What pointing at a mark, control or value reads, standing beside it over the page: its whole word, the keys that press it, and what pressing it opens or the fact it stands for, never words the face already shows. A resting pointer, Tab and a held finger read it, and `K` reads it wherever a command left focus, or where the caret stands inside focus (`annotations/preview.js`); the card a press opens beside a thread's words is its thread card, not a preview |
+| **Tooltip** | What resting the pointer on a control or value, or Tabbing onto a control, says beside it over the page: its name, the keys that press it, and the fact it stands for, never words its face already shows (`lib/tooltip.js`) |
+| **Preview** | The card a link into the page, or commented words, opens the same way: the place the link names, or the threads on the words (`annotations/previews.js`). The card a press opens beside a thread's words is its thread card, not a preview |
 
 Design mode, Draw mode and Comparison mode (Changes) are persistent *page modes* lasting
 until an explicit exit; Target picker, Page search and Area capture are one-shot targeting

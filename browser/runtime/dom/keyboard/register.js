@@ -50,7 +50,8 @@ const COMMAND_REFERENCE = "command.reference.open";
 const GO_TO = "navigation.go-to.open";
 
 const STACK                                                                     = [
-  // A preview standing over whatever the user is in (annotations/preview.js): Escape's first step.
+  // A preview standing over whatever the user is in (annotations/previews.js,
+  // `declarePreviewDismissal`): Escape's first step.
   "preview",
   "page map",
   "go to",
@@ -82,9 +83,6 @@ const STACK                                                                     
   "design mode",
   "comparison mode",
   PAGE,
-  // The preview where focus stands (annotations/preview.js), rooted at focus, so a modal dialog keeps
-  // it, and below the page's own commands everywhere else.
-  "preview here",
   // Outermost, so a page command still ranks ahead of the way out.
   RUNGS,
 ];

@@ -38,9 +38,6 @@ _ALLOW_FOCUS = frozenset(
         "browser/runtime/annotations/composing/text-field.js",
         # The shared CodeMirror adapter places its own native editor.
         "browser/runtime/annotations/editor-view.js",
-        # A held release stands in for the browser's own press, so it focuses the target
-        # as that press does, ringless; `dom/focus.js` reads it as the press's.
-        "browser/runtime/annotations/preview.js",
     }
 )
 _ALLOW_SCROLL_ASSIGN = frozenset(
@@ -264,7 +261,6 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                             allow_history=rel in _ALLOW_HISTORY,
                             allow_rendering_globals=rel in _ALLOW_RENDERING_GLOBALS,
                             allow_layout_classes=rel in _ALLOW_LAYOUT_CLASSES,
-                            allow_title_attr=rel == "browser/runtime/lib/controls.js",
                             is_control_faces=rel
                             == "browser/runtime/lib/control-faces.js",
                             allowed_focus_events=_ALLOW_FOCUS_EVENTS.get(
@@ -280,9 +276,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                     lint_js(
                         data,
                         rel,
-                        package_js_options(
-                            pkg_rel, pkg_ctx(pkg_name), allow_title_attr=False
-                        ),
+                        package_js_options(pkg_rel, pkg_ctx(pkg_name)),
                     )
                 )
             elif ".page/widgets/" in rel and rel.startswith("examples/"):

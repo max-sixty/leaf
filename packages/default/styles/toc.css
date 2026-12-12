@@ -141,7 +141,7 @@ lf-toc a[data-lf-focus] {
 }
 /* A section's mark (lf-toc.js) says it holds an On Me item, in the user's turn's
  * colour, or else an open thread, in a thread's (tokens.css, "Leaf's own marks"); its link's
- * preview counts both. It is a small ring of its colour. An On Me item's ring also
+ * tooltip counts both. It is a small ring of its colour. An On Me item's ring also
  * stands in a soft disc of its colour (`--lf-toc-halo`), so what waits on the user
  * differs from a thread by its shape as well as its colour, which some readers can't
  * tell apart at this size (tokens.css, "Leaf's own marks"); the user chose this over discs
@@ -459,7 +459,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       }
       /* The resting layer takes no pointer (above), so each link takes it on a strip from
        its start to the track's end. A pointer that comes to rest on the spine then
-       stands on that row's link, its hover and preview, as on the revealed map; on the
+       stands on that row's link, its hover and tooltip, as on the revealed map; on the
        map's own box it would wait for a further move to reach the link once the layer
        took the pointer. */
       lf-toc .lf-toc-link::before {

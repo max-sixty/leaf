@@ -465,20 +465,26 @@ export const SampleComponent = Html.component({
           .children(
             h.div.class("lf-sample-controls lf-ui").children(
               h.div.children(
-                actionPress(h, "symbol", Action, "Reset", { action: "reset" })
-                  .attr("aria-disabled", loading ? "true" : undefined)
-                  .on("click", Message.ClickedReset()),
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  "Reset",
+                  { key: "reset", action: "reset" },
+                  (press) =>
+                    press
+                      .attr("aria-disabled", loading ? "true" : undefined)
+                      .on("click", Message.ClickedReset()),
+                ),
                 actionPress(
                   h,
                   "symbol",
                   Action,
                   expanded ? "Return to page" : "Full view",
-                  {
-                    action: expanded ? "collapse" : "expand",
-                  },
-                )
-                  .ref(FullButton)
-                  .on("click", Message.ClickedFullView()),
+                  { key: "full", action: expanded ? "collapse" : "expand" },
+                  (press) =>
+                    press.ref(FullButton).on("click", Message.ClickedFullView()),
+                ),
                 h.span
                   .class("lf-sample-status")
                   .attr("role", "status")

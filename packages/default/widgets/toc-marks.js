@@ -235,7 +235,7 @@ export function sourceSectionMarks(
   return counts;
 }
 
-/** What a section's marks say, in the words its link's preview shows them in, or ""
+/** What a section's marks say, in the words its link's tooltip shows them in, or ""
  *  for none: "3 matches · 1 waiting on me · 2 threads · 1 change". */
 export function marksWords(marks                          ) {
   if (!marks) return "";

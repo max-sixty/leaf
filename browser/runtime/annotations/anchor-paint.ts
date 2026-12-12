@@ -4,12 +4,12 @@
  * This instance owns highlights, outlines and pointer hit testing; its marks never
  * supply target existence, surface admission, drawing placement or travel. Its one hit
  * test answers which mark the pointer rests on, for a press (`markAt`) and for the
- * preview owner (`pointMark`).
+ * preview of commented words (`pointMark`; previews.js, `WordsPreview`).
  *
  * The pointer finds a thread only where the page draws the thread's mark: on a
  * passage's inked words. A thread on an element draws nothing on the element at rest
  * (`paintVisualStates`), so the element takes no hand, preview or press for it. Its
- * margin entry previews and opens the thread, and traces the element while pointed at
+ * margin entry names and opens the thread, and traces the element while pointed at
  * (margin-projection.js, `refreshHighlight`). The user asked for a smaller target than
  * an element's box. Rejected: an element's mark found anywhere inside the element,
  * which previewed a section's thread wherever the pointer rested in the section's band,
@@ -19,7 +19,7 @@
 
 import { ringBox } from "../dom/focus-paint.js";
 import { visibleFocus } from "../dom/focus.js";
-import { lined, overCharacter } from "../dom/geometry.js";
+import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
   readingOrder,
@@ -33,17 +33,13 @@ import {
 import { elementFromPointAcross, pageWords } from "../readings/passages.js";
 import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
-import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { threadPreview } from "../records/thread/messages.js";
 import {
   anchorPlacement,
   type Placed,
   type PendingPlacement,
   type PlacementReading,
 } from "../records/thread/anchor-placement.js";
-import { pointRange } from "./preview.js";
-import { declareRanges } from "./preview-placement.js";
-import { holds } from "../lib/rect.js";
+import { pointedWords } from "./previews.js";
 import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "./annotation-layer.js";
 import { holdWords, keeps, keepsOnOne } from "../lib/keeps.js";
@@ -54,6 +50,7 @@ import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import type { Segment } from "../readings/passages.js";
 import { readAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { aimableAt } from "../dom/widget-elements.js";
 
 const MARK = "lf-mark";
 const PENDING = "lf-pending";
@@ -172,12 +169,11 @@ export function createAnchorPaint({
   let hereParts: Element[] = [];
   let hoverFrame = 0;
   let mounted = false;
-  // Whether the hover pass reads the pointer where the user's own input put it, whether
-  // it rests there rather than carrying a press, as selecting words does, and whether
-  // the preview owner was last told it rests on a thread's words (`pointMark`).
+  // Whether the hover pass reads the pointer where the user's own input put it, and
+  // whether it rests there rather than carrying a press, as selecting words does, or
+  // being a finger, which rests on nothing.
   let aimed = false;
   let resting = false;
-  let pointed = false;
 
   // A comment's marks on words are the annotation layer's, and hiding the layer
   // (`g H`) registers their highlight empty, so the words wear whatever the page and the
@@ -354,7 +350,7 @@ export function createAnchorPaint({
   // Which thread's passage mark lies under a point, and the piece of it there: of those
   // the point lies in, the first thread's in reading order, which a press opens; and
   // every thread marking the character under the point, in reading order, which the mark
-  // previews, as its margin entry does. The element under the point is the platform's
+  // previews. The element under the point is the platform's
   // hit test (`elementFromPointAcross`), so the chrome over the page's words holds no
   // mark. A passage's piece is found by the character under the point: the caret lookup
   // names a text node and an offset, one or two characters' boxes say whether the point
@@ -367,17 +363,13 @@ export function createAnchorPaint({
   // paragraph, and the platform's own `highlightsFromPoint` walks every range a
   // highlight holds (browser/browser-support.md, "Highlight hit testing"). With the
   // annotation layer hidden there is no mark to be under: an unseen passage shows no
-  // hand and opens nothing. With `whole`, a character's box reaches across its line's
-  // leading (dom/geometry.js, `lined`), as a preview's room reads it (`markBox`); a
-  // press and a hover read the character alone.
+  // hand and opens nothing.
   /** @param under the element under the point, where the caller has hit-tested it
-   *   already
-   * @param whole whether a character's box spans its whole line */
+   *   already */
   function markHit(
     x: number,
     y: number,
     under: Element | null = elementFromPointAcross(x, y),
-    whole: boolean = false,
   ): { id: string; where: Range; alike: readonly Findable[] } | null {
     if (annotationsHidden() || !under || !pageWords(under)) return null;
     // Changes to the page's words not yet placed are placed now, ahead of the reading.
@@ -390,7 +382,7 @@ export function createAnchorPaint({
     if (!caret || !text) return null;
     text.tree ??= treeOf([...text.pieces].sort((a, b) => a.start - b.start));
     for (const at of [caret.offset, caret.offset - 1]) {
-      if (at < 0 || !overCharacter(caret.offsetNode, at, x, y, whole)) continue;
+      if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
       const alike = piecesAt(text.tree, at);
       const hit = alike.reduce(
         (least: Findable | null, mark) =>
@@ -402,20 +394,6 @@ export function createAnchorPaint({
     return null;
   }
   const markAt = (x: number, y: number) => markHit(x, y)?.id ?? null;
-  // A mark under a point beneath a preview, which the preview keeps clear of as it does
-  // a control, since a press there opens its thread (preview-placement.js, `declareRanges`): the
-  // box of the mark's line there, across the line's leading (`lined`).
-  function markBox(x: number, y: number, under: Element) {
-    const where = markHit(x, y, under, true)?.where;
-    if (!where) return null;
-    return (
-      [...where.getClientRects()]
-        .map((line) => lined(line, where.startContainer))
-        .find((line) => holds(line, x, y)) ?? where.getBoundingClientRect()
-    );
-  }
-  let releaseMarks: (() => void) | null = null;
-
   // Index the passages' marks where the hit test finds them (`inText`).
   function index() {
     inText.clear();
@@ -521,67 +499,38 @@ export function createAnchorPaint({
     refreshHover();
   }
 
-  // A passage's mark previews its threads, as its margin entry does (`threadPreview`),
-  // from the one hit a press reads too (`markHit`), wherever the hand stands. The
-  // preview owner hears only where the user's own input put the pointer, so a mark a
-  // scroll or a repaint carries under a still pointer shows nothing, as the owner holds
-  // for elements, and a pointer carrying a press, as in selecting words, rests on no
-  // mark.
-  // The owner is told the piece of the passage the pointer first came onto, and that
-  // piece is kept while the pointer stays on the thread's marks. So the preview stands
-  // once, by the line first pointed at, as the pointer crosses the pieces an inline
-  // element or a shadow root splits a passage into (preview.js, `pointRange`). One
-  // range from the passage's first piece to its last would collapse where the passage
-  // runs into a shadow tree (readings/passages.js, `rangeOf`). The owner reads a
-  // standing preview again each time it is told its piece, so it is told again only
-  // when the threads under the pointer change: telling it on each move drew 512
-  // threads' lines on every move over a word 512 threads mark.
-  let standing: { id: string; where: Range } | null = null;
+  // A passage's mark previews its threads, from the one hit a press reads too
+  // (`markHit`), wherever the hand stands. The preview hears only where the user's own
+  // input put the pointer, so a mark a scroll or a repaint carries under a still pointer
+  // shows nothing. It is told again only when the threads under the pointer change, so it
+  // stands once, by the line first pointed at, as the pointer crosses the pieces an
+  // inline element or a shadow root splits a passage into.
   let told: Set<string> | null = null;
   function pointMark(
     hit: { id: string; where: Range; alike: readonly Findable[] } | null,
     at: { x: number; y: number },
   ) {
-    const id = resting && hit ? hit.id : null;
-    if (!hit || !id) {
-      standing = null;
+    if (!resting || !hit) {
+      if (told) pointedWords(null);
       told = null;
-      pointed = false;
-      return void pointRange(null);
+      return;
     }
-    if (standing?.id !== id || !marksFor(id).includes(standing.where)) {
-      standing = { id, where: hit.where };
-      told = null;
-    }
-    pointed = true;
     const { alike } = hit;
     if (told?.size === alike.length && alike.every((mark) => told?.has(mark.id)))
       return;
+    const lines = [...hit.where.getClientRects()];
+    const line = lines.find((box) => at.y >= box.top && at.y <= box.bottom) ?? lines[0];
+    if (!line) return;
     told = new Set(alike.map((mark) => mark.id));
-    // A thread the user is in is in front of them already, as an entry standing open
-    // previews nothing (preview.js). The threads are put in reading order as the
-    // preview reads them.
-    pointRange(
-      standing.where,
-      () => {
-        const here = currentLocationThreadId();
-        if (here && alike.some((mark) => mark.id === here)) return null;
-        return threadPreview(
-          [...alike]
-            .sort((a, b) => a.order - b.order)
-            .flatMap((mark) => threadNamed(mark.id, readAtom(threadStateAtom)) ?? []),
-        );
-      },
-      at,
-    );
+    pointedWords({
+      threads: [...alike].sort((a, b) => a.order - b.order).map((mark) => mark.id),
+      at: { x: line.x, y: line.y, width: line.width, height: line.height },
+    });
   }
-  // The user moved the pointer, or pressed a finger, which may rest on a mark.
+  // The user moved the pointer, or pressed it, which may rest on a mark.
   function pointerAimed(event: PointerEvent) {
     aimed = true;
-    resting = event.pointerType === "touch" || !event.buttons;
-    // A press is a new input the owner reads afresh, as a finger's hold after one it
-    // let go of or cancelled, even where it lands on the threads it was last told.
-    if (event.type === "pointerdown") told = null;
+    resting = event.pointerType !== "touch" && !event.buttons;
     refreshHover();
   }
 
@@ -608,12 +557,13 @@ export function createAnchorPaint({
       // it: a mark that comes under the pointer later is under a still pointer.
       const userAimed = aimed;
       aimed = false;
-      if (!marked.size && !hovering && !hoveredRow && !pointed) return;
+      if (!marked.size && !hovering && !hoveredRow && !told) return;
       const at = pointerAt();
       const under = elementFromPointAcross(at.x, at.y);
       const hit = markHit(at.x, at.y, under);
       const onMark = hit?.id ?? null;
-      if (userAimed) pointMark(hit, at);
+      // Words a control or a titled element holds are that element's to read.
+      if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
       const presses = onMark && !closestAcross(under, WORKS);
       paintHand(presses ? document.elementFromPoint(at.x, at.y) : null);
       const row = rowThread(under);
@@ -714,7 +664,6 @@ export function createAnchorPaint({
     mounted = true;
     document.addEventListener("pointermove", pointerAimed);
     document.addEventListener("pointerdown", pointerAimed);
-    releaseMarks = declareRanges(markBox);
     stopHearing = anchorPlacement.hearPlaced(replace);
   }
 
@@ -723,15 +672,11 @@ export function createAnchorPaint({
       document.removeEventListener("pointermove", pointerAimed);
       document.removeEventListener("pointerdown", pointerAimed);
     }
-    releaseMarks?.();
-    releaseMarks = null;
     stopHearing?.();
     stopHearing = null;
 
     mounted = false;
-    if (pointed) pointRange(null);
-    pointed = false;
-    standing = null;
+    if (told) pointedWords(null);
     told = null;
     if (hoverFrame) cancelRender(hoverFrame);
     hoverFrame = 0;

@@ -34,7 +34,7 @@
    commands the words show, and the search keeps a key its view prevented
    (dom/control-labels.js, `asSearchField`). `?` and Escape are rows of the register on
    the dialog (`REFERENCE_KEYS`), since `?` stands against the page's own `?` and
-   Escape behind a preview over the reference: `?` puts the user back in the search, as
+   Escape behind a tooltip over the reference: `?` puts the user back in the search, as
    the quick shortcuts preference allows and wherever it isn't typing, and Escape and a
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
@@ -116,6 +116,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
+import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
@@ -890,7 +891,7 @@ export const PlaceWalk = Mount.make(
 
 // The reference's keys that stand against the page's. `?` puts the user back in the
 // search, in place of the page's `?`, and Escape closes the reference, as Close does,
-// which names it, behind a preview standing over the reference. Both are rows of the
+// which names it, behind a tooltip standing over the reference. Both are rows of the
 // register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts preference
 // and leaves it to the search while the user types there, and orders Escape's one step.
 const REFERENCE_KEYS                  = {
@@ -962,28 +963,29 @@ const EntryView = (
   ];
   const rowClass = `lf-command-reference-row${entry.sequenceControl ? " lf-sequence-command" : ""}`;
   const row = entry.actionable
-    ? h.button
-        .ref(RowRef.at(entry.id))
-        .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
-        .attr("role", "option")
-        .attr("data-lf-command", entry.id)
-        .attr("aria-selected", selected ? "true" : "false")
-        .attr("tabindex", stop ? "0" : "-1")
-        .prop("lfPreview", () =>
-          entry.description ? { detail: [entry.description] } : null,
-        )
-        .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-        .on(
-          "keydown",
-          (key) => {
-            const step = stepOf(key);
-            return step
-              ? CommandReferenceMessage.Stepped({ step, from: entry.id })
-              : undefined;
-          },
-          { preventDefault: true },
-        )
-        .children(cells)
+    ? tooltip(
+        h,
+        h.button
+          .ref(RowRef.at(entry.id))
+          .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
+          .attr("role", "option")
+          .attr("data-lf-command", entry.id)
+          .attr("aria-selected", selected ? "true" : "false")
+          .attr("tabindex", stop ? "0" : "-1")
+          .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
+          .on(
+            "keydown",
+            (key) => {
+              const step = stepOf(key);
+              return step
+                ? CommandReferenceMessage.Stepped({ step, from: entry.id })
+                : undefined;
+            },
+            { preventDefault: true },
+          )
+          .children(cells),
+        { key: entry.id, side: "inline-end" },
+      )
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
         .attr("role", "option")
@@ -1161,10 +1163,12 @@ export const CommandReference = Html.component({
                   "symbol",
                   "lf-command-reference-close",
                   "Close the command reference",
-                  { action: "close" },
-                )
-                  .ref(CloseRef)
-                  .on("click", CommandReferenceMessage.Dismissed()),
+                  { key: "close", action: "close" },
+                  (press) =>
+                    press
+                      .ref(CloseRef)
+                      .on("click", CommandReferenceMessage.Dismissed()),
+                ),
               ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input

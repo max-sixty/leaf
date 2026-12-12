@@ -309,7 +309,7 @@ export const Follow = Mount.makeStream("Follow", {}, (node, _args, changes) => {
   node.addEventListener("click", () => (seen += count()));
   node.setAttribute("aria-label", "Rows");
   declare(node, { lfParts: { read: () => [] } });
-  node.lfPreview = () => null;
+  node.lfReads = () => null;
   node.dataset.lfMark = "";
   drawn.push(node);
   const light = new Light(node);
@@ -326,7 +326,7 @@ export const Rows = Html.component({ name: "Rows" }).make({
     rows.set(model.id, 0);
     remember(model.id);
     return h.div
-      .prop("lfPreview", () => null)
+      .prop("lfReads", () => null)
       .children(document.title, String(Array.append([], 1).length));
   },
 });

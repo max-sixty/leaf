@@ -16,6 +16,7 @@ from render_harness import (
     leaf_page,
     open_page,
     preview_parts,
+    put_preview_away,
     resized,
     scroll_settled,
     select,
@@ -1444,7 +1445,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     access.hover()
     # The page's clock runs past the rest a pointer's preview waits for.
     dwelt(page)
-    expect(page.locator("#lf-preview")).to_be_hidden()
+    expect(page.locator(".lf-preview")).to_be_hidden()
 
     append_command(
         serve.page_dir,
@@ -1506,18 +1507,11 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     expect(toggle.locator(".lf-toc-mark")).to_be_visible()
     assert toc.evaluate(MARKS_IN_WORDS) == []
     assert verify.evaluate(CHANGED)
-    assert preview_parts(toggle, route="focus") == [
-        "Before the first section",
-        "1 thread",
-    ]
-    page.keyboard.press("Escape")
-    # Where the only clear room beside a row holds one line, that line is its count.
-    preview = page.locator("#lf-preview")
+    expect(toggle).to_have_attribute("title", "Before the first section: 1 thread")
     assert preview_parts(toc.get_by_role("link", name="Verify"), route="focus") == [
         "1 change"
     ]
-    expect(preview.locator("[data-lf-clamp], [data-lf-cut]")).to_have_count(0)
-    page.keyboard.press("Escape")
+    put_preview_away(page)
     with_changes = toc.evaluate(ROW_BOXES)
     show_changes(page)
     expect(toc.locator("[data-lf-toc-changed]")).to_have_count(0)
@@ -1796,7 +1790,7 @@ def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):
     bubble = page.get_by_role("note")
     control.hover()
     # The nested control's face says its name, so the gloss around it previews.
-    expect(page.locator("#lf-preview .lf-preview-detail")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-detail")).to_have_text(
         "An explanation."
     )
     control.click()

@@ -319,48 +319,6 @@ def test_js_migrated_runtime_and_package_rules():
     ]
     assert _js('el.addEventListener("focus", fn);') == []
 
-    # Native `title` attributes outside `<iframe>` and `document.title`
-    assert [f.code for f in _js('h.span.attr("title", "tip");')] == ["js-no-title-attr"]
-    assert [f.code for f in _js('h.span.attrs({ title: "tip" });')] == [
-        "js-no-title-attr"
-    ]
-    assert [f.code for f in _js('el.setAttribute("title", "tip");')] == [
-        "js-no-title-attr"
-    ]
-    assert [f.code for f in _js('el.title = "tip";')] == ["js-no-title-attr"]
-    assert _js('h.iframe.class("f").attr("title", "Preview");') == []
-    assert _js('iframe.setAttribute("title", "Preview");') == []
-    assert [f.code for f in _js('keyframe.setAttribute("title", "Tip");')] == [
-        "js-no-title-attr"
-    ]
-    assert _js('document.title = "Page";') == []
-    assert _js("attributes.title = label;", allow_title_attr=True) == []
-    from leaf.source.package_lint import PackageLintContext, package_js_options
-
-    pkg_ctx = PackageLintContext(
-        chrome_sheets=frozenset(),
-        page_side=frozenset(),
-        shadow_sheets=frozenset(),
-        motion_vars=frozenset(),
-        bound_end=frozenset(),
-    )
-    assert (
-        lint_js(
-            b'el.setAttribute("title", "tip");',
-            "widgets/demo.js",
-            package_js_options("widgets/demo.js", pkg_ctx),
-        )
-        == []
-    )
-    assert [
-        f.code
-        for f in lint_js(
-            b'el.setAttribute("title", "tip");',
-            "widgets/demo.js",
-            package_js_options("widgets/demo.js", pkg_ctx, allow_title_attr=False),
-        )
-    ] == ["js-no-title-attr"]
-
 
 def test_js_bindings_across_a_deep_expression():
     # A flat sum is a deeply nested syntax tree. Check calls against later bindings.

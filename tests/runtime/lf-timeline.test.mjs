@@ -313,22 +313,16 @@ test("The step list names a run or lane by its short form, and the chart by its 
   );
   const head = drawing.list.querySelector(".lf-timeline-steps-run");
   assert.equal(head.textContent, "Before");
-  assert.deepEqual(head.lfPreview(), { name: "Before the fix" });
+  assert.equal(head.title, "Before the fix");
   // Listeners hear a short form's label instead.
   const [short, full] = drawing.rows[0].querySelectorAll(".lf-timeline-step-lane");
   assert.equal(short.dataset.lfQuiet, "Main thread");
   const form = short.querySelector('[aria-hidden="true"]');
   assert.equal(form.textContent, "M");
-  assert.deepEqual(form.lfPreview(), { name: "Main thread" });
+  assert.equal(form.title, "Main thread");
   assert.equal(short.textContent, "M: ");
   assert.equal(full.dataset.lfQuiet, undefined);
   assert.equal(full.textContent, "Fork: ");
-  // Focus on the row previews what its short forms stand for; a pointer, nothing.
-  assert.deepEqual(drawing.rows[0].lfPreview("focus"), {
-    name: "M = Main thread",
-    detail: [],
-  });
-  assert.equal(drawing.rows[0].lfPreview("pointer"), false);
 });
 
 test("A run with no lanes keeps its heading, and a lane beside runs is reported", () => {

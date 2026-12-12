@@ -7,6 +7,7 @@ import type { View } from "effect/ui";
 import { Mount } from "/vendor/effect-ui.js";
 import type { Html } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
+import { tooltip } from "../lib/tooltip.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
@@ -54,18 +55,20 @@ export const CopyMenuRow = <Msg>(
     onError,
   }: CopyMenuRowOptions<Msg>,
 ) =>
-  menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
-    .key(key)
-    .ref(PanelRowRef.at(key))
-    .attrs(optionAttrs(combobox, selected, disabled))
-    .attr("data-lf-walk-key", disabled ? undefined : key)
-    .attr("data-lf-row", row)
-    .disabled(disabled)
-    .prop("lfPreview", title ? () => ({ detail: [title] }) : null)
-    .onMount(
-      WatchCopy({
-        value: copies,
-        success: `${capitalized(label)} copied`,
-        error: `${capitalized(label)} not copied · select it to copy`,
-      }).pipe(Mount.map((outcome) => (outcome === "copied" ? onCopy : onError))),
-    );
+  tooltip(
+    h,
+    menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
+      .ref(PanelRowRef.at(key))
+      .attrs(optionAttrs(combobox, selected, disabled))
+      .attr("data-lf-walk-key", disabled ? undefined : key)
+      .attr("data-lf-row", row)
+      .disabled(disabled)
+      .onMount(
+        WatchCopy({
+          value: copies,
+          success: `${capitalized(label)} copied`,
+          error: `${capitalized(label)} not copied · select it to copy`,
+        }).pipe(Mount.map((outcome) => (outcome === "copied" ? onCopy : onError))),
+      ),
+    { key, side: "inline-end", detail: [title] },
+  );

@@ -118,7 +118,7 @@ import {
 } from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
 import { syncInput, takesNoWords } from "../../annotations/composing/input.js";
-import { labelText } from "../../annotations/preview.js";
+import { labelText } from "../../dom/control-labels.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { offerAction } from "../../lib/controls.js";
@@ -247,9 +247,9 @@ export function createGoToSequence({
   // (`generatedOver`) and the body of a widget that draws all its content
   // (dom/widget-elements.js, `drawnByWidget`). An age takes no focus, so in Safari, which
   // has no caret browsing, this is the keyboard's way to when it was. A row the panel
-  // or an activity list draws says its age's time in its own preview instead
+  // or an activity list draws says its age's time in its own tooltip instead
   // (panel/threads-controller.js, `ageLine`), so a list of rows adds no hints, and so does a
-  // message's head. Arriving stands in for Tab (`step`), so the age previews its clock
+  // message's head. Arriving stands in for Tab (`step`), so the age shows its clock
   // time at once, which is what the user went there for.
   const pageAges = (): Element[] =>
     pageQueryAll("lf-age").filter(

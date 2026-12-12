@@ -17,7 +17,6 @@ from render_cases_interaction import OBLIGATION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
 from render_cases_navigation import go_to_address
 from render_harness import (
-    PREVIEW,
     open_page,
     preview_parts,
     resized,
@@ -66,7 +65,6 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     marker.evaluate("node => node.dataset.identityProbe = 'retained'")
     with_agent = _margin_entry_paint(marker)
     rendered(page)
-    # A thread's entry previews where each of its threads stands (`threadPreview`).
     assert not any("Your turn" in part for part in preview_parts(marker))
 
     agent_comment = append_carried_log_record(
@@ -310,27 +308,13 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     expected_ink = resolved_color("--lf-ink-2")
     expected_paper = resolved_color("--lf-paper")
     expected_rule = resolved_color("--lf-rule")
-    expected_label_ink = resolved_color("--lf-ink")
-    expected_label_background = resolved_color("--lf-card")
 
-    def words_still():
-        """The preview fades in over 90ms, so the frame it opens on is a box drawn at
-        the opacity it is leaving. Ask the transitions instead: the call flushes pending
-        style, so a fade that has started is in the list on the first read and a preview
-        that never moves reports empty at once."""
-        page.wait_for_function(
-            "() => document.getElementById('lf-preview')"
-            ".getAnimations({subtree: true}).length === 0"
-        )
-
-    def assert_status(phase, context, control=marker):
+    def assert_status(phase, control=marker):
         if control is marker:
             expect(marker).to_have_attribute("data-identity-probe", "kept")
         page.evaluate("() => document.activeElement.blur()")
         page.mouse.move(0, 0)
         expect(page.locator("[data-lf-traced]")).to_have_count(0)
-        expect(page.locator(PREVIEW)).to_be_hidden()
-        words_still()
         current = face(control)
         expect(control).to_have_attribute("data-lf-state", "idle")
         pickup_ink = resolved_color("--lf-accent")
@@ -351,14 +335,14 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
             "opacity": "1",
             "width": "32px",
         }
-        assert preview_parts(control) == [phase, context]
+        expect(control).to_have_attribute("title", phase)
         named = re.compile(rf"^{re.escape(phase)}(?:,| for )")
         expect(page.get_by_role("button", name=named)).to_have_count(0)
         expect(page.get_by_role("status", name=named)).to_have_count(1)
         # Its name says the phase once, then what the receipt is about.
         name = control.get_attribute("aria-label")
         assert name.count(phase) == 1 and "choose" in name, name
-        # Hover reveals the full-strength label without dimming or lifting the margin entry.
+        # Hover neither dims nor lifts the margin entry.
         resting_surface = {
             key: current[key]
             for key in ("background", "border", "ink", "iconInk", "opacity")
@@ -366,20 +350,11 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         control.hover()
         traced = page.locator("#jobs")
         expect(traced).to_have_attribute("data-lf-traced", "")
-        label = page.locator(PREVIEW)
-        expect(label).to_be_visible()
-        words_still()
-        # The face is what fades and is drawn (annotations/preview.js).
-        drawn = label.locator(".lf-preview-face")
-        expect(drawn).to_have_css("opacity", "1")
         hovered = face(control)
         assert {
             key: hovered[key]
             for key in ("background", "border", "ink", "iconInk", "opacity")
         } == resting_surface
-        expect(drawn).to_have_css("background-color", expected_label_background)
-        expect(drawn).to_have_css("color", expected_label_ink)
-        expect(label).to_have_text(f"{phase}{context}")
         # A rectangular trace uses the same stroke as target focus, where the box says
         # its marks stand (a joined option group, which draws its own frame, on that
         # frame), in the trace's quiet ink, cut to brackets.
@@ -400,7 +375,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         ), mark
         assert leader == "none"
 
-    assert_status("Queued for Claude", "just now")
+    assert_status("Queued for Claude")
     result = Axe().run(
         page,
         options={
@@ -455,14 +430,14 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^Still queued for Claude,")
     )
-    assert_status("Still queued for Claude", "3m ago")
+    assert_status("Still queued for Claude")
 
     # Pickup belongs to an active agent turn; an unclaimed pickup is stale work.
     record_claim(page_dir)
     with transaction_model.PageTransaction(page_dir) as transaction:
         delivery_model.record_pickup(transaction, [logged_action])
     told(page)
-    assert_status("Delivered", "just now")
+    assert_status("Delivered")
 
     # A surviving semantic action carries pickup itself. Removing that carrier
     # restores the status fallback with the same canonical receipt.
@@ -531,7 +506,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     assert working["behavior"] == "disclosure"
     assert working["role"] == "button"
     assert working["icon"] == "activity"
-    assert preview_parts(marker)[:2] == ["On it…", "just now · checking the mounts"]
+    expect(marker).to_have_attribute("title", "On it · checking the mounts")
     assert working["cursor"] == "pointer"
     assert working["opacity"] == "1"
     assert working["background"] != "rgba(0, 0, 0, 0)"

@@ -50,6 +50,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { tooltip } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -1249,18 +1250,8 @@ export const Toc = Html.component({
     const changed = (held               ) => (held.changes ? "" : undefined);
     const markView = (held               ) =>
       markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
-    const preview = (held               ) => () => {
-      const words = marksWords(held);
-      return words ? { name: words } : null;
-    };
-    const words = marksWords(first);
-    // The toggle carries these marks only while its outline is open (toc.css).
-    function beforeFirst(             ) {
-      const shown = this.checkVisibility() && this.parentElement .hasAttribute("open");
-      return words && shown
-        ? { name: "Before the first section", detail: [words] }
-        : null;
-    }
+    const firstWords = marksWords(first);
+    // The toggle shows these marks only while its outline is open (toc.css).
     const toggleAttributes = {
       "data-lf-gen": "1",
       "data-lf-said": "",
@@ -1272,15 +1263,22 @@ export const Toc = Html.component({
       const base = h.a
         .class("lf-toc-link")
         .attr("href", row.href ?? "#")
-        .attr("aria-current", index === current ? "location" : undefined)
-        .prop("lfPreview", preview(marks[index] ));
-      return (
-        row.href === null
+        .attr("aria-current", index === current ? "location" : undefined);
+      return tooltip(
+        h,
+        (row.href === null
           ? base.on("click", () => TocMessage.SelectedUnided({ index }), {
               preventDefault: "always",
             })
           : base
-      ).children(row.label);
+        ).children(row.label),
+        // What its marks stand for. The row's words already name the place it opens.
+        {
+          key: `row:${row.key}`,
+          side: "inline-end",
+          detail: [marksWords(marks[index] )],
+        },
+      );
     };
     const [start, ...items] = rows;
     return h.nav
@@ -1304,7 +1302,10 @@ export const Toc = Html.component({
             h.summary
               .class("lf-toc-toggle lf-label lf-disclosure-marker")
               .attrs(toggleAttributes)
-              .prop("lfPreview", beforeFirst)
+              .attr(
+                "title",
+                firstWords ? `Before the first section: ${firstWords}` : undefined,
+              )
               .children("On this page", markView(first))
               .onMount(
                 FollowPosture().pipe(

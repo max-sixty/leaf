@@ -410,8 +410,9 @@ export const CallDiff = Html.component({
               roots === 1
                 ? `${model.expand ? "Expand" : "Collapse"} call tree`
                 : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
-              { action: model.expand ? "expand-all" : "collapse-all" },
-            ).on("click", CallDiffMessage.ClickedToggleAll()),
+              { key: "fold-all", action: model.expand ? "expand-all" : "collapse-all" },
+              (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
+            ),
           ),
         h.div
           .key("meta")

@@ -520,9 +520,17 @@ export const Code = Html.component({
               .attr("data-lf-joined", "")
               .children(
                 hasNotesControl
-                  ? actionPress(h, "mark", "lf-code-notes-toggle", notesLabel, {
-                      action: notesShown ? "collapse-all" : "expand-all",
-                    }).on("click", Message.PressedNotes())
+                  ? actionPress(
+                      h,
+                      "mark",
+                      "lf-code-notes-toggle",
+                      notesLabel,
+                      {
+                        key: "notes",
+                        action: notesShown ? "collapse-all" : "expand-all",
+                      },
+                      (press) => press.on("click", Message.PressedNotes()),
+                    )
                   : null,
               )
           : null,

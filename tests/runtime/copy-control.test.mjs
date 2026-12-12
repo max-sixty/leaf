@@ -40,15 +40,21 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
     init: () => ({}),
     update: {},
     view: (h) =>
-      actionPress(h, "symbol", "lf-msg-control lf-msg-link", "Copy link", {
-        action: "copy-link",
-      }).onMount(
-        PresentCopy({
-          success: "Link copied",
-          error: "Unable to copy",
-          action: "copy-link",
-          beforeCopy: () => currentUrl,
-        }),
+      actionPress(
+        h,
+        "symbol",
+        "lf-msg-control lf-msg-link",
+        "Copy link",
+        { action: "copy-link" },
+        (press) =>
+          press.onMount(
+            PresentCopy({
+              success: "Link copied",
+              error: "Unable to copy",
+              action: "copy-link",
+              beforeCopy: () => currentUrl,
+            }),
+          ),
       ),
   });
 
@@ -121,16 +127,22 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
       },
     },
     view: (h) =>
-      actionPress(h, "symbol", "lf-copy-race", "Copy value", {
-        action: "copy",
-      }).onMount(
-        WatchCopy({
-          value: "payload",
-          success: "Copied",
-          error: "Failed",
-          action: "copy",
-        }),
-        (outcome) => ({ _tag: "Done", outcome }),
+      actionPress(
+        h,
+        "symbol",
+        "lf-copy-race",
+        "Copy value",
+        { action: "copy" },
+        (press) =>
+          press.onMount(
+            WatchCopy({
+              value: "payload",
+              success: "Copied",
+              error: "Failed",
+              action: "copy",
+            }),
+            (outcome) => ({ _tag: "Done", outcome }),
+          ),
       ),
   });
 
@@ -276,15 +288,21 @@ test("PresentCopy resolves `from` inside the button's shadow root before documen
     init: () => ({}),
     update: {},
     view: (h) =>
-      actionPress(h, "symbol", "lf-copy-shadow", "Copy text", {
-        action: "copy",
-      }).onMount(
-        PresentCopy({
-          from: "shared-copy-source",
-          success: "Copied",
-          error: "Failed",
-          action: "copy",
-        }),
+      actionPress(
+        h,
+        "symbol",
+        "lf-copy-shadow",
+        "Copy text",
+        { action: "copy" },
+        (press) =>
+          press.onMount(
+            PresentCopy({
+              from: "shared-copy-source",
+              success: "Copied",
+              error: "Failed",
+              action: "copy",
+            }),
+          ),
       ),
   });
 

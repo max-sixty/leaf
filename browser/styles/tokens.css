@@ -518,7 +518,7 @@
   --lf-raise-2-blur: 24px;
   --lf-raise-3-drop: 12px;
   --lf-raise-3-blur: 36px;
-  /* A tooltip's room (chrome.css, `.lf-preview-face`): enough that a preview of several
+  /* A tooltip's room (components/preview.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
   /* A code block's colours. Each code surface's own sheet sets `color-scheme:

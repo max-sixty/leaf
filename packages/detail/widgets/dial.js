@@ -43,7 +43,6 @@ import {
   focusDestination,
   holdPlace,
   motion,
-  onPress,
   phrasing,
   readAtom,
   readObligations,
@@ -52,10 +51,8 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { plainPress } from "/runtime/lib/keys.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
@@ -815,11 +812,8 @@ function previewMarks(
 // ---------------------------------------------------------------------------
 
 const Column = Schema.Struct({ left: Schema.Number, width: Schema.Number });
-const Preview = Schema.Struct({
-  serial: Schema.Number,
-  depth: Depth,
-  columns: Schema.Array(Column),
-});
+const emptyColumn = { left: 0, width: 0 };
+const Preview = Schema.Struct({ depth: Depth, columns: Schema.Array(Column) });
 
 const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
@@ -827,15 +821,13 @@ const DialMessage = UiSchema.TaggedEnum({
   Measured: { sizes: SizesRead },
   Chosen: { depth: Depth },
   Turned: { depth: Depth },
-  Reaimed: {},
   GapPressed: { gap: Schema.String },
   GapFound: { gap: Schema.String },
   GapOpened: { gap: Schema.String },
-  PreviewRead: { preview: Preview },
   Pointed: { depth: Depth },
-  PreviewEnded: { serial: Schema.Number },
-  Pressed: {},
-  Released: {},
+  PointedAtOnce: { depth: Depth },
+  Hung: { preview: Preview },
+  PointedAway: {},
 });
 const Message = DialMessage;
 
@@ -848,25 +840,28 @@ const ReadPage = Command.make("MeasureDialPage", {}, () =>
   }),
 );
 
-const AimPreview = Command.make(
-  "AimDialPreview",
-  { args: { depth: Schema.NullOr(Depth) } },
-  ({ depth }) =>
+// How long a pointer holds still on a depth before its sheets hang, so one crossing the
+// depths hangs none.
+const SETTLE = 80;
+// Hangs the sheets for `depth`, under the depths as they stand now, once a pointer that
+// came onto it has stayed `wait` ms.
+const Hang = Command.make(
+  "HangDialSheets",
+  { args: { depth: Depth, wait: Schema.Number }, mode: "switch" },
+  ({ depth, wait }) =>
     Effect.gen(function* () {
+      if (wait) yield* Effect.sleep(wait);
       const refs = yield* Renderer.Refs;
-      const radio = depth
-        ? Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)))
-        : null;
       const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-      const target = radio ?? bar;
-      target?.dispatchEvent(
-        new CustomEvent("lf-preview", {
-          bubbles: true,
-          composed: true,
-          detail: { aim: true },
-        }),
-      );
-      return Component.noop;
+      if (!bar) return Component.noop;
+      const from = bar.getBoundingClientRect().left;
+      const columns                         = [];
+      for (const each of DEPTHS) {
+        const radio = Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(each)));
+        const box = radio?.getBoundingClientRect();
+        columns.push(box ? { left: box.left - from, width: box.width } : emptyColumn);
+      }
+      return Message.Hung({ preview: { depth, columns } });
     }),
 );
 
@@ -922,10 +917,6 @@ const PrepareGapOpen = Command.make(
 
 const isDepth = Schema.is(Depth);
 
-const ended = Schema.is(
-  Schema.Struct({ declared: Schema.Struct({ serial: Schema.Number }) }),
-);
-
 // ---------------------------------------------------------------------------
 // Mount: post-commit FLIP glide, preview geometry, ghost marks
 // ---------------------------------------------------------------------------
@@ -946,34 +937,11 @@ const DialPage = Mount.makeStream(
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         const { host } = dialOf(bar);
-        const refs = yield* Renderer.Refs;
-        const radios                               = [];
-        for (const depth of DEPTHS) {
-          const radio = Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)));
-          if (radio) radios.push([depth, radio]);
-        }
-        if (!radios.length) return;
         const controller = new AbortController();
         const { signal } = controller;
         const listen = (at             , event        , callback               ) =>
           at.addEventListener(event, callback, { signal });
         const send = (message     ) => Queue.offerUnsafe(queue, message);
-        const later = (message     ) =>
-          nextRender(() => {
-            if (!signal.aborted) send(message);
-          });
-        let nextSerial = 0;
-        const read = (depth       ) => {
-          const serial = ++nextSerial;
-          const from = bar.getBoundingClientRect().left;
-          const columns = radios.map(([, radio]) => {
-            const box = radio.getBoundingClientRect();
-            return { left: box.left - from, width: box.width };
-          });
-          send(Message.PreviewRead({ preview: { serial, depth, columns } }));
-          return { name: PREVIEWS[depth], at: bar, serial };
-        };
-        for (const [depth, radio] of radios) radio.lfPreview = () => read(depth);
         // Find-in-page, a fragment or travel to a comment opening one folded block
         // opens the whole gap holding it.
         listen(host, "beforematch", (event) => {
@@ -984,28 +952,12 @@ const DialPage = Mount.makeStream(
           const gap = fold?.getAttribute(FOLDED);
           if (gap) send(Message.GapFound({ gap }));
         });
-        for (const target of [bar, ...radios.map(([, radio]) => radio)])
-          listen(target, "lf-preview-ended", (event) => {
-            if (event instanceof CustomEvent && ended(event.detail))
-              later(Message.PreviewEnded({ serial: event.detail.declared.serial }));
-          });
-
-        // A pointer click on the bar may aim again when it lifts. A touch tap leaves no aim.
-        const stopPress = onPress((down, path) => {
-          if (!path.includes(bar) || !plainPress(down) || down.pointerType === "touch")
-            return;
-          send(Message.Pressed());
-          return () => () => later(Message.Released());
-        });
-        signal.addEventListener("abort", stopPress);
-
         const writeGhosts = keepsOnEach(GHOST);
         let previous                           ;
         let targets                                               ;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
-            delete bar.lfPreview;
             writeGhosts(new Map());
             pendingTransitions.delete(host);
           }),
@@ -1046,9 +998,6 @@ const DialPage = Mount.makeStream(
                 targets.gaps = gapMarkers(host);
               }
 
-              if (pointed !== previous?.pointed) {
-                bar.lfPreview = () => (pointed ? read(pointed) : false);
-              }
               if (targets) {
                 writeGhosts(previewMarks(host, targets, depth, pointed, partial));
               }
@@ -1066,10 +1015,6 @@ const DialPage = Mount.makeStream(
 
 const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
-const reaim = (press                     ) =>
-  plainClick(press) ? Message.Reaimed() : undefined;
-
-const emptyColumn = { left: 0, width: 0 };
 const sizeHang = (
   h             ,
   sizes       ,
@@ -1089,7 +1034,9 @@ const sizeHang = (
           .key(name)
           .attr("data-lf-pointed", name === preview.depth ? "" : undefined)
           .style({ insetInlineStart: `${left}px`, inlineSize: `${width}px` })
-          .on("pointermove", () => Message.Pointed({ depth: name }))
+          .on("pointermove", () =>
+            name === preview.depth ? undefined : Message.PointedAtOnce({ depth: name }),
+          )
           .children(
             h.span
               .class("lf-dial-hang-page")
@@ -1114,24 +1061,28 @@ const sizeHang = (
     );
 };
 
+// The headings and blocks a gap's tooltip lists before it counts the rest.
+const LISTED = 6;
 const drawGapMarker = (h             , run               ) => {
-  const previewFn = () =>
-    run.previewItems.length
-      ? {
-          list: {
-            items: [...run.previewItems],
-            more: (count        ) => `and ${count} more`,
-          },
-        }
-      : null;
+  const listed = run.previewItems.slice(0, LISTED);
+  const rest = run.previewItems.length - listed.length;
   return h.div
     .key(`gap:${run.token}`)
     .attrs(offerAttributes("div", "lf-dial-more"))
     .attr(FOLDED, run.token)
     .children(
-      actionPress(h, "symbol", "lf-dial-unfold", "Show the rest", { action: "more" })
-        .prop("lfPreview", previewFn)
-        .on("click", () => Message.GapPressed({ gap: run.token })),
+      actionPress(
+        h,
+        "symbol",
+        "lf-dial-unfold",
+        "Show the rest",
+        {
+          key: `gap:${run.token}`,
+          action: "more",
+          detail: [...listed, rest > 0 && `and ${rest} more`],
+        },
+        (press) => press.on("click", () => Message.GapPressed({ gap: run.token })),
+      ),
     );
 };
 
@@ -1157,8 +1108,6 @@ const Dial = Html.component({
     turnSeq: Schema.Number,
     revision: Schema.Number,
     preview: Schema.NullOr(Preview),
-    pressing: Schema.Boolean,
-    ending: Schema.Boolean,
   }),
   message: Message,
   reads: {
@@ -1179,11 +1128,13 @@ const Dial = Html.component({
       turnSeq: 0,
       revision: 0,
       preview: null,
-      pressing: false,
-      ending: false,
     }).run(ReadPage.make()),
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
     HtmlSubscription.onCustomEvent("lf-page-interface", () => Message.Revised()),
+    model.preview &&
+      HtmlSubscription.shortcuts([
+        { key: "Escape", message: Message.PointedAway(), whileTyping: true },
+      ]),
   ],
   update: {
     Revised: ($) =>
@@ -1223,8 +1174,7 @@ const Dial = Html.component({
       return $.evolve({ sizes });
     },
     Chosen: ($, { depth }) => {
-      if (depth === $.model.depth && $.model.openGaps.length === 0)
-        return $.model.preview ? $.run(AimPreview.make({ depth })) : $;
+      if (depth === $.model.depth && $.model.openGaps.length === 0) return $;
       return $.run(PrepareTurn.make({ depth }));
     },
     Turned: ($, { depth }) => {
@@ -1246,11 +1196,11 @@ const Dial = Html.component({
               ),
             ]
           : []),
-        ...($.model.preview ? [AimPreview.make({ depth })] : []),
+        // The sheets follow the choice while they hang, as an arrow key moves it.
+        ...($.model.preview ? [Hang.make({ depth, wait: 0 })] : []),
       ];
       return commands.length ? next.run(...commands) : next;
     },
-    Reaimed: ($) => ($.model.preview ? $.run(AimPreview.make({ depth: null })) : $),
     GapPressed: ($, { gap }) => $.run(PrepareGapOpen.make({ gap })),
     GapFound: ($, { gap }) =>
       $.model.openGaps.includes(gap)
@@ -1266,23 +1216,14 @@ const Dial = Html.component({
             openGaps: [...$.model.openGaps, gap],
             turnSeq: $.model.turnSeq + 1,
           }),
-    PreviewRead: ($, { preview }) => $.evolve({ preview, ending: false }),
-    Pointed: ($, { depth }) => {
-      const { preview } = $.model;
-      return preview && depth !== preview.depth
-        ? $.evolve({ preview: { ...preview, depth } })
-        : $;
-    },
-    PreviewEnded: ($, { serial }) => {
-      if ($.model.preview?.serial !== serial) return $;
-      if ($.model.pressing) return $.evolve({ ending: true });
-      return $.evolve({ preview: null });
-    },
-    Pressed: ($) => $.evolve({ pressing: true }),
-    Released: ($) => {
-      const next = $.evolve({ pressing: false, ending: false });
-      return $.model.ending ? next.evolve({ preview: null }) : next;
-    },
+    // Once the sheets hang, the next depth's hang at once.
+    Pointed: ($, { depth }) =>
+      depth === $.model.preview?.depth
+        ? $
+        : $.run(Hang.make({ depth, wait: $.model.preview ? 0 : SETTLE })),
+    PointedAtOnce: ($, { depth }) => $.run(Hang.make({ depth, wait: 0 })),
+    Hung: ($, { preview }) => $.evolve({ preview }),
+    PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
     const { depth, sizes, openGaps, skimAwaiting, turnSeq, revision, preview } = model;
@@ -1374,7 +1315,8 @@ const Dial = Html.component({
       .class("lf-dial-bar")
       .attr("data-lf-gen", "1")
       .attr("data-lf-root-header", "")
-      .prop("lfDrawsPreview", true)
+      // The sheets hang from the bar, so the pointer is on them while it is in it.
+      .on("pointerleave", Message.PointedAway())
       .onMount(
         DialPage({
           depth,
@@ -1394,11 +1336,18 @@ const Dial = Html.component({
           value: (name) => name,
           checked: (name) => name === depth,
           onPick: (name) => Message.Chosen({ depth: name }),
-          root: (group) => group.on("click", reaim),
           render: (button, name, { checked }) =>
             button
               .ref(DepthRadioRef.at(name))
               .attr(PARTIAL, checked && partial ? "" : undefined)
+              .attr("aria-description", PREVIEWS[name])
+              .on("pointermove", ({ pointerType }) =>
+                pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
+              )
+              .on("focus", ({ focusVisible }) =>
+                focusVisible ? Message.PointedAtOnce({ depth: name }) : undefined,
+              )
+              .on("blur", Message.PointedAway())
               .on("click", (press) =>
                 checked && plainClick(press)
                   ? Message.Chosen({ depth: name })
@@ -1416,7 +1365,6 @@ const Dial = Html.component({
           .attr("aria-hidden", "true")
           .attr("data-lf-open", preview ? "" : undefined)
           .on("mousedown", () => undefined, { preventDefault: "always" })
-          .on("click", reaim)
           .children(preview && sizes ? sizeHang(h, sizes, depth, preview) : null),
       );
 

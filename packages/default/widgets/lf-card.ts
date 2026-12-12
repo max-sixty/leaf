@@ -26,11 +26,7 @@ import {
   widgetProps,
   type DrawnRow,
 } from "/runtime/effect-widget.js";
-import {
-  actionPress,
-  offerAttributes,
-  pressAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 
@@ -132,14 +128,9 @@ function stacked(card: HTMLElement, row: number) {
   return row > 0 ? there.top >= here.bottom - 1 : there.bottom <= here.top + 1;
 }
 
-// The grip says the drag, as its description and under its name in its preview; the
-// keys that grab it are its rows' own, its activation, which a control's preview leaves
-// out, so the grip names them as key chips beside its name, which a finger never sees,
-// and its `aria-keyshortcuts` names them for a screen reader. Held, the card is moving,
-// so the grip says nothing over it until it drops.
-const DRAG = "Drag to move";
-const gripPreview = () => ({ keys: PRESS.map((binding) => [binding]), detail: [DRAG] });
-const heldPreview = () => false;
+// The two ways to grab the card, as the grip's description and under its name in its
+// tooltip. A press on a button says no key of its own there, so the words name it.
+const GRAB = "Drag to move, or press Enter";
 
 const GripRef = Html.ref("Card.grip", "button");
 
@@ -266,29 +257,39 @@ export const Card = Html.component({
     return contents(h, [
       // The grip wears the symbol role's face and names its card where it stands.
       face
-        ? actionPress(h, "symbol", "lf-grip", `Move: ${face.title} — ${face.column}`, {
-            action: "move",
-          })
-            .ref(GripRef)
-            .key("grip")
-            // A page styles it as `lf-card [part~="grip"]`.
-            .attr("part", "grip")
-            // A revision that rewrites any card replaces the board, and a user on
-            // this grip is on the same card's grip in the replacement
-            // (records/carry.js).
-            .attr("data-lf-carry", "grip")
-            .attr("aria-description", DRAG)
-            .attr("aria-disabled", face.movable ? "false" : "true")
-            .attr("tabindex", face.movable ? "0" : "-1")
-            .prop("lfPreview", face.held ? heldPreview : gripPreview)
-            .onMount(
-              Contribute<CardMsg>({
-                keys: {
-                  title: "On a card grip",
-                  rows: gripRows(face),
-                },
-              }),
-            )
+        ? actionPress(
+            h,
+            "symbol",
+            "lf-grip",
+            `Move: ${face.title} — ${face.column}`,
+            {
+              action: "move",
+              key: "grip",
+              // Held, the card is moving, so the grip says nothing over it until it drops.
+              name: face.held ? "" : undefined,
+              detail: [!face.held && GRAB],
+            },
+            (press) =>
+              press
+                .ref(GripRef)
+                // A page styles it as `lf-card [part~="grip"]`.
+                .attr("part", "grip")
+                // A revision that rewrites any card replaces the board, and a user on
+                // this grip is on the same card's grip in the replacement
+                // (records/carry.js).
+                .attr("data-lf-carry", "grip")
+                .attr("aria-description", GRAB)
+                .attr("aria-disabled", face.movable ? "false" : "true")
+                .attr("tabindex", face.movable ? "0" : "-1")
+                .onMount(
+                  Contribute<CardMsg>({
+                    keys: {
+                      title: "On a card grip",
+                      rows: gripRows(face),
+                    },
+                  }),
+                ),
+          )
         : null,
       ...drawSource(h, h.props.children ?? []),
       // A button for every column, hidden where the card can't go now, so a move
@@ -306,15 +307,21 @@ export const Card = Html.component({
                 .attr("data-lf-gen", "1")
                 .children("Move to"),
               face.destinations.map(({ column, label, offered }) =>
-                h.button
-                  .key(column)
-                  .attrs(pressAttributes("word", "lf-board-destination"))
-                  .attr("hidden", offered ? undefined : "")
-                  .attr("data-lf-board-target", column)
-                  .attr("aria-label", `Move ${face.title} to ${label}`)
-                  .attr("disabled", face.movable ? undefined : "")
-                  .on("click", CardMessage.PressedDestination({ column }))
-                  .children(label),
+                actionPress(
+                  h,
+                  "word",
+                  "lf-board-destination",
+                  undefined,
+                  { key: column },
+                  (press) =>
+                    press
+                      .attr("hidden", offered ? undefined : "")
+                      .attr("data-lf-board-target", column)
+                      .attr("aria-label", `Move ${face.title} to ${label}`)
+                      .attr("disabled", face.movable ? undefined : "")
+                      .on("click", CardMessage.PressedDestination({ column }))
+                      .children(label),
+                ),
               ),
             )
         : null,

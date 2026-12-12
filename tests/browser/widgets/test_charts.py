@@ -24,7 +24,6 @@ from render_harness import (
     dwelt,
     holding,
     leaf_page,
-    long_press,
     names,
     open_page,
     panel_says,
@@ -685,10 +684,10 @@ VALUES_PAGE = leaf_page(
 
 
 def said(page):
-    """What the preview says, its name line and its detail lines, or None while it is
-    put away."""
+    """What the tooltip says, its name line and its detail lines, or None while none
+    stands."""
     preview = page.locator(PREVIEW)
-    if not preview.evaluate("tip => tip.matches(':popover-open')"):
+    if not preview.count():
         return None
     return [
         preview.locator(".lf-preview-word").inner_text(),
@@ -696,85 +695,9 @@ def said(page):
     ]
 
 
-def record_presses(page, chart):
-    """Record, page-side and from now on, what each key press and focus move on the
-    page sets going for the chart `chart` names: whether the chart had keys bound as
-    the key arrived and whether a command took it, each move of where the user is and
-    its cause, each chart's preview signals with the point it stands on, and each
-    opening and closing of the preview with where it came from. `presses` reads the
-    record into a failing assertion's message."""
-    page.evaluate(
-        """async id => {
-          const { onCurrentLocation } = await import('/runtime/widget-api.js');
-          const { commandDeclarationsWithin } = await window.__lfCheckApi();
-          const chart = document.getElementById(id);
-          const rowCount = () =>
-            commandDeclarationsWithin(chart).reduce((n, d) => n + d.scope.rows.length, 0);
-          const tip = document.getElementById('lf-preview');
-          const log = (window.__lfPresses = []);
-          const name = (t) => (t?.id ? '#' + t.id : (t?.nodeName ?? String(t)));
-          const note = (what) =>
-            log.push(`${performance.now().toFixed(1)} ${what}` +
-              ` open=${tip.matches(':popover-open')}`);
-          addEventListener('keydown', (e) => note(
-            `keydown ${e.key} on ${name(e.target)}` +
-            ` rows=${rowCount()}`), true);
-          addEventListener('keydown', (e) =>
-            note(`keydown ${e.key} bubbled handled=${e.defaultPrevented}`));
-          addEventListener('focusin', (e) => note(`focusin ${name(e.target)}` +
-            ` visible=${e.target.matches?.(':focus-visible')}`), true);
-          document.addEventListener('lf-preview', (e) => note(
-            `lf-preview from ${name(e.target)} aim=${e.detail?.aim}` +
-            ` point=${e.target.lfPreview?.()?.name ?? null}`), true);
-          document.addEventListener('lf-preview-ended',
-            (e) => note(`lf-preview-ended at ${name(e.target)}`), true);
-          tip.addEventListener('toggle', (e) => note(`toggle ${e.newState}`));
-          // A chart already listening heard each move before this reader, and checks its
-          // ring in the microtask this one notes from. It picks its point only once its
-          // `Focused` message is handled, later, so the point it stands on is read from
-          // each chart's own `lf-preview` above.
-          onCurrentLocation((node, cause) => {
-            note(`location ${name(node)} cause=${cause}`);
-            queueMicrotask(() => note(`after location ${name(node)}` +
-              ` visible=${node?.matches?.(':focus-visible')}`));
-          });
-          for (const method of ['showPopover', 'hidePopover']) {
-            const own = tip[method];
-            tip[method] = function (...args) {
-              const from = (new Error().stack ?? '').split('\\n').slice(2, 7);
-              note(`${method} from ${from.map((line) => line.trim()).join(' < ')}`);
-              return own.apply(this, args);
-            };
-          }
-        }""",
-        chart,
-    )
-
-
-def presses(page, chart):
-    """What `record_presses` recorded, and where the chart stands as it is read."""
-    return page.evaluate(
-        """async id => {
-          const { commandDeclarationsWithin } = await window.__lfCheckApi();
-          const chart = document.getElementById(id);
-          const rows = commandDeclarationsWithin(chart).reduce(
-            (n, d) => n + d.scope.rows.length, 0,
-          );
-          const now = `${performance.now().toFixed(1)} read: point=` +
-            `${chart.lfPreview?.()?.name ?? null}` +
-            ` rows=${rows}` +
-            ` focus=${document.activeElement?.id || document.activeElement?.nodeName}`;
-          return ['', ...(window.__lfPresses ?? ['nothing recorded']), now].join('\\n');
-        }""",
-        chart,
-    )
-
-
 def waited_out(page):
-    """Wait until each preview decision the input so far set going has been made and
-    drawn: the page's clock run past both waits a chart's preview decides after, a
-    pointer's rest or leaving (`DWELL`) and a finger's hold (`HOLD`)."""
-    dwelt(page, "DWELL", "HOLD")
+    """Wait past the rest a pointer takes before it opens a tooltip, and what it drew."""
+    dwelt(page)
 
 
 def touch(cdp, kind, at=None):
@@ -796,17 +719,17 @@ def column(page, chart, week, height=0.15):
 def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     engine, request, serve
 ):
-    """A resting pointer reads the point nearest it, standing above the ring on that
-    point, and moving along the drawing reads each point it comes to at once; leaving
-    the drawing puts both away, and so does leaving the window from it. The preview
-    takes no pointer, so the pointer under it goes on reading the drawing. After
+    """A pointer reads the point nearest it at once, the tooltip standing by the ring on
+    that point, and moving along the drawing reads each point it comes to; leaving the
+    drawing puts both away. The tooltip
+    takes no pointer, so the pointer over it goes on reading the drawing. After
     Escape puts them away, the pointer reads nothing on that point and reads the next
     point it reaches. Focus
     the browser shows lands on the first point, the arrows step along a series and
-    across to the other, and Home and End reach a series' ends. Escape puts the preview
+    across to the other, and Home and End reach a series' ends. Escape puts the tooltip
     and the ring away, a redraw brings back neither, and an arrow steps on from where
-    Escape left it and shows both again. With the preview put away, Escape leaves the
-    chart. Each line the preview says is one of Plot's rows."""
+    Escape left it and shows both again. With the tooltip put away, Escape leaves the
+    chart. Each line the tooltip says is one of Plot's rows."""
     page = open_page(clocked(request.getfixturevalue(engine)), serve(VALUES_PAGE))
     chart = page.locator("#hours")
     preview = page.locator(PREVIEW)
@@ -817,15 +740,13 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.mouse.move(*column(page, "hours", "w2", 0.15))
     expect(preview).to_be_visible()
     assert said(page) == ["week w2", "kind fixes", "hours 14"]
-    expect(preview).to_have_attribute("data-lf-route", "pointer")
     tip, at = preview.bounding_box(), ring.bounding_box()
-    assert tip["y"] + tip["height"] <= at["y"], (tip, at)
+    assert tip["y"] >= at["y"] + at["height"], (tip, at)
     expect(preview).to_have_css("pointer-events", "none")
     page.mouse.move(*column(page, "hours", "w1", 0.85))
     expect(preview.locator(".lf-preview-detail")).to_have_text(
         ["kind features", "hours 21"]
     )
-    # Redrawn where it stands, never put away between the points.
     assert said(page) == ["week w1", "kind features", "hours 21"]
     # Escape puts the preview and the ring away; the pointer still on that point reads
     # nothing, and the next point it reaches reads at once.
@@ -847,7 +768,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
-    expect(preview).to_have_attribute("data-lf-route", "focus")
+    expect(preview).to_be_visible()
     assert said(page) == ["week w1", "kind features", "hours 21"]
     hear_walks(page)
     for key, words in (
@@ -881,7 +802,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     page.mouse.move(2, 2)
-    expect(preview).to_have_attribute("data-lf-route", "focus")
+    waited_out(page)
     assert said(page) == ["week w2", "kind fixes", "hours 14"]
     page.keyboard.press("ArrowLeft")
     expect(preview.locator(".lf-preview-detail")).to_have_text(
@@ -909,22 +830,6 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     expect(preview).to_be_hidden()
     page.keyboard.press("Escape")
     expect(chart).not_to_be_focused()
-
-    # Leaving the window from the drawing puts it away, and its point with it.
-    at = column(page, "hours", "w2", 0.15)
-    page.mouse.move(*column(page, "hours", "w2", 0.2))
-    page.mouse.move(*at)
-    expect(preview).to_be_visible()
-    page.evaluate(
-        "([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("
-        "'pointerout', {bubbles: true, composed: true, pointerType: 'mouse',"
-        " relatedTarget: null}))",
-        list(at),
-    )
-    expect(preview).to_be_hidden()
-    expect(ring).to_be_hidden()
-    assert chart.evaluate("el => el.lfPreview()") is None
-    page.mouse.move(2, 2)
 
 
 def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
@@ -1049,206 +954,41 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
     )
 
 
-def test_a_finger_held_on_a_chart_reads_the_point_under_it(browser, serve):
-    """A finger held on the drawing reads the point under it at the platform's long
-    press, above the finger, and reads each point it slides across to. Lifting presses
-    nothing and leaves the preview and its ring standing, until the next touch puts
-    them away. Chromium alone: Playwright holds no finger in Firefox."""
-    context = browser.new_context(has_touch=True)
+def test_a_finger_on_a_chart_reads_no_point(browser, serve):
+    """A finger reads nothing by resting: one held on a chart, and a tap on it, show no
+    ring and no tooltip."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
     context.clock.install()
     page = open_page(browser, serve(VALUES_PAGE), context=context)
-    preview = page.locator(PREVIEW)
-    ring = page.locator("#hours .lf-chart-at circle")
-    expect(page.locator("#hours svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
-
-    start = column(page, "hours", "w2")
-    touch(cdp, "touchStart", start)
-    waited_out(page)
-    expect(preview).to_be_hidden()
-    assert long_press(page, {"x": start[0], "y": start[1]}) is False
-    expect(preview).to_be_visible()
-    expect(preview).to_have_attribute("data-lf-route", "hold")
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
-    assert preview.bounding_box()["y"] < start[1]
-    # The slide crosses the gap between the columns, where no point is near enough to
-    # read, which keeps the reading until the next column takes its place.
-    end = column(page, "hours", "w1")
-    for step in range(1, 7):
-        touch(cdp, "touchMove", (start[0] + (end[0] - start[0]) * step / 6, start[1]))
-        if step == 3:
-            expect(preview).to_be_visible()
-    expect(preview.locator(".lf-preview-word")).to_have_text("week w1")
-    assert said(page) == ["week w1", "kind fixes", "hours 9"]
-    touch(cdp, "touchEnd")
-    render_checks_model.rendered(page)
-    expect(preview).to_be_visible()
-    assert said(page) == ["week w1", "kind fixes", "hours 9"]
-    expect(ring).to_be_visible()
-    heading = page.locator("#t").bounding_box()
-    touch(cdp, "touchStart", (heading["x"] + 10, heading["y"] + heading["height"] / 2))
-    touch(cdp, "touchEnd")
-    expect(preview).to_be_hidden()
-    expect(ring).to_be_hidden()
-
-
-def test_a_chart_s_preview_keeps_its_side_from_point_to_point(browser, serve):
-    """A pointer sweeping a chart at the window's top reads each point with the preview
-    on one side of it, never over it: above while there is room, and below from the
-    first point too high for that, staying there for the points after."""
-    swings = chart_markup(
-        "swings",
-        """{
-  ariaLabel: "A value rising and falling over twelve steps",
-  marks: [Plot.lineY(
-    Array.from({length: 12}, (_, n) => ({step: n, value: n % 3 ? 80 - n * 3 : 5})),
-    {x: "step", y: "value", marker: "dot"},
-  )],
-}""",
-    ).replace('<lf-chart id="swings">', '<lf-chart id="swings" data-height="320">')
-    page = open_page(
-        clocked(browser),
-        serve(
-            leaf_page(
-                "swings",
-                f'<h1 id="t">Swings</h1>{swings}<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#swings")
+    chart = page.locator("#hours")
     expect(chart.locator("svg[role=img]")).to_be_visible()
-    chart.evaluate("el => { el.scrollIntoView({block: 'start'}); scrollBy(0, -6); }")
-    drawing = chart.locator("svg[role=img]").bounding_box()
-    sides = []
-    for k in range(48):
-        x = drawing["x"] + drawing["width"] * (0.04 + 0.92 * k / 47)
-        page.mouse.move(x, drawing["y"] + drawing["height"] / 2)
-        # The first point waits out the pointer's rest; each after it reads at once.
-        if k == 0:
-            dwelt(page)
-        else:
-            render_checks_model.rendered(page)
-        side = page.evaluate(
-            """() => {
-              const tip = document.getElementById('lf-preview');
-              const ring = document.querySelector('#swings .lf-chart-at circle');
-              if (!tip.matches(':popover-open') || !ring) return null;
-              const t = tip.getBoundingClientRect(), r = ring.getBoundingClientRect();
-              return t.bottom <= r.top + 0.5 ? 'above' : t.top >= r.bottom - 0.5
-                ? 'below' : 'over';
-            }"""
-        )
-        if side and (not sides or sides[-1] != side):
-            sides.append(side)
-    assert sides in (["above"], ["above", "below"], ["below"]), sides
-
-
-# Two dots at one height, the second titled with two lines more than the first, in the
-# window's middle.
-TITLED = chart_markup(
-    "titled",
-    """{
-  ariaLabel: "Two tasks at one height",
-  marks: [Plot.dot(
-    [{x: 1, y: 5, t: "First"}, {x: 2, y: 5, t: "Second\\n20 hours\\n3 tasks"}],
-    {x: "x", y: "y", title: "t"},
-  )],
-}""",
-)
-
-
-def test_a_longer_reading_at_the_next_point_grows_away_from_it(browser, serve):
-    """The pointer moving from a point that says one line to one that says three keeps
-    the preview above the points, and the longer reading grows up from the new point
-    whole, where there is room for it."""
-    page = open_page(
-        browser,
-        serve(leaf_page("titled", f'<h1 id="t">Tasks</h1>{TITLED}')),
-    )
-    chart = page.locator("#titled")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-
-    def at(n):
-        box = dots.nth(n).bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-    first = at(0)
-    page.mouse.move(first[0] - 4, first[1])
-    page.mouse.move(*first)
-    expect(preview).to_be_visible()
-    assert said(page) == ["First"]
-    page.mouse.move(*at(1))
-    expect(preview.locator(".lf-preview-word")).to_have_text("Second")
-    assert said(page) == ["Second", "20 hours", "3 tasks"]
-    assert preview.evaluate(
-        "tip => !tip.querySelector('[data-lf-clamp], [data-lf-cut]')"
-    ), "the longer reading was cut short"
-    tip, point = preview.bounding_box(), ring.bounding_box()
-    assert tip["y"] + tip["height"] <= point["y"] + 0.5, (tip, point)
-
-
-def test_a_reading_stays_as_the_pointer_crosses_empty_drawing_toward_it(browser, serve):
-    """The pointer leaves a point for its reading's far corner across drawing where no
-    point is within reach: the reading and its ring stay, to be read. The next point
-    the pointer reaches takes their place."""
-    page = open_page(
-        clocked(browser),
-        serve(leaf_page("titled", f'<h1 id="t">Tasks</h1>{TITLED}')),
-    )
-    chart = page.locator("#titled")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-
-    def at(n):
-        box = dots.nth(n).bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-    second = at(1)
-    page.mouse.move(second[0] - 4, second[1])
-    page.mouse.move(*second)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Second")
-    tip = preview.bounding_box()
-    drawing = chart.locator("svg[role=img]").bounding_box()
-    corner = (
-        max(tip["x"] + 2, drawing["x"] + 2),
-        max(tip["y"] + 2, drawing["y"] + 2),
-    )
-    for step in range(1, 9):
-        page.mouse.move(
-            second[0] + (corner[0] - second[0]) * step / 8,
-            second[1] + (corner[1] - second[1]) * step / 8,
-        )
+    cdp = context.new_cdp_session(page)
+    at = column(page, "hours", "w2", 0.2)
+    touch(cdp, "touchStart", at)
     waited_out(page)
-    assert said(page) == ["Second", "20 hours", "3 tasks"]
-    expect(ring).to_be_visible()
-    page.mouse.move(*at(0))
-    expect(preview.locator(".lf-preview-word")).to_have_text("First")
-    assert said(page) == ["First"]
+    assert said(page) is None
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    touch(cdp, "touchEnd")
+    waited_out(page)
+    assert said(page) is None
 
 
 def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve):
     """Focus lands on a chart's first point, the pointer then reads another, and Escape
-    puts the preview away: the ring comes off the point it read, and the chart reads
-    nothing there, whichever route first showed the preview."""
+    puts the tooltip away: the ring comes off the point it read, whichever route first
+    showed the tooltip."""
     page = open_page(browser, serve(VALUES_PAGE))
     chart = page.locator("#hours")
     preview = page.locator(PREVIEW)
     ring = chart.locator(".lf-chart-at circle")
     expect(chart.locator("svg[role=img]")).to_be_visible()
     page.locator("#before").focus()
-    record_presses(page, "hours")
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
-    assert said(page) == ["week w1", "kind features", "hours 21"], presses(
-        page, "hours"
-    )
+    expect(preview).to_be_visible()
+    assert said(page) == ["week w1", "kind features", "hours 21"]
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
     expect(preview.locator(".lf-preview-detail")).to_have_text(
@@ -1257,558 +997,13 @@ def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
-    assert chart.evaluate("el => el.lfPreview()") is None
-
-
-def test_a_finger_that_slides_onto_a_point_after_the_long_press_presses_nothing(
-    browser, serve
-):
-    """A finger held where no point is near enough to read reads nothing at the long
-    press; sliding onto a point then reads it, and lifting presses nothing and leaves
-    the preview standing, as a hold that read at once does. Chromium alone:
-    Playwright holds no finger in Firefox."""
-    context = browser.new_context(has_touch=True)
-    page = open_page(browser, serve(leaf_page("titled", TITLED)), context=context)
-    preview = page.locator(PREVIEW)
-    dots = page.locator("#titled [data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    page.evaluate(
-        "() => { window.lfClicks = 0;"
-        " document.addEventListener('click', () => { window.lfClicks += 1; }, true); }"
-    )
-    cdp = context.new_cdp_session(page)
-
-    box = dots.nth(0).bounding_box()
-    point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    # Plot's pointer reads a point within 40 px of the finger.
-    away = (point[0] + 42, point[1])
-    touch(cdp, "touchStart", away)
-    long_press(page, {"x": away[0], "y": away[1]})
-    # Whatever the press drew has drawn before the preview is read as absent.
-    render_checks_model.rendered(page)
-    expect(preview).to_be_hidden()
-    touch(cdp, "touchMove", (point[0] + 38, point[1]))
-    expect(preview).to_be_visible()
-    assert said(page) == ["First"]
-    touch(cdp, "touchEnd")
-    render_checks_model.rendered(page)
-    expect(preview).to_be_visible()
-    assert page.evaluate("window.lfClicks") == 0, "the release pressed"
-
-
-# A low dot that says one line and a high one that says six, on a fixed scale, so the
-# high dot stands a short way under the chart's top.
-TALL = chart_markup(
-    "tall",
-    """{
-  ariaLabel: "A low task and a high one",
-  y: {domain: [0, 10]},
-  marks: [Plot.dot(
-    [{x: 1, y: 1, t: "Low"},
-     {x: 2, y: 8.5, t: "Higher\\nline 2\\nline 3\\nline 4\\nline 5\\nline 6"}],
-    {x: "x", y: "y", title: "t"},
-  )],
-}""",
-).replace('<lf-chart id="tall">', '<lf-chart id="tall" data-height="320">')
-
-
-def test_a_reading_the_kept_side_cannot_hold_whole_stands_afresh(browser, serve):
-    """A chart at the window's top: the pointer moves from a low point that says one
-    line, read above it, to a high point that says six, which the room above it can't
-    hold but the room below can. The six lines show whole, below."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "tall",
-                f'<h1 id="t">Tasks</h1>{TALL}<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => { el.scrollIntoView({block: 'start'}); scrollBy(0, -6); }")
-
-    def at(n):
-        box = dots.nth(n).bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-    low = at(0)
-    page.mouse.move(low[0] - 4, low[1])
-    page.mouse.move(*low)
-    expect(preview).to_be_visible()
-    assert said(page) == ["Low"]
-    tip, point = preview.bounding_box(), ring.bounding_box()
-    assert tip["y"] + tip["height"] <= point["y"] + 0.5, (tip, point)
-    page.mouse.move(*at(1))
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-    assert preview.evaluate(
-        "tip => !tip.querySelector('[data-lf-clamp], [data-lf-cut]')"
-    ), "the reading was cut short"
-    tip, point = preview.bounding_box(), ring.bounding_box()
-    assert tip["y"] >= point["y"] + point["height"] - 0.5, (tip, point)
-
-
-# Points close enough that the preview standing above the middle one covers the next.
-CLOSE = chart_markup(
-    "close",
-    """{
-  ariaLabel: "Four runs, the second and third close together",
-  x: {domain: [0, 10]},
-  y: {domain: [0, 10]},
-  marks: [Plot.dot(
-    [{x: 0.5, y: 1, t: "run 1"}, {x: 5, y: 5, t: "run 2"},
-     {x: 5.3, y: 5.9, t: "run 3"}, {x: 9.5, y: 9, t: "run 4"}],
-    {x: "x", y: "y", title: "t"},
-  )],
-}""",
-).replace('<lf-chart id="close">', '<lf-chart id="close" data-height="320">')
-
-
-def test_the_pointer_reads_the_point_its_preview_stands_over(browser, serve):
-    """A point's preview takes no pointer, so the pointer moving from a point onto the
-    next one, under that point's preview, reads the next one."""
-    page = open_page(
-        browser,
-        serve(leaf_page("close", f'<h1 id="t">Runs</h1>{CLOSE}')),
-    )
-    chart = page.locator("#close")
-    preview = page.locator(PREVIEW)
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(4)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-
-    def at(n):
-        box = dots.nth(n).bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-    second, third = at(1), at(2)
-    page.mouse.move(second[0] - 4, second[1])
-    page.mouse.move(*second)
-    expect(preview.locator(".lf-preview-word")).to_have_text("run 2")
-    tip = preview.bounding_box()
-    assert (
-        tip["x"] < third[0] < tip["x"] + tip["width"]
-        and tip["y"] < third[1] < tip["y"] + tip["height"]
-    ), ("the preview doesn't stand over the next point", tip, third)
-    page.mouse.move(*third)
-    expect(preview.locator(".lf-preview-word")).to_have_text("run 3")
-
-
-@pytest.mark.parametrize("where", ["page", "tab panel"])
-def test_a_reading_stays_while_the_pointer_crosses_onto_it_past_the_chart(
-    browser, where, serve
-):
-    """A high point's six lines stand above the chart's top. The pointer moving from
-    the point up onto them crosses the chart's edge and keeps them and the ring; moving
-    off them puts both away. In an open tab, the panel the chart and the words above it
-    stand in takes a tab stop, which lets the reader reach and scroll it and takes no
-    pointer, so the reading keeps the pointer over the panel's words as over the
-    page's."""
-    chart_in = (
-        TALL
-        if where == "page"
-        else '<lf-tabs id="views"><lf-tab id="tasks" label="Tasks"><p id="words"'
-        ' style="height: 200px">The panel\'s words above its chart.</p>'
-        f'{TALL}</lf-tab><lf-tab id="other" label="Other"><p>Other words.</p>'
-        "</lf-tab></lf-tabs>"
-    )
-    page = open_page(
-        clocked(browser),
-        serve(
-            leaf_page(
-                "tall",
-                f'<h1 id="t">Tasks</h1>{chart_in}<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-    box = dots.nth(1).bounding_box()
-    high = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    drawing = chart.locator("svg[role=img]").bounding_box()
-    assert tip["y"] < drawing["y"] - 20, (
-        "the reading doesn't reach past the chart",
-        tip,
-    )
-    lines = (tip["x"] + 12, tip["y"] + 12)
-    if where == "tab panel":
-        assert (
-            page.evaluate(
-                """([x, y]) => {
-              const panel = document.elementFromPoint(x, y).closest('[role=tabpanel]');
-              return panel?.tabIndex;
-            }""",
-                list(lines),
-            )
-            == 0
-        ), "the reading stands over no tab stop's words"
-    for step in range(1, 11):
-        page.mouse.move(
-            high[0] + (lines[0] - high[0]) * step / 10,
-            high[1] + (lines[1] - high[1]) * step / 10,
-        )
-    waited_out(page)
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-    expect(ring).to_be_visible()
-    page.mouse.move(2, 2)
-    expect(preview).to_be_hidden()
-    expect(ring).to_be_hidden()
-
-
-@pytest.mark.parametrize(
-    "box",
-    ['tabindex="0"', 'style="height: 600px; overflow: auto"'],
-    ids=["focusable", "scrolling"],
-)
-def test_a_reading_stays_over_words_its_chart_shares_a_box_with(browser, box, serve):
-    """The chart and the words above it stand in one focusable or scrolling box. The
-    pointer moving from a high point up onto its reading, where it stands over those
-    words, reaches only inert text inside the box the chart shares, so the reading and
-    its ring stay."""
-    page = open_page(
-        clocked(browser),
-        serve(
-            leaf_page(
-                "tall",
-                f'<h1 id="t">Tasks</h1><div id="box" {box}><p id="words" style="height:'
-                f' 200px">Words beside the chart, in the box it stands in.</p>{TALL}'
-                '<p style="height: 1200px">After.</p></div>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-    box_ = dots.nth(1).bounding_box()
-    high = (box_["x"] + box_["width"] / 2, box_["y"] + box_["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    on = (tip["x"] + 12, tip["y"] + 12)
-    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", on) == (
-        "words"
-    )
-    for step in range(1, 11):
-        page.mouse.move(
-            high[0] + (on[0] - high[0]) * step / 10,
-            high[1] + (on[1] - high[1]) * step / 10,
-        )
-    waited_out(page)
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-    expect(ring).to_be_visible()
-
-
-def test_a_reading_holds_a_pointer_that_slides_onto_it_over_one_paragraph(
-    browser, serve
-):
-    """The pointer leaves the chart for the paragraph above it, beside the high point's
-    reading, then slides sideways into the reading over the same paragraph. No element
-    boundary marks the entry, and the reading and its ring stay."""
-    page = open_page(
-        clocked(browser),
-        serve(
-            leaf_page(
-                "tall",
-                '<h1 id="t">Tasks</h1><p id="words" style="height: 220px">Words above'
-                f" the chart, across the column.</p>{TALL}"
-                '<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-    box = dots.nth(1).bounding_box()
-    high = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    drawing = chart.locator("svg[role=img]").bounding_box()
-    y = tip["y"] + 12
-    assert y < drawing["y"], (tip, drawing)
-    # Left along the drawing, where no point is in reach, then up out of it beside the
-    # reading, then sideways into it. The crossing fits within the preview's linger
-    # regardless of how long Playwright takes to deliver the three moves.
-    beside, inside = (tip["x"] - 40, y), (tip["x"] + 12, y)
-    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
-    try:
-        page.mouse.move(tip["x"] - 40, high[1])
-        page.mouse.move(*beside)
-        page.mouse.move(*inside)
-    finally:
-        page.clock.resume()
-    for at in (beside, inside):
-        assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", at) == (
-            "words"
-        )
-    waited_out(page)
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-    expect(ring).to_be_visible()
-
-
-def test_a_card_s_words_beneath_a_reading_reach_the_card(browser, serve):
-    """A chart stands in a card the user presses, which says its own preview, and the
-    high point's reading stands over the card's words above the chart. The pointer
-    moving from the point onto those words reaches the card, whose preview shows, as a
-    press there would open it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "tall",
-                '<h1 id="t">Tasks</h1><div id="box"><p id="words" style="height: 200px">'
-                f"The task's words, around its chart.</p>{TALL}</div>"
-                '<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-    box = dots.nth(1).bounding_box()
-    high = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    on = (tip["x"] + 12, tip["y"] + 12)
-    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", on) == (
-        "words"
-    )
-    # The box becomes the card once its words stand under the reading, so where the
-    # reading stands is decided before the card is there to keep clear of.
-    page.evaluate(
-        """() => {
-          const card = document.getElementById('box');
-          card.setAttribute('role', 'button');
-          card.tabIndex = 0;
-          card.lfPreview = () => ({name: 'Open task details'});
-        }"""
-    )
-    for step in range(1, 11):
-        page.mouse.move(
-            high[0] + (on[0] - high[0]) * step / 10,
-            high[1] + (on[1] - high[1]) * step / 10,
-        )
-    expect(preview.locator(".lf-preview-word")).to_have_text("Open task details")
-
-
-def test_a_reading_keeps_clear_of_the_card_its_chart_stands_in(browser, serve):
-    """A chart stands in a card the user presses, with the card's words above it. The
-    high point's reading would stand above the point, over those words, where the
-    pointer would take the card; it stands below the point inside the chart instead,
-    since the card is a control the reading must leave reachable, though the chart
-    stands inside it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "tall",
-                '<h1 id="t">Tasks</h1><div id="card" role="button" tabindex="0">'
-                '<p id="words" style="height: 200px">The task\'s words, around its'
-                f" chart.</p>{TALL}</div>"
-                '<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-    box = dots.nth(1).bounding_box()
-    high = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    render_checks_model.rendered(page)
-    tip = preview.bounding_box()
-    drawing = chart.bounding_box()
-    assert tip["y"] >= box["y"] + box["height"], (tip, box, drawing)
-    assert tip["y"] + tip["height"] <= drawing["y"] + drawing["height"], (tip, drawing)
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reading_goes_as_its_point_scrolls_out_of_the_box_the_chart_scrolls_in(
-    engine, request, serve
-):
-    """A chart stands in a scrolling box. The box scrolls the high point out over its
-    top while the rest of the chart still shows, the pointer left over empty drawing,
-    and the point's reading goes with the point rather than standing over whatever lies
-    above the box."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "tall",
-                '<h1 id="t">Tasks</h1><div id="box" style="height: 360px;'
-                f' overflow: auto">{TALL}<p style="height: 900px">After.</p></div>'
-                '<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    page.locator("#box").evaluate("el => el.scrollIntoView({block: 'center'})")
-    box = dots.nth(1).bounding_box()
-    high = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.move(high[0] - 4, high[1])
-    page.mouse.move(*high)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    shown = page.evaluate(
-        """() => {
-          const box = document.getElementById('box');
-          const dot = document.querySelectorAll('#tall [data-lf-plot=dot] > *')[1];
-          box.scrollTop += dot.getBoundingClientRect().bottom
-            - box.getBoundingClientRect().top + 20;
-          const chart = document.getElementById('tall').getBoundingClientRect();
-          return chart.bottom - box.getBoundingClientRect().top;
-        }"""
-    )
-    assert shown > 100, shown
-    expect(preview).to_be_hidden()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_focused_point_s_reading_returns_as_its_box_scrolls_it_back(
-    engine, request, serve
-):
-    """The keyboard reads a chart's high point in a scrolling box. The box scrolls the
-    point out over its top while the rest of the chart shows, and the reading goes with
-    it; scrolled back, the point shows with focus still on the chart, and its reading
-    and ring come back without another key."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "tall",
-                '<button id="before">Before</button><div id="box" tabindex="-1"'
-                f' style="height: 360px; overflow: auto">{TALL}'
-                '<p style="height: 900px">After.</p></div>'
-                '<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    expect(chart.locator("[data-lf-plot=dot] > *")).to_have_count(2)
-    page.locator("#before").focus()
-    page.keyboard.press("Tab")
-    expect(chart).to_be_focused()
-    page.keyboard.press("End")
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    page.evaluate(
-        """() => {
-          const box = document.getElementById('box');
-          const dot = document.querySelectorAll('#tall [data-lf-plot=dot] > *')[1];
-          box.scrollTop += dot.getBoundingClientRect().bottom
-            - box.getBoundingClientRect().top + 20;
-        }"""
-    )
-    expect(preview).to_be_hidden()
-    page.locator("#box").evaluate("el => { el.scrollTop = 0; }")
-    expect(chart).to_be_focused()
-    expect(preview).to_be_visible()
-    assert said(page) == ["Higher", *(f"line {n}" for n in range(2, 7))]
-    expect(ring).to_be_visible()
-
-
-def test_a_titled_link_beneath_a_reading_takes_the_pointer_from_it(browser, serve):
-    """A high point's six lines stand above the chart, over a narrow titled link that
-    falls between the places the preview's room is tested at, a target that previews
-    nothing of Leaf's. The pointer crossing from the point onto the link under the
-    words reaches the link, and the reading and its ring go."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "tall",
-                f'<h1 id="t">Tasks</h1>{TALL}<p style="height: 1200px">After.</p>',
-            )
-        ),
-    )
-    chart = page.locator("#tall")
-    preview = page.locator(PREVIEW)
-    ring = chart.locator(".lf-chart-at circle")
-    dots = chart.locator("[data-lf-plot=dot] > *")
-    expect(dots).to_have_count(2)
-    chart.evaluate("el => el.scrollIntoView({block: 'center'})")
-
-    def aim(n):
-        box = dots.nth(n).bounding_box()
-        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.move(at[0] - 3, at[1])
-        page.mouse.move(*at)
-        return at
-
-    aim(1)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    corner = (tip["x"] + 5, tip["y"] + 10)
-    page.evaluate(
-        """([x, y]) => {
-          const link = Object.assign(document.createElement('a'),
-            {id: 'titled', href: '#t', title: 'Information', textContent: 'i'});
-          link.style.cssText = `position: fixed; left: ${x}px; top: ${y}px; width: 10px;`
-            + ' height: 18px; padding: 0; margin: 0; z-index: 2; font-size: 12px';
-          document.querySelector('main').append(link);
-        }""",
-        list(corner),
-    )
-    page.mouse.move(2, 2)
-    expect(preview).to_be_hidden()
-    aim(0)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Low")
-    high = aim(1)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    tip = preview.bounding_box()
-    on = (corner[0] + 5, corner[1] + 9)
-    assert tip["x"] < on[0] < tip["x"] + tip["width"], (tip, on)
-    assert tip["y"] < on[1] < tip["y"] + tip["height"], (tip, on)
-    for step in range(1, 16):
-        page.mouse.move(
-            high[0] + (on[0] - high[0]) * step / 15,
-            high[1] + (on[1] - high[1]) * step / 15,
-        )
-    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", on) == (
-        "titled"
-    )
-    expect(preview).to_be_hidden()
-    expect(ring).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
     engine, request, serve
 ):
-    """A press on the chart puts its preview away and gives it focus the browser doesn't
+    """A press on the chart puts its tooltip away and gives it focus the browser doesn't
     show; the pointer moving on to another point reads that point."""
     page = open_page(request.getfixturevalue(engine), serve(VALUES_PAGE))
     chart = page.locator("#hours")
@@ -1827,83 +1022,6 @@ def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
     expect(preview.locator(".lf-preview-detail")).to_have_text(
         ["kind features", "hours 21"]
     )
-    expect(preview).to_have_attribute("data-lf-route", "pointer")
-
-
-def test_a_held_reading_kept_in_a_gap_stays_as_the_window_resizes(browser, serve):
-    """A finger holds a point and slides into the drawing where no point is within
-    reach, which keeps the reading; the window changing size reads the preview again and
-    keeps the same point. Chromium alone: Playwright holds no finger in Firefox."""
-    context = browser.new_context(has_touch=True)
-    context.clock.install()
-    page = open_page(browser, serve(VALUES_PAGE), context=context)
-    preview = page.locator(PREVIEW)
-    ring = page.locator("#hours .lf-chart-at circle")
-    expect(page.locator("#hours svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
-
-    start = column(page, "hours", "w2")
-    touch(cdp, "touchStart", start)
-    long_press(page, {"x": start[0], "y": start[1]})
-    expect(preview).to_be_visible()
-    for step in range(1, 5):
-        touch(cdp, "touchMove", (start[0] - 20 * step, start[1]))
-    waited_out(page)
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
-    size = page.viewport_size
-    resized(page, size["width"], size["height"] + 1)
-    waited_out(page)
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
-    expect(ring).to_be_visible()
-    touch(cdp, "touchEnd")
-
-
-def test_a_tap_after_a_hold_takes_the_reading_and_its_ring_away(browser, serve):
-    """A finger holds a point and lifts, leaving its preview; a short tap on the same
-    point puts the preview away, and its ring goes with it. Chromium alone: Playwright
-    holds no finger in Firefox."""
-    context = browser.new_context(has_touch=True)
-    page = open_page(browser, serve(VALUES_PAGE), context=context)
-    preview = page.locator(PREVIEW)
-    ring = page.locator("#hours .lf-chart-at circle")
-    expect(page.locator("#hours svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
-
-    start = column(page, "hours", "w2")
-    touch(cdp, "touchStart", start)
-    long_press(page, {"x": start[0], "y": start[1]})
-    expect(preview).to_be_visible()
-    touch(cdp, "touchEnd")
-    render_checks_model.rendered(page)
-    expect(preview).to_be_visible()
-    touch(cdp, "touchStart", start)
-    touch(cdp, "touchEnd")
-    expect(preview).to_be_hidden()
-    expect(ring).to_be_hidden()
-    assert page.evaluate("document.getElementById('hours').lfPreview()") is None
-
-
-def test_a_second_hold_on_the_same_point_reads_it_again(browser, serve):
-    """A finger holds a point and lifts, leaving its preview standing; holding the same
-    point again puts that preview away and reads the point again at the long press.
-    Chromium alone: Playwright holds no finger in Firefox."""
-    context = browser.new_context(has_touch=True)
-    page = open_page(browser, serve(VALUES_PAGE), context=context)
-    preview = page.locator(PREVIEW)
-    ring = page.locator("#hours .lf-chart-at circle")
-    expect(page.locator("#hours svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
-
-    start = column(page, "hours", "w2")
-    for _ in range(2):
-        touch(cdp, "touchStart", start)
-        long_press(page, {"x": start[0], "y": start[1]})
-        expect(preview).to_be_visible()
-        assert said(page) == ["week w2", "kind fixes", "hours 14"]
-        touch(cdp, "touchEnd")
-        render_checks_model.rendered(page)
-        expect(preview).to_be_visible()
-        expect(ring).to_be_visible()
 
 
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
@@ -2102,8 +1220,9 @@ PICKED = """(svg) => {
     const ring = svg.querySelector('.lf-chart-at:not([display=none])');
     const chart = svg.closest('lf-chart');
     if (chart) {
-      const said = chart.lfPreview();
-      return ring ? [{at: where(ring), lines: [said?.name ?? '', ...(said?.detail ?? [])]}] : [];
+      const lines = [...chart.querySelectorAll('.lf-preview-word, .lf-preview-detail')]
+        .map((line) => line.textContent);
+      return ring ? [{at: where(ring), lines}] : [];
     }
     const clean = (text) => text.replaceAll('\\u200b', '').trim();
     return [...svg.querySelectorAll('[aria-label=tip] path')].map((path) => ({
@@ -2708,9 +1827,9 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     page.keyboard.press("Escape")
     expect(composer).to_be_hidden()
     expect(chart).to_be_focused()
-    # A focus handed back previews nothing (annotations/preview.js), and the ring stands on the point.
-    assert chart.evaluate("el => el.lfPreview()?.name") == "week 2"
+    # A focus handed back opens no tooltip, and the ring stands on the point.
     expect(chart.locator(".lf-chart-at")).to_be_visible()
+    expect(page.locator(PREVIEW)).to_have_count(0)
 
     page.keyboard.press("ArrowLeft")
     assert said(page) == ["week 1", "sessions 4,100"]
@@ -2749,6 +1868,20 @@ def _seeded(serve, *anchors):
     return url
 
 
+def _stands_on(page, chart, name, index):
+    """Focus a command placed put the ring on the `index`th dot, named `name`, with no
+    tooltip over it; a key back from its neighbour says that point."""
+    ring = chart.locator(".lf-chart-at circle")
+    expect(ring).to_be_visible()
+    expect(page.locator(PREVIEW)).to_have_count(0)
+    x, _ = _shape_middle(page, "p-dots", index)
+    at = ring.bounding_box()
+    assert abs(at["x"] + at["width"] / 2 - x) <= 1.5, name
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowRight")
+    assert said(page)[0] == name
+
+
 def test_leaving_a_pointed_comment_hands_focus_to_its_point(browser, serve):
     """A comment box opened with Alt on a point hands focus back to the chart on that
     point, though the pointer has left the chart since."""
@@ -2766,7 +1899,7 @@ def test_leaving_a_pointed_comment_hands_focus_to_its_point(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-composer")).to_be_hidden()
     expect(chart).to_be_focused()
-    assert chart.evaluate("el => el.lfPreview()?.name") == "week 3"
+    _stands_on(page, chart, "week 3", 2)
 
 
 def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(browser, serve):
@@ -2784,7 +1917,7 @@ def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(browser, serve):
     page.keyboard.press("Enter")
     chart = page.locator("#p-dots")
     expect(chart).to_be_focused()
-    assert chart.evaluate("el => el.lfPreview()?.name") == "week 3"
+    _stands_on(page, chart, "week 3", 2)
 
 
 def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(browser, serve):
@@ -2794,18 +1927,15 @@ def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(browser, 
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     page.locator("#before").focus()
-    record_presses(page, "p-dots")
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     page.keyboard.press("ArrowRight")
-    assert said(page) == ["week 2", "sessions 5,200"], presses(page, "p-dots")
+    assert said(page) == ["week 2", "sessions 5,200"]
     page.evaluate("hash => { location.hash = hash; }", f"#p-dots:{POINT_IDS['p-dots']}")
     expect(page).to_have_url(re.compile("#p-dots:"))
     expect(chart).to_be_focused()
-    page.wait_for_function(
-        "() => document.getElementById('p-dots').lfPreview()?.name === 'week 3'"
-    )
+    _stands_on(page, chart, "week 3", 2)
 
 
 def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
@@ -2827,7 +1957,7 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
     expect(chart).to_be_focused()
     for _ in range(2):
         page.keyboard.press("ArrowRight")
-    assert chart.evaluate("el => el.lfPreview()?.name") == "week 3"
+    assert said(page)[0] == "week 3"
     page.keyboard.press("c")
     reply = page.locator(".lf-page-thread", has_text="Seeded 1").locator(
         ".lf-thread-reply leaf-text"

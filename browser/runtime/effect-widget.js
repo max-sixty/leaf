@@ -147,7 +147,6 @@ export function drawAuthored     (
 
 const DECLARED = [
   "lfParts",
-  "lfPreview",
   "lfCopy",
   "lfBar",
   "lfWord",
@@ -182,7 +181,7 @@ export function declare(node      , declarations              )             {
   const owner = Symbol("declare");
   for (const key of keys) declared.set(key, owner);
   declaredOn.set(element, declared);
-  if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
+  if (keys.length) layoutChanged(element);
   return () => {
     const current = declaredOn.get(element);
     if (!current) return;
@@ -192,7 +191,7 @@ export function declare(node      , declarations              )             {
       if (current.get(key) !== owner) continue;
       current.delete(key);
       own[key] = undefined;
-      if (key !== "lfPreview") layout = true;
+      layout = true;
     }
     if (current.size === 0) declaredOn.delete(element);
     if (layout) layoutChanged(element);

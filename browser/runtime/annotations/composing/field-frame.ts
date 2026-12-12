@@ -35,7 +35,7 @@ import {
 import type { Hint, HintView, HintWords } from "../../records/composition-input.js";
 import { Adopt } from "../../readings/effect-root.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
 import { noop } from "../../lib/effect-helpers.js";
 import { isNode } from "../../lib/shadow-tree.js";
@@ -46,8 +46,9 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../../dom/keyboard/key-sequence.js";
+import { spell } from "../../dom/keyboard/bindings.js";
 
-/** What Shift+Return does in a box that holds lines, as its hint and Send's preview say it. */
+/** What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it. */
 export const NEW_LINE = "New line";
 
 /** How far a drawing's thumbnail has got with the page behind its ink. */
@@ -62,8 +63,8 @@ const SendProps = Schema.Struct({
   disabled: Schema.Boolean,
   hidden: Schema.Boolean,
   // Whether the box is empty (`data-lf-empty`), and the keys that send it: all of them
-  // for `aria-keyshortcuts`, the one its preview shows as a chip, if any, and where
-  // Return sends a box that holds lines, the key for a new line, which the preview says
+  // for `aria-keyshortcuts`, the one its tooltip shows as a chip, if any, and where
+  // Return sends a box that holds lines, the key for a new line, which the tooltip says
   // too.
   empty: Schema.Boolean,
   keys: Schema.String,
@@ -216,15 +217,17 @@ export const submitAttributes = (send: SendProps) =>
     "aria-keyshortcuts": send.keys,
   }) as const;
 
-// A box previews its own send key and, where Return sends, the key for a new line.
-export const submitPreview = (send: SendProps) => ({
-  keys: [send.binding === null ? [] : [send.binding]],
+// A box's Send says the box's own send key, which the field answers, and, where Return
+// sends, the key for a new line.
+const sendSays = (h: H, send: SendProps) => ({
+  keys: send.binding === null ? [] : [[spell(send.binding)]],
   detail: [
-    send.line &&
-      ((h: Html.H<never>) => [
-        `${NEW_LINE} `,
-        KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
-      ]),
+    send.line
+      ? h.span.children(
+          `${NEW_LINE} `,
+          KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
+        )
+      : null,
   ],
 });
 
@@ -238,50 +241,66 @@ const drawingItem = (
     .key("drawing")
     .class("lf-composer-media-item lf-composer-drawing")
     .children(
-      h.button
-        .attrs(pressAttributes("picture", "lf-media-open lf-composer-media-open"))
-        .attr("data-lf-frame", "")
-        .attr("data-lf-media-canvas", "")
-        .attr(
-          "aria-label",
-          `Inspect drawing, ${counted(strokes, "stroke")}${
-            context === "unavailable" ? "; page preview unavailable" : ""
-          }`,
-        )
-        .attr(
-          "data-lf-media-alt",
-          context === "ready" ? "Drawing over page preview" : "Drawing",
-        )
-        .attr(
-          "data-lf-media-caption",
-          context === "ready"
-            ? ""
-            : context === "pending"
-              ? "Drawing only; page preview was not ready when opened."
-              : "Drawing only; page preview unavailable.",
-        )
-        .prop("lfPreview", () =>
-          detail?.trim()
-            ? { name: "Inspect drawing", detail: [detail.trim()] }
-            : { name: "Inspect drawing" },
-        )
-        .onMount(Adopt({ nodes: [canvas] }))
-        .children(
-          h.span
-            .class("lf-drawing-context-status")
-            .attr("hidden", context === "unavailable" ? undefined : "")
-            .children("Page preview unavailable"),
-        ),
-      actionPress(h, "mark", "lf-composer-drawing-undo", "Undo last stroke", {
-        action: "undo",
-      })
-        .attr("data-lf-corner", "")
-        .on("mousedown", () => undefined, keepsFocus)
-        .on("click", FrameMessage.PressedStrokeUndo()),
-      actionPress(h, "mark", "", "Remove drawing", { action: "remove" })
-        .attr("data-lf-corner", "")
-        .on("mousedown", () => undefined, keepsFocus)
-        .on("click", FrameMessage.PressedDrawingRemove()),
+      actionPress(
+        h,
+        "picture",
+        "lf-media-open lf-composer-media-open",
+        undefined,
+        { key: "drawing", name: "Inspect drawing", detail: [detail?.trim()] },
+        (press) =>
+          press
+            .attr("data-lf-frame", "")
+            .attr("data-lf-media-canvas", "")
+            .attr(
+              "aria-label",
+              `Inspect drawing, ${counted(strokes, "stroke")}${
+                context === "unavailable" ? "; page preview unavailable" : ""
+              }`,
+            )
+            .attr(
+              "data-lf-media-alt",
+              context === "ready" ? "Drawing over page preview" : "Drawing",
+            )
+            .attr(
+              "data-lf-media-caption",
+              context === "ready"
+                ? ""
+                : context === "pending"
+                  ? "Drawing only; page preview was not ready when opened."
+                  : "Drawing only; page preview unavailable.",
+            )
+            .onMount(Adopt({ nodes: [canvas] }))
+            .children(
+              h.span
+                .class("lf-drawing-context-status")
+                .attr("hidden", context === "unavailable" ? undefined : "")
+                .children("Page preview unavailable"),
+            ),
+      ),
+      actionPress(
+        h,
+        "mark",
+        "lf-composer-drawing-undo",
+        "Undo last stroke",
+        { key: "undo-stroke", action: "undo" },
+        (press) =>
+          press
+            .attr("data-lf-corner", "")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FrameMessage.PressedStrokeUndo()),
+      ),
+      actionPress(
+        h,
+        "mark",
+        "",
+        "Remove drawing",
+        { key: "remove-drawing", action: "remove" },
+        (press) =>
+          press
+            .attr("data-lf-corner", "")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FrameMessage.PressedDrawingRemove()),
+      ),
     );
 
 // An attached image, which a press opens in the media viewer, with its removal on its
@@ -296,33 +315,33 @@ const mediaItem = (
   key: string,
 ) => {
   const numbered = total > 1;
-  const open = h.button
-    .attrs(
-      pressAttributes(
-        "picture",
-        sent
-          ? "lf-media-open lf-message-media"
-          : "lf-media-open lf-composer-media-open",
-      ),
-    )
-    .attr("data-lf-frame", sent ? undefined : "")
-    .attr("data-lf-media-url", url)
-    .attr(
-      "aria-label",
-      numbered ? `View image, ${index + 1} of ${total}` : "View image",
-    )
-    .prop("lfPreview", () => ({ name: "View image" }))
-    .children(h.img.attr("src", url).attr("alt", ""));
+  const open = actionPress(
+    h,
+    "picture",
+    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-composer-media-open",
+    undefined,
+    { key: `open:${key}`, name: "View image" },
+    (press) =>
+      press
+        .attr("data-lf-frame", sent ? undefined : "")
+        .attr("data-lf-media-url", url)
+        .attr(
+          "aria-label",
+          numbered ? `View image, ${index + 1} of ${total}` : "View image",
+        )
+        .children(h.img.attr("src", url).attr("alt", "")),
+  );
   const remove = actionPress(
     h,
     "mark",
     "lf-composer-media-remove",
     numbered ? `Remove image, ${index + 1} of ${total}` : "Remove image",
-    { action: "remove" },
-  )
-    .attr("data-lf-corner", "")
-    .prop("lfPreview", () => ({ name: "Remove image" }))
-    .on("click", FrameMessage.PressedMediaRemove({ index }));
+    { key: `remove:${key}`, name: "Remove image", action: "remove" },
+    (press) =>
+      press
+        .attr("data-lf-corner", "")
+        .on("click", FrameMessage.PressedMediaRemove({ index })),
+  );
   return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
     .key(key)
     .class("lf-composer-media-item")
@@ -378,17 +397,25 @@ const microphone = (h: H, dictation: NonNullable<FrameProps["dictation"]>) => {
       : failure !== null
         ? "Retry dictation"
         : "Dictate";
-  return actionPress(h, "symbol", "lf-compose-dictate", label, { action: "dictate" })
-    .attr("hidden", hidden ? "" : undefined)
-    .attr("aria-disabled", disabled ? "true" : undefined)
-    .attr("data-lf-disc", "")
-    .attr("data-lf-tone", state === "failed" ? "negative" : undefined)
-    .attr("data-lf-dictation", state ?? undefined)
-    .attr("aria-pressed", live ? "true" : "false")
-    .attr("aria-description", status || undefined)
-    .on("mousedown", () => undefined, keepsFocus)
-    .on("click", FrameMessage.PressedDictate())
-    .onMount(DeclareKeys({ declared: dictation.keys }));
+  return actionPress(
+    h,
+    "symbol",
+    "lf-compose-dictate",
+    label,
+    { key: "dictate", action: "dictate" },
+    (press) =>
+      press
+        .attr("hidden", hidden ? "" : undefined)
+        .attr("aria-disabled", disabled ? "true" : undefined)
+        .attr("data-lf-disc", "")
+        .attr("data-lf-tone", state === "failed" ? "negative" : undefined)
+        .attr("data-lf-dictation", state ?? undefined)
+        .attr("aria-pressed", live ? "true" : "false")
+        .attr("aria-description", status || undefined)
+        .on("mousedown", () => undefined, keepsFocus)
+        .on("click", FrameMessage.PressedDictate())
+        .onMount(DeclareKeys({ declared: dictation.keys })),
+  );
 };
 
 export const CompositionFrame = Html.component({
@@ -448,14 +475,15 @@ export const CompositionFrame = Html.component({
                 "symbol",
                 `${send.className} lf-compose-submit`.trim(),
                 send.label,
-                { action: send.action },
+                { key: "send", action: send.action, ...sendSays(h, send) },
+                (press) =>
+                  press
+                    .attrs(submitAttributes(send))
+                    .attr("data-lf-disc", "")
+                    .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
+                    .on("click", FrameMessage.PressedSend())
+                    .onMount(ArmSend({})),
               )
-                .attrs(submitAttributes(send))
-                .attr("data-lf-disc", "")
-                .prop("lfPreview", () => submitPreview(send))
-                .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
-                .on("click", FrameMessage.PressedSend())
-                .onMount(ArmSend({}))
             : null,
           dictation ? microphone(h, dictation) : null,
           h.kbd
@@ -466,17 +494,24 @@ export const CompositionFrame = Html.component({
             .class("lf-compose-error")
             .attr("aria-hidden", "true")
             .attr("hidden", error === null ? "" : undefined)
-            .prop("lfPreview", () => (error === null ? null : { name: error }))
+            .attr("title", error ?? undefined)
             .on("pointerdown", FrameMessage.PressedCover(), keepsFocus)
             .children(h.span.children(error ?? "")),
         ),
       alternate
-        ? h.button
-            .attrs(pressAttributes("word", "lf-compose-alt"))
-            .attr("aria-disabled", alternate.disabled ? "true" : "false")
-            .on("mousedown", () => undefined, alternate.composing ? {} : keepsFocus)
-            .on("click", FrameMessage.PressedAlternate())
-            .children(alternate.word)
+        ? actionPress(
+            h,
+            "word",
+            "lf-compose-alt",
+            undefined,
+            { key: "alternate" },
+            (press) =>
+              press
+                .attr("aria-disabled", alternate.disabled ? "true" : "false")
+                .on("mousedown", () => undefined, alternate.composing ? {} : keepsFocus)
+                .on("click", FrameMessage.PressedAlternate())
+                .children(alternate.word),
+          )
         : null,
     );
   },

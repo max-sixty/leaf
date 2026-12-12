@@ -102,7 +102,6 @@ const TimelineReading = Schema.Struct({
 
 
 
-
 const time = (value               ) =>
   value == null || value === "" ? null : Number(value);
 
@@ -305,31 +304,6 @@ const clamp = (step        , reading                 ) =>
 /** What listeners hear of a step's events, and what names an event as a part. */
 const describe = (reading                 , event               ) =>
   `${reading.lanes[event.lane]?.name}: ${event.label}`;
-
-/** What a short form stands for, as its preview (`lfPreview`) reads it to a pointer
- * resting on the short form or a finger holding it. The user chose this over a key
- * beside each label in the chart, the alternative that shows before anyone points. */
-const spelledOut = (label        ) => () => ({ name: label });
-
-/** A step row's preview (`lfPreview`). Its quiet words name what the timeline shows
- * elsewhere, each cell's run in the head above its column and a lane's full name in
- * the chart, so a pointer or a finger on the row previews nothing but the short form
- * it rests on. Focus, which reaches the row and none of its short forms, previews what
- * each lane's short form in the row stands for. No key reaches a row. */
-const stepPreview = (reading                 , step              ) => {
-  const forms = [
-    ...new Set(
-      step.events.flatMap((index) => {
-        const lane = reading.lanes[reading.events[index] .lane];
-        return lane?.abbr ? [`${lane.abbr} = ${lane.label}`] : [];
-      }),
-    ),
-  ];
-  return (route        ) =>
-    route === "focus" && forms.length
-      ? { name: forms[0], detail: forms.slice(1) }
-      : false;
-};
 
 const TimelineProps = Schema.Struct(widgetProps);
 
@@ -629,10 +603,18 @@ export const Timeline = Html.component({
       step        ,
       available         ,
     ) =>
-      actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
-        .ref(action === "previous" ? PreviousButton : NextButton)
-        .attr("aria-disabled", available ? undefined : "true")
-        .on("click", TimelineMessage.PressedStepControl({ step }));
+      actionPress(
+        h,
+        "symbol",
+        `lf-timeline-${action}`,
+        undefined,
+        { action, key: action },
+        (press) =>
+          press
+            .ref(action === "previous" ? PreviousButton : NextButton)
+            .attr("aria-disabled", available ? undefined : "true")
+            .on("click", TimelineMessage.PressedStepControl({ step })),
+      );
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A
     // run number on each row would keep one column at any width, but the reader
@@ -653,7 +635,7 @@ export const Timeline = Html.component({
           lane.abbr
             ? h.span
                 .attr("aria-hidden", "true")
-                .prop("lfPreview", spelledOut(lane.label))
+                .attr("title", lane.label)
                 .children(lane.abbr)
             : lane.label,
           ": ",
@@ -785,7 +767,7 @@ export const Timeline = Html.component({
                       h.span
                         .class("lf-timeline-steps-run", "lf-label")
                         .style({ gridColumn: String(column + 2) })
-                        .prop("lfPreview", run.abbr ? spelledOut(run.label) : undefined)
+                        .attr("title", run.abbr ? run.label : undefined)
                         .children(run.abbr ?? run.label),
                     ),
                   )
@@ -799,7 +781,6 @@ export const Timeline = Html.component({
                   .attr("tabindex", "0")
                   .attr("aria-current", index === current ? "step" : undefined)
                   .attr("data-lf-ahead", index > current ? "" : undefined)
-                  .prop("lfPreview", stepPreview(reading, step))
                   .on("focus", TimelineMessage.FocusedStep({ step: index }))
                   .on("blur", TimelineMessage.BlurredStep({ step: index }))
                   .on("click", TimelineMessage.PickedStep({ step: index }), {

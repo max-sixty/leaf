@@ -9,9 +9,7 @@
    which Leaf says in the page's live region (transport/notifications.js). Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),
    which a Leaf page's panel says (records/walk-position.js). Words telling the user that
    something they did has not taken are `lf-error` on the window, which a Leaf page keeps
-   in its Errors list (transport/errors.js). What pointing at an element reads is data on
-   it, `lfPreview`, and the widget says when that changes with `lf-preview`; Leaf says at
-   the element when that preview has gone (`lf-preview-ended`). */
+   in its Errors list (transport/errors.js). */
 
 // A hold the user has on something in an element, as through a drag, a keyboard grab or
 // a scrub: a bubbling, composed event the element dispatches as the hold starts, whose
@@ -42,17 +40,6 @@ export const LAYOUT = "lf-layout";
 export const layoutChanged = (el         ) =>
   void el.dispatchEvent(new CustomEvent(LAYOUT, { bubbles: true, composed: true }));
 
-// That what pointing at an element reads, its `lfPreview`, changed: a composed
-// CustomEvent the widget dispatches at the element. `detail.aim` true says the user
-// aimed at something new inside the element, as a chart's pointer or key reaching
-// another point, which shows its preview whatever put the last one away, on the side a
-// standing one stood, where a redraw of the same reading shows nothing new.
-export const PREVIEW = "lf-preview";
-// That the preview Leaf showed of an element has gone, a `CustomEvent` dispatched at
-// that element alone whose `detail.declared` is what its `lfPreview` returned for the
-// reading that ended (annotations/preview.js): a mark the widget drew for that reading, as a chart's
-// ring on its point, comes off then, and one for a reading declared since stays.
-export const PREVIEW_ENDED = "lf-preview-ended";
 // Words a listener should hear now, such as where a step put the reader: a widget
 // dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.
 // Leaf says them in the page's live region.

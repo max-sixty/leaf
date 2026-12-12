@@ -692,8 +692,7 @@ test("per-drawing child regions keep their widget prefix pending until every act
   assert.equal(coordinator.currentPresented(), true);
 });
 
-// A subscriber that reads the page once it is presented, as the annotation preview does
-// (annotations/preview.js, `mountPreviews`), reads it once per pass: as the publication
+// A subscriber that reads the page once it is presented reads it once per pass: as the publication
 // is sealed and every region claimed in it has painted, a region a renderer attached
 // and resolves after its own commit included, so it never reads the page as it stood
 // before a paint. A region the task that sealed claims after the seal joins that pass.

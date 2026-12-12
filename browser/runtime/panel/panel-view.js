@@ -24,6 +24,7 @@ import {
 } from "../records/thread/thread-head.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -35,9 +36,11 @@ import {
   Queue,
   Renderer,
   Schema,
+  Scope,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+
 import { keepFieldKeys } from "../base/field-keys.js";
 import {
   focusDestination,
@@ -54,8 +57,9 @@ import {
 
   standKeys,
 } from "../dom/keyboard/scopes.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
-import { noop, strictRef } from "../lib/effect-helpers.js";
+import { actionPress } from "../lib/controls.js";
+import { contents, noop, strictRef } from "../lib/effect-helpers.js";
+import { tooltipFace } from "../lib/tooltip.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -74,6 +78,8 @@ import {
   PanelRowAnyRef,
   VoiceWord,
   statusNodes,
+  StatusWord,
+  ObserveFeedbackFnSchema,
 } from "./panel-helpers.js";
 import {
   QueueViewEvents,
@@ -118,6 +124,8 @@ const ThreadHeadingWords = Schema.Struct({
 
 const OnPageControl = Schema.Struct({
   inMessage: Schema.Boolean,
+  // What the press changes besides where the thread shows.
+  says: Schema.NullOr(Schema.String),
 });
 
 const PanelHeadProps = Schema.Struct({
@@ -232,10 +240,18 @@ const PanelExitProps = Schema.Struct({
 });
 
 
+const LeafSaysProps = Schema.Struct({
+  counts: Schema.String,
+  status: Schema.NullOr(Schema.Array(StatusWord)),
+  observeFeedback: ObserveFeedbackFnSchema,
+});
 const PanelLeafProps = Schema.Struct({
   name: Schema.String,
   tone: Schema.String,
   expanded: Schema.NullOr(Schema.Boolean),
+  // What its tooltip says: what a press does, what waits, and, folded, the page's
+  // status. Null while a notice stands at its side, where its tooltip would stand.
+  says: Schema.NullOr(Schema.Struct({ name: Schema.String, ...LeafSaysProps.fields })),
 });
 
 const PanelBadgesProps = Schema.Struct({
@@ -251,9 +267,6 @@ const PanelPeekProps = Schema.Struct({
   kind: Schema.Literal("notice"),
   words: Schema.Array(VoiceWord),
 });
-
-
-
 
 
 
@@ -917,19 +930,21 @@ export const PanelSearchField = Mount.makeStream(
 );
 
 const viewCloseButton = (h   , unoffered         ) =>
-  actionPress(h, "symbol", "lf-fp-exit lf-fp-close", "Close", { action: "close" })
-    .key("close")
-    .attr("data-lf-carry", "close")
-    .attr("data-lf-unoffered", unoffered ? "" : undefined)
-    .on("mousedown", () => undefined, keepsFocus)
-    .on("click", emit(FloatingPanelEvents.PressedClose()));
+  actionPress(
+    h,
+    "symbol",
+    "lf-fp-exit lf-fp-close",
+    "Close",
+    { action: "close", key: "close" },
+    (press) =>
+      press
+        .attr("data-lf-carry", "close")
+        .attr("data-lf-unoffered", unoffered ? "" : undefined)
+        .on("mousedown", () => undefined, keepsFocus)
+        .on("click", emit(FloatingPanelEvents.PressedClose())),
+  );
 
-const headView = (
-  h   ,
-  head                ,
-  expanded         ,
-  callbacks                       ,
-) => {
+const headView = (h   , head                , expanded         ) => {
   const hasThreadPresses = head.threadKey !== null;
   const showAux = hasThreadPresses || head.showClose;
   const onPage = head.onPage;
@@ -939,9 +954,14 @@ const headView = (
       .class("lf-fp-name")
       .children(
         head.backLabel !== null
-          ? actionPress(h, "symbol", "lf-fp-back", head.backLabel, { action: "back" })
-              .key("back")
-              .on("click", emit(FloatingPanelEvents.PressedBack()))
+          ? actionPress(
+              h,
+              "symbol",
+              "lf-fp-back",
+              head.backLabel,
+              { action: "back", key: "back" },
+              (press) => press.on("click", emit(FloatingPanelEvents.PressedBack())),
+            )
           : null,
         h.h2
           .key("title")
@@ -955,7 +975,7 @@ const headView = (
               .class("lf-fp-facts")
               .children(
                 head.threadHead?.news
-                  ? headNewsView(h, head.threadHead.news).key(head.threadKey)
+                  ? headNewsView(h, head.threadHead.news, `news:${head.threadKey}`)
                   : null,
               )
           : null,
@@ -968,13 +988,14 @@ const headView = (
           )
           .children(
             head.threadKey !== null
-              ? (nextUnreadView(
+              ? nextUnreadView(
                   h,
                   head.threadHead?.unread ?? null,
                   emit(
                     FloatingPanelEvents.PressedNextUnread({ thread: head.threadKey }),
                   ),
-                )?.key(`unread:${head.threadKey}`) ?? null)
+                  `unread:${head.threadKey}`,
+                )
               : null,
             head.threadKey !== null && onPage !== null
               ? actionPress(
@@ -982,30 +1003,39 @@ const headView = (
                   "symbol",
                   onPage.inMessage ? "lf-fp-on-page" : "lf-fp-on-page lf-thread-move",
                   onPage.inMessage ? "Show in message" : undefined,
-                  { action: onPage.inMessage ? "show" : "show-on-page" },
+                  {
+                    action: onPage.inMessage ? "show" : "show-on-page",
+                    key: "on-page",
+                    detail: [onPage.says],
+                  },
+                  (press) =>
+                    press
+                      .attr("data-lf-carry", "show")
+                      .on("click", emit(FloatingPanelEvents.PressedShowOnPage())),
                 )
-                  .key("on-page")
-                  .prop(
-                    "lfPreview",
-                    callbacks?.onPagePreview
-                      ? () => callbacks.onPagePreview?.(onPage.inMessage) ?? null
-                      : null,
-                  )
-                  .attr("data-lf-carry", "show")
-                  .on("click", emit(FloatingPanelEvents.PressedShowOnPage()))
               : null,
             head.threadKey !== null
-              ? actionPress(h, "symbol", "lf-fp-head-expand", undefined, {
-                  action: expanded ? "collapse" : "expand",
-                })
-                  .key("head-expand")
-                  .attr("data-lf-carry", "expand")
-                  .attr("aria-pressed", expanded ? "true" : "false")
-                  .on("mousedown", () => undefined, keepsFocus)
-                  .on("click", emit(FloatingPanelEvents.ToggledExpand()))
+              ? actionPress(
+                  h,
+                  "symbol",
+                  "lf-fp-head-expand",
+                  undefined,
+                  {
+                    action: expanded ? "collapse" : "expand",
+                    key: "head-expand",
+                  },
+                  (press) =>
+                    press
+                      .attr("data-lf-carry", "expand")
+                      .attr("aria-pressed", expanded ? "true" : "false")
+                      .on("mousedown", () => undefined, keepsFocus)
+                      .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                )
               : null,
             head.threadHead?.settlement
-              ? settlementView(h, head.threadHead.settlement).key(
+              ? settlementView(
+                  h,
+                  head.threadHead.settlement,
                   `settlement:${head.threadKey}`,
                 )
               : null,
@@ -1021,7 +1051,7 @@ const stageView = (
   callbacks                       ,
   selection                                                                ,
   regions                                                 ,
-) => {
+)                                                                              => {
   const { body } = stage;
   // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
   // landing inside it scrolls the view rather than the page beneath the fixed panel.
@@ -1068,98 +1098,102 @@ const stageView = (
   );
 };
 
-const controlsView = (
-  h   ,
-  controls                    ,
-  callbacks                       ,
-) => [
-  h.div
-    .key("crumb")
-    .class("lf-fp-crumb")
-    .children(
-      h.div
-        .class("lf-fp-filters")
-        .pipe(asReadingRegion({ name: "" }))
-        .attr("role", "group")
-        .attr("aria-label", "Show")
-        .children(
-          controls.tabs.flatMap((tab, at) => {
-            const button = h.button
-              .key(`tab:${tab.id}`)
-              .ref(TabRef.at(tab.id))
-              .attrs(pressAttributes("word", "lf-fp-tab"))
-              .attr("data-lf-tab", tab.id)
-              .attr("aria-pressed", tab.current ? "true" : "false")
-              .attr("data-lf-command", tab.command ?? undefined)
-              .prop(
-                "lfPreview",
-                callbacks?.tabPreview
-                  ? () => callbacks.tabPreview?.(tab.label, tab.command) ?? null
-                  : null,
-              )
-              .on("click", emit(FloatingPanelEvents.PressedTab({ tab: tab.id })))
-              .children(
-                h.span.class("lf-fp-tab-words").children(
-                  tab.label,
-                  tab.count !== null ? " " : null,
-                  tab.count !== null
-                    ? h.span
-                        .class("lf-fp-count")
-                        .attr("data-lf-zero", tab.count === 0 ? "" : undefined)
-                        .children(String(tab.count))
-                    : null,
-                ),
-              );
-            return at > 0
-              ? [h.span.key(`gap:${tab.id}`).class("lf-fp-tab-gap"), button]
-              : [button];
-          }),
-        ),
-    ),
-  h.div
-    .key("aux")
-    .class("lf-fp-aux")
-    .children(
-      controls.aux === null
-        ? null
-        : controls.aux.kind === "find"
-          ? actionPress(h, "symbol", "", "Find a thread or message", { action: "find" })
-              .key("find")
-              .attr("aria-pressed", controls.aux.pressed ? "true" : "false")
-              .attr(
-                "data-lf-command",
-                controls.aux.pressed ? undefined : "panel.floating.threads.find",
-              )
-              .on("click", emit(FloatingPanelEvents.ToggledFind()))
-          : (() => {
-              const chooser = controls.aux;
-              return h.span
-                .key("chooser")
-                .class("lf-fp-chooser")
-                .prop("lfPreview", () => ({
-                  name: `${chooser.label}: ${chooser.currentName}`,
-                }))
-                .children(
-                  actionSvg(h, "arrange", "lf-action-icon"),
-                  h.select
-                    .attr("aria-label", chooser.label)
-                    .value(chooser.current)
-                    .on("change", ({ value }) =>
-                      emit(FloatingPanelEvents.SelectedArrangement({ value })),
-                    )
+const controlsView = (h   , controls                    ) => {
+  const { aux } = controls;
+  return [
+    h.div
+      .key("crumb")
+      .class("lf-fp-crumb")
+      .children(
+        h.div
+          .class("lf-fp-filters")
+          .pipe(asReadingRegion({ name: "" }))
+          .attr("role", "group")
+          .attr("aria-label", "Show")
+          .children(
+            controls.tabs.flatMap((tab, at) => {
+              const button = actionPress(
+                h,
+                "word",
+                "lf-fp-tab",
+                undefined,
+                { key: `tab:${tab.id}`, name: tab.label },
+                (press) =>
+                  press
+                    .ref(TabRef.at(tab.id))
+                    .attr("data-lf-tab", tab.id)
+                    .attr("aria-pressed", tab.current ? "true" : "false")
+                    .attr("data-lf-command", tab.command ?? undefined)
+                    .on("click", emit(FloatingPanelEvents.PressedTab({ tab: tab.id })))
                     .children(
-                      chooser.options.map((option) =>
-                        h.option
-                          .key(option.value)
-                          .attr("value", option.value)
-                          .children(option.label),
+                      h.span.class("lf-fp-tab-words").children(
+                        tab.label,
+                        tab.count !== null ? " " : null,
+                        tab.count !== null
+                          ? h.span
+                              .class("lf-fp-count")
+                              .attr("data-lf-zero", tab.count === 0 ? "" : undefined)
+                              .children(String(tab.count))
+                          : null,
                       ),
                     ),
-                );
-            })(),
-      viewCloseButton(h, controls.closeUnoffered),
-    ),
-];
+              );
+              return at > 0
+                ? [h.span.key(`gap:${tab.id}`).class("lf-fp-tab-gap"), button]
+                : [button];
+            }),
+          ),
+      ),
+    h.div
+      .key("aux")
+      .class("lf-fp-aux")
+      .children(
+        aux === null
+          ? null
+          : aux.kind === "find"
+            ? actionPress(
+                h,
+                "symbol",
+                "",
+                "Find a thread or message",
+                { action: "find", key: "find" },
+                (press) =>
+                  press
+                    .attr("aria-pressed", aux.pressed ? "true" : "false")
+                    .attr(
+                      "data-lf-command",
+                      aux.pressed ? undefined : "panel.floating.threads.find",
+                    )
+                    .on("click", emit(FloatingPanelEvents.ToggledFind())),
+              )
+            : (() => {
+                const chooser = aux;
+                return h.span
+                  .key("chooser")
+                  .class("lf-fp-chooser")
+                  .attr("title", `${chooser.label}: ${chooser.currentName}`)
+                  .children(
+                    actionSvg(h, "arrange", "lf-action-icon"),
+                    h.select
+                      .attr("aria-label", chooser.label)
+                      .value(chooser.current)
+                      .on("change", ({ value }) =>
+                        emit(FloatingPanelEvents.SelectedArrangement({ value })),
+                      )
+                      .children(
+                        chooser.options.map((option) =>
+                          h.option
+                            .key(option.value)
+                            .attr("value", option.value)
+                            .children(option.label),
+                        ),
+                      ),
+                  );
+              })(),
+        viewCloseButton(h, controls.closeUnoffered),
+      ),
+  ];
+};
 
 const modeContent = (h   , mode                       ) => {
   if (mode === null) return [];
@@ -1199,6 +1233,30 @@ export const PageMatchCount = Html.component({
       .attr("aria-busy", query && finding ? "true" : undefined)
       .children(query ? (landing ? "…" : position) : "");
   },
+});
+
+// What waits and the page's status in the leaf's tooltip, as they read when the tooltip
+// opened: the status's ages go on with the clock, and words that changed under a resting
+// pointer would move there.
+const LeafSays = Html.component({
+  name: "leaf/LeafSays",
+  props: LeafSaysProps,
+  model: LeafSaysProps,
+  message: Schema.Never,
+  restore: false,
+}).make({
+  init: ($) => $.props,
+  update: {},
+  view: (h, { counts, status, observeFeedback }) =>
+    contents(
+      h,
+      tooltipFace(h, {
+        detail: [
+          counts,
+          status && h.span.children(statusNodes(h, status, observeFeedback)),
+        ],
+      }),
+    ),
 });
 
 export const FloatingPanelView = Html.component({
@@ -1422,28 +1480,36 @@ export const FloatingPanelView = Html.component({
                     .attr("data-lf-thread", headThreadId ?? undefined)
                     .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
                     .children(
-                      head ? headView(h, head, expanded, callbacks) : [],
+                      head ? headView(h, head, expanded) : [],
                       props.joinedNotice
                         ? h.span
                             .key("joined")
                             .class("lf-fp-joined")
-                            .children(headNewsView(h, props.joinedNotice))
+                            .children(headNewsView(h, props.joinedNotice, "joined"))
                         : null,
                     ),
                   stageEl,
                   h.div
                     .class("lf-fp-controls")
                     .attr("hidden", controls === null ? "" : undefined)
-                    .children(controls ? controlsView(h, controls, callbacks) : []),
+                    .children(controls ? controlsView(h, controls) : []),
                 ),
               h.div.class("lf-fp-row").children(
-                actionPress(h, "symbol", "lf-fp-expand", roomLabel, {
-                  action: expanded ? "collapse" : "expand",
-                })
-                  .key("expand")
-                  .attr("aria-pressed", expanded ? "true" : "false")
-                  .on("mousedown", () => undefined, keepsFocus)
-                  .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-fp-expand",
+                  roomLabel,
+                  {
+                    action: expanded ? "collapse" : "expand",
+                    key: "expand",
+                  },
+                  (press) =>
+                    press
+                      .attr("aria-pressed", expanded ? "true" : "false")
+                      .on("mousedown", () => undefined, keepsFocus)
+                      .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                ),
                 h.div
                   .key("field")
                   .class("lf-fp-field")
@@ -1465,10 +1531,7 @@ export const FloatingPanelView = Html.component({
                         "aria-label",
                         mode?.kind === "search" ? searchLabel : undefined,
                       )
-                      .prop(
-                        "lfPreview",
-                        props.modePreview ? () => ({ name: props.modePreview }) : null,
-                      )
+                      .attr("title", props.modePreview ?? undefined)
                       .children(modeContent(h, mode)),
                     h.div
                       .class("lf-fp-actions")
@@ -1483,62 +1546,94 @@ export const FloatingPanelView = Html.component({
                             "symbol",
                             `lf-page-search-step lf-fp-${action}`,
                             undefined,
-                            { action },
-                          )
-                            .key(action)
-                            .attr("tabindex", "-1")
-                            .on("mousedown", () => undefined, keepsFocus),
+                            { action, key: action },
+                            (press) =>
+                              press
+                                .attr("tabindex", "-1")
+                                .on("mousedown", () => undefined, keepsFocus),
+                          ),
                         ),
                       ),
                   ),
                 h.div.key("response").class("lf-fp-response"),
                 exit
-                  ? actionPress(h, "symbol", "lf-fp-exit", exit.label, {
-                      action: "close",
-                    })
-                      .key("exit")
-                      .disabled(exit.disabled)
-                      .on("mousedown", () => undefined, keepsFocus)
-                      .on("click", emit(FloatingPanelEvents.PressedExit()))
+                  ? actionPress(
+                      h,
+                      "symbol",
+                      "lf-fp-exit",
+                      exit.label,
+                      {
+                        action: "close",
+                        key: "exit",
+                      },
+                      (press) =>
+                        press
+                          .disabled(exit.disabled)
+                          .on("mousedown", () => undefined, keepsFocus)
+                          .on("click", emit(FloatingPanelEvents.PressedExit())),
+                    )
                   : null,
-                actionPress(h, "symbol", "lf-fp-leaf", leaf.name, { action: "menu" })
-                  .key("leaf")
-                  .ref(LeafRef)
-                  .attr("data-lf-tone", leaf.tone || undefined)
-                  .attr(
-                    "aria-expanded",
-                    leaf.expanded === null
-                      ? undefined
-                      : leaf.expanded
-                        ? "true"
-                        : "false",
-                  )
-                  .prop("lfPreview", callbacks?.leafPreview ?? null)
-                  .on("click", emit(FloatingPanelEvents.PressedLeaf()))
-                  .children(
-                    h.span
-                      .class("lf-badges")
-                      .attr("aria-hidden", "true")
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-fp-leaf",
+                  leaf.name,
+                  {
+                    action: "menu",
+                    key: "leaf",
+                    name: leaf.says?.name ?? "",
+                    face:
+                      leaf.says &&
+                      LeafSays(h, {
+                        props: {
+                          counts: leaf.says.counts,
+                          status: leaf.says.status,
+                          observeFeedback: leaf.says.observeFeedback,
+                        },
+                      }),
+                    disabled: leaf.says === null,
+                  },
+                  (press) =>
+                    press
+                      .ref(LeafRef)
+                      .attr("data-lf-tone", leaf.tone || undefined)
+                      .attr(
+                        "aria-expanded",
+                        leaf.expanded === null
+                          ? undefined
+                          : leaf.expanded
+                            ? "true"
+                            : "false",
+                      )
+                      .on("click", emit(FloatingPanelEvents.PressedLeaf()))
                       .children(
                         h.span
-                          .class("lf-fp-error-dot")
-                          .attr("data-lf-shown", badges.unseen ? "" : undefined),
-                        h.span
-                          .class("lf-fp-news-dot lf-unread-dot")
-                          .attr(
-                            "data-lf-shown",
-                            badges.news > 0 || badges.kept > 0 ? "" : undefined,
-                          )
-                          .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                          .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
-                        h.span
-                          .class("lf-fp-badge lf-badge-count")
-                          .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
+                          .class("lf-badges")
+                          .attr("aria-hidden", "true")
                           .children(
-                            badges.onUser > 0 ? String(badges.onUser) : undefined,
+                            h.span
+                              .class("lf-fp-error-dot")
+                              .attr("data-lf-shown", badges.unseen ? "" : undefined),
+                            h.span
+                              .class("lf-fp-news-dot lf-unread-dot")
+                              .attr(
+                                "data-lf-shown",
+                                badges.news > 0 || badges.kept > 0 ? "" : undefined,
+                              )
+                              .attr("data-lf-drafts", !badges.news ? "" : undefined)
+                              .attr(
+                                "data-lf-turn",
+                                badges.newsOnUser ? "user" : undefined,
+                              ),
+                            h.span
+                              .class("lf-fp-badge lf-badge-count")
+                              .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
+                              .children(
+                                badges.onUser > 0 ? String(badges.onUser) : undefined,
+                              ),
                           ),
                       ),
-                  ),
+                ),
               ),
             ),
           ),
@@ -1548,13 +1643,21 @@ export const FloatingPanelView = Html.component({
           .class("lf-fp-peek")
           .attr("data-lf-shown", peek !== null ? "" : undefined)
           .children(peek === null ? [] : statusNodes(h, peek.words, null)),
-        actionPress(h, "mark", "lf-fp-minimize", "Fold to the leaf", {
-          action: "minimize",
-        })
-          .key("minimize")
-          .attr("data-lf-corner", "")
-          .attr("tabindex", "-1")
-          .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+        actionPress(
+          h,
+          "mark",
+          "lf-fp-minimize",
+          "Fold to the leaf",
+          {
+            action: "minimize",
+            key: "minimize",
+          },
+          (press) =>
+            press
+              .attr("data-lf-corner", "")
+              .attr("tabindex", "-1")
+              .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+        ),
       );
   },
 });

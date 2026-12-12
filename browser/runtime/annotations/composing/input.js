@@ -109,7 +109,6 @@ import {
   CompositionFrame,
   NEW_LINE,
   submitAttributes,
-  submitPreview,
 } from "./field-frame.js";
 
 
@@ -740,7 +739,6 @@ export function wireInput(
         { action: sendProps.action },
       );
       const entry = { button, latest: sendProps };
-      button.lfPreview = () => submitPreview(entry.latest);
       button.addEventListener("mousedown", (event) => {
         if (!entry.latest.composing) event.preventDefault();
       });
@@ -753,6 +751,13 @@ export function wireInput(
     }
     const { button } = seatedSend;
     showAction(button, sendProps.action, "lf-action-icon");
+    keeps(
+      button,
+      "title",
+      sendProps.binding === null
+        ? sendProps.label
+        : `${sendProps.label} (${sendProps.binding})`,
+    );
     for (const [attribute, value] of Object.entries(submitAttributes(sendProps)))
       keeps(button, attribute, value);
   };

@@ -18,14 +18,14 @@ const reports = (code, name = "records/current-target.js") =>
 
 test("a module that names a layer above its own is refused, however it names it", () => {
   for (const code of [
-    'import { mountPreviews } from "../annotations/preview.js";',
-    'const preview = () => import("../annotations/preview.js");',
-    'export { mountPreviews } from "../annotations/preview.js";',
-    'export * from "../annotations/preview.js";',
+    'import { mountPreviews } from "../annotations/previews.js";',
+    'const preview = () => import("../annotations/previews.js");',
+    'export { mountPreviews } from "../annotations/previews.js";',
+    'export * from "../annotations/previews.js";',
     // The same module by the path a page serves it at, and by one that climbs out of the
     // runtime and back in.
-    'import { mountPreviews } from "/runtime/annotations/preview.js";',
-    'export { mountPreviews } from "../../runtime/annotations/preview.js";',
+    'import { mountPreviews } from "/runtime/annotations/previews.js";',
+    'export { mountPreviews } from "../../runtime/annotations/previews.js";',
   ])
     assert.equal(reports(code), 1, code);
 });
@@ -41,8 +41,8 @@ test("a module names its own layer, the layers below it and what stands outside 
     'import { parse } from "acorn";',
     'import kernel from "../state/kernel-registry.json" with { type: "json" };',
     // A comment names no module, whatever it says.
-    "// Never import('../annotations/preview.js') here: the margin owns it.",
-    '/* import("../annotations/preview.js") would load the overlay. */',
+    "// Never import('../annotations/previews.js') here: the margin owns it.",
+    '/* import("../annotations/previews.js") would load the overlay. */',
     // A specifier that doesn't parse names no module; the browser and the type check refuse it.
     'export * from "//[";',
     // A specifier the code computes is the loaders' (eslint.config.mjs, `ownerBoundary`).
@@ -84,7 +84,7 @@ test("a module names its own layer, the layers below it and what stands outside 
 
 test("a module that stands in no layer is refused", () => {
   assert.equal(reports("export const x = 1;", "stray.js"), 1);
-  assert.equal(reports('export * from "./annotations/preview.js";', "stray.mjs"), 1);
+  assert.equal(reports('export * from "./annotations/previews.js";', "stray.mjs"), 1);
   assert.equal(reports("export const x = 1;", "widget-api.js"), 0);
 });
 
@@ -106,7 +106,7 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them, 
     await eslint.isPathIgnored("browser/runtime/records/current-target.js"),
     true,
   );
-  const [stray] = await eslint.lintText('export * from "./annotations/preview.js";', {
+  const [stray] = await eslint.lintText('export * from "./annotations/previews.js";', {
     filePath: "browser/runtime/stray.mjs",
   });
   assert.equal(
@@ -117,9 +117,9 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them, 
   // Type-only imports and inline `import(...)` types in `.ts` sources obey the same
   // layer boundary, even though compilation strips them from the `.js` output.
   for (const code of [
-    'import type { Target } from "../annotations/preview.js";\nexport type T = Target;',
-    'export type { Target } from "../annotations/preview.js";',
-    'export type T = import("../annotations/preview.js").Target;',
+    'import type { Target } from "../annotations/previews.js";\nexport type T = Target;',
+    'export type { Target } from "../annotations/previews.js";',
+    'export type T = import("../annotations/previews.js").Target;',
   ]) {
     const [result] = await eslint.lintText(code, {
       filePath: "browser/runtime/records/current-target.ts",

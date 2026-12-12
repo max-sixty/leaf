@@ -627,7 +627,7 @@
       display: none;
     }
     /* A file's row cuts its path to one line only because the screen can give the whole
-       path back (its preview, to a pointer, the keyboard and a held press) and pins that
+       path back (the row's `title`) and pins that
        line at a stated height. Paper does neither, so the row grows to hold the whole
        path, breaking after its slashes, and inside a name only where one name alone
        outruns the line. */

@@ -1,0 +1,157 @@
+/* A preview: what pointing at a control, a link, commented words or a widget's part
+   reads, standing beside it in the top layer, in one face whatever it previews
+   (lib/tooltip.js): the tooltip's ground and ink, its name on the first line with the
+   key chips that press it, then each line of detail in the same type, a step dimmer.
+   The kit places the outer box and writes its position and the room it has, so this
+   sheet clears what the browser gives a popover, and the type it would inherit from what
+   it is about, and dresses the box inside it. Its rules are the page's, since a widget
+   draws its tooltip in its own view, and reach an age's by part, since `<lf-age>` draws
+   in a shadow root of its own (runtime/age.ts). */
+.lf-preview,
+::part(lf-preview) {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, var(--available-width));
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: default;
+}
+.lf-preview[data-lf-face="excerpt"] {
+  max-width: min(26rem, var(--available-width));
+}
+/* One its drawer placed takes no pointer, which goes on reading what is under it. */
+.lf-preview[data-lf-placed],
+::part(lf-preview) {
+  pointer-events: none;
+}
+.lf-preview[data-anchor-hidden] {
+  visibility: hidden;
+}
+.lf-preview-face,
+::part(lf-preview-face) {
+  box-sizing: border-box;
+  max-block-size: var(--available-height);
+  overflow: clip;
+  padding: var(--lf-tip-pad);
+  border-radius: var(--lf-r);
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  box-shadow:
+    0 0 0 1px var(--lf-border),
+    var(--lf-raise-2);
+  font: var(--lf-font-tip);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lf-preview-name,
+::part(lf-preview-name) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+.lf-preview-keys {
+  display: inline-flex;
+  gap: 2px;
+}
+.lf-preview-detail {
+  display: block;
+  margin-block-start: 2px;
+  color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
+}
+/* A thread's line in the user's turn takes the turn's colour
+   (records/thread/messages.js, `ThreadsSay`). */
+.lf-preview-detail [data-lf-turn="user"] {
+  color: var(--lf-ok-ink);
+}
+/* What a link into the page opens (annotations/previews.js, `LinkPreview`): under the
+   place's name, its first parts as the page reads them, a list's items, a table's cells
+   and a code block's lines each cut to one, then the conversations about it under a
+   rule. Its marks mix the face's own ink, so they hold on whatever ground it wears. */
+.lf-place-heading,
+.lf-place-cell[data-lf-head] {
+  font-weight: 600;
+}
+.lf-place-list,
+.lf-place-item {
+  display: block;
+}
+.lf-place-item,
+.lf-place-cell,
+.lf-place-code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-place-item::before {
+  content: "•";
+  margin-inline-end: 6px;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+/* A member the widget's answer picks, checked as paper marks a chosen option
+   (options.css). */
+.lf-place-item[data-lf-chosen] {
+  font-weight: 600;
+}
+.lf-place-item[data-lf-chosen]::before {
+  content: "✓";
+  color: inherit;
+}
+.lf-place-table {
+  display: grid;
+  grid-template-columns: repeat(var(--lf-columns), minmax(0, auto));
+  gap: 2px 12px;
+}
+.lf-place-row {
+  display: contents;
+}
+.lf-place-more {
+  grid-column: 1 / -1;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.lf-place-code {
+  display: block;
+  white-space: pre;
+  font: var(--lf-font-code);
+}
+.lf-place-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lf-place-figure > img {
+  display: block;
+  max-width: 100%;
+  max-height: 8rem;
+  object-fit: contain;
+  object-position: left;
+}
+.lf-place-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-block-start: 2px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+@media (forced-colors: active) {
+  .lf-preview-face,
+  ::part(lf-preview-face) {
+    border: 1px solid CanvasText;
+  }
+  .lf-preview-detail {
+    color: inherit;
+  }
+}
+@media print {
+  .lf-preview,
+  ::part(lf-preview) {
+    display: none;
+  }
+}

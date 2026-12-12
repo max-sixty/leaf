@@ -39,22 +39,14 @@ from leaf_dev.page_fixtures import example_media
 
 
 def said_by_marks(scope):
-    """Write what each mark under `scope` says when pointed at (its `lfPreview()`,
-    annotations/preview.js) into its `data-test-tip`, its name and each line of detail on a line of
-    its own, so a locator can find a mark by its words. An element whose declaration
-    adds nothing now (null), as a caption with no words, is no mark."""
+    """Write what each timeline mark under `scope` says when pointed at (`data-lf-tip`)
+    into its `data-test-tip`, its name and each line of detail on a line of its own, so a
+    locator can find a mark by its words."""
     scope.evaluate(
         """(scope) => {
-          for (const mark of scope.querySelectorAll('*')) {
-            if (typeof mark.lfPreview !== 'function') continue;
-            const said = mark.lfPreview();
-            if (!said) continue;
-            const tip = [said.name, ...(said.detail ?? [])]
-              .filter(Boolean)
-              .map((words) => words instanceof Node ? words.textContent : String(words))
-              .join('\\n');
-            // Written only where it changed, as the page's write watch asks.
-            if (mark.dataset.testTip !== tip) mark.dataset.testTip = tip;
+          for (const mark of scope.querySelectorAll('[data-lf-tip]')) {
+            const said = JSON.parse(mark.dataset.lfTip).join('\\n');
+            if (mark.dataset.testTip !== said) mark.dataset.testTip = said;
           }
         }"""
     )
@@ -2116,16 +2108,13 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
     shared, solo = pins.nth(0), pins.nth(1)
     docs_time = (stop_time(record, clicks[0]["phases"]["after"]) - origin) / 1000
     api_time = (stop_time(record, clicks[1]["phases"]["after"]) - origin) / 1000
-    # What a flag says to a resting pointer is its preview (annotations/preview.js).
-    tip = user.locator("#lf-preview")
+    # What a flag says to a pointer is its tooltip.
+    tip = user.locator(".lf-preview")
     for color_scheme in ("light", "dark"):
         user.emulate_media(color_scheme=color_scheme)
         shared.hover()
         expect(tip).to_be_visible()
-        # The flag names its count and each moment's words on a line of its own. The
-        # lanes around it leave room above for its first line, so the rest is cut
-        # there, as any preview held to a room is (annotations/preview-placement.js, `fit`), and says
-        # itself whole where the room allows.
+        # The flag names its count and each moment's words on a line of its own.
         expect(tip.locator(".lf-preview-word")).to_be_visible()
         expect(tip.locator(".lf-preview-word, .lf-preview-detail")).to_have_text(
             [
@@ -2134,7 +2123,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
                 f"{labels[1]} · Moment 2 · {docs_time:.3f} s",
             ]
         )
-        # Its face is what is drawn, ink on its ground (annotations/preview.js).
+        # Its face is what is drawn, ink on its ground.
         reading = tip.locator(".lf-preview-face").evaluate(
             """node => {
               const canvas = document.createElement('canvas');
@@ -2527,7 +2516,6 @@ def test_trace_play_press_belongs_to_its_pointer_click(browser, serve):
 
 
 from browser.test_render_playwright_trace import (
-    COVERED_MARKS,
     LANDED_ROW,
     assert_row_shown,
     scrolled_closed_tree,
@@ -2962,15 +2950,10 @@ def test_trace_images_stand_at_their_own_capture_times(browser, serve):
 def test_timeline_marks_say_their_words_beside_them_inside_the_window(
     request, serve, engine, width
 ):
-    """A timeline's marks each say their whole words when pointed at, in a preview
-    whole inside the window that never covers its own mark, at a desktop width and a
-    phone's, and after zoom changes which marks stand at the timeline's edges. Each
-    mark's preview is about the lane it stands in (timeline.js), so it covers none of
-    the lane's other marks, which are thinner than the owner's hit tests are apart. It
-    covers another mark only where no side holds a line clear of them, as at the end of
-    a phone's input lane, and then says so and lets the pointer through to them
-    (annotations/preview.js, `data-lf-covers`).
-    """
+    """A timeline's marks each say their whole words when pointed at, in a tooltip
+    inside the window that never covers its own mark, at a desktop width and a phone's,
+    and after zoom changes which marks stand at the timeline's edges. It stands by the
+    lane the mark is in and takes no pointer, so the marks it stands over stay in reach."""
     browser = request.getfixturevalue(engine)
     record = json.loads(
         (ROOT / "examples/developer/playwright-trace-gallery.data.json").read_text()
@@ -2993,19 +2976,11 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
     widget = page.locator("#journey")
     timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
     timeline.scroll_into_view_if_needed()
-    # Whether each preview read covers another mark.
-    covers = []
     for zoom in (False, True):
         if zoom:
             widget.get_by_role("button", name="Zoom in", exact=True).click()
             rendered(page)
-        # Every mark in a lane that says something when pointed at
-        # (annotations/preview.js); the lane names, playhead and overview beside the
-        # lanes say something too but are no lane's marks.
-        timeline.evaluate("""node => [...node.querySelectorAll('*')]
-            .forEach((el) => el.toggleAttribute('data-test-tip',
-              typeof el.lfPreview === 'function' && !!el.closest('.lf-trace-lane')))""")
-        marks = timeline.locator("[data-test-tip]")
+        marks = timeline.locator("[data-lf-tip]")
         visible = marks.evaluate_all("""nodes => nodes.map((node, index) => {
             const box = node.getBoundingClientRect();
             const band = node.closest('.lf-trace-scroller').getBoundingClientRect();
@@ -3023,19 +2998,14 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
             tip = tooltip.bounding_box()
             assert tip["x"] >= 0
             assert tip["x"] + tip["width"] <= page.viewport_size["width"]
-            covered = page.evaluate(
-                COVERED_MARKS, [timeline.element_handle(), mark.element_handle()]
-            )
-            assert not covered["own"], tip
-            if covered["others"]:
-                expect(tooltip).to_have_attribute("data-lf-covers", "")
-                expect(tooltip).to_have_css("pointer-events", "none")
-            covers.append(bool(covered["others"]))
+            # It stands clear of the mark it is about, and takes no pointer from another.
+            box = mark.bounding_box()
+            assert tip["y"] >= box["y"] + box["height"] or (
+                tip["y"] + tip["height"] <= box["y"]
+            ), (tip, box)
+            expect(tooltip).to_have_css("pointer-events", "none")
             assert tooltip.text_content().strip()
             page.mouse.move(0, 0)
             expect(tooltip).to_be_hidden()
         page.get_by_role("heading", name="Inspect recorded input").hover()
         expect(page.locator(PREVIEW)).to_be_hidden()
-    # A desktop width gives every mark's preview a side clear of the other marks.
-    if width > 320:
-        assert not any(covers), covers

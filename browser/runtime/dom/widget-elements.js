@@ -43,6 +43,7 @@ import { isWidgetHost } from "../base/ui-marks.js";
 import { revealView } from "../base/view-reveals.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
+import { actionClass } from "../lib/control-faces.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
 import { el } from "../lib/elements.js";
@@ -225,10 +226,10 @@ document.addEventListener(HOLD, (event) => {
 // hidden line saying how many comments a block holds, which a screen reader reaches by
 // Tab and which would otherwise cast a vote on the way into the thread. It catches the container's
 // own apparatus too, which no rule here could tell from the rest; a container excludes
-// its own, being the only thing that can name them. And an element that declares its
-// own preview (`lfPreview`) is read, as a message's time or status is, so pressing or
-// double-clicking it to select its words casts no gesture on the way through
-// (`aimableAt` reads the same declaration).
+// its own, being the only thing that can name them. And a time is read (`SAYS_MORE`), so
+// pressing or double-clicking it to select its words casts no gesture on the way through.
+// A titled element is the container's words still, whose author's gesture is the
+// container's.
 export function worksInside(node         , container         ) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
@@ -252,7 +253,7 @@ export function worksInside(node         , container         ) {
   // option stands in.
   if (container.contains(node))
     for (let at                 = node; at && at !== container; at = at.parentElement)
-      if (at.matches(works) || typeof at.lfPreview === "function") return at;
+      if (at.matches(works) || at.matches(SAYS_MORE)) return at;
   return closestAcross(container.parentNode, PRESSES);
 }
 
@@ -275,26 +276,30 @@ export function aimedAt(event            , container         )                 {
 
 // The words a `title` gives `el`. A frame's title is its accessible name, not words a
 // tooltip shows.
-export const titleOf = (el         ) =>
+const titleOf = (el         ) =>
   el.localName === "iframe" ? null : el.getAttribute("title") || null;
+
+// What says more than it shows as the user points at it, though it is no control: a time,
+// whose tooltip is its clock time (state/clock-words.js), and a thing that takes the
+// pointer by itself while a proxy press inside it gives the keyboard the same, as a
+// gloss does (lib/control-faces.js, `proxy`).
+const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
 
 /** What else the user could aim at, at `node`, at any point on the page, marked words
  * or not: the nearest element around it, as the page renders it (`renderedParent`, so
  * through the slot that draws it), that takes the pointer itself, or null where nothing
  * does. One takes it where it is:
- * - a control, native or ARIA (`CONTROLS`), or an element with a title the browser
- *   shows, as a link, a titled button or an option's mark;
- * - an element that declares its own preview (`lfPreview`), as a card that says what
- *   it holds, or a gloss;
+ * - a control, native or ARIA (`CONTROLS`), or an element that says more as the user
+ *   points at it (`SAYS_MORE`), by a title the browser shows included;
  * - a registered widget that draws its content itself (`content` `data`, `markdown`
  *   or `empty`), as code, a diff or a draft does, with all it draws.
  * A plain tab stop or scrolling box takes nothing, and neither does what a widget
  * holds of the author's markup, as a pane's words, an option's beside its mark, a
- * suggestion's old and new words or a playground's preview: the verbs a widget
+ * suggestion's old and new words or a playground's preview pane: the verbs a widget
  * declares (`verbs`) say what it records, not that a press on its content acts.
- * A thread's words preview the thread only where nothing does, on every route that
- * reads a point (annotations/preview.js, `readingAt`); presses don't ask, so a press on a
- * thread's words acts as it always has. */
+ * A thread's words preview the thread only where nothing does (annotations/anchor-paint.js,
+ * `refreshHover`); presses don't ask, so a press on a thread's words acts as it always
+ * has. */
 export function aimableAt(node             )                 {
   for (
     let at = isElement(node) ? node : renderedParent(node);
@@ -303,8 +308,8 @@ export function aimableAt(node             )                 {
   )
     if (
       at.matches(CONTROLS) ||
-      Boolean(titleOf(at)) ||
-      typeof at.lfPreview === "function" ||
+      at.matches(SAYS_MORE) ||
+      titleOf(at) !== null ||
       drawsItsContent(registry[at.localName])
     )
       return at;
@@ -500,6 +505,9 @@ export function responseAction                       (
     control.setAttribute("aria-expanded", "false");
   if (behavior === "action") control.removeAttribute("aria-expanded");
   keeps(control, "aria-label", label);
+  // No view draws this control, so one that shows its symbol alone says its label as the
+  // browser's own tooltip.
+  keeps(control, "title", collapse ? label : null);
   // The control holds its face alone.
   const part = (name        , words        , spoken = false) => {
     const node =

@@ -15,7 +15,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_checks import wait_until_ready
 
 RACE = """<h1>Race</h1>
 <lf-timeline id="race" aria-label="The race">
@@ -386,14 +386,14 @@ def test_a_compared_step_row_previews_nothing(browser, serve):
     page = open_page(
         clocked(browser), serve(leaf_page("Race", RUNS), packages=("timeline",))
     )
-    preview = page.locator("#lf-preview")
+    preview = page.locator(".lf-preview")
     row = page.locator("#race .lf-timeline-step").first
     row.hover()
     dwelt(page)
-    assert not preview.is_visible(), preview.inner_text()
+    expect(preview).to_have_count(0)
     tab_onto(row)
-    rendered(page)
-    assert not preview.is_visible(), preview.inner_text()
+    dwelt(page)
+    expect(preview).to_have_count(0)
 
 
 SHORT_RUNS = (
@@ -406,8 +406,7 @@ SHORT_RUNS = (
 
 def test_a_short_form_previews_what_it_stands_for(browser, serve):
     """A pointer resting on a lane's or a run's short form in the step list reads its
-    label, and the keyboard's focus, which reaches a row and none of its short forms,
-    reads what each lane's short form in the row stands for, once each."""
+    label."""
     page = open_page(
         browser, serve(leaf_page("Race", SHORT_RUNS), packages=("timeline",))
     )
@@ -419,7 +418,6 @@ def test_a_short_form_previews_what_it_stands_for(browser, serve):
     assert preview_parts(race.locator(".lf-timeline-steps-run").last) == [
         "After the fix"
     ]
-    assert preview_parts(row, "focus") == ["A = Job A"]
 
 
 def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(

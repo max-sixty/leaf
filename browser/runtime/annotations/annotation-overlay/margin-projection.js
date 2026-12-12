@@ -94,13 +94,10 @@ import {
 } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
 
-import { Presence } from "../../state/presence.js";
-import { getService } from "../../base/document-context.js";
 import {
   contributionEntry,
   contributionEntryRecord,
   contributionEntrySource,
-  contributionPreview,
   presentContributionReading,
   activateContributionControl as activateSharedContribution,
   syncContributionSelection,
@@ -178,8 +175,6 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
-import { draftPreview, threadPreview } from "../../records/thread/messages.js";
-import { draftsAtom } from "../../records/drafts.js";
 import {
   carryingThreadPlace,
   currentLocationThreadId,
@@ -797,11 +792,6 @@ export function createMarginProjection({
     const face = readingFace(choice);
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
-    // A lone item's line that says how long ago something was, as a receipt's or a
-    // to-do's does, worded as the preview reads it, as a thread's age is, from the item's
-    // latest collection: a to-do started again with the same words is the same item.
-    const lone = items.length === 1 ? items[0] : null;
-    const aged = lone && line === (lone.context ?? null) ? lone : null;
     node.lfEntry = entry;
     presentContributionReading(
       node,
@@ -809,6 +799,12 @@ export function createMarginProjection({
         key: `reading:${choice?.key ?? "none"}`,
         icon: face.icon,
         label: readingLabel(choice),
+        // Threads and drafts are labelled by their kind alone, so the entry's title says
+        // whose turn they are and what they are about.
+        title:
+          choice?.kind === "comment" || choice?.kind === "draft"
+            ? markerName(entry, null)
+            : null,
         // A lone receipt's label is its workflow's word, said by whoever says it; a
         // group's is its kind's name.
         voice: face.voice ?? null,
@@ -827,36 +823,6 @@ export function createMarginProjection({
         draft: hasDrafts(items),
         receipt: workflowReceipt(readAtom, items),
         awaitsUser: awaitingUser(items),
-        // A thread's entry previews its threads, as their passage marks do, as they
-        // read when it shows; to the keyboard a lone thread's line leaves out the words
-        // the entry's name already says (`markerName`, `readingContext`).
-        preview:
-          choice?.kind === "comment"
-            ? (route) =>
-                threadPreview(
-                  choice.items.map(
-                    (item) =>
-                      threadNamed(item.thread.id, readAtom(threadStateAtom)) ??
-                      item.thread,
-                  ),
-                  route === "focus" && choice.items.length === 1 ? line : null,
-                )
-            : // A draft's entry previews its words as they stand now, as its row of
-              // Threads does.
-              choice?.kind === "draft"
-              ? () => {
-                  const contexts = new Set(choice.items.map(({ draft }) => draft));
-                  return draftPreview(
-                    readAtom(draftsAtom).filter(({ context }) => contexts.has(context)),
-                  );
-                }
-              : aged && sourceItem(aged)?.says
-                ? () =>
-                    contributionPreview(
-                      node,
-                      sourceItem(aged)?.says?.(getService(Presence).clockNow()) ?? line,
-                    )
-                : null,
       },
     );
     syncReadingRelation(node, choice);

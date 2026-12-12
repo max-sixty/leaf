@@ -76,7 +76,7 @@ import { PRESSES } from "../dom/control-selectors.js";
 import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
-import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
+import { actionPress, offerAttributes } from "../lib/controls.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { DeclareKeys,                 } from "../dom/keyboard/scopes.js";
@@ -878,20 +878,32 @@ export const MediaViewer = Html.component({
               .class("lf-media-viewer-steps")
               .attr("hidden", steps ? undefined : "")
               .children(
-                actionPress(h, "symbol", "lf-media-viewer-step", "Previous image", {
-                  action: "previous",
-                })
-                  .ref(PreviousRef)
-                  .on("click", MediaViewerMessage.Stepped({ by: -1 })),
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-media-viewer-step",
+                  "Previous image",
+                  { key: "previous", action: "previous" },
+                  (press) =>
+                    press
+                      .ref(PreviousRef)
+                      .on("click", MediaViewerMessage.Stepped({ by: -1 })),
+                ),
                 h.span
                   .class("lf-media-viewer-place")
                   .attr("data-lf-room", `${of}/${of}`)
                   .children(h.span.children(at ? `${at}/${of}` : "")),
-                actionPress(h, "symbol", "lf-media-viewer-step", "Next image", {
-                  action: "next",
-                })
-                  .ref(NextRef)
-                  .on("click", MediaViewerMessage.Stepped({ by: 1 })),
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-media-viewer-step",
+                  "Next image",
+                  { key: "next", action: "next" },
+                  (press) =>
+                    press
+                      .ref(NextRef)
+                      .on("click", MediaViewerMessage.Stepped({ by: 1 })),
+                ),
               ),
             // The file itself, once the viewer has a URL for it: a drawing's once its
             // pixels are encoded.
@@ -907,16 +919,32 @@ export const MediaViewer = Html.component({
                   .attr("rel", "noopener")
                   .children("Original")
               : null,
-            h.button
-              .ref(ZoomRef)
-              .attrs(pressAttributes("word", "lf-media-viewer-zoom"))
-              .attr("aria-label", zoom.enlarged ? "Fit image" : "Zoom to actual size")
-              .attr("aria-disabled", zoom.zoomable ? undefined : "true")
-              .on("click", MediaViewerMessage.PressedZoom())
-              .children(zoom.enlarged ? "Fit" : "100%"),
-            actionPress(h, "symbol", "", "Close image preview", { action: "close" })
-              .ref(CloseRef)
-              .on("click", MediaViewerMessage.Dismissed()),
+            actionPress(
+              h,
+              "word",
+              "lf-media-viewer-zoom",
+              undefined,
+              { key: "zoom" },
+              (press) =>
+                press
+                  .ref(ZoomRef)
+                  .attr(
+                    "aria-label",
+                    zoom.enlarged ? "Fit image" : "Zoom to actual size",
+                  )
+                  .attr("aria-disabled", zoom.zoomable ? undefined : "true")
+                  .on("click", MediaViewerMessage.PressedZoom())
+                  .children(zoom.enlarged ? "Fit" : "100%"),
+            ),
+            actionPress(
+              h,
+              "symbol",
+              "",
+              "Close image preview",
+              { key: "close", action: "close" },
+              (press) =>
+                press.ref(CloseRef).on("click", MediaViewerMessage.Dismissed()),
+            ),
           ),
         ),
         // The stage's content box is the image's fit area, which PhotoSwipe's padding

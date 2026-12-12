@@ -139,7 +139,7 @@ import {
   showsContents,
   whenNone,
 } from "../../dom/geometry.js";
-import { offerAction, pressAttributes } from "../../lib/controls.js";
+import { offerAction, actionPress } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
 import { strictRef } from "../../lib/effect-helpers.js";
@@ -465,9 +465,9 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
  *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
  *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
- *  voice user saying the words they see reaches it; its preview says each fact, "1 new
+ *  voice user saying the words they see reaches it; its tooltip says each fact, "1 new
  *  reply · 1 new message", and a screen reader hears that as its description while it
- *  stands on focus (annotations/preview.js). A name of the facts
+ *  stands on focus (lib/tooltip.js). A name of the facts
  *  alone matches nothing the user sees. The user chose this over a line
  *  of facts that drops those past its room and counts them at its end ("1 new reply
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
@@ -480,6 +480,7 @@ export type NewsNoticeProps = {
   readonly news: NewsNotice;
   readonly primary: boolean;
   readonly reflows: boolean;
+  readonly key?: string | undefined;
 };
 const noLanding = () => null;
 const isOpen = (value: unknown): value is NewsNotice["open"] =>
@@ -512,25 +513,25 @@ export const PressNews = Mount.make(
 
 export const newsNoticeView = <Msg>(
   h: Html.H<Msg>,
-  { news, primary, reflows }: NewsNoticeProps,
+  { news, primary, reflows, key = "news" }: NewsNoticeProps,
 ) =>
-  h.button
-    .attrs(
-      pressAttributes(
-        "inline",
-        primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",
-      ),
-    )
-    .attr("data-lf-news", "")
-    .attr("data-lf-reflow", reflows ? "text" : undefined)
-    .attr("data-lf-room", reflows ? NEWS_ROOM : undefined)
-    // Its whole label, under the count it shows, is what the preview reads
-    // (annotations/preview.js).
-    .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
-    .onMount(PressNews({ open: news.open }))
-    // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
-    // a reading all Leaf says (base/voice.js).
-    .children(h.span.attr("data-lf-voice", "leaf").children(news.text));
+  actionPress(
+    h,
+    "inline",
+    primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",
+    undefined,
+    // Its whole label, under the count it shows.
+    { key, detail: [news.label] },
+    (press) =>
+      press
+        .attr("data-lf-news", "")
+        .attr("data-lf-reflow", reflows ? "text" : undefined)
+        .attr("data-lf-room", reflows ? NEWS_ROOM : undefined)
+        .onMount(PressNews({ open: news.open }))
+        // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
+        // a reading all Leaf says (base/voice.js).
+        .children(h.span.attr("data-lf-voice", "leaf").children(news.text)),
+  );
 
 /** The notice as a node its owner places itself, `set(news)` giving it the reading's
  *  `news`, for an owner that draws no Effect UI view around it: a reply part (primary-reader.js). */
@@ -541,14 +542,12 @@ export function newsNotice() {
   words.dataset.lfVoice = "leaf";
   node.append(words);
   let open: () => Element | null = noLanding;
-  let label = "";
-  node.lfPreview = () => (label ? { detail: [label] } : null);
   pressNews(node, () => open());
   return {
     node,
     set(news: NewsNotice) {
       keepsText(words, news.text);
-      label = news.label;
+      keeps(node, "title", news.label || null);
       open = news.open;
     },
   };

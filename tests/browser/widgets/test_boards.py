@@ -176,9 +176,13 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
         "Drag to move, or press Enter"
     )
     page.keyboard.press("Enter")
+    # Each move is a command of its own, said with its arrow.
     expect(page.locator(".lf-live")).to_have_text(
         "Squirrel baffle grabbed — Todo, position 2 of 2 — "
-        "arrows move, Enter or Space drop, Escape cancel the move"
+        "ArrowUp Move it up, ArrowDown Move it down, "
+        "ArrowLeft Move it to the previous column, "
+        "ArrowRight Move it to the next column, "
+        "Enter or Space drop, Escape cancel the move"
     )
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")

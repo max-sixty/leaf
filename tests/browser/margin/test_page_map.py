@@ -1103,18 +1103,22 @@ def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     assert page.locator(":focus").get_attribute("aria-label") == first
 
 
-def test_a_marker_scrolled_near_and_focused_at_once_names_the_walk_keys(browser, serve):
-    """The walk's keys stand on a marker while a visible marker is there to walk to,
-    and the Page Map names them to a screen reader. A marker the user reaches from more
-    than a window away, scrolled to and focused in one task as a press after a jump
-    does, counts as near only once the margin's IntersectionObserver reports it, after
-    the focus move read the keys; that report reads them again."""
+def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
+    browser, serve
+):
+    """The walk's keys answer on a marker, and walk the markers in view as the key goes
+    down, so a marker the user reaches from more than a window away, scrolled to and
+    focused in one task as a press after a jump does, answers them at once, whether or
+    not the margin's IntersectionObserver has reported it near yet."""
     page = open_page(browser, serve(named_source("review-a-plan")))
     resized(page, 1440, 300)
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     page_at_rest(page)
     away = page.evaluate(
         """() => {
+          window.ran = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.ran.push(detail.id));
           const [top] = [...document.querySelectorAll('.lf-margin-marker')]
             .filter(marker => marker.checkVisibility({visibilityProperty: true}))
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
@@ -1125,12 +1129,9 @@ def test_a_marker_scrolled_near_and_focused_at_once_names_the_walk_keys(browser,
         }"""
     )
     assert away > 2, f"the first marker stood only {away:.1f} windows above"
-    page_at_rest(page)
+    page.keyboard.press("End")
     expect(page.locator(".lf-margin-marker:focus")).to_have_count(1)
-    assert (
-        page.locator("nav.lf-margin-projection").get_attribute("aria-keyshortcuts")
-        == "ArrowUp ArrowDown Home End"
-    )
+    assert page.evaluate("() => window.ran") == ["margin.last"]
 
 
 def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):

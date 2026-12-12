@@ -13,7 +13,13 @@
    waits a trigger would: a resting pointer opens the card, and one that left has time to
    reach it.
 
-   A card reads as it opens: a link's place once, a thread's lines as they change. */
+   A card reads as it opens: a link's place once, a thread's lines as they change.
+
+   While a card stands, putting it away is Escape's first step, at the keyboard's
+   `preview` place, and Escape does nothing else (browser/AGENTS.md, "Pointing reads;
+   pressing acts"). So is a press beside it, one Leaf takes for its own included, as Alt
+   and a click that comments, which the kit never hears. Either closes the card through
+   its own state, as a close the kit asks for does. */
 import {
   Command,
   Component,
@@ -21,19 +27,22 @@ import {
   Html,
   Positioning,
   PreviewCard,
+  Queue,
   Schema,
+  Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../lib/tooltip.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { ThreadsSay } from "../records/thread/messages.js";
 import { steppedOnto } from "../dom/focus.js";
-import { pageScope } from "../dom/keyboard/register.js";
-import { nativeLayers } from "../dom/layer-stack.js";
+import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onPress } from "../dom/press.js";
 import {
   linkedPlace,
@@ -44,6 +53,44 @@ import {
 
 // The card's box in the top layer, and its face.
 const CARD = "lf-preview-layer";
+
+// Putting a standing card away (the header), for the card `of` names.
+const dismissal = (of: string): KeyScope => ({
+  scope: "preview",
+  of,
+  stands: "over",
+  title: "A preview",
+  rows: [
+    {
+      command: "preview.dismiss",
+      title: "put the preview away",
+      keys: ["Escape"],
+      does: "runs",
+    },
+  ],
+});
+const dismissed = <Msg>(h: Html.H<Msg>, of: string, message: Msg) =>
+  KeyScopeRows(h, {
+    key: "keys",
+    props: { scope: dismissal(of) },
+    onEmit: { Pressed: () => message },
+  });
+const pressAway = <Msg>(message: Msg) =>
+  Subscription.make("press-away", null, () =>
+    Stream.callback<Msg>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() =>
+          onPress((_start, path) => {
+            const onCard = path.some(
+              (node) => node instanceof Element && node.classList.contains(CARD),
+            );
+            if (!onCard) Queue.offerUnsafe(queue, message);
+          }),
+        ),
+        (stop) => Effect.sync(() => void stop()),
+      ),
+    ),
+  );
 const cardView = <Msg, R = never>(
   h: Html.H<Msg>,
   card: Component.Headless.Parts<typeof PreviewCard>,
@@ -105,26 +152,31 @@ export const LinkPreview = Html.component({
     // The card keeps its place by the link through its close.
     RequestedClose: ($) => $.evolve({ place: null }),
   },
+  subscriptions: ($) =>
+    $.model.place ? [pressAway(LinkPreviewMessage.RequestedClose())] : [],
   view: (h, { link, place }) =>
-    PreviewCard(h, {
-      props: {
-        sideOffset: TOOLTIP_GAP,
-        id: LINK_PREVIEW,
-        open: place !== null,
-        triggerId: link,
-      },
-      onEmit: {
-        RequestedOpen: ({ triggerId, reason }) =>
-          LinkPreviewMessage.RequestedOpen({
-            link: triggerId,
-            focused: reason === "trigger-focus",
-          }),
-        RequestedClose: () => LinkPreviewMessage.RequestedClose(),
-        Settled: () => undefined,
-      },
-      view: (card) =>
-        cardView(h, card, place && placeFace(h, place), { excerpt: true }),
-    }),
+    contents(h, [
+      place && dismissed(h, "link", LinkPreviewMessage.RequestedClose()),
+      PreviewCard(h, {
+        props: {
+          sideOffset: TOOLTIP_GAP,
+          id: LINK_PREVIEW,
+          open: place !== null,
+          triggerId: link,
+        },
+        onEmit: {
+          RequestedOpen: ({ triggerId, reason }) =>
+            LinkPreviewMessage.RequestedOpen({
+              link: triggerId,
+              focused: reason === "trigger-focus",
+            }),
+          RequestedClose: () => LinkPreviewMessage.RequestedClose(),
+          Settled: () => undefined,
+        },
+        view: (card) =>
+          cardView(h, card, place && placeFace(h, place), { excerpt: true }),
+      }),
+    ]),
 });
 
 const WordsSchema = Schema.Struct({
@@ -197,64 +249,36 @@ export const WordsPreview = Html.component({
         ? $.evolve({ onCard: false })
         : $.evolve({ shown: null, onCard: false }).run(Command.interrupt(Wait)),
   },
+  subscriptions: ($) =>
+    $.model.shown
+      ? [pressAway(WordsPreviewMessage.RequestedClose({ leftCard: false }))]
+      : [],
   view: (h, { shown }) =>
-    PreviewCard(h, {
-      props: {
-        sideOffset: TOOLTIP_GAP,
-        positionMethod: "fixed",
-        open: shown !== null,
-        ...(shown && { anchor: shown.at }),
-      },
-      onEmit: {
-        RequestedOpen: () => undefined,
-        RequestedClose: ({ reason }) =>
-          WordsPreviewMessage.RequestedClose({ leftCard: reason === "trigger-hover" }),
-        Settled: () => undefined,
-      },
-      view: (card) =>
-        cardView(
-          h,
-          card,
-          shown && ThreadsSay(h, { props: { threads: shown.threads } }),
-          { entered: WordsPreviewMessage.EnteredCard() },
-        ),
-    }),
+    contents(h, [
+      shown &&
+        dismissed(h, "words", WordsPreviewMessage.RequestedClose({ leftCard: false })),
+      PreviewCard(h, {
+        props: {
+          sideOffset: TOOLTIP_GAP,
+          positionMethod: "fixed",
+          open: shown !== null,
+          ...(shown && { anchor: shown.at }),
+        },
+        onEmit: {
+          RequestedOpen: () => undefined,
+          RequestedClose: ({ reason }) =>
+            WordsPreviewMessage.RequestedClose({
+              leftCard: reason === "trigger-hover",
+            }),
+          Settled: () => undefined,
+        },
+        view: (card) =>
+          cardView(
+            h,
+            card,
+            shown && ThreadsSay(h, { props: { threads: shown.threads } }),
+            { entered: WordsPreviewMessage.EnteredCard() },
+          ),
+      }),
+    ]),
 });
-
-// The preview standing on top, a tooltip's box or a card's, as the layer stack has it.
-const standing = (get: AtomRead) =>
-  nativeLayers(get).findLast(({ root }) =>
-    root.matches(".lf-preview, .lf-preview-layer"),
-  )?.root ?? null;
-const putAway = () =>
-  void document.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
-  );
-/** Puts a standing preview away on an Escape and on a press the kit can't hear. The kit
- *  hears both at the document, after Leaf's own reading of the key on the root, and never
- *  hears an Escape typed in a Leaf field, which stops there (base/field-keys.js), or a
- *  press Leaf takes for its own, as Alt and a click that comments. So while a preview
- *  stands, its step is Escape's first (dom/keyboard/register.js, `STACK`), and taking it,
- *  or a press beside the preview, hands the document the Escape that the kit, or the
- *  preview's drawer, closes on. */
-export const declarePreviewDismissal = () => {
-  onPress((_start, path) => {
-    const preview = standing(readAtom);
-    if (preview && !path.includes(preview)) putAway();
-  });
-  pageScope("preview", {
-    title: "A preview",
-    escape: "inner",
-    root: (get) => standing(get) ?? document,
-    at: (get) => standing(get) !== null,
-    rows: [
-      {
-        id: "preview.dismiss",
-        keys: ["Escape"],
-        title: "put the preview away",
-        touch: false,
-        run: putAway,
-      },
-    ],
-  });
-};

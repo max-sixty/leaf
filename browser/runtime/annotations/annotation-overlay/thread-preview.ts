@@ -217,7 +217,9 @@ import {
   under,
   closestAcross,
 } from "../../lib/shadow-tree.js";
-import { standKeys, type DeclaredKeys } from "../../dom/keyboard/scopes.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
 import { surfaceContext } from "../../records/thread/inline.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -317,17 +319,25 @@ const MarginCardProps = Schema.Struct({
   shown: Schema.NullOr(
     Schema.declare((value): value is ShownCardProps => isObject(value)),
   ),
-  keys: strictRef(isFunction),
+  // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
+  opener: Schema.Boolean,
   bounds: strictRef(isFunction),
   attachThread: strictRef(isFunction),
 });
 type MarginCardProps = (typeof MarginCardProps)["Type"];
+
+// Where the user stands among the card's tab stops, as its focus last moved: at the
+// first, which Shift+Tab leaves for the entry, and at the last, which Tab leaves past it.
+const CardEdge = Schema.Struct({ first: Schema.Boolean, last: Schema.Boolean });
+type CardEdge = typeof CardEdge.Type;
+const AWAY: CardEdge = { first: false, last: false };
 
 const MarginCardModel = Schema.Struct({
   // Keeps the last shown thread inert while the closing opacity transition plays.
   fading: Schema.NullOr(
     Schema.declare((value): value is ShownCardProps => isObject(value)),
   ),
+  edge: CardEdge,
 });
 
 const MarginCardMessage = UiSchema.TaggedEnum({
@@ -346,11 +356,16 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   GripDropped: {
     box: Schema.NullOr(Schema.declare((value): value is DOMRect => isObject(value))),
   },
+  MovedFocus: { edge: CardEdge },
+  PressedKey: { command: Schema.String },
 });
 type MarginCardMessage = (typeof MarginCardMessage)["Type"];
 
 const MarginCardEvent = UiSchema.TaggedEnum({
   FadedOut: {},
+  // A key asked to leave the card for the entry it hangs from: back onto it, or on past
+  // it, as the browser's Tab goes on from there.
+  LeftForOpener: { onward: Schema.Boolean },
   EmittedThread: { threadKey: Schema.String, event: ThreadCardEvent },
   TypedInput: {},
   FaceResized: {},
@@ -365,28 +380,72 @@ type MarginCardEvent = (typeof MarginCardEvent)["Type"];
 
 const ThreadRef = Html.ref("margin-card-thread", "div");
 
-// Owns card-scoped keyboard routes, reply-row location tracking, and the opacity fade-out
-// wait on `<aside>`. Reopening while fading replaces `currentFade` and cancels completion.
+/** The key scope the card carries, which says the user is in it. */
+export const CARD_SCOPE = "margin.card";
+
+// Where `node` stands among the tab stops of `card` (`CardEdge`).
+const edgeIn = (card: Element, node: Element | null): CardEdge => {
+  if (!node || !under(node, card)) return AWAY;
+  const beside = tabStops(card)
+    .filter((stop) => stop !== node && !renderedUnder(node, stop))
+    .map((stop) => Math.sign(renderedOrder(stop, node)));
+  return { first: !beside.includes(-1), last: !beside.includes(1) };
+};
+
+// The card's half of its Tab order, which the margin's entry completes
+// (`openerRows`): from the card's first stop Shift+Tab goes back onto the entry the card
+// hangs from, and from its last Tab goes on past that entry, as though the card stood
+// right after it.
+const cardKeys = (
+  threadKey: string,
+  opener: boolean,
+  { first, last }: CardEdge,
+): KeyScope => ({
+  scope: CARD_SCOPE,
+  of: threadKey,
+  stands: "around",
+  title: null,
+  rows: [
+    {
+      command: "margin.card.back",
+      keys: ["Shift+Tab"],
+      title: "back to the margin entry",
+      repeat: true,
+      listed: "keys",
+      does: opener && first ? "runs" : "unavailable",
+    },
+    {
+      command: "margin.card.onward",
+      keys: ["Tab"],
+      title: "on past the margin entry",
+      native: true,
+      repeat: true,
+      listed: "keys",
+      does: opener && last ? "runs" : "unavailable",
+    },
+  ],
+});
+
+// Owns where focus stands among the card's stops, reply-row location tracking, and the
+// opacity fade-out wait on `<aside>`. Reopening while fading replaces `currentFade` and
+// cancels completion.
 const CardSurfaceMount = Mount.makeStream(
   "MarginCard.surface",
-  {
-    args: {
-      fading: Schema.Boolean,
-      keys: strictRef(isFunction),
-    },
-  },
-  (preview: HTMLElement, args, changes) =>
+  { args: { fading: Schema.Boolean } },
+  (preview: HTMLElement, _args, changes) =>
     Stream.callback<MarginCardMessage>((queue) =>
       Effect.gen(function* () {
         let currentFade: Animation | null = null;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const stopKeys = standKeys(
-              preview,
-              args.keys as DeclaredKeys<never>,
-              () => {},
-            );
+            const moved = (node: Element | null) =>
+              Queue.offerUnsafe(
+                queue,
+                MarginCardMessage.MovedFocus({ edge: edgeIn(preview, node) }),
+              );
+            moved(focused(readAtom));
             const stopLocation = onCurrentLocation((node, cause, left) => {
+              moved(node);
               if (
                 node &&
                 under(node, preview) &&
@@ -406,7 +465,6 @@ const CardSurfaceMount = Mount.makeStream(
             return () => {
               currentFade = null;
               preview.removeEventListener("input", onInput);
-              stopKeys();
               stopLocation();
             };
           }),
@@ -508,7 +566,7 @@ const MarginCard = Html.component({
   message: MarginCardMessage,
   events: MarginCardEvent,
 }).make({
-  init: () => ({ fading: null }),
+  init: () => ({ fading: null, edge: AWAY }),
   onPropsChange: (props, previous) => {
     if (props.shown === null && previous.shown !== null)
       return MarginCardMessage.Closing({ snapshot: previous.shown });
@@ -532,6 +590,22 @@ const MarginCard = Html.component({
     SurfaceDrawn: ($) => $.emit(MarginCardEvent.SurfaceDrawn()),
     GripReady: ($, { placed }) => $.emit(MarginCardEvent.GripReady({ placed })),
     GripDropped: ($, { box }) => $.emit(MarginCardEvent.GripDropped({ box })),
+    MovedFocus: ($, { edge }) =>
+      Equal.equals(edge, $.model.edge) ? $.model : $.evolve({ edge }),
+    // A press the card's keys still offer.
+    PressedKey: ($, { command }) => {
+      const { shown, opener } = $.props;
+      const row = shown
+        ? cardKeys(shown.threadKey, opener, $.model.edge).rows.find(
+            (one) => one.command === command,
+          )
+        : undefined;
+      return row?.does === "runs"
+        ? $.emit(
+            MarginCardEvent.LeftForOpener({ onward: command === "margin.card.onward" }),
+          )
+        : $.model;
+    },
   },
   view: (h, model) => {
     const shown = h.props.shown;
@@ -547,8 +621,18 @@ const MarginCard = Html.component({
       .attr("hidden", active === null ? "" : undefined)
       .attr("inert", fading ? "" : undefined)
       .attr("data-lf-grows", shown?.grows ? "" : undefined)
-      .onMount(CardSurfaceMount({ fading, keys: h.props.keys }))
+      .attr(KEY_SCOPE, CARD_SCOPE)
+      .onMount(CardSurfaceMount({ fading }))
       .children(
+        shown
+          ? KeyScopeRows(h, {
+              key: "keys",
+              props: { scope: cardKeys(shown.threadKey, h.props.opener, model.edge) },
+              onEmit: {
+                Pressed: ({ command }) => MarginCardMessage.PressedKey({ command }),
+              },
+            })
+          : null,
         h.div
           .key("grip")
           .class("lf-ui lf-surface-grip")
@@ -701,50 +785,9 @@ export function createThreadPreview({
         Math.sign(renderedOrder(stop, at)) === side,
     );
   const onOpener = (get: AtomRead) => {
-    const control = visibleOpener(get);
-    return Boolean(control && focused(get) === control);
+    const control = openerControl(get);
+    return control !== null && focused(get) === control;
   };
-  const atCardEdge = (get: AtomRead, side: number) => {
-    const at = focused(get);
-    return (
-      at !== null &&
-      preview !== null &&
-      under(at, preview) &&
-      Boolean(visibleOpener(get)) &&
-      stopsBeside(get, preview, at, side).length === 0
-    );
-  };
-  const cardKeys: DeclaredKeys<never> = (at) => ({
-    at,
-    title: null,
-    rows: [
-      {
-        id: "margin.card.back",
-        keys: ["Shift+Tab"],
-        title: "back to the margin entry",
-        repeat: true,
-        runFromCommandReference: false,
-        when: (get) => atCardEdge(get, -1),
-        run: () => {
-          const target = visibleOpener(readAtom);
-          if (target) focusDestination(target, "step");
-        },
-      },
-      {
-        id: "margin.card.onward",
-        keys: ["Tab"],
-        title: "on past the margin entry",
-        native: true,
-        repeat: true,
-        runFromCommandReference: false,
-        when: (get) => atCardEdge(get, 1),
-        run: () => {
-          const target = visibleOpener(readAtom);
-          if (target) focusDestination(target, "return");
-        },
-      },
-    ],
-  });
 
   // Constant-footprint WAAPI outward expansion for comment-box Send (`session.sent.field`).
   type RunningMotion = {
@@ -953,7 +996,7 @@ export function createThreadPreview({
     if (!shown || !view || view.model.key !== shown.threadKey) {
       return {
         shown: null,
-        keys: cardKeys,
+        opener: false,
         bounds: gripBounds,
         attachThread,
       };
@@ -973,11 +1016,15 @@ export function createThreadPreview({
         props,
         view,
       },
-      keys: cardKeys,
+      opener: openerControl(get) !== null,
       bounds: gripBounds,
       attachThread,
     };
-  }).pipe(Atom.withEquality<MarginCardProps>((a, b) => sameFields(a.shown, b.shown)));
+  }).pipe(
+    Atom.withEquality<MarginCardProps>(
+      (a, b) => a.opener === b.opener && sameFields(a.shown, b.shown),
+    ),
+  );
 
   const host = document.createElement("div");
   host.className = "lf-margin-card-host";
@@ -1023,41 +1070,44 @@ export function createThreadPreview({
     return wrapped;
   };
 
-  // The entry's half of card Tab order, which the margin declares on its rows.
-  const openerKeys = [
-    {
-      id: "margin.card.enter",
-      keys: ["Tab"],
-      title: "into the thread card",
-      repeat: true,
-      runFromCommandReference: false,
-      when: (get: AtomRead) =>
-        Boolean(preview) && onOpener(get) && cardStops(get, preview!).length > 0,
-      run: () => {
-        const [target] = preview ? tabStops(preview) : [];
-        if (target) focusDestination(target, "step");
+  // The entry's half of the card's Tab order (`cardKeys`), which the margin reports with
+  // its own keys: on the entry the card hangs from, Tab goes into the card, and
+  // Shift+Tab goes on back past it where the card stands just before the entry in the
+  // document's order, as the browser's own Shift+Tab goes on from there.
+  const openerRows = (get: AtomRead): KeyRow[] => {
+    const does = get(shownCardAtom) && onOpener(get) ? "runs" : "unavailable";
+    return [
+      {
+        command: "margin.card.enter",
+        keys: ["Tab"],
+        title: "into the thread card",
+        repeat: true,
+        listed: "keys",
+        does,
       },
-    },
-    {
-      id: "margin.card.over",
-      keys: ["Shift+Tab"],
-      title: "back past the thread card",
-      native: true,
-      repeat: true,
-      runFromCommandReference: false,
-      when: (get: AtomRead) => {
-        const target = onOpener(get) ? visibleOpener(get) : null;
-        return (
-          target !== null &&
-          preview !== null &&
-          under(stopsBeside(get, chromeRoot, target, -1).at(-1), preview)
-        );
+      {
+        command: "margin.card.over",
+        keys: ["Shift+Tab"],
+        title: "back past the thread card",
+        native: true,
+        repeat: true,
+        listed: "keys",
+        does,
       },
-      run: () => {
-        if (preview) focusDestination(preview, "return");
-      },
-    },
-  ];
+    ];
+  };
+  const pressOpener = (command: string) => {
+    if (!preview) return;
+    if (command === "margin.card.enter") {
+      const [target] = tabStops(preview);
+      if (target) focusDestination(target, "step");
+      return;
+    }
+    const opener = openerControl(readAtom);
+    const before = opener && stopsBeside(readAtom, chromeRoot, opener, -1).at(-1);
+    if (command === "margin.card.over" && under(before, preview))
+      focusDestination(preview, "return");
+  };
 
   // The card's transcript is attached once `ThreadCardView` commits.
   function syncPreviewTranscript(active: PlacementSession, transcript: HTMLElement) {
@@ -1692,6 +1742,11 @@ export function createThreadPreview({
       keep: { standIns: [() => session?.view?.standIn() ?? null] },
       onEmit: (event) => {
         switch (event._tag) {
+          case "LeftForOpener": {
+            const target = visibleOpener(readAtom);
+            if (target) focusDestination(target, event.onward ? "return" : "step");
+            break;
+          }
           case "FadedOut":
             disposeFadingView();
             if (!previewOpen()) {
@@ -1792,7 +1847,8 @@ export function createThreadPreview({
         ) ?? null
       );
     },
-    openerKeys,
+    openerRows,
+    pressOpener,
     show,
     setIntent,
     focusThread,

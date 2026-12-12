@@ -24,14 +24,19 @@
    that shows its ring, but focus a command placed, or a closing layer handed back, is
    where the user asked to be, so a tooltip there would cover what they came to and take
    their next Escape. A document that provides no reading refuses none and shows no
-   keys. */
+   keys.
+
+   While a tooltip stands it is Escape's first step, and Escape does nothing else
+   (browser/AGENTS.md, "Pointing reads; pressing acts"). Each says it stands to the page
+   (`StandingTooltips`), which takes that step in its one order of what closes next
+   and tells every standing tooltip to close; under a root that provides none, as a
+   story's, the kit's own Escape closes it. */
 import {
   Command,
   Component,
   Context,
   Effect,
   Html,
-  HtmlSubscription,
   Mount,
   Option,
   Positioning,
@@ -92,6 +97,15 @@ export const titleWhereCut = (node         , signal              ) =>
 export const TitleWhereCut = Mount.makeStream("TitleWhereCut", {}, (node         ) =>
   listenEvents       ((_send, signal) => titleWhereCut(node, signal)),
 );
+
+/** The tooltips standing under a root, each of which reports `true` while it stands, and
+ *  how many times the page has put them away, at which each standing one closes
+ *  (the header). The page's root provides it (dom/tooltip-keys.js). */
+export const StandingTooltips = Component.sharedKey({
+  name: "StandingTooltips",
+  schema: Schema.Number,
+  reports: Schema.Boolean,
+});
 
 /** The kit's own waits: before a resting pointer opens a tooltip or card, and before one
  *  closes once the pointer has left what it stands for, so it can cross onto it. */
@@ -260,6 +274,14 @@ const ControlTooltip = Html.component({
     shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
   }),
   message: ControlTooltipMessage,
+  reads: {
+    putAway: {
+      provider: StandingTooltips,
+      optional: true,
+      report: ({ shown }) => shown !== null,
+      onChange: () => ControlTooltipMessage.RequestedClose(),
+    },
+  },
   restore: false,
 }).make({
   init: () => ({ shown: null }),
@@ -362,20 +384,18 @@ const PlacedTooltip = Html.component({
   model: Schema.Null,
   message: PlacedTooltipEvents,
   events: PlacedTooltipEvents,
+  reads: {
+    putAway: {
+      provider: StandingTooltips,
+      optional: true,
+      report: () => true,
+      onChange: () => PlacedTooltipEvents.Dismissed(),
+    },
+  },
   slots: ["face"],
 }).make({
   init: () => null,
   update: ($, event) => $.emit(event),
-  subscriptions: () => [
-    HtmlSubscription.shortcuts([
-      {
-        key: "Escape",
-        message: PlacedTooltipEvents.Dismissed(),
-        whileTyping: true,
-        whileModal: true,
-      },
-    ]),
-  ],
   view: (h) => {
     const { at } = h.props;
     return (
@@ -409,7 +429,7 @@ const PlacedTooltip = Html.component({
 
 /** A tooltip at `at`, an element of the view's tree by its selector, which it follows, or
  *  a box in the window, for as long as the view draws it. `dismissed` is the message its
- *  drawer hears as Escape asks it to close. */
+ *  drawer hears as Escape puts it away (`StandingTooltips`). */
 export const placedTip =                 (
   h             ,
   {

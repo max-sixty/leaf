@@ -40,7 +40,10 @@ import { counted } from "../../lib/words.js";
 import { noop } from "../../lib/effect-helpers.js";
 import { isNode } from "../../lib/shadow-tree.js";
 import { restArming } from "../../lib/rest-arming.js";
-import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
+import { PRESS } from "../../lib/keys.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -88,8 +91,8 @@ const FrameProps = Schema.Struct({
   sentMedia: Schema.Boolean,
   // The microphone: where a dictation stands (dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
-  // no more of than Retry; the words it says meanwhile; whether it stands, and whether
-  // a press of it would do nothing now; and the keys that press it.
+  // no more of than Retry; the words it says meanwhile; and whether it stands, and
+  // whether a press of it would do nothing now, which its key says too.
   dictation: Schema.NullOr(
     Schema.Struct({
       phase: Schema.Literals(["idle", "starting", "listening", "stopping"]),
@@ -97,7 +100,6 @@ const FrameProps = Schema.Struct({
       status: Schema.String,
       hidden: Schema.Boolean,
       disabled: Schema.Boolean,
-      keys: DeclaredKeysSchema,
     }),
   ),
   error: Schema.NullOr(Schema.String),
@@ -117,9 +119,9 @@ const FrameProps = Schema.Struct({
     }),
   ),
   media: Schema.Array(Schema.String),
-  // The keys the frame answers while the user stands on it, which take its key as their
-  // badge.
-  keys: DeclaredKeysSchema,
+  // The keys of the box's words, which the editor carries the name of (`box.scope`), and
+  // whether Escape leaves the box for a thread it belongs to (`frameScope`).
+  keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
 });
 export type FrameProps = typeof FrameProps.Type;
 
@@ -136,6 +138,9 @@ const FrameMessage = UiSchema.TaggedEnum({
   PressedStrokeUndo: {},
   PressedDrawingRemove: {},
   PressedDictate: {},
+  PressedKey: { command: Schema.String },
+  PressedLeave: {},
+  PressedEnter: {},
   PointedSend: {},
   ArmedSend: {},
   LeftSend: {},
@@ -160,6 +165,11 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedUndoStroke: {},
   RequestedRemoveDrawing: {},
   RequestedDictate: {},
+  // A key of the box's words (`keys.box`), and the frame's own: leaving the box, and
+  // entering its words from the frame.
+  RequestedKey: { command: Schema.String },
+  RequestedLeave: {},
+  RequestedEnter: {},
 });
 export type FrameEventType = (typeof FrameEvent)["Type"];
 
@@ -378,10 +388,59 @@ const shelf = (h: H, { drawing, media, sentMedia }: FrameProps) => {
   return sentMedia ? items : items.pipe(asReadingRegion({ name: "" }));
 };
 
+// The frame's keys (input.js, `wireInput`). The box's words carry `keys.box`, the keys
+// its owner reads from the box, such as Send's. The frame carries Escape's way back to
+// the thread the box belongs to, where it has one, from the words and from the frame's
+// controls alike, and, while the user stands on the frame itself rather than in its
+// words, as a walk's stop at a kept comment leaves them, `c` or Enter into the words with
+// the caret after them. The microphone carries its own press. Each reports only while
+// the user is in it, so a page of boxes reports the one the user is in.
+const frameScope = (box: string, leaves: boolean): KeyScope => ({
+  scope: `${box}.frame`,
+  title: "In a text box",
+  stands: "around",
+  rows: [
+    {
+      command: "text.leave",
+      title: leaves ? "back to thread" : "back",
+      description: "Keeps what is typed",
+      keys: ["Escape"],
+      does: leaves ? "runs" : "unavailable",
+    },
+    {
+      command: "text.enter",
+      title: "write",
+      keys: ["c", "Enter"],
+      does: "runs",
+      itself: true,
+    },
+  ],
+});
+const microphoneScope = (
+  box: string,
+  { phase, hidden, disabled }: NonNullable<FrameProps["dictation"]>,
+): KeyScope => ({
+  scope: `${box}.mic`,
+  title: "Dictation",
+  stands: "around",
+  rows: [
+    {
+      command: "text.dictate",
+      title: phase === "idle" ? "dictate" : "stop dictation",
+      keys: PRESS,
+      does: hidden || disabled ? "unavailable" : "runs",
+    },
+  ],
+});
+
 // The microphone, which says what a press on it does now: start a dictation, stop the
 // one listening, wait for one stopping, or try again after one failed. A dictation that
 // failed hearing nothing says no more than Retry.
-const microphone = (h: H, dictation: NonNullable<FrameProps["dictation"]>) => {
+const microphone = (
+  h: H,
+  dictation: NonNullable<FrameProps["dictation"]>,
+  scope: string,
+) => {
   const { phase, failure, status, hidden, disabled } = dictation;
   const live = phase === "starting" || phase === "listening";
   const state =
@@ -413,8 +472,8 @@ const microphone = (h: H, dictation: NonNullable<FrameProps["dictation"]>) => {
         .attr("aria-pressed", live ? "true" : "false")
         .attr("aria-description", status || undefined)
         .on("mousedown", () => undefined, keepsFocus)
-        .on("click", FrameMessage.PressedDictate())
-        .onMount(DeclareKeys({ declared: dictation.keys })),
+        .attr(KEY_SCOPE, scope)
+        .on("click", FrameMessage.PressedDictate()),
   );
 };
 
@@ -441,6 +500,9 @@ export const CompositionFrame = Html.component({
         ? $.emit(FrameEvent.RequestedDictate())
         : $;
     },
+    PressedKey: ($, { command }) => $.emit(FrameEvent.RequestedKey({ command })),
+    PressedLeave: ($) => $.emit(FrameEvent.RequestedLeave()),
+    PressedEnter: ($) => $.emit(FrameEvent.RequestedEnter()),
     PointedSend: ($) => $.evolve({ send: "pointed" }),
     ArmedSend: ($) => $.evolve({ send: "armed" }),
     LeftSend: ($) => $.evolve({ send: "away" }),
@@ -459,10 +521,36 @@ export const CompositionFrame = Html.component({
   view: (h, model) => {
     const props = h.props;
     const { send, dictation, error, alternate } = props;
+    const { box, leaves } = props.keys;
+    const frame = frameScope(box.scope, leaves);
+    const mic = dictation && microphoneScope(box.scope, dictation);
     return h.el("leaf-composition-field").children(
+      KeyScopeHere(h, {
+        key: "keys:box",
+        props: { scope: box },
+        onEmit: { Pressed: ({ command }) => FrameMessage.PressedKey({ command }) },
+      }),
+      KeyScopeHere(h, {
+        key: "keys:frame",
+        props: { scope: frame },
+        onEmit: {
+          Pressed: ({ command }) =>
+            command === "text.leave"
+              ? FrameMessage.PressedLeave()
+              : FrameMessage.PressedEnter(),
+        },
+      }),
+      mic
+        ? KeyScopeHere(h, {
+            key: "keys:mic",
+            props: { scope: mic },
+            onEmit: { Pressed: () => FrameMessage.PressedDictate() },
+          })
+        : null,
       props.sentMedia ? null : shelf(h, props),
       h.div
         .class("lf-compose-field")
+        .attr(KEY_SCOPE, frame.scope)
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
@@ -485,11 +573,10 @@ export const CompositionFrame = Html.component({
                     .onMount(ArmSend({})),
               )
             : null,
-          dictation ? microphone(h, dictation) : null,
+          dictation && mic ? microphone(h, dictation, mic.scope) : null,
           h.kbd
             .class("lf-key-badge lf-binding-seat lf-compose-key")
-            .attr("aria-hidden", "true")
-            .onMount(DeclareKeys({ declared: props.keys })),
+            .attr("aria-hidden", "true"),
           h.p
             .class("lf-compose-error")
             .attr("aria-hidden", "true")

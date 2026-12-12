@@ -64,7 +64,7 @@
    pass owns refresh, clocks, contribution updates and print deferral; local geometry
    gestures request that same pass. Mount binds the overlay's mechanical lifecycle. */
 
-import { createThreadPreview } from "./thread-preview.js";
+import { CARD_SCOPE, createThreadPreview } from "./thread-preview.js";
 import {
   decideCardTransition,
   findThreadEntry,
@@ -155,7 +155,10 @@ import { nativePress } from "../../dom/keyboard/bindings.js";
 
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
-import { pageRung, pageScope } from "../../dom/keyboard/register.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { keyLocation } from "../../dom/keyboard/key-location.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+
 import {
   nativeLayerHolding,
   skipped,
@@ -187,7 +190,7 @@ import {
 
 } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -731,7 +734,8 @@ export function createMarginProjection({
   const roving = createMarginRoving({
     nav,
     hosts,
-    openerKeys: card.openerKeys,
+    opener: { rows: card.openerRows, press: card.pressOpener },
+    optionsOpen: optionsOpen.atom,
     expandedOptions: () => ({
       key: openKey(),
       owner: openOwner(),
@@ -1516,25 +1520,32 @@ export function createMarginProjection({
       ? target
       : undefined;
   };
+  // Whether the user is in the element carrying the key scope `name`, as the keyboard
+  // reads where they are (dom/keyboard/key-location.ts).
+  const userIn = (get          , name        ) => {
+    const { on, around } = get(keyLocation);
+    return on.includes(name) || around.some((at) => "scope" in at && at.scope === name);
+  };
+  // The card's step, where the user stands to take it: in the card, in the cluster it
+  // hangs from, or nowhere, as after a press on its target.
   function keyboardRung(get          , { atFocus = true } = {}) {
     get(inventoryAtom.atom);
     const selected = card.selection(get);
-    const active = focused(get);
-    const host = closestAcross(active, "[data-lf-margin-for]");
-    const selectedControl = card.opener(get);
-    // A press on the target leaves the card up and the user holding nothing, which
-    // is still standing at the card's target: the card is theirs to take down.
-    const nowhere = !active || active === document.body;
-    if (
-      !selected ||
-      (atFocus &&
+    if (!selected) return null;
+    if (atFocus) {
+      // A press on the target leaves the card up and the user holding nothing, which
+      // is still standing at the card's target: the card is theirs to take down.
+      const active = focused(get);
+      const nowhere = !active || active === document.body;
+      const cluster = hosts.get(selected.entry.key)?.keyScope;
+      if (
         !nowhere &&
-        !renderedUnder(active, preview()) &&
-        !(selectedControl && host?.contains(selectedControl)))
-    )
-      return null;
+        !userIn(get, CARD_SCOPE) &&
+        !(cluster !== undefined && userIn(get, cluster))
+      )
+        return null;
+    }
     return {
-      root: preview() ,
       title: "dismiss thread",
       // Where it lands turns on whether a level of the user's own stands under it. A
       // cluster they unfolded themselves is that level, and it folds the moment focus
@@ -1589,34 +1600,51 @@ export function createMarginProjection({
     // A cluster the walk unfolded to hang the card from is the card's, and folds with it.
     if (key === forcedInlineOptionsKey(get)) return null;
     return {
-      root: host,
       title: "close options",
       out: () =>
         setOptionsOpen(host.lfEntry, false, { land: landOnToggle(host.lfEntry) }),
     };
   }
-  pageRung("margin options", optionsRung);
 
-  // The card's way out stands ahead of the reaction and navigation modes, without
-  // another keydown listener of its own.
-  const pageMapRung = (get          , atFocus = true) =>
-    keyboardRung(get, { atFocus }) ?? null;
-  pageScope("page map", {
-    title: "In the margin",
-    root: (get) => pageMapRung(get)?.root ?? document,
-    when: (get) => Boolean(pageMapRung(get, false)),
-    at: (get) => Boolean(pageMapRung(get)),
-    rows: [
-      {
-        id: "margin.back",
-        touch: false,
-        keys: ["Escape"],
-        title: "dismiss thread",
-        when: (get) => Boolean(pageMapRung(get)),
-        run: () => pageMapRung(readAtom)?.out(),
-      },
-    ],
-  });
+  // The card's way out and the unfolded cluster's, each at its place in the keyboard's
+  // one order of what closes next (dom/keyboard/key-reading.ts, `PLACES`): the card
+  // where the user stands to take it, the cluster from anywhere.
+  const steps = {
+    card: (get          ) => keyboardRung(get),
+    "margin options": optionsRung,
+  }         ;
+  const COMMANDS = { card: "margin.back", "margin options": "margin.options.close" };
+  declareKeys(
+    Atom.make((get)                      =>
+      (["card", "margin options"]         ).flatMap((place) => {
+        const step = steps[place](get);
+        return step
+          ? [
+              {
+                scope: place,
+                stands: "page"         ,
+                title: null,
+                rows: [
+                  {
+                    command: COMMANDS[place],
+                    keys: ["Escape"],
+                    title: step.title,
+                    does: "runs"         ,
+                  },
+                ],
+              },
+            ]
+          : [];
+      }),
+    ).pipe(Atom.withEquality(Equal.equals)),
+    (row, { scope }, binding) => {
+      const step =
+        scope === "card" || scope === "margin options" ? steps[scope](readAtom) : null;
+      if (!step || row.does !== "runs") return;
+      step.out();
+      sayRan(row, binding);
+    },
+  );
 
   function activate(
     item      ,

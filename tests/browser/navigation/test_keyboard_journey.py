@@ -209,7 +209,7 @@ def where(page):
           return {
             panel: document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null,
             reference: Boolean(document.querySelector('.lf-command-reference')?.open),
-            hint: document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0,
+            hint: document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length > 0,
             on: on?.closest('.lf-command-reference') ? 'reference'
               : on?.closest('.lf-fp-field') ? 'reply'
               : on?.matches('.lf-fp-view') ? 'thread'
@@ -247,17 +247,16 @@ def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, 
     }
     page.keyboard.press("?")
     expect(page.locator(REFERENCE)).to_be_visible()
-    described = page.locator(f'{REFERENCE} [data-lf-command="navigation.go-to.open"]')
-    described.hover()
+    page.get_by_role("button", name="Close the command reference").hover()
     page.wait_for_function(
-        "() => document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length"
+        "() => document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length"
     )
     seen = [where(page)]
     for _ in range(3):
         step()
         page.wait_for_function(
             """(was) => {
-              const shown = document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0;
+              const shown = document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length > 0;
               const open = Boolean(document.querySelector('.lf-command-reference')?.open);
               const panel = document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null;
               return shown !== was.hint || open !== was.reference || panel !== was.panel;

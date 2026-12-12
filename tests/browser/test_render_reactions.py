@@ -72,6 +72,11 @@ from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
+# The keys of the bar's other responses, in each engine.
+ENGINES = pytest.mark.parametrize(
+    "engine", ["browser", "firefox_browser", "webkit_browser"]
+)
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 MARGIN_RESPONSES = '[data-lf-margin-entry-owner="responses"]'
@@ -614,6 +619,45 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
     page_comment(page)
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
+
+
+@ENGINES
+def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_the_bar(
+    request, serve, engine
+):
+    """The other responses stand over the bar that opened them. Their keys work on a
+    choice, so in the box Enter still sends what it holds; and Escape, from anywhere in
+    the bar, puts them away before it closes the box, handing the user back to it."""
+    page = open_page(request.getfixturevalue(engine), serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    field = bar.locator(".lf-fab-input")
+    options = bar.locator(":scope > .lf-response-options")
+    more = bar.get_by_role("button", name="Other responses", exact=True)
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    # On the ⋯ that opened them, as Shift+Tab leaves the user where Tab reaches buttons.
+    more.focus()
+    expect(options).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(options).to_be_hidden()
+    expect(field).to_be_focused()
+
+    page.keyboard.press("Tab")
+    expect(options).to_be_visible()
+    field.focus()
+    expect(options).to_be_visible()
+    page.keyboard.type("Why cap it?")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["text"], sent["anchor"]["section"]) == (
+        "comment",
+        "Why cap it?",
+        "how-cap",
+    )
 
 
 @pytest.mark.parametrize(("width", "opener"), [(1440, "click"), (390, "keyboard")])

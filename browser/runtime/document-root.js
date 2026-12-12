@@ -38,13 +38,9 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { TooltipReading } from "./lib/tooltip.js";
-import { drawnKeys } from "./readings/key-badges/command-hints.js";
-import { advertisesKeys, spell } from "./dom/keyboard/bindings.js";
-import {
-  commandBindingsNow,
-  controlKeys,
-  reachingNow,
-} from "./dom/keyboard/control-keys.js";
+import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
+import { keyReading } from "./dom/keyboard/shown-keys.js";
+import { TooltipDismissal } from "./dom/tooltip-keys.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
@@ -307,33 +303,47 @@ const LeafDocument = Html.component({
 // control opens it, and so does focus a Tab put there; focus a command placed, or a
 // closing layer handed back, doesn't, and a pointer still where the user pressed points
 // at nothing new as focus comes back there, so it counts only where it moved since
-// (`recentPlaceInput`). Its keys are those that press the control now, and those of the
-// command it names (`data-lf-command`), less those its face or the hints beside it
-// already draw.
+// (`recentPlaceInput`). Its keys are those that run what the control presses now, from
+// the keyboard's reading (dom/keyboard/shown-keys.js), as the control says them
+// (`aria-keyshortcuts`, which its view draws from the same reading), and those of the
+// command it names (`data-lf-command`), less those its face already draws.
 const tooltipReadingLayer = Layer.succeed(TooltipReading, {
   opens: (control) =>
     control.matches(":hover") && recentPlaceInput() === "pointer"
       ? Promise.resolve(true)
       : steppedOnto(control),
   keys: (control) => {
-    if (!advertisesKeys(readAtom)) return [];
-    const reaching = reachingNow();
-    const drawn = new Set([
-      ...drawnKeys(reaching, control),
-      ...[...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
+    const reading = keyReading(readAtom)?.reading;
+    if (!reading || !advertisesKeys(readAtom)) return [];
+    const drawn = new Set(
+      [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
         key.textContent.trim(),
       ),
-    ]);
+    );
+    const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
+    const own = reading.bindings.flatMap(({ binding }) => {
+      const aria = ariaBindings(binding);
+      return aria.length && aria.every((key) => says.has(key))
+        ? [[spell(binding)]]
+        : [];
+    });
+    // A control that names a command it doesn't run itself, as a menu row or a tab, until
+    // its view draws that command's keys as its own.
     const command = control.getAttribute("data-lf-command");
-    const named = command ? commandBindingsNow(command).map(spell) : [];
-    return [...controlKeys(reaching, control), ...(named.length ? [named] : [])].filter(
+    const named = reading.bindings
+      .filter(({ to }) => command !== null && to.command === command)
+      .map(({ binding }) => spell(binding));
+    return [...own, ...(named.length ? [named] : [])].filter(
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },
 });
 
 // The document's root and the state it hosts for every view it draws.
-const LeafRoot = Component.provide(LeafDocument, keyboardProviders);
+const LeafRoot = Component.provide(LeafDocument, [
+  ...keyboardProviders,
+  TooltipDismissal,
+]);
 
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,

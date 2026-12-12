@@ -904,14 +904,15 @@ def test_one_unchanged_rewrite_stands_open_in_a_thread_across_its_readers(
         expect(message.locator(".lf-msg-editor")).to_have_count(0)
 
 
-def test_a_discarded_rewrite_comes_back(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_discarded_rewrite_comes_back(request, serve, engine):
     """Discard throws a rewrite's changed words away, so a stray press could lose a long
     rewrite for good. ⌘Z opens the message on those exact words again, without sending
     them. A rewrite opened on its message returns the user to its Edit control, where
     the discard's notice offers that Undo at once; one ↑ opened returns them to the
     reply box, which keeps ⌘Z for its own words until the caret leaves it. Save then
-    sends the words as any rewrite."""
-    page, _, message = _rewrite_surface(browser, serve, "panel")
+    sends the words as any rewrite. Each engine hands ⌘Z to the box's editor first."""
+    page, _, message = _rewrite_surface(request.getfixturevalue(engine), serve, "panel")
     editor = message.locator(".lf-msg-editor leaf-text")
     edit = message.locator(".lf-msg-edit")
     reply = page.locator(PANEL_REPLY)

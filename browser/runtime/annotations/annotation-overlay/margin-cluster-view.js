@@ -7,6 +7,7 @@
  * The overlay owns selection, keyboard state, and whole-host placement; no other code
  * inserts, moves, or removes a child inside a view.
  */
+import { randomId } from "../../base/ids.js";
 import { setChildLists } from "../../dom/dom-children.js";
 import {
   clearContributionControls,
@@ -20,6 +21,7 @@ import { el } from "../../lib/elements.js";
 import { offerAction, offerActionElement } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { holdFocus } from "../../dom/focus-holds.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 
 
@@ -42,6 +44,12 @@ import { holdFocus } from "../../dom/focus-holds.js";
 
 
 const PRIMARY = ":scope > [data-lf-margin-entry-primary]";
+
+// Each cluster names itself to the keyboard by a name of its own, so a reading of where
+// the user is says which cluster they are in (dom/keyboard/key-location.ts) without
+// asking the document; an entry's key can't serve, since it may hold a space.
+
+
 
 
 
@@ -137,6 +145,8 @@ export function createMarginClusterViews({
     view.className = "lf-ui lf-margin-cluster";
     generatedElement(view);
     view.setAttribute("role", "group");
+    const keyScope = `margin-cluster-${randomId()}`;
+    view.setAttribute(KEY_SCOPE, keyScope);
     let entryKey                = null;
     const marker = presentContributionEntry(
       offerActionElement(document.createElement("span"), "entry", "lf-margin-marker"),
@@ -230,6 +240,7 @@ export function createMarginClusterViews({
       marker,
       more,
       options: optionsEl,
+      keyScope,
       present,
       clear,
       lfEntry: entry,

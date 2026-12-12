@@ -199,7 +199,7 @@ export const releaseReplyIn = (node: Element) => {
   const surface = surfaceOf(node.querySelector(SAY_ROW));
   if (surface) release(surface);
 };
-export const replyDraftContext = (node: Element | null) =>
+const replyDraftContext = (node: Element | null) =>
   surfaceOf(node)?.context ?? null;
 export const replyThreadKey = (node: Element | null) => surfaceOf(node)?.key ?? null;
 
@@ -537,15 +537,17 @@ export function createReplyView(
     },
     // ↑ from an empty box reaches back to the user's own last words in the thread, to
     // rewrite them where they stand (`message-edit.js`).
-    rows: [
-      {
-        id: "message.edit.last",
-        keys: ["ArrowUp"],
-        title: "edit last message",
-        when: (get) => sync.empty(get) && Boolean(editLast?.available(get)),
-        run: () => editLast?.open(),
-      },
-    ],
+    keys: {
+      rows: (get, box) => [
+        {
+          command: "message.edit.last",
+          title: "edit last message",
+          keys: ["ArrowUp"],
+          does: box.empty(get) && editLast?.available(get) ? "runs" : "unavailable",
+        },
+      ],
+      press: () => editLast?.open(),
+    },
   });
 
   const made: ReplySurface = {

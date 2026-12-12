@@ -17,20 +17,17 @@ import { leafSurface } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
-import {
-  BACK_OUT,
-  pageCommand,
-  pageRung,
-  pageScope,
-} from "../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
-import { saying } from "../dom/keyboard/control-keys.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { sayKeys } from "../dom/keyboard/shown-keys.js";
+
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { repaint } from "../dom/repaint.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
-
 
 
 
@@ -90,13 +87,13 @@ export function createDesignMode({
     tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
     // The renderings above are the eye's copy; the mode change is spoken, or it is silent
     // to exactly the user who can't see them. Restoring after a reload changes nothing
-    // the user did, so it says nothing. The words say what the mode does, and the register
-    // the keys that leave it (`saying`).
+    // the user did, so it says nothing. The words say what the mode does, and the reading
+    // the keys that leave it.
     if (spoken)
       getService(Notifications).announce(
         on
           ? () =>
-              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${saying([...DESIGN_MODE.rows, BACK_OUT])}`
+              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys([DESIGN_EXIT])}`
           : "Design mode off",
       );
     syncGeneral(); // the general box's hint says which of the two it posts
@@ -393,56 +390,67 @@ export function createDesignMode({
     designMode.set(false);
   }
 
-  // A page mode the user is in for a batch of design remarks. The press the mode
-  // is made of is not a key at all, so that row binds nothing and says nothing on the
-  // line, the way the ⌥ aim's row does.
-  const DESIGN_MODE        = {
-    title: "In Design mode",
-    says: "Design",
-    at: (get) => get(designMode.atom),
-    rows: [
+  // A page mode the user is in for a batch of design remarks. The press the mode is made
+  // of is not a key at all, so that row binds nothing and says nothing on the line, the
+  // way the ⌥ aim's row does. A mode is the stance the whole page is in rather than
+  // something standing on part of it, so it stands at its place beside the page
+  // (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
+  // inside it and Escape takes it off last, before the page itself. A composer opened in
+  // the mode closes first, its own scope being nearer, then a panel the mode's own send
+  // opened, then the mode. The way in is the page's; the mode's own scope takes the
+  // letter back out, nearer than the page.
+  const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" }         ;
+  const designKeys = Atom.make((get)                      => {
+    const on = get(designMode.atom);
+    const door           = {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        {
+          command: "design.mode.enter",
+          title: "design mode",
+          description: "Comment on how the page looks and works",
+          keys: ["l"],
+          touch: { words: "Design mode", group: "annotate" },
+          does: on ? "unavailable" : "runs",
+        },
+      ],
+    };
+    if (!on) return [door];
+    return [
+      door,
       {
-        id: "design.mode.comment",
-        keys: [],
-        label: "click",
-        title: "Comment on appearance",
-        description: "Click a widget, control or picture. Text still selects as usual",
+        scope: DESIGN_EXIT.scope,
+        stands: "page",
+        title: "In Design mode",
+        stance: { says: "Design", exit: DESIGN_EXIT.command },
+        rows: [
+          {
+            command: "design.mode.comment",
+            title: "Comment on appearance",
+            description:
+              "Click a widget, control or picture. Text still selects as usual",
+            keys: [],
+            label: "click",
+            does: "browser",
+          },
+          {
+            command: DESIGN_EXIT.command,
+            title: "exit Design mode",
+            keys: ["l", "Escape"],
+            does: "runs",
+          },
+        ],
       },
-      {
-        id: "design.mode.exit",
-        keys: ["l"],
-        title: "exit Design mode",
-        exit: true,
-        run: () => setDesignMode(false),
-      },
-    ],
-  };
-  pageScope("design mode", DESIGN_MODE);
-  // A mode is the stance the whole page is in rather than something standing on part of
-  // it, so everything the user puts up while it holds is put up inside it and Escape
-  // takes it off from the ladder last, before the page itself: a composer opened in the
-  // mode closes first, its own scope being nearer, then a panel the mode's own send
-  // opened, then the mode.
-  pageRung("design mode", (get) =>
-    get(designMode.atom)
-      ? {
-          title: "exit Design mode",
-
-          out: () => setDesignMode(false),
-        }
-      : null,
-  );
-  // The way in; the mode's own scope takes the letter back out, nearer than this row, so
-  // while the mode stands this one is shadowed off the line.
-  pageCommand({
-    id: "design.mode.enter",
-    keys: ["l"],
-    description: "Comment on how the page looks and works",
-    title: "design mode",
-    touch: "Design mode",
-    menu: "annotate",
-    when: (get) => !get(designMode.atom),
-    run: () => setDesignMode(true),
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
+  declareKeys(designKeys, (row, _scope, binding) => {
+    if (row.does !== "runs") return;
+    if (row.command === "design.mode.enter") setDesignMode(true);
+    else if (row.command === DESIGN_EXIT.command) setDesignMode(false);
+    else return;
+    sayRan(row, binding);
   });
 
   return {

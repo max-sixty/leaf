@@ -194,14 +194,10 @@ def execute(
         setup_seconds = time.monotonic() - started
         brief = f"{prompt}\n\n{preference(viewports)}"
         request = definition("authoring_eval")["prompt"].format(
-            prompt=brief, page=page, cwd=cwd, payload=payload
+            prompt=brief, page=page, cwd=cwd, browser=shell_executable()
         )
         if condition == "html":
-            request += (
-                "\n\nBuild it with HTML, CSS and JavaScript. Use headless browser "
-                "tooling for your own inspection. Installed headless Chrome "
-                f"executable: {shell_executable()}"
-            )
+            request += "\n\nBuild it with HTML, CSS and JavaScript."
         (evidence / "prompt-1.txt").write_text(request)
 
         try:

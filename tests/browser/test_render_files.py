@@ -105,7 +105,8 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
         '<img src="assets/logo.svg" onload="window.ran = `handler`" alt="Again">\n\n'
         '<a href="javascript:window.ran = `link`">Bad</a> '
         '<a href="https://example.com/" rel="opener">Out</a> '
-        "[Guide](docs/guide.md) [Back to top](#top)\n\n"
+        "[Guide](docs/guide.md) [Back to top](#top) [Follow](#stable)\n\n"
+        '<h2 id="stable">New Title</h2>\n\n'
         '<div id="preview" class="note" style="color: teal" data-lf-said>'
         "Styled</div>\n\n"
         '<lf-options id="pick"><lf-option id="yes">Yes</lf-option></lf-options>\n\n'
@@ -163,17 +164,24 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     styled = preview.get_by_text("Styled")
     assert styled.evaluate(
         "div => [...div.attributes].map(({name, value}) => `${name}=${value}`)"
-    ) == ["class=note", "style=color: teal", "data-lf-place=preview"]
+    ) == ["class=note", "style=color: teal", "data-lf-address=preview:preview"]
     expect(styled).to_have_css("color", "rgb(0, 128, 128)")
     expect(page.locator("#preview")).to_have_count(1)
     expect(preview.locator("lf-options, lf-option")).to_have_count(0)
     preview.get_by_role("link", name="Back to top").click()
+    expect(page.locator('#preview [data-lf-address="preview:top"]')).to_have_count(1)
     assert (
-        page.locator("#preview").evaluate(
-            "element => element.lfElementsFor('preview:top')[0]?.localName"
+        page.locator('#preview [data-lf-address="preview:top"]').evaluate(
+            "element => element.localName"
         )
         == "a"
     )
+    # A heading the file names by an `id` keeps that name: a link to it lands on the
+    # heading, which wears one address.
+    follow = preview.get_by_role("link", name="Follow")
+    expect(follow).to_have_attribute("href", "#preview:preview:new-title")
+    follow.click()
+    expect(preview.get_by_role("heading", name="New Title")).to_be_focused()
     assert preview.locator("td").evaluate_all(
         "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace('-webkit-', ''))"
     ) == ["center", "right", "right"]

@@ -1574,7 +1574,7 @@ def test_a_text_document_refresh_keeps_selection_in_unchanged_text(browser, serv
         'label="LIST.md" preview="markdown"></lf-text-document>'
     )
     source = LONG_LINE_DIFF_PAGE.replace(
-        '<lf-diff id="patch" source="review-patch"></lf-diff>', tags
+        '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>', tags
     )
     url = serve(source)
     for name in SELECTED_TEXTS:
@@ -2039,12 +2039,15 @@ only
     )
     assert caption[0] > code_x and caption[1] < 2 * gutter[1], (gutter, caption)
 
-    # The rows a key addresses, as `Navigate` reads them through lfElementsFor.
-    addressed = """key => [...document.querySelector('#walk').lfElementsFor(key)]
-        .map(l => l.dataset.lfLine ?? `${l.dataset.lfFrom}-${l.dataset.lfTo}`)"""
-    assert page.evaluate(addressed, "1507-1550") == ["1507", "1508-1549", "1550"]
-    assert page.evaluate(addressed, "1520") == ["1508-1549"]
-    assert page.evaluate(addressed, "3") == []
+    # The row a trip to a key lands on, as `Navigate` asks it: the first holding a line
+    # the key names, a run of elided lines included.
+    addressed = """async (key) => {
+      const { askWidget } = await window.__lfCheckApi();
+      return askWidget({ id: 'walk', scope: { kind: 'page' } }, key);
+    }"""
+    assert page.evaluate(addressed, "1507-1550") == "1507"
+    assert page.evaluate(addressed, "1520") == "1508-1549"
+    assert page.evaluate(addressed, "3") is None
 
     # The user drags from the excerpt's first word to its last.
     ends = page.locator("#walk .lf-code-source").evaluate(

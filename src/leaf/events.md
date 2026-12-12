@@ -49,11 +49,15 @@ anchor whose words it doesn't find once on its section, or nowhere without one
 
 Projected data has no authored text to quote, so a selection on it names `datum`, the
 rendering key within its section, with `prefix` and `suffix` taken from the datum's own
-words, and, where the projection names an external input (`inputs`), `source` and
-`source_revision`, the revision of the source the tab drew the value from. The door
-checks that the section binds that source, and admits an older revision, which says the
-source has moved on since, not that this value was replaced. `identity` names a subject
-the emitter knows persists across source replacements. A selection that runs from one
+words, and, where the projection names an external input (`inputs`), `source`. A datum
+with an `identity`, a subject the emitter knows persists across source replacements,
+also names `source_revision`, the revision of the source the tab drew the value from.
+Any other names `value`, a digest of the part of the source's value it showed, which
+only its widget knows; the server stores it unread, and the page shows the comment as
+about earlier data while the datum at its key shows another value. An anchor that names
+neither follows its key. The door checks that the section binds the source, and admits
+an older revision, which says the source has moved on since, not that this value was
+replaced. A selection that runs from one
 datum into a later one its widget drew from the same value, as a drag across lines of a
 diff does, names the datum it ends
 in as `datum` and the one it starts in as `from`, with `prefix` taken from the first's

@@ -628,15 +628,6 @@ export function createEditor(
         effects: EditorView.scrollIntoView(from, { y: "center" }),
       });
     },
-    // Whether the caret stands on line `number`, or on the last line where the file is
-    // shorter, as `goToLine` would put it.
-    caretOn(number        ) {
-      const { doc, selection } = view.state;
-      return (
-        doc.lineAt(selection.main.head).number ===
-        Math.min(Math.max(1, number), doc.lines)
-      );
-    },
     // Bring the caret into the editor's view, as a landing on the editor does: its room
     // may have shrunk under the caret while the reader stood elsewhere.
     revealCaret,

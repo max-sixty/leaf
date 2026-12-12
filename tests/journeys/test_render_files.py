@@ -491,9 +491,9 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
     # A heading's address is GitHub's, counted past one an earlier heading took, and
     # never a reading's own key.
     assert page.locator("#preview").evaluate(
-        """element => ["preview:notes-1", "preview:source", "source"].map(
-          (key) => element.lfElementsFor(key)[0]?.localName)"""
-    ) == ["h2", "h2", "pre"]
+        """element => ["preview:notes-1", "preview:source"].map((key) =>
+          element.querySelector(`[data-lf-address="${key}"]`)?.localName)"""
+    ) == ["h2", "h2"]
     centred = """() => {
       const root = document.querySelector('lf-file-editor');
       const line = root.querySelector('.cm-activeLine').getBoundingClientRect();

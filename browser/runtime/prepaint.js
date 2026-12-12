@@ -426,34 +426,10 @@
     runtimeStyles.get(node)?.delete(property);
     node.style.removeProperty(property);
   };
-  // What an element wears: attributes and custom properties written as one set, so a
-  // later set removes what the earlier one had and the next does not (dom/dress.js). The
-  // root and body wear theirs as runtime root state, so a revision keeps it; any other
-  // element is no root state, and writes plainly.
-  const worn = new WeakMap                        ();
-  const wear                        = (node, dress) => {
-    const { documentElement, body } = node.ownerDocument;
-    const owned = node === documentElement || node === body;
-    const previous = worn.get(node);
-    for (const name of Object.keys(previous?.attributes ?? {}))
-      if (!Object.hasOwn(dress.attributes, name))
-        (owned ? setRuntimeRootAttribute : keepsAttribute)(node, name, null);
-    for (const name of Object.keys(previous?.properties ?? {}))
-      if (!Object.hasOwn(dress.properties, name))
-        if (owned) removeRuntimeRootStyle(node, name);
-        else node.style.removeProperty(name);
-    for (const [name, value] of Object.entries(dress.attributes))
-      (owned ? setRuntimeRootAttribute : keepsAttribute)(node, name, value);
-    for (const [name, value] of Object.entries(dress.properties))
-      if (owned) setRuntimeRootStyle(node, name, value);
-      else node.style.setProperty(name, value);
-    worn.set(node, dress);
-  };
   window.lfRootState = {
     setRuntimeRootAttribute,
     setRuntimeRootStyle,
     removeRuntimeRootStyle,
-    wear,
     attributes: (node) => new Set(runtimeAttributes.get(node) ?? []),
     styles: (node) => new Set(runtimeStyles.get(node) ?? []),
   };

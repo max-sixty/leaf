@@ -42,12 +42,6 @@ interface DocumentInputs {
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
 
-/** Attributes and custom properties an element wears as one set (`dom/dress.js`). */
-interface LeafDress {
-  attributes: Record<string, string | null>;
-  properties: Record<string, string>;
-}
-
 /** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
 interface LeafStore {
   read(key: string): { available: boolean; value: string | null };
@@ -89,7 +83,6 @@ interface LeafRootState {
     priority?: string,
   ): void;
   removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  wear(node: HTMLElement, dress: LeafDress): void;
   attributes(node: Element): Set<string>;
   styles(node: ElementCSSInlineStyle): Set<string>;
 }
@@ -144,8 +137,6 @@ interface Element {
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   lfDatumLabel?(key: string): string | null;
-  lfElementsFor?(key: string): Iterable<Element> | null;
-  lfRevealDatum?(key: string): void | null | Promise<unknown>;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands

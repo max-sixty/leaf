@@ -61,7 +61,7 @@ point to return to.
 
 A preview that computes its results from the fields needs only a page script
 (`references/page-behavior.md`). The script reads each field from its
-`data-playground-NAME` attribute, and a `MutationObserver` on the playground hears every
+`data-lf-playground-field-NAME` attribute, and a `MutationObserver` on the playground hears every
 change to them, including a preset, Reset and another tab:
 
 ```html
@@ -71,7 +71,9 @@ change to them, including a preset, Reset and another tab:
   const playground = () => document.getElementById("alert-playground");
 
   function draw() {
-    const threshold = playground().getAttribute("data-playground-5xx-threshold");
+    const threshold = playground().getAttribute(
+      "data-lf-playground-field-5xx-threshold",
+    );
     document.getElementById("fired").textContent =
       `Would have fired ${FIRED[threshold]} times`;
   }

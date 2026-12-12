@@ -13,7 +13,7 @@ from render_cases_interaction import (
     ON_ITEM_SAYS,
     serve_obligations,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     PANEL,
     band_over,
@@ -1357,7 +1357,9 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
             "text": "Ship on Friday?\n\n"
             '<lf-options id="ship">'

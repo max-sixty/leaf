@@ -81,6 +81,8 @@ import {
   fragmentTarget,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
+
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
   focusInPage,
@@ -1100,8 +1102,9 @@ export function createVersionContinuity({
     const arrivedAt = url.hash;
     let aimedAt                         = null;
     let drawing                              = null;
+    let shown       ;
     const land = () => {
-      const address = aimedAt && intent() && fragmentAddress(arrivedAt);
+      const address = aimedAt && intent() && fragmentAddress(arrivedAt, { shown });
       if (!address) return;
       const where = address.place ?? address.element;
       reveal(where, intent);
@@ -1124,9 +1127,19 @@ export function createVersionContinuity({
         !drawing &&
         (aimedAt || !closedOver(address.element))
       ) {
-        const asked = revealAddressed(address.element, address.key, intent);
-        if (asked?.then)
-          drawing = deferredArrival(Promise.resolve(asked).then(land, land));
+        const trip = revealAddressed(
+          address.element,
+          { id: address.id, scope: PAGE_OUTPUT_SCOPE },
+          address.key,
+          intent,
+        );
+        if (trip)
+          drawing = deferredArrival(
+            trip.then((at) => {
+              shown = at;
+              land();
+            }),
+          );
       }
       land();
     }

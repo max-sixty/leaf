@@ -165,8 +165,9 @@ html[data-lf-draw-mode] {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
   }
-  /* The foreground (base/chrome.js) is an empty box at the document's origin, so what it
-     holds positions against the window or that origin and never reads its size. */
+  /* The foreground (base/chrome.js) is an empty box at the chrome root's corner: the
+     document's origin, or the body's corner where the page positions its body. What it
+     holds positions against the window or that corner and never reads its size. */
   .lf-foreground {
     position: absolute;
     inset: 0 auto auto 0;

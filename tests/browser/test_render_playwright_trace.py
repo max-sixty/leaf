@@ -126,16 +126,13 @@ def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser,
         return parts.evaluate_all("""nodes => nodes.map(node => ({
           key: node.dataset.lfDatum, identity: node.dataset.lfIdentity,
           revision: node.dataset.lfSourceRevision,
-          path: JSON.parse(node.dataset.lfOrigin).path,
         }))""")
 
     first = stamps()
     assert first, "the recording drew no datum"
     revision = source_revision(serve.page_dir, "trace")
     assert all(
-        part["identity"] == part["key"]
-        and part["revision"] == revision
-        and part["path"][0] in {"actions", "images"}
+        part["identity"] == part["key"] and part["revision"] == revision
         for part in first
     ), first
 
@@ -837,9 +834,12 @@ def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     widget = user.locator("lf-trace")
     armed = True
     widget.evaluate(
-        """(trace, key) => {
+        """async (trace, key) => {
+          const { askWidget } = await window.__lfCheckApi();
           window.revealed = "waiting";
-          trace.lfRevealDatum(key).then(() => { window.revealed = "settled"; });
+          askWidget({ id: trace.id, scope: { kind: "page" } }, key).then(() => {
+            window.revealed = "settled";
+          });
         }""",
         key,
     )

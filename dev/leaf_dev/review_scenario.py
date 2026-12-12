@@ -86,15 +86,15 @@ COMMENTS = {
         "blocker”.",
     ),
     # A question answered by reading the page's source, sent while the session runs
-    # the user's own turn, which the session gives a subagent, and which the user
-    # follows up in its thread once it is answered (`FOLLOW_UP`). The session judges
-    # whether a lookup is worth a fork, and does a one-step count itself, so the user
-    # asks for this beside its work.
+    # the user's own turn, which the user asks the session to give a fork of itself,
+    # and follows up in its thread once it is answered (`FOLLOW_UP`). Whether a
+    # message is worth a fork is the session's call, and a session answers a lookup
+    # this size itself, so the user asks for the fork.
     "fork-busy": (
         "triage-lede",
-        "Look into this beside your own work, no rush: read the cards in this page's "
-        "source and tell me which one a release manager would ask about first, and "
-        "why.",
+        "Hand this to a fork of yourself in the background and carry on with your own "
+        "work: read the cards in this page's source and tell me which one a release "
+        "manager would ask about first, and why.",
     ),
     # A question the agent asks with choices, which the user then answers twice
     # (`_journey.Terminal.answered_twice`).

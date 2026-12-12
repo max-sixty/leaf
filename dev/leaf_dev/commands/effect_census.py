@@ -28,8 +28,7 @@ document runtime's atom registry, and Leaf's event names:
   (`afterDraw`, `.committed()`, `when*Presented`) or a hold around a draw (`holdFocus`,
   `keepAcross`, `holdRendering`).
 - `hand-runtime`: an Effect run by hand (`Effect.run*`, `Scope.makeUnsafe`,
-  `ManagedRuntime`, `documentRuntime`'s `fork` and `makeHandle`) rather than launched
-  from a Layer.
+  `ManagedRuntime`) rather than launched from a Layer.
 - `stage`: a registration with or claim on the document pass (`documentStage`,
   `documentPass.stage`, `presentDocument`, `attach*Presentation`).
 - `bus`: an `Event` or `CustomEvent` under an `lf-` name only Leaf's runtime and its
@@ -127,8 +126,8 @@ RUNTIME = "browser/runtime"
 
 # The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
 # Effect UI") that the census would otherwise count, each by its module and declaration
-# with its reason. The rest of the boot scripts is the running app, which the
-# composition root takes in.
+# with its reason. The rest of the boot scripts moves with the items the roadmap names
+# for it.
 KEPT = frozenset(
     {
         # A failed entry, before ES modules load: the fault it tells the bootstrap, the
@@ -140,6 +139,18 @@ KEPT = frozenset(
         "browser/runtime/prepaint.ts\tleaving",
         "browser/runtime/prepaint.ts\twaiting",
         "browser/runtime/bootstrap.ts\trecovering",
+        # The address the document arrived at and the entry that loads it, which the
+        # failed entry reads too.
+        "browser/runtime/bootstrap.ts\tarrived",
+        "browser/runtime/bootstrap.ts\tscript",
+        "browser/runtime/bootstrap.ts\troot",
+        # The stores and the root elements' dress, which act at first paint, before any
+        # module runs; the root's `head` could own only part of that dress.
+        "browser/runtime/prepaint.ts\troot",
+        "browser/runtime/prepaint.ts\ttabStore",
+        "browser/runtime/prepaint.ts\truntimeAttributes",
+        "browser/runtime/prepaint.ts\truntimeStyles",
+        "browser/runtime/prepaint.ts\tworn",
         # The edit handoff, which keeps a revealed fallback's edits through recovery.
         "browser/runtime/prepaint.ts\tgone",
         "browser/runtime/prepaint.ts\thandingOn",
@@ -147,6 +158,7 @@ KEPT = frozenset(
         "browser/runtime/base/document-inputs.ts\tchangedGroups",
         # The earliest input, recorded before the root starts.
         "browser/runtime/base/document-inputs.ts\tinputs",
+        "browser/runtime/base/document-inputs.ts\tsecrets",
         "browser/runtime/base/document-inputs.ts\taway",
         "browser/runtime/base/document-inputs.ts\tentered",
     }
@@ -156,8 +168,7 @@ KEPT = frozenset(
 # the names it declares them by; `outer.inner` is an `inner` declared inside the
 # top-level `outer`. Each group is the roadmap item that retires them.
 NAMED = (
-    # Composition root, services and configuration.
-    ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
+    # Services and configuration, which leave with their owners' items.
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",

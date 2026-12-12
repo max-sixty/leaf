@@ -54,9 +54,10 @@ import {
   FiberSet,
   HttpClient,
   Layer,
+  Queue,
   Schema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, unhandledRunner } from "../base/effect-runtime.js";
+import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
@@ -809,13 +810,19 @@ export class LayerClient extends Context.Service                                
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
-      const stopDefectReporter = documentRuntime.setDefectReporter((error, label) =>
-        service.reportCarried(error, label || "runtime fiber failed"),
+      // The faults Leaf's own code meets (base/effect-runtime.js, `Faults`), each under
+      // the name of what failed, once however many carriers reached it.
+      const faults = yield* Faults;
+      yield* Queue.take(faults).pipe(
+        Effect.flatMap(({ label, reason }) =>
+          Effect.sync(() => service.reportCarried(reason, label)),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
       );
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          stopDefectReporter();
           window.removeEventListener("error", onError);
           window.removeEventListener("unhandledrejection", onRejection);
           channel?.removeEventListener("message", onMessage);

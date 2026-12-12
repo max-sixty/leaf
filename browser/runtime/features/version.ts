@@ -45,7 +45,7 @@
  * discarded.
  */
 import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
@@ -115,7 +115,7 @@ import {
   loadBase,
   paintedSource,
 } from "./version-comparison.js";
-import type { Change, ComparisonWords, VersionSource } from "./version-comparison.js";
+import type { Change, ComparisonWords } from "./version-comparison.js";
 import { createVersionContinuity } from "./version-continuity.js";
 import {
   bindComparisonSelection,
@@ -394,11 +394,70 @@ const diffPaired = new Map<Element, number | null>();
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two versions hold.
 const diffWordsOf: Map<Element, ComparisonWords> = new Map();
-// Single-slot fiber handle owning the active comparison fetch and rendering hold.
-// Replacing or clearing interrupts any superseded comparison and aborts its fetches.
-const comparisonHandle = documentRuntime.makeHandle("version comparison");
-
-const currentVersionSource = (): VersionSource => readPageSource(readAtom);
+// The comparison being loaded, from its fetches to its marks. Writing a base starts
+// loading it, and a later write interrupts the load before it, which aborts its fetches
+// and lets go of its rendering hold (`comparing`).
+const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
+  const clearComparison = () =>
+    Effect.sync(() => {
+      const current = comparisonState.peek();
+      if (current.pendingBase !== null)
+        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
+      leavePageMode("comparison");
+    });
+  return Effect.scoped(
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => holdRendering()),
+        (hold, exit) =>
+          Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
+      );
+      const loaded = yield* loadBase(base, authoredDocumentEffect);
+      const diff = diffWith(
+        loaded.doc,
+        loaded.baseAuthored,
+        loaded.baseDocument,
+        readPageSource(get),
+      );
+      commitDiff(diff);
+      setDiff(true, base, null, diff.changes);
+      return diff.changes.length;
+    }),
+  ).pipe(
+    Effect.tap((n) =>
+      Effect.sync(() => {
+        // A notice about the comparison, which the page field's standing words say as it
+        // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
+        // they don't, as on the folded leaf, and while this comparison stands.
+        getService(Notifications).notice(
+          n
+            ? `${counted(n, "change")} since ${base.name}`
+            : `No changes since ${base.name}`,
+          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+        );
+      }),
+    ),
+    Effect.asVoid,
+    Effect.catch(() =>
+      clearComparison().pipe(
+        Effect.andThen(
+          Effect.sync(() =>
+            getService(Errors).raiseError(`Couldn't load ${base.name}`),
+          ),
+        ),
+      ),
+    ),
+    Effect.tapDefect((defect) =>
+      clearComparison().pipe(
+        Effect.andThen(
+          Effect.sync(() => reportFault("Version comparison failed", defect)),
+        ),
+      ),
+    ),
+  );
+}).pipe(Atom.keepAlive);
+const comparing = (base: ComparisonBase | null) =>
+  documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
 
 // The live elements this version's source drew (`drawNodes` / `drawSource` stamps
 // `.lfSourceNode` on every drawn authored element, a message's on one of Leaf's surfaces
@@ -494,7 +553,7 @@ function setDiff(
   changes: readonly Change[] = NO_CHANGES,
 ) {
   if (!on) {
-    comparisonHandle.clear();
+    comparing(null);
     if (pendingBase === null) leavePageMode("comparison");
     diffWordsOf.clear();
     diffPaired.clear();
@@ -530,59 +589,7 @@ export function showComparison(base: ComparisonBase) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  const clearComparison = () =>
-    Effect.sync(() => {
-      const current = comparisonState.peek();
-      if (current.pendingBase !== null)
-        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("comparison");
-    });
-  comparisonHandle.run(
-    Effect.scoped(
-      Effect.gen(function* () {
-        yield* Effect.acquireRelease(
-          Effect.sync(() => holdRendering()),
-          (hold, exit) =>
-            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-        );
-        const loaded = yield* loadBase(base, authoredDocumentEffect);
-        const diff = diffWith(
-          loaded.doc,
-          loaded.baseAuthored,
-          loaded.baseDocument,
-          currentVersionSource(),
-        );
-        commitDiff(diff);
-        setDiff(true, base, null, diff.changes);
-        return diff.changes.length;
-      }),
-    ).pipe(
-      Effect.tap((n) =>
-        Effect.sync(() => {
-          // A notice about the comparison, which the page field's standing words say as it
-          // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-          // they don't, as on the folded leaf, and while this comparison stands.
-          getService(Notifications).notice(
-            n
-              ? `${counted(n, "change")} since ${base.name}`
-              : `No changes since ${base.name}`,
-            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
-          );
-        }),
-      ),
-      Effect.asVoid,
-      Effect.catch(() =>
-        clearComparison().pipe(
-          Effect.andThen(
-            Effect.sync(() =>
-              getService(Errors).raiseError(`Couldn't load ${base.name}`),
-            ),
-          ),
-        ),
-      ),
-      Effect.tapDefect(() => clearComparison()),
-    ),
-  );
+  comparing(base);
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -597,7 +604,7 @@ export function changesSince(base: ComparisonBase) {
           loaded.doc,
           loaded.baseAuthored,
           loaded.baseDocument,
-          currentVersionSource(),
+          yield* Atom.get(pageSourceAtom),
         ).changes.length;
     }
   });

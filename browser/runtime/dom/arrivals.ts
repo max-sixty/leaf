@@ -50,8 +50,8 @@
    enters a closed one as it enters a stage. A tree stays enrolled after its owners
    leave, which costs only the records made in it.
 
-   For the other watches, present means in the document, the page's body and the chrome
-   after it alike, or in a declared shadow stage whose host is connected. No observer
+   For the other watches, present means in the document, the page and the chrome
+   alike, or in a declared shadow stage whose host is connected. No observer
    crosses a shadow boundary on its own, so shadow-stage.js, the
    one door a stage is built through, hands each one it fills to `watchArrivalsIn`. A
    record names the node it moved, and what that node holds is found by walking down

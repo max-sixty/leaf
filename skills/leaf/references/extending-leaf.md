@@ -376,8 +376,11 @@ on a page whose theme declares both, such as `reading`, in the screens
 
 ### Leaf's chrome
 
-Chrome inherits root tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`). To
-restyle one surface, target its public `part`:
+Chrome takes the tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`), colour scheme
+and text direction the page sets on `:root` or `body`. It ignores the page's other rules,
+except one heavier than a single class (`body.dark button`) or in a cascade layer, which
+dresses chrome too unless its selector names the page's own elements. To restyle one
+surface, target its public `part`:
 
 | Part       | Surface                                             |
 | ---------- | --------------------------------------------------- |

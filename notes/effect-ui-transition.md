@@ -231,14 +231,8 @@ change no module in common.
    `FetchHttpClient` passes a provided `RequestInit` such as `keepalive: true` to
    `fetch` (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a
    `pagehide` draft that way in Chromium and Firefox, so delivery moves too. The state
-   feed and delivery become services the root provides, which item 18 replaces. The
-   maintainer chose (11 Dec) to mount the root on the parsed `<body>`, with Leaf's chrome
-   as its last child, rather than on `<html>`: Leaf stops drawing its own `<body>` in
-   place of the parsed one, a revision updates `<body>`'s attributes as it does
-   `<html>`'s, Effect UI DevTools' Pause works, and Backspace works in Firefox in an
-   editable field inside Leaf's chrome. An element a page script adds to the body after
-   startup at the top z-index then paints over Leaf's panel, and a script that sets
-   `document.body.innerHTML` deletes Leaf's chrome until a reload.
+   feed and delivery become services the root provides, which item 18 replaces. The root
+   mounts on the parsed `<body>` (`document-root.ts`).
    _Test first:_ a gesture's Commands run in the task that handles it. _Guides:_
    `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed

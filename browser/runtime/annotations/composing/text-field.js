@@ -484,10 +484,7 @@ class LeafText extends HTMLElement {
   }
   // The empty line's place while the field has no editor, and the node focus lands on
   // there, whichever route brought it. While the editor loads, it holds the words, plain,
-  // and takes what the user types (`#typeAtRest`). It is a textarea: Firefox types into
-  // a `contenteditable` that stands after `body`, as the chrome does, but deletes
-  // nothing from it, so Backspace did nothing until the editor built
-  // (browser/browser-support.md).
+  // and takes what the user types (`#typeAtRest`).
   #rest = document.createElement("textarea");
   // The rendering hold of a field waiting for its editor to load (`#build`).
   #waiting                      = null;

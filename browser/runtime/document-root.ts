@@ -1,16 +1,12 @@
-/* The document's one Effect UI root, mounted over `<html>` for the authored page and
-   Leaf's chrome.
+/* The document's one Effect UI root, mounted on the parsed `<body>` for the authored page
+   and Leaf's chrome.
 
-   `LeafDocument` leaves `<head>` alone (`head: false`) and draws two siblings: the
-   authored `<body>`, wearing the author's attributes and holding `drawNodes` contents, and
-   `ChromeRoot`, which draws `div.lf-chrome` after `body` so it stacks over every box the
-   page writes (elements.css, `:root > .lf-chrome`). Drawing `<body>` in `LeafDocument`'s
-   own view keeps a page-tree failure firing the root's `fallback` reload, while placing
-   chrome atoms inside `ChromeRoot` keeps chrome updates (opening About, toggling
-   annotations) from walking `drawNodes`. The body this root draws replaces the one the
-   document parsed, which goes as the root mounts. DevTools Time travel hides `<html>`
-   before calling `container.after(copy)`, which throws `HierarchyRequestError` on
-   `<html>` and leaves pausing unavailable with the page hidden until reload.
+   `LeafDocument` leaves `<head>` alone (`head: false`) and draws the body's children: the
+   authored page (`drawNodes`) and, last, `ChromeRoot`, which draws `div.lf-chrome` after
+   every box the page writes, so it stacks over them (chrome.css, `body > div:scope`).
+   The body keeps the attributes the author wrote, as parsed; a revision rewrites them as
+   it rewrites `<html>`'s (features/version.ts). Placing chrome atoms inside `ChromeRoot`
+   keeps chrome updates (opening About, toggling annotations) from walking `drawNodes`.
 
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
@@ -52,7 +48,7 @@ import { reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
-import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
+import { pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
@@ -84,9 +80,6 @@ import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
-const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
-  name: "BodyAttributes",
-});
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -279,7 +272,6 @@ const LeafDocument = Html.component({
   message: Schema.Never,
   reads: {
     nodes: PageSource,
-    body: BodyAttributes,
   },
 }).make({
   init: () => null,
@@ -292,11 +284,7 @@ const LeafDocument = Html.component({
       pageSourceAtom,
     ),
   ],
-  view: (h) =>
-    contents(h, [
-      h.el("body").attrs(h.reads.body).children(drawNodes(h, h.reads.nodes)),
-      ChromeRoot(h, {}),
-    ]),
+  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
 const coreFoundationLayer = Layer.mergeAll(
@@ -351,15 +339,16 @@ export async function acquireEnvironment<Env = never, E = never>(
   return Context.empty() as Context.Context<Env>;
 }
 
-/** Mounts the document's root over `<html>` inside one composition Scope, publishing the
- *  complete context once before removing the body the document parsed, and reloading if
- *  the root fails. */
+/** Mounts the document's root on `<body>` inside one composition Scope, publishing the
+ *  complete context once, then removes what the body held as parsed (the source
+ *  template, or where an early fault already revealed it, the authored content and the
+ *  notice of the fault), and reloads if the root fails. */
 export async function mountDocument<A>(
   rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
-  const parsed = document.body;
+  const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
     const docContext = openDocumentLayer(
@@ -371,7 +360,7 @@ export async function mountDocument<A>(
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafDocument, {}, document.documentElement, {
+      mountRoot(LeafDocument, {}, document.body, {
         key: "document",
         fallback: (_failure, h) => {
           queueMicrotask(() => reloadAt(new URL(location.href)));
@@ -383,6 +372,6 @@ export async function mountDocument<A>(
     await close().catch(() => {});
     throw error;
   }
-  parsed?.remove();
+  for (const node of parsed) node.remove();
   return close;
 }

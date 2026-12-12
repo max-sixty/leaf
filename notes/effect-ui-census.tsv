@@ -288,7 +288,7 @@ atom-read	packages/default/widgets/option-face.ts	Reference	1
 atom-read	packages/default/widgets/option-face.ts	activeGroup	1
 atom-read	packages/detail/widgets/dial.ts	openAwaitingDom	2
 atom-read	packages/playground/widgets/lf-playground.ts	previewLocation	1
-atom-write	browser/leaf.ts	boot	2
+atom-write	browser/leaf.ts	boot	1
 atom-write	browser/runtime/annotations/composing/input.ts	wireInput	2
 atom-write	browser/runtime/annotations/preview.ts	drawFace	1
 atom-write	browser/runtime/base/reading-continuity.ts	sync	1
@@ -301,7 +301,7 @@ atom-write	browser/runtime/dom/keyboard/scopes.ts	reflect	1
 atom-write	browser/runtime/features/contributions.ts	<module>	1
 atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
-atom-write	browser/runtime/features/version.ts	createVersionController	2
+atom-write	browser/runtime/features/version.ts	createVersionController	1
 atom-write	browser/runtime/host/widget-seat.ts	replayWidgets	1
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1

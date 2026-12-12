@@ -106,7 +106,11 @@ SELECT = (
 }"""
 )
 
-SHOWS = """(pattern) => new RegExp(pattern).test(document.body.innerText)"""
+SHOWS = """(pattern) => new RegExp(pattern).test(
+  [...document.body.children]
+    .filter((el) => !el.matches(".lf-chrome") && el.checkVisibility())
+    .map((el) => el.innerText)
+    .join("\\n"))"""
 
 # Whether an opener already says its item is open or selected, as ARIA and a
 # disclosure's own state report it, so clicking it again would close it.
@@ -149,7 +153,7 @@ COPY_SPY = """(() => {
 
 
 def shows(page: Page, pattern: str) -> bool:
-    """Whether the page draws words matching `pattern`."""
+    """Whether the page draws words matching `pattern`, outside Leaf's chrome."""
     return page.evaluate(SHOWS, pattern)
 
 

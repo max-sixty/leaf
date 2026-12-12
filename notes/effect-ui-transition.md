@@ -186,10 +186,11 @@ its readers:
   count at the last step Back or Forward (`entered`). Prepaint keeps a listener of its
   own for whether the user acted on a page that can't start.
 - **A sample's port** (`bootstrap.ts`'s sample bridge): bootstrap keeps connecting the
-  port, applying the appearance that arrives with the connection and sending a startup
-  failure, since the page holding the sample needs those before any module runs. With
-  item 10, a Layer the root provides takes over what follows startup from
-  `host/sample-child.ts` and `base/frame-visibility.ts`: the outgoing queue, the
+  port, holding messages sent before the connection, applying the appearance that
+  arrives with it and sending a startup failure, since the page holding the sample
+  needs those before any module runs. The app starts once the port connects
+  (`browser/leaf.ts`). With item 10, a Layer the root provides takes over what follows
+  from `host/sample-child.ts` and `base/frame-visibility.ts`: later sends, the
   listeners `receive` adds, and later appearances.
 
 The maintainer chose (12 Dec) that Leaf serves what its views draw, and keeps the
@@ -444,7 +445,8 @@ change no module in common.
     `HttpClient` then. Revision activation reads the page's source and sets
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
-    with `readAtom`. With the return notice and held news (item 7) in components,
+    with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
+    and passes none. With the return notice and held news (item 7) in components,
     reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
     shared with the components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
@@ -636,7 +638,9 @@ change no module in common.
       `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
       widget's `failure` alone, under a name that says so. `state/tab-store.ts`'s maps
       go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument. Cases: CSS precedence, direct-child selectors, an
+      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
+      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
+      Cases: CSS precedence, direct-child selectors, an
       event's target, and which widget a nested widget's event belongs to.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a

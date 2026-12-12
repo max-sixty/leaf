@@ -1160,7 +1160,14 @@ export function createGoToSequence({
     setGoToSequence(false);
     reach(command, binding);
   }
-  declareKeys(armedKeys, (row, _scope, binding) => {
+  declareKeys(armedKeys, (row, scope, binding) => {
+    // A key a row holds while its input arrives, as `g V` before the saved reading, is
+    // no miss.
+    const waiting = scope.rows.some(
+      ({ does, keys }) =>
+        does === "pending" && binding !== null && keys.includes(binding),
+    );
+    if (row.misses && waiting) return;
     sayRan(row, binding);
     pressArmed(row, binding);
   });
@@ -1169,9 +1176,10 @@ export function createGoToSequence({
   // as it is shown none.
   function sayKeys() {
     if (!advertisesKeys(readAtom)) return "";
-    const rows = readAtom(armedKeys)[0]?.rows ?? [];
+    const keys = keyReading(readAtom);
+    const rows = keys?.input.scopes.find(({ scope }) => scope === "go to")?.rows ?? [];
     const said = new Map<string, string[]>();
-    for (const { binding, to } of keyReading(readAtom)?.reading.bindings ?? []) {
+    for (const { binding, to } of keys?.reading.bindings ?? []) {
       if (to.scope !== "go to") continue;
       const row = rows.find(({ command }) => command === to.command);
       if (row) said.set(row.title, [...(said.get(row.title) ?? []), binding]);

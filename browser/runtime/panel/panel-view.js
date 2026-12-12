@@ -50,7 +50,8 @@ import {
 } from "../dom/focus.js";
 import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { ariaBindings, cycledRow } from "../dom/keyboard/bindings.js";
+import { ScopeBindings, ScopeKeys } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
 import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -699,6 +700,9 @@ const PANEL_SCOPE = "panel";
 const VERSIONS_COMPARE = "panel.floating.versions.compare";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live         )                 => (live ? "runs" : "unavailable");
+// The keys that run a scope's commands now, as `aria-keyshortcuts` spells them.
+const ariaKeys = (bindings                                             ) =>
+  Object.values(bindings).flat().flatMap(ariaBindings).join(" ") || undefined;
 // Versions' rows the digits show, 1 to 9, in their order.
 const numbered = (versions                   ) =>
   versions.rows
@@ -1492,7 +1496,12 @@ export const FloatingPanelView = Html.component({
   model: FloatingPanelModel,
   message: FloatingPanelMessage,
   events: FloatingPanelEvents,
-  reads: { holdsKeys: DocumentHoldsKeys },
+  reads: {
+    holdsKeys: DocumentHoldsKeys,
+    // The keys that run the panel's own commands now, which it names to assistive
+    // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
+    panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
+  },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
   update: {
@@ -1645,7 +1654,11 @@ export const FloatingPanelView = Html.component({
       .onMount(PanelSearchField({ listSearching, activeKey }));
     // The picker takes edits as they are typed. Its published search query is trimmed
     // for matching, so writing it back would erase a space before the next word.
-    const searchField = pageSearching ? field : field.value(query);
+    const searchField = ScopeKeys(h, {
+      key: "search",
+      props: { scope: SEARCH_SCOPE },
+      view: (keys) => keys.control(pageSearching ? field : field.value(query)),
+    });
 
     const stageEl = h.div.class("lf-fp-stage").children(
       stage
@@ -1698,6 +1711,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
         [KEY_SCOPE]: "panel",
+        "aria-keyshortcuts": ariaKeys(h.reads.panelKeys),
       })
       .onMount(PanelFocus({}))
       .children(

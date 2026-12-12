@@ -1417,7 +1417,7 @@ def available_commands(page):
 # taking them back. `element` carries the scope's name (`data-lf-key-scope`), so its
 # keys work while the user is in it. Each row is a `KeyRow` (dom/keyboard/key-reading.ts)
 # whose `does` is "runs" unless it says otherwise, with `run(binding)` for what a press
-# does (null for a pick from `?`).
+# does (null for a pick from `?`), which runs only while the row as reported runs.
 TEST_KEYS = """async () => {
   if (window.__lfKeys) return;
   const { Atom } = await import('/vendor/effect-ui.js');
@@ -1445,7 +1445,9 @@ TEST_KEYS = """async () => {
     const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
     const withdraw = declareKeys(
       Atom.make(() => [{ ...scope, scope: name, stands: 'around', rows }]),
-      ({ command }, _scope, binding) => runs.get(command)?.(binding),
+      ({ command, does }, _scope, binding) => {
+        if (does === 'runs') runs.get(command)?.(binding);
+      },
     );
     owners.set(element, { name, withdraw });
     named(element, name, true);

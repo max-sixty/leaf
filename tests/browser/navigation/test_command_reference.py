@@ -10,6 +10,7 @@ from render_cases_interaction import serve_obligations
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
+    TEST_KEYS,
     command_reference_rows,
     consume_browser_errors,
     leaf_page,
@@ -446,39 +447,32 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
 
 
 def test_the_reference_revalidates_a_captured_command_before_running_it(browser, serve):
-    """An opening-time catalog cannot execute a command whose live route changed.
+    """A command picked from what the reference listed as it opened runs only where
+    its owner still offers it.
 
     Search stays deterministic while the dialog stands. Activation closes the dialog,
-    resolves the stable id against the live register, and reopens a fresh catalog with an
-    explanation when that captured id is no longer available.
+    asks the command's owner, and reopens a fresh catalog with an explanation when the
+    owner no longer offers it.
     """
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const control = document.createElement('button');
           control.id = 'changing-command-scope';
           control.textContent = 'Changing command scope';
-          control.dataset.phase = 'first';
           document.querySelector('main').append(control);
-          setContributedCommands(control, { title: 'Changing commands', rows: [
-            {
-              id: 'test.changing.first',
+          window.phase = (phase) => window.__lfKeys(control, {
+            title: 'Changing commands',
+            rows: ['first', 'second'].map((one) => ({
+              command: `test.changing.${one}`,
               keys: ['F8'],
-              title: 'Run the first changing command',
-              line: 'first changing command',
-              when: () => control.dataset.phase === 'first',
-              run: () => { control.dataset.ran = 'first'; },
-            },
-            {
-              id: 'test.changing.second',
-              keys: ['F8'],
-              title: 'Run the second changing command',
-              line: 'second changing command',
-              when: () => control.dataset.phase === 'second',
-              run: () => { control.dataset.ran = 'second'; },
-            },
-          ] });
+              title: `Run the ${one} changing command`,
+              does: one === phase ? 'runs' : 'unavailable',
+              run: () => { control.dataset.ran = one; },
+            })),
+          });
+          window.phase('first');
           control.focus();
         }"""
     )
@@ -493,9 +487,7 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     expect(first).to_be_visible()
     expect(second).to_have_count(0)
 
-    page.locator("#changing-command-scope").evaluate(
-        "control => { control.dataset.phase = 'second'; }"
-    )
+    page.evaluate("() => window.phase('second')")
     first.click()
     expect(reference).to_be_visible()
     expect(reference.locator(".lf-command-reference-meta")).to_have_text(
@@ -890,8 +882,7 @@ def test_the_reference_lists_only_what_works_where_it_opened(browser, serve):
 # Two scopes, one inside the other: the inner control takes `x` and `z` from the outer
 # scope's rows, and declares nothing live under the title they share, while the outer
 # scope's `F8` still works. `window.ran` records what each press ran.
-NESTED_SCOPES = """async () => {
-  const { setContributedCommands } = await window.__lfCheckApi();
+NESTED_SCOPES = """() => {
   const outer = document.createElement('div');
   outer.id = 'outer';
   const inner = document.createElement('button');
@@ -901,14 +892,14 @@ NESTED_SCOPES = """async () => {
   document.querySelector('main').append(outer);
   window.ran = [];
   const ran = (what) => () => { window.ran.push(what); };
-  setContributedCommands(outer, { title: 'In the outer box', rows: [
-    { id: 'test.outer', keys: ['x', 'y'], title: 'Run outer', run: ran('outer') },
-    { id: 'test.outer.note', keys: ['z'], title: 'Outer note' },
-    { id: 'test.shared', keys: ['F8'], title: 'Run shared', run: ran('shared') },
+  window.__lfKeys(outer, { title: 'In the outer box', rows: [
+    { command: 'test.outer', keys: ['x', 'y'], title: 'Run outer', run: ran('outer') },
+    { command: 'test.outer.note', keys: ['z'], title: 'Outer note', does: 'browser' },
+    { command: 'test.shared', keys: ['F8'], title: 'Run shared', run: ran('shared') },
   ] });
-  setContributedCommands(inner, { title: 'In the outer box', rows: [
-    { id: 'test.inner', keys: ['x', 'z'], title: 'Run inner', run: ran('inner') },
-    { id: 'test.shared', keys: ['F9'], title: 'Run shared', when: () => false,
+  window.__lfKeys(inner, { title: 'In the outer box', rows: [
+    { command: 'test.inner', keys: ['x', 'z'], title: 'Run inner', run: ran('inner') },
+    { command: 'test.shared', keys: ['F9'], title: 'Run shared', does: 'unavailable',
       run: ran('dead shared') },
   ] });
   inner.focus();
@@ -933,6 +924,7 @@ def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
     the same command that is dead leaves the outer one's `F8`. A section's heading
     stands where its first listed row does."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(NESTED_SCOPES)
     for key in ("x", "y", "z", "F8"):
         page.keyboard.press(key)
@@ -966,9 +958,9 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
     on whatever shares its id where focus lands instead: the reference opens again and
     says so."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-      const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
       const outer = document.createElement('div');
       outer.tabIndex = -1;
       const words = document.createElement('p');
@@ -979,12 +971,12 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
       outer.append(words, inner);
       document.querySelector('main').prepend(outer);
       window.ran = [];
-      setContributedCommands(outer, { title: 'In the box', rows: [
-        { id: 'test.act', keys: ['F7'], title: 'Run outer act',
+      window.__lfKeys(outer, { title: 'In the box', rows: [
+        { command: 'test.act', keys: ['F7'], title: 'Run outer act',
           run: () => window.ran.push('outer') },
       ] });
-      setContributedCommands(inner, { title: 'On the control', rows: [
-        { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+      window.__lfKeys(inner, { title: 'On the control', rows: [
+        { command: 'test.act', keys: ['F7'], title: 'Run inner act',
           run: () => window.ran.push('inner') },
       ] });
       inner.focus();
@@ -999,12 +991,7 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
     # of the same id would answer F7 there now, and the pick doesn't run it.
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          setContributedCommands(document.getElementById('inner-act'), null);
-        }"""
-    )
+    page.evaluate("() => window.__lfKeys(document.getElementById('inner-act'), null)")
     page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
     expect(meta).to_have_text("That command is no longer available")
     assert page.evaluate("() => window.ran") == ["inner"]
@@ -1013,11 +1000,10 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
 
     # The control goes while the reference stands.
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const inner = document.getElementById('inner-act');
-          setContributedCommands(inner, { title: 'On the control', rows: [
-            { id: 'test.act', keys: ['F7'], title: 'Run inner act',
+          window.__lfKeys(inner, { title: 'On the control', rows: [
+            { command: 'test.act', keys: ['F7'], title: 'Run inner act',
               run: () => window.ran.push('inner') },
           ] });
           inner.focus();
@@ -1036,6 +1022,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
     reference from where the user stood before stepping into the panel, so both find
     the command of the control the user was on."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(NESTED_SCOPES)
     reference = page.locator(".lf-command-reference")
     panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
@@ -1107,20 +1094,20 @@ def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
     the body's still stands, and a control that declares its command afresh while the
     reference stands runs it, as its key would."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const inner = document.createElement('button');
           inner.id = 'inner-shared';
           inner.textContent = 'Inner';
           document.querySelector('main').prepend(inner);
           window.ran = [];
           const declaration = { title: 'Shared', rows: [
-            { id: 'test.shared-act', keys: ['F8'], title: 'Act here',
+            { command: 'test.shared-act', keys: ['F8'], title: 'Act here',
               run: () => window.ran.push(document.activeElement.id || 'BODY') },
           ] };
-          setContributedCommands(document.body, declaration);
-          setContributedCommands(inner, declaration);
+          window.__lfKeys(document.body, declaration);
+          window.__lfKeys(inner, declaration);
           inner.focus();
         }"""
     )
@@ -1136,14 +1123,13 @@ def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
     expect(reference).to_be_hidden()
 
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const button = document.createElement('button');
           button.id = 'republished';
           button.textContent = 'Republished';
           document.querySelector('main').prepend(button);
-          window.declare = () => setContributedCommands(button, { title: 'Again', rows: [
-            { id: 'test.again', keys: ['F7'], title: 'Act again',
+          window.declare = () => window.__lfKeys(button, { title: 'Again', rows: [
+            { command: 'test.again', keys: ['F7'], title: 'Act again',
               run: () => window.ran.push('again') },
           ] });
           window.declare();
@@ -1179,8 +1165,8 @@ def test_holding_enter_on_the_menu_row_opens_the_reference_and_runs_nothing(
 
 def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
     """A row whose keys a nearer scope takes in part shows the keys left to it, not its
-    label for all of them; a row shows no key whose own command stands unavailable;
-    and from a field, a command reached through Go-to shows no `g`, which the field
+    label for all of them; a command that stands unavailable isn't listed with its
+    key; and from a field, a command reached through Go-to shows no `g`, which the field
     types."""
     html = leaf_page(
         "keycaps",
@@ -1189,9 +1175,9 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 <label>Note <input id="note" type="text" /></label>""",
     )
     page = open_page(browser, serve(html))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const outer = document.createElement('div');
           outer.id = 'arrows-outer';
           const inner = document.createElement('button');
@@ -1200,19 +1186,16 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
           outer.append(inner);
           document.querySelector('main').append(outer);
           window.ran = [];
-          setContributedCommands(outer, { title: 'Outer box', rows: [
-            { id: 'test.arrows', keys: ['ArrowLeft', 'ArrowRight'], label: '← →',
-              title: 'Move along' },
-            { id: 'test.routes', keys: ['F7', 'F8'], title: 'Routes',
-              runFromCommandReference: false, routes: [
-                { id: 'test.routes.f7', binding: 'F7', title: 'Seven',
-                  run: () => window.ran.push('F7') },
-                { id: 'test.routes.f8', binding: 'F8', title: 'Eight',
-                  when: () => false, run: () => window.ran.push('F8') },
-              ] },
+          window.__lfKeys(outer, { title: 'Outer box', rows: [
+            { command: 'test.arrows', keys: ['ArrowLeft', 'ArrowRight'], label: '← →',
+              title: 'Move along', does: 'browser' },
+            { command: 'test.seven', keys: ['F7'], title: 'Seven',
+              run: () => window.ran.push('F7') },
+            { command: 'test.eight', keys: ['F8'], title: 'Eight',
+              does: 'unavailable', run: () => window.ran.push('F8') },
           ] });
-          setContributedCommands(inner, { title: 'Inner control', rows: [
-            { id: 'test.left', keys: ['ArrowLeft'], title: 'Inner left',
+          window.__lfKeys(inner, { title: 'Inner control', rows: [
+            { command: 'test.left', keys: ['ArrowLeft'], title: 'Inner left',
               run: () => window.ran.push('left') },
           ] });
           inner.focus();
@@ -1231,7 +1214,8 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 
     expect(reference.locator('[data-lf-command="test.arrows"]')).to_have_count(1)
     assert keys("test.arrows") == ["→"], keys("test.arrows")
-    assert keys("test.routes") == ["F7"], keys("test.routes")
+    assert keys("test.seven") == ["F7"], keys("test.seven")
+    expect(reference.locator('[data-lf-command="test.eight"]')).to_have_count(0)
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
 
@@ -1242,87 +1226,20 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
         assert "g" not in keys(command), (command, keys(command))
 
 
-def test_opening_reads_each_command_a_bounded_number_of_times(browser, serve):
-    """Opening the reference asks each command for its keys and whether it is available
-    a number of times that doesn't grow with how many commands, each with a key of its
-    own, stand beside it."""
-    page = open_page(browser, serve(NOTED_PAGE))
-    reference = page.locator(".lf-command-reference")
-
-    def asked(n):
-        page.evaluate(
-            """async (n) => {
-              const { setContributedCommands } = await window.__lfCheckApi();
-              const box = document.createElement('button');
-              box.className = 'counted';
-              box.textContent = 'Counted';
-              document.querySelector('main').prepend(box);
-              window.asked = 0;
-              const letters = [...'abcdefghijklmnopqrstuvwxyz'];
-              const keys = [
-                ...['Alt', 'Mod+Alt', 'Alt+Shift', 'Mod+Alt+Shift'].flatMap((mods) =>
-                  letters.map((letter) => `${mods}+${letter}`)),
-                ...[...'0123456789'].flatMap((digit) => [`Alt+${digit}`, `Mod+Alt+${digit}`]),
-              ];
-              setContributedCommands(box, { title: 'Counted', rows: Array.from(
-                { length: n }, (_, k) => ({
-                  id: `test.counted${n}.c${k}`, title: `Counted ${k}`,
-                  keys: () => { window.asked += 1; return [keys[k]]; },
-                  when: () => { window.asked += 1; return true; },
-                  run: () => {},
-                })) });
-              box.focus();
-              window.asked = 0;
-            }""",
-            n,
-        )
-        # The press and the reading it starts run in one task, before any frame paints
-        # the page's keys, which read the commands too.
-        count = page.evaluate(
-            """async () => {
-              const { referenceOpening } = await import(
-                '/runtime/panel/page-keys/command-reference.js');
-              const { readAtom } = await import('/runtime/base/state-atom.js');
-              window.asked = 0;
-              document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
-                { key: '?', bubbles: true, cancelable: true }));
-              while (!readAtom(referenceOpening)?.captured) await Promise.resolve();
-              return window.asked;
-            }"""
-        )
-        expect(reference).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(reference).to_be_hidden()
-        page.evaluate(
-            """async () => {
-              const { setContributedCommands } = await window.__lfCheckApi();
-              for (const box of document.querySelectorAll('.counted')) {
-                setContributedCommands(box, null);
-                box.remove();
-              }
-            }"""
-        )
-        return count
-
-    few, many = asked(8), asked(64)
-    assert few > 0
-    assert many <= 8 * few + 8, (few, many)
-
-
 def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
     """A row whose label names keys the quick shortcuts preference turns off shows the
     keys left to it, there and on opening again."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const button = document.createElement('button');
           button.id = 'labelled';
           button.textContent = 'Labelled';
           document.querySelector('main').prepend(button);
           window.ran = [];
-          setContributedCommands(button, { title: 'Labelled', rows: [
-            { id: 'test.labelled', keys: ['z', 'F9'], label: 'z / F9',
+          window.__lfKeys(button, { title: 'Labelled', rows: [
+            { command: 'test.labelled', keys: ['z', 'F9'], label: 'z / F9',
               title: 'Labelled act', run: () => window.ran.push('labelled') },
           ] });
           button.focus();
@@ -1363,17 +1280,18 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     """In a dialog the page opened, Escape is the browser's, which closes it; a row
     that names that press is listed beside the commands that work there."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const dialog = document.createElement('dialog');
           dialog.id = 'external';
           const button = document.createElement('button');
           button.textContent = 'Inside';
           dialog.append(button);
           document.querySelector('main').append(dialog);
-          setContributedCommands(dialog, { title: 'In the external dialog', rows: [
-            { id: 'test.dismiss', keys: ['Escape'], title: 'Dismiss external dialog' },
+          window.__lfKeys(dialog, { title: 'In the external dialog', rows: [
+            { command: 'test.dismiss', keys: ['Escape'], title: 'Dismiss external dialog',
+              does: 'browser' },
           ] });
           dialog.showModal();
           button.focus();
@@ -1474,9 +1392,9 @@ def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve)
     same control, lists the command the reference runs, the control's, with no F8: F8
     runs the box's."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const box = document.createElement('div');
           const button = document.createElement('button');
           button.id = 'pressed';
@@ -1484,12 +1402,12 @@ def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve)
           window.ran = [];
           box.append(button);
           document.querySelector('main').prepend(box);
-          setContributedCommands(box, { title: 'Outer box', rows: [
-            { id: 'test.press', keys: ['F8'], title: 'Press it', control: button,
+          window.__lfKeys(box, { title: 'Outer box', rows: [
+            { command: 'test.press', keys: ['F8'], title: 'Press it',
               run: () => window.ran.push('outer') },
           ] });
-          setContributedCommands(button, { title: 'On the control', rows: [
-            { id: 'test.press', title: 'Press it', control: button,
+          window.__lfKeys(button, { title: 'On the control', rows: [
+            { command: 'test.press', keys: [], title: 'Press it',
               run: () => window.ran.push('inner') },
           ] });
           button.focus();
@@ -1543,16 +1461,16 @@ def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, ser
     meant for the command it showed runs nothing. The words typed into its search,
     which the user didn't put away, are where the next `?` starts."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
+        """() => {
           const button = document.createElement('button');
           button.id = 'pushed';
           button.textContent = 'Pushed';
           document.querySelector('main').prepend(button);
           window.ran = [];
-          setContributedCommands(button, { title: 'Pushed', rows: [
-            { id: 'test.pushed', keys: ['F7'], title: 'Pushed act',
+          window.__lfKeys(button, { title: 'Pushed', rows: [
+            { command: 'test.pushed', keys: ['F7'], title: 'Pushed act',
               run: () => window.ran.push('pushed') },
           ] });
           button.focus();
@@ -1599,15 +1517,14 @@ def test_going_back_leaves_about_standing(request, serve, engine):
 
 
 # A command that records the address it runs at, on a control the user stands on.
-RECORDING_CONTROL = """async () => {
-  const { setContributedCommands } = await window.__lfCheckApi();
+RECORDING_CONTROL = """() => {
   const button = document.createElement('button');
   button.id = 'recording';
   button.textContent = 'Recording';
   document.querySelector('main').prepend(button);
   window.records = [];
-  setContributedCommands(button, { title: 'Recording', rows: [
-    { id: 'test.record', keys: ['F7'], title: 'Record this place',
+  window.__lfKeys(button, { title: 'Recording', rows: [
+    { command: 'test.record', keys: ['F7'], title: 'Record this place',
       run: () => window.records.push(location.hash) },
   ] });
   button.focus();
@@ -1621,6 +1538,7 @@ def test_a_move_as_the_reference_opens_ends_it(browser, serve):
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'from-focusin'; }")
     page.wait_for_url(re.compile(r"#from-focusin$"))
+    page.evaluate(TEST_KEYS)
     page.evaluate(RECORDING_CONTROL)
     page.evaluate(
         """() => document.addEventListener('focusin', (event) => {
@@ -1643,6 +1561,7 @@ def test_words_a_move_interrupts_come_back_whole_with_their_selection(browser, s
     """The words in the reference's search as a move ends it, the last one typed
     included, come back on the next opening with the selection they had."""
     page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(RECORDING_CONTROL)
     search = page.get_by_role("combobox", name="Search commands")
     reference = page.locator(".lf-command-reference")

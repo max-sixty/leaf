@@ -147,7 +147,7 @@ Choose the page fixture by boundary: `serve` for a complete page over real HTTP,
 `page_dir` for command-level files, `ModelPage` with `model_folds.py` for markup and a
 log handed straight to admission. Build markup with `leaf_page`, name a page or product
 document with `named_source`, sweep pages with `authored_sources()` or
-`published_sources()`, and borrow a prepared page from `initialized_page` unless
+`published_sources()`, and copy a prepared page with `initialized_page` unless
 initialization is the subject.
 
 Browser tests use the `browser` and `serve` fixtures, which share one driver and Chromium

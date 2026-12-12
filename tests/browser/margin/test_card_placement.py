@@ -607,20 +607,27 @@ QUOTED_ON_OBLIGATION = {
 
 
 def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
-    """A fallback chip for a covered option stays behind the focused discussion. At
-    1100x900 the window has room for the rail but the card none beside its ask, and it
-    stands over the ask's options, below its marker: at 1000x838, Linux CI's wider
-    DejaVu left the card no room below, and it stood above the options. How far over
-    the chip the card's top edge reaches varies with the faces, from its whole box in
-    DejaVu to its lower half in macOS 26's Charter, so the hit test reads the paint
-    where the two overlap."""
+    """A fallback chip for an option the focused discussion covers stays behind it.
+    The test carries the card by its grip until it stands over the first option's
+    hint, so the overlap doesn't hang on where placement first stands the card, which
+    each change to the options' or the card's height moves."""
     page = open_page(browser, serve(named_source("thread-choice-hints")))
     resized(page, 1100, 900)
     page.locator(".lf-margin-marker").first.focus()
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
-    # The card starts at the ask's left edge, so it covers the first option.
+    rendered(page)
+    # Carry the card by its top rim until its top stands just above the first
+    # option's hint; a press on the grip takes no focus, so the thread keeps it.
+    face = page.locator("#immersion .lf-key-badge").bounding_box()
+    grip = page.locator(".lf-margin-preview .lf-surface-grip").bounding_box()
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + face["y"] - grip["y"] - 20, steps=8)
+    page.mouse.up()
+    expect(card).to_be_focused()
     chip = page.locator(".lf-command-binding-badge").filter(has_text=re.compile("^1$"))
     expect(chip).to_have_count(1)
     rendered(page)

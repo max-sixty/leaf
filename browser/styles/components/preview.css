@@ -2,9 +2,10 @@
    reads, standing beside it in the top layer, in one face whatever it previews
    (lib/tooltip.js): the tooltip's ground and ink, its name on the first line with the
    key chips that press it, then each line of detail in the same type, a step dimmer.
-   The kit places the outer box and writes its position and the room it has, so this
-   sheet clears what the browser gives a popover, and the type it would inherit from what
-   it is about, and dresses the box inside it. Its rules are the page's, since a widget
+   The kit places the outer box and writes its position and the room it has, and the box
+   clears what the browser gives a popover itself (lib/tooltip.js, `BOX`), so this sheet
+   sizes it, clears the type it would inherit from what it is about, and dresses the box
+   inside it. Its rules are the page's, since a widget
    draws its tooltip in its own view, and reach an age's by part, since `<lf-age>` draws
    in a shadow root of its own (runtime/age.ts). */
 .lf-preview,
@@ -12,10 +13,6 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(320px, var(--available-width));
-  padding: 0;
-  border: 0;
-  background: none;
-  overflow: visible;
   letter-spacing: normal;
   text-transform: none;
   cursor: default;

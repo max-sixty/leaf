@@ -828,6 +828,7 @@ const DialMessage = UiSchema.TaggedEnum({
   PointedAtOnce: { depth: Depth },
   Hung: { preview: Preview },
   PointedAway: {},
+  Pressed: {},
 });
 const Message = DialMessage;
 type Msg = typeof Message.Type;
@@ -1224,6 +1225,8 @@ const Dial = Html.component({
     PointedAtOnce: ($, { depth }) => $.run(Hang.make({ depth, wait: 0 })),
     Hung: ($, { preview }) => $.evolve({ preview }),
     PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),
+    // A press stops the sheets the pointer was waiting for, and keeps those that hang.
+    Pressed: ($) => $.run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
     const { depth, sizes, openGaps, skimAwaiting, turnSeq, revision, preview } = model;
@@ -1343,6 +1346,9 @@ const Dial = Html.component({
               .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>
                 pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
+              )
+              .on("pointerdown", ({ pointerType }) =>
+                pointerType === "touch" ? undefined : Message.Pressed(),
               )
               .on("focus", ({ focusVisible }) =>
                 focusVisible ? Message.PointedAtOnce({ depth: name }) : undefined,

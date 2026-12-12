@@ -195,9 +195,13 @@ export const tooltipFace = <Msg, R = never>(
 
 /** A tooltip's box. It stands in the view that draws it, inside the page's own content,
  *  and says it is Leaf's, so no reading of the page takes its words
- *  (readings/passages.js, `LEAF_SURFACE`). */
+ *  (readings/passages.js, `LEAF_SURFACE`). A rule for its parent's children reaches it
+ *  there, as one that cuts a message head's parts short does, so it clears what the
+ *  browser gives a popover inline, as the kit's own portals do (preview.css dresses the
+ *  rest). */
+const BOX = "padding:0;border:0;background:none;overflow:visible";
 const tooltipBox = <Msg>(h: Html.H<Msg>) =>
-  h.div.class("lf-ui lf-preview").attr("data-lf-runtime", "");
+  h.div.class("lf-ui lf-preview").attr("data-lf-runtime", "").attr("style", BOX);
 
 const Control = Renderer.ref<any>("Tooltip.control");
 const ControlTooltipMessage = UiSchema.TaggedEnum({
@@ -401,7 +405,7 @@ const PlacedTooltip = Html.component({
         .attr("part", "lf-preview")
         .attr("data-lf-placed", "")
         .popover("manual", true)
-        .attr("style", Positioning.positionerStyle("fixed"))
+        .attr("style", `${BOX};${Positioning.positionerStyle("fixed")}`)
         .onMount(
           Positioning.TrackPosition(
             Positioning.trackArgs(

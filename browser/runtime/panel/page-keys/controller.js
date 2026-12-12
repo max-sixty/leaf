@@ -23,12 +23,13 @@ import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
 import { mountUnportedKeys } from "../../dom/keyboard/unported-keys.js";
+import { offlineInteractive } from "../../state/context.js";
+import { declarePageKeys } from "./page.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
-  onDocumentKeyboardFocus,
   takesLetters,
   typesText,
 } from "../../dom/focus-targets.js";
@@ -58,6 +59,8 @@ export function mountKeyboard({
     return handled;
   };
   mountUnportedKeys();
+  // After the old register's rows, which read ahead of it at the page's place (page.ts).
+  if (!offlineInteractive) declarePageKeys();
   const armed = () => goToSequenceActive() || reactArmed();
   const disarm = () => {
     setGoToSequence(false);
@@ -145,27 +148,18 @@ export function mountKeyboard({
     if (ev.type !== "keydown") return;
     press(ev);
   });
+  // Go-to rests itself as focus moves into a box or the page's printed keys go
+  // (go-to-sequence.ts, `mountGoToSequence`). Reactions rest here: focus entering a box,
+  // or a control that claims Escape, disarms them, since a chip left blooming would
+  // promise a cancel the control would consume. A chrome placement handing the user
+  // straight back to the node it moved moves no one, so it publishes nothing to disarm
+  // (dom/focus.js, `onCurrentLocation`).
   documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
-    if (!on) disarm();
+    if (!on) setReact(false);
   });
-  // Focus entering a box, or a control that claims Escape, disarms the sequence — a
-  // digit typed in a box is text, and a chip left blooming would promise a cancel the
-  // control would consume. The paint that answers the move is dom/repaint.js's. A chrome
-  // placement handing the user straight back to the node it moved moves no one, so it
-  // publishes nothing to disarm (dom/focus.js, `onCurrentLocation`).
   onCurrentLocation(() => {
-    // The same question Go-to's row asks before arming (go-to-sequence.js,
-    // `navigation.go-to.open`), so it takes the same answer: two
-    // readings of where the user is would refuse to arm somewhere they then
-    // failed to disarm.
     const active = focused(readAtom);
     if (reactArmed() && (takesLetters(active) || claimsEsc(readAtom, active)))
       setReact(false);
-    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(readAtom, active))) {
-      setGoToSequence(false);
-    }
-  });
-  onDocumentKeyboardFocus((held) => {
-    if (!held && goToSequenceActive()) setGoToSequence(false);
   });
 }

@@ -1,16 +1,16 @@
-/* Page commands, view keys, Escape rung, Go-to doors, and cover give-way for the
-   floating panel (`floating-panel.ts`):
+/* The floating panel's keys that stand outside its view (`floating-panel.ts`), and where
+   it gives way to the page:
 
-   - Escape rung (`pageRung("floating panel")`): search clear/close, menu back/close,
-     On item fold, and view close.
-   - View-owned command scope (`keys` on `opened`): `/` in Menu/Threads and Versions'
-     digit/latest/compare keys and character claims (shared with `doors`).
-   - Page commands (`FOLD` `.` and `LEAF` `o`) and Go-to `doors`.
+   - Escape's steps: search clear and close, menu back and close, an On item's fold, and
+     the view's close, standing `open` at the `panel` place.
+   - The page's rows: `.` folds to the leaf, `o` presses it, and the doors Go-to reaches
+     the panel's views by (`g T`, `g M`, `g A`, `g L`, `g V`), each a row of its own the
+     panel runs (`doorRows`).
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
 
-   Row walking, On tab turning, Versions column switching, list-search keys, and
-   comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
+   Row walking, On tab turning, Versions' keys and column switching, list-search keys,
+   the views' own `/` and comment-field Escape are the view's (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
 import { landingNode, type Arrival } from "../dom/arrival-plan.js";
 import {
@@ -19,25 +19,18 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
-import { type Command, isCharacterBinding } from "../dom/keyboard/bindings.js";
-import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
-import { keys } from "../dom/keyboard/scopes.js";
-import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { savedReadingSettled } from "../dom/keyboard/bindings.js";
+import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { overlaps } from "../lib/rect.js";
-import {
-  comparable,
-  offeredVersion,
-  versionPicker,
-  versionsAtom,
-  type VersionsReading,
-} from "../features/version-picker.js";
+import { versionsOffered, type VersionsReading } from "../features/version-picker.js";
+import { leavesOffered } from "../host/live-leaves.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
@@ -47,12 +40,11 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   FOLD,
-  LATEST_VERSION_COMMAND,
+  GO_TO_OPEN,
   LEAF,
   LEAF_PRESSES,
   ON_VIEW,
   type PanelRoute,
-  type PanelViews,
   threadOf,
   type ViewLookup,
 } from "./panel-routes.js";
@@ -62,113 +54,10 @@ import { chromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 type QueueWalk = ReturnType<typeof createQueueWalk>;
-type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
 export function isLatestVersionOffered(reading: VersionsReading): boolean {
   const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
-}
-
-// A version row's Compare, where it has one (versions-list.js, `versionsListView`).
-const compareOf = (version: Element | null | undefined) =>
-  version?.querySelector(":scope > .lf-fp-compare") ?? null;
-
-const numberedVersions = (get: AtomRead) =>
-  get(versionsAtom)
-    .rows.flatMap((entry) =>
-      entry.version !== null && entry.version <= 9
-        ? [{ entry, version: entry.version }]
-        : [],
-    )
-    .toSorted((a, b) => a.version - b.version);
-
-export interface VersionsCommandsOptions {
-  shownView: () => HTMLElement | null;
-  versionsShown: (get: AtomRead) => boolean;
-  putAwayThen: (run: () => unknown) => void;
-  showVersion: (entry: VersionActivation) => void;
-}
-
-// Versions' own keys and character claims for its `VIEWS` entry: digits 1–9 show that
-// version pinned, `l` opens the live latest version, and `v` compares with the standing
-// version. Versions is a list for choosing, so while it stands the page's character keys
-// rest rather than move the page under it; two doors stay open: `?`, and Go-to, whose
-// `g V` puts Versions away as it opened it. The panel calls `noteDrawn` once each draw
-// has committed.
-export function createVersionsCommands({
-  shownView,
-  versionsShown,
-  putAwayThen,
-  showVersion,
-}: VersionsCommandsOptions): {
-  keys: readonly Command[];
-  claims: (binding: string) => boolean;
-  noteDrawn: () => void;
-} {
-  // The Compare of the version Versions opened at, as the panel's last draw committed
-  // it, so `v`'s control follows the rows Versions draws.
-  const offeredCompare = createStateAtom<Element | null>(null);
-  const noteDrawn = () =>
-    void offeredCompare.set(
-      compareOf(shownView()?.querySelector(".lf-fp-version[data-lf-at]")),
-    );
-  // Versions' key for the live page, from an older version: what Open latest does, where
-  // a version's digit opens that version pinned, so it stays as later versions land. It
-  // puts Versions away as a digit does (`showVersion`); its row in the list is a
-  // finger's route.
-  const latestRow: Command = {
-    id: LATEST_VERSION_COMMAND,
-    keys: ["l"],
-    title: "latest version",
-    touch: false,
-    when: (get) => isLatestVersionOffered(get(versionsAtom)),
-    run: () => putAwayThen(() => versionPicker.latest()),
-  };
-  // Versions' key that compares the version the user stands on, by pressing its
-  // Compare, so `g V v` marks what changed since the version Versions offers, and on a
-  // lit Compare takes the marks off. The Compare beside each row is a finger's route.
-  // While Versions stands, the row holding focus decides through `control`, else the row
-  // Versions opened at; before it opens, the version it opens at does
-  // (features/version-picker.js, `offeredVersion`), so the keys of Show changes can say
-  // `g V v` (dom/keyboard/control-keys.js, `pressNow`).
-  const compareRow: Command = {
-    id: "panel.floating.versions.compare",
-    keys: ["v"],
-    title: "compare",
-    touch: false,
-    control: (get) => {
-      const view = shownView();
-      const on =
-        view && currentLocationIn(get, view)
-          ? focused(get)?.closest(".lf-fp-version")
-          : null;
-      return on ? compareOf(on) : get(offeredCompare.atom);
-    },
-    when: (get) => {
-      if (versionsShown(get)) return true;
-      const offered = offeredVersion(get);
-      return offered !== null && comparable(get, offered);
-    },
-  };
-  const pickRow: Command = {
-    id: "panel.floating.versions.pick",
-    keys: (get) => numberedVersions(get).map(({ version }) => String(version)),
-    label: (get) => {
-      const top = numberedVersions(get).at(-1)?.version;
-      return top !== undefined && top > 1 ? `1–${top}` : "1";
-    },
-    title: "show version",
-    when: (get) => numberedVersions(get).length > 0,
-    runKey: (binding) => {
-      const chosen = numberedVersions(readAtom).find(
-        ({ version }) => String(version) === binding,
-      );
-      if (!chosen) throw new Error(`Version ${binding} is unavailable in the panel`);
-      showVersion(chosen.entry);
-    },
-  };
-  const claims = (binding: string) => isCharacterBinding(binding) && !pageDoor(binding);
-  return { keys: [pickRow, latestRow, compareRow], claims, noteDrawn };
 }
 
 export interface PanelKeyboardControllerOptions {
@@ -176,7 +65,6 @@ export interface PanelKeyboardControllerOptions {
   opened: HTMLElement;
   leaf: HTMLElement;
   onMeLists: QueueWalk["onMe"]["lists"];
-  views: PanelViews;
   viewOf: ViewLookup;
   getTrail: (get: AtomRead) => readonly PanelRoute[];
   getOpenItem: (get: AtomRead) => string | null;
@@ -192,6 +80,7 @@ export interface PanelKeyboardControllerOptions {
   foldItem: (key: string) => void;
   closeThreadSearch: () => void;
   leafOpensNow: (get: AtomRead) => keyof typeof LEAF_PRESSES;
+  pressLeaf: () => void;
   refit: () => void;
 }
 
@@ -200,7 +89,6 @@ export function createPanelKeyboardController({
   opened,
   leaf,
   onMeLists,
-  views,
   viewOf,
   getTrail,
   getOpenItem,
@@ -216,6 +104,7 @@ export function createPanelKeyboardController({
   foldItem,
   closeThreadSearch,
   leafOpensNow,
+  pressLeaf,
   refit,
 }: PanelKeyboardControllerOptions) {
   const shownView = (get: AtomRead) => getTrail(get).at(-1)?.view;
@@ -293,9 +182,7 @@ export function createPanelKeyboardController({
       },
     };
   };
-  pageRung("floating panel", closes);
-  // The same step, as the panel reports it where the new keyboard answers: open from
-  // anywhere on the page, and the panel's own from inside it.
+  // The step stands open from anywhere on the page, and is the panel's own from inside it.
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
       const step = closes(get);
@@ -326,32 +213,6 @@ export function createPanelKeyboardController({
     },
   );
 
-  // A key the page has acts on the view standing open where the view has that act of
-  // its own (`VIEWS`, `keys` and `claims`), as d and u already page the view the user is
-  // in (navigation.js): `/` in the menu or Threads searches it rather than the page's
-  // words, and a number in Versions shows that version. Rooted at the view and its
-  // controls together, so the filters find too; the search box's own `/` is a
-  // character. An element holds one declaration (dom/keyboard/scopes.js), so every view's
-  // keys are this one, each standing while its view does.
-  const shownViewDef = (get: AtomRead) => {
-    const top = getTrail(get).at(-1);
-    return top ? viewOf(top) : null;
-  };
-  keys(
-    opened,
-    "In the floating panel",
-    Object.values(views).flatMap((view) =>
-      (view.keys ?? []).map((row) => ({
-        ...row,
-        when: (get) => shownViewDef(get) === view && (row.when?.(get) ?? true),
-      })),
-    ),
-    {
-      when: (get) => Boolean(shownViewDef(get)?.keys),
-      claims: (binding) => shownViewDef(readAtom)?.claims?.(binding) ?? false,
-    },
-  );
-
   // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
   // listener hears the panel go, or come back, which nothing else says to them.
   const foldPanel = () => {
@@ -359,81 +220,132 @@ export function createPanelKeyboardController({
     setRest(folding ? "mark" : "row");
     getService(Notifications).announce(folding ? "Folded to the leaf" : "Unfolded");
   };
-  pageCommand({
-    id: FOLD,
-    keys: ["."],
-    title: (get) => (chromeRest.read(get) === "mark" ? "unfold" : "fold"),
-    touch: (get) =>
-      chromeRest.read(get) === "mark" ? "Unfold the panel" : "Fold to the leaf",
-    menu: "page",
-    run: foldPanel,
-  });
 
-  // The leaf's press by key, `o` for On. The leaf is its control, so the key presses
-  // the leaf (`pressLeaf`), the leaf's tooltip names the key, and the leaf is the
-  // finger's route. The user asked for keys that reach On Me and On <agent> and move
-  // through them: this one opens the On view where the leaf points, ← and → turn its
-  // tabs, and Go-to's `g M` and `g A` open each list by name.
-  pageCommand({
-    id: LEAF,
-    keys: ["o"],
-    title: (get) => (onViewStands(get) ? "close" : LEAF_PRESSES[leafOpensNow(get)]),
-    description: "Press the leaf: the list its marks point at, or the menu",
-    control: leaf,
-    touch: false,
-  });
-
-  // The doors to the panel's views and to Versions, as Go-to's named destinations
-  // (page-keys/go-to-sequence.js) and version travel (`g V`, features/version.js) press them:
-  // each opens what it names, or puts it away where it already stands, so the press
-  // that opened it closes it. The On Me and On <agent> doors turn the On view to their
-  // list where it shows another tab (`openOnList`), and the Threads door to Threads.
-  // `shows` says whether the press would put its view away, and `name` what a door
-  // with no fixed name opens. `scope` is what the press enters, for the command that
-  // presses it to name (`opens`, dom/keyboard/bindings.js): the view's own keys, standing
-  // while `shows` says so.
+  // The doors to the panel's views and to Versions, as Go-to's named destinations reach
+  // them (page-keys/go-to-sequence.js), and as the leaf, tabs and menu rows open them:
+  // each opens what it names, or puts it away where it already stands, so the press that
+  // opened it closes it. The On Me and On <agent> doors turn the On view to their list
+  // where it shows another tab (`openOnList`), and the Threads door to Threads. A door
+  // has no key of its own on the page: `through` names Go-to's.
   function putVersionsAway() {
     const inside = currentLocationIn(readAtom, host);
     close();
     if (inside) focusDestination(leaf, "return");
   }
-  const doorScope = (
-    view: { keys?: readonly Command[] },
-    shows: (get: AtomRead) => boolean,
-  ) => Object.freeze({ rows: view.keys ?? [], at: shows });
-  const doors = Object.freeze({
-    threads: {
+  const DOORS = [
+    {
+      command: "navigation.panel.threads",
+      binding: "Shift+t",
+      name: () => "Threads",
       shows: threadsShown,
       press: () => {
         clearQuery();
         refit();
         open({ view: "threads" });
       },
-      scope: doorScope(views.threads, threadsShown),
     },
-    queue: {
+    {
+      command: "navigation.panel.queue",
+      binding: "Shift+m",
+      name: () => "On Me",
       shows: onMeShown,
       press: () => openOnList("you"),
-      scope: doorScope(views.queue, onMeShown),
     },
-    agent: {
+    {
+      // On Me's door turned the other way: A for the agent, whatever its name.
+      command: "navigation.panel.agent",
+      binding: "Shift+a",
       name: (get: AtomRead) => tabLabel("agent", agentName(get)),
       shows: agentShown,
       press: () => openOnList("agent"),
-      scope: doorScope(views.queue, agentShown),
     },
-    leaves: {
+    {
+      command: "navigation.panel.leaves",
+      binding: "Shift+l",
+      name: () => "All pages",
       shows: leavesShown,
+      offered: leavesOffered,
       press: () => open({ view: "leaves" }),
-      scope: doorScope(views.leaves, leavesShown),
     },
-    versions: {
+    {
+      // g V names the versions, and what each one changed. Its key can't open Versions
+      // where the menu's Escape wouldn't stand over it; the walk being empty is the
+      // menu's business, not this key's.
+      command: "version.open",
+      binding: "Shift+v",
+      name: () => "Versions",
       shows: versionsShown,
+      offered: versionsOffered,
+      ready: savedReadingSettled,
       press: () =>
         versionsShown(readAtom) ? putVersionsAway() : open({ view: "versions" }),
-      scope: doorScope(views.versions, versionsShown),
     },
-  });
+  ];
+  const doorRows = Atom.make((get): readonly KeyRow[] =>
+    DOORS.map((door) => {
+      const shows = door.shows(get);
+      return {
+        command: door.command,
+        title: shows ? `close ${door.name(get)}` : door.name(get),
+        keys: [],
+        through: { command: GO_TO_OPEN, binding: door.binding },
+        does:
+          door.ready && !door.ready(get)
+            ? "pending"
+            : shows || !door.offered || door.offered(get)
+              ? "runs"
+              : "unavailable",
+      };
+    }),
+  ).pipe(Atom.withEquality(Equal.equals));
+
+  // `.` and `o`, and the doors. `o` presses the leaf, as a click or Enter on it does: the
+  // list its marks point at, or the menu, or puts away the On view standing. The user
+  // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
+  // On view where the leaf points, ← and → turn its tabs, and Go-to's `g M` and `g A`
+  // open each list by name.
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      const folded = chromeRest.read(get) === "mark";
+      return [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [
+            ...get(doorRows),
+            {
+              command: LEAF,
+              title: onViewStands(get) ? "close" : LEAF_PRESSES[leafOpensNow(get)],
+              description: "Press the leaf: the list its marks point at, or the menu",
+              keys: ["o"],
+              does: "runs",
+            },
+            {
+              command: FOLD,
+              title: folded ? "unfold" : "fold",
+              keys: ["."],
+              does: "runs",
+              touch: {
+                words: folded ? "Unfold the panel" : "Fold to the leaf",
+                group: "page",
+              },
+            },
+          ],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      if (row.command === FOLD) return foldPanel();
+      if (row.command === LEAF) return pressLeaf();
+      DOORS.find(({ command }) => command === row.command)?.press();
+    },
+  );
+  const doors = {
+    queue: { shows: onMeShown },
+    versions: { shows: versionsShown },
+  };
 
   // Travel to a place on the page (features/anchor-travel.js, `arrive`) shows it, so the view
   // open above the row gives way where it would stand over any of that place once
@@ -523,5 +435,6 @@ export function createPanelKeyboardController({
   return {
     clearFor,
     doors,
+    doorRows,
   };
 }

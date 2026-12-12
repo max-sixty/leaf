@@ -238,10 +238,7 @@ import { createThreadsController } from "./threads-controller.js";
 import { createQueueController, tabLabel } from "./queue-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
-import {
-  createPanelKeyboardController,
-  createVersionsCommands,
-} from "./panel-keyboard-controller.js";
+import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 
 
 import { keeps } from "../lib/keeps.js";
@@ -274,6 +271,7 @@ import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
+import { innermostStance } from "../dom/keyboard/dispatch.js";
 import { playMotion } from "../dom/motion.js";
 import {
   focusDestination,
@@ -294,7 +292,6 @@ import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { innermostStance } from "../dom/keyboard/dispatch.js";
 import { chromeRest } from "../state/storage.js";
 import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
 
@@ -477,6 +474,11 @@ export function createFloatingPanel({
         return;
       case "PressedLeaf":
         pressLeaf();
+        return;
+      // `/` in a list: Menu searches its rows, Threads finds a thread.
+      case "PressedFind":
+        if (getTrail().at(-1)?.view === "threads") findThreads();
+        else focusDestination(searchInput, "move");
         return;
       case "PressedMinimize":
         pageControls()
@@ -962,29 +964,13 @@ export function createFloatingPanel({
   // - `listed`: whether what it lists has arrived with the page's state. Until then it
   //   fits what it shows without holding that height (`holdRoom`), so the rows that
   //   arrive, after a wait or a failed read and its retry, set the height it holds.
-  // - `keys`: the page's keys it acts on itself while it stands, and `claims`, those it
-  //   rests (`panel-keyboard-controller.ts`).
   // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
   // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
-  const versionsCommands = createVersionsCommands({
-    shownView: () => shownView(),
-    versionsShown: (get) => showing({ view: "versions" }, get(store.atom)),
-    putAwayThen,
-    showVersion: (entry) => showVersion(entry),
-  });
   const VIEWS             = Object.freeze({
     menu: {
       title: () => "Menu",
       quiet: () => true,
       launcher: true,
-      keys: [
-        {
-          id: "panel.floating.menu.find",
-          keys: ["/"],
-          title: "search the menu",
-          run: () => focusDestination(searchInput, "move"),
-        },
-      ],
     },
     threads: {
       title: () => "Threads",
@@ -993,14 +979,6 @@ export function createFloatingPanel({
       // not Drafts stands over it.
       at: ".lf-fp-thread",
       listed: inventoried,
-      keys: [
-        {
-          id: "panel.floating.threads.find",
-          keys: ["/"],
-          title: "find a thread",
-          run: () => findThreads(),
-        },
-      ],
     },
     thread: {
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
@@ -1021,8 +999,6 @@ export function createFloatingPanel({
       launcher: true,
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
-      keys: versionsCommands.keys,
-      claims: versionsCommands.claims,
     },
     errors: {
       title: () => "Errors",
@@ -1514,7 +1490,6 @@ export function createFloatingPanel({
     menuProps,
     groupProps,
     heardMenu,
-    showVersion,
     versionsProps,
     heardVersions,
     errorsProps,
@@ -1820,7 +1795,6 @@ export function createFloatingPanel({
     pendingLeaveReply = null;
     if (leaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch())
       focusDestination(leaf, "return");
-    versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
@@ -1936,12 +1910,11 @@ export function createFloatingPanel({
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
-  const { clearFor, doors } = createPanelKeyboardController({
+  const { clearFor, doors, doorRows } = createPanelKeyboardController({
     host,
     opened,
     leaf,
     onMeLists: onMe.lists,
-    views: VIEWS,
     viewOf,
     getTrail: (get) => get(store.trailAtom),
     getOpenItem: visibleOpenItem,
@@ -1970,6 +1943,7 @@ export function createFloatingPanel({
         ),
         get,
       ),
+    pressLeaf,
     refit,
   });
 
@@ -2064,6 +2038,7 @@ export function createFloatingPanel({
       },
     },
     doors,
+    doorRows,
     showForSample,
     openThread,
     showTodo,

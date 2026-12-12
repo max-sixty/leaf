@@ -34,6 +34,7 @@ import {
 
 } from "./panel-routes.js";
 
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 
 
 
@@ -408,11 +409,17 @@ export function createMenuController({
         comparing: selection.on && selection.base === entry.revision,
       })),
       token: picker.token,
+      latest: isLatestVersionOffered(get(versionsAtom)),
     };
   }
 
+  // A version's row and its digit show it pinned; `l` opens the live latest version from
+  // an older one, as Open latest does; Compare and `v` compare with it. Each puts
+  // Versions away first.
   function heardVersions(event                    ) {
     if (event._tag === "RequestedShow") showVersion(event);
+    else if (event._tag === "RequestedLatest")
+      putAwayThen(() => versionPicker.latest());
     else putAwayThen(() => versionPicker.compare(event.version));
   }
 

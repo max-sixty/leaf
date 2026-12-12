@@ -67,14 +67,6 @@ test("a thread card's output updates its commands without invalidating its prese
     assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
-    // The press declares what it now does; the card's notice, hidden while no news
-    // waits, declares its own.
-    assert.deepEqual(
-      commandDeclarationsWithin(button).flatMap(({ scope }) =>
-        scope.rows.map(({ id }) => id),
-      ),
-      ["thread.reopen"],
-    );
   } finally {
     view.dispose();
     view.node.remove();

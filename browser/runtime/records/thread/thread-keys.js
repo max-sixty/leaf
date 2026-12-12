@@ -1,0 +1,338 @@
+/* Compiled from thread-keys.ts by build/typescript.mjs; edit that file. */ /* A drawn thread's keys: the commands each surface that draws a thread reports from what
+   it draws (dom/keyboard/key-reading.ts, `KeyScope`), and where they work.
+
+   A drawing of a thread names two scopes on the element that stands for it
+   (`threadScopes`): the thread's own, which its view reports from what it draws
+   (`threadRows`: Enter to its reply, `r` and `R` to its settlement, `p` to its move, and
+   its held news), and its messages', which its transcript reports (`MessageKeys`): the
+   platform's copy key and `y`, on the message the user is in by focus or by the caret
+   (`messageHere`), else on the thread's latest message and its opening one. A container
+   that draws the thread's head and reply apart, as the floating panel does, reports the
+   thread's own commands itself and names the messages' scope on its own elements
+   (thread-card.ts, `ThreadOutlets`, `keys`).
+
+   Each reports while the user is in an element carrying its name, so a focus move
+   reports only the thread entered and left, and also while the user stands at the place
+   the thread is drawn with, which is one place with it (destination.ts, `threadHere`): a
+   card beside the words it is about, a seat under a diff's line. From there it answers
+   at the page's `card` place (key-reading.ts, `PLACES`), after the scopes around the
+   user, as a thread drawn beside their place stands after what they are on. */
+import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { contents } from "../../lib/effect-helpers.js";
+import { randomId } from "../../base/ids.js";
+import { renderedParent } from "../../lib/shadow-tree.js";
+import { focused } from "../../dom/focus.js";
+import { selectionAtom, userCaret } from "../../dom/native-selection.js";
+import { InKeyScope } from "../../dom/keyboard/key-location.js";
+import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+
+
+const TITLE = "In a thread";
+
+/** The outlet a container that draws the thread apart gives it (thread-card.ts,
+ *  `ThreadOutlets`): the scope it names on its own elements for the thread, under which
+ *  the thread's messages report their copy keys. Only the runtime's panel does, as only it
+ *  draws a whole thread's head apart (thread-head.ts, `drawThreadHead`). */
+export const messageKeysIn = Symbol("messageKeysIn");
+
+/** The two scope names a new drawing of a thread gives the element standing for it: the
+ *  thread's own, then its messages'. */
+export const threadScopes = () => {
+  const thread = `thread.${randomId()}`;
+  return { thread, messages: `${thread}.messages` };
+};
+
+// ---------------------------------------------------------------------------
+// Where the user stands with a thread drawn beside them
+// ---------------------------------------------------------------------------
+
+// The thread drawn with the place the user stands at, as the thread's destinations read
+// it (destination.ts, `threadHere`), and each drawing's element by its thread scope.
+let threadAtPlace                                    = () => null;
+const drawn = new WeakMap                 ();
+/** Read the thread drawn with the user's place from `threadHere`. */
+export const standThreadsAt = (threadHere                                   ) => {
+  threadAtPlace = threadHere;
+};
+/** Say which drawing's thread scope `element` stands for, as it starts to. */
+export const nameDrawing = (element         , scope        ) =>
+  void drawn.set(element, scope);
+
+const besideScope = Atom.make((get) => {
+  const at = threadAtPlace(get);
+  return at ? (drawn.get(at) ?? null) : null;
+});
+// Whether the user stands at the place the drawing a scope names is drawn with: one
+// member for each, so a move tells only the drawings it reaches and leaves.
+const beside = Atom.family((scope        ) =>
+  Atom.make((get) => scope !== "" && get(besideScope) === scope),
+);
+const ThreadBeside = UiAtom.family(beside, { name: "ThreadBeside" });
+
+const Pressed = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+});
+const Where = {
+  // The scope's name, where the user is in the element carrying it.
+  scope: Schema.String,
+  // The thread the commands act on.
+  of: Schema.String,
+  // The drawing's thread scope, whose place the user may stand at, or "" for none.
+  at: Schema.String,
+};
+const standing = (
+  { scope, of }                               ,
+  here         ,
+  rows                   ,
+)           =>
+  here
+    ? { scope, of, title: TITLE, stands: "around", rows }
+    : { scope: "card", of, title: TITLE, stands: "page", rows };
+
+/** Reports `rows`, a thread's own commands as its drawing offers them, while the user is
+ *  in the drawing or at the place it is drawn with. It draws nothing. */
+export const ThreadKeys = Html.component({
+  name: "ThreadKeys",
+  props: Schema.Struct({ ...Where, rows: Schema.Array(KeyRow) }),
+  model: Schema.Null,
+  message: Pressed,
+  events: Pressed,
+  reads: {
+    here: { provider: InKeyScope, select: (_model, { scope }) => scope },
+    beside: { provider: ThreadBeside, select: (_model, { at }) => at },
+  },
+}).make({
+  init: () => null,
+  update: ($, pressed) => $.emit(pressed),
+  view: (h) => {
+    const { here, beside } = h.reads;
+    return contents(h, [
+      (here || beside) && h.props.rows.length
+        ? KeyScopeRows(h, {
+            props: { scope: standing(h.props, here, h.props.rows) },
+            onEmit: { Pressed: (pressed) => pressed },
+          })
+        : null,
+    ]);
+  },
+});
+
+/** The rows of a thread's own commands, from what its drawing draws: whether it offers
+ *  the thread's reply, whether it draws the settlement (`drawn`) and which way it says,
+ *  the press that moves the thread to its other place and that press's words, and news
+ *  it holds. A command the drawing doesn't offer is no row of its, as a thread whose
+ *  head the floating panel draws apart offers no settlement of its own. */
+export function threadRows({
+  reply,
+  settlement,
+  move,
+  news,
+}
+
+
+
+
+ )           {
+  return [
+    // Enter replies from the thread itself, where no control inside has an Enter of its
+    // own to lose.
+    ...(reply
+      ? [
+          {
+            command: "thread.primary",
+            title: "reply",
+            keys: ["Enter"],
+            does: reply,
+            itself: true,
+          }         ,
+        ]
+      : []),
+    ...(settlement ? settlementRows(settlement.reopen, settlement.drawn) : []),
+    // `p` presses the thread's press that moves it to Leaf's other place for it, a
+    // card's Open in panel or the panel's Show on page, each of which also chooses where
+    // the threads after it open (threads-in-panel.js), whose notice offers `p` to take
+    // the choice back.
+    ...(move !== null
+      ? [
+          {
+            command: "thread.move",
+            title: move.toLowerCase(),
+            keys: ["p"],
+            does: "runs",
+            travels: true,
+          }         ,
+        ]
+      : []),
+    ...(news
+      ? [
+          {
+            command: "thread.news",
+            title: "show what is waiting",
+            keys: [],
+            does: "runs",
+          }         ,
+        ]
+      : []),
+  ];
+}
+
+/** `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a resolved
+ *  one, so a reflexive `r` on a resolved thread never reopens it: it says "Already
+ *  resolved" with a Reopen press instead (landing.ts, `sayAlreadyResolved`). Each keeps
+ *  its key while the thread stands the other way, so `R` on an open thread runs no outer
+ *  command. `drawn` says whether the settlement is drawn to press. */
+const settlementRows = (reopen         , drawn         )           => [
+  reopen
+    ? {
+        command: "thread.resolution.already-resolved",
+        title: "resolve",
+        keys: ["r"],
+        does: "runs",
+        listed: "never",
+      }
+    : {
+        command: "thread.resolution.resolve",
+        title: "resolve",
+        keys: ["r"],
+        does: drawn ? "runs" : "unavailable",
+      },
+  {
+    command: "thread.resolution.reopen",
+    title: "reopen",
+    keys: ["Shift+r"],
+    does: reopen && drawn ? "runs" : "unavailable",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// The messages'
+// ---------------------------------------------------------------------------
+
+// Each drawn message's element, by its logged id (transcript.ts, `MessageNode`).
+const drawnMessages = new WeakMap                 ();
+/** Say that `element` draws the message `id`, while it stands. */
+export const nameMessage = (element         , id        ) => {
+  drawnMessages.set(element, id);
+  return () => void drawnMessages.delete(element);
+};
+const messageAround = (node             ) => {
+  for (let at              = node; at; at = renderedParent(at)) {
+    const id = at instanceof Element ? drawnMessages.get(at) : undefined;
+    if (id !== undefined) return id;
+  }
+  return null;
+};
+/** The message the user is in, by focus or else by the caret a click on its words
+ *  leaves, read as the keyboard reads where the user is (dom/keyboard/key-location.ts),
+ *  and whether the page holds a caret rather than words selected, whose copy is the
+ *  browser's. */
+const messageHere = Atom.make((get) => {
+  get(selectionAtom);
+  return {
+    id: messageAround(focused(get)) ?? messageAround(userCaret()?.node ?? null),
+    caret: Boolean(getSelection()?.isCollapsed),
+  };
+}).pipe(Atom.withEquality(Equal.equals));
+const MessageHere = UiAtom.share(messageHere, { name: "MessageHere" });
+
+/** A message as its keys read it: whether it offers Copy as Markdown and Copy link. */
+const KeyedMessage = Schema.Struct({
+  id: Schema.String,
+  copies: Schema.Boolean,
+  links: Schema.Boolean,
+});
+
+const Asked = UiSchema.TaggedEnum({
+  // The user asked for the message's Copy as Markdown or Copy link.
+  Asked: { id: Schema.String, command: Schema.Literals(["copy", "link"]) },
+});
+const MessagesProps = Schema.Struct({
+  ...Where,
+  messages: Schema.Array(KeyedMessage),
+});
+
+// The message each command acts on: the one the user is in, else the latest, which Copy
+// takes, and the opening one, whose link is the thread's.
+const targets = (
+  messages                         ,
+  of        ,
+  here               ,
+) => {
+  const at = messages.find(({ id }) => id === here);
+  return {
+    copy: at ?? messages.at(-1) ?? null,
+    link: at ?? messages.find(({ id }) => id === of) ?? null,
+  };
+};
+
+const MessageTargets = Html.component({
+  name: "ThreadMessageKeys",
+  props: Schema.Struct({ ...MessagesProps.fields, here: Schema.Boolean }),
+  model: Schema.Null,
+  message: Pressed,
+  events: Asked,
+  reads: { at: MessageHere },
+}).make({
+  init: () => null,
+  update: ($, { command }) => {
+    const { copy, link } = targets($.props.messages, $.props.of, $.reads.at.id);
+    const target = command === "message.copy" ? copy : link;
+    if (!target) return $.model;
+    const asked = command === "message.copy" ? "copy" : "link";
+    return $.emit(Asked.Asked({ id: target.id, command: asked }));
+  },
+  view: (h) => {
+    const { messages, of, here } = h.props;
+    const { id, caret } = h.reads.at;
+    const { copy, link } = targets(messages, of, id);
+    // With nothing selected the platform's copy key copies the message; with words
+    // selected it stays the browser's.
+    const rows           = [
+      {
+        command: "message.copy",
+        title: "copy message as Markdown",
+        keys: ["Mod+c"],
+        does: copy?.copies && caret ? "runs" : "unavailable",
+      },
+      {
+        command: "message.link",
+        title: "copy link",
+        keys: ["y"],
+        does: link?.links ? "runs" : "unavailable",
+      },
+    ];
+    return KeyScopeRows(h, {
+      props: { scope: standing(h.props, here, rows) },
+      onEmit: { Pressed: (pressed) => pressed },
+    });
+  },
+});
+
+/** Reports the copy keys of a thread's messages while the user is in the drawing or at
+ *  the place it is drawn with, and tells the owner which message a press asks for. */
+export const MessageKeys = Html.component({
+  name: "MessageKeys",
+  props: MessagesProps,
+  model: Schema.Null,
+  message: Asked,
+  events: Asked,
+  reads: {
+    here: { provider: InKeyScope, select: (_model, { scope }) => scope },
+    beside: { provider: ThreadBeside, select: (_model, { at }) => at },
+  },
+}).make({
+  init: () => null,
+  update: ($, asked) => $.emit(asked),
+  view: (h) => {
+    const { here, beside } = h.reads;
+    return contents(h, [
+      here || beside
+        ? MessageTargets(h, {
+            props: { ...h.props, here },
+            onEmit: (asked) => asked,
+          })
+        : null,
+    ]);
+  },
+});

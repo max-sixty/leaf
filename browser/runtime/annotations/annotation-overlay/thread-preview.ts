@@ -308,6 +308,7 @@ type ShownCardProps = {
   readonly resolved: boolean;
   readonly attempt: string | null;
   readonly threadLabel: string;
+  readonly keyScope: string | null;
   readonly props: ThreadCardProps;
   readonly view: ThreadView;
 };
@@ -666,6 +667,7 @@ const MarginCard = Html.component({
                           .attr("data-lf-thread", active.threadId)
                           .attr("data-lf-resolved", active.resolved ? "" : undefined)
                           .attr("data-lf-attempt", active.attempt ?? undefined)
+                          .attr(KEY_SCOPE, active.keyScope ?? undefined)
                           .onMount(
                             AttachThreadMount({
                               view: active.view,
@@ -1013,6 +1015,7 @@ export function createThreadPreview({
         resolved: hostAttrs.resolved,
         attempt: hostAttrs.attempt,
         threadLabel: hostAttrs.ariaLabel,
+        keyScope: hostAttrs.keyScope,
         props,
         view,
       },

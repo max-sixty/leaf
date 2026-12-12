@@ -123,6 +123,8 @@ test("Resume writing answers none where the message can no longer be rewritten",
     arrived: false,
     standalone: true,
     news: null,
+    asked: null,
+    keys: null,
     commands,
   });
   const alone = mountChrome(ThreadMessage, box, props);
@@ -137,6 +139,8 @@ test("Resume writing answers none where the message can no longer be rewritten",
     arrived: false,
     standalone: true,
     news: null,
+    asked: null,
+    keys: null,
     commands,
   });
   const settled = await Promise.race([

@@ -4,7 +4,6 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { ariaBindings, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
-import { DeclareKeys,                   } from "../../dom/keyboard/scopes.js";
 import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { PRESS } from "../../lib/keys.js";
@@ -14,9 +13,8 @@ import { newsNoticeView,                 } from "./held-news.js";
 // done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
 // corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
 // word. It is one element whichever it says, so the press that settles the thread keeps
-// the user on it.
-// Its press, by pointer or key, runs `press` via `.on("click", ...)`; `DeclareKeys`
-// declares its Enter/Space keyboard row on the button.
+// the user on it. Its press, by pointer or by the thread's key (thread-keys.ts,
+// `settlementRows`), runs `press`.
 const PressFn = Schema.declare(
   (value)                      => typeof value === "function",
 );
@@ -27,28 +25,6 @@ const SettlementProps = Schema.Struct({
   press: PressFn,
 });
 
-
-const settlementKeys =
-  (reopen         )               =>
-  (button) => {
-    const word = reopen ? "Reopen" : "Resolve";
-    return {
-      at: button,
-      title: `On a thread's ${word} button`,
-      rows: [
-        {
-          id: reopen ? "thread.reopen" : "thread.resolve",
-          keys: PRESS,
-          title: word.toLowerCase(),
-          control: button,
-        },
-      ],
-    };
-  };
-const SETTLEMENT_KEYS = {
-  resolve: settlementKeys(false),
-  reopen: settlementKeys(true),
-};
 
 export const headControls = {
   news: Schema.NullOr(
@@ -72,40 +48,10 @@ export const DrawnThreadHead = Schema.Struct({
 export const headNewsView =    (h           , news            , key = "news") =>
   newsNoticeView(h, { news, primary: false, reflows: false, key });
 
-export const settlementView =    (
-  h           ,
-  { reopen, label, press }                 ,
-  key = "settlement",
-) =>
-  actionPress(
-    h,
-    "symbol",
-    reopen ? "lf-reopen" : "lf-resolve",
-    label,
-    {
-      action: reopen ? "reopen" : "resolve",
-      key,
-    },
-    (button) =>
-      button
-        .attr("data-lf-carry", "settlement")
-        .attr("data-lf-disc", "")
-        .attr("data-lf-tone", reopen ? "positive" : "ink")
-        .on("click", () => {
-          press();
-          return undefined;
-        })
-        .onMount(
-          DeclareKeys({
-            declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
-          }),
-        ),
-  );
-
 const SettlementEvents = UiSchema.TaggedEnum({ Pressed: {} });
-/** Resolve or Reopen on the panel's head line. Its key is the panel's to run
- *  (panel-view.ts, `threadScope`); this says which key that is now, to a screen reader and
- *  in its preview. */
+/** Resolve or Reopen, wherever a thread's drawing places it. Its key is the drawing's to
+ *  run (thread-keys.ts, `settlementRows`), in the scope `at` names; this says which key
+ *  that is now, to a screen reader and in its preview. */
 export const Settlement = Html.component({
   name: "ThreadSettlement",
   props: Schema.Struct({

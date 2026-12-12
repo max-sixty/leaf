@@ -124,7 +124,8 @@ import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
 import { PENDING } from "../../state/thread/identity.js";
-import { keys } from "../../dom/keyboard/scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { Notifications } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -157,6 +158,8 @@ type RewriteOwnerState = {
 } | null;
 type RewriteEditorOptions = {
   id: string;
+  // The scope the editor's box and controls name, where its Escape works.
+  scope: string;
   wireInput: WireInput;
   said: () => string;
   base: () => string;
@@ -404,6 +407,7 @@ export function attachRewriteEditor(
   actions: HTMLElement,
   {
     id,
+    scope,
     wireInput,
     said,
     base: currentBase,
@@ -585,25 +589,33 @@ export function attachRewriteEditor(
   sync = wired;
   opened = whole();
   // Escape answers on the editor's controls as in its words, so it is a scope of the
-  // editor's own, on the box and on its controls, rather than a row of the text box
-  // alone; closing is a step ahead of the ladder's way out of a text box.
-  for (const where of [node, actions])
-    keys(
-      where,
-      "Editing a message",
-      [
+  // editor's own, which its box and its controls name (transcript.ts), rather than a row
+  // of the text box alone; it stands around the box, so it closes the editor before the
+  // way out of a text box takes a step.
+  const withdrawKeys = declareKeys(
+    Atom.make((get) => {
+      fieldCaret(get, input);
+      return [
         {
-          id: "message.edit.close",
-          keys: ["Escape"],
-          title: (get) => {
-            fieldCaret(get, input);
-            return unchanged() ? "close" : "close — edit kept";
-          },
-          run: () => keep(),
+          scope,
+          title: "Editing a message",
+          stands: "around" as const,
+          rows: [
+            {
+              command: "message.edit.close",
+              title: unchanged() ? "close" : "close — edit kept",
+              keys: ["Escape"],
+              does: "runs" as const,
+            },
+          ],
         },
-      ],
-      { escape: "inner" },
-    );
+      ];
+    }),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      keep();
+    },
+  );
   cancel.addEventListener("mousedown", (event) => event.preventDefault());
   cancel.addEventListener("click", () => close());
   stop = mirrorDraft(input, wired, ctx, { retained: true, blank: said });
@@ -633,6 +645,7 @@ export function attachRewriteEditor(
     enter,
     dispose() {
       settling?.disconnect();
+      withdrawKeys();
       stop();
       if (liveEditors.get(id) === unchanged) liveEditors.delete(id);
       node.replaceChildren();

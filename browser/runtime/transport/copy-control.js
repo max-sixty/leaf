@@ -103,7 +103,8 @@ function textFrom(button             , from        ) {
 
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
- *  Returns a teardown that removes the listener and cancels any pending icon reset. */
+ *  Returns the press as a click makes it (`copy`), and a teardown (`stop`) that removes
+ *  the listener and cancels any pending icon reset. */
 function wireCopy(
   button                   ,
   current                       ,
@@ -139,8 +140,7 @@ function wireCopy(
         setIcon(icon, restIcon);
     }, FEEDBACK_MS);
   };
-  const onClick = async (event            ) => {
-    if (event.defaultPrevented || button.disabled) return;
+  const copy = async () => {
     const {
       value: explicit,
       success,
@@ -170,11 +170,18 @@ function wireCopy(
         : new Event("lf-copy-error", { bubbles: true, composed: true }),
     );
   };
+  const onClick = (event            ) => {
+    if (event.defaultPrevented || button.disabled) return;
+    void copy();
+  };
   button.addEventListener("click", onClick);
-  return () => {
-    active = false;
-    button.removeEventListener("click", onClick);
-    clearReset();
+  return {
+    copy,
+    stop: () => {
+      active = false;
+      button.removeEventListener("click", onClick);
+      clearReset();
+    },
   };
 }
 
@@ -212,18 +219,24 @@ const CopyMountArgs = {
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
  *  `pressAttributes`): its value (or `from` element id, or `beforeCopy` callback),
- *  outcome messages, and optional `action` symbol to restore after feedback. */
+ *  outcome messages, and optional `action` symbol to restore after feedback. `asked`, a
+ *  count its view raises for a key that asks for the press, makes the press a click
+ *  would; the count it mounts with, and an ask it has already made, make none. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
-  { args: CopyMountArgs },
+  { args: { ...CopyMountArgs, asked: Schema.optional(Schema.Number) } },
   (button                   , args, changes) =>
     Effect.gen(function* () {
       let latest                  = args;
-      const stop = wireCopy(button, () => latest);
+      let asked = args.asked;
+      const { copy, stop } = wireCopy(button, () => latest);
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           latest = next;
+          if (next.asked === undefined || next.asked === asked) return;
+          asked = next.asked;
+          void copy();
         }),
       );
       return Component.noop;
@@ -240,7 +253,7 @@ export const WatchCopy = Mount.makeStream(
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
         let latest                  = args;
-        const stop = wireCopy(
+        const { stop } = wireCopy(
           button,
           () => latest,
           (outcome) => Queue.offerUnsafe(queue, outcome),

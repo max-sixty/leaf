@@ -13,11 +13,11 @@
    `keeps` for the attribute and `declare` for `lfCopy` and `lfBar`. Sources read their current text on activation. CSS
    anchors keep the control at the block's right edge (block-controls.js). Widgets
    connect their final styled block before requesting the control.
-   Enter on a block the user is on copies it. That press is a register row
-   projected onto the block beside any scope its owner declares, so the hints, the
-   command reference and `aria-keyshortcuts` name it. A link or button inside the block
-   keeps its own Enter (`nativeActivationAt`), and a document block's control stays out
-   of the Tab sequence. A document code block is a Tab stop whether or not the browser
+   Enter on a block the user is on copies it. Its scope stands with the document around
+   the user, after any scope the block's owner names on it, and only while the user is
+   on a block with Copy, as where they are says (`copyKeys`), so the hints, the command
+   reference and `aria-keyshortcuts` name it there. A link or button inside the block
+   keeps its own Enter, and a document block's control stays out of the Tab sequence. A document code block is a Tab stop whether or not the browser
    has drawn it, and Tab onto one the browser skipped prepares Copy as focus lands.
    Focus need not be on the control, so every copy's result also takes the status
    line.
@@ -52,8 +52,13 @@ import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
-import { claimReachStop, releaseReachStop } from "../dom/focus.js";
-import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
+import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom } from "../base/state-atom.js";
+import { randomId } from "../base/ids.js";
+import { DOCUMENT } from "../dom/keyboard/key-location.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { DATA_BODY } from "../readings/syntax.js";
 
 const controls = new WeakMap<Element, ReturnType<typeof copyControl>>();
@@ -71,8 +76,11 @@ const revealed = sizeObserver((entries) => {
     ),
   );
 });
-// The key this module projects its Copy scope under, beside the block's other owners.
-const COPY_SCOPE = Symbol("code copy");
+// Each block whose Copy takes Enter, with what it holds and the name its press is
+// addressed by.
+const copyable = createStateAtom<ReadonlyMap<Element, { noun: string; of: string }>>(
+  new Map(),
+);
 
 // Focus can reveal and scroll a source before the observer's next task. Its keyboard
 // route must see the control in that same gesture, widgets included. A document
@@ -141,22 +149,41 @@ function prepareCodeBlock(pre: Element, source: () => string, noun: string) {
   return anchorControl(copy, pre);
 }
 
-// Declared on each arrival, since leaving withdraws it. A widget renders a new block
-// each time, and the register forgets one that leaves the document.
-function declareCopy(pre: Element, copy: ReturnType<typeof copyControl>, noun: string) {
-  projectCommandScope(
-    pre,
-    COPY_SCOPE,
-    commandScope("On a code block", [
-      {
-        id: "code.copy",
-        keys: ["Enter"],
-        title: `copy ${noun}`,
-        run: () => copy.click(),
-      },
-    ]),
-  );
+// Declared on each arrival, since leaving withdraws it (`withdrawCopy`). A widget
+// renders a new block each time.
+function declareCopy(pre: Element, noun: string) {
+  const standing = copyable.peek().get(pre);
+  if (standing?.noun === noun) return;
+  const of = standing?.of ?? randomId();
+  copyable.set(new Map(copyable.peek()).set(pre, { noun, of }));
 }
+function withdrawCopy(pre: Element) {
+  const left = new Map(copyable.peek());
+  if (left.delete(pre)) copyable.set(left);
+}
+// Enter copies the block the user is on.
+const copyKeys = Atom.make((get) => {
+  const on = focused(get);
+  const block = on && get(copyable.atom).get(on);
+  return block
+    ? [
+        {
+          scope: DOCUMENT,
+          of: block.of,
+          title: "On a code block",
+          stands: "around" as const,
+          rows: [
+            {
+              command: "code.copy",
+              title: `copy ${block.noun}`,
+              keys: ["Enter"],
+              does: "runs" as const,
+            },
+          ],
+        },
+      ]
+    : [];
+});
 
 // A declared block's control stands after it, in the widget's tree, as a toolbar of its
 // own (`data-lf-bar`), until the block leaves or stops declaring. Standing it there is a
@@ -228,16 +255,23 @@ function prepareDeclaredBlocks(blocks: Element[]) {
       if (!parent) continue;
       move(parent, copy, block.nextSibling);
     }
-    declareCopy(block, copy, noun);
+    declareCopy(block, noun);
   }
 }
 
 export function watchCodeBlocks() {
+  declareKeys(copyKeys, (row, { of }, binding) => {
+    const block = [...copyable.peek()].find(([, copy]) => copy.of === of)?.[0];
+    const copy = block && controls.get(block);
+    if (!copy) return;
+    sayRan(row, binding);
+    copy.click();
+  });
   watchArrivals(DECLARED, ["data-lf-copy"], {
     arriveBatch: prepareDeclaredBlocks,
     leave(block) {
       controls.get(block)?.remove();
-      projectCommandScope(block, COPY_SCOPE, null);
+      withdrawCopy(block);
     },
   });
   // A widget that declares, changes or withdraws its toolbar after its block arrived
@@ -290,7 +324,7 @@ export function watchCodeBlocks() {
       if (!wired.has(pre)) {
         const events = new AbortController();
         wired.set(pre, events);
-        declareCopy(pre, copy, "code");
+        declareCopy(pre, "code");
         const options = { signal: events.signal };
         tabFromBlock(copy, pre, events.signal);
         pre.addEventListener(
@@ -321,7 +355,7 @@ export function watchCodeBlocks() {
         copy.classList.remove("lf-code-copy-hover", "lf-code-copy-focused");
       if (copy) releaseControl(copy);
       releaseReachStop(pre);
-      projectCommandScope(pre, COPY_SCOPE, null);
+      withdrawCopy(pre);
     },
   });
 }

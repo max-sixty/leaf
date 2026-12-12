@@ -55,6 +55,8 @@ import {
   threadStateAtom,
 } from "../records/thread/state.js";
 import { drawThreadHead,                      } from "../records/thread/thread-head.js";
+import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
+import { messageKeysIn } from "../records/thread/thread-keys.js";
 
 import {
   chooseThreadsInPanel,
@@ -326,6 +328,7 @@ export function createPanelThreadController({
       [drawThreadHead]: (next) => {
         setThreadHead(openingId, next);
       },
+      [messageKeysIn]: PANEL_MESSAGES_SCOPE,
       reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
       // The view stands over the row, away from the words the thread is about, so it
       // quotes them over its messages.

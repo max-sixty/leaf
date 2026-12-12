@@ -32,6 +32,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    wait_for_check_api,
     wait_for_revision,
 )
 
@@ -1968,6 +1969,30 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
     )
     expect(reply).to_be_focused()
     expect(page.locator(".lf-composer")).to_be_hidden()
+
+
+def test_c_s_title_names_the_thread_while_the_keys_stand_on_its_point(browser, serve):
+    """The title `?` lists for `c` says where its press writes as the keys step across
+    the chart, though a step moves the point with no draw: the point's thread while they
+    stand on the commented point, and no thread on either side of it."""
+    page = open_page(
+        browser, _seeded(serve, {"section": "p-dots", "visual": POINT_IDS["p-dots"]})
+    )
+    expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#p-dots")).to_be_focused()
+    for week, on_thread in (("week 2", False), ("week 3", True), ("week 4", False)):
+        page.keyboard.press("ArrowRight")
+        assert said(page)[0] == week
+        wait_for_check_api(
+            page,
+            """(api, onThread) => api.keyReading(api.readAtom)?.reading.commands.some(
+              (command) => command.at.command === 'comment.create' &&
+                (command.title === 'comment on the thread') === onThread)""",
+            on_thread,
+        )
 
 
 def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):

@@ -20,10 +20,11 @@
    obligation is open.
 
    The target is the one a comment takes (`captured`), as a press's is. The badge and
-   title `c` and `e` show read one reading of it, which follows focus and, on a visual,
-   each draw it says (`LAYOUT`). No event says which part a visual holds focus on, and a
-   chart's keys move its point with no draw (state/visual-parts.ts reads parts at each
-   reading), so a press or a paint as it runs (`now`) asks the page for the target then. */
+   title `c` and `e` show read one reading of it, which follows focus and what a widget
+   says on the focused element of the parts it holds: each draw (`LAYOUT`) and each step
+   of its own walk (`WALK`, records/walk-position.ts), as a chart's keys move its point.
+   A press or a paint as it runs (`now`) asks the page for the target then, since
+   state/visual-parts.ts reads a visual's parts at each reading. */
 import { focused } from "../../dom/focus.js";
 import {
   aimTargetAt,
@@ -33,7 +34,7 @@ import {
 import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { eventInvalidation,               } from "../../base/state-atom.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { LAYOUT, WALK } from "../../lib/widget-events.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
@@ -67,17 +68,22 @@ export function createCurrentTarget({
 }
 
  ) {
-  // Each draw a visual says on or inside the node, for a part only its drawing names.
-  const draws = new WeakMap                            ();
-  const drawsOn = (node         ) => {
-    let said = draws.get(node);
-    if (!said) draws.set(node, (said = eventInvalidation(node, LAYOUT)));
+  // Each move of its parts a widget says on or inside the node, a draw or a step of its
+  // walk, for a part only the widget names.
+  const moves = new WeakMap                            ();
+  const partsMovedOn = (node         ) => {
+    let said = moves.get(node);
+    if (!said) {
+      const drawn = eventInvalidation(node, LAYOUT);
+      const walked = eventInvalidation(node, WALK);
+      moves.set(node, (said = Atom.make((get) => get(drawn) + get(walked))));
+    }
     return said;
   };
   function heldTarget(get          ) {
     const held = focused(get);
     if (!held || held === document.body) return null;
-    get(drawsOn(held));
+    get(partsMovedOn(held));
     if (inChrome(held) && heldThread(get)) return null;
     const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;

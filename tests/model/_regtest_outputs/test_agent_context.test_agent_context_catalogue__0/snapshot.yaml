@@ -54,12 +54,12 @@ budget_summary:
     summary_fork_handed: 170
     status_reminder_with_line: 203
     status_reminder_without_line: 192
-    restart_lapsed: 325
+    restart_lapsed: 482
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    due_todo: 342
+    due_todo: 407
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -67,16 +67,10 @@ budget_summary:
     nothing_listening_codex_unwatched: 171
     unpicked_antigravity: 108
     unpicked_embedded: 104
-  wakes_and_nudges_chars:
-    wake_input_with_quote: 127
-    wake_input_bare: 87
-    wake_owed: 109
-    wake_due_todo: 130
-    wake_told: 100
-    nudge_claude_input: 99
-    nudge_antigravity_input: 117
-    nudge_antigravity_owed: 74
-    nudge_antigravity_due: 90
+  wakes_chars:
+    wake_input: 93
+    wake_owed_update: 177
+    wake_due_todo: 407
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
@@ -360,11 +354,13 @@ lifecycle_notices:
     updates. Say what you are doing with `leaf task status <page> <update id> running
     --text "<what you are doing>"`.
   restart_lapsed: >-
-    ; your start on u1, u2 lapsed: no background agent or command of yours carried
-    it into this turn from the one that wrote it, or it predates the pickup of a
-    newer update in its thread. Answer once that work is done, or, while it runs,
-    start it again with `leaf task status <page> <id> running --text "<what is still
-    running>"`
+    ; your start on u1, u2 lapsed: one holds past its turn only while a background
+    agent or command of yours runs, and only until the user writes again in its
+    thread. Answer now, or start it again if you go on with it in this turn. If
+    the rest waits on anything else, settle the update and keep the work as a to-do
+    on hold: `leaf thread reply ... --todo "<title>" --on-hold "<what>"`, or after
+    a pick `leaf task create <page> <widget> --title "<title>" --status on-hold
+    --text "<what>"`
 
 remedies:
   attention_opening: >-
@@ -375,11 +371,12 @@ remedies:
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
   due_todo: >-
-    <page>: 1 active to-do (t1 (Rebuild the banner)) not currently running. Start
-    with `leaf task status <page> <id> running --text "<what you are doing>"`, defer
-    with `leaf task status <page> <id> later`, hold with `leaf task status <page>
-    <id> on-hold --text "<what>"`, or end with `leaf task status <page> <id> done|dropped
-    --text "<detail>"`.
+    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    the banner). Set each with `leaf task status <page> <id> ...`: `running --text
+    "<what you are doing>"` if you go on with it, which holds past your turn only
+    while a background agent or command of yours runs; `on-hold --text "<what>"`
+    if it waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
+    to end it.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -404,32 +401,21 @@ remedies:
     <page>: 1 update you haven't picked up. The harness holding this page starts
     its own turn for new input.
 
-wakes_and_nudges:
-  wake_input_with_quote: >-
-    <page> has new input; Leaf's prompt hook puts it in your context with this notification.
-    The user wrote “Add the camera first.”
-  wake_input_bare: >-
-    <page> has new input; Leaf's prompt hook puts it in your context with this notification
-  wake_owed: >-
-    <page> has an update still owed an answer; Leaf's prompt hook names it in your
-    context with this notification
+wakes:
+  wake_input: >-
+    <page> has new input, which arrives with this message. The user wrote “Add the
+    camera first.”
+  wake_owed_update: >-
+    <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
+    and Leaf sees no work of yours going on for it. The user wrote “Add the camera
+    first.”
   wake_due_todo: >-
-    <page> has an active to-do waiting to be picked up or finished; Leaf's prompt
-    hook names it in your context with this notification
-  wake_told: >-
-    Leaf has word of work you now owe; Leaf's prompt hook puts it in your context
-    with this notification
-  nudge_claude_input: >-
-    leaf: <page> has new input, which arrives with this message. The user wrote
-    “Add the camera first.”
-  nudge_antigravity_input: >-
-    [Leaf: new input] leaf: <page> has new input, which arrives with this message.
-    The user wrote “Add the camera first.”
-  nudge_antigravity_owed: >-
-    [Leaf: unanswered update] leaf: <page> has an update still owed an answer.
-  nudge_antigravity_due: >-
-    [Leaf: active to-do] leaf: <page> has an active to-do waiting to be picked up
-    or finished.
+    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    the banner). Set each with `leaf task status <page> <id> ...`: `running --text
+    "<what you are doing>"` if you go on with it, which holds past your turn only
+    while a background agent or command of yours runs; `on-hold --text "<what>"`
+    if it waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
+    to end it.
 
 fork_prompts:
   line_fork_idle: |-

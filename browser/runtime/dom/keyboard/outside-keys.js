@@ -61,7 +61,9 @@ export function declareKeys(
     if (!asked) return;
     for (const scope of readAtom(scopes)) {
       const row = pressedRow(asked, scope);
-      if (row) return press(row, scope, asked.binding);
+      // The press reaches here inside the root's own flush, where an owner's action could
+      // set another view's props, so it runs in a microtask of the same task.
+      if (row) return queueMicrotask(() => press(row, scope, asked.binding));
     }
   });
   return () => {

@@ -126,6 +126,8 @@ export function createPanelKeyboardController({
   // press names the step it was read for.
   const closes = (get          ) => {
     const trail = getTrail(get);
+    // Whether the user is in the panel, whom closing what they are in hands back.
+    const inside = currentLocationIn(get, host);
     const top = trail.at(-1);
     if (!top) return null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
@@ -146,7 +148,7 @@ export function createPanelKeyboardController({
             title: "close menu",
             out: () => {
               close();
-              focusDestination(leaf, "return");
+              if (inside) focusDestination(leaf, "return");
             },
           }
         : {
@@ -173,11 +175,12 @@ export function createPanelKeyboardController({
       id: "panel.view.close",
       root: host,
       title: `close ${titleOf(top, get)}`,
-      // Putting a view away returns the user to the page, where the view's thread or
-      // list took them from. Let go before clearing the trail so `onLetGo` still reads
-      // the open thread's page place.
+      // Putting a view away returns a user in it to the page, where the view's thread
+      // or list took them from: let go before clearing the trail so `onLetGo` still reads
+      // the open thread's page place. A user on the page stays on what they hold, which
+      // the page's own Escape lets go of next (page-keys/page.ts).
       out: () => {
-        letGo();
+        if (inside) letGo();
         close();
       },
     };

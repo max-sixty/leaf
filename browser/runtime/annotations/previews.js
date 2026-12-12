@@ -43,6 +43,7 @@ import { ThreadsSay } from "../records/thread/messages.js";
 import { steppedOnto } from "../dom/focus.js";
 
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { onPress } from "../dom/press.js";
 import {
   linkedPlace,
@@ -97,21 +98,22 @@ const cardView =                 (
   face                    ,
   { excerpt = false, entered }                                       = {},
 ) =>
-  card
-    .portal(h.div.class(CARD))
-    ?.children(
-      card
-        .positioner(
-          h.div
-            .class("lf-preview")
-            .attr("data-lf-face", excerpt ? "excerpt" : undefined),
-        )
-        .children(
-          card
-            .popup(h.div.class("lf-preview-face").on("pointerenter", () => entered))
-            .children(face),
-        ),
-    ) ?? contents(h, []);
+  card.portal(h.div.class(CARD))?.children(
+    card
+      .positioner(
+        h.div
+          .class("lf-preview")
+          .attr("data-lf-face", excerpt ? "excerpt" : undefined)
+          // The keyboard's place for the card, so its Escape comes first in a modal it
+          // stands within (dom/keyboard/key-location.ts).
+          .attr(KEY_SCOPE, "preview"),
+      )
+      .children(
+        card
+          .popup(h.div.class("lf-preview-face").on("pointerenter", () => entered))
+          .children(face),
+      ),
+  ) ?? contents(h, []);
 
 const Place = strictRef              (
   (value)                        => typeof value === "object" && value !== null,

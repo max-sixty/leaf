@@ -206,10 +206,15 @@ export const tooltipFace =                 (
  *  (readings/passages.js, `LEAF_SURFACE`). A rule for its parent's children reaches it
  *  there, as one that cuts a message head's parts short does, so it clears what the
  *  browser gives a popover inline, as the kit's own portals do (preview.css dresses the
- *  rest). */
+ *  rest). It carries the name of the keyboard's place for tooltips, so its Escape comes
+ *  first in a modal it stands within (dom/keyboard/key-location.js, `KEY_SCOPE`). */
 const BOX = "padding:0;border:0;background:none;overflow:visible";
 const tooltipBox =      (h             ) =>
-  h.div.class("lf-ui lf-preview").attr("data-lf-runtime", "").attr("style", BOX);
+  h.div
+    .class("lf-ui lf-preview")
+    .attr("data-lf-runtime", "")
+    .attr("data-lf-key-scope", "hint")
+    .attr("style", BOX);
 
 const Control = Renderer.ref     ("Tooltip.control");
 const ControlTooltipMessage = UiSchema.TaggedEnum({

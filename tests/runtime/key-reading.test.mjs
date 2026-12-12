@@ -138,6 +138,37 @@ test("past a modal only `?` answers, and past any layer Escape is the browser's"
   );
 });
 
+test("inside a modal, only what stands within it stands over the user", () => {
+  const tooltip = { ...around("hint", [row("hide", ["Escape"])]), stands: "over" };
+  const list = {
+    ...around("reactions", [row("choose", ["1"]), row("cancel", ["Escape"])]),
+    stands: "over",
+    claims: "all",
+  };
+  const inside = around("menu", [row("pick", ["x"])]);
+  const scopes = [shared, panel, inside, list, tooltip];
+  /** @param {string[]} within */
+  const inModal = (within) => ({
+    on: ["menu"],
+    control: NOTHING,
+    around: [{ layer: "modal", within }, { scope: "panel" }],
+  });
+  // A list standing over the page beneath the modal takes nothing from inside it, and
+  // Escape is the modal's own, which the browser takes.
+  const beneath = read(inModal([]), scopes);
+  assert.deepEqual(runs(beneath), { x: "pick", "?": "help" });
+  assert.equal(beneath.closes, null);
+  // A tooltip over one of the modal's controls still comes first.
+  const held = read(inModal(["hint"]), scopes);
+  assert.deepEqual(runs(held), { x: "pick", "?": "help", Escape: "hide" });
+  // With no modal, the list stands over everything and claims its keys.
+  assert.deepEqual(runs(read(at(["menu", "panel"]), scopes)), {
+    1: "choose",
+    "?": "help",
+    Escape: "hide",
+  });
+});
+
 test("Escape takes what stands over the user, then their own scopes, then what is open beside them", () => {
   const hint = { ...around("hint", [row("hide", ["Escape"])]), stands: "over" };
   const closes = (/** @type {any} */ location, /** @type {any[]} */ scopes) =>

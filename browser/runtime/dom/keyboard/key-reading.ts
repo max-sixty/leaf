@@ -8,7 +8,9 @@
 
    Scopes are read innermost first, in one order for every key:
    1. `over`: a layer standing over whatever the user is in, such as a tooltip, in the
-      order of `PLACES`.
+      order of `PLACES`. Inside a modal, only a surface standing within the modal stands
+      over the user (key-location.ts); any other is inert beneath it, and is read past
+      the modal, as the page's own scopes are.
    2. The scope whose own element the user is on, then the keys the focused control keeps
       for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
    3. `around` and `open`: the scopes around the user, as the document holds them, with a
@@ -216,7 +218,12 @@ export const KeyLocation = Schema.Struct({
   around: Schema.Array(
     Schema.Union([
       Schema.Struct({ scope: Schema.String }),
-      Schema.Struct({ layer: Schema.Literals(["modal", "popover"]) }),
+      Schema.Struct({
+        layer: Schema.Literals(["modal", "popover"]),
+        // For a modal, the places whose surfaces stand within it, which alone stand over
+        // a user inside it.
+        within: Schema.optional(Schema.Array(Schema.String)),
+      }),
     ]),
   ),
 });
@@ -344,13 +351,22 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
           (stands === "around" || stands === "open") && scope === id,
       )
       .map((scope) => offering(scope, itself));
+  // What stands over the user: inside a modal, only what stands within the nearest.
+  const modal = location.around.find((at) => "layer" in at && at.layer === "modal");
+  const within = modal && "layer" in modal ? (modal.within ?? []) : null;
+  const over = (scope: PlacedScope) => within === null || within.includes(scope.scope);
   return [
-    ...placed(scopes, "over").map((scope) => offering(scope, false)),
+    ...placed(scopes, "over")
+      .filter(over)
+      .map((scope) => offering(scope, false)),
     ...location.on.flatMap((id) => named(id, true)),
     { control: location.control },
     ...location.around.flatMap((at): Step[] =>
-      "layer" in at ? [at] : named(at.scope, false),
+      "layer" in at ? [{ layer: at.layer }] : named(at.scope, false),
     ),
+    ...placed(scopes, "over")
+      .filter((scope) => !over(scope))
+      .map((scope) => offering(scope, false)),
     ...placed(scopes, "page").map((scope) => offering(scope, false, true)),
   ];
 }

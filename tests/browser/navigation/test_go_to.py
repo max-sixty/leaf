@@ -1872,7 +1872,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     page.keyboard.press("x")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile(r"No g h x shortcut")
+        "placeholder", re.compile(r"No g h x shortcut here")
     )
     expect(
         page.locator(
@@ -1881,7 +1881,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     ).to_have_text(["g", "h", "x"])
     page.keyboard.press("g")
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
-        "placeholder", re.compile(r"No g h x shortcut")
+        "placeholder", re.compile(r"No g h x shortcut here")
     )
     page.keyboard.press("Escape")
 

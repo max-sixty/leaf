@@ -1126,6 +1126,11 @@ def test_the_obligation_walk_uses_the_visible_reading_after_its_focus_is_release
     expect(page.locator("#question-2")).to_be_focused()
     page.keyboard.press("Shift+m")
     expect(page.locator("#question-1")).to_be_focused()
+    # Escape puts On Me away first and then lets go of the obligation, as it does with a
+    # view open beside any place on the page.
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+    expect(page.locator("#question-1")).to_be_focused()
     page.keyboard.press("Escape")
     rendered(page)
     assert page.evaluate(

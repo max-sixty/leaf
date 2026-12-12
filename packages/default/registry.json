@@ -198,6 +198,21 @@
     "instructions": "Write it empty with a stable id.",
     "example": "<section id=\"recent\">\n  <h2>Recent activity</h2>\n  <lf-activity id=\"page-activity\"></lf-activity>\n</section>"
   },
+  "lf-filter": {
+    "description": "Search a list and narrow it by fields, with a count of matching rows. Filters stay in the reader’s tab.",
+    "attributes": {
+      "properties": {
+        "by": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id"]
+    },
+    "flow": true,
+    "instructions": "Write each row as a child element, such as `<p>` or `<details>`. To group rows, wrap them in a `<section>` with an optional opening heading. Search matches words across the row, its group heading and its field values. For filters, list field names in `by`, separated by spaces. Set `data-<field>` on a row or its section to the value the reader will see. A row’s own value wins. Put a field with few values first for buttons. Later fields get menus. Omit `by` for search alone.",
+    "example": "<lf-filter id=\"changes\" by=\"status repository\">\n  <section data-repository=\"Leaf\">\n    <h3>Reviews</h3>\n    <p data-status=\"Merged\">Keep comments in view</p>\n    <p data-status=\"Draft\">Preview a reply</p>\n  </section>\n</lf-filter>"
+  },
   "lf-group": {
     "description": "A named group of what it holds: one part of the page, named by its `label` or opening heading. A widget that asks inside it takes the innermost group as its question.",
     "attributes": {

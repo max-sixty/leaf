@@ -2605,6 +2605,49 @@ gallery/
               </ol>
             </section>
 
+            <section id="bg-filtered-changes">
+              <hgroup>
+                <p class="bg-feature-elements">lf-filter</p>
+                <h3><strong>Filter a list of changes</strong></h3>
+              </hgroup>
+              <p id="bg-filter-guide">
+                Open “Preview a reply”, then choose Merged and Leaf. Only the comment
+                fix remains. Press Reset to see the draft still open.
+              </p>
+              <lf-filter id="bg-filter" by="status repository">
+                <section data-repository="Leaf">
+                  <h4>Leaf reviews</h4>
+                  <details data-status="Merged">
+                    <summary>
+                      Keep comments in view <small class="lf-tag ok">Merged</small>
+                    </summary>
+                    <p>The current thread follows the passage as you scroll.</p>
+                  </details>
+                  <details data-status="Draft">
+                    <summary>
+                      Preview a reply <small class="lf-tag">Draft</small>
+                    </summary>
+                    <p>Check the formatting before posting.</p>
+                  </details>
+                </section>
+                <section data-repository="Worktrunk">
+                  <h4>Worktrunk branches</h4>
+                  <details data-status="Merged">
+                    <summary>
+                      List open worktrees <small class="lf-tag ok">Merged</small>
+                    </summary>
+                    <p>Show the directory for each checkout.</p>
+                  </details>
+                  <details data-status="Draft">
+                    <summary>
+                      Preview cleanup <small class="lf-tag">Draft</small>
+                    </summary>
+                    <p>List the branches that would be removed.</p>
+                  </details>
+                </section>
+              </lf-filter>
+            </section>
+
             <section id="bg-activity-feed">
               <hgroup>
                 <p class="bg-feature-elements">lf-activity</p>

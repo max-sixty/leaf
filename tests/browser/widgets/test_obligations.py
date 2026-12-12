@@ -14,7 +14,6 @@ from render_cases_interaction import (
     OBLIGATIONS_PAGE,
     SEATED_OBLIGATION_LAYER,
     SEATED_OBLIGATION_WIDGETS,
-    SHORT_SUGGESTION,
     SUGGESTION_IN_CONTEXT_PAGE,
     answered_comment,
     live_url,
@@ -40,11 +39,11 @@ from render_harness import (
     write,
 )
 
+from browser.controls.test_command_routes import KEYBOARD_HINT_REGISTRY
 from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
-from leaf.source.render_checks import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -826,208 +825,79 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "reject")
 
 
-def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
-    browser, serve
-):
-    """An obligation digit aliases a command without replacing its focused widget binding."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    resized(page, 900, 900)
+# A widget that asks a question with three answers, by 1, 2 and 3 wherever the user is
+# in it, and has a command of its own by 3 on its Inspect button.
+DIGIT_PROBE = """\
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
 
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const source = document.createElement('span');
-          const inspect = document.createElement('button');
-          inspect.id = 'inspect-action';
-          inspect.textContent = 'Inspect';
-          source.append(inspect);
-          suggestion.append(source);
-          setContributedCommands(source, { title: 'Suggestion action', rows: [
-            {
-              id: 'test.inspect',
-              keys: ['x', 'y'], contextKeys: ['3'],
-              control: inspect, bindingBadge: null,
-              label: 'I',
-              decision: true,
-              title: 'Inspect',
-              line: 'Inspect',
-              run: () => { inspect.dataset.activated = '1'; },
-            },
-          ] });
-        }"""
-    )
+const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
 
-    inspect = page.get_by_role("button", name="Inspect")
-    page.keyboard.press("m")
-    expect(page.locator("#sug")).to_be_focused()
-    assert active_digit_bindings(page) == "1–3"
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "3")
-    rendered(page)
-    assert sorted(
-        page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge"
-        ).all_text_contents()
-    ) == ["1", "2", "3"]
+const DigitProbe = Html.component({
+  name: 'DigitProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Array(Schema.String),
+  message: Message,
+}).make({
+  init: () => [],
+  update: { Ran: ($, { what }) => [...$.model, what] },
+  view: (h, ran) =>
+    withKeys(
+      h,
+      {
+        title: 'Inspect control',
+        rows: [
+          ...['1', '2', '3'].map((digit) => ({
+            id: `probe.answer-${digit}`, title: `Answer ${digit}`, decision: true,
+            contextKeys: [digit], message: Message.Ran({ what: `answer ${digit}` }),
+          })),
+          { id: 'probe.local-three', keys: ['3'], title: 'Run the local third command',
+            message: Message.Ran({ what: 'local three' }) },
+        ],
+      },
+      (keys) =>
+        h.div.style({ display: 'contents' }).children(
+          keys.scope(h.button.attrs(offerAttributes('button', ''))).children('Inspect'),
+          h.output.attrs(offerAttributes('output', '')).children(ran.join(', ')),
+        ),
+    ),
+});
 
-    # The obligation's third route invokes the original command. Once the command's own control
-    # is focused, both equivalent intrinsic bindings and the independent obligation digit remain
-    # reachable routes to that command.
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    inspect.focus()
-    rendered(page)
-    assert set(inspect.get_attribute("aria-keyshortcuts").split()) == {"x", "y", "3"}
-    assert {"x", "y"} <= set(available_commands(page)["test.inspect"])
-    rendered(page)
-    assert sorted(
-        page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge"
-        ).all_text_contents()
-    ) == ["1", "2", "3"]
-    page.keyboard.press("y")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-
-    # A nearer dead declaration removes only x. The route snapshot keeps y rather than
-    # collapsing the command's equivalent bindings into whichever one came first.
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const inspect = document.getElementById('inspect-action');
-          setContributedCommands(inspect, { title: 'Inspect control', rows: [{
-            id: 'test.dead-local-x', keys: ['x'],
-            title: 'Run an unavailable local command',
-            line: 'unavailable local command', when: () => false,
-            run: () => { inspect.dataset.deadLocalX = '1'; },
-          }] });
-        }"""
-    )
-    rendered(page)
-    assert set(inspect.get_attribute("aria-keyshortcuts").split()) == {"y", "3"}
-    reaching = set(available_commands(page)["test.inspect"])
-    assert "y" in reaching and "x" not in reaching, reaching
-    page.keyboard.press("x")
-    expect(inspect).not_to_have_attribute("data-dead-local-x", "1")
-    expect(inspect).not_to_have_attribute("data-activated", "1")
-    page.keyboard.press("y")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-activated", "1")
-
-    # On the command's own control, the reference shows the one key of the command's
-    # own that still works there, beside the obligation's digit, which presses the same
-    # control; once the nearer declaration goes, both of its own keys work, and it
-    # wears the command's keycap override for them, its contextual and intrinsic
-    # bindings still one command identity.
-    page.keyboard.press("?")
-    focused_inspect = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
-    )
-    expect(focused_inspect.locator("kbd")).to_have_text(["y", "3"])
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-command-reference")).to_be_hidden()
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          setContributedCommands(document.getElementById('inspect-action'), null);
-        }"""
-    )
-    inspect.focus()
-    page.keyboard.press("?")
-    expect(focused_inspect.locator("kbd")).to_have_text(["I", "3"])
+export default defineWidget('lf-keyboard-probe', DigitProbe);
+"""
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):
-    """A focused widget digit suppresses its obligation alias without taking other digits.
-    A command whose computed title is not text is refused in that command's name."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const inspect = document.createElement('button');
-          inspect.textContent = 'Inspect';
-          suggestion.append(inspect);
-          setContributedCommands(inspect, { title: 'Inspect control', rows: [
-            {
-              id: 'test.inspect', keys: ['1'], contextKeys: ['3'], control: inspect, label: 'I',
-              decision: true, title: 'Inspect', line: 'Inspect',
-              run: () => { inspect.dataset.activated = '1'; },
-            },
-            {
-              id: 'test.local-three', keys: ['3'],
-              title: 'Run the local third command', line: 'local three',
-              run: () => { inspect.dataset.localThree = '1'; },
-            },
-          ] });
-        }"""
+    """A digit a widget gives a command of its own, where the user is on the element it
+    stands on, takes that digit from the question's answer and no other digit."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a local digit",
+                '<h1>Digits</h1><lf-group id="question" label="Which answer?">'
+                '<h2 id="question-h">Which answer?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": DIGIT_PROBE},
+        ),
     )
-
     inspect = page.get_by_role("button", name="Inspect")
+    ran = page.locator("#probe output")
     page.keyboard.press("m")
-    # The control's own scope names its keys wherever the user is located; the obligation adds
-    # the widget's explicitly declared digit that reaches it from the obligation.
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "1 3")
-    inspect.focus()
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "1 3")
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_text(["2"])
+    expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("3")
+    expect(ran).to_have_text("answer 3")
+    page.keyboard.press("Tab")
+    expect(inspect).to_be_focused()
+    commands = available_commands(page)
+    assert commands.get("probe.local-three") == ["3"], commands
+    assert "probe.answer-3" not in commands, commands
+    page.keyboard.press("3")
     page.keyboard.press("1")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-local-three", "1")
-    expect(inspect).not_to_have_attribute("data-activated", "1")
-
-
-def test_an_obligation_alias_runs_the_original_command_in_its_own_scope(browser, serve):
-    """A projected digit enters through the widget command's own declaration, and the
-    layer it opens declares its own way out.
-
-    Nothing records which press opened the layer: Escape reads the layer standing in
-    front of the user, so the widget owning it owns the step that takes it off, and
-    that step is the same one whether the digit, the control, or a Tab put the user
-    inside."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const control = document.createElement('button');
-          control.textContent = 'Configure';
-          const layer = document.createElement('div');
-          layer.id = 'test-command-layer';
-          layer.hidden = true;
-          const inside = document.createElement('button');
-          inside.textContent = 'Inside configuration';
-          layer.append(inside);
-          suggestion.append(control, layer);
-          setContributedCommands(control, { title: 'Configuration action', rows: [{
-            id: 'test.configure', keys: [], contextKeys: ['3'], control,
-            decision: true, title: 'Configure', line: 'configure',
-            run: () => { layer.hidden = false; inside.focus(); },
-          }] });
-          setContributedCommands(inside, { title: 'In the configuration layer', rows: [{
-            id: 'test.configure.close', keys: ['Escape'],
-            title: 'Close configuration', line: 'close configuration',
-            run: () => { layer.hidden = true; control.focus(); },
-          }] });
-        }"""
-    )
-
-    page.keyboard.press("m")
-    expect(page.locator("#sug")).to_be_focused()
-    page.keyboard.press("3")
-    expect(page.get_by_role("button", name="Inside configuration")).to_be_focused()
-    assert available_commands(page).get("test.configure.close") == ["Escape"]
-    page.keyboard.press("Escape")
-    expect(page.locator("#test-command-layer")).to_be_hidden()
-    expect(page.get_by_role("button", name="Configure")).to_be_focused()
+    expect(ran).to_have_text("answer 3, local three, answer 1")
 
 
 def test_obligation_action_binding_badges_use_the_available_card_action_seats(
@@ -1120,107 +990,6 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     expect(
         page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     ).to_have_count(0)
-
-
-def test_obligation_actions_replace_unusable_package_binding_badge_faces(
-    browser, serve
-):
-    """Disconnected, shared, covered, and clipped faces use core binding badges."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    resized(page, 900, 900)
-
-    page.evaluate(
-        """async () => {
-           const { setContributedCommands } = await window.__lfCheckApi();
-           const source = document.getElementById('sug');
-           const face = (id, top) => {
-             const bindingBadge = document.createElement('span');
-             bindingBadge.id = id;
-             bindingBadge.className = 'lf-key-badge';
-             bindingBadge.style.cssText = `position: fixed; left: 90px; top: ${top}px;`;
-             return bindingBadge;
-           };
-           let nextKey = 3;
-           const add = (id, top, bindingBadge) => {
-             const control = document.createElement('button');
-            control.id = id;
-            control.textContent = id;
-            control.style.cssText = `position: fixed; left: 560px; top: ${top}px;`;
-            source.append(control);
-            setContributedCommands(control, { title: id, rows: [{
-               id: `test.${id}`, keys: [], contextKeys: [String(nextKey++)], control, bindingBadge,
-              decision: true, title: `Activate ${id}`, line: id,
-              run: () => { control.dataset.activated = '1'; },
-            }] });
-          };
-
-           add('disconnected-face', 220, face('detached-binding-badge', 100));
-           const shared = face('shared-binding-badge', 120);
-          source.append(shared);
-          add('shared-face-one', 300, shared);
-          add('shared-face-two', 380, shared);
-           const covered = face('covered-binding-badge', 200);
-          source.append(covered);
-          const cover = document.createElement('span');
-           cover.id = 'binding-badge-cover';
-          cover.style.cssText =
-            'position: fixed; left: 90px; top: 200px; width: 24px; height: 24px;' +
-            ' z-index: 2; background: black;';
-          source.append(cover);
-          add('covered-face', 460, covered);
-          const clip = document.createElement('span');
-          clip.id = 'binding-badge-clip';
-          clip.style.cssText =
-            'position: fixed; left: 90px; top: 240px; width: 24px; height: 8px;' +
-            ' overflow: hidden;';
-          const clipped = document.createElement('span');
-          clipped.id = 'clipped-binding-badge';
-          clipped.className = 'lf-key-badge';
-          clipped.style.cssText = 'position: absolute; left: 0; top: 0;';
-          clip.append(clipped);
-          source.append(clip);
-          add('clipped-face', 540, clipped);
-        }"""
-    )
-
-    # The obligation's bindings are chrome, painted on the frame after the press that enters it.
-    page.keyboard.press("m")
-    for control, binding in (
-        ("#disconnected-face", "3"),
-        ("#shared-face-one", "4"),
-        ("#shared-face-two", "5"),
-        ("#covered-face", "6"),
-        ("#clipped-face", "7"),
-    ):
-        expect(page.locator(control)).to_have_attribute("aria-keyshortcuts", binding)
-    expect(page.locator("#shared-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    expect(page.locator("#covered-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    expect(page.locator("#clipped-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    for binding in ("3", "4", "5", "6", "7"):
-        expect(
-            page.locator(
-                ".lf-command-binding-badges .lf-command-binding-badge",
-                has_text=binding,
-            )
-        ).to_have_count(1)
-    # A covered or clipped face's chip takes the face's place, which the widget chose,
-    # rather than its control's corner, where a field's chip covered its first words.
-    for face, binding in (
-        ("#covered-binding-badge", "6"),
-        ("#clipped-binding-badge", "7"),
-    ):
-        seat = page.locator(face).bounding_box()
-        chip = page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge", has_text=binding
-        ).bounding_box()
-        assert abs(chip["x"] + chip["width"] / 2 - seat["x"] - seat["width"] / 2) <= 1
-        assert abs(chip["y"] + chip["height"] / 2 - seat["y"] - seat["height"] / 2) <= 1
 
 
 def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):

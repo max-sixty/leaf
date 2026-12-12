@@ -17,7 +17,9 @@
 // engine's state holds, `default` where it isn't given; and `promptId`, the prompt
 // `$.session.info` says the session is on, none where it isn't given; and
 // `clockRate`, how many times as fast as the wall's the clock `$.clock.now` reads
-// runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given. Each
+// runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given;
+// and `pluginOptions`, the values of the plugin's `userConfig` fields that
+// `register` takes, none where it isn't given. Each
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
@@ -372,7 +374,7 @@ await register((event, ...rest) => {
             .catch(() => caught($, e, next)),
   ]);
   return { catch: (handler) => (caught = handler) };
-});
+}, options.pluginOptions ?? {});
 print({ pid: process.pid });
 
 const lines = readline.createInterface({ input: process.stdin });

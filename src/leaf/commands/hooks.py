@@ -82,6 +82,7 @@ from contextlib import redirect_stdout
 from typing import NoReturn
 
 from leaf.base.claims import held_claims
+from leaf.base.harnesses.claude_code import claude_code_retitle
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -369,11 +370,13 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
     Under Claude Code, the follower notes once in each page it holds that it
     runs (`interaction_log.record_follower`), so a round that got no line fork
-    says whether a follower had run (`leaf-dev logs timeline`)."""
+    says whether a follower had run (`leaf-dev logs timeline`). Its listing also
+    carries `title` where the session's name must change to show what is On Me
+    on its pages (`_listing`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
     if not owned_pages(sid):
-        print(json.dumps({"pages": [], "do": []}), flush=True)
+        print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
 
     from leaf.agents.completions import listed as completions_listed
@@ -432,16 +435,15 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     {page: _lines(sid, page, looked) for page in held} if forks else {}
                 )
                 listed = json.dumps(
-                    {
-                        "pages": [
-                            {field: leaf[field] for field in SHOWN_FIELDS}
-                            for _, leaf in leaves
-                        ],
-                        "do": [
+                    _listing(
+                        sid,
+                        claude,
+                        leaves,
+                        [
                             *completions_listed(sid),
                             *(item for items in lines.values() for item in items),
                         ],
-                    }
+                    )
                 )
                 if listed != shown:
                     print(listed, flush=True)
@@ -457,6 +459,24 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
         if forks:
             release_lease(forks[0])
             forks[2].close()
+
+
+def _listing(sid: str, claude: bool, leaves: list, do: list) -> dict:
+    """What the follower prints: the pages `leaves` holds, the instructions `do`,
+    and under Claude Code the name the session takes to show how much On Me holds
+    on those pages, where its name doesn't show that yet
+    (`claude_code.claude_code_retitle`). The module names the session with it as
+    the next prompt starts a turn, the one time Claude Code takes a hook's name
+    (`hooks/claude-code.ts`)."""
+    listed: dict = {
+        "pages": [{field: leaf[field] for field in SHOWN_FIELDS} for _, leaf in leaves],
+        "do": do,
+    }
+    if claude:
+        on_me = sum(leaf["on_user"] for _, leaf in leaves)
+        if title := claude_code_retitle(sid, on_me):
+            listed["title"] = title
+    return listed
 
 
 def _moved_on() -> bool:

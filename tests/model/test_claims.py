@@ -243,6 +243,32 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     assert codex_model.CodexHarness("t3", "Codex").session_name() is None
 
 
+def test_the_on_me_count_in_a_sessions_name_stays_off_its_pages(page_dir, monkeypatch):
+    """Where Leaf adds how much is On Me to a Claude Code session's name, for
+    `claude agents` to list, a new count replaces the old one, none leaves the name
+    the session had, and the page names the session without it."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    claim_page(page_dir)
+    counted = claude_code_model.on_me_title("Fix the build", 2)
+    assert counted == "Fix the build · On Me 2"
+    assert claude_code_model.on_me_title(counted, 3) == "Fix the build · On Me 3"
+    assert claude_code_model.on_me_title(counted, 0) == "Fix the build"
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        record,
+        {
+            "pid": os.getpid(),
+            "sessionId": "s1",
+            "status": "idle",
+            "statusUpdatedAt": int(time.time() * 1000),
+            "name": counted,
+        },
+    )
+    assert presence_model.presence(page_dir, [])["session_name"] == "Fix the build"
+
+
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="macOS's sandbox")
 def test_a_session_whose_shell_is_sandboxed_claims_its_page(page_dir, monkeypatch):
     """Claude Code's and Codex's macOS sandboxes refuse their commands any signal

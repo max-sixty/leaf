@@ -361,6 +361,57 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     driven.quit()
 
 
+@pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
+def test_the_next_prompt_names_the_session_with_its_on_me_count(
+    spawn, sessionless, tmp_path, option
+):
+    """Where the user turns the plugin option on, the next prompt names the session
+    as the follower last listed, which `claude agents` shows; a later prompt leaves
+    the name alone until the follower lists another. Off, no prompt names it."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    page = {
+        "page_key": "k",
+        "url": "http://127.0.0.1:1/?t=k",
+        "title": "Release",
+        "on_user": 2,
+        "on_user_names": ["Which route?", "Poll interval"],
+        "threads": {"open": 0, "unread": 0},
+        "activity": {
+            "presence": "here",
+            "state": "waiting",
+            "reason": None,
+            "detail": "",
+        },
+    }
+    listed = {"pages": [page], "do": [], "title": "Release notes · On Me 2"}
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *--pages*)\n'
+        f"  echo '{json.dumps(listed)}'\n"
+        "  exec sleep 60;;\n"
+        "esac\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(
+        spawn,
+        "cc-titled",
+        {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT)["terminal"],
+        lambda drawn: band_lines(drawn, "terminal"),
+        failure="the follower's listing never arrived",
+    )
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
+    named = driven.emit("classic.UserPromptSubmit", prompt)["result"]
+    assert named.get("sessionTitle") == ("Release notes · On Me 2" if option else None)
+    later = driven.emit("classic.UserPromptSubmit", prompt)["result"]
+    assert "sessionTitle" not in later
+    driven.quit()
+
+
 @pytest.mark.parametrize("failure", ["exit", "startup", "spawn"])
 def test_a_failed_pages_follower_reports_its_diagnostics(
     spawn, sessionless, tmp_path, failure

@@ -246,13 +246,11 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return claude_code_live_turn(claude_code_session_records(self.session))
 
     def session_name(self) -> str | None:
-        """The `name` of the session's current registry record
-        (`claude_code_current_record`): Claude Code's own after the first prompt,
-        or the user's after `/rename`."""
-        name = claude_code_current_record(
-            claude_code_session_records(self.session)
-        ).get("name")
-        return name if isinstance(name, str) and name else None
+        """The session's name (`claude_code_session_name`): Claude Code's own after
+        the first prompt, or the user's after `/rename`, without the count of what
+        is On Me that Leaf may have added to it (`on_me_title`)."""
+        name = claude_code_session_name(self.session)
+        return None if name is None else uncounted_name(name)
 
     def nudge(
         self,
@@ -464,6 +462,48 @@ def claude_code_current_record(records: list[dict]) -> dict:
         and pid_alive(record["pid"])
     ]
     return max(stamped, key=lambda item: item["statusUpdatedAt"], default={})
+
+
+def claude_code_session_name(session_id: str) -> str | None:
+    """The `name` of the session's current registry record
+    (`claude_code_current_record`) as Claude Code holds it, a count Leaf added
+    included; None where it has no record or no name."""
+    name = claude_code_current_record(claude_code_session_records(session_id)).get(
+        "name"
+    )
+    return name if isinstance(name, str) and name else None
+
+
+# What stands between a session's name and the count of what is On Me on its pages,
+# where the user has Leaf add that count to the name (`on_me_title`).
+ON_ME_MARK = " · On Me "
+
+
+def on_me_title(name: str, on_me: int) -> str:
+    """The name that shows `on_me`, how much On Me holds on a session's pages: the
+    session's `name`, Claude Code's or the user's, without a count Leaf added before
+    (`uncounted_name`), then the count; the bare name where nothing is On Me.
+    `claude agents` lists every session by its name, so the user sees which ones
+    wait on them without opening any."""
+    named = uncounted_name(name)
+    return f"{named}{ON_ME_MARK}{on_me}" if on_me else named
+
+
+def uncounted_name(name: str) -> str:
+    """`name` without the count `on_me_title` adds to it."""
+    head, mark, count = name.rpartition(ON_ME_MARK)
+    return head if mark and count.isdigit() else name
+
+
+def claude_code_retitle(session_id: str, on_me: int) -> str | None:
+    """The name the session takes to show `on_me` (`on_me_title`), or None where its
+    name already shows it, or it has none yet. A name with no count stays as it is
+    while nothing is On Me, so Claude Code's own naming of the session goes on."""
+    name = claude_code_session_name(session_id)
+    if name is None:
+        return None
+    title = on_me_title(name, on_me)
+    return None if title == name else title
 
 
 def claude_code_live_turn(records: list[dict]) -> dict | None:

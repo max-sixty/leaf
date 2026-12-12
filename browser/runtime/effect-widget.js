@@ -386,9 +386,7 @@ const margined = new WeakSet         ();
 
 
 /** Whether `value` is an Effect UI element `Renderer.Ref`. */
-const isElementRef = Schema.is(Renderer.Ref)
-
-                        ;
+const isElementRef = Schema.is(Renderer.Ref)                                           ;
 
 const isPlainObject = (value        ) => {
   const proto = Object.getPrototypeOf(value);

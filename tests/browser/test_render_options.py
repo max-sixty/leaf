@@ -1874,9 +1874,7 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
 
     page.keyboard.press("m")
     expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
-    expect(
-        page.locator("#routes lf-option .lf-key-badge:not(:empty)")
-    ).to_have_count(9)
+    expect(page.locator("#routes lf-option .lf-key-badge:not(:empty)")).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
         assert page.locator(f"#route-{index} .lf-pick").evaluate(opacity) == "0"

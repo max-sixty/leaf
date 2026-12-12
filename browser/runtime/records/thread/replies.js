@@ -203,8 +203,7 @@ export const releaseReplyIn = (node         ) => {
   const surface = surfaceOf(node.querySelector(SAY_ROW));
   if (surface) release(surface);
 };
-const replyDraftContext = (node                ) =>
-  surfaceOf(node)?.context ?? null;
+const replyDraftContext = (node                ) => surfaceOf(node)?.context ?? null;
 export const replyThreadKey = (node                ) => surfaceOf(node)?.key ?? null;
 
 // Capture active reply owners before preparation can detach their surfaces. A complete

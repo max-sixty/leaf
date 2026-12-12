@@ -1593,9 +1593,9 @@ def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it
 
     def allowed():
         problems = take_browser_errors(page)
-        assert all(
-            is_problem(p, failed) or is_problem(p, moved) for p in problems
-        ), shown(problems)
+        assert all(is_problem(p, failed) or is_problem(p, moved) for p in problems), (
+            shown(problems)
+        )
 
     await_browser_errors(page, lambda found: any(is_problem(p, failed) for p in found))
     allowed()

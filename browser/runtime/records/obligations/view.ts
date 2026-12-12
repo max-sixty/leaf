@@ -37,6 +37,7 @@ import { elementById } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import { commandRun, decisionControls } from "../../dom/keyboard/bindings.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
@@ -47,9 +48,15 @@ import { hasObligationSource } from "../../state/obligations/source.js";
 import { obligationEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
+import {
+  commandDeclarationsWithin,
+  commandsWithin,
+  contextScopes,
+} from "../../dom/keyboard/scopes.js";
 import { paintLocation } from "../../readings/target-paint.js";
 import { scrollBehavior } from "../../dom/motion.js";
 import { OBLIGATION_CONTROL, ON_CARD, questionScope } from "./view-elements.js";
+import { ownedObligationControl } from "./answer.js";
 import { obligationIn } from "../current-target.js";
 import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -57,7 +64,7 @@ import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
-import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
+import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { THREAD, wholeThread } from "../thread/selectors.js";
@@ -89,11 +96,15 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
 export function createObligationView({
   arrive,
   openPageThread,
+  primaryPresentation = () => null,
   focusForNavigation,
+  presentedControl,
 }: {
   arrive: Arrive;
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  primaryPresentation?: () => { owner: Element } | null;
   focusForNavigation: typeof focusDestination;
+  presentedControl: (control: Element) => Element;
 }) {
   const obligationNode = (item: Obligation | null, scope?: Element | null) =>
     item ? obligationPlace(item, readAtom(obligationsAtom), scope).node : null;
@@ -255,6 +266,24 @@ export function createObligationView({
     return obligationNode(currentLocationObligation(get, held), scopeFor(held));
   };
 
+  // Owners still declaring through the old register own context aliases, as a suggestion's
+  // margin entries do; a widget's question reports its own (`answersOf`). The obligation view selects declarations through the same current location
+  // relation that maps a margin entry or thread back to its source; the generic
+  // compiler retains original command identity and availability.
+  const actionsFor = (owner: Element) =>
+    decisionControls(
+      readAtom,
+      commandsWithin(readAtom, owner),
+      `Obligation ${owner.id}`,
+    ).filter(
+      ({ source: commandSource, control }) =>
+        ownedObligationControl(owner, commandSource) &&
+        control.getAttribute("aria-busy") !== "true",
+    );
+  const actionsOf = (item: Obligation | null, scope?: Element | null) => {
+    const owner = obligationSource(item, scope);
+    return owner ? actionsFor(owner) : [];
+  };
   // The answers an obligation's question offers, for a surface that answers it away from
   // where it stands, as the floating panel's On view does: each answer the asking widget
   // reports in the question's scope (view-elements.js, `questionScope`), with its words,
@@ -263,7 +292,7 @@ export function createObligationView({
   // from `?` does, so the answer is the widget's, recorded as a press there would be.
   // Null while no drawn widget reports the question, as in a thread turn not yet drawn;
   // the caller then offers the arrival instead.
-  function choicesOf(get: AtomRead, item: Obligation, _scope?: Element | null) {
+  function answersOf(get: AtomRead, item: Obligation) {
     const asked = questionScope(item.id);
     const reported = keyReading(get)?.input.scopes.find(({ scope }) => scope === asked);
     if (!reported) return null;
@@ -283,10 +312,78 @@ export function createObligationView({
           recommended: Boolean(row.recommended),
           commits: Boolean(row.commits),
           chosen: Boolean(row.chosen),
-          to,
           press: () => askKey(to),
         });
       });
+  }
+  // The answers an owner still declaring through the old register offers, as a
+  // suggestion's margin entries do: each Decision control's own words and press. It goes
+  // with the old register, once every owner reports its question (`answersOf`).
+  function choicesOf(get: AtomRead, item: Obligation, scope?: Element | null) {
+    const answers = answersOf(get, item);
+    if (answers) return answers;
+    get(documentChangesAtom);
+    const owner =
+      obligationSource(item, scope) ??
+      (item.thread !== null
+        ? obligationSource(item, primaryPresentation()?.owner ?? null)
+        : null);
+    if (!owner) return null;
+    const seen = new Map<string, number>();
+    return actionsFor(owner).map(
+      ({ id, label, description, recommended, commits, control, command }) => {
+        const base = `${commits ? "commit" : "answer"}:${id}`;
+        const ordinal = seen.get(base) ?? 0;
+        seen.set(base, ordinal + 1);
+        return Object.freeze({
+          key: ordinal === 0 ? base : `${base}#${ordinal}`,
+          id,
+          label,
+          description,
+          recommended,
+          commits,
+          chosen:
+            control.getAttribute("aria-pressed") === "true" ||
+            control.getAttribute("aria-checked") === "true" ||
+            (control.localName === "input" && control.checked),
+          press: () =>
+            commandRun(
+              command.row,
+              command.binding,
+              presentedControl(control),
+              command.route,
+            )?.(),
+        });
+      },
+    );
+  }
+  // The commands that answer where `origin` stands: the obligation the user there is in
+  // (`obligationIn`), which is a widget's, since only a widget's obligation has a place.
+  function obligationContext(get: AtomRead, origin: Element | null) {
+    if (!origin) return null;
+    const record = obligationIn(get, origin);
+    let root = null;
+    // Keep the projection outside any nearer widget scope, but inside the
+    // keyboard boundary of a thread. Native input claims precede context scopes.
+    let node: Element | null = origin;
+    for (; record && node; node = upFrom(node)) {
+      if (obligationIn(get, node)?.id !== record.id) break;
+      root = node;
+      if (node.hasAttribute("data-lf-thread-surface")) break;
+    }
+    if (!root) return null;
+    const scope = scopeFor(origin);
+    return {
+      root,
+      declarations: () => {
+        const owner = obligationSource(record, scope);
+        return owner
+          ? commandDeclarationsWithin(owner).filter(({ source: commandSource }) =>
+              ownedObligationControl(owner, commandSource),
+            )
+          : [];
+      },
+    };
   }
   // The ring that says so, painted from the focus rather than written where the user was
   // put. Rejected: the walk writing it, which then says where the walk left them rather
@@ -330,7 +427,9 @@ export function createObligationView({
     const target =
       !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
         ? item
-        : (source.querySelector(OBLIGATION_CONTROL) ?? source);
+        : (source.querySelector(OBLIGATION_CONTROL) ??
+          actionsOf(record, scope).map(({ control }) => presentedControl(control))[0] ??
+          source);
     reviewedThrough = review ? target : null;
     return target;
   }
@@ -453,12 +552,14 @@ export function createObligationView({
   // keep the page still while the obligation's start stands inside the visible band
   // rather than pulling a taller card's bottom above the floating panel.
   function alreadyArrived(
+    record: Obligation,
     region: Element,
     item: Element,
     source: Element,
     box: Element,
     readable: (node: Element) => boolean,
     within = false,
+    scope?: Element | null,
   ) {
     return (
       whereGlidesLand(scrollersOf(region), () => {
@@ -467,7 +568,12 @@ export function createObligationView({
         const { top } = shownBox(region);
         return top >= band.top && (!within || top < band.bottom);
       }) &&
-      (within || (readable(item) && readable(source)))
+      (within ||
+        (readable(item) &&
+          readable(source) &&
+          actionsOf(record, scope).every(({ control }) =>
+            readable(presentedControl(control)),
+          )))
     );
   }
 
@@ -551,12 +657,14 @@ export function createObligationView({
             ? {
                 there: (readable) =>
                   alreadyArrived(
+                    next,
                     initialRegion,
                     initial.target,
                     initialSource,
                     initialBox,
                     readable,
                     within,
+                    scope,
                   ),
               }
             : {},
@@ -612,6 +720,7 @@ export function createObligationView({
   function mount() {
     if (mounted) return;
     mounted = true;
+    contextScopes(obligationContext);
     documentRuntime.registry.subscribe(obligationsAtom, () => repaint());
     documentRuntime.registry.subscribe(documentChangesAtom, () => repaint());
     repaint();

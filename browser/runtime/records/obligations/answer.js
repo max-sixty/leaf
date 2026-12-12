@@ -10,10 +10,11 @@
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
 import { addressableAt } from "../thread/messages.js";
-import { registry } from "../../state/registry.js";
+import { registry, tagsDeclaring } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
+import { closestAcross } from "../../lib/shadow-tree.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import {
   sourceNodeById,
@@ -28,6 +29,11 @@ import { reportFailure } from "../../lib/failure.js";
 
 
 
+
+export function ownedObligationControl(source         , commandSource         ) {
+  const selector = tagsDeclaring((entry) => entry.awaits).join(",");
+  return !selector || closestAcross(commandSource, selector) === source;
+}
 
 /* What On Me's By kind groups call an obligation on the user's list: a widget's own
    word, so lf-options reads Options. */

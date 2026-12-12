@@ -896,8 +896,10 @@ function createApplication({
       overlay?.presentedControl(control) ?? control;
     items = createObligationView({
       focusForNavigation,
+      presentedControl,
       arrive: anchorTravel.arrive,
       openPageThread,
+      primaryPresentation: threadPresenter.primaryPresentation,
     });
     queueWalk = createQueueWalk({
       arriveAtRecord: items.arriveAtRecord,

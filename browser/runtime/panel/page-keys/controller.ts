@@ -57,7 +57,7 @@ export function mountKeyboard({
     // One keyboard answers: the new one where the user's scope has moved to it, else the
     // register's (dom/keyboard/unported-keys.ts).
     const handled = readAtom(keyboardAnswers)
-      ? hearKey(event, waiting)
+      ? !waiting && hearKey(event)
       : dispatchKey(event, waiting);
     // A Leaf command that ran keeps its key from the listeners after it, the page's
     // on the document and the window. Native activation is left to the focused control.

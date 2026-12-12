@@ -43,9 +43,9 @@ export const KeyRow = Schema.Struct({
   does: Schema.Literals(["runs", "unavailable", "pending", "browser"]),
   // A held key runs it again.
   repeat: Schema.optional(Schema.Boolean),
-  // It leaves the key to every listener of the page's first, as letting go of a control
-  // does, since a popup may hear Escape on the window and keep focus on its trigger.
-  waits: Schema.optional(Schema.Boolean),
+  // Escape's last step, which is Leaf's only where nothing else took the key: letting go
+  // of a control of the page's, whose popup may hear Escape on the window (keyboard.ts).
+  last: Schema.optional(Schema.Boolean),
   // The browser answers the same press too, as Tab goes on from a list the command closes.
   native: Schema.optional(Schema.Boolean),
   // It takes the user somewhere (bindings.ts, `travels`).
@@ -107,6 +107,8 @@ export function checkedScope(scope          )           {
     if (commands.has(row.command))
       throw new Error(`leaf: ${where} declares ${row.command} twice`);
     commands.add(row.command);
+    if (row.last && row.keys.some((key) => key !== "Escape"))
+      throw new Error(`leaf: ${row.command} is last for a key other than Escape`);
     for (const key of row.keys) {
       const canonical = canonicalBinding(key);
       if (key !== canonical)
@@ -168,7 +170,7 @@ export const KeyBinding = Schema.Struct({
   binding: Schema.String,
   repeat: Schema.Boolean,
   native: Schema.Boolean,
-  waits: Schema.Boolean,
+  last: Schema.Boolean,
   to: KeyAddress,
 });
 
@@ -354,8 +356,8 @@ export function readKeys(input          , quick         )             {
     return before.length ? [...before, door.binding] : [];
   };
   const bound = (binding        , offer       )             => {
-    const { repeat = false, native = false, waits = false } = offer.row;
-    return { binding, repeat, native, waits, to: addressOf(offer) };
+    const { repeat = false, native = false, last = false } = offer.row;
+    return { binding, repeat, native, last, to: addressOf(offer) };
   };
   return {
     bindings: [

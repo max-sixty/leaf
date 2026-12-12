@@ -1,4 +1,4 @@
-/* When Leaf hears a key: the source of `keydown` the keyboard's listener subscribes to
+/* When Leaf hears a key: the source of `keydown` the keyboard's listeners subscribe to
    (keyboard.ts), in place of Effect UI's own listener on the document.
 
    Leaf shares the page with its author's scripts, so it can't take every key where an
@@ -6,9 +6,7 @@
    hears a key on the root element, after the listeners on the focused control and
    everything around it and before the page's on the document and the window; in capture
    where nothing is focused; and at the edge of a field Leaf built, where every key typed
-   into one stops (base/field-keys.ts). Last of all, after the page's listeners on the
-   window, it hears a key again for a command that leaves it to them first. At each it
-   hands the key here.
+   into one stops (base/field-keys.ts). At each it hands the key here.
 
    The reading has already weighed the field the user types in and the modal around them
    (key-reading.ts), so the payload leaves both out, and a row needs no flag to say it
@@ -18,26 +16,22 @@ import { type Html, type HtmlSubscription } from "/vendor/effect-ui.js";
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
 type Listener = (payload: unknown, preventDefault: () => void) => void;
 
-const source = () => {
-  const listeners = new Set<Listener>();
-  const events: HtmlSubscription.GlobalEvents = {
-    listen: (_target, _event, _options, listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-  return { listeners, events };
-};
-const first = source();
-const last = source();
-/** The keys Leaf hears before the page's listeners on the document and the window, and
- *  those it hears after them. */
-export const keyEvents = first.events;
-export const lateKeyEvents = last.events;
+const listeners = new Set<{ listener: Listener; native: boolean }>();
+const source = (native: boolean): HtmlSubscription.GlobalEvents => ({
+  listen: (_target, _event, _options, listener) => {
+    const entry = { listener, native };
+    listeners.add(entry);
+    return () => listeners.delete(entry);
+  },
+});
+/** The keys Leaf hears, and those it hears where the browser keeps its own answer to the
+ *  press as well, as Tab goes on from a list a command closes. */
+export const keyEvents = source(false);
+export const nativeKeyEvents = source(true);
 
-/** Hand `event` to the keyboard's listeners of the moment it is heard at. Returns whether
- *  Leaf took it. */
-export function hearKey(event: KeyboardEvent, late: boolean): boolean {
+/** Hand `event` to the keyboard. Returns whether Leaf took it. The first listener to take
+ *  a key ends it: a press can change what the keys do before the next listener is asked. */
+export function hearKey(event: KeyboardEvent): boolean {
   const payload: Press = {
     key: event.key,
     code: event.code,
@@ -55,10 +49,12 @@ export function hearKey(event: KeyboardEvent, late: boolean): boolean {
     modal: false,
   };
   let taken = false;
-  for (const listener of (late ? last : first).listeners)
+  for (const { listener, native } of listeners) {
     listener(payload, () => {
       taken = true;
-      event.preventDefault();
+      if (!native) event.preventDefault();
     });
+    if (taken) break;
+  }
   return taken;
 }

@@ -75,7 +75,7 @@ test("a nearer scope's key is its own, even while its command is unavailable", (
         binding: "t",
         repeat: true,
         native: false,
-        waits: false,
+        last: false,
         to: { scope: "page", command: "walk" },
       },
     ],
@@ -196,5 +196,9 @@ test("a declaration that can't be read is refused, with what to change", () => {
   assert.equal(
     refusal(row("copy", ["x"])),
     "a scope names copy, which is not a command id",
+  );
+  assert.equal(
+    refusal(copy(["x"], { last: true })),
+    "a.copy is last for a key other than Escape",
   );
 });

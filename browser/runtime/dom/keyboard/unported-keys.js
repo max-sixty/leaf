@@ -132,7 +132,7 @@ const readRow = (get          , row         )           => {
             : "browser",
       ...(row.repeat && { repeat: true }),
       ...(row.native && { native: true }),
-      ...(word(get, row.waits) && { waits: true }),
+      ...(word(get, row.waits) && { last: true }),
       ...(row.travels && { travels: true }),
       ...(row.id === "command.reference.open" && { everywhere: true }),
       ...(row.runFromCommandReference === false && { listed: "keys"          }),

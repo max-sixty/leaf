@@ -3,8 +3,9 @@
 
    `Keyboard` folds the scopes reported and where the user is into one reading
    (`readKeys`), which every reader of the keys takes from it. `KeyListener` subscribes to
-   the keys that reading says run something, and tells `KeyPresses` which command was
-   asked for; its owner, and no other, takes it from there.
+   the keys that reading says run something, and `CloseRequests` to the platform's request
+   to close something; each tells `KeyPresses` which command was asked for, and its owner,
+   and no other, takes it from there.
 
    So a press decides nothing. What it does was settled when the owner last drew or the
    user last moved, and the owner that hears it acts as it would for its button. */
@@ -22,9 +23,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { nextFrame } from "../../lib/frame-pass.js";
 import { QuickShortcuts, parsed } from "./bindings.js";
-import { keyEvents, lateKeyEvents } from "./key-events.js";
+import { keyEvents, nativeKeyEvents } from "./key-events.js";
 import { KeyLocationShare } from "./key-location.js";
 import {
   KeyAddress,
@@ -115,7 +115,6 @@ const ListenerMessage = UiSchema.TaggedEnum({
   // A key held down on a command that runs once: the press is Leaf's, so the browser
   // doesn't answer it either, and it does nothing more.
   HeldKey: {},
-  RequestedClose: {},
 });
 
 // The presses that make a binding, as Effect UI matches one: an exact character, where
@@ -135,60 +134,27 @@ const pressesOf = (binding: string) => {
     ? [{ key, shift, ...modifiers }]
     : [{ key, ...modifiers }];
 };
+// Escape's last step is the close request's to ask for (`CloseRequests`), so no key has it.
 const shortcuts = (bindings: readonly KeyBinding[]) =>
-  bindings.flatMap(({ binding, repeat, to }) =>
-    pressesOf(binding).flatMap((press) => {
-      const message = ListenerMessage.PressedKey({ binding, to });
-      return [
-        { ...press, message },
-        {
-          ...press,
-          repeat: true,
-          message: repeat ? message : ListenerMessage.HeldKey(),
-        },
-      ];
-    }),
-  );
-
-/* The platform's close request, which Android's back gesture makes, as does an Escape no
-   listener canceled (HTML, "Close requests and close watchers"). While Escape has a step
-   of Leaf's to take, the listener holds one `CloseWatcher`, and its close asks for that
-   step. The browser closes the newest watcher first, and its own modals and popovers hold
-   watchers of theirs, so `layers` starts it again above a layer that has opened since. A
-   watcher that closed is spent: another stands once the step it asked for has drawn, where
-   there is still one to take. Safari has no `CloseWatcher`. */
-const closeRequests = (layers: number) =>
-  Subscription.make("close-requests", layers, () =>
-    Stream.callback<(typeof ListenerMessage)["Type"]>((queue) =>
-      Effect.gen(function* () {
-        if (!("CloseWatcher" in window)) return;
-        let held: CloseWatcher | null = null;
-        const hold = () => {
-          held = new window.CloseWatcher();
-          held.addEventListener("close", () => {
-            Queue.offerUnsafe(queue, ListenerMessage.RequestedClose());
-            nextFrame(() => held && hold());
-          });
-        };
-        yield* Effect.acquireRelease(Effect.sync(hold), () =>
-          Effect.sync(() => {
-            held?.destroy();
-            held = null;
-          }),
-        );
+  bindings
+    .filter(({ last }) => !last)
+    .flatMap(({ binding, repeat, to }) =>
+      pressesOf(binding).flatMap((press) => {
+        const message = ListenerMessage.PressedKey({ binding, to });
+        return [
+          { ...press, message },
+          {
+            ...press,
+            repeat: true,
+            message: repeat ? message : ListenerMessage.HeldKey(),
+          },
+        ];
       }),
-    ),
-  );
+    );
 
 const KeyListener = Html.component({
   name: "KeyListener",
-  props: Schema.Struct({
-    bindings: Schema.Array(KeyBinding),
-    // Whether the browser keeps its own answer to these keys too.
-    native: Schema.Boolean,
-    closes: Schema.NullOr(KeyAddress),
-    layers: Schema.Number,
-  }),
+  props: Schema.Struct({ bindings: Schema.Array(KeyBinding) }),
   model: Schema.Null,
   message: ListenerMessage,
 }).make({
@@ -197,22 +163,15 @@ const KeyListener = Html.component({
     PressedKey: ($, { binding, to }) =>
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
-    RequestedClose: ($) => {
-      const { closes } = $.props;
-      return closes
-        ? $.send(KeyPresses, KeyPressesMessage.Pressed({ binding: null, to: closes }))
-        : $.model;
-    },
   },
-  subscriptions: ({ props: { bindings, native, closes, layers } }) => [
+  subscriptions: ({ props: { bindings } }) => [
     HtmlSubscription.onDocument(
       "keydown",
       HtmlKeyboard.shortcuts(shortcuts(bindings)),
       {
-        preventDefault: !native,
+        preventDefault: true,
       },
     ),
-    closes && closeRequests(layers),
   ],
   view: (h) => contents(h, []),
 });
@@ -220,8 +179,73 @@ const hearing = (events: HtmlSubscription.GlobalEvents) =>
   KeyListener.pipe(
     Component.provide(Layer.succeed(HtmlSubscription.GlobalEvents, events)),
   );
-const FirstListener = hearing(keyEvents);
-const LateListener = hearing(lateKeyEvents);
+const TakingListener = hearing(keyEvents);
+const NativeListener = hearing(nativeKeyEvents);
+
+/* The platform's close request: Android's back gesture, or an Escape that no listener on
+   the page prevented (HTML, "Close requests and close watchers"). Every step Escape has can
+   be taken this way, and its last is taken no other: letting go of a control of the page's
+   waits for the page's own listeners, wherever and whenever they were added, since a popup
+   may hear Escape on the window and keep focus on its trigger.
+
+   While Escape has a step of Leaf's to take, `CloseRequests` holds one `CloseWatcher`, and
+   its close asks for that step. The browser closes the newest watcher first, and its own
+   modals and popovers hold watchers of theirs, so `layers` starts it again above a layer
+   that has opened since. A watcher that closed is spent, so another stands at once.
+
+   Safari has no `CloseWatcher` before 27.3. There Leaf listens for that Escape on the
+   window, so a listener the page adds to the window later hears it after Leaf. */
+const CloseMessage = UiSchema.TaggedEnum({ Requested: {} });
+const closeRequests = (layers: number) =>
+  Subscription.make("close-requests", layers, () =>
+    Stream.callback<(typeof CloseMessage)["Type"]>((queue) => {
+      const ask = () => Queue.offerUnsafe(queue, CloseMessage.Requested());
+      if (!("CloseWatcher" in window))
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            const hear = (event: KeyboardEvent) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return;
+              if (event.repeat || event.isComposing) return;
+              event.preventDefault();
+              ask();
+            };
+            window.addEventListener("keydown", hear);
+            return hear;
+          }),
+          (hear) => Effect.sync(() => window.removeEventListener("keydown", hear)),
+        );
+      const hold = (): CloseWatcher => {
+        const watcher = new window.CloseWatcher();
+        watcher.addEventListener("close", () => {
+          held = hold();
+          ask();
+        });
+        return watcher;
+      };
+      let held: CloseWatcher;
+      return Effect.acquireRelease(
+        Effect.sync(() => void (held = hold())),
+        () => Effect.sync(() => held.destroy()),
+      );
+    }),
+  );
+const CloseRequests = Html.component({
+  name: "CloseRequests",
+  props: Schema.Struct({ closes: KeyAddress, layers: Schema.Number }),
+  model: Schema.Null,
+  message: CloseMessage,
+}).make({
+  init: () => null,
+  update: {
+    Requested: ($) =>
+      $.send(
+        KeyPresses,
+        KeyPressesMessage.Pressed({ binding: null, to: $.props.closes }),
+      ),
+  },
+  subscriptions: ({ props: { layers } }) => [closeRequests(layers)],
+  view: (h) => contents(h, []),
+});
 
 const KeysMessage = UiSchema.TaggedEnum({
   ReadKeys: { input: KeyInput, reading: KeyReading },
@@ -243,23 +267,18 @@ export const Keys = Html.component({
   },
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
+    const { bindings, closes } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
-    const listens = (of: (binding: KeyBinding) => boolean, native = false) => ({
-      bindings: reading.bindings.filter(of),
-      native,
-      closes: null,
-      layers,
-    });
     return contents(h, [
-      FirstListener(h, {
-        key: "first",
-        props: {
-          ...listens(({ native, waits }) => !native && !waits),
-          closes: reading.closes,
-        },
+      TakingListener(h, {
+        key: "keys",
+        props: { bindings: bindings.filter(({ native }) => !native) },
       }),
-      FirstListener(h, { key: "native", props: listens(({ native }) => native, true) }),
-      LateListener(h, { key: "late", props: listens(({ waits }) => waits) }),
+      NativeListener(h, {
+        key: "native",
+        props: { bindings: bindings.filter(({ native }) => native) },
+      }),
+      closes && CloseRequests(h, { key: "closes", props: { closes, layers } }),
     ]);
   },
 });

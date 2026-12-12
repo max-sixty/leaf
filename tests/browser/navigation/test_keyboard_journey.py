@@ -374,13 +374,33 @@ MANY_TABS = leaf_page(
 )
 
 
+POPUP = """() => {
+  window.popup = true;
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !window.popup) return;
+    event.preventDefault();
+    window.popup = false;
+  });
+}"""
+
+
 @ENGINES
+@pytest.mark.parametrize("watchers", [True, False], ids=["watchers", "no watchers"])
 def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
-    request, serve, engine
+    request, serve, engine, watchers
 ):
     """On a tab, the strip's arrows step its tabs, the page's letters run, and Escape
-    lets go of the tab, unless a popup of the page's hears it first."""
-    page = open_page(request.getfixturevalue(engine), serve(MANY_TABS))
+    lets go of the tab, unless a popup of the page's hears it first. A browser with close
+    watchers gives the popup Escape whenever its listener on the window was added; one
+    without them, as Safari before 27.3, only where it was added before Leaf's, which
+    comes as the user reaches the tab."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(MANY_TABS),
+        init_script=None if watchers else "delete window.CloseWatcher",
+    )
+    if not watchers:
+        page.evaluate(POPUP)
     ran(page)
     strip = page.locator("#tabs-0")
     tabs = strip.get_by_role("tab")
@@ -391,22 +411,15 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     page.keyboard.press("t")
     assert commands(page) == [["tab.next", "ArrowRight"], ["thread.next", "t"]]
 
-    page.evaluate(
-        """() => {
-          window.popup = true;
-          window.addEventListener('keydown', (event) => {
-            if (event.key !== 'Escape' || !window.popup) return;
-            event.preventDefault();
-            window.popup = false;
-          });
-        }"""
-    )
+    if watchers:
+        page.evaluate(POPUP)
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).to_be_focused()
     assert page.evaluate("() => window.popup") is False
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).not_to_be_focused()
-    assert commands(page) == [["navigation.back", "Escape"]]
+    # A close request names no key: it may come from Escape or the back gesture.
+    assert commands(page) == [["navigation.back", None]]
 
 
 @ENGINES

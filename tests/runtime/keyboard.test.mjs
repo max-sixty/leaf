@@ -1,0 +1,97 @@
+/* The keyboard as the document's root hosts it: a key runs one command once, and Escape's
+   last step waits for every listener of the page's (dom/keyboard/keyboard.js). */
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import {
+  BrowserHost,
+  Component,
+  Effect,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import {
+  hearKey,
+  keyEvents,
+  nativeKeyEvents,
+} from "/runtime/dom/keyboard/key-events.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+/** A page whose own commands are the rows `rowsOf` gives for the presses so far.
+ * @param {(ran: readonly string[]) => any[]} rowsOf */
+async function drawn(rowsOf) {
+  const Owner = Html.component({
+    name: "Owner",
+    model: Schema.Array(Schema.String),
+    message: Pressed,
+  }).make({
+    init: () => [],
+    update: ($, { command }) => [...$.model, command],
+    view: (h, ran) =>
+      contents(h, [
+        h.p.key("ran").children(ran.join(" ")),
+        KeyScopeRows(h, {
+          key: "rows",
+          props: {
+            scope: {
+              scope: "page",
+              title: null,
+              stands: "page",
+              rows: rowsOf(ran),
+            },
+          },
+          onEmit: { Pressed: ({ command }) => Pressed.Pressed({ command }) },
+        }),
+        Keys(h, { key: "keys" }),
+      ]),
+  });
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Owner.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  after(() => Effect.runPromise(Fiber.interrupt(root)));
+  await settled();
+  return () => at.querySelector("p")?.textContent;
+}
+/** @param {string} command @param {string[]} keys @param {object} [facts] */
+const row = (command, keys, facts = {}) => ({
+  command,
+  title: command,
+  keys,
+  does: "runs",
+  ...facts,
+});
+/** @param {string} key */
+const pressed = (key) => new KeyboardEvent("keydown", { key, cancelable: true });
+
+test("the first listener to take a key ends it", () => {
+  // A press can change what the keys do, as one that leaves the next press to the
+  // browser too, before the next listener is asked.
+  const heard = /** @type {string[]} */ ([]);
+  const listen = (/** @type {any} */ events, /** @type {string} */ name) =>
+    events.listen("document", "keydown", { capture: false }, (_press, take) => {
+      heard.push(name);
+      take();
+    });
+  const stops = [listen(keyEvents, "first"), listen(nativeKeyEvents, "native")];
+  after(() => stops.forEach((stop) => stop()));
+  const press = pressed("x");
+  assert.equal(hearKey(press), true);
+  assert.deepEqual(heard, ["first"]);
+  assert.equal(press.defaultPrevented, true);
+
+  stops.shift()?.();
+  const native = pressed("x");
+  assert.equal(hearKey(native), true);
+  assert.equal(native.defaultPrevented, false);
+});

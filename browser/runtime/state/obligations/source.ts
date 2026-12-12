@@ -76,6 +76,20 @@ export function obligationPlaceNames(
   return names;
 }
 
+/** The live widget obligations of a list, those of the page's markup (`onPage`) and
+ * those of a message's (`inMessages`), each in the list's order: a withdrawn one stands
+ * in no region (records/obligations/place.js, `readObligations`). The page's inventory
+ * publishes its own (`liveWidgets`). */
+export function liveWidgetObligations<T extends ServedObligation>(items: readonly T[]) {
+  const widgets = items.filter(
+    (item) => item.source.kind === "widget" && item.outcome !== "dropped",
+  );
+  return {
+    onPage: widgets.filter((item) => item.thread === null),
+    inMessages: widgets.filter((item) => item.thread !== null),
+  };
+}
+
 /** The ids of the widget obligations each context holds, so placing every obligation of
  * the inventory costs one pass over it rather than one per obligation. */
 export function obligationContexts(

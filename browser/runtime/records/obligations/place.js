@@ -103,6 +103,9 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
+
+
+
 /** The page's obligations, or those `region` holds, read through `get`. Accepts a live
  *  DOM `Node`, a `SourceElement`, or a region id string; all three read the same O(1)
  *  regional filing built once per reading. */
@@ -226,15 +229,6 @@ export function obligationsByRegion(
   );
 }
 
-// The inventory's live widget obligations, those of the page's markup and those of a
-// message's: a fold of the obligations' reading.
-const liveWidgets = (all                             ) => {
-  const widgets = all.filter((item) => item.source.kind === "widget" && live(item));
-  return {
-    onPage: widgets.filter((item) => item.thread === null),
-    inMessages: widgets.filter((item) => item.thread !== null),
-  };
-};
 // Where an actionable On Me queue row stands on the authored page (excluding Leaf's own
 // surfaces): page widgets, page-widget resends, seated inline-message widgets, and
 // anchored threads. Message widgets mounted inside a Leaf surface are matched live in
@@ -261,9 +255,9 @@ function queueItemPagePlace(get          , item                  )              
 // Each region's live page-widget list is handed to every reader of the region, frozen,
 // filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
 const filedOnPage = keptEach(
-  (all                             , sourceIndex                              ) =>
+  (onPage                             , sourceIndex                              ) =>
     filedForRegions(
-      liveWidgets(all).onPage,
+      onPage,
       obligationSource,
       (item) =>
         item.source.kind === "widget"
@@ -386,9 +380,13 @@ function heldBy(
   page                 ,
   root                           ,
 ) {
-  const { all } = page;
-  const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
-  const inMessages = liveWidgets(all).inMessages.filter((item) =>
+  const { all, liveWidgets } = page;
+  const onPage = lookupRegion(
+    filedOnPage(liveWidgets.onPage, readPageSourceIndex(get)),
+    region,
+    NONE,
+  );
+  const inMessages = liveWidgets.inMessages.filter((item) =>
     Boolean(messageElementIn(item.source.id, region, root)),
   );
   if (!inMessages.length) return onPage;

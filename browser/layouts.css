@@ -511,11 +511,11 @@
         margin-block: 0;
       }
       /* A box holding the page's panes told the height it has to fill, as the body is and
-       * as a page tab's one block or a question group's answer (below) is, shares that
-       * height among its rows and gives its panes a definite height. Unlike the frame of a
-       * grid of panes (above), this holds for a box whose rows mix panes with boxes of
-       * panes, and passes the height on, so a pane above a row of two splits the window
-       * with that row. A body widget lays out its own tracks. */
+       * as a page tab's one block or a named group's child (below) is, shares that height
+       * among its rows and gives its panes a definite height. Unlike the frame of a grid
+       * of panes (above), this holds for a box whose rows mix panes with boxes of panes,
+       * and passes the height on, so a pane above a row of two splits the window with
+       * that row. A body widget lays out its own tracks. */
       [data-lf-layout-box].layout-workspace
         [data-lf-panes]:not([data-lf-reading-role="pane"] > *) {
         grid-auto-rows: minmax(0, 1fr);
@@ -562,33 +562,17 @@
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {
         overscroll-behavior: contain;
       }
-      /* A named group (`reading-role: group`), such as a question's, told it has a
-       * definite height, as one that is the workspace's body or a page tab's one block
-       * is, gives its answer, the last of its children, what its heading and context
-       * leave, and tells it so, so a widget composing its own regions there, such as a
-       * playground, fills the window below a premise or straight under the heading. Any
-       * other section keeps its document flow: on
-       * every section, the rule would stretch a body of prose's last block to the
-       * window's foot and tell each widget in it to fill the window.
-       * The context keeps its own height, and the answer keeps at least its own: a
-       * list of options takes its content's height below a long premise, and a
-       * playground the minimum of its stage and bar (playground/defaults.css), and the
-       * group scrolls.
-       * Every child hears the height the group is told, the context's included, so
-       * the context is held at its own height: a playground followed by a note is
-       * context, and would otherwise shrink to make room for the note and draw its
-       * instruction over it. A pane lays out its own header, body and footer, and its
-       * body scrolls as a whole and keeps its flow, so neither takes this. */
+      /* A named group told it has a definite height, as a question that is the workspace's
+       * body is, tells its children, and a child claims a share of what the others leave
+       * by passing the height on to its own parts (`--lf-full-height: inherit`). Other
+       * sections aren't told, since each widget in a body of prose would then fill the
+       * window. Neither is a group that is a pane's body, which the pane scrolls whole. */
       [data-lf-reading-role="group"]:not([data-lf-reading-role] > *) {
         display: flex;
         flex-direction: column;
-        > * {
-          flex: none;
-        }
         --lf-full-height: inherit;
-        > :nth-last-child(1 of :not(script, style, template)) {
-          flex: 1 1 0;
-          margin-block: 0;
+        > * {
+          flex: var(--lf-full-height, 0) var(--lf-full-height, 0) auto;
         }
       }
     }

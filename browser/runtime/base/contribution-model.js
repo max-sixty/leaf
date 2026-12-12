@@ -73,6 +73,11 @@ const STATE_PRIORITY = Object.freeze({ idle: 3, engaged: 2, busy: 1, failed: 0 }
 
 
 
+
+
+
+
+
 const entryRecords                  = new WeakSet();
 export const isContributionEntry = (
   entry                                            ,
@@ -100,6 +105,8 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "relation",
   "activation",
   "title",
+  "command",
+  "keys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -275,6 +282,8 @@ export function contributionEntry(offered            ) {
     relation = null,
     activation = key,
     title = null,
+    command = null,
+    keys = [],
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -318,6 +327,8 @@ export function contributionEntry(offered            ) {
     workflowReceipt,
     relation: freezeRelation(relation),
     title: text(title) || null,
+    command: text(command) || null,
+    keys: Object.freeze([...keys]),
   };
   const record =
     behavior === "status"

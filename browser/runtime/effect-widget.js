@@ -259,6 +259,8 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
 /** Puts the name of a key scope on the widget's host, which no mark of the widget's may
  *  set (`HostMarks`). */
 const HostKeyScope = Component.define({

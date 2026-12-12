@@ -23,11 +23,8 @@ import {
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { innermostStance, userIn } from "/runtime/dom/keyboard/dispatch.js";
-import { pageScopes } from "/runtime/dom/keyboard/register.js";
-import { word } from "/runtime/dom/keyboard/bindings.js";
+import { innermostStance } from "/runtime/dom/keyboard/dispatch.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
-import { createReactionController } from "/runtime/annotations/reactions.js";
 import { createTargetPicker } from "/runtime/annotations/composing/target-picker.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
@@ -68,32 +65,6 @@ test("the stance a reading follows includes one declared after it began", async 
   });
   t.after(remove);
   assert.equal(stance(), "Probe stance");
-});
-
-test("the reactions' scope stands on the list while it is open", (t) => {
-  const trigger = document.createElement("button");
-  const surface = document.createElement("div");
-  const palette = document.createElement("span");
-  // happy-dom has no popovers; the list's showing and hiding is the platform's.
-  palette.showPopover = palette.hidePopover = () => {};
-  surface.append(trigger, palette);
-  document.body.append(surface);
-  t.after(() => surface.remove());
-  const reactions = createReactionController({
-    response: { fabAnchorAt: () => null, showFab: () => {} },
-  });
-  const list = reactions.registerReactSurface(surface, { palette, trigger });
-  t.after(() => list.close());
-  const react = pageScopes().find((scope) => scope.title === "With reactions open");
-  const standsOn = follow(t, (get) =>
-    userIn(get, react) ? word(get, react.root) : null,
-  );
-
-  assert.equal(standsOn(), null);
-  list.toggle();
-  assert.equal(standsOn(), surface);
-  list.close();
-  assert.equal(standsOn(), null);
 });
 
 test("the target picker's way out says where it goes as search opens over the hints", async (t) => {

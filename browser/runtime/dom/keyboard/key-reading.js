@@ -48,8 +48,8 @@ export const KeyRow = Schema.Struct({
   itself: Schema.optional(Schema.Boolean),
   // It answers through a modal and a scope that claims every key, as `?` does.
   everywhere: Schema.optional(Schema.Boolean),
-  // `?` leaves it out.
-  unlisted: Schema.optional(Schema.Boolean),
+  // `?` lists it for its keys alone, and doesn't run it, or leaves it out.
+  listed: Schema.optional(Schema.Literals(["keys", "never"])),
   // The command whose press opens the scope where `binding` runs this one, as `g` opens
   // Go-to's for `g T`, for a command no key of its own reaches.
   through: Schema.optional(
@@ -327,13 +327,15 @@ export function readKeys(input          , quick         )             {
         native: offer.row.native ?? false,
         to: addressOf(offer),
       })),
-      ...(closes ? [{ binding: "Escape", repeat: false, native: false, to: addressOf(closes) }] : []),
+      ...(closes
+        ? [{ binding: "Escape", repeat: false, native: false, to: addressOf(closes) }]
+        : []),
     ],
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it.
     commands: offered.flatMap(({ offer, keys }, at) => {
       const { row, from } = offer;
-      if (row.unlisted) return [];
+      if (row.listed === "never") return [];
       const works = [
         ...keys,
         ...(closes?.row === row && row.keys.includes("Escape") ? ["Escape"] : []),
@@ -353,7 +355,7 @@ export function readKeys(input          , quick         )             {
           keys: works,
           through: row.keys.length ? [] : through(row),
           label: works.length === row.keys.length ? (row.label ?? null) : null,
-          runs: row.does === "runs",
+          runs: row.does === "runs" && row.listed !== "keys",
         },
       ];
     }),

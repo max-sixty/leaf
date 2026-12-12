@@ -134,8 +134,8 @@ const readRow = (get          , row         )           => {
       ...(row.native && { native: true }),
       ...(row.travels && { travels: true }),
       ...(row.id === "command.reference.open" && { everywhere: true }),
-      ...(row.runFromCommandReference === false && { unlisted: true }),
-      ...(row.commandReferenceWhen?.() === false && { unlisted: true }),
+      ...(row.runFromCommandReference === false && { listed: "keys"          }),
+      ...(row.commandReferenceWhen?.() === false && { listed: "never"          }),
     };
   });
 };
@@ -214,12 +214,16 @@ nameKeyScopes((get, on) => {
   return found;
 });
 
+// A declaration in force and the scope it stands for, kept apart from what its rows say
+// now: a row's words may name a key, as the leaf's do, and so read what the keys do.
+
+
 
 const place = (
-  get          ,
-  at                                    ,
+  scope        ,
+  stands                    ,
   { title = null, rows }                               ,
-)         => ({ scope: { ...at, title, rows: rowsOf(get, rows) }, sources: rows });
+)         => ({ scope, stands, title, sources: rows });
 // Page scopes the register stands at the focused element, after every element's own.
 const AT_FOCUS = [
   "composer",
@@ -252,40 +256,38 @@ const placed = Atom.make((get)                    => {
     scopesAtPlace(get, name).filter(
       (scope) => userIn(get, scope) && scopeAvailable(get, scope),
     );
-  // The page's Escape, the ladder of what stands open on it, is a row of the page's.
-  const page = place(
-    get,
-    { scope: "page", stands: "page" },
-    { rows: [...pageCommandRows(get), BACK_OUT] },
-  );
   return [
-    ...named("preview").map((scope) =>
-      place(get, { scope: "preview", stands: "over" }, scope),
-    ),
+    ...named("preview").map((scope) => place("preview", "over", scope)),
     ...standing(get, focused(get)).map((scope) =>
-      place(get, { scope: scopeName(scope), stands: "around" }, scope),
+      place(scopeName(scope), "around", scope),
     ),
     ...AT_FOCUS.filter((name) => !inPanel || !["text entry", "thread"].includes(name))
       .flatMap(named)
-      .map((scope) => place(get, { scope: DOCUMENT, stands: "around" }, scope)),
-    {
-      ...page,
-      scope: {
-        ...page.scope,
-        rows: page.scope.rows.map((row) => ({ ...row, ...doorOf(get, row) })),
-      },
-    },
+      .map((scope) => place(DOCUMENT, "around", scope)),
+    // The page's Escape, the ladder of what stands open on it, is a row of the page's.
+    place("page", "page", {
+      rows: [
+        ...pageCommandRows(get),
+        ...named("preview here").flatMap(({ rows }) => rows),
+        BACK_OUT,
+      ],
+    }),
   ];
 });
 const unported                                 = Atom.make((get)                      =>
-  get(placed).map(({ scope }) => scope),
+  get(placed).map(({ sources, ...scope }) => ({
+    ...scope,
+    rows: rowsOf(get, sources).map((row) =>
+      scope.stands === "page" ? { ...row, ...doorOf(get, row) } : row,
+    ),
+  })),
 ).pipe(Atom.withEquality(Equal.equals));
 
 // The declaration an address names, among the rows as they were reported.
 const sourceOf = (get          , to            )                => {
   for (const { scope, sources } of get(placed))
     for (const row of sources) {
-      const at = (command        ) => sameAddress(to, { scope: scope.scope, command });
+      const at = (command        ) => sameAddress(to, { scope, command });
       const route = commandRoutes(get, row).find(({ id }) => at(id)) ?? null;
       if (route || at(row.id)) return { row, route };
     }

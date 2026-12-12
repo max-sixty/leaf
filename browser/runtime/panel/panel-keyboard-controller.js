@@ -284,7 +284,7 @@ export function createPanelKeyboardController({
         ? [
             {
               scope: "panel",
-              title: "In the floating panel",
+              title: null,
               stands: "around",
               open: true,
               rows: [

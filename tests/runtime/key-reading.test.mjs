@@ -145,7 +145,7 @@ test("the list is what works here, each command once, innermost scope first", ()
     row("go.threads", [], { through: { command: "go", binding: "Shift+t" } }),
     row("resolve", ["q"]),
     row("back", ["Mod+["], { does: "browser" }),
-    row("quiet", ["z"], { unlisted: true }),
+    row("quiet", ["z"], { listed: "never" }),
   );
   const listed = read(at(["thread", "panel"]), [goTo, panel, thread]).commands.map(
     (/** @type {any} */ { at: { command }, keys, through, runs: can }) => [

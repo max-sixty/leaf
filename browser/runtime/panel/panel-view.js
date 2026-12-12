@@ -567,7 +567,7 @@ const threadScope = ({
             title: "resolve",
             keys: ["r"],
             does: "runs",
-            unlisted: true,
+            listed: "never",
           }
         : {
             command: "thread.resolution.resolve",

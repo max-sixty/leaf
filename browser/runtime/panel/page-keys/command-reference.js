@@ -467,9 +467,11 @@ function readingCatalog(commands                       )                   {
             const shown = through.map(spell);
             const keySteps = through.length
               ? shown.map((key) => [key])
-              : keys.length
-                ? [label !== null ? [label] : keys.map(spell)]
-                : [];
+              : label !== null
+                ? [[label]]
+                : keys.length
+                  ? [keys.map(spell)]
+                  : [];
             const steps = keySteps.map(stepText);
             const name = listedTitle(command.title);
             const words = commandReferenceWords(
@@ -1013,14 +1015,14 @@ const REFERENCE_SCOPE           = {
       title: "search commands",
       keys: ["?"],
       does: "runs",
-      unlisted: true,
+      listed: "never",
     },
     {
       command: "command.reference.close",
       title: "close command reference",
       keys: ["Escape"],
       does: "runs",
-      unlisted: true,
+      listed: "never",
     },
   ],
 };
@@ -1035,7 +1037,7 @@ const TIP_SCOPE           = {
       title: "put the preview away",
       keys: ["Escape"],
       does: "runs",
-      unlisted: true,
+      listed: "never",
     },
   ],
 };

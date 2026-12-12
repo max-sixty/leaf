@@ -216,13 +216,13 @@ def where(page):
     )
 
 
-# Chromium is the one engine whose close watchers Playwright's keyboard reaches.
+@ENGINES
 @pytest.mark.parametrize("by", ["Escape", "a close request"])
-def test_escape_and_a_close_request_take_the_same_steps(browser, request, serve, by):
+def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, by):
     """From a preview standing over the reference, opened from a thread holding a draft,
     each press takes one step and the platform's close request takes the same one:
     preview, reference, then the thread's view."""
-    page, view, _ = journey(request, serve, "browser")
+    page, view, _ = journey(request, serve, engine)
     page.keyboard.press("Enter")
     write(panel_field(page), "Half a thought")
 
@@ -432,13 +432,34 @@ def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
     assert sections.all_text_contents()[:3] == [
         "On a tab",
         "In a thread",
-        "In the floating panel",
+        "On this page",
     ]
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).to_be_focused()
     with sending(page, "the resolve"):
         page.keyboard.press("r")
     assert [kind for kind, _ in settlements(serve)] == ["resolve"]
+
+
+@ENGINES
+def test_a_command_on_a_control_another_owner_draws_follows_the_control(
+    request, serve, engine
+):
+    """`p` presses Show on page, which only the panel's drawing offers the thread's keys.
+    While that button stands unavailable the key is the browser's, and it runs again as
+    the button comes back."""
+    page, view, _ = journey(request, serve, engine)
+    ran(page)
+    shown = page.locator(".lf-fp-head .lf-thread-move")
+    shown.evaluate("button => button.setAttribute('aria-disabled', 'true')")
+    page.keyboard.press("p")
+    assert commands(page) == []
+    # WebKit takes a letter no listener answers to the next text box.
+    view.focus()
+    shown.evaluate("button => button.removeAttribute('aria-disabled')")
+    page.keyboard.press("p")
+    assert commands(page) == [["thread.move", "p"]]
+    expect(page.locator(".lf-margin-preview")).to_be_visible()
 
 
 @ENGINES

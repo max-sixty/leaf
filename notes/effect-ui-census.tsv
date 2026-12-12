@@ -411,7 +411,7 @@ dom-read	packages/default/widgets/lf-toc.ts	Toc	2
 dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
-dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
+dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	4
 dom-read	packages/default/widgets/option-face.ts	ReadGroupThread	1
 dom-read	packages/default/widgets/option-face.ts	activeGroup	3
 dom-read	packages/default/widgets/option-face.ts	groupOf	2

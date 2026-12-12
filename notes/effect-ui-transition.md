@@ -169,11 +169,10 @@ exempts a boundary only where the census would otherwise count it.
   `togglePopover(true)` escape detection; a scripted manual popover with focus inside
   is a mode, which `entry.root.matches(':focus-within')` finds in three engines.
   Finding foreign layers from the key event's path instead fails in three engines:
-  once focus moves into a foreign layer, Leaf's own close watcher takes
-  Escape, and a viewer Leaf seats in a component's popover leaves the page inert after
-  the popover closes (until item 3 drops that seating). A version that passes adds a second route from focus to key
-  dispatch, and more code than the wrappers. _Ends:_ the browser reporting foreign
-  top-layer state and order, or producers that cooperate. Withdrawing the behavior for foreign layers is the
+  once focus moves into a foreign layer, Leaf's own close watcher takes Escape. A
+  version that passes adds a second route from focus to key dispatch, and more code than
+  the wrappers. _Ends:_ the browser reporting foreign top-layer state and order, or
+  producers that cooperate. Withdrawing the behavior for foreign layers is the
   maintainer's call.
 - **Copy and spoken words for markup Leaf didn't draw** (`records/code-copy.ts`
   `watchArrivals`, `records/native-content.ts` `watchQuietWords`): each Leaf view draws
@@ -252,27 +251,23 @@ change no module in common.
    `keydown` handler takes a key even when it declines it
    (`effect/src/ui/html/internal/dom.ts:460-486`), so a dispatcher reading the new
    state would keep the old register. Chrome, widgets and the shared controls of the UI
-   kit that follows this item declare their keys through the same scopes. The command
-   reference belongs to the place it opened on: a committed move elsewhere ends the
-   opening and the destination owns focus; until the opening scope's commands are
-   state, the reference hears that move itself. Establish this pattern before copying it
-   to other dialogs.
+   kit that follows this item declare their keys through the same scopes. Each dialog the
+   root draws belongs to the place it opened on: a committed move elsewhere ends the
+   opening and the destination owns focus. Until the opening place's commands are state,
+   each dialog hears that move itself (`records/dialog-opening.ts`).
    _Guides:_ `05_state/30_popups-and-modals.ts`, `07_browser/20_document-events.ts`.
-3. **Page Map, media viewer and previews**, on the `?` reference's form
-   (`panel/page-map-dialog.ts`, `records/media.ts`, `annotations/preview.ts`,
-   `preview-face.ts`). The maintainer chose (10 Dec) the kit's previews, keeping those on
-   commented words: each button or link view wraps itself in the kit's `Tooltip` or
-   `PreviewCard`, drawn in today's face, and each widget draws its own tooltip in its
-   view. The comment-highlight owner, which already hit-tests marks, reports the mark a
-   pointer rests on, and the kit's `Positioning` places that thread's preview by its line.
-   The document-wide preview engine goes, and with it widgets' `lfPreview` functions,
-   touch-hold previews, <kbd>Shift</kbd>+<kbd>K</kbd> and previews of an authored `title`,
-   which shows the browser's tooltip instead. The maintainer chose (11 Dec) that the media
-   viewer stands in the root like the reference: an image opened from inside an author's
-   popover, or a pinned `lf-playground` detail card, closes that popover as the viewer
-   opens, as the browser does for any modal outside it, and closing the viewer returns
-   focus to the popover's invoker or the reading place. `layer-stack.ts`'s `seatModal`,
-   which moved the viewer into the popover it was opened from, goes.
+3. **Previews.** The Page Map and the media viewer are done: the root draws each, one
+   dialog per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
+   `records/dialog-opening.ts` for what the dialogs share). Previews remain
+   (`annotations/preview.ts`, `annotations/preview-face.ts`). The maintainer chose (10
+   Dec) the kit's previews, keeping those on commented words: each button or link view
+   wraps itself in the kit's `Tooltip` or `PreviewCard`, drawn in today's face, and each
+   widget draws its own tooltip in its view. The comment-highlight owner, which already
+   hit-tests marks, reports the mark a pointer rests on, and the kit's `Positioning`
+   places that thread's preview by its line. The document-wide preview engine goes, and
+   with it widgets' `lfPreview` functions, touch-hold previews,
+   <kbd>Shift</kbd>+<kbd>K</kbd> and previews of an authored `title`, which shows the
+   browser's tooltip instead.
 4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
    `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
    counters and `documentChangesAtom`. A redraw costs work in proportion to what
@@ -323,9 +318,12 @@ change no module in common.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
-   `features/contribution-controls.ts`, `inline-contributions.ts`). Comment highlights
-   paint from a Mount, as `lf-suggestion`'s and `lf-text-document`'s already do; a probe
-   painted, moved and removed one that way in three engines. _Test first:_ More's
+   `features/contribution-controls.ts`, `inline-contributions.ts`). The Page Map then reads
+   the margin's entries and runs their acts from state, in place of the entries the
+   annotations' pass writes for it (`presentPageMapEntries`) and the acts
+   `application.ts` passes it (`pageMapActions`). Comment highlights paint from a Mount,
+   as `lf-suggestion`'s and `lf-text-document`'s already do; a probe painted, moved and
+   removed one that way in three engines. _Test first:_ More's
    `aria-controls` names a labelled group; marks on shadow hosts; a contribution control
    inside a message.
 10. **Floating panel and status** (`panel/floating-panel.ts`, `panel/*-controller.ts`,

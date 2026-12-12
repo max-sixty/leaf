@@ -522,44 +522,24 @@ change no module in common.
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets.** Each declared input reaches its widget
-      as one reading, its value and origin together (`host/data.ts`, `InputReading`),
-      and the component that decides what is visible keeps the reading whole. A widget
-      draws each datum's provenance where it draws the datum, in the same `.attrs()` as
-      its key (`datumMarks`, `records/projection/data.ts`), and an imperative writer
-      applies the same marks as it commits its nodes; a key drawn twice on rows no
-      identity tells apart detaches both copies and leaves the other rows their
-      provenance (#9237). Readers find a widget's datums in the page (`drawnData`),
-      read again once the page's reader hears one change (`readsData`), until item
-      4's readings take that index and DOM invalidation. A comment on a datum is
-      outdated only when the value at its place changed, not when its source moved on,
-      which keeps a comment exact across polls of other keys and across a reload. The
-      mechanism is open: a digest per place that the server also computes, or
-      placement that compares the value at the path; this item's builder chooses, with
-      the cost of each. Leaf's services that act
-      on a drawn target find the caller's exact drawing from the seat's identity and
-      drawing rather than from the widget's element: a comment on the whole widget, a
-      reference scoped to a message drawn twice, and an obligation opened from the
-      widget. A comment on a datum takes the one row in that drawing that shows the
-      datum, by key, with the provenance drawn there, and declines a missing or
-      ambiguous row. Navigation asks the destination widget to reveal its address and
-      name the elements it then shows, so the widget's reveal and lookup declarations
-      (`lfRevealDatum`, `lfElementsFor`) move with these callers. A walking widget
-      applies a walk-stop part to its stop, with the place as its prop, in place of the
-      `lf-walk` event. The part's Mount reports the place, which stands for its step's
-      moment and ends sooner when the Mount's scope closes as the stop leaves, or as
-      focus leaves the stop. A widget says the reader left the stop without stepping by
-      applying the part with no place, or not at all. The walk's `watchOwner` and the
-      `WALK` event go in the same change, a swap within the parts family
-      `ReadingRegions` opened, which waits on the interface rule (Tend's review or the
-      maintainer). The seat's rescue on failure (`releaseThreadSeats`) goes once a
-      widget that fails keeps the reply being written in it without that rescue: the
-      thread outlet's release (`ThreadSeat`) already restores the comment box, and items
-      5, 8 and 6 own the outlet, the card and the box. Cases: a comment or a navigation
-      never lands on a plausible but wrong datum or drawing; a datum never drawn and one
-      gone since its draw give a comment different outcomes; a walk stop on a point Plot
-      draws in `lf-chart`, and a second step that lands on the same place; a widget that
-      fails while a reply is written in it keeps the reply.
+    - **B. Drawn data and physical targets**: done but the walk stop.
+      `records/projection/data.ts` holds what a datum's marks say and when a comment
+      on it is outdated, by the digest of what its row shows, which the widget takes as
+      the value arrives; `readings/references.ts` how a service finds its caller's own
+      drawing from the seat's identity; `readings/widget-reveals.ts` how travel asks a
+      widget to draw a place (`WidgetReveal`). Readers still find a widget's datums in
+      the page (`drawnData`, `readsData`), and a widget still says what stands in for a
+      datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
+      until item 4's readings take that index and DOM invalidation. What remains: a
+      walking widget applies a walk-stop part to its stop, with the place as its prop,
+      in place of the `lf-walk` event. The part's Mount reports the place, which stands
+      for its step's moment and ends sooner when the Mount's scope closes as the stop
+      leaves, or as focus leaves the stop. A widget says the reader left the stop
+      without stepping by applying the part with no place, or not at all. The walk's
+      `watchOwner` and the `WALK` event go in the same change, a swap within the parts
+      family `ReadingRegions` opened, which waits on the interface rule (Tend's review
+      or the maintainer). Cases: a walk stop on a point Plot draws in `lf-chart`, and a
+      second step that lands on the same place.
     - **C. Authored occurrences, regions and focus.** The authored rendering boundary
       (`drawElement`) keeps one association of each drawn occurrence with its source,
       for a widget and an ordinary element alike, in place of the seat's

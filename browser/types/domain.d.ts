@@ -69,14 +69,11 @@ export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string
  *  from the value (`datumMarks`, runtime/records/projection/data.js), with the datum's
  *  own place after the input's. One reading's origin is one object, so a widget can
  *  tell a new reading by it. */
-export type DataOrigin = (
-  | {
-      readonly source: string;
-      readonly contract: string;
-      readonly revision: string;
-    }
-  | { readonly derived: readonly { readonly widget: string }[] }
-) & { readonly path?: readonly (string | number)[] };
+export type DataOrigin = {
+  readonly source: string;
+  readonly revision: string;
+  readonly value: string;
+};
 /** A workflow as the application state publishes it, local sends included before the
  * server can classify them: a `local` send waits on the agent, or is handed back where
  * the server refused it, and a widget move has no coordinate the server has read. A send

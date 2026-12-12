@@ -4,9 +4,9 @@
    A widget seats threads about itself or one of its projected datums by mounting
    `ThreadSeat({ datum?, hold? })` on an empty outlet element it draws. Each mounted
    seat is indexed by owner and datum for O(1) resolution per target. Unmounting a
-   seat or tearing down the widget's Effect UI root (`releaseThreadSeats`) rescues
-   any active composer or reply editor synchronously before the outlet node leaves
-   the document.
+   seat, as a widget's failure view replacing its drawing does, rescues any active
+   composer or reply editor synchronously before the outlet node leaves the
+   document.
 
    A widget is offered two kinds of target, and no other thread on it: a datum it
    projects, and the widget itself, which is a thread anchored to its element and
@@ -46,6 +46,8 @@ import { pendingPlacement, placedThread, type ResolvedTarget } from "./placement
 import type { PendingPlacement, Placed } from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadPart } from "./destination.js";
+import { drawnWidget } from "../../readings/references.js";
+import type { WidgetIdentity } from "../../state/widget-output.js";
 
 type ThreadPlacement = ResolvedTarget;
 /** Where placement put each thread (`placedAt`, by the thread's id) and the comment
@@ -274,66 +276,36 @@ export function registerThreadSeat(
   };
 }
 
-/** Synchronously clear seated threads and rescue any seated composer under `node` before
- *  `node` leaves the document (e.g. during Effect UI root teardown). */
-export function releaseThreadSeats(node: Node) {
-  if (registrations.size === 0) return;
-  let released = false;
-  for (const registration of registrations.values()) {
-    if (registration.outlets.size === 0) continue;
-    if (
-      registration.owner !== node &&
-      !under(registration.owner, node) &&
-      !under(node, registration.owner)
-    )
-      continue;
-    const compOutlet = registration.composition.outlet();
-    if (compOutlet && registration.outlets.has(compOutlet) && under(compOutlet, node))
-      registration.composition.restore();
-    for (const outlet of [...registration.outlets]) {
-      if (!under(outlet, node)) continue;
-      // A root holding no seat, as most widgets' roots are, releases nothing.
-      if (!released) releaseDrawn([node]);
-      released = true;
-      clearOutlet(outlet);
-      registration.outlets.delete(outlet);
-    }
-  }
+// What a comment the widget `caller` asks for stands on: the widget, or the one row it
+// draws for `datum`; null where it draws none, or several alike. An anchor names its
+// section by an id of the page, so a widget in a message has no place of its own for
+// one to name, and a page element with its id would take the comment.
+function commentTarget(caller: WidgetIdentity, datum: string | undefined) {
+  const widget = caller.scope.kind === "page" ? drawnWidget(caller) : null;
+  if (!widget) return null;
+  return datum === undefined
+    ? aimTargetAt(widget)
+    : datumAimTarget(projectedDatum(widget, datum));
 }
 
-/** Open Leaf's comment box on `owner`, or on the unique projected datum `datum` under
- *  `owner`, declining when offline, unaddressed, or when the datum is not currently drawn. */
+/** Open Leaf's comment box on the widget `caller`, or on the row it draws for `datum`;
+ *  false offline, and where that isn't there to comment on (`commentTarget`). */
 export function composeThread(
-  owner: Element,
+  caller: WidgetIdentity,
   datum: string | undefined,
   commands: SurfaceServices,
 ): boolean {
-  if (offlineInteractive || !owner.id) return false;
-  if (datum === undefined) {
-    const target = aimTargetAt(owner);
-    if (!target || target.anchor.section !== owner.id) return false;
-    commands.composition.open(target);
-    return true;
-  }
-  const node = projectedDatum(owner, datum);
-  if (!node || !under(node, owner)) return false;
-  const target = datumAimTarget(node);
-  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
-    return false;
+  if (offlineInteractive) return false;
+  const target = commentTarget(caller, datum);
+  if (target?.anchor.section !== caller.id) return false;
   commands.composition.open(target);
   return true;
 }
 
-/** Resolve the canonical anchor for a headless thread started on `datum` under `owner`. */
-export function datumAnchorFor(owner: Element, datum: string): Anchor | null {
-  if (!owner.id) return null;
-  const node = projectedDatum(owner, datum);
-  if (!node || !under(node, owner)) return null;
-  const target = datumAimTarget(node);
-  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
-    return null;
-  return target.anchor;
-}
+/** The anchor a thread the widget `caller` starts on `datum` takes: that of the row it
+ *  draws for it. */
+export const datumAnchorFor = (caller: WidgetIdentity, datum: string): Anchor | null =>
+  commentTarget(caller, datum)?.anchor ?? null;
 
 type TargetCandidate<T extends ThreadRecord | null> = {
   anchor: Anchor | null | undefined;

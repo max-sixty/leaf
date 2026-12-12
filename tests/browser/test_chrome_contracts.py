@@ -21,7 +21,7 @@ from render_cases_layout import (
     toggle_queue,
     with_one_obligation,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
@@ -1793,7 +1793,7 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
             "section": "patch",
             "datum": '["app.py","new",1]',
             "source": "review-patch",
-            "source_revision": source_revision(serve.page_dir, "review-patch"),
+            "value": patch_value(serve.page_dir, "review-patch", '["app.py","new",1]'),
         }
     else:
         url = serve(LONG_PAGE)

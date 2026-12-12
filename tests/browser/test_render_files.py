@@ -163,14 +163,15 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     styled = preview.get_by_text("Styled")
     assert styled.evaluate(
         "div => [...div.attributes].map(({name, value}) => `${name}=${value}`)"
-    ) == ["class=note", "style=color: teal", "data-lf-place=preview"]
+    ) == ["class=note", "style=color: teal", "data-lf-address=preview:preview"]
     expect(styled).to_have_css("color", "rgb(0, 128, 128)")
     expect(page.locator("#preview")).to_have_count(1)
     expect(preview.locator("lf-options, lf-option")).to_have_count(0)
     preview.get_by_role("link", name="Back to top").click()
+    expect(page.locator('#preview [data-lf-address="preview:top"]')).to_have_count(1)
     assert (
-        page.locator("#preview").evaluate(
-            "element => element.lfElementsFor('preview:top')[0]?.localName"
+        page.locator('#preview [data-lf-address="preview:top"]').evaluate(
+            "element => element.localName"
         )
         == "a"
     )

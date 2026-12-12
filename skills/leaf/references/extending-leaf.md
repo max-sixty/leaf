@@ -215,18 +215,42 @@ once why it failed), and `origin` is where the value came from. Every widget bou
 value shares it, so Leaf freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)` and spread
-`datumMarks(key, origin, { label, identity, place })` into the same `.attrs()`, before
+`datumMarks(key, origin, { label, identity, value })` into the same `.attrs()`, before
 any `aria-description` of the row's own, which takes precedence over the label. `origin`
 is the reading's, or `null` for rows no bound value supplied; `identity` is a subject
-that lasts across new values; `place` is where in the value the row's words come from,
-such as `["items", index]`. The marks make the row data a thread, a link or
-`ComposeThread({ datum })` finds, naming the source and revision of the value it shows,
-so a poll that leaves the value as it was keeps comments on the rows placed. A widget
-that holds a value or draws it later keeps the whole reading until it draws, and one
-that writes its own nodes applies the marks as it commits them. A comment names the row
+that lasts across new values; `value` names the part of the reading's value the row
+shows, where that is less than the whole: its digest (`valueDigest`,
+`/runtime/lib/digest.js`), taken as the value arrives, in `update` or a derivation the
+Model keeps, rather than in `view`. The marks make the row data a thread, a link or
+`ComposeThread({ datum })` finds. A comment on a row with an identity follows the
+subject; a comment on any other row says it is about earlier data only once the row at
+its key shows another value, so a poll that changes other rows, or a reload, leaves it
+placed. A widget that holds a value or draws it later keeps the whole reading until it
+draws, and one that writes its own nodes applies the marks as it commits them. A comment names the row
 by the widget's `id`, so a widget that draws data with no `id` fails softly. A key drawn
 twice fails the widget softly, naming the key, and names neither copy unless the rows'
 identities tell them apart: a comment on it then detaches.
+
+A widget that draws some of its places only in some states, such as a folded file,
+a later page of a list or one item at a time, reads Leaf's trips to them, so a link to
+`#<id>:<key>`, a thread on one of its data and another widget's `Navigate` reach them:
+
+```js
+reads: {
+  reveal: {
+    provider: WidgetReveal,
+    optional: true,
+    onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
+    report: (model) => model.shown,
+  },
+},
+```
+
+A trip is `{ id, key }`. `update` draws the place the key names and keeps `{ id, at }`
+in the Model, where `at` is the key of the datum that shows the place, or the
+`data-lf-address` of the element that does, or null where the widget has no such
+place; Leaf waits for that answer, then lands there. A place that isn't a datum, such as
+a heading of a rendered file, wears its key as `data-lf-address`.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

@@ -365,7 +365,6 @@ dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	5
 dom-read	packages/default/widgets/lf-chart.ts	followFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	4
 dom-read	packages/default/widgets/lf-code.ts	follow	2
-dom-read	packages/default/widgets/lf-code.ts	rowsAt	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
 dom-read	packages/default/widgets/lf-draft.ts	DraftEditing	12
 dom-read	packages/default/widgets/lf-draft.ts	hostOf	1
@@ -386,10 +385,10 @@ dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	2
 dom-read	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 dom-read	packages/default/widgets/lf-tabs.ts	createPanelSearchIndex	5
 dom-read	packages/default/widgets/lf-tabs.ts	showTab	2
-dom-read	packages/default/widgets/lf-text-document.ts	Readings	28
+dom-read	packages/default/widgets/lf-text-document.ts	Readings	24
 dom-read	packages/default/widgets/lf-text-document.ts	RunColours	2
+dom-read	packages/default/widgets/lf-text-document.ts	addressPlaces	5
 dom-read	packages/default/widgets/lf-text-document.ts	drawnMarkup	1
-dom-read	packages/default/widgets/lf-text-document.ts	filePlaces	3
 dom-read	packages/default/widgets/lf-text-document.ts	fill	1
 dom-read	packages/default/widgets/lf-text-document.ts	headingSlugs	1
 dom-read	packages/default/widgets/lf-text-document.ts	lineColumns	2
@@ -438,10 +437,11 @@ dom-read	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	namedParts	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	wordsOf	6
 dom-read	packages/diff/widgets/lf-call-diff.ts	FollowFolds	4
-dom-read	packages/diff/widgets/lf-diff.ts	Connect	6
+dom-read	packages/diff/widgets/lf-diff.ts	Connect	5
 dom-read	packages/diff/widgets/lf-diff.ts	FindStep	7
 dom-read	packages/diff/widgets/lf-diff.ts	FocusRow	1
 dom-read	packages/diff/widgets/lf-diff.ts	FoldAll	1
+dom-read	packages/diff/widgets/lf-diff.ts	OpenFold	1
 dom-read	packages/diff/widgets/lf-diff.ts	Present	1
 dom-read	packages/diff/widgets/lf-diff.ts	ReturnFocus	1
 dom-read	packages/diff/widgets/lf-diff.ts	Search	2
@@ -504,7 +504,8 @@ dom-write	packages/default/widgets/lf-chart.ts	ChartSurface	3
 dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	6
 dom-write	packages/default/widgets/lf-sample.ts	Modal	3
-dom-write	packages/default/widgets/lf-text-document.ts	Readings	11
+dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
+dom-write	packages/default/widgets/lf-text-document.ts	addressPlaces	3
 dom-write	packages/default/widgets/lf-text-document.ts	fill	2
 dom-write	packages/default/widgets/lf-text-document.ts	markPictures	1
 dom-write	packages/default/widgets/lf-text-document.ts	number	1
@@ -586,11 +587,10 @@ element-channel	packages/default/widgets/lf-activity.ts	Activity	2
 element-channel	packages/default/widgets/lf-card.ts	Card	1
 element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
 element-channel	packages/default/widgets/lf-code.ts	Code	1
-element-channel	packages/default/widgets/lf-code.ts	ConnectCode	2
+element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1
 element-channel	packages/default/widgets/lf-draft.ts	Draft	1
 element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
 element-channel	packages/default/widgets/lf-gloss.ts	Card	1
-element-channel	packages/default/widgets/lf-text-document.ts	Readings	1
 element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
 element-channel	packages/default/widgets/lf-toc.ts	Toc	2
 element-channel	packages/default/widgets/option-face.ts	OptionMark	1
@@ -605,7 +605,6 @@ element-channel	packages/detail/widgets/dial.ts	drawGapMarker	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
 element-channel	packages/diff/widgets/lf-diff.ts	Connect	1
 element-channel	packages/diff/widgets/lf-diff.ts	fileEntry	1
-element-channel	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 element-channel	packages/file-editor/widgets/lf-file-editor.ts	draw	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/playwright/widgets/lf-trace.ts	draw	4
@@ -635,7 +634,7 @@ impure-component	packages/deck/widgets/lf-deck.ts	Deck	1
 impure-component	packages/default/widgets/lf-code.ts	Code	1
 impure-component	packages/default/widgets/lf-tabs.ts	TabSet	1
 impure-component	packages/default/widgets/shot-component.ts	Shot	1
-impure-component	packages/diff/widgets/lf-diff.ts	Diff	10
+impure-component	packages/diff/widgets/lf-diff.ts	Diff	11
 impure-component	packages/diff/widgets/lf-diff.ts	DiffHost	1
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	11
@@ -1177,6 +1176,7 @@ module-state	browser/runtime/readings/target-paint.ts	aimed	1
 module-state	browser/runtime/readings/target-paint.ts	refreshFrame	1
 module-state	browser/runtime/readings/user-place.ts	standing	1
 module-state	browser/runtime/readings/widget-primitives.ts	nextDrawing	1
+module-state	browser/runtime/readings/widget-reveals.ts	doors	1
 module-state	browser/runtime/records/block-controls.ts	cuts	1
 module-state	browser/runtime/records/block-controls.ts	footprints	1
 module-state	browser/runtime/records/block-controls.ts	home	1
@@ -1649,10 +1649,10 @@ stateful-mount	packages/default/widgets/lf-toc.ts	FollowReading	2
 stateful-mount	packages/detail/widgets/dial.ts	DialPage	3
 stateful-mount	packages/diagram/widgets/lf-diagram.ts	Paint	4
 stateful-mount	packages/diff/widgets/lf-call-diff.ts	FollowFolds	1
-stateful-mount	packages/diff/widgets/lf-diff.ts	Connect	2
+stateful-mount	packages/diff/widgets/lf-diff.ts	Connect	1
 stateful-mount	packages/diff/widgets/lf-diff.ts	Present	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
-stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	4
+stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
 stateful-mount	packages/playground/widgets/lf-playground.ts	Details	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Hear	3

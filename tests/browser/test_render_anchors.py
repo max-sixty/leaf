@@ -48,8 +48,8 @@ from render_cases_navigation import (
     address_code,
     composer_quote,
     mark_point,
+    patch_value,
     pending_text,
-    source_revision,
     wait_for_pending_mark,
 )
 from render_harness import (
@@ -96,7 +96,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_checks import evaluate_probe, rendered
+from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source, patch_manifest
 
@@ -4716,7 +4716,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             ]
         },
     )
-    revision = source_revision(serve.page_dir, "review-patch")
+    value = patch_value(serve.page_dir, "review-patch")
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -4750,7 +4750,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "section": "patch",
             "datum": '["app.py","file"]',
             "source": "review-patch",
-            "source_revision": revision,
+            "value": value,
         }
     ]
     expect(outlet.locator(".lf-page-thread")).to_contain_text(
@@ -4776,7 +4776,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": revision,
+                "value": value,
             },
         },
     )
@@ -5010,6 +5010,63 @@ TWO_FILE_MANIFEST = {
     ]
 }
 
+
+def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
+    browser, serve
+):
+    """A comment on a line of one file stays on it while other files of the patch change
+    or are added before it, and in a page opened afresh on the newer patch; once the
+    line's own file changes, even elsewhere in it, the line's number names a place in
+    another text, so the comment says it is about earlier data."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "one commented file",
+                '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
+            )
+        )
+    )
+    manifest = json.loads(json.dumps(TWO_FILE_MANIFEST))
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    page = open_page(browser, url)
+    line = page.locator("""[data-lf-datum='["second.py","new",1]']""")
+    line.click(modifiers=["Alt"])
+    write(page.locator(".lf-fab-input"), "Is this name right?")
+    with sending(page, "the comment on the line"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    [comment] = [
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    seated = page.locator(f'#patch [data-lf-thread="{comment}"]')
+    expect(seated).to_be_visible()
+
+    [first, second] = manifest["files"]
+    first["patch"] = first["patch"].replace("new first", "newer first")
+    added = {
+        "path": "added.py",
+        "patch": first["patch"].replace("first", "added"),
+    }
+    manifest["files"] = [added, first, second]
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    told(page)
+    expect(page.locator("#patch")).to_contain_text("newer first")
+    expect(seated).to_be_visible()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#patch")).to_contain_text("newer first")
+    expect(seated).to_be_visible()
+    status = open_panel_thread(page, comment).locator(".lf-anchor-status")
+    expect(status).to_have_count(0)
+
+    second["patch"] = second["patch"].replace("old second", "older second")
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(status).to_have_text("Earlier data")
+
+
 # Hold the second file's textual rendering, which Pierre's renderer draws. Its
 # complete Git evidence is already checked before either closed row is shown.
 HOLD_SECOND_FILE = """
@@ -5162,7 +5219,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     page_data_model.cmd_data_set(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
     page_data_model.cmd_data_set(serve.page_dir, "long-patch", long_file)
     line = '["long.py","new",280]'
-    earlier = {"source": "earlier-patch", "source_revision": "0" * 16}
+    earlier = {"source": "earlier-patch", "value": "0" * 16}
     for section, datum, anchor in (
         ("walked", line, {}),
         ("earlier", '["second.py","new",1]', earlier),

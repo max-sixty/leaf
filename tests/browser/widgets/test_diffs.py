@@ -2326,9 +2326,9 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     expect(note).to_be_visible()
 
 
-def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
-    """Revealing lines in two gaps of one hydrated file in the same task, as Leaf does
-    for threads there, draws both lines and settles both reveals."""
+def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
+    """A trip to a line in each of two gaps of one hydrated file draws the line and
+    answers with it, the second keeping what the first expanded."""
     before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
 
     def hunk(at):
@@ -2357,27 +2357,20 @@ def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
     )
     page = open_page(browser, url)
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
-    # Each reveal waits on its line, and the line stands as its promise settles.
-    page.evaluate(
-        """() => {
+    # Each trip to a line hidden in a gap waits on the line, which stands as the diff
+    # answers with it.
+    assert page.evaluate(
+        """async () => {
+          const { askWidget } = await window.__lfCheckApi();
           const diff = document.querySelector('#patch');
-          const keys = ['["app.py","both",2,2]', '["app.py","both",40,40]'];
-          window.revealed = [];
-          for (const key of keys) {
-            const waits = diff.lfRevealDatum(key);
-            if (typeof waits?.then !== 'function') window.revealed.push([key, 'no wait']);
-            else
-              waits.then(() =>
-                window.revealed.push([
-                  key,
-                  Boolean(diff.querySelector(`[data-lf-datum='${key}']`)),
-                ]),
-              );
+          const revealed = [];
+          for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
+            const at = await askWidget(diff, key);
+            revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
           }
+          return revealed;
         }"""
-    )
-    page.wait_for_function("() => window.revealed.length === 2")
-    assert sorted(page.evaluate("window.revealed")) == [
+    ) == [
         ['["app.py","both",2,2]', True],
         ['["app.py","both",40,40]', True],
     ]

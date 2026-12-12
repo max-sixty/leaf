@@ -1852,7 +1852,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
                 "section": "pr-exact-patch",
                 "datum": target.get_attribute("data-lf-datum"),
                 "source": target.get_attribute("data-lf-source"),
-                "source_revision": target.get_attribute("data-lf-source-revision"),
+                "value": target.get_attribute("data-lf-value"),
             },
         },
     )

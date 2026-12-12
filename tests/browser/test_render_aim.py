@@ -39,7 +39,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -3161,7 +3161,9 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )

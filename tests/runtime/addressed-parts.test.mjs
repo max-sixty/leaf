@@ -1,6 +1,5 @@
 /* What travel asks a widget before it reads what a key addresses under it
-   (`revealAddressed`): a visual draws the state holding a declared part, and a lazy
-   widget hands back its hydration. A thread anchored to a part, a module's
+   (`revealAddressed`): a visual draws the state holding a declared part. A thread anchored to a part, a module's
    `Navigate` and a URL fragment naming a widget's key all ask this, so a part
    one of them reaches the others reach too.
 
@@ -12,7 +11,7 @@
    the part as focus is placed there and at no other time.
 
    The vocabulary is stated here: a film admitting frame ids by prefix and drawing one
-   frame at a time, a lazy list answering `lfRevealDatum`, and a plot drawing a mark for
+   frame at a time, and a plot drawing a mark for
    each point it is asked for. */
 
 import assert from "node:assert/strict";
@@ -21,7 +20,7 @@ import { beforeEach, test } from "node:test";
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
-  addressedElements,
+  addressedElement,
   addressedFocus,
   aimTargetAt,
   elementNamed,
@@ -77,44 +76,26 @@ const film = () => {
 };
 
 const frame = (element, key) =>
-  addressedElements(element, `frame:${key}`).map((part) => part.dataset.frame);
+  addressedElement(element, `frame:${key}`)?.dataset.frame ?? null;
 
 test("a part a visual draws in another state is drawn before travel reads it", () => {
   document.body.innerHTML = "<main></main>";
   const source = film();
   document.querySelector("main").append(source);
 
-  assert.deepEqual(frame(source, "two"), [], "the film opens on its first frame");
+  assert.equal(frame(source, "two"), null, "the film opens on its first frame");
   assert.equal(
     revealAddressed(source, "frame:two", () => true),
     null,
     "a visual draws synchronously",
   );
-  assert.deepEqual(frame(source, "two"), ["two"]);
+  assert.equal(frame(source, "two"), "two");
   assert.equal(
     revealAddressed(source, "three", () => true),
     null,
     "an unadmitted part is not drawn",
   );
-  assert.deepEqual(frame(source, "two"), ["two"]);
-});
-
-test("a lazy widget answers with its hydration", () => {
-  document.body.innerHTML = "<main></main>";
-  const source = document.createElement("lf-lazy");
-  const asked = [];
-  const hydrated = Promise.resolve();
-  source.lfRevealDatum = (key) => {
-    asked.push(key);
-    return hydrated;
-  };
-  document.querySelector("main").append(source);
-
-  assert.equal(
-    revealAddressed(source, "row-7", () => true),
-    hydrated,
-  );
-  assert.deepEqual(asked, ["row-7"]);
+  assert.equal(frame(source, "two"), "two");
 });
 
 test("travel settles a visible part before a pending replacement can retire it", async () => {

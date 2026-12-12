@@ -1,5 +1,5 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `InputReading`, `datumMarks`, `WidgetReveal`, `Contribute`, `declare`, `HoldReading`,
    `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
@@ -75,6 +75,7 @@ export {
   type LeafServices,
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
+export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
@@ -152,8 +153,6 @@ const DECLARED = [
   "lfBar",
   "lfWord",
   "lfSays",
-  "lfRevealDatum",
-  "lfElementsFor",
   "lfDataDatum",
   "lfDatumLabel",
 ] as const;

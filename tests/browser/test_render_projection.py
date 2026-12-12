@@ -1,6 +1,5 @@
 "Live version, report, replay, and projection tests."
 
-import json
 import re
 
 import pytest
@@ -19,7 +18,7 @@ from render_cases_interaction import (
 from render_cases_navigation import (
     call_diff,
     call_node,
-    source_revision,
+    value_digest,
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
@@ -229,17 +228,10 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     )
     page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", updated)
     told(page)
-    # A retained row carries the capture it now shows, at its place in the tree.
+    # A row of a tree the capture left as it was names that tree still.
     expect(lines.nth(2)).to_have_attribute(
-        "data-lf-source-revision", source_revision(serve.page_dir, "request-call-diff")
+        "data-lf-value", value_digest(updated["trees"][0]["tree"])
     )
-    assert json.loads(lines.nth(2).get_attribute("data-lf-origin"))["path"] == [
-        "trees",
-        0,
-        "tree",
-        "children",
-        0,
-    ]
     expect(group).to_have_attribute("open", "")
     expect(groups).to_have_count(2)
     # A root the capture adds opens as it arrives, as the first did.

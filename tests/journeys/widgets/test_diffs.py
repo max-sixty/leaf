@@ -16,7 +16,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     or all at once, preserves keyboard focus across chunk-to-Show-all and separator
     removal, lets expanded lines hold comments across reload and in fresh tabs, keeps
     `]`/`[` on the original hunks, auto-expands for authored notes, threads, and
-    `lfRevealDatum`, and falls back to partial rendering when a preimage cannot apply."""
+    a trip to a line in it (`WidgetReveal`), and falls back to partial rendering when a preimage cannot apply."""
     before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
     patch_app = (
         "diff --git a/app.py b/app.py\n"
@@ -168,7 +168,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     ).to_contain_text("Note on expanded line 25")
 
     # Fresh tab (no saved expansion): the thread on line 25 auto-expands its gap and
-    # seats inline, while the unthreaded leading gap stays collapsed until lfRevealDatum.
+    # seats inline, while the unthreaded leading gap stays collapsed until a trip to it.
     fresh = open_page(browser, url)
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
@@ -197,8 +197,9 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Still typing on line 25")
     revealed = fresh.evaluate("""async () => {
+      const { askWidget } = await window.__lfCheckApi();
       const d = document.querySelector('#patch');
-      await d.lfRevealDatum('["app.py","both",2,2]');
+      await askWidget(d, '["app.py","both",2,2]');
       return Boolean(d.lfDataDatum('["app.py","both",2,2]')?.matches?.('[data-line]'));
     }""")
     assert revealed is True

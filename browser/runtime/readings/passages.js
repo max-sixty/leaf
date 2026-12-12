@@ -1489,6 +1489,7 @@ const DATA_MARKS = [
   "data-lf-datum-label",
   "data-lf-source",
   "data-lf-source-revision",
+  "data-lf-value",
 ];
 const WATCH_READING = {
   subtree: true,

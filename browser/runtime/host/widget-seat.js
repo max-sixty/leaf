@@ -35,8 +35,10 @@
      (`failureBeside`): one the widget's view states (`MarkHost`), as it states its marks,
      or rows no comment can name one of, which the reader of the drawn rows tells the seat
      of (`refuseData`) and `SeatRoot` keeps in its Model until they recover.
-   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; gives Leaf's
-     services the element they act on from the post-commit `SeatHostMount`; notifies
+   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; holds the
+     trips Leaf makes to the widget's places (readings/widget-reveals.js), which its
+     `WidgetReveal` shares with the widget; gives the events the widget emits the element
+     they are dispatched on from the post-commit `SeatHostMount`; notifies
      `decl.visual` widgets with `lf-layout` after commit; and preserves `[data-lf-datum]`
      focus deepest-first through one tree-level `Renderer.onFlush` hook (`SeatFlush`).
 
@@ -91,6 +93,12 @@ import { SeatFeature, SeatFlush,                    } from "../readings/seat.js"
 import { clearHighlights } from "../readings/syntax.js";
 import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
 import {
+  openDoor,
+  SeatTrips,
+  seatTripsLayer,
+  WidgetReveal,
+} from "../readings/widget-reveals.js";
+import {
   DispatchWidgetEvent,
   DrawingScope,
   EmittedEventRef,
@@ -110,7 +118,6 @@ import {
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
-import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
   matchesSourceSelector,
@@ -512,6 +519,7 @@ function createSeatFocusHook()                {
 
 
 
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -559,7 +567,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
   });
 
   return Layer.mergeAll(
-    leafServicesLayer(identity, () => bound),
+    leafServicesLayer(identity),
     // A publication that reached its consumers holds the seat's region until they
     // have drawn, so data-delivery readiness includes their own asynchronous work.
     PublishOutputs.toLayer(
@@ -598,6 +606,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
         );
       }),
     ),
+    seatTripsLayer,
   ).pipe(Layer.provideMerge(Layer.effect(SeatHost, seatHost)));
 };
 
@@ -662,20 +671,17 @@ const seatStatus = (
 const SeatElement = Renderer.ref             ("leaf/Seat.element");
 
 // Tells the page the widget failed with an `error` event on `<tag>`, which names the
-// widget to the agent. Where a failure view replaces the widget's drawing, it first
-// releases the threads seated there (`releaseThreadSeats`), which rescues a reply being
-// written in one.
+// widget to the agent. A thread seated in the drawing a failure view replaces moves out
+// with the reply being written in it as its outlet's Mount releases (threads.js,
+// `ThreadSeat`).
 const ReportFailure = Command.make(
   "leaf/SeatReportFailure",
-  { args: { reason: Schema.Any, replaced: Schema.Boolean } },
-  ({ reason, replaced }) =>
+  { args: { reason: Schema.Any } },
+  ({ reason }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(SeatElement));
-      if (host) {
-        if (replaced) releaseThreadSeats(host);
-        reportFailure(host, reason);
-      }
+      if (host) reportFailure(host, reason);
       return Component.noop;
     }),
 );
@@ -700,9 +706,9 @@ const seatElementFor = (tag        ) => {
 };
 
 // Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
-// as it stands: the element Leaf's services act on, what a reader of the page asks or
-// tells the seat by it, and its notice of each new drawing. What the widget tells Leaf is
-// the seat's own (`makeSeatLayer`, `SeatRoot`).
+// as it stands: the element the widget's events are dispatched on, what a reader of the
+// page asks or tells the seat by it, and its notice of each new drawing. What the widget
+// tells Leaf is the seat's own (`makeSeatLayer`, `SeatRoot`).
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
   {
@@ -713,7 +719,7 @@ const SeatHostMount = Mount.makeStream(
     },
   },
   (hostNode         , initial, changes) =>
-    Stream.callback                                      ((queue) =>
+    Stream.callback                                                  ((queue) =>
       Effect.gen(function* () {
         const seatHost = yield* SeatHost;
         const host = hostNode           ;
@@ -739,6 +745,7 @@ const SeatHostMount = Mount.makeStream(
               clearHighlights(host);
             }),
         );
+        yield* openDoor(host);
         // Notify layout and presentation once the seat reaches `rendered`, since initially
         // held widgets mount `settled` while still showing placeholders.
         yield* Stream.runForEach(changes, (next) =>
@@ -1109,9 +1116,7 @@ const settle = ($            ) => {
     told: () => failure,
   });
   return failure && !Equal.equals($.model.told, failure)
-    ? next.run(
-        ReportFailure.make({ reason: failure.reason, replaced: tried !== undefined }),
-      )
+    ? next.run(ReportFailure.make({ reason: failure.reason }))
     : next;
 };
 
@@ -1194,15 +1199,20 @@ const SeatRoot = Html.component({
       attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
     }
     const mount = SeatHostMount({ ext, externalAtom, status });
-    const inner = SeatInner(h, {
-      key: "inner",
-      props: {
-        ext,
-        owes,
-        drawing: drawingBox,
-        holds,
-        arrived: reports.includes("arrived"),
-      },
+    const inner = WidgetReveal(h, {
+      key: "reveal",
+      props: { phase: box },
+      view: () =>
+        SeatInner(h, {
+          key: "inner",
+          props: {
+            ext,
+            owes,
+            drawing: drawingBox,
+            holds,
+            arrived: reports.includes("arrived"),
+          },
+        }),
     });
     // Provenance the widget's view says to a listener before what it draws.
     const quiet =

@@ -1,6 +1,7 @@
 /* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 const OutputReported = UiSchema.TaggedEnum({
@@ -33,9 +34,10 @@ export const WidgetOutput = Html.component({
 
 let nextDrawing = 0;
 
-/** Share provider mounted around each rendered authored message body so multiple mounted
- *  copies of one message each give their Seats a distinct drawing key for presentation
- *  regions and intra-message `WidgetOutput` atoms without sharing a mutable key. */
+/** Share provider mounted around each drawing of a message's authored HTML. It names that
+ *  drawing among the copies of the message that stand at once: its Seats read the name
+ *  for their presentation regions, their outputs and their services, and its `body` part
+ *  wears it, so what a Seat drew is found in its own copy (references.js, `drawnWidget`). */
 export const DrawingScope = Html.component({
   name: "leaf/DrawingScope",
   model: Schema.String,
@@ -47,7 +49,9 @@ export const DrawingScope = Html.component({
 }).make({
   init: () => String(++nextDrawing),
   update: {},
-  parts: () => ({}),
+  parts: (p, model) => ({
+    body: p.part((box) => box.attr(MESSAGE_DRAWING, model)),
+  }),
 });
 
 /** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s

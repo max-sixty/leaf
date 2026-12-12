@@ -1,6 +1,8 @@
 """Shared navigation browser-integration cases and readings."""
 
+import hashlib
 import json
+import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
@@ -1000,6 +1002,7 @@ DATA_PROJECTION_MODULE = """
 import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
 import { datumMarks, defineWidget, MarkHost, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
+import { valueDigest } from '/runtime/lib/digest.js';
 
 const tokens = new WeakMap();
 const tokenFor = (value) => {
@@ -1050,10 +1053,10 @@ const Feed = Html.component({
       .onMount(ShowFeed({ token }))
       .children(
         failed?.token === token && MarkHost(h, { props: { failure: { reason: failed.reason } } }),
-        ...rows.map(({ key, value: words }, index) =>
+        ...rows.map(({ key, value: words }) =>
           h.p
             .key(key)
-            .attrs(datumMarks(key, h.props.value?.origin ?? null, { place: [index, 'value'] }))
+            .attrs(datumMarks(key, h.props.value?.origin ?? null, { value: valueDigest(words) }))
             .children(
               words,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
@@ -1067,10 +1070,42 @@ export default defineWidget('lf-feed', Feed);
 """
 
 
-def source_revision(page_dir, source):
-    """The revision a reader of `source` receives now, as an anchor records it."""
+def _source_reading(page_dir, source):
     registry = read_page_registry(page_dir).registry
-    return data_model.read_data(page_dir, registry)["sources"][source]["revision"]
+    return data_model.read_data(page_dir, registry)["sources"][source]
+
+
+def source_revision(page_dir, source):
+    """The revision a reader of `source` receives now, as a comment on a datum with an
+    identity records it."""
+    return _source_reading(page_dir, source)["revision"]
+
+
+def value_digest(value):
+    """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.md5(encoded.encode()).hexdigest()[:16]
+
+
+def patch_value(page_dir, source, datum=None):
+    """What a comment on `datum`, a line or file of the patch `source`, records the
+    patch holds now: the digest of its file's patch, or of the only file's."""
+    path = json.loads(datum)[0] if datum else None
+    value = _source_reading(page_dir, source)["value"]
+    if isinstance(value, dict):
+        [shown] = [
+            [file["patch"], file["before"]] if "before" in file else file["patch"]
+            for file in value["files"]
+            if path in (None, file["path"])
+        ]
+    else:
+        [shown] = [
+            section
+            for section in re.split(r"(?m)^(?=diff --git )", value)
+            if section.startswith("diff --git ")
+            and (path is None or section.split("\n", 1)[0].endswith(f" b/{path}"))
+        ]
+    return value_digest(shown)
 
 
 def data_projection_page(serve):

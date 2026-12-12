@@ -51,7 +51,7 @@ import { referencedElement, requireReference } from "../readings/references.js";
 
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
-  addressedElements,
+  addressedElement,
   addressedFocus,
   fragmentAddress,
   fragmentTarget,
@@ -360,8 +360,8 @@ export function createAnchorTravel({
       there: (readable) => Boolean(destination && readable(destination.where)),
     });
     if (source && datum) {
-      const hydration = revealAnchor(source, anchor, mayArrive);
-      if (hydration?.then) await hydration;
+      const drawn = revealAnchor(source, anchor, mayArrive);
+      if (drawn) await drawn;
       if (!mayArrive() || sectionOf(anchor) !== source) return false;
     }
     return arrive(resolve, { intent: mayArrive, departure });
@@ -504,20 +504,21 @@ export function createAnchorTravel({
   ) {
     const mayArrive = retainTravel(intent);
     return async () => {
-      const address = fragmentAddress(url.hash);
-      const drawing =
-        address?.key == null
+      const named = fragmentAddress(url.hash);
+      const trip =
+        named?.key == null
           ? null
-          : revealAddressed(address.element, address.key, mayArrive);
-      if (drawing?.then) await drawing;
+          : revealAddressed(named.element, named.key, mayArrive);
+      const shown = trip ? await trip : undefined;
       if (!mayArrive()) return false;
+      const destination = () => fragmentAddress(url.hash, { shown });
       const landed = await arrive(
         () => {
-          const address = fragmentAddress(url.hash);
+          const address = destination();
           if (!address) return null;
           const focusing =
             address.key != null && address.place
-              ? addressedFocus(address.element, address.key)
+              ? addressedFocus(address.element, shown ?? address.key)
               : (address.place ?? address.element);
           return {
             where: address,
@@ -527,8 +528,9 @@ export function createAnchorTravel({
         },
         { intent: mayArrive },
       );
-      const destination = landed && focus && fragmentTarget(url.hash);
-      if (destination) backgroundFlash(leadingTitle(destination) ?? destination);
+      const arrived = landed && focus ? destination() : null;
+      const target = arrived && (arrived.place ?? arrived.element);
+      if (target) backgroundFlash(leadingTitle(target) ?? target);
       return landed;
     };
   }
@@ -541,9 +543,7 @@ export function createAnchorTravel({
       success = "",
       missing = "",
       focus = true,
-      from = null,
     }
-
 
 
 
@@ -553,7 +553,7 @@ export function createAnchorTravel({
     requireReference(caller.tag, attribute);
     if (typeof key !== "string" || !key)
       throw new TypeError("navigateToDatum key must be a non-empty string");
-    let source = referencedElement(caller, attribute, from);
+    let source = referencedElement(caller, attribute);
     if (!source) {
       if (missing) getService(Notifications).notice(missing);
       return false;
@@ -565,15 +565,17 @@ export function createAnchorTravel({
 
     // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
     // make the key reachable before interpreting DOM presence.
-    const hydration = revealAddressed(source, key, mayArrive);
-    if (hydration?.then) await hydration;
+    const trip = revealAddressed(source, key, mayArrive);
+    const shown = trip ? await trip : undefined;
     if (!mayArrive()) return false;
-    source = referencedElement(caller, attribute, from);
+    source = referencedElement(caller, attribute);
     if (!source) {
       if (missing) getService(Notifications).notice(missing);
       return false;
     }
-    const destination = addressedElements(source, key)[0] ?? null;
+    const place = (source         ) =>
+      shown === null ? null : addressedElement(source, shown ?? key);
+    const destination = place(source);
 
     if (!destination) {
       // An absent address is no destination: keep the departure and its history,
@@ -584,13 +586,13 @@ export function createAnchorTravel({
     departure.plan({ place: destination, element: source });
     const arrived = await arrive(
       () => {
-        const source = referencedElement(caller, attribute, from);
-        const where = source && addressedElements(source, key)[0];
+        const source = referencedElement(caller, attribute);
+        const where = source && place(source);
         if (!source || !where) return null;
         const at = { place: where, element: source };
         return {
           where: at,
-          focus: focus ? addressedFocus(source, key) : null,
+          focus: focus ? addressedFocus(source, shown ?? key) : null,
           scroll: [
             { at, block: "start", when: () => !targetShown(at, { block: "start" }) },
           ],
@@ -638,8 +640,8 @@ export function createAnchorTravel({
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     if (!anchor?.visual && !anchor?.datum) return mayArrive();
     const source = sectionOf(anchor);
-    const hydration = source && revealAnchor(source, anchor, mayArrive);
-    if (hydration?.then) await hydration;
+    const drawn = source && revealAnchor(source, anchor, mayArrive);
+    if (drawn) await drawn;
     if (!mayArrive() || sectionOf(anchor) !== source) return false;
     await refreshThread();
     return mayArrive();

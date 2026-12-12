@@ -48,10 +48,10 @@ const driver = (id, refers) => {
 
 // Which document a reference landed in, named rather than compared as elements: an
 // element in a failing assertion's diff is inspected down its whole tree.
-const home = (caller, from = null) =>
-  referencedElement(caller, "for", from)?.parentElement.dataset.home ?? "nothing";
+const home = (caller) =>
+  referencedElement(caller, "for")?.parentElement.dataset.home ?? "nothing";
 
-test("a reference resolves from Source in its own message before the page, and never in another message", () => {
+test("a reference resolves from Source in its own drawing of its message before the page, and never in another message", () => {
   document.body.innerHTML =
     "<div class='lf-chrome'></div><header data-home='header'></header>" +
     "<main data-home='page'></main><footer data-home='footer'></footer>";
@@ -60,17 +60,20 @@ test("a reference resolves from Source in its own message before the page, and n
   main.append(target("code", ["a"]), target("page-only", ["a"]));
   document.querySelector("header").append(target("header-only", ["a"]));
   document.querySelector("footer").append(target("footer-only", ["a"]));
-  const [mine, theirs] = ["mine", "theirs"].map((name) => {
+  // `again` is a second drawing of the message `mine` draws.
+  const [mine, again, theirs] = ["mine", "again", "theirs"].map((name) => {
     const body = document.createElement("div");
     body.className = "lf-msg-body";
     body.dataset.home = name;
+    body.dataset.lfDrawing = name;
     chrome.append(body);
     return body;
   });
   mine.append(target("code", ["b"]));
+  again.append(target("code", ["b"]));
   theirs.append(target("elsewhere", ["c"]));
 
-  const msgScope = { kind: "message", thread: "t1", message: "m1" };
+  const msgScope = { kind: "message", thread: "t1", message: "m1", drawing: "mine" };
   const inMessage = driver("d", "code");
   mine.append(inMessage);
   const onPage = driver("p", "code");
@@ -101,11 +104,13 @@ test("a reference resolves from Source in its own message before the page, and n
     inMessage.removeAttribute("for");
     onPage.removeAttribute("for");
 
-    assert.equal(home(msgCaller, inMessage), "mine");
+    assert.equal(home(msgCaller), "mine");
+    const drawnAgain = { ...msgCaller, scope: { ...msgScope, drawing: "again" } };
+    assert.equal(home(drawnAgain), "again");
     msgToken = setMessageFor("d", "page-only");
-    assert.equal(home(msgCaller, inMessage), "page");
+    assert.equal(home(msgCaller), "page");
     msgToken = setMessageFor("d", "elsewhere");
-    assert.equal(home(msgCaller, inMessage), "nothing");
+    assert.equal(home(msgCaller), "nothing");
 
     assert.equal(home(pageCaller), "page");
     for (const name of ["header", "footer"]) {
@@ -115,7 +120,7 @@ test("a reference resolves from Source in its own message before the page, and n
       );
       assert.equal(home(pageCaller), name);
       msgToken = setMessageFor("d", `${name}-only`);
-      assert.equal(home(msgCaller, inMessage), name);
+      assert.equal(home(msgCaller), name);
     }
     documentRuntime.registry.set(pageSourceAtom, pageDriverNodes("p", "elsewhere"));
     assert.equal(home(pageCaller), "nothing");

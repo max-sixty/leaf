@@ -11,10 +11,11 @@
    one owner, since Effect UI promises no order among the reports a provider collects: an
    element two owners give commands carries both names, the nearer first.
 
-   A page's own controls carry no name, so what a focused one keeps for itself is read
-   off the element (text-entry.ts), as the platform gives it. Between focus moves, only a
-   change to what the climb read can move the reading, so while it stands it watches those
-   elements' attributes and no others. */
+   A page's own controls carry no name, so what a focused one keeps for itself, and
+   whether it is a disclosure standing open, is read off the element (text-entry.ts), as
+   the platform gives it. Between focus moves, only a change to what the climb read can
+   move the reading, so while it stands it watches those elements' attributes and no
+   others, the <details> a focused summary opens among them. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
@@ -22,7 +23,7 @@ import { nativeModes } from "../layer-stack.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
 import { KeyLocation } from "./key-reading.js";
-import { nativeActivationKeys, typesAhead } from "./text-entry.js";
+import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
@@ -44,6 +45,8 @@ const controlOf = (control                )                         => ({
   names: typesAhead(control),
   steps: controlNavigationKeys(control),
   presses: nativeActivationKeys(control),
+  expanded: disclosureOpen(control),
+  rtl: Boolean(control?.matches(":dir(rtl)")),
 });
 
 /** Where the user is now, moving only as one of its facts does. */
@@ -57,6 +60,8 @@ export const keyLocation                         = Atom.make((get)              
     ...(unported.get(element) ?? []),
   ];
   const here = on ? scopesOn(on) : [];
+  // A summary's <details> holds whether it stands open.
+  const details = on?.matches("details > summary") ? on.parentElement : null;
   const layers = new Map(
     nativeModes(get).map(({ root, kind }) => [root           , kind]),
   );
@@ -64,7 +69,9 @@ export const keyLocation                         = Atom.make((get)              
   for (let at = on; at; at = renderedParent(at)) {
     watching.observe(
       at,
-      at === on ? { attributes: true } : { attributeFilter: [KEY_SCOPE] },
+      at === on
+        ? { attributes: true }
+        : { attributeFilter: at === details ? [KEY_SCOPE, "open"] : [KEY_SCOPE] },
     );
     if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
     const layer = layers.get(at);

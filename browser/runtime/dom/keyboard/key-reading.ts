@@ -134,6 +134,10 @@ const KeyControl = Schema.Struct({
   names: Schema.Boolean,
   steps: Schema.Array(Schema.String),
   presses: Schema.Array(Schema.String),
+  // Whether it is a disclosure that stands open, or null where it is none.
+  expanded: Schema.NullOr(Schema.Boolean),
+  // Whether its words run right to left, which swaps the arrows' back and ahead.
+  rtl: Schema.Boolean,
 });
 
 /** Where the user is, as the keyboard reads it: the scopes on the focused element, its

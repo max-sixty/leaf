@@ -14,7 +14,6 @@
 import { sampleNotice } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
-import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { selectsPageWords } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
@@ -24,9 +23,10 @@ import { leavesBox } from "../../records/thread/landing.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { MAC } from "../../lib/keys.js";
 import { nativePress,              } from "../../dom/keyboard/bindings.js";
-import { DISCLOSE, DISCLOSURE_SELECTOR, disclosureAt } from "./disclosure.js";
+import { DISCLOSE } from "./disclosure.js";
 import { nativeModes } from "../../dom/layer-stack.js";
-import { LINK } from "../../dom/keyboard/text-entry.js";
+import { DISCLOSURE, LINK } from "../../dom/keyboard/text-entry.js";
+import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
 // Where the user is , when what they are on is one of the page's own
@@ -39,11 +39,10 @@ import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js
 //
 // The page's parts and not every one, which is the reading the target map takes as well:
 // the chrome's own links are All pages' and its resolved comments are the panel's,
-// and both of those declare what they answer themselves. Asked of the document at large,
-// "On a link" was had by every page — a machine with one neighbour has a list full of
-// links — so the reference named it wherever the user went, on pages holding none to
-// stand on. One derivation and not a copy apiece: what a scope here asks is the same pair
-// of questions of a different selector, and the day the chrome rule changes is the day a
+// and both of those declare what they answer themselves. Each scope stands only while
+// the user is on one of its parts, so the reference lists it only where its keys work.
+// One derivation and not a copy apiece: what a scope here asks is the same pair of
+// questions of a different selector, and the day the chrome rule changes is the day a
 // second copy of it is wrong.
 function currentLocationOn(
   name        ,
@@ -55,17 +54,7 @@ function currentLocationOn(
     const el = focused(get);
     return Boolean(el?.matches(sel)) && !inChrome(el);
   };
-  pageScope(name, {
-    title,
-    root: (get) => focused(get),
-    at,
-    // Across the declared shadow roots, where the addresses stop at the document: a row on
-    // a staged disclosure names a key the browser does not answer, so a scope that could
-    // not see one would leave the reference promising a press nothing makes. It is asked
-    // on every key, so the user standing on one answers it before any walk of the page.
-    when: (get) => at(get) || pageQueryAll(sel).some((el) => !inChrome(el)),
-    rows,
-  });
+  pageScope(name, { title, root: (get) => focused(get), at, when: at, rows });
 }
 
 // A link's press is the browser's whole answer, so this row binds no `run`: it promises
@@ -75,27 +64,16 @@ currentLocationOn("link", "On a link", LINK, [
   { id: "link.follow", keys: ["Enter"], title: "Follow", touch: false },
 ]);
 
-// A disclosure, in either spelling the page has for one. The platform's <details> keeps the
-// state on itself; a control a widget built out of a span says the same thing through
-// ARIA's own attribute, which it already writes for the theme and the screen reader. Two
-// vocabularies, one capability — and a user on a settled group cannot see which
-// of the two they are on, so a scope apiece would be the same press answered on
-// one of them and not the other.
-//
-// ARIA's disclosure pattern and not the attribute at large. A combobox wears aria-expanded
-// over a box words are typed into and a treeitem wears it in a walk of its own, and ← / →
-// belong to the caret and the walk there. The pattern is the pair, so the selector asks for
-// the button half too — which is what `offer` writes, and what a real <button> brings with
-// it.
-currentLocationOn("disclosure", "On a disclosure", DISCLOSURE_SELECTOR, [
+// A disclosure, in either spelling the page has for one (disclosure.ts).
+currentLocationOn("disclosure", "On a disclosure", DISCLOSURE, [
   {
     id: "disclosure.toggle",
     touch: false,
-    keys: (get) => DISCLOSE(focused(get)),
-    // Read where it is painted rather than named once for both branches: what the press
-    // does is whichever way the disclosure is set, and a word fixed at declaration could
-    // only ever say one of them.
-    title: (get) => (disclosureAt(focused(get))?.open ? "close" : "open"),
+    keys: (get) => DISCLOSE(get(keyLocation).control, inChrome(focused(get))),
+    // Read as the disclosure stands rather than named once for both branches: what the
+    // press does is whichever way it is set, and a word fixed at declaration could only
+    // ever say one of them.
+    title: (get) => (get(keyLocation).control.expanded ? "close" : "open"),
     // Through the element's own click, so keyboard and pointer are one behaviour: a
     // <summary>'s click is the toggle the browser was already making, and a widget's
     // control runs the handler its own pointer press runs. Enter and Space are the

@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
 
-const NOTHING = { types: false, names: false, steps: [], presses: [] };
+const NOTHING = {
+  types: false,
+  names: false,
+  steps: [],
+  presses: [],
+  expanded: null,
+  rtl: false,
+};
 const TYPING = { ...NOTHING, types: true };
 const BUTTON = { ...NOTHING, presses: ["Enter", " "] };
 /** @param {string} command @param {string[]} keys @param {object} [facts] */

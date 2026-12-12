@@ -87,6 +87,19 @@ const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
   ],
   ['input:is([type="checkbox"], [type="radio"])', [" "]],
 ];
+// A disclosure, in either spelling a page has for one: the platform's <details>, which
+// keeps its state on itself, and ARIA's disclosure pattern, a button wearing
+// `aria-expanded`. The attribute alone would be too wide: a combobox wears it over a box
+// words are typed into, and a treeitem in a walk of its own.
+export const DISCLOSURE =
+  'details > summary, :is(button, [role="button"])[aria-expanded]';
+/** Whether the disclosure `control` is stands open, or null where it is none. */
+export const disclosureOpen = (control: Element | null): boolean | null =>
+  !control?.matches(DISCLOSURE)
+    ? null
+    : control.matches("summary")
+      ? control.matches("details[open] > summary")
+      : control.getAttribute("aria-expanded") === "true";
 export const nativeActivationKeys = (control: Element | null): readonly string[] =>
   ACTIVATION.find(([selector]) => control?.matches(selector))?.[1] ?? [];
 export function nativeActivationAt(control: Element | null) {

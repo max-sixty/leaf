@@ -426,9 +426,7 @@ export class PageStore {
     stream: ReadableStream<Uint8Array>,
   ): ReadableStream<Uint8Array> {
     this.deliveries.add(names);
-    const finish = () => {
-      if (this.deliveries.delete(names)) this.collect();
-    };
+    const finish = () => this.deliveries.delete(names);
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     void stream.pipeTo(writable).then(finish, finish);
     return readable;

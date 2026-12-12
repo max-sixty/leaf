@@ -562,7 +562,7 @@ describe("durable website page records", () => {
     }
   });
 
-  it("retains chunks of replaced delivery and restore snapshots until readers finish or cancel", async () => {
+  it("reclaims superseded chunks when staging after the last reader lets go", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
@@ -605,7 +605,6 @@ describe("durable website page records", () => {
       const emptyNeighborCommit = await stage(store, emptyNeighbor, blobs);
       store.publish(emptyNeighborCommit);
       expect(Buffer.from(await reading.arrayBuffer()).equals(bytes)).toBe(true);
-      expect(store.blob(chunks[2])).not.toBeNull();
       const archive = await unpackTar(restored.body!);
       expect(archive.map(({ header }) => header.name)).toEqual([
         "records.json",
@@ -622,9 +621,11 @@ describe("durable website page records", () => {
       ).toBe(true);
       await cancelled.body!.cancel();
       await new Promise((resolve) => setImmediate(resolve));
+      await stage(store, next, blobs);
       expect(store.blob(chunks[2])).not.toBeNull();
       await cancelledRestore.body!.cancel();
       await new Promise((resolve) => setImmediate(resolve));
+      await stage(store, next, blobs);
       expect(store.blob(chunks[2])).toBeNull();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));

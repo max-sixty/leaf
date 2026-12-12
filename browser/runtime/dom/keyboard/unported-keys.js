@@ -224,7 +224,7 @@ const place = (
   scope        ,
   stands                    ,
   { title = null, rows }                               ,
-)         => ({ scope, stands, title, sources: rows });
+)         => ({ scope, stands, title, sources: rows })          ;
 // Page scopes the register stands at the focused element, after every element's own.
 const AT_FOCUS = [
   "composer",
@@ -276,12 +276,15 @@ const placed = Atom.make((get)                    => {
   ];
 });
 const unported                                 = Atom.make((get)                      =>
-  get(placed).map(({ sources, ...scope }) => ({
-    ...scope,
-    rows: rowsOf(get, sources).map((row) =>
-      scope.stands === "page" ? { ...row, ...doorOf(get, row) } : row,
-    ),
-  })),
+  get(placed).map(
+    ({ sources, ...scope }) =>
+      ({
+        ...scope,
+        rows: rowsOf(get, sources).map((row) =>
+          scope.stands === "page" ? { ...row, ...doorOf(get, row) } : row,
+        ),
+      })            ,
+  ),
 ).pipe(Atom.withEquality(Equal.equals));
 
 // The declaration an address names, among the rows as they were reported.

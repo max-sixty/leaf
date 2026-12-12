@@ -285,8 +285,7 @@ export function createPanelKeyboardController({
             {
               scope: "panel",
               title: null,
-              stands: "around",
-              open: true,
+              stands: "open",
               rows: [
                 {
                   command: "navigation.back",

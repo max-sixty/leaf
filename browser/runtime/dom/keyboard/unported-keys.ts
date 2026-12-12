@@ -224,7 +224,7 @@ const place = (
   scope: string,
   stands: KeyScope["stands"],
   { title = null, rows }: Pick<Scope, "title" | "rows">,
-): Placed => ({ scope, stands, title, sources: rows });
+): Placed => ({ scope, stands, title, sources: rows }) as Placed;
 // Page scopes the register stands at the focused element, after every element's own.
 const AT_FOCUS = [
   "composer",
@@ -276,12 +276,15 @@ const placed = Atom.make((get): readonly Placed[] => {
   ];
 });
 const unported: Atom.Atom<readonly KeyScope[]> = Atom.make((get): readonly KeyScope[] =>
-  get(placed).map(({ sources, ...scope }) => ({
-    ...scope,
-    rows: rowsOf(get, sources).map((row) =>
-      scope.stands === "page" ? { ...row, ...doorOf(get, row) } : row,
-    ),
-  })),
+  get(placed).map(
+    ({ sources, ...scope }) =>
+      ({
+        ...scope,
+        rows: rowsOf(get, sources).map((row) =>
+          scope.stands === "page" ? { ...row, ...doorOf(get, row) } : row,
+        ),
+      }) as KeyScope,
+  ),
 ).pipe(Atom.withEquality(Equal.equals));
 
 // The declaration an address names, among the rows as they were reported.

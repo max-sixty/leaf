@@ -2,7 +2,7 @@
    report and where the user is (dom/keyboard/key-reading.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
+import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
 
 const NOTHING = { types: false, names: false, steps: [], presses: [] };
 const TYPING = { ...NOTHING, types: true };
@@ -51,7 +51,7 @@ const thread = around("thread", [
   row("reopen", ["Shift+r"], { does: "unavailable" }),
 ]);
 const reply = around("reply", [row("leave", ["Escape"])]);
-const panel = around("panel", [row("close", ["Escape"])], { open: true });
+const panel = around("panel", [row("close", ["Escape"])], { stands: "open" });
 const shared = page(
   row("walk", ["t"], { repeat: true }),
   row("refresh", ["r"]),
@@ -137,7 +137,7 @@ test("Escape takes what stands over the user, then their own scopes, then what i
   assert.equal(closes(inReply, [panel, unready("pending")]), null);
   // From the page, the panel standing open.
   assert.equal(closes(at([null]), [panel, shared]), "close");
-  assert.equal(closes(at([null]), [{ ...panel, open: false }, shared]), null);
+  assert.equal(closes(at([null]), [{ ...panel, stands: "around" }, shared]), null);
 });
 
 test("the list is what works here, each command once, innermost scope first", () => {
@@ -172,9 +172,29 @@ test("the list is what works here, each command once, innermost scope first", ()
   );
 });
 
-test("a scope that gives a key two live meanings says so, and the first has it", () => {
-  const twice = around("twice", [row("one", ["x"]), row("other", ["x"])]);
-  const reading = read(at(["twice"]), [twice]);
-  assert.deepEqual(runs(reading), { x: "one" });
-  assert.match(reading.faults.join(), /two live meanings for x: one; other/);
+test("a declaration that can't be read is refused, with what to change", () => {
+  /** @param {any[]} rows */
+  const refusal = (...rows) => {
+    try {
+      checkedScope(around("a scope", rows));
+    } catch (error) {
+      return /** @type {Error} */ (error).message.replace("leaf: ", "");
+    }
+  };
+  const copy = (/** @type {string[]} */ keys, facts = {}) => row("a.copy", keys, facts);
+  assert.equal(
+    refusal(copy(["x"]), row("a.cut", ["x"])),
+    "a scope has two live meanings for x: a.copy; a.cut",
+  );
+  // One of them live is how a toggle's two commands share a key.
+  assert.equal(
+    refusal(copy(["x"]), row("a.cut", ["x"], { does: "unavailable" })),
+    undefined,
+  );
+  assert.equal(refusal(copy(["x"]), copy(["y"])), "a scope declares a.copy twice");
+  assert.equal(refusal(copy(["R"])), "a.copy binds R; write the canonical r");
+  assert.equal(
+    refusal(row("copy", ["x"])),
+    "a scope names copy, which is not a command id",
+  );
 });

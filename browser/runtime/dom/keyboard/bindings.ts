@@ -583,7 +583,7 @@ export const touchPresses = (row: Command) =>
 // to merge repeated widget instances and to route an action chosen in the command reference back
 // through the scope that owns it. Dotted, lowercase names keep the namespace visible and
 // rule out accidentally using the current sentence as an identifier.
-const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
+export const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
 
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
 // do not change what `answers` accepts, so allowing either to vary would let the same press

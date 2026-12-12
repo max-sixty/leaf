@@ -23,7 +23,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { InKeyScope } from "./key-location.js";
-import { KeyAddress, KeyRow, KeyScope, sameAddress } from "./key-reading.js";
+import {
+  KeyAddress,
+  KeyRow,
+  KeyScope,
+  checkedScope,
+  sameAddress,
+} from "./key-reading.js";
 
 /** A press of a command: which, by which key, or null for one asked for without its key. */
 export const KeyPress = Schema.Struct({
@@ -98,7 +104,10 @@ export const KeyScopeRows = Html.component({
   message: RowsMessage,
   events: KeyScopeEvents,
   reads: {
-    reports: { provider: KeyReports, report: (_model, { scope }) => scope },
+    reports: {
+      provider: KeyReports,
+      report: (_model, { scope }) => checkedScope(scope),
+    },
     pressed: {
       provider: KeyPresses,
       onChange: (press) => (press ? RowsMessage.HeardPress({ press }) : undefined),

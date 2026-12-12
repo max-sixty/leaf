@@ -31,6 +31,7 @@ import { createStateAtom, readAtom,               } from "../../base/state-atom.
 import {
   KeyAddress,
   KeyScope,
+  checkedScope,
 
 
 
@@ -56,10 +57,19 @@ export function declareKeys(
   scopes        ,
   press                                                                ,
 )             {
-  declared.set([...declared.peek(), scopes]);
+  // A declaration that can't be read is its owner's failure, and takes no one else's keys.
+  const read = Atom.make((get)                      => {
+    try {
+      return get(scopes).map(checkedScope);
+    } catch (error) {
+      reportError(error);
+      return [];
+    }
+  });
+  declared.set([...declared.peek(), read]);
   const stop = documentRuntime.registry.subscribe(pressed.atom, (asked) => {
     if (!asked) return;
-    for (const scope of readAtom(scopes)) {
+    for (const scope of readAtom(read)) {
       const row = pressedRow(asked, scope);
       // The press reaches here inside the root's own flush, where an owner's action could
       // set another view's props, so it runs in a microtask of the same task.
@@ -68,7 +78,7 @@ export function declareKeys(
   });
   return () => {
     stop();
-    declared.set(declared.peek().filter((one) => one !== scopes));
+    declared.set(declared.peek().filter((one) => one !== read));
   };
 }
 

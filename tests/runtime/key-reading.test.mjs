@@ -277,3 +277,19 @@ test("the innermost mode standing names its words and its way out, in the order 
     /no row for/,
   );
 });
+
+test("the page's controls list the rows a finger reaches, the nearer first, once each", () => {
+  const near = around("near", [
+    row("a.draw", ["w"], { touch: "Draw on the page" }),
+    row("a.undo", ["z"], { touch: "Undo", does: "unavailable" }),
+  ]);
+  const far = page(
+    row("a.draw", ["Shift+w"], { touch: "Draw" }),
+    row("a.back", ["Mod+["], { touch: "Back", does: "browser" }),
+    row("a.walk", ["t"]),
+  );
+  assert.deepEqual(read(at(["near"]), [far, near]).touch, [
+    { at: { scope: "near", command: "a.draw" }, words: "Draw on the page", runs: true },
+    { at: { scope: "near", command: "a.undo" }, words: "Undo", runs: false },
+  ]);
+});

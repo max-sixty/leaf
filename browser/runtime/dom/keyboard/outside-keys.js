@@ -108,9 +108,13 @@ export const TellOutside = Command.make(
       return Component.noop;
     }),
 );
-const asked = createStateAtom                                         (null);
+const asked = createStateAtom                 (null);
 /** A command a view outside asked for. */
 export const AskedOutside = UiAtom.share(asked.atom, { name: "AskedOutside" });
+/** Ask for the command at `to` with no key, as a finger does from the page's controls
+ *  (reading `touch`, key-reading.ts): its owner hears it as any other press. */
+export const askKey = (to            , binding                = null) =>
+  void asked.set({ count: (asked.peek()?.count ?? 0) + 1, to, binding });
 
 // ---------------------------------------------------------------------------
 // A root of the chrome's own
@@ -162,7 +166,7 @@ const Ask = Command.make(
   { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
   (press) =>
     Effect.sync(() => {
-      asked.set(press);
+      askKey(press.to, press.binding);
       return Component.noop;
     }),
 );

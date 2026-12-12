@@ -23,7 +23,6 @@ import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
 import { mountUnportedKeys } from "../../dom/keyboard/unported-keys.js";
-import { offlineInteractive } from "../../state/context.js";
 import { declarePageKeys } from "./page.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
@@ -60,7 +59,7 @@ export function mountKeyboard({
   };
   mountUnportedKeys();
   // After the old register's rows, which read ahead of it at the page's place (page.ts).
-  if (!offlineInteractive) declarePageKeys();
+  declarePageKeys();
   const armed = () => goToSequenceActive() || reactArmed();
   const disarm = () => {
     setGoToSequence(false);

@@ -5,11 +5,13 @@
    (`readKeys`), which every reader of the keys takes from it. `KeyListener` subscribes to
    the keys that reading says run something, and `CloseRequests` to the platform's request
    to close something; each tells `KeyPresses` which command was asked for, and its owner,
-   and no other, takes it from there.
+   and no other, takes it from there. A click on a control that runs a command of its own
+   scope says that command ran, as a press does (`clickedCommands`).
 
    So a press decides nothing. What it does was settled when the owner last drew or the
    user last moved, and the owner that hears it acts as it would for its button. */
 import {
+  AtomRegistry,
   Component,
   Effect,
   Html,
@@ -26,7 +28,7 @@ import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { QuickShortcuts, parsed } from "./bindings.js";
 import { keyEvents, nativeKeyEvents } from "./key-events.js";
-import { KeyLocationShare } from "./key-location.js";
+import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
 import {
   KeyAddress,
   KeyInput,
@@ -42,6 +44,7 @@ import {
   KeyReports,
   SayRan,
   pressedRow,
+  sayRan,
 } from "./key-scopes.js";
 import {
   AskedOutside,
@@ -49,7 +52,7 @@ import {
   RelayedScopes,
   TellOutside,
 } from "./outside-keys.js";
-import { KeyboardMirror } from "./shown-keys.js";
+import { KeyboardMirror, keyReading } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */
 const ReportedKeys = Component.define({
@@ -292,6 +295,70 @@ const CloseRequests = Html.component({
   view: (h) => contents(h, []),
 });
 
+/* A click on a control that names a command its own scope offers (`data-lf-command`, which
+   `ScopeKeys`' `control` part marks) runs that command there, as a key in that scope would,
+   so it says it ran as a press does (`sayRan`), with the row as the scope reported it
+   before the click acted: its words, and whether it takes the user somewhere. A control
+   that only asks for a command by its address, as a menu row or a tab does, stands in no
+   scope offering it, and its press says it ran where it reaches the owner. */
+const KEY_COMMAND = "data-lf-command";
+const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistry> =
+  Subscription.make("clicked-commands", [], () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        let pending: { event: Event; row: KeyScope["rows"][number] } | null = null;
+        const heard = (event: MouseEvent) => {
+          pending = null;
+          if (event.defaultPrevented || event.button !== 0) return;
+          const path = event.composedPath();
+          const control = path.find(
+            (node): node is Element =>
+              node instanceof Element && node.hasAttribute(KEY_COMMAND),
+          );
+          if (
+            !control ||
+            (control as HTMLButtonElement).disabled ||
+            control.getAttribute("aria-disabled") === "true"
+          )
+            return;
+          const command = control.getAttribute(KEY_COMMAND);
+          const names = new Set(
+            path.flatMap((node) =>
+              node instanceof Element
+                ? (node.getAttribute(KEY_SCOPE)?.split(" ") ?? [])
+                : [],
+            ),
+          );
+          const scopes = keyReading((atom) => registry.get(atom))?.input.scopes ?? [];
+          const row = scopes
+            .filter(({ stands, scope }) => stands === "around" && names.has(scope))
+            .flatMap(({ rows }) => rows)
+            .find((one) => one.command === command && one.does === "runs");
+          if (row) pending = { event, row };
+        };
+        const ran = (event: MouseEvent) => {
+          if (pending?.event !== event) return;
+          const { row } = pending;
+          pending = null;
+          sayRan(row, null);
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            document.addEventListener("click", heard, { capture: true });
+            document.addEventListener("click", ran);
+          }),
+          () =>
+            Effect.sync(() => {
+              document.removeEventListener("click", heard, { capture: true });
+              document.removeEventListener("click", ran);
+            }),
+        );
+        return yield* Effect.never;
+      }),
+    ).pipe(Stream.fromEffect, Stream.drain),
+  );
+
 const KeysMessage = UiSchema.TaggedEnum({
   ReadKeys: { input: KeyInput, reading: KeyReading },
 });
@@ -310,6 +377,7 @@ export const Keys = Html.component({
   update: {
     ReadKeys: ($, { input, reading }) => $.run(KeyboardMirror.set({ input, reading })),
   },
+  subscriptions: () => [clickedCommands],
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
     const { bindings, closes, misses } = reading;

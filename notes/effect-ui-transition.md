@@ -217,8 +217,10 @@ draft PR of its own and briefed with its item. A fresh reviewer in another harne
 reviews each head before the watch clears it, since the watch also briefs the builder;
 the watch passes findings back and merges. Items marked
 _parallel_ depend on nothing before them, and an item marked _after_ waits for the items
-it names; the others run in order, since each sets patterns the next copies. Two items run at once only if they
-change no module in common.
+it names; the others run in order where each sets patterns the next copies. Two items run
+at once where neither changes what the other's change relies on, such as how keys and the
+panel reach a thread; a conflict that only touches the same lines is no bar (the
+maintainer, 12 Dec).
 
 1. **Composition root.** Done: one root on the parsed `<body>` draws the page and
    Leaf's chrome (`document-root.ts`), on the document's registry, scheduler and logger

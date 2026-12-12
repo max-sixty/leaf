@@ -67,7 +67,7 @@ import { shownScheme } from "../../base/color-scheme.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { sayingKeys } from "../../dom/keyboard/spoken-keys.js";
+import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 
 import {
   DRAWING_COORDINATE_LIMIT,
@@ -245,7 +245,7 @@ export function createDrawingController({
       getService(Notifications).announce(
         on
           ? () =>
-              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayingKeys(DRAW_SAID)}`
+              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(DRAW_SAID)}`
           : "Draw mode off",
       );
     paintDrawings();
@@ -726,7 +726,7 @@ export function createDrawingController({
           command: "draw.mode.enter",
           title: "draw mode",
           keys: ["w"],
-          touch: "Draw mode",
+          touch: { words: "Draw mode", group: "annotate" },
           does: anchoringIsReady(get) && !on ? "runs" : "unavailable",
         },
       ],
@@ -753,7 +753,16 @@ export function createDrawingController({
         does: "runs",
       },
     ];
-    return [door, { scope: "draw mode", stands: "page", title: "In Draw mode", rows }];
+    return [
+      door,
+      {
+        scope: "draw mode",
+        stands: "page",
+        title: "In Draw mode",
+        stance: { says: "Draw", exit: "draw.mode.exit" },
+        rows,
+      },
+    ];
   }).pipe(Atom.withEquality(Equal.equals));
   declareKeys(drawKeys, (row, _scope, binding) => {
     if (row.does !== "runs") return;

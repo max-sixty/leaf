@@ -12,9 +12,9 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { sayingKeys, type SaidCommand } from "../../dom/keyboard/spoken-keys.js";
+import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { rowsNow, runRow } from "../../dom/keyboard/unported-keys.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { el } from "../../lib/elements.js";
@@ -712,7 +712,7 @@ export function createTargetPicker({
     setTargetPicker(false);
     const said = landOnMatch(segments, repeatedSearch.query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
-    getService(Notifications).announce(() => `${match} ${sayingKeys(SELECTED_SAID)}`);
+    getService(Notifications).announce(() => `${match} ${sayKeys(SELECTED_SAID)}`);
   }
 
   function landOnMatch(segments: Match, query: string) {
@@ -970,7 +970,8 @@ export function createTargetPicker({
   });
   const repeatRow = (direction: "next" | "previous"): KeyRow => ({
     command: `page.search.${direction}`,
-    title: `Go to the ${direction} match for the last page search`,
+    title: `${direction} match`,
+    description: `Go to the ${direction} match for the last page search`,
     keys: [direction === "next" ? "n" : "Shift+n"],
     repeat: true,
     travels: true,
@@ -1004,11 +1005,11 @@ export function createTargetPicker({
             ? "Choose an element by pressing it or typing its hint, then comment"
             : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
           keys: ["s"],
-          touch: "Select mode",
+          touch: { words: "Select mode", group: "annotate" },
           does: runsIf(choosable),
         },
         // A finger can select words it can see, but not find them elsewhere on a long page.
-        { ...searchDoor(get), touch: "Search page" },
+        { ...searchDoor(get), touch: { words: "Search page", group: "navigate" } },
         repeatRow("next"),
         repeatRow("previous"),
       ],
@@ -1021,6 +1022,7 @@ export function createTargetPicker({
           stands: "over",
           title: "In the target picker",
           claims: "all",
+          stance: { says: "Select", exit: "targeting.back" },
           rows: [
             {
               command: "target.picker.hint.type",
@@ -1060,6 +1062,7 @@ export function createTargetPicker({
           stands: "over",
           title: "In page search",
           claims: "all",
+          stance: { says: "In page search", exit: "targeting.back" },
           rows: [
             {
               command: "page.search.match.select",
@@ -1078,24 +1081,13 @@ export function createTargetPicker({
   }).pipe(Atom.withEquality(Equal.equals));
 
   // What Select mode says beside its words as it stands up: its own keys and search's,
-  // which the page still answers over the hints, read off the reading (`sayingKeys`).
-  const PICKER_SAID: SaidCommand[] = [
-    "target.picker.hint.type",
-    "target.picker.hint.next",
-    "target.picker.hint.previous",
-    "target.picker.hint.choose",
-    "targeting.letter.back",
-    "targeting.back",
-    "page.search.open",
-  ].map((command) => ({ scope: "target picker", command }));
-  const choosingKeys = () => sayingKeys(PICKER_SAID);
+  // which the page still answers over the hints, read off the reading (`sayKeys`).
+  const choosingKeys = () => sayKeys(({ scope }) => scope === "target picker");
   // What a chosen match says it can do next: search again from it, or comment on it with
   // the page's `c`, declared where commenting is (surface.js).
-  const SELECTED_SAID: SaidCommand[] = [
-    { scope: "page", command: "page.search.next", title: "next / previous match" },
-    { scope: "page", command: "page.search.previous", title: "next / previous match" },
-    { scope: "page", command: "comment.create" },
-  ];
+  const SELECTED_SAID = ({ scope, command }: KeyAddress) =>
+    scope === "page" &&
+    ["page.search.next", "page.search.previous", "comment.create"].includes(command);
 
   const openTargetPicker = () => setTargetPicker(true);
   const closeTargetPicker = (restore = false) => {

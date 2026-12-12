@@ -179,7 +179,7 @@ export function createRegionCapture({
             command: "capture.region.open",
             title: "Capture area",
             keys: [],
-            touch: "Capture area",
+            touch: { words: "Capture area", group: "annotate", retains: true },
             does:
               anchoringIsReady(get) && !offlineInteractive && !active(get)
                 ? "runs"
@@ -195,6 +195,7 @@ export function createRegionCapture({
               stands: "over",
               title: "Drag an area to capture",
               claims: "all",
+              stance: { says: "Capture", exit: "capture.region.cancel" },
               rows: selector.keys(get),
             },
           ]

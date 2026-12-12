@@ -20,7 +20,7 @@ import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { sayingKeys } from "../dom/keyboard/spoken-keys.js";
+import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { repaint } from "../dom/repaint.js";
@@ -93,7 +93,7 @@ export function createDesignMode({
       getService(Notifications).announce(
         on
           ? () =>
-              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayingKeys([DESIGN_EXIT])}`
+              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys([DESIGN_EXIT])}`
           : "Design mode off",
       );
     syncGeneral(); // the general box's hint says which of the two it posts
@@ -412,7 +412,7 @@ export function createDesignMode({
           title: "design mode",
           description: "Comment on how the page looks and works",
           keys: ["l"],
-          touch: "Design mode",
+          touch: { words: "Design mode", group: "annotate" },
           does: on ? "unavailable" : "runs",
         },
       ],
@@ -424,6 +424,7 @@ export function createDesignMode({
         scope: DESIGN_EXIT.scope,
         stands: "page",
         title: "In Design mode",
+        stance: { says: "Design", exit: DESIGN_EXIT.command },
         rows: [
           {
             command: "design.mode.comment",

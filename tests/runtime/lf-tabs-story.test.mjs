@@ -5,11 +5,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { Contribute } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EMPTY_TAB_SEARCH,
@@ -404,9 +404,9 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     const scene = yield* HtmlScene.make(TabSet, widgetProps);
     scene.shared(TabFacts, facts);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.shared(InKeyScope, false);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
-    scene.expectMount(Contribute);
     // In a side list each panel is a reading region, and so is the list once it holds
     // more tabs than it shows.
     for (const id of ["one", "two", "three"])

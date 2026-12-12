@@ -10,13 +10,16 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
-import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
+import { Keyboard } from "/runtime/dom/keyboard/keyboard.js";
+import { KeyPresses, KeyReports } from "/runtime/dom/keyboard/key-scopes.js";
+import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import {
   CaptureReference,
   CloseReference,
   CommandReference,
   KeepPlace,
   PlaceWalk,
+  ReopenReference,
   WireSearch,
 } from "/runtime/panel/page-keys/command-reference.js";
 
@@ -73,6 +76,7 @@ const opening = (facts = {}, read = {}) => ({
   ended: false,
   caret: null,
   notice: null,
+  standing: null,
   held: null,
   returnTo: null,
   captured: {
@@ -93,6 +97,41 @@ const read = (s, facts, read) => {
   s.props({ opening: opening(facts, read) });
 };
 
+// Where the keyboard says the user is and what it would run: a thread offering Resolve,
+// unless `does` says otherwise.
+const RESOLVE = { scope: "thread", of: "T1", command: "thread.resolve" };
+const NOWHERE = { types: false, names: false, steps: [], presses: [] };
+/** @param {string} [does] @param {string} [of] */
+const onThread = (does = "runs", of = "T1") => {
+  const input = {
+    location: { on: ["thread"], control: NOWHERE, around: [] },
+    scopes: [
+      {
+        scope: "thread",
+        of,
+        title: "In a thread",
+        stands: /** @type {const} */ ("around"),
+        rows: [
+          {
+            command: "thread.resolve",
+            title: "resolve",
+            keys: ["r"],
+            does: /** @type {any} */ (does),
+          },
+        ],
+      },
+    ],
+  };
+  return { input, reading: readKeys(input, true) };
+};
+const IN_REFERENCE = (() => {
+  const input = {
+    location: { on: [], control: NOWHERE, around: [{ scope: "command-reference" }] },
+    scopes: [],
+  };
+  return { input, reading: readKeys(input, true) };
+})();
+
 /** @template T @param {(s: any) => T} steps @param {object} [facts] @param {object} [captured] @returns {T} */
 const story = (steps, facts = {}, captured = {}) =>
   Effect.gen(function* () {
@@ -100,6 +139,7 @@ const story = (steps, facts = {}, captured = {}) =>
       opening: { ...opening(facts), captured: null },
     });
     s.shared(QuickShortcuts, true);
+    s.shared(Keyboard, IN_REFERENCE);
     read(s, facts, captured);
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -113,6 +153,8 @@ test("an opening reads where the user stands, then starts on its words and notic
         notice: "That command is no longer available",
         walked: 0,
         closing: false,
+        picked: null,
+        tip: null,
       });
       s.expectExact(HtmlCommand.Focus);
       assert.match(JSON.stringify(s.pending[0].command), /CommandReference\.search/);
@@ -174,13 +216,14 @@ test("a press closes the reference and runs the declaration it listed, from wher
     assert.deepEqual(s.pending[0].command.args, {
       key: 1,
       land: null,
+      picked: null,
       run: "page.align",
       place: toolbar,
       returnTo: null,
     });
     // A second press while it closes runs nothing.
     s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
-    s.resolve(CloseReference, Component.noop);
+    s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
 
@@ -192,13 +235,45 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
     assert.deepEqual(s.pending[0].command.args, {
       key: 1,
       land: null,
+      picked: null,
       run: null,
       place: null,
       returnTo: null,
     });
-    s.resolve(CloseReference, Component.noop);
+    s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
+
+test("a command picked for a thread runs there once its owner offers it again", () =>
+  story(
+    (s) => {
+      s.resolve(HtmlCommand.Focus, { found: true });
+      s.send({ _tag: "PressedCommand", id: "thread.resolve" });
+      assert.deepEqual(s.pending[0].command.args.picked, RESOLVE);
+      assert.equal(s.pending[0].command.args.run, null);
+      // The user is handed back before the keyboard has read that they are.
+      s.resolve(CloseReference, RESOLVE);
+      s.shared(Keyboard, onThread());
+      s.sent(KeyPresses, { _tag: "Pressed", to: RESOLVE, binding: null });
+      s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
+    },
+    { standing: onThread().input },
+  ));
+
+test("a command its thread no longer offers runs nothing, and the reference opens again", () =>
+  [onThread("unavailable"), onThread("runs", "T2")].forEach((now) =>
+    story(
+      (s) => {
+        s.resolve(HtmlCommand.Focus, { found: true });
+        s.send({ _tag: "PressedCommand", id: "thread.resolve" });
+        s.resolve(CloseReference, RESOLVE);
+        s.shared(Keyboard, now);
+        s.send({ _tag: "Closed" }).expectExact(ReopenReference);
+        s.resolve(ReopenReference, Component.noop);
+      },
+      { standing: onThread().input },
+    ),
+  ));
 
 test("an opening that keeps the user's passage starts them on Close", () =>
   story(
@@ -224,9 +299,17 @@ test("the quick shortcuts preference shows the other catalog the opening read", 
     s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
     assert.equal(s.pending[0].command.args.run, "page.next");
     assert.equal(s.pending[0].command.args.place, page);
-    s.resolve(CloseReference, Component.noop);
+    s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
+
+/** @param {any} node @returns {Generator<any>} */
+function* descendants(node) {
+  for (const child of node.children ?? []) {
+    yield child;
+    yield* descendants(child);
+  }
+}
 
 test("the reference draws once it has read, the chosen command the results' one Tab stop", () =>
   Effect.gen(function* () {
@@ -234,19 +317,21 @@ test("the reference draws once it has read, the chosen command the results' one 
       opening: { ...opening(), captured: null },
     });
     s.shared(QuickShortcuts, true);
+    s.shared(Keyboard, IN_REFERENCE);
     assert.equal(s.all(Locator.attr("role", "listbox")).length, 0);
     read(s, {}, {});
     const ids = ["page.next", "page.align"];
     s.resolve(HtmlCommand.Focus, { found: true });
-    // `?` and Escape stand in the register, beside the preview over it.
-    s.mounted(DeclareKeys);
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: null, caret: null }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
     // Each command the words show stands in a group of its own.
     const rows = () =>
       s.all(Locator.attr("role", "group")).map((/** @type {any} */ group) => {
-        const [row] = group.children;
+        // A described row stands in its tooltip's part, so it is found by what it says.
+        const row = [...descendants(group)].find(
+          ({ attrs }) => attrs?.["data-lf-command"],
+        );
         return [row.attrs["data-lf-command"], row.attrs.tabindex ?? null];
       });
     const empty = () =>
@@ -264,8 +349,10 @@ test("the reference draws once it has read, the chosen command the results' one 
       notice: null,
       walked: 0,
       closing: false,
+      picked: null,
+      tip: null,
     };
-    s.given(model).mounted(DeclareKeys);
+    s.given(model);
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: "page.align", caret: null }));
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
@@ -275,13 +362,13 @@ test("the reference draws once it has read, the chosen command the results' one 
       ["page.align", "0"],
     ]);
     // Words that filter it away give the stop to the first command shown.
-    s.given({ ...model, query: "next" }).mounted(DeclareKeys);
+    s.given({ ...model, query: "next" });
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: null, caret: null }));
     s.expectMount(PlaceWalk({ ids: ["page.next"], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), [["page.next", "0"]]);
     // Words that show nothing say so.
-    s.given({ ...model, query: "zzz" }).mounted(DeclareKeys);
+    s.given({ ...model, query: "zzz" });
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: null, caret: null }));
     s.expectMount(PlaceWalk({ ids: [], chosen: null, walked: 0 }));

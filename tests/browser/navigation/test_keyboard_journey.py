@@ -28,7 +28,7 @@ ENGINES = pytest.mark.parametrize(
 REFERENCE = ".lf-command-reference"
 
 
-def journey(request, serve, engine):
+def journey(request, serve, engine, answer="The replica is the cost."):
     """A page with two threads on its passages, the first open in the panel with the
     user on it, and an answer in it."""
     url = serve(
@@ -47,7 +47,7 @@ def journey(request, serve, engine):
             "agent": "Claude",
             "parent": roots[0],
             "revision": 1,
-            "text": "The replica is the cost.",
+            "text": answer,
         },
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -407,6 +407,38 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).not_to_be_focused()
     assert commands(page) == [["navigation.back", "Escape"]]
+
+
+@ENGINES
+def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
+    """In a widget an answer holds, the widget's keys come first, then the thread's, then
+    the page's, though the message is drawn by a root of its own."""
+    page, view, _ = journey(
+        request,
+        serve,
+        engine,
+        answer='<lf-tabs id="said">\n<lf-tab id="said-a" label="Cost">A replica.</lf-tab>'
+        '\n<lf-tab id="said-b" label="Gain">Revocation.</lf-tab>\n</lf-tabs>',
+    )
+    ran(page)
+    tabs = view.get_by_role("tab")
+    tabs.first.click()
+    page.keyboard.press("ArrowRight")
+    expect(tabs.nth(1)).to_be_focused()
+    assert commands(page) == [["tab.next", "ArrowRight"]]
+    page.keyboard.press("?")
+    sections = page.locator(f"{REFERENCE} h3")
+    expect(sections.first).to_have_text("On a tab")
+    assert sections.all_text_contents()[:3] == [
+        "On a tab",
+        "In a thread",
+        "In the floating panel",
+    ]
+    page.keyboard.press("Escape")
+    expect(tabs.nth(1)).to_be_focused()
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    assert [kind for kind, _ in settlements(serve)] == ["resolve"]
 
 
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):

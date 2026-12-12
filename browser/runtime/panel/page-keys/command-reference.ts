@@ -821,7 +821,7 @@ export class CloseReference extends UiCommand.Service<CloseReference>()(
 ) {}
 
 /** Open the reference again, saying the command picked is offered no longer. */
-class ReopenReference extends UiCommand.Service<ReopenReference>()(
+export class ReopenReference extends UiCommand.Service<ReopenReference>()(
   "CommandReference.reopen",
   { args: { returnTo: Schema.NullOr(ElementRefSchema) } },
 ) {}

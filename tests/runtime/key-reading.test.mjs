@@ -70,7 +70,14 @@ test("a nearer scope's key is its own, even while its command is unavailable", (
   });
   assert.deepEqual(
     reading.bindings.filter((/** @type {any} */ { repeat }) => repeat),
-    [{ binding: "t", repeat: true, to: { scope: "page", command: "walk" } }],
+    [
+      {
+        binding: "t",
+        repeat: true,
+        native: false,
+        to: { scope: "page", command: "walk" },
+      },
+    ],
   );
   // From inside the thread, Enter is whatever the user is on.
   assert.equal(

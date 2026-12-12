@@ -9,8 +9,10 @@ import {
   Stream,
   Effect,
   Component,
+  FiberHandle,
   UiAtom,
 } from "/vendor/effect-ui.js";
+import { FinishDrawing } from "/runtime/readings/code-dressing.js";
 import { HoldPresentation, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
@@ -449,6 +451,69 @@ test("the data version waits for a consumer that starts drawing what its produce
     assert.equal(host.querySelector(tag)?.textContent, "Running");
     assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
     drawn.set("Published");
+    await delivery.delivered;
+    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("the data version waits for work that finishes a widget's drawing of its new data", async () => {
+  await scene();
+  // The work that finishes each value's drawing, as a formula's typesetting finishes a
+  // draw that placed it, held for the updated value until the test lets it end.
+  const finishing = Promise.withResolvers();
+  const Finish = Mount.make(
+    `Finish-${++seq}`,
+    { args: { value: Schema.Any } },
+    (_node, _args, changes) =>
+      Effect.gen(function* () {
+        const finish = yield* FinishDrawing;
+        const work = yield* FiberHandle.make();
+        yield* Stream.runForEach(changes, ({ value }) =>
+          FiberHandle.run(
+            work,
+            finish(
+              Effect.promise(() => (value === "Typeset" ? finishing.promise : null)),
+            ),
+          ),
+        );
+        return Component.noop;
+      }),
+  );
+  const tag = `lf-finishing-${seq}`;
+  defineWidgets({
+    tag,
+    declaration: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    component: Html.component({
+      name: `Finishing-${seq}`,
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => {
+        const value = h.props.value?.value?.[0]?.value ?? null;
+        return h.span.onMount(Finish({ value })).children(value);
+      },
+    }),
+  });
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="finishing" source="deployments"></${tag}>`),
+  );
+  try {
+    await settle();
+    const delivery = await deliverRow("Typeset");
+    assert.equal(host.querySelector(tag)?.textContent, "Typeset");
+    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    finishing.resolve();
     await delivery.delivered;
     assert.equal(document.body.dataset.lfDataVersion, delivery.version);
   } finally {

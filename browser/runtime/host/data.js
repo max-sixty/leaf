@@ -6,12 +6,13 @@
    the accepted data in `applicationState`. A delivery sets `data-lf-data-version` once
    every member that joined it stands drawn at what it reads (`joinDataDelivery`):
    every seat whose tag declares inputs, which records the readings it placed its
-   widget with once it owes nothing, and every task announced in such a widget, which
-   never stands drawn and leaves as it ends. A seat falls behind in the step that
-   changes its readings, so however late it says what it drew, the mark never names
-   data the page hasn't drawn. A consumer of a widget's output falls behind only as the
-   producer publishes, so the wait rests on a producer publishing no later than the
-   task in which it stands drawn, which `data-subscriptions.test.mjs` guards.
+   widget with once it owes nothing, and every task announced in such a widget and
+   piece of work that finishes its drawing (`FinishDrawing`), which never stands drawn
+   and leaves as it ends. A seat falls behind in the step that changes its readings,
+   so however late it says what it drew, the mark never names data the page hasn't
+   drawn. A consumer of a widget's output falls behind only as the producer publishes,
+   so the wait rests on a producer publishing no later than the task in which it stands
+   drawn, which `data-subscriptions.test.mjs` guards.
 
    An input reads the binding `inputBinding` resolves (`state/registry.ts`): one place in
    its value, which the widget's `select` names from the element's attributes, or the
@@ -31,7 +32,7 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { immutable } from "../base/snapshot.js";
+import { immutable, sameFields } from "../base/snapshot.js";
 import { createStateAtom,                               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
@@ -67,25 +68,6 @@ export function acceptData(
 
 
 
-/** Whether two sets of readings are one: the same reading under each property. */
-export const sameReadings = (
-  a                                   ,
-  b                                   ,
-) => {
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
-  );
-};
-
-const sameDrawn = (a                      , b                      ) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.external === b.external &&
-    sameReadings(a.readings, b.readings));
-
 
 
 // The members the data version waits on, each one's own state in an atom of its own,
@@ -97,7 +79,7 @@ const members = createStateAtom(HashSet.empty        ());
 const settled = Atom.make((get) => {
   for (const member of get(members.atom)) {
     const drawn = get(member.atom);
-    if (!drawn || !sameReadings(get(drawn.external).inputProps, drawn.readings))
+    if (!drawn || !sameFields(get(drawn.external).inputProps, drawn.readings))
       return false;
   }
   return true;
@@ -113,7 +95,7 @@ const settled = Atom.make((get) => {
 /** Joins the members each delivery waits on, standing drawn at nothing yet. */
 export function joinDataDelivery()             {
   const member         = Equal.byReferenceUnsafe(
-    createStateAtom                      (null, { equals: sameDrawn }),
+    createStateAtom                      (null),
   );
   members.set(HashSet.add(members.peek(), member));
   return {
@@ -132,16 +114,12 @@ export const deliverData = Effect.gen(function* () {
   const { version } = snapshot;
   deliveredData.set(snapshot);
   if (version === null) return;
-  const ended = Atom.make(
-    (get) => get(runtimeAtoms.data).version !== version || get(settled),
+  const waiting = Atom.make(
+    (get) => get(runtimeAtoms.data).version === version && !get(settled),
   );
-  // Each change wakes the wait, which reads `ended` again as it resumes, after the task
-  // that made the change, so a moment within that task never ends it.
-  yield* Atom.toStream(ended).pipe(
-    Stream.mapEffect(() => Atom.get(ended)),
-    Stream.takeUntil((now) => now),
-    Stream.runDrain,
-  );
+  // Each change wakes the wait, which reads `waiting` again as it resumes, after the
+  // task that made the change, so a moment within that task never ends it.
+  yield* Stream.runForEachWhile(Atom.toStream(waiting), () => Atom.get(waiting));
   if (runtime.data.version === version)
     setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
 });

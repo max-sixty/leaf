@@ -157,9 +157,7 @@ import {
   awaitsDataAttrs,
   joinDataDelivery,
   NO_READING,
-  sameReadings,
   seatInput,
-
 
 
 } from "./data.js";
@@ -531,12 +529,6 @@ class PublishOutputs extends Command.Service                ()(
   { args: { reports: Schema.Array(Schema.Any) } },
 ) {}
 
-// Stands the seat drawn at the readings it placed its widget with, or at nothing
-// (host/data.js, `DrawnReadings`).
-class StandDrawn extends Command.Service            ()("leaf/SeatStandDrawn", {
-  args: { drawn: Schema.Any },
-}) {}
-
 // A seat's identity and the presentation region it claims: the widget's own, by its
 // id and drawing, where it has an id outside an exhibit, else one only this seat names.
 
@@ -598,21 +590,24 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
           });
       }),
     ),
-    StandDrawn.toLayer(
-      Effect.map(
-        SeatHost,
-        ({ delivery }) =>
-          ({ drawn }                                          ) =>
-            Effect.sync(() => delivery?.drew(drawn)),
-      ),
-    ),
+    // Work that finishes what the widget drew holds the seat's region, and, where the
+    // seat reads data, each data delivery, as a task announced in it does.
     Layer.effect(
       FinishDrawing,
       Effect.map(
         SeatHost,
-        ({ claims }) =>
+        ({ claims, delivery }) =>
           (work) =>
-            claims.during({ region: true, rendering: true }, work),
+            claims.during(
+              { region: true, rendering: true },
+              delivery
+                ? Effect.acquireUseRelease(
+                    Effect.sync(joinDataDelivery),
+                    () => work,
+                    (member) => Effect.sync(member.leave),
+                  )
+                : work,
+            ),
       ),
     ),
     DispatchWidgetEvent.toLayer(({ event }) =>
@@ -729,7 +724,9 @@ const seatElementFor = (tag        ) => {
 
 // Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
 // as it stands: the element the widget's events are dispatched on, what a reader of the
-// page asks or tells the seat by it, and its notice of each new drawing. What the widget
+// page asks or tells the seat by it, its notice of each new drawing, and the readings the
+// seat stands drawn at in each data delivery (host/data.js, `joinDataDelivery`): those
+// the widget's place says it drew with, once the seat owes nothing more. What the widget
 // tells Leaf is the seat's own (`makeSeatLayer`, `SeatRoot`).
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
@@ -738,6 +735,7 @@ const SeatHostMount = Mount.makeStream(
       ext: ExtRef,
       externalAtom: AtomRef,
       status: SeatStatusSchema,
+      readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
     },
   },
   (hostNode         , initial, changes) =>
@@ -746,9 +744,12 @@ const SeatHostMount = Mount.makeStream(
         const seatHost = yield* SeatHost;
         const host = hostNode           ;
         const visual = Boolean(registry[initial.ext.node.tag]?.visual);
+        const standDrawn = ({ externalAtom, readings }                ) =>
+          seatHost.delivery?.drew(readings && { external: externalAtom, readings });
         let seen = initial;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
+            standDrawn(initial);
             liveSeats.set(host, {
               externalChanged: () => {
                 const next = documentRuntime.registry.get(seen.externalAtom);
@@ -765,6 +766,7 @@ const SeatHostMount = Mount.makeStream(
               detach();
               liveSeats.delete(host);
               clearHighlights(host);
+              seatHost.delivery?.drew(null);
             }),
         );
         // Notify layout and presentation once the seat reaches `rendered`, since initially
@@ -773,6 +775,7 @@ const SeatHostMount = Mount.makeStream(
           Effect.sync(() => {
             const before = seen;
             seen = next;
+            standDrawn(next);
             const drawn = before.status !== "rendered" && next.status === "rendered";
             if (drawn) void presentDocument();
             if (visual && host.isConnected && (drawn || next.ext !== before.ext))
@@ -1104,34 +1107,6 @@ const SeatInner = Html.component({
 const canRenderNow = (ext                 , reports                               ) =>
   !ext.waitingData && widgetDrawn(reports) && presentedHolds(reports).length === 0;
 
-// Where the seat stands, from its Model and what it reads. It owes the page's
-// presentation a draw while its module loads, while a `HoldPresentation` holds it, and
-// until a drawn widget is marked rendered; a failure shown in the widget's place owes
-// nothing.
-const seatPhase = (
-  model           ,
-  ext                 ,
-  reports                               ,
-  host                                            ,
-) => {
-  const failureView = failureIn(reports) !== undefined;
-  const beside = failureBeside(host, model.dataRefused);
-  const box               = failureView
-    ? "failed"
-    : widgetDrawn(reports) && !ext.waitingData
-      ? "settled"
-      : "loading";
-  const status = seatStatus(model, ext, failureView || beside !== null);
-  const failed = status === "failed";
-  const drawingBox = box === "loading" && !failed && !ext.waitingData;
-  const holds = presentedHolds(reports);
-  const owes =
-    drawingBox ||
-    holds.length > 0 ||
-    (box === "settled" && !failed && status !== "rendered");
-  return { failureView, beside, box, status, failed, drawingBox, holds, owes };
-};
-
 const SeatRootProps = Schema.Struct({
   ...SeatFeature.props.fields,
   drawing: Schema.NullOr(Schema.String),
@@ -1154,34 +1129,22 @@ const SeatRootProps = Schema.Struct({
 // The seat as its reports, its host's marks and its data now leave it. The page hears of
 // each failure once while it stands: of each try that failed, whatever it threw, and of
 // each failure beside the drawing. Two that read alike are one (`Equal`), as where a
-// browser rejects a failed module anew for another seat. The seat stands drawn at the
-// readings its widget's place says it drew with, once they are the ones it reads and
-// it owes nothing more; the place says so in the same pass as whatever the widget's
-// draw of them holds.
+// browser rejects a failed module anew for another seat.
 const settle = ($            ) => {
   const { external, presentation: reports, host } = $.reads;
   const tried = failureIn(reports);
   const beside = failureBeside(host, $.model.dataRefused);
   const failure = tried ?? (beside && { attempt: -1, reason: beside.reason });
-  const rendered =
-    !tried &&
-    !external.waitingData &&
-    ($.model.rendered || canRenderNow(external, reports));
-  const next = $.evolve({ rendered, told: () => failure });
-  const readings = mountedWith(reports);
-  const drawn =
-    readings &&
-    sameReadings(readings, external.inputProps) &&
-    !seatPhase({ ...$.model, rendered }, external, reports, host).owes
-      ? {
-          external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
-          readings: external.inputProps,
-        }
-      : null;
-  const standing = next.run(StandDrawn.make({ drawn }));
+  const next = $.evolve({
+    rendered:
+      !tried &&
+      !external.waitingData &&
+      ($.model.rendered || canRenderNow(external, reports)),
+    told: () => failure,
+  });
   return failure && !Equal.equals($.model.told, failure)
-    ? standing.run(ReportFailure.make({ reason: failure.reason }))
-    : standing;
+    ? next.run(ReportFailure.make({ reason: failure.reason }))
+    : next;
 };
 
 const SeatRoot = Html.component({
@@ -1215,12 +1178,29 @@ const SeatRoot = Html.component({
     const ext = h.reads.external;
     const reports = h.reads.presentation;
     const host = h.reads.host;
-    const { failureView, beside, box, status, failed, drawingBox, holds, owes } =
-      seatPhase(model, ext, reports, host);
+    const failureView = failureIn(reports) !== undefined;
+    const beside = failureBeside(host, model.dataRefused);
+    const drawn = widgetDrawn(reports);
+    const box               = failureView
+      ? "failed"
+      : drawn && !ext.waitingData
+        ? "settled"
+        : "loading";
+    const status = seatStatus(model, ext, failureView || beside !== null);
     // While the loading view stands, nothing in it takes focus or typing, which the
     // draw would replace. A failure view shown in its place stays readable and usable,
     // and takes no typing where the page around it is editable (`SeatFailure`).
+    const failed = status === "failed";
     const loading = reports.includes("loading") && !failed;
+    // The seat owes the page's presentation a draw while its module loads, while a
+    // `HoldPresentation` holds it, and until a drawn widget is marked rendered; a
+    // failure shown in the widget's place owes nothing.
+    const drawingBox = box === "loading" && !failed && !ext.waitingData;
+    const holds = presentedHolds(reports);
+    const owes =
+      drawingBox ||
+      holds.length > 0 ||
+      (box === "settled" && !failed && status !== "rendered");
     const seatMarks                                     = {
       ...(loading ? { inert: "", "aria-busy": "true" } : {}),
       ...(failureView ? { contenteditable: "false" } : {}),
@@ -1245,7 +1225,12 @@ const SeatRoot = Html.component({
       const authoredStyle = attrs.style?.trim();
       attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
     }
-    const mount = SeatHostMount({ ext, externalAtom, status });
+    const mount = SeatHostMount({
+      ext,
+      externalAtom,
+      status,
+      readings: owes ? null : (mountedWith(reports) ?? null),
+    });
     const { scope, id } = seatIdentity(node, drawing);
     const inner = WidgetReveal(h, {
       key: "reveal",

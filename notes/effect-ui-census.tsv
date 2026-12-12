@@ -213,7 +213,6 @@ atom-read	browser/runtime/records/obligations/view.ts	createObligationView	15
 atom-read	browser/runtime/records/pending/dispatch.ts	createCommandDispatch	2
 atom-read	browser/runtime/records/projection/authored.ts	domValue	1
 atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
-atom-read	browser/runtime/records/source-revision.ts	reviseSource	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
 atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	28

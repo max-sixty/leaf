@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
+    consume_browser_errors,
     expect_obligations_answered,
     leaf_page,
     open_latest_by_keys,
@@ -433,14 +434,13 @@ def test_a_revision_that_moves_the_block_the_user_types_in_keeps_them_there(
     }, f"the revision's move took the user out of their box: {kept}"
 
 
-def test_a_revision_that_rewords_two_fields_and_adds_a_third_keeps_what_was_typed(
+def test_a_revision_that_changes_two_unnamed_fields_moves_their_words_to_the_draft(
     browser, serve
 ):
-    """A revision that changes each of two unnamed fields the user has filled, and
-    adds a third after them, waits while the user types in one of them, and once they
-    leave it keeps both fields the user's, with their words. The fields carry neither an
-    id nor a name, and their markup changed, so only the nodes the revision keeps say
-    which is which."""
+    """A revision that changes each of two fields the user has filled, neither with an
+    id, waits while the user types in one of them. Once they leave it, nothing says which
+    new field is which, so the words of both join the page's draft, each after its
+    label, and the new fields start empty."""
     fields = '<input aria-label="Billing note"><input aria-label="Shipping note">'
     first = leaf_page(
         "Fields first", f'<h1>Review form</h1><section id="fields">{fields}</section>'
@@ -468,10 +468,12 @@ def test_a_revision_that_rewords_two_fields_and_adds_a_third_keeps_what_was_type
     words = page.evaluate(
         "() => [...document.querySelectorAll('#fields input')].map((f) => f.value)"
     )
-    assert words == ["invoice me", "coXld", ""], (
-        f"the revision took the user's words: {words}"
+    assert words == ["", "", ""], f"a new field took an old one's words: {words}"
+    expect(panel_field(page)).to_have_js_property(
+        "value", "Billing note: invoice me\n\nShipping note: coXld"
     )
-    expect(panel_field(page)).to_have_js_property("value", "")
+    # The draft waits in the closed panel, where the words watch doesn't see it.
+    consume_browser_errors(page, {"code": "words-left-screen"})
 
 
 def test_a_revision_that_rewrites_a_selects_options_keeps_the_users_choice(

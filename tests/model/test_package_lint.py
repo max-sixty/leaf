@@ -362,6 +362,19 @@ def test_js_migrated_runtime_and_package_rules():
     ] == ["js-no-title-attr"]
 
 
+def test_js_bindings_across_a_deep_expression():
+    # A flat sum is a deeply nested syntax tree. Check calls against later bindings.
+    code = """
+        View.scrollIntoView();
+        other.scrollIntoView();
+        requestAnimationFrame(tick);
+        import { EditorView as View } from "/vendor/editor.js";
+        const requestAnimationFrame = schedule;
+    """
+    findings = _js(" + ".join(["1"] * 2000) + ";" + code)
+    assert [(f.code, f.values["line"]) for f in findings] == [("js-placement", 3)]
+
+
 def test_js_high_precision_package_widget_rules():
     # Component: LeafElement / attachShadow flagged; plain custom elements allowed
     assert [f.code for f in _js("class X extends LeafElement {}", is_package=True)] == [
